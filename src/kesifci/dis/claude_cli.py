@@ -19,7 +19,7 @@ BAYRAKLAR = (
     "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
     "--no-session-persistence",
 )  # fmt: skip
-OKUMA = "Read,Glob,Grep"  # salt okur profil: çalışma dizini bağlam paketidir, dışı dontAsk'la ret
+OKUMA = "Read"  # salt okur profil: yalnız adı verilen dosya okunur (Glob/Grep dizin tarar)
 HATA_TAVANI = 300  # ölçüme giren ham hata metni (kayıt deposu ayrıca maskeler)
 TUR_TAVANI = 15  # brif yazarı (tahmin); işçinin efordan tavanı Isci profiliyle (sprint 3)
 ISTEK = """Lonca'nın Kethüda'sı olarak aşağıdaki kök kartı istek kabulünden geçir. Çalışma
@@ -66,16 +66,25 @@ def _kota(olay: dict) -> dict | None:
 
 
 def _okunan(olay: dict, dizin: Path) -> list[str]:
-    """Okuma aracı çağrılarının hedefi, çalışma dizinine göreli (dışarıdaysa mutlak kalır)."""
+    """Her araç çağrısının hedefi: `Read` dosyası çalışma dizinine göreli (dışarıdaysa mutlak);
+    başka her araç `<ad>` olur ve paket dışı sayılır (kapalı)."""
     icerik = (olay.get("message") or {}).get("content") or []
-    hedefler = [
-        str(c["input"].get("file_path") or c["input"].get("path") or ".")
-        for c in icerik
-        if c.get("type") == "tool_use" and c.get("name") in OKUMA.split(",")
-    ]
     return [
-        str(Path(h).relative_to(dizin)) if Path(h).is_relative_to(dizin) else h for h in hedefler
+        _hedef(c.get("input") or {}, dizin) if c.get("name") == OKUMA else f"<{c.get('name')}>"
+        for c in icerik
+        if c.get("type") == "tool_use"
     ]
+
+
+def _hedef(girdi: dict, dizin: Path) -> str:
+    """`Read` hedefi çözülmüş (`..` ve sembolik bağ açılmış) yoluyla: paket dizininin içindeyse
+    göreli, değilse mutlak (paket girdisine eşit olamaz); hedefsizse `<Read>`."""
+    yol = girdi.get("file_path")
+    if not isinstance(yol, str) or not yol:
+        return "<Read>"
+    kok = dizin.resolve()
+    cozulmus = (kok / yol).resolve()
+    return str(cozulmus.relative_to(kok)) if cozulmus.is_relative_to(kok) else str(cozulmus)
 
 
 def akis_coz(jsonl: str, dizin: Path) -> dict:
@@ -161,7 +170,7 @@ class ClaudeBrifYazari:
             paket=", ".join(self.paket), no=kart.no, baslik=kart.baslik, govde=kart.govde
         )
         cikti = self.kosucu.kos(istem, sema, self.sistem)
-        if disari := set(self.kosucu.olcum[-1]["okunan"]) - {*self.paket, "."}:
+        if disari := set(self.kosucu.olcum[-1]["okunan"]) - set(self.paket):
             raise ModelHatasi(f"bağlam paketi dışı okuma: {sorted(disari)}")
         if sorunlar := denetle(cikti):
             raise ModelHatasi(f"{ad} çıktısı şemaya uymuyor: {sorunlar[:3]}")
