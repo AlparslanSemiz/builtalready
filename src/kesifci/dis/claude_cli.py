@@ -1,8 +1,9 @@
 """Claude CLI bağdaştırıcısı (alanlar/omurga-mvp.md §2 madde 9-11): tek başlatıcı ve `BrifYazari`.
 Her koşu taban bağlamı kısan bayraklarla (`--setting-sources ""`, `--strict-mcp-config`,
 `--disable-slash-commands`), `stream-json` akışıyla koşar; akıştan kullanım, kota
-(`rate_limit_event`) ve okunan dosyalar yapılı ölçüme çıkar, ham döküm ölçümle kayda gider (hata
-yolunda da). Model çıktısı `--json-schema` ile istenir, şemaya bizde yeniden bakılır (kapalı)."""
+(`rate_limit_event`) ve okunan dosyalar yapılı ölçüme çıkar (hata yolunda da); ham döküm
+tutulmaz, kayda girmez (izin listesi `akislar.kayit.OLCUM`). Model çıktısı `--json-schema` ile
+istenir, şemaya bizde yeniden bakılır (kapalı)."""
 
 import json
 from collections.abc import Callable
@@ -140,35 +141,33 @@ class ClaudeKosucu:
     olcum: list[dict]
 
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
-        """Salt okur koşu; yapılı çıktıyı döner. Ölçüm (ham dökümle) hata olsa da havuza girer."""
+        """Salt okur koşu; yapılı çıktıyı döner. Ölçüm hata olsa da havuza girer."""
         komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", OKUMA,
                  "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(cli_semasi(sema)),
                  "--settings", json.dumps(self.ayar)]  # fmt: skip
         if sistem:
             komut += ["--append-system-prompt", sistem]
         bas = monotonic()
-        kod, dokum, olcum = self._calistir(komut, istem)
-        olcum |= {"model": self.model, "sure_sn": round(monotonic() - bas, 1), "dokum": dokum}
+        kod, olcum = self._calistir(komut, istem)
+        olcum |= {"model": self.model, "sure_sn": round(monotonic() - bas, 1)}
         self.olcum.append(olcum)
         cikti = olcum.get("cikti")
         if kod != 0 or olcum.get("hata") or not isinstance(cikti, dict):
             raise ModelHatasi(f"claude {kod}: {olcum.get('hata')}")
         return cikti
 
-    def _calistir(self, komut: list[str], istem: str) -> tuple[int, str, dict]:
-        """(çıkış kodu, ham akış, ölçüm); süre kutusu ve okunamayan akış ölçümde `hata` olur."""
+    def _calistir(self, komut: list[str], istem: str) -> tuple[int, dict]:
+        """(çıkış kodu, ölçüm); süre kutusu ve okunamayan akış ölçümde `hata` olur."""
         try:
             kod, dokum, hata = kos(komut, replace(self.ortam, girdi=istem))
-        except ZamanAsimi as zaman:
-            ham = zaman.stdout or ""  # text=True olsa da bytes gelebilir
-            kismi = ham.decode(errors="replace") if isinstance(ham, bytes) else ham
-            return -1, kismi, {"hata": f"süre kutusu doldu ({self.ortam.zaman_asimi:g} sn)"}
+        except ZamanAsimi:
+            return -1, {"hata": f"süre kutusu doldu ({self.ortam.zaman_asimi:g} sn)"}
         if not dokum:
-            return kod, dokum, {"hata": hata[-HATA_TAVANI:]}
+            return kod, {"hata": hata[-HATA_TAVANI:]}
         try:
-            return kod, dokum, akis_coz(dokum, self.ortam.dizin)
+            return kod, akis_coz(dokum, self.ortam.dizin)
         except (ValueError, AttributeError, TypeError, KeyError) as bozuk:
-            return kod, dokum, {"hata": f"akış okunamadı: {bozuk}"[:HATA_TAVANI]}
+            return kod, {"hata": f"akış okunamadı: {bozuk}"[:HATA_TAVANI]}
 
 
 @dataclass(frozen=True)
