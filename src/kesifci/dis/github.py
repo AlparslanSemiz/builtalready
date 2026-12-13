@@ -10,15 +10,16 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from omurga.baglayicilar.surec import calistir
-from omurga.cekirdek.turler import Kart, Onay
+from omurga.cekirdek.turler import BrifOzeti, Kart, Onay
 from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 
 DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
+BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
 SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
-issue(number: $no) { number title body lastEditedAt author { login } parent { number }
+issue(number: $no) { number title body state lastEditedAt author { login } parent { number }
 labels(first: 100) { nodes { name } }
 comments(last: 100) { nodes { author { login } createdAt lastEditedAt body
 editor { login } userContentEdits(first: 1) { totalCount } } }
@@ -74,9 +75,15 @@ def _onay(yorum: dict) -> Onay:
     return Onay(yazar, datetime.fromisoformat(yorum["createdAt"]), duzenlendi)
 
 
+def _ozetler(yorumlar: list[dict]) -> tuple[BrifOzeti, ...]:
+    """`brif-ozet: <sha256>` yorumları; `onay` ile aynı ayıklama (yazar, an, düzenlendi)."""
+    eslesen = [(y, m) for y in yorumlar if (m := BRIF_OZET.fullmatch(y["body"].strip()))]
+    return tuple(BrifOzeti(**_onay(y).__dict__, deger=m[1]) for y, m in eslesen)
+
+
 def kart_coz(issue: dict) -> Kart:
-    """GraphQL `issue` düğümü → `Kart`. Yalnız `onay` sözlü yorumlar yapılı taşınır; sayılır mı
-    kararı kural katmanında (`guven.alp_onayli`)."""
+    """GraphQL `issue` düğümü → `Kart`. Yalnız `onay` ve `brif-ozet` yorumları yapılı taşınır;
+    sayılır mı kararı kural katmanında (`guven`). Durum alanı yoksa kart kapalı sayılır."""
     yorumlar = issue["comments"]["nodes"]
     olaylar = issue["timelineItems"]["nodes"]
     duzenleme = issue.get("lastEditedAt")
@@ -92,6 +99,8 @@ def kart_coz(issue: dict) -> Kart:
         ebeveyn=(issue.get("parent") or {}).get("number"),
         durum_zamani=_son_an(olaylar, "durum:"),
         yukseltme_zamani=_son_an(olaylar, "yukseltme:"),
+        acik=issue.get("state") == "OPEN",
+        brif_ozetleri=_ozetler(yorumlar),
     )
 
 
@@ -164,6 +173,10 @@ class GitHubKartlari:
             girdi=govde,
         )
         return int(url.strip().rsplit("/", 1)[-1])
+
+    def ozet_yaz(self, no: int, ozet: str) -> None:
+        """Müdürün `brif-ozet` yorumu; Mac'te önekli olduğundan sayılmaz (işçi orada koşmaz)."""
+        self.yorum(no, f"brif-ozet: {ozet}")
 
     def pr_ac(self, no: int, *, taslak: bool) -> str:
         """`is/<no>` dalının PR'ı; taslak değilse kendiliğinden birleşir (Mac'te yasak)."""

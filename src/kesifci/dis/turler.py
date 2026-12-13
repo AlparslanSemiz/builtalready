@@ -65,11 +65,30 @@ class Onay:
 
 
 @dataclass(frozen=True)
+class BrifOzeti(Onay):
+    """Müdürün alt kartta doğruladığı gövdenin `brif-ozet: <sha256>` yorumu; `onay` ile aynı
+    ayıklanır (yazar, an, düzenlendi mi), sayılıp sayılmadığına `guven.kart_sorunu` karar verir."""
+
+    deger: str = ""
+
+
+@dataclass(frozen=True)
+class GuvenAyari:
+    """Güven kararının ayarı: sahip (Alp, `onay`), müdür (alt kart ve brif özeti yazarı), kimlik
+    ayrımı anı (iş 3.4; yoksa hiçbir onay sayılmaz) ve o aşamada kabul edilen kart durumları."""
+
+    sahip: str
+    mudur: str
+    ayrim: datetime | None
+    durumlar: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Kart:
     """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı), `onay`
     yorumları (yazar, zaman), gövdenin son düzenlenme anı, gövde (brif), etiketler; alt kartta
-    GitHub'ın alt kart bağıyla `ebeveyn`. Müdürün doğruladığı brif özeti kartta değil, müdürün
-    koşu kaydındadır (`KayitDeposu.brif_ozeti`; yazma izni olan kimlik kartı düzenleyebilir)."""
+    GitHub'ın alt kart bağıyla `ebeveyn` ve müdürün `brif-ozet` yorumları. `acik` yalnız GitHub
+    açık dediyse doğrudur (bilinmeyen kapalı)."""
 
     no: int
     baslik: str
@@ -82,6 +101,8 @@ class Kart:
     ebeveyn: int | None = None
     durum_zamani: datetime | None = None  # son durum etiketinin konduğu an (timeline API)
     yukseltme_zamani: datetime | None = None  # son `yukseltme:` etiketinin (sevkin) konduğu an
+    acik: bool = False
+    brif_ozetleri: tuple[BrifOzeti, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -162,11 +183,9 @@ class Hukum:
 
 @dataclass
 class KosuKaydi:
-    """Bir akış koşusunun kaydı: her model çağrısı (hata olsa da) bir adım; sonuç sınıfı; müdürün
-    açtığı alt kartların doğrulanmış gövde özetleri (alt kart no → sha256)."""
+    """Bir akış koşusunun kaydı: her model çağrısı (hata olsa da) bir adım ve sonuç sınıfı."""
 
     kart: int
     adimlar: list[dict] = field(default_factory=list)
     sonuc: str = "basladi"
-    brif_ozetleri: dict[int, str] = field(default_factory=dict)
     run_id: str = ""  # kayıt deposu ilk yazımda verir (zaman önekli)
