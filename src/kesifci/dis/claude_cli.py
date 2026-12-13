@@ -13,7 +13,7 @@ from pathlib import Path
 from time import monotonic
 
 from omurga.baglayicilar.surec import Ortam, ZamanAsimi, kos
-from omurga.cekirdek.turler import Kart, Soru
+from omurga.cekirdek.turler import HATA_TAVANI, Kart, Soru
 
 BAYRAKLAR = (
     "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk",
@@ -22,7 +22,6 @@ BAYRAKLAR = (
 )  # fmt: skip
 YAPILI_CIKTI = "StructuredOutput"  # --json-schema'nın yanıt aracı (Claude Code 2.1.346)
 OKUMA = "Read"  # salt okur profil: yalnız adı verilen dosya okunur (Glob/Grep dizin tarar)
-HATA_TAVANI = 300  # ölçüme giren ham hata metni (kayıt deposu ayrıca maskeler)
 TUR_TAVANI = 15  # brif yazarı (tahmin); işçinin efordan tavanı Isci profiliyle (sprint 3)
 ISTEK = """Lonca'nın Kethüda'sı olarak aşağıdaki kök kartı istek kabulünden geçir. Çalışma
 dizinindeki bağlam paketini (yalnız şu dosyalar: {paket}) gerektikçe oku; tahmin etme. Kartta işi

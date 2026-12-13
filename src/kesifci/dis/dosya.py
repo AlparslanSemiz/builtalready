@@ -12,15 +12,25 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from omurga.akislar.kayit import maskeli
 from omurga.baglayicilar.surec import KOK
-from omurga.cekirdek.turler import KosuKaydi, KotaOkumasi
+from omurga.cekirdek.turler import HATA_TAVANI, KosuKaydi, KotaOkumasi
 
 
 def toml_oku(yol):
     """Repo kökünden göreli TOML dosyasını okur."""
     with (KOK / yol).open("rb") as f:
         return tomllib.load(f)
+
+
+def maskeli(deger, maske: Callable[[str], str]):
+    """Kayda giden her dizge (iç içe) maskeden geçer ve kısaltılır; tek nokta."""
+    if isinstance(deger, str):
+        return maske(deger)[:HATA_TAVANI]
+    if isinstance(deger, list):
+        return [maskeli(d, maske) for d in deger]
+    if isinstance(deger, dict):
+        return {k: maskeli(d, maske) for k, d in deger.items()}
+    return deger
 
 
 @dataclass(frozen=True)

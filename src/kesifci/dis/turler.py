@@ -2,10 +2,25 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 
 HukumSonucu = Literal["gecti", "ret", "hukum_yok"]
 HUKUM_SONUCLARI: tuple[HukumSonucu, ...] = ("gecti", "ret", "hukum_yok")  # sema/hukum.json ile aynı
+
+
+class Durum(StrEnum):
+    """Kartın durum etiketi: tek liste (github/etiketler.toml `durum:` grubuyla aynı, test)."""
+
+    BRIF = "durum:brif"
+    HAZIR = "durum:hazir"
+    CALISIYOR = "durum:calisiyor"
+    TESLIM = "durum:teslim"
+    DONDU = "durum:dondu"
+    ENGELLI = "durum:engelli"
+
+
+HATA_TAVANI = 300  # kayda, ölçüme ve çıkışa giden ham hata metninin tavanı (tek yer)
 
 
 @dataclass(frozen=True)

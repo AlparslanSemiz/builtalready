@@ -13,9 +13,8 @@ from pathlib import Path
 from time import monotonic
 
 from omurga.baglayicilar.surec import Ortam, ZamanAsimi, kos
-from omurga.cekirdek.turler import Hukum, KanitPaketi
+from omurga.cekirdek.turler import HATA_TAVANI, Hukum, KanitPaketi
 
-HATA_TAVANI = 300
 ISTEM = """Sen Lonca'nın müfettişisin (bağımsız göz). İşi yapan sen değilsin; aşağıdaki BRİF, KAPI
 ÇIKTISI, FARK ve TESLİM'e bakıp hüküm ver. Fark brifin amacını ve kabul ölçütlerini gerçekten
 karşılıyor mu? izinli_yollar dışına yazılmış mı? test silinmiş, zayıflatılmış ya da sahte yeşil mi?
