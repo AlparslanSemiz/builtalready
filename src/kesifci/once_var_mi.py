@@ -4,9 +4,10 @@ I-366).
 
 Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh`
 kuruluysa onunla, yoksa anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia,
-deps.dev (Scorecard puanı). Hiçbir şey yazmaz, kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden,
-liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz, bilinmeyen hücre
-"?". Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
+deps.dev (Scorecard puanı). Hiçbir şey yazmaz, kabuk açmaz (`gh` yalnız `baglayicilar/github.py`
+üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz,
+bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
+`.claude/skills/once-var-mi/SKILL.md`."""
 
 import argparse
 import json

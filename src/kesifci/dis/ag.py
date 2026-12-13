@@ -1,6 +1,6 @@
 """Anahtarsız ağ okuması: HTTPS GET ve GitHub REST (`gh` kuruluysa onunla). Her hata `Taranamadi`
-olur; değer uydurulmaz. Kabuk açılmaz: `gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla
-çağrılır."""
+olur; değer uydurulmaz. Kabuk açılmaz: `gh` yalnız `omurga/baglayicilar/github.py` üzerinden,
+liste argümanıyla çağrılır."""
 
 import http.client
 import json
@@ -9,7 +9,7 @@ import subprocess
 import urllib.parse
 import urllib.request
 
-from omurga.gh import gh
+from omurga.baglayicilar.github import gh
 
 ZAMAN_ASIMI = 20
 

@@ -7,7 +7,8 @@ import argparse
 import datetime as dt
 import re
 
-from omurga.gh import KOK, toml_oku
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.baglayicilar.surec import KOK
 
 YOL = "omurga/kaynaklar.toml"
 TURLER = {"liste", "repo", "haber", "makale", "arac", "veri-seti"}
