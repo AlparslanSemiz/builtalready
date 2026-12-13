@@ -76,6 +76,7 @@ class Kart:
     etiketler: tuple[str, ...] = ()
     ebeveyn: int | None = None
     brif_ozeti: str | None = None
+    durum_zamani: datetime | None = None  # son durum etiketinin konduğu an (timeline API)
 
 
 @dataclass(frozen=True)
