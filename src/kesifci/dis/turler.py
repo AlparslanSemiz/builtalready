@@ -1,6 +1,6 @@
 """Çekirdek türler (alanlar/omurga-mvp.md §4): yalnız veri; G/Ç yok."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 
@@ -52,8 +52,8 @@ class Brif:
 
 @dataclass(frozen=True)
 class Kart:
-    """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı) ve sahibin
-    `onay` yorumları (yazar, zaman); `son_duzenleme` gövdenin son düzenlenme anı."""
+    """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı), sahibin
+    `onay` yorumları (yazar, zaman), gövdenin son düzenlenme anı, gövde (brif) ve etiketler."""
 
     no: int
     baslik: str
@@ -61,6 +61,8 @@ class Kart:
     izinli_yollar: tuple[str, ...] = ()
     onaylar: tuple[tuple[str, datetime], ...] = ()
     son_duzenleme: datetime | None = None
+    govde: str = ""
+    etiketler: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -96,3 +98,48 @@ class KotaAyari:
 
     esik_yuzde: float
     gunluk_tavan: int
+
+
+@dataclass(frozen=True)
+class Soru:
+    """Yapılı soru (kural 7): soru, önerilen cevap ve neden sorulduğu."""
+
+    soru: str
+    oneri: str
+    neden: str
+
+
+@dataclass(frozen=True)
+class Teslim:
+    """İşçinin çıktısının akışın okuduğu kısmı (şema `omurga/sema/teslim.json`): devir özeti ve
+    takıldıysa yapılı soru."""
+
+    ozet: str
+    soru: Soru | None = None
+
+
+@dataclass(frozen=True)
+class KanitPaketi:
+    """Göze kesilmeden giden kanıt: kartın gövdesi (brif), fark ve kapı çıktısı (S1)."""
+
+    govde: str
+    fark: str
+    kapi_ciktisi: str
+
+
+@dataclass(frozen=True)
+class Hukum:
+    """Bir gözün ya da gözlerin birleşik kararı: gecti, ret ya da hukum_yok (kanıt eksik)."""
+
+    sonuc: str
+    neden: str
+    bulgular: tuple[str, ...] = ()
+
+
+@dataclass
+class KosuKaydi:
+    """Bir akış koşusunun kaydı: her model çağrısı (hata olsa da) bir adım; sonuç sınıfı."""
+
+    kart: int
+    adimlar: list[dict] = field(default_factory=list)
+    sonuc: str = "basladi"
