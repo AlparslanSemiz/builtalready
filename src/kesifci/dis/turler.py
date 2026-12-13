@@ -18,13 +18,11 @@ class Olcut:
 
 @dataclass(frozen=True)
 class DegisenDosya:
-    """Farkın bir dosyası (bağdaştırıcı `git diff --raw --numstat`'tan üretir): durum A, M, D ya da
-    R; ikili dosyada satır sayıları None; `kip` git dosya kipi (120000 bağ, 160000 alt modül)."""
+    """Farkın bir dosyası (bağdaştırıcı `git diff --raw -M`'den üretir): git durum kodu (A, M, D,
+    R100…); `kip` git dosya kipi (120000 sembolik bağ, 160000 alt modül)."""
 
     yol: str
     durum: str
-    eklenen: int | None
-    silinen: int | None
     kip: str = "100644"
     eski_yol: str | None = None
 
