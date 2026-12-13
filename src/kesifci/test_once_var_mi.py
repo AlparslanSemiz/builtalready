@@ -1,5 +1,5 @@
-"""once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (omurga/ornek/once_var_mi, 13.12.2026) birleştirme ve tablo;
-ağ hatasında "taranamadı" ve uydurma değer yok; sorgu kabuğa girmez."""
+"""once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (omurga/ornek/once_var_mi, 13.12.2026)
+birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu kabuğa girmez."""
 
 import json
 import pathlib
@@ -46,13 +46,13 @@ def kayitli_ag(monkeypatch):
 
 def test_liste_basligi_esigi_rozet_ve_github_disi():
     adlar = [a["ad"] for a in ovm.liste_ara(ornek("awesome.md"), SORGU)]
-    assert adlar[:2] == [
+    # başlıkta en çok sözcük önde
+    assert adlar[:2] == ["Claude Code Hooks Guide", "inoX-Network/claude-code-safety-guard"]
+    assert {
+        "JeongJaeSoon/agent-guard",
+        "ferrumclaudepilgrim/claude-code-android",
         "Claude Code Hooks Guide",
-        "inoX-Network/claude-code-safety-guard",
-    ]  # başlıkta en çok sözcük önde
-    assert {"JeongJaeSoon/agent-guard", "ferrumclaudepilgrim/claude-code-android", "Claude Code Hooks Guide"} <= set(
-        adlar
-    )
+    } <= set(adlar)
     assert "x/unrelated" not in adlar and not any("rozet" in a for a in adlar)
 
 
@@ -85,7 +85,8 @@ def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
         ovm.main([SORGU])
     assert cikis.value.code and "taranamadı" in str(cikis.value.code)
     cikti = capsys.readouterr().out
-    assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 3  # github-arama, awesome, hn; deps.dev'e aday yok
+    # github-arama, awesome, hn; deps.dev'e aday yok
+    assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 3
 
 
 def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
@@ -103,7 +104,8 @@ def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "ad, gecerli", [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)]
+    "ad, gecerli",
+    [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)],
 )
 def test_repo_adi(ad, gecerli):
     assert bool(ovm.REPO_ADI.fullmatch(ad)) is gecerli
@@ -165,14 +167,21 @@ def test_once_kayitta_arar_ve_adayi_isaretler(kayitli_ag, monkeypatch):
 
 
 def test_yazilan_sakli_sorgularla_kosar(monkeypatch, capsys):
-    """`--yazilan <ad>` kendi parçamızın saklı her sorgusunu tarar (I-366); bilinmeyen ad ve iki girdi birden hatadır."""
+    """`--yazilan <ad>` kendi parçamızın saklı her sorgusunu tarar (I-366); bilinmeyen ad ve iki
+    girdi birden hatadır."""
     veri = {"kaynak": [], "yazilan": [{"ad": "belge", "aranan": ["a b", "c d"]}]}
     monkeypatch.setattr(ovm.kaynaklar, "yukle", lambda: veri)
     kosulan = []
 
     def tara(sorgu, kol=None):
         kosulan.append((sorgu, kol))
-        return {"aranan": sorgu, "kayitta": [], "bakilan_kaynaklar": ["hn"], "taranamadi": {}, "adaylar": []}
+        return {
+            "aranan": sorgu,
+            "kayitta": [],
+            "bakilan_kaynaklar": ["hn"],
+            "taranamadi": {},
+            "adaylar": [],
+        }
 
     monkeypatch.setattr(ovm, "tara", tara)
     ovm.main(["--yazilan", "belge", "--json"])
