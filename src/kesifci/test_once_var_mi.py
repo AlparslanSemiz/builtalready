@@ -162,3 +162,24 @@ def test_once_kayitta_arar_ve_adayi_isaretler(kayitli_ag, monkeypatch):
     bizde = {a["ad"]: a["bizde"] for a in ovm.tara(SORGU)["adaylar"]}
     assert bizde["Dicklesworthstone/destructive_command_guard"] == "elendi: sınama"
     assert bizde["inoX-Network/claude-code-safety-guard"] == ""
+
+
+def test_yazilan_sakli_sorgularla_kosar(monkeypatch, capsys):
+    """`--yazilan <ad>` kendi parçamızın saklı her sorgusunu tarar (I-366); bilinmeyen ad ve iki girdi birden hatadır."""
+    veri = {"kaynak": [], "yazilan": [{"ad": "belge", "aranan": ["a b", "c d"]}]}
+    monkeypatch.setattr(ovm.kaynaklar, "yukle", lambda: veri)
+    kosulan = []
+
+    def tara(sorgu, kol=None):
+        kosulan.append((sorgu, kol))
+        return {"aranan": sorgu, "kayitta": [], "bakilan_kaynaklar": ["hn"], "taranamadi": {}, "adaylar": []}
+
+    monkeypatch.setattr(ovm, "tara", tara)
+    ovm.main(["--yazilan", "belge", "--json"])
+    assert kosulan == [("a b", None), ("c d", None)]
+    assert [s["aranan"] for s in json.loads(capsys.readouterr().out)] == ["a b", "c d"]
+    with pytest.raises(SystemExit, match="yazılan parça yok"):
+        ovm.main(["--yazilan", "uydurma"])
+    for argv in ([], ["x", "--yazilan", "belge"], ["  "]):
+        with pytest.raises(SystemExit):
+            ovm.main(argv)

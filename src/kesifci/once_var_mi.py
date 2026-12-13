@@ -1,4 +1,5 @@
-"""`uv run python -m omurga once-var-mi "<sorgu>" [--kol <ad>] [--json]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360).
+"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> [--kol <ad>] [--json]`: yazmadan önce, iş büyüyünce ve
+yazdıktan sonra dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
 
 Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh` kuruluysa onunla, yoksa
 anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia, deps.dev (Scorecard puanı). Hiçbir şey yazmaz,
@@ -249,17 +250,29 @@ def tablo(sonuc):
     return "\n".join(satirlar)
 
 
+def yazilan_sorgulari(ad):
+    """Kendi yazdığımız parçanın saklı sorguları (`kaynaklar.toml` `[[yazilan]]`; I-366: daha iyisi çıktı mı)."""
+    for y in kaynaklar.yukle().get("yazilan", []):
+        if y["ad"] == ad:
+            return y["aranan"]
+    raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {ad}")
+
+
 def main(argv=None):
     ayr = argparse.ArgumentParser(prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz).")
-    ayr.add_argument("sorgu")
+    ayr.add_argument("sorgu", nargs="?")
     ayr.add_argument("--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)")
+    ayr.add_argument("--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla")
     ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
     arg = ayr.parse_args(argv)
-    if not arg.sorgu.strip():
-        ayr.error("sorgu boş")
-    sonuc = tara(arg.sorgu, arg.kol)
-    print(json.dumps(sonuc, ensure_ascii=False, indent=2) if arg.json else tablo(sonuc))
-    if not sonuc["bakilan_kaynaklar"]:
+    if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
+        ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
+    sonuclar = [tara(s, arg.kol) for s in (yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu])]
+    if arg.json:
+        print(json.dumps(sonuclar if arg.yazilan else sonuclar[0], ensure_ascii=False, indent=2))
+    else:
+        print("\n\n".join(tablo(s) for s in sonuclar))
+    if not all(s["bakilan_kaynaklar"] for s in sonuclar):
         sys.exit("once-var-mi: hiçbir kaynak taranamadı; sonuç yok sayılır")
 
 

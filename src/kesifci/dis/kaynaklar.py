@@ -1,5 +1,6 @@
 """Kaynak veri tabanı (`omurga/kaynaklar.toml`; I-361): yükleme, şema denetimi, kayıt eşleme ve bakım vadesi.
-`uv run python -m omurga kaynak vade [--bugun YYYY-AA-GG] [--alan BIRIM]`: bakış sıklığı dolan kayıtları listeler (keşif işinin girdisi)."""
+`uv run python -m omurga kaynak vade [--bugun YYYY-AA-GG] [--alan BIRIM]`: bakış sıklığı dolan kayıtları listeler (keşif işinin girdisi);
+kendi yazdığımız parçalar (`[[yazilan]]`, I-366) da "daha iyisi çıktı mı" diye listelenir (omurga kolunun işidir)."""
 
 import argparse
 import datetime as dt
@@ -27,6 +28,7 @@ ALANLAR = (
 )
 ISTEGE_BAGLI = ("tarama",)
 ELENEN_ALANLARI = ("ad", "url", "neden", "tarih")
+YAZILAN_ALANLARI = ("ad", "yol", "neden", "aranan", "son_bakis", "bakis_sikligi")
 BIRIMLER = {
     "genel",
     "omurga",
@@ -109,6 +111,23 @@ def _elenen_sorunlari(e):
     return s + ([] if _tarih_mi(e["tarih"]) else ["tarih YYYY-AA-GG olmalı"])
 
 
+def _yazilan_sorunlari(y):
+    """Kendi yazdığımız parça: saklı sorgu (`aranan`) dolu, dönemsel bakışı var, yolu repoda (boşsa henüz yazılıyor)."""
+    if set(y) != set(YAZILAN_ALANLARI):
+        return [f"alanlar tam {', '.join(YAZILAN_ALANLARI)} olmalı"]
+    aranan = y["aranan"]
+    if not isinstance(aranan, list) or not aranan or not all(isinstance(a, str) and a.strip() for a in aranan):
+        return ["aranan dolu bir sorgu listesi olmalı"]
+    if not all(isinstance(y[a], str) for a in YAZILAN_ALANLARI if a != "aranan"):
+        return ["aranan dışındaki alanlar metin olmalı"]
+    s = [] if y["ad"].strip() and y["neden"].strip() else ["ad ve neden dolu olmalı"]
+    if y["yol"] and not _referans_var(y["yol"]):
+        s.append(f"yol repo içinde bir dosya olmalı: {y['yol']}")
+    if SIKLIK.get(y["bakis_sikligi"]) is None:
+        s.append("bakis_sikligi haftalik, aylik ya da ceyreklik olmalı (yazılan parçaya dönemsel bakılır)")
+    return s + ([] if not y["son_bakis"] or _tarih_mi(y["son_bakis"]) else ["son_bakis YYYY-AA-GG olmalı"])
+
+
 def anahtar(url):
     """Eşleme ve yineleme anahtarı: GitHub reposu için `sahip/ad` (küçük harf, `.git` ve son `/` yok), öteki için url."""
     repo = repo_adi(url)
@@ -122,7 +141,9 @@ def sorunlar(veri):
         hatalar += [f"{k.get('ad', '?')}: {s}" for s in _kayit_sorunlari(k)]
     for e in veri.get("elenen", []):
         hatalar += [f"elenen {e.get('ad', '?')}: {s}" for s in _elenen_sorunlari(e)]
-    for k in veri.get("kaynak", []) + veri.get("elenen", []):
+    for y in veri.get("yazilan", []):
+        hatalar += [f"yazilan {y.get('ad', '?')}: {s}" for s in _yazilan_sorunlari(y)]
+    for k in veri.get("kaynak", []) + veri.get("elenen", []) + veri.get("yazilan", []):
         anahtarlar = {str(k.get("ad", "")).lower(), anahtar(str(k.get("url", "")))} - {""}
         hatalar += [f"yineleniyor: {a}" for a in sorted(anahtarlar & gorulen)]
         gorulen |= anahtarlar
@@ -143,17 +164,16 @@ def kayit_durumu(veri):
 
 
 def vadesi_gelenler(veri, bugun, alan=None):
-    """Bakış sıklığı dolan (ya da hiç bakılmamış) kayıtlar; en eski önce.
-    `alan` verilmişse yalnız birimlerinde o alan ya da "genel" olanlar kalır."""
+    """Bakış sıklığı dolan (ya da hiç bakılmamış) kayıtlar; en eski önce. `alan` verilmişse yalnız birimlerinde o alan ya da
+    "genel" olanlar kalır. Kendi yazdığımız parçalar (`yazilan`) omurganındır: `alan` boş ya da omurga iken eklenir."""
+    adaylar = [k for k in veri.get("kaynak", []) if alan is None or {alan, "genel"} & set(_birimler(k))]
+    if alan in (None, "omurga"):
+        adaylar += veri.get("yazilan", [])
     gelen = []
-    for k in veri.get("kaynak", []):
+    for k in adaylar:
         gun = SIKLIK.get(k["bakis_sikligi"])
-        if gun is None:
-            continue
-        if alan is not None and not {alan, "genel"} & set(_birimler(k)):
-            continue
         son = dt.date.fromisoformat(k["son_bakis"]) if k["son_bakis"] else dt.date.min
-        if (bugun - son).days >= gun:
+        if gun is not None and (bugun - son).days >= gun:
             gelen.append((son, k))
     return [k for _, k in sorted(gelen, key=lambda g: g[0])]
 
@@ -169,8 +189,13 @@ def main(argv=None):
         hatalar = sorunlar(veri)
         print(
             "\n".join(hatalar)
-            or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, sorun yok"
+            or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, "
+            f"{len(veri.get('yazilan', []))} yazılan, sorun yok"
         )
         raise SystemExit(1 if hatalar else 0)
     for k in vadesi_gelenler(veri, arg.bugun, arg.alan):
-        print(f"{k['ad']}\t{k['bakis_sikligi']}\tson bakış {k['son_bakis'] or 'hiç'}\t{k['url']}")
+        nerede = (
+            k.get("url")
+            or f"yazılan ({k['yol'] or 'yazılıyor'}): uv run python -m omurga once-var-mi --yazilan {k['ad']}"
+        )
+        print(f"{k['ad']}\t{k['bakis_sikligi']}\tson bakış {k['son_bakis'] or 'hiç'}\t{nerede}")
