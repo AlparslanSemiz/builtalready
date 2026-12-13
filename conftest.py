@@ -13,6 +13,12 @@ def brif_semasi():
 
 
 @pytest.fixture(scope="session")
+def model_ayari():
+    """ayar.toml `[model]`: izinli küme ve sınıf eşlemesi."""
+    return toml_oku("omurga/ayar.toml")["model"]
+
+
+@pytest.fixture(scope="session")
 def kilitli():
     """ayar.toml `[kapi] kilitli`: işçinin hiç yazamadığı yollar."""
     return tuple(toml_oku("omurga/ayar.toml")["kapi"]["kilitli"])
