@@ -96,7 +96,7 @@ def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
         goruldu["arg"], goruldu["kw"] = arg, kw
         return subprocess.CompletedProcess(arg, 0, stdout="{}")
 
-    monkeypatch.setattr(ag.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/gh")
     monkeypatch.setattr(ag.subprocess, "run", run)
     kotu = "x; rm -rf / $(id) `id`"
     ovm.github("search/repositories", {"q": kotu})

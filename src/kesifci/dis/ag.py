@@ -4,12 +4,11 @@ liste argümanıyla çağrılır."""
 
 import http.client
 import json
-import shutil
 import subprocess
 import urllib.parse
 import urllib.request
 
-from omurga.baglayicilar.github import gh
+from omurga.baglayicilar.github import gh, kurulu
 
 ZAMAN_ASIMI = 20
 
@@ -40,7 +39,7 @@ def github(yol, parametre=None, ham=False):
     döndürür."""
     parametre = parametre or {}
     kabul = "application/vnd.github.raw" if ham else "application/vnd.github+json"
-    if shutil.which("gh"):
+    if kurulu():
         arg = ["api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]
         for ad, deger in parametre.items():
             arg += ["-f", f"{ad}={deger}"]
