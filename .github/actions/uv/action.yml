@@ -1,0 +1,12 @@
+# uv ikilisi tek yerde (sürüm + sha256 sabit; üçüncü taraf eylem yok): `$RUNNER_TEMP/uv`.
+name: uv
+description: uv resmî ikilisini sürüm ve sha256 denetimiyle RUNNER_TEMP'e kurar
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSLO https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-gnu.tar.gz
+        echo '7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595  uv-x86_64-unknown-linux-gnu.tar.gz' | sha256sum -c
+        tar -xzf uv-x86_64-unknown-linux-gnu.tar.gz --strip-components=1
