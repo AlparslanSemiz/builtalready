@@ -1,6 +1,9 @@
 """Kaynak veri tabanı (`omurga/kaynaklar.toml`; I-361): yükleme, şema denetimi, kayıt eşleme ve bakım vadesi.
 `uv run python -m omurga kaynak vade [--bugun YYYY-AA-GG] [--alan BIRIM]`: bakış sıklığı dolan kayıtları listeler (keşif işinin girdisi)."""
-import argparse, datetime as dt, re
+
+import argparse
+import datetime as dt
+import re
 
 from omurga.gh import KOK, toml_oku
 
@@ -9,10 +12,35 @@ TURLER = {"liste", "repo", "haber", "makale", "arac", "veri-seti"}
 DURUMLAR = {"kullaniliyor", "dene", "parcasini-al", "oku", "izle"}
 SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TARAMA = {"github-arama", "hn", "depsdev", "awesome"}
-ALANLAR = ("ad", "url", "tur", "alan", "durum", "ne_icin", "referans", "son_bakis", "bakis_sikligi", "lisans", "dogrulandi")
+ALANLAR = (
+    "ad",
+    "url",
+    "tur",
+    "alan",
+    "durum",
+    "ne_icin",
+    "referans",
+    "son_bakis",
+    "bakis_sikligi",
+    "lisans",
+    "dogrulandi",
+)
 ISTEGE_BAGLI = ("tarama",)
 ELENEN_ALANLARI = ("ad", "url", "neden", "tarih")
-BIRIMLER = {"genel", "omurga", "tezgahhane", "hane", "teftis", "ogrenim", "yasam", "oyun", "video", "uygulama-web", "arastirma", "arge"}
+BIRIMLER = {
+    "genel",
+    "omurga",
+    "tezgahhane",
+    "hane",
+    "teftis",
+    "ogrenim",
+    "yasam",
+    "oyun",
+    "video",
+    "uygulama-web",
+    "arastirma",
+    "arge",
+}
 URL = re.compile(r"https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 
@@ -38,12 +66,21 @@ def _birimler(k):
     return k["alan"] if isinstance(k["alan"], list) else [k["alan"]]
 
 
-def _kayit_sorunlari(k):
-    s = [f"eksik alan {a}" for a in ALANLAR if a not in k] + [f"bilinmeyen alan {a}" for a in k if a not in ALANLAR + ISTEGE_BAGLI]
+def _bicim_sorunlari(k):
+    """Alan adları tam ve türleri doğru mu; değil ise değer denetimine geçilmez."""
+    s = [f"eksik alan {a}" for a in ALANLAR if a not in k]
+    s += [f"bilinmeyen alan {a}" for a in k if a not in ALANLAR + ISTEGE_BAGLI]
     if s:
         return s
-    if not all(isinstance(k[a], str) for a in ALANLAR if a not in ("alan", "dogrulandi")) or not isinstance(k["dogrulandi"], bool):
+    metinler = all(isinstance(k[a], str) for a in ALANLAR if a not in ("alan", "dogrulandi"))
+    if not metinler or not isinstance(k["dogrulandi"], bool):
         return ["alan türü yanlış (metin ya da dogrulandi için true/false)"]
+    return []
+
+
+def _kayit_sorunlari(k):
+    if s := _bicim_sorunlari(k):
+        return s
     alan = _birimler(k)
     if not k["ad"].strip() or not URL.fullmatch(k["url"]):
         s.append("ad dolu ve url gerçek bir https adresi olmalı")
@@ -106,7 +143,8 @@ def kayit_durumu(veri):
 
 
 def vadesi_gelenler(veri, bugun, alan=None):
-    """Bakış sıklığı dolan (ya da hiç bakılmamış) kayıtlar; en eski önce. `alan` verilmişse yalnız birimlerinde o alan ya da "genel" olanlar kalır."""
+    """Bakış sıklığı dolan (ya da hiç bakılmamış) kayıtlar; en eski önce.
+    `alan` verilmişse yalnız birimlerinde o alan ya da "genel" olanlar kalır."""
     gelen = []
     for k in veri.get("kaynak", []):
         gun = SIKLIK.get(k["bakis_sikligi"])
@@ -129,7 +167,10 @@ def main(argv=None):
     veri = yukle()
     if arg.eylem == "denetle":
         hatalar = sorunlar(veri)
-        print("\n".join(hatalar) or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, sorun yok")
+        print(
+            "\n".join(hatalar)
+            or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, sorun yok"
+        )
         raise SystemExit(1 if hatalar else 0)
     for k in vadesi_gelenler(veri, arg.bugun, arg.alan):
         print(f"{k['ad']}\t{k['bakis_sikligi']}\tson bakış {k['son_bakis'] or 'hiç'}\t{k['url']}")
