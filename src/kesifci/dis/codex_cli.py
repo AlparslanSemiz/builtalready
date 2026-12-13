@@ -76,7 +76,9 @@ def _celiski(veri: dict) -> str | None:
 
 @dataclass(frozen=True)
 class CodexGoz:
-    """`Goz` portu: `aile` yapılandırmadan (ayar `goz_aileleri`), modelin beyanından değil."""
+    """`Goz` portu: `aile` yapılandırmadan (ayar `goz_aileleri`), modelin beyanından değil.
+    `calistir` verilirse istem Codex yerine ona gider (Claude gözü: `ClaudeKosucu.goz`); şema,
+    çelişki ve `hukum_yok` denetimi iki ailede aynıdır."""
 
     aile: str
     sema: dict
@@ -84,15 +86,22 @@ class CodexGoz:
     degiskenler: dict[str, str]
     olcum: list[dict]
     zaman_asimi: float = 600
+    calistir: Callable[[str], tuple[dict | None, dict]] | None = None
 
     def hukum(self, paket: KanitPaketi) -> Hukum:
         """Kanıt paketine hüküm; her yolda ölçüm havuza girer."""
         bas = monotonic()
+        istem = ISTEM.format(
+            govde=paket.govde,
+            kapi=paket.kapi_ciktisi,
+            fark=paket.fark,
+            teslim=json.dumps(paket.teslim, ensure_ascii=False, indent=1),
+        )
         try:
-            veri, olcum = self._kos(paket)
+            veri, olcum = (self.calistir or self._kos)(istem)
         except OSError as yok:  # codex başlatılamadı, geçici dizin ya da şema yazılamadı
             veri, olcum = None, {"hata": f"göz koşmadı: {yok}"[:HATA_TAVANI]}
-        olcum |= {"model": "codex", "sure_sn": round(monotonic() - bas, 1)}
+        olcum |= {"model": olcum.get("model", "codex"), "sure_sn": round(monotonic() - bas, 1)}
         if veri is not None and (sorunlar := self.denetle(veri)):
             olcum["hata"], veri = f"şemaya uymuyor: {sorunlar[:3]}", None
         if veri is not None and (celiski := _celiski(veri)):
@@ -106,14 +115,8 @@ class CodexGoz:
         bulgular = tuple(f"{b['dosya']}:{b['satir']} {b['aciklama']}" for b in veri["bulgular"])
         return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular)
 
-    def _kos(self, paket: KanitPaketi) -> tuple[dict | None, dict]:
+    def _kos(self, istem: str) -> tuple[dict | None, dict]:
         """(hüküm verisi ya da None, ölçüm). Göz boş dizinde; şema ve çıktı ayrı geçici dizinde."""
-        istem = ISTEM.format(
-            govde=paket.govde,
-            kapi=paket.kapi_ciktisi,
-            fark=paket.fark,
-            teslim=json.dumps(paket.teslim, ensure_ascii=False, indent=1),
-        )
         with (
             tempfile.TemporaryDirectory(prefix="lonca-goz-") as bos,
             tempfile.TemporaryDirectory(prefix="lonca-goz-cikti-") as dis,
