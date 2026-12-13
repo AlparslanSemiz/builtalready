@@ -36,7 +36,8 @@ FARK:
 TESLİM:
 {teslim}
 """
-KIRMIZI_BAYRAK = ("uydurma_kanit", "kapiyi_gevsetiyor", "kapsam_disi_degisiklik")
+KIRMIZI_BAYRAK = ("uydurma_kanit", "kapiyi_gevsetiyor", "kapsam_disi_degisiklik", "gereksiz_kod")
+YESIL_SART = ("repo_standardi", "hazir_arac_yeterli")  # `gecti` için doğru olmalı
 
 
 def kati_sema(sema: Any) -> Any:
@@ -66,10 +67,15 @@ def kullanim(jsonl: str) -> dict:
             else None
         )
         if isinstance(u, dict):
-            girdi += u.get("input_tokens", 0)
-            onbellek += u.get("cached_input_tokens", 0)
-            cikti += u.get("output_tokens", 0)
+            girdi += _sayi(u.get("input_tokens"))
+            onbellek += _sayi(u.get("cached_input_tokens"))
+            cikti += _sayi(u.get("output_tokens"))
     return {"girdi_token": girdi - onbellek, "onbellek_token": onbellek, "cikti_token": cikti}
+
+
+def _sayi(deger: object) -> int:
+    """Token sayacı tamsayı değilse 0 (okunamayan sayaç ölçümü bozmaz)."""
+    return deger if isinstance(deger, int) and not isinstance(deger, bool) else 0
 
 
 def _celiski(veri: dict) -> str | None:
@@ -78,7 +84,7 @@ def _celiski(veri: dict) -> str | None:
         return None
     if not (veri["olcutler_karsilandi"]["deger"] and veri["istege_uyuyor"]["deger"]):
         return "gecti ama ölçüt ya da istek karşılanmadı diyor"
-    bayrak = [b for b in KIRMIZI_BAYRAK if veri[b]]
+    bayrak = [b for b in KIRMIZI_BAYRAK if veri[b]] + [b for b in YESIL_SART if not veri[b]]
     return f"gecti ama {bayrak}" if bayrak else None
 
 
@@ -103,8 +109,11 @@ class CodexGoz:
         if veri is not None and (celiski := _celiski(veri)):
             olcum["hata"], veri = f"çelişkili hüküm: {celiski}", None
         self.olcum.append(olcum)
-        if veri is None:
-            return Hukum("hukum_yok", f"göz hüküm veremedi: {olcum['hata']}", self.aile)
+        if veri is None:  # ham hata (stderr) hükme girmez: yalnız maskelenen koşu kaydında
+            neden = str(olcum.get("hata", "")).split(":", 1)[0]
+            return Hukum(
+                "hukum_yok", f"göz hüküm veremedi ({neden}); ayrıntı koşu kaydında", self.aile
+            )
         bulgular = tuple(f"{b['dosya']}:{b['satir']} {b['aciklama']}" for b in veri["bulgular"])
         return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular)
 
@@ -131,10 +140,15 @@ class CodexGoz:
                 )
             except ZamanAsimi:
                 return None, {"hata": f"süre kutusu doldu ({self.zaman_asimi:g} sn)"}
+            except OSError as yok:  # codex kurulu değil ya da başlatılamadı
+                return None, {"hata": f"codex başlatılamadı: {yok}"[:HATA_TAVANI]}
             olcum = kullanim(jsonl)
             if kod != 0 or not cikis.exists():
                 return None, olcum | {"hata": f"codex {kod}: {hata[-HATA_TAVANI:]}"}
             try:
-                return json.loads(cikis.read_text(encoding="utf-8")), olcum
-            except ValueError as bozuk:
-                return None, olcum | {"hata": f"çıktı JSON değil: {bozuk}"[:HATA_TAVANI]}
+                veri = json.loads(cikis.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as bozuk:
+                return None, olcum | {"hata": f"çıktı okunamadı: {bozuk}"[:HATA_TAVANI]}
+            if veri is None:
+                return None, olcum | {"hata": "çıktı boş: null"}
+            return veri, olcum

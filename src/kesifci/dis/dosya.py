@@ -59,20 +59,33 @@ class DosyaKayitDeposu:
                 return ozet
         return None
 
-    def kota_oku(self) -> KotaOkumasi | None:
-        """Son Claude koşusunun `rate_limit_event` okuması; okunamazsa None (tavanın yarısı)."""
-        olcumler = [
+    def _claude_olcumleri(self) -> list[dict]:
+        """Claude koşularının ölçümleri eskiden yeniye (Codex ölçümünde kota yoktur)."""
+        return [
             o
             for k in self._kayitlar()
             for a in k.get("adimlar") or []
             for o in a.get("kullanim") or []
+            if o.get("model") != "codex"
         ]
-        for olcum in reversed(olcumler):
-            if kota := olcum.get("kota"):
-                try:
-                    return KotaOkumasi(
-                        float(kota["yuzde"]), datetime.fromisoformat(kota["sifirlanma"])
-                    )
-                except (KeyError, TypeError, ValueError):
-                    return None
-        return None
+
+    def kota_oku(self) -> KotaOkumasi | None:
+        """Yalnız SON Claude koşusunun okuması; onda kota yoksa ya da okunamazsa None (eski okumaya
+        dönülmez: tavanın yarısı)."""
+        olcumler = self._claude_olcumleri()
+        kota = olcumler[-1].get("kota") if olcumler else None
+        if not isinstance(kota, dict):
+            return None
+        try:
+            return KotaOkumasi(float(kota["yuzde"]), datetime.fromisoformat(kota["sifirlanma"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def bugun_kosu(self, gun: str) -> int:
+        """`gun` (YYYY-AA-GG) günü başlayan model koşusu adımı sayısı (kota tavanı için)."""
+        return sum(
+            1
+            for k in self._kayitlar()
+            for a in k.get("adimlar") or []
+            if str(a.get("basladi", "")).startswith(gun) and a.get("kullanim")
+        )
