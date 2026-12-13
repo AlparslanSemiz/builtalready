@@ -169,3 +169,4 @@ class KosuKaydi:
     adimlar: list[dict] = field(default_factory=list)
     sonuc: str = "basladi"
     brif_ozetleri: dict[int, str] = field(default_factory=dict)
+    run_id: str = ""  # kayıt deposu ilk yazımda verir (zaman önekli)
