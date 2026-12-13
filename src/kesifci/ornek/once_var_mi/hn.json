@@ -1,0 +1,22 @@
+{
+ "hits": [
+  {
+   "title": "Show HN: Bright Lines – a fail-closed guard hook for Claude Code",
+   "url": "https://github.com/LeriderTechnologies/bright-lines",
+   "points": 2,
+   "objectID": "50496350"
+  },
+  {
+   "title": "Show HN: Guard hooks for Claude Code, tested against a public corpus",
+   "url": "https://github.com/skillkeel/skillkeel-starter",
+   "points": 2,
+   "objectID": "50042172"
+  },
+  {
+   "title": "Show HN: AgentLint v0.5 – 42 rules, stack-aware guardrails for AI agents",
+   "url": null,
+   "points": 4,
+   "objectID": "47116780"
+  }
+ ]
+}

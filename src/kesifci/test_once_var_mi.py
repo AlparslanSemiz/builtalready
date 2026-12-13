@@ -1,0 +1,109 @@
+"""once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (omurga/ornek/once_var_mi, 13.12.2026) birleştirme ve tablo;
+ağ hatasında "taranamadı" ve uydurma değer yok; sorgu kabuğa girmez."""
+import json, pathlib, subprocess
+
+import pytest
+
+from omurga import once_var_mi as ovm
+
+ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
+SORGU = "claude code hook guard"
+
+
+def ornek(ad):
+    return (ORNEK / ad).read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def kayitli_ag(monkeypatch):
+    """GitHub ve HTTPS çağrılarını kayıtlı cevaplara bağlar; çağrılan yolları döndürür."""
+    cagrilar = []
+
+    def github(yol, parametre=None, ham=False):
+        cagrilar.append(yol)
+        if yol == "search/repositories":
+            return ornek("github_arama.json")
+        if yol.endswith("/readme"):
+            return ornek("awesome.md")
+        raise ovm.Taranamadi("HTTP Error 404: Not Found")
+
+    def getir(url, basliklar=None):
+        cagrilar.append(url)
+        if url.startswith("https://hn.algolia.com/"):
+            return ornek("hn.json")
+        if "Dicklesworthstone" in url:
+            return ornek("depsdev.json")
+        raise ovm.Taranamadi("HTTP Error 404: Not Found")
+
+    monkeypatch.setattr(ovm, "github", github)
+    monkeypatch.setattr(ovm, "getir", getir)
+    return cagrilar
+
+
+def test_liste_basligi_esigi_rozet_ve_github_disi():
+    adlar = [a["ad"] for a in ovm.liste_ara(ornek("awesome.md"), SORGU)]
+    assert adlar[:2] == ["Claude Code Hooks Guide", "inoX-Network/claude-code-safety-guard"]  # başlıkta en çok sözcük önde
+    assert {"JeongJaeSoon/agent-guard", "ferrumclaudepilgrim/claude-code-android", "Claude Code Hooks Guide"} <= set(adlar)
+    assert "x/unrelated" not in adlar and not any("rozet" in a for a in adlar)
+
+
+def test_tara_birlestirir_ve_uydurmaz(kayitli_ag):
+    sonuc = ovm.tara(SORGU)
+    assert sonuc["bakilan_kaynaklar"] == ["awesome", "github-arama", "hn", "deps.dev"]
+    adaylar = {a["ad"]: a for a in sonuc["adaylar"]}
+    dcg = adaylar["Dicklesworthstone/destructive_command_guard"]
+    assert (dcg["yildiz"], dcg["lisans"], dcg["scorecard"]) == (6435, "NOASSERTION", "8.2")
+    assert adaylar["LeriderTechnologies/bright-lines"]["kaynak"] == ["hn (2 puan)"]
+    # repo uç noktası 404 verdi: değer "?" kalır, neden yazılır
+    assert adaylar["JeongJaeSoon/agent-guard"]["yildiz"] == "?"
+    assert "repos/JeongJaeSoon/agent-guard" in sonuc["taranamadi"]
+
+
+def test_kol_listesi_yalniz_kol_verilince(kayitli_ag):
+    ovm.tara(SORGU)
+    assert "repos/hesreallyhim/awesome-claude-code/readme" not in kayitli_ag
+    ovm.tara(SORGU, kol="omurga")
+    assert "repos/hesreallyhim/awesome-claude-code/readme" in kayitli_ag
+
+
+def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
+    def kopuk(*_, **__):
+        raise ovm.Taranamadi("<urlopen error [Errno 8] nodename nor servname provided>")
+
+    monkeypatch.setattr(ovm, "github", kopuk)
+    monkeypatch.setattr(ovm, "getir", kopuk)
+    with pytest.raises(SystemExit) as cikis:
+        ovm.main([SORGU])
+    assert cikis.value.code and "taranamadı" in str(cikis.value.code)
+    cikti = capsys.readouterr().out
+    assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 3  # github-arama, awesome, hn; deps.dev'e aday yok
+
+
+def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
+    goruldu = {}
+
+    def run(arg, **kw):
+        goruldu["arg"], goruldu["kw"] = arg, kw
+        return subprocess.CompletedProcess(arg, 0, stdout="{}")
+
+    monkeypatch.setattr(ovm.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr(ovm.subprocess, "run", run)
+    kotu = "x; rm -rf / $(id) `id`"
+    ovm.github("search/repositories", {"q": kotu})
+    assert f"q={kotu}" in goruldu["arg"] and "shell" not in goruldu["kw"]
+
+
+@pytest.mark.parametrize("ad, gecerli", [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)])
+def test_repo_adi(ad, gecerli):
+    assert bool(ovm.REPO_ADI.fullmatch(ad)) is gecerli
+
+
+def test_json_cikti_hazir_arac_alanlarini_tasir(kayitli_ag, capsys):
+    ovm.main([SORGU, "--json"])
+    veri = json.loads(capsys.readouterr().out)
+    assert {"aranan", "bakilan_kaynaklar", "taranamadi", "adaylar"} <= set(veri)
+
+
+def test_yalniz_https():
+    with pytest.raises(ovm.Taranamadi):
+        ovm.getir("file:///etc/passwd")
