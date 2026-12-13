@@ -51,14 +51,6 @@ class DosyaKayitDeposu:
             kayitlar.append(veri if isinstance(veri, dict) else None)
         return kayitlar
 
-    def brif_ozeti(self, no: int) -> str | None:
-        """Müdürün en son kayda yazdığı alt kart özeti."""
-        for kayit in reversed(self._kayitlar()):
-            ozet = ((kayit or {}).get("brif_ozetleri") or {}).get(str(no))
-            if isinstance(ozet, str):
-                return ozet
-        return None
-
     def _son_claude_olcumu(self) -> dict | None:
         """En yeni Claude ölçümü (Codex ölçümünde kota yoktur); ondan sonra okunamayan kayıt varsa
         None: o kayıt daha yeni bir Claude koşusu olabilir (eski okumaya dönülmez)."""
