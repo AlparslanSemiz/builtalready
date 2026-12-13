@@ -41,6 +41,7 @@ def aday_repodan(r):
 
 
 def bos_aday(ad, link):
+    """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
     return {
         "ad": ad,
         "link": link,
@@ -55,11 +56,13 @@ def bos_aday(ad, link):
 
 
 def github_ara(sorgu):
+    """GitHub repo aramasından adayları getirir."""
     veri = json_oku(github("search/repositories", {"q": sorgu, "per_page": GITHUB_AZAMI}))
     return [aday_repodan(r) for r in veri.get("items", [])]
 
 
 def kelimeler(sorgu):
+    """Sorgunun üç harf ve üstü kelimeleri; yoksa sorgunun kendisi."""
     return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
 
 
@@ -85,11 +88,13 @@ def liste_ara(metin, sorgu):
 
 
 def aday_linkten(baslik, link):
+    """Bağlantı GitHub reposuysa repo adayı, değilse başlıklı boş aday kurar."""
     m = GITHUB_LINKI.fullmatch(link)
     return bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(baslik, link)
 
 
 def hn_ara(sorgu):
+    """Hacker News (Algolia) aramasından adayları getirir."""
     adres = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
         {"query": sorgu, "tags": "story", "hitsPerPage": HN_AZAMI}
     )
@@ -218,6 +223,7 @@ def puanla(adaylar, bakilan, taranamadi):
 
 
 def hucre(metin):
+    """Metni Markdown tablo hücresine güvenli biçime çevirir."""
     return str(metin).replace("|", "\\|").replace("\n", " ")
 
 
@@ -259,6 +265,7 @@ def yazilan_sorgulari(ad):
 
 
 def main(argv=None):
+    """Komut satırı girişi: `omurga once-var-mi`."""
     ayr = argparse.ArgumentParser(prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz).")
     ayr.add_argument("sorgu", nargs="?")
     ayr.add_argument("--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)")
