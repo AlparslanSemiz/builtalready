@@ -42,6 +42,12 @@ KÖK KART #{no}: {baslik}
 """
 
 
+def izin_ayari(ortak: dict) -> dict:
+    """`profiller.toml` `[ortak]` (main kopyası) → `--settings`: sır yolu okuma yasakları ve izin
+    kipi. Başsız koşu başka ayar dosyası yüklemez (`--setting-sources ""`)."""
+    return {"permissions": {"defaultMode": ortak["izin_kipi"], "deny": list(ortak["yasak_okuma"])}}
+
+
 class ModelHatasi(RuntimeError):
     """Koşu hata döndü ya da çıktı şemaya uymadı; ölçüm yine kayda girmiştir."""
 
@@ -100,16 +106,19 @@ def akis_coz(jsonl: str, dizin: Path) -> dict:
 
 @dataclass(frozen=True)
 class ClaudeKosucu:
-    """Tek başlatıcı: model, en küçük ortam, ölçüm havuzu (akış her çağrıdan sonra kayda alır)."""
+    """Tek başlatıcı: model, en küçük ortam, izin ayarı (`izin_ayari`), ölçüm havuzu (akış her
+    çağrıdan sonra kayda alır)."""
 
     model: str
     ortam: Ortam
+    ayar: dict
     olcum: list[dict]
 
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
         """Salt okur koşu; yapılı çıktıyı döner. Ölçüm (ham dökümle) hata olsa da havuza girer."""
         komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", OKUMA,
-                 "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(sema)]  # fmt: skip
+                 "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(sema),
+                 "--settings", json.dumps(self.ayar)]  # fmt: skip
         if sistem:
             komut += ["--append-system-prompt", sistem]
         bas = monotonic()
@@ -126,7 +135,8 @@ class ClaudeKosucu:
         try:
             kod, dokum, hata = kos(komut, replace(self.ortam, girdi=istem))
         except ZamanAsimi as zaman:
-            kismi = zaman.stdout if isinstance(zaman.stdout, str) else ""
+            ham = zaman.stdout or ""  # text=True olsa da bytes gelebilir
+            kismi = ham.decode(errors="replace") if isinstance(ham, bytes) else ham
             return -1, kismi, {"hata": f"süre kutusu doldu ({self.ortam.zaman_asimi:g} sn)"}
         if not dokum:
             return kod, dokum, {"hata": hata[-HATA_TAVANI:]}
@@ -151,6 +161,8 @@ class ClaudeBrifYazari:
             paket=", ".join(self.paket), no=kart.no, baslik=kart.baslik, govde=kart.govde
         )
         cikti = self.kosucu.kos(istem, sema, self.sistem)
+        if disari := set(self.kosucu.olcum[-1]["okunan"]) - {*self.paket, "."}:
+            raise ModelHatasi(f"bağlam paketi dışı okuma: {sorted(disari)}")
         if sorunlar := denetle(cikti):
             raise ModelHatasi(f"{ad} çıktısı şemaya uymuyor: {sorunlar[:3]}")
         return cikti
