@@ -1,9 +1,13 @@
 """once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (omurga/ornek/once_var_mi, 13.12.2026) birleştirme ve tablo;
 ağ hatasında "taranamadı" ve uydurma değer yok; sorgu kabuğa girmez."""
-import json, pathlib, subprocess
+
+import json
+import pathlib
+import subprocess
 
 import pytest
 
+from omurga import ag
 from omurga import once_var_mi as ovm
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
@@ -42,8 +46,13 @@ def kayitli_ag(monkeypatch):
 
 def test_liste_basligi_esigi_rozet_ve_github_disi():
     adlar = [a["ad"] for a in ovm.liste_ara(ornek("awesome.md"), SORGU)]
-    assert adlar[:2] == ["Claude Code Hooks Guide", "inoX-Network/claude-code-safety-guard"]  # başlıkta en çok sözcük önde
-    assert {"JeongJaeSoon/agent-guard", "ferrumclaudepilgrim/claude-code-android", "Claude Code Hooks Guide"} <= set(adlar)
+    assert adlar[:2] == [
+        "Claude Code Hooks Guide",
+        "inoX-Network/claude-code-safety-guard",
+    ]  # başlıkta en çok sözcük önde
+    assert {"JeongJaeSoon/agent-guard", "ferrumclaudepilgrim/claude-code-android", "Claude Code Hooks Guide"} <= set(
+        adlar
+    )
     assert "x/unrelated" not in adlar and not any("rozet" in a for a in adlar)
 
 
@@ -86,14 +95,16 @@ def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
         goruldu["arg"], goruldu["kw"] = arg, kw
         return subprocess.CompletedProcess(arg, 0, stdout="{}")
 
-    monkeypatch.setattr(ovm.shutil, "which", lambda _: "/usr/bin/gh")
-    monkeypatch.setattr(ovm.subprocess, "run", run)
+    monkeypatch.setattr(ag.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr(ag.subprocess, "run", run)
     kotu = "x; rm -rf / $(id) `id`"
     ovm.github("search/repositories", {"q": kotu})
     assert f"q={kotu}" in goruldu["arg"] and "shell" not in goruldu["kw"]
 
 
-@pytest.mark.parametrize("ad, gecerli", [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)])
+@pytest.mark.parametrize(
+    "ad, gecerli", [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)]
+)
 def test_repo_adi(ad, gecerli):
     assert bool(ovm.REPO_ADI.fullmatch(ad)) is gecerli
 
@@ -130,7 +141,7 @@ def test_kesik_http_govdesi_taranamadi(monkeypatch):
         def read(self):
             raise http.client.IncompleteRead(b"{", 10)
 
-    monkeypatch.setattr(ovm.urllib.request, "urlopen", lambda *a, **k: Kesik())
+    monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *a, **k: Kesik())
     with pytest.raises(ovm.Taranamadi):
         ovm.getir("https://hn.algolia.com/api/v1/search")
 
@@ -139,8 +150,14 @@ def test_once_kayitta_arar_ve_adayi_isaretler(kayitli_ag, monkeypatch):
     sonuc = ovm.tara("safety net")
     assert ("dene", "cc-safety-net") in [(d, ad) for d, ad, _, _ in sonuc["kayitta"]]
     veri = ovm.kaynaklar.yukle()
-    veri["elenen"].append({"ad": "x", "url": "https://github.com/Dicklesworthstone/destructive_command_guard",
-                           "neden": "sınama", "tarih": "2026-12-13"})
+    veri["elenen"].append(
+        {
+            "ad": "x",
+            "url": "https://github.com/Dicklesworthstone/destructive_command_guard",
+            "neden": "sınama",
+            "tarih": "2026-12-13",
+        }
+    )
     monkeypatch.setattr(ovm.kaynaklar, "yukle", lambda: veri)
     bizde = {a["ad"]: a["bizde"] for a in ovm.tara(SORGU)["adaylar"]}
     assert bizde["Dicklesworthstone/destructive_command_guard"] == "elendi: sınama"

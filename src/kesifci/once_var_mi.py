@@ -2,14 +2,19 @@
 
 Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh` kuruluysa onunla, yoksa
 anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia, deps.dev (Scorecard puanı). Hiçbir şey yazmaz,
-kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?".
+kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur;
+değer uydurulmaz, bilinmeyen hücre "?".
 Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
-import argparse, http.client, json, re, shutil, subprocess, sys, urllib.parse, urllib.request
+
+import argparse
+import json
+import re
+import sys
+import urllib.parse
 
 from omurga import kaynaklar
-from omurga.gh import gh
+from omurga.ag import BICIM_HATASI, Taranamadi, getir, github, json_oku
 
-ZAMAN_ASIMI = 20
 GITHUB_AZAMI, LISTE_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 6, 5, 12, 5
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
@@ -17,66 +22,35 @@ LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\
 SUTUNLAR = ("aday", "yıldız", "son itme", "lisans", "açık kayıt", "sahip", "scorecard", "kaynak", "bizde")
 
 
-class Taranamadi(Exception):
-    """Kaynağa ulaşılamadı ya da cevabı ayrıştırılamadı."""
-
-
-BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)  # JSON geçerli ama beklenen şemada değil
-
-
-def getir(url, basliklar=None):
-    """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata `Taranamadi`."""
-    if not url.startswith("https://"):
-        raise Taranamadi("yalnız https")
-    istek = urllib.request.Request(url, headers={"User-Agent": "lonca-once-var-mi", **(basliklar or {})})
-    try:
-        with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:
-            return cevap.read().decode("utf-8")
-    except (OSError, ValueError, http.client.HTTPException) as hata:  # IncompleteRead dahil
-        raise Taranamadi(str(hata)[:120] or type(hata).__name__) from hata
-
-
-def github(yol, parametre=None, ham=False):
-    """GitHub REST GET. `gh` varsa onunla (girişli, oran sınırı yüksek); yoksa anahtarsız. Metin döndürür."""
-    parametre = parametre or {}
-    kabul = "application/vnd.github.raw" if ham else "application/vnd.github+json"
-    if shutil.which("gh"):
-        arg = ["api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]
-        for ad, deger in parametre.items():
-            arg += ["-f", f"{ad}={deger}"]
-        try:
-            return gh(*arg, zaman_asimi=ZAMAN_ASIMI)
-        except (OSError, subprocess.SubprocessError) as hata:
-            raise Taranamadi(f"gh api {yol}: {getattr(hata, 'stderr', '') or hata}"[:160]) from hata
-    sorgu = f"?{urllib.parse.urlencode(parametre)}" if parametre else ""
-    return getir(f"https://api.github.com/{yol}{sorgu}", {"Accept": kabul})
-
-
-def json_oku(metin):
-    """Nesne beklenen JSON cevabı; ayrıştırılamayan ya da nesne olmayan cevap `Taranamadi`."""
-    try:
-        veri = json.loads(metin)
-    except ValueError as hata:
-        raise Taranamadi("JSON ayrıştırılamadı") from hata
-    if not isinstance(veri, dict):
-        raise Taranamadi("cevap beklenen biçimde değil")
-    return veri
-
-
 def aday_repodan(r):
     """GitHub repo nesnesinden aday satırı; olmayan alan "?" kalır."""
     sahip = (r.get("owner") or {}).get("type")
-    return {"ad": r["full_name"], "link": r.get("html_url") or f"https://github.com/{r['full_name']}",
-            "yildiz": r.get("stargazers_count", "?"), "son_itme": (r.get("pushed_at") or "?")[:10],
-            "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
-            "acik_kayit": r.get("open_issues_count", "?"),
-            "sahip": {"Organization": "kurum", "User": "kişi"}.get(sahip, "?") + (" · arşiv" if r.get("archived") else ""),
-            "scorecard": "?", "kaynak": []}
+    return {
+        "ad": r["full_name"],
+        "link": r.get("html_url") or f"https://github.com/{r['full_name']}",
+        "yildiz": r.get("stargazers_count", "?"),
+        "son_itme": (r.get("pushed_at") or "?")[:10],
+        "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
+        "acik_kayit": r.get("open_issues_count", "?"),
+        "sahip": {"Organization": "kurum", "User": "kişi"}.get(sahip or "", "?")
+        + (" · arşiv" if r.get("archived") else ""),
+        "scorecard": "?",
+        "kaynak": [],
+    }
 
 
 def bos_aday(ad, link):
-    return {"ad": ad, "link": link, "yildiz": "?", "son_itme": "?", "lisans": "?", "acik_kayit": "?", "sahip": "?",
-            "scorecard": "?", "kaynak": []}
+    return {
+        "ad": ad,
+        "link": link,
+        "yildiz": "?",
+        "son_itme": "?",
+        "lisans": "?",
+        "acik_kayit": "?",
+        "sahip": "?",
+        "scorecard": "?",
+        "kaynak": [],
+    }
 
 
 def github_ara(sorgu):
@@ -116,7 +90,8 @@ def aday_linkten(baslik, link):
 
 def hn_ara(sorgu):
     adres = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
-        {"query": sorgu, "tags": "story", "hitsPerPage": HN_AZAMI})
+        {"query": sorgu, "tags": "story", "hitsPerPage": HN_AZAMI}
+    )
     adaylar = []
     for h in json_oku(getir(adres)).get("hits", []):
         link = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
@@ -186,7 +161,9 @@ def tara(sorgu, kol=None):
             elif k["tarama"] == "hn":
                 ekle(adaylar, hn_ara(sorgu), k["ad"])
             else:
-                ekle(adaylar, liste_ara(github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True), sorgu), k["ad"])
+                ekle(
+                    adaylar, liste_ara(github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True), sorgu), k["ad"]
+                )
             bakilan.append(k["ad"])
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
@@ -198,9 +175,16 @@ def tara(sorgu, kol=None):
     durum = kaynaklar.kayit_durumu(veri)
     for a in adaylar.values():
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
-    sirali = sorted(adaylar.values(), key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1)))
-    return {"aranan": sorgu, "kayitta": kayitta_ara(veri, sorgu), "bakilan_kaynaklar": bakilan, "taranamadi": taranamadi,
-            "adaylar": sirali}
+    sirali = sorted(
+        adaylar.values(), key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1))
+    )
+    return {
+        "aranan": sorgu,
+        "kayitta": kayitta_ara(veri, sorgu),
+        "bakilan_kaynaklar": bakilan,
+        "taranamadi": taranamadi,
+        "adaylar": sirali,
+    }
 
 
 def zenginlestir(adaylar, taranamadi):
@@ -242,12 +226,25 @@ def tablo(sonuc):
     satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or ["- eşleşen kayıt yok"]
     satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     for a in sonuc["adaylar"]:
-        degerler = (f"[{a['ad']}]({a['link']})", a["yildiz"], a["son_itme"], a["lisans"], a["acik_kayit"], a["sahip"],
-                    a["scorecard"], ", ".join(a["kaynak"]), a.get("bizde", ""))
+        degerler = (
+            f"[{a['ad']}]({a['link']})",
+            a["yildiz"],
+            a["son_itme"],
+            a["lisans"],
+            a["acik_kayit"],
+            a["sahip"],
+            a["scorecard"],
+            ", ".join(a["kaynak"]),
+            a.get("bizde", ""),
+        )
         satirlar.append("| " + " | ".join(hucre(d) for d in degerler) + " |")
     if not sonuc["adaylar"]:
         satirlar.append("| (aday yok) |" + " |" * (len(SUTUNLAR) - 1))
-    satirlar += ["", "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.", "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri")]
+    satirlar += [
+        "",
+        "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
+        "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
+    ]
     satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
     return "\n".join(satirlar)
 

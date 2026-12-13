@@ -1,0 +1,59 @@
+"""Anahtarsız ağ okuması: HTTPS GET ve GitHub REST (`gh` kuruluysa onunla). Her hata `Taranamadi` olur; değer uydurulmaz.
+Kabuk açılmaz: `gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağrılır."""
+
+import http.client
+import json
+import shutil
+import subprocess
+import urllib.parse
+import urllib.request
+
+from omurga.gh import gh
+
+ZAMAN_ASIMI = 20
+
+
+class Taranamadi(Exception):
+    """Kaynağa ulaşılamadı ya da cevabı ayrıştırılamadı."""
+
+
+BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)  # JSON geçerli ama beklenen şemada değil
+
+
+def getir(url, basliklar=None):
+    """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata `Taranamadi`."""
+    if not url.startswith("https://"):
+        raise Taranamadi("yalnız https")
+    istek = urllib.request.Request(url, headers={"User-Agent": "lonca-once-var-mi", **(basliklar or {})})  # noqa: S310  # yalnız https (üstte)
+    try:
+        with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:  # noqa: S310  # yalnız https
+            return cevap.read().decode("utf-8")
+    except (OSError, ValueError, http.client.HTTPException) as hata:  # IncompleteRead dahil
+        raise Taranamadi(str(hata)[:120] or type(hata).__name__) from hata
+
+
+def github(yol, parametre=None, ham=False):
+    """GitHub REST GET. `gh` varsa onunla (girişli, oran sınırı yüksek); yoksa anahtarsız. Metin döndürür."""
+    parametre = parametre or {}
+    kabul = "application/vnd.github.raw" if ham else "application/vnd.github+json"
+    if shutil.which("gh"):
+        arg = ["api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]
+        for ad, deger in parametre.items():
+            arg += ["-f", f"{ad}={deger}"]
+        try:
+            return gh(*arg, zaman_asimi=ZAMAN_ASIMI)
+        except (OSError, subprocess.SubprocessError) as hata:
+            raise Taranamadi(f"gh api {yol}: {getattr(hata, 'stderr', '') or hata}"[:160]) from hata
+    sorgu = f"?{urllib.parse.urlencode(parametre)}" if parametre else ""
+    return getir(f"https://api.github.com/{yol}{sorgu}", {"Accept": kabul})
+
+
+def json_oku(metin):
+    """Nesne beklenen JSON cevabı; ayrıştırılamayan ya da nesne olmayan cevap `Taranamadi`."""
+    try:
+        veri = json.loads(metin)
+    except ValueError as hata:
+        raise Taranamadi("JSON ayrıştırılamadı") from hata
+    if not isinstance(veri, dict):
+        raise Taranamadi("cevap beklenen biçimde değil")
+    return veri
