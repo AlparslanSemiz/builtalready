@@ -56,10 +56,10 @@ class Brif:
 
 @dataclass(frozen=True)
 class Kart:
-    """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı), sahibin
-    `onay` yorumları (yazar, zaman), gövdenin son düzenlenme anı, gövde (brif), etiketler; alt
-    kartta GitHub'ın alt kart bağıyla `ebeveyn` ve müdürün açarken kaydettiği `brif_ozeti`
-    (gövdenin sha256'sı; işçinin yazabildiği meta veri değil)."""
+    """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı), `onay`
+    yorumları (yazar, zaman), gövdenin son düzenlenme anı, gövde (brif), etiketler; alt kartta
+    GitHub'ın alt kart bağıyla `ebeveyn`. Müdürün doğruladığı brif özeti kartta değil, müdürün
+    koşu kaydındadır (`KayitDeposu.brif_ozeti`; yazma izni olan kimlik kartı düzenleyebilir)."""
 
     no: int
     baslik: str
@@ -70,7 +70,6 @@ class Kart:
     govde: str = ""
     etiketler: tuple[str, ...] = ()
     ebeveyn: int | None = None
-    brif_ozeti: str | None = None
     durum_zamani: datetime | None = None  # son durum etiketinin konduğu an (timeline API)
     yukseltme_zamani: datetime | None = None  # son `yukseltme:` etiketinin (sevkin) konduğu an
 
@@ -153,8 +152,10 @@ class Hukum:
 
 @dataclass
 class KosuKaydi:
-    """Bir akış koşusunun kaydı: her model çağrısı (hata olsa da) bir adım; sonuç sınıfı."""
+    """Bir akış koşusunun kaydı: her model çağrısı (hata olsa da) bir adım; sonuç sınıfı; müdürün
+    açtığı alt kartların doğrulanmış gövde özetleri (alt kart no → sha256)."""
 
     kart: int
     adimlar: list[dict] = field(default_factory=list)
     sonuc: str = "basladi"
+    brif_ozetleri: dict[int, str] = field(default_factory=dict)

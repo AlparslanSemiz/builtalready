@@ -1,8 +1,26 @@
-"""GitHub bağdaştırıcısı: `gh` çağrısı yalnız buradan geçer (omurga §2; `omurga/test_saflik.py`)."""
+"""GitHub bağdaştırıcısı: `gh` çağrısı yalnız buradan geçer (omurga §2; `omurga/test_saflik.py`).
+`KartDeposu` ve `KartAramasi` portlarını uygular; GitHub'ın verisini yapılı `Kart`'a çevirir (kural
+katmanı serbest metin görmez). Mac'te (önek dolu) yalnız `[deneme]` başlıklı kartlara yazar, PR hep
+taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
 
+import json
+import re
 import shutil
+from dataclasses import dataclass
+from datetime import datetime
 
 from omurga.baglayicilar.surec import calistir
+from omurga.cekirdek.turler import Kart
+from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
+from omurga.kurallar.brif import BrifHatasi, toml_blogu
+
+ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
+SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
+issue(number: $no) { number title body lastEditedAt author { login } parent { number }
+labels(first: 100) { nodes { name } }
+comments(last: 100) { nodes { author { login } createdAt body } }
+timelineItems(last: 100, itemTypes: [LABELED_EVENT]) {
+nodes { ... on LabeledEvent { createdAt label { name } } } } } } }"""
 
 
 def repo(ayar):
@@ -15,6 +33,147 @@ def kurulu():
     return shutil.which("gh") is not None
 
 
-def gh(*arg, zaman_asimi=None):
+def gh(*arg, zaman_asimi=None, girdi=None):
     """gh'yi kabuksuz, liste argümanıyla çalıştırır, stdout döndürür."""
-    return calistir(["gh", *arg], zaman_asimi)
+    return calistir(["gh", *arg], zaman_asimi, girdi)
+
+
+class YazmaYasak(PermissionError):
+    """Kartın başlığı yazma önekini taşımıyor ya da Mac'te kendiliğinden birleşme istendi."""
+
+
+def _izinli_yollar(govde: str) -> tuple[str, ...]:
+    """Gövdedeki TOML bloğunun `izinli_yollar`'ı; okunamazsa boş (kapsam yok sayılır)."""
+    try:
+        yollar = toml_blogu(govde).get("izinli_yollar")
+    except BrifHatasi:
+        return ()
+    if not isinstance(yollar, list) or not all(isinstance(y, str) for y in yollar):
+        return ()
+    return tuple(yollar)
+
+
+def _son_an(olaylar: list[dict], onek: str) -> datetime | None:
+    """Adı `onek` ile başlayan son etiket olayının anı (silinmiş etiket sayılmaz)."""
+    anlar = [
+        o["createdAt"] for o in olaylar if (o.get("label") or {}).get("name", "").startswith(onek)
+    ]
+    return datetime.fromisoformat(max(anlar)) if anlar else None
+
+
+def kart_coz(issue: dict) -> Kart:
+    """GraphQL `issue` düğümü → `Kart`. `onay` yorumları yazarıyla taşınır (sahip mi kararı kural
+    katmanında); silinmiş kullanıcı boş addır."""
+    yorumlar = issue["comments"]["nodes"]
+    olaylar = issue["timelineItems"]["nodes"]
+    duzenleme = issue.get("lastEditedAt")
+    return Kart(
+        no=issue["number"],
+        baslik=issue["title"],
+        yazar=(issue.get("author") or {}).get("login", ""),
+        izinli_yollar=_izinli_yollar(issue["body"]),
+        onaylar=tuple(
+            ((y.get("author") or {}).get("login", ""), datetime.fromisoformat(y["createdAt"]))
+            for y in yorumlar
+            if ONAY.fullmatch(y["body"].strip().casefold())
+        ),
+        son_duzenleme=datetime.fromisoformat(duzenleme) if duzenleme else None,
+        govde=issue["body"],
+        etiketler=tuple(sorted(e["name"] for e in issue["labels"]["nodes"])),
+        ebeveyn=(issue.get("parent") or {}).get("number"),
+        durum_zamani=_son_an(olaylar, "durum:"),
+        yukseltme_zamani=_son_an(olaylar, "yukseltme:"),
+    )
+
+
+@dataclass(frozen=True)
+class GitHubKartlari:
+    """İş kartları `gh` ile. `onek` doluysa (Mac) yalnız o önekli kartlara yazar, yorumu önekler
+    (sahte `onay` olamaz), kendiliğinden birleşme istemez; boşsa sınır yok (bedesten, sprint 3)."""
+
+    repo: str
+    sahip: str
+    alp_siniflari: tuple[str, ...]
+    onek: str = "[deneme]"
+
+    def _yazilabilir(self, no: int) -> tuple[str, ...]:
+        """Yazmadan önce başlık öneki; kartın etiketlerini döner."""
+        veri = json.loads(gh("issue", "view", str(no), "-R", self.repo, "--json", "title,labels"))
+        if not veri["title"].startswith(self.onek):
+            raise YazmaYasak(f"#{no} başlığı {self.onek!r} ile başlamıyor")
+        return tuple(e["name"] for e in veri["labels"])
+
+    def oku(self, no: int) -> Kart:
+        """Kartı tek GraphQL sorgusuyla okur."""
+        sahip, ad = self.repo.split("/")
+        arg = ("-f", f"query={SORGU}", "-f", f"sahip={sahip}", "-f", f"ad={ad}", "-F", f"no={no}")
+        return kart_coz(json.loads(gh("api", "graphql", *arg))["data"]["repository"]["issue"])
+
+    def yorum(self, no: int, metin: str) -> None:
+        """Önekli yorum; `@` anması kırılır (bildirim yalnız atamayla, `alp_bildirimi`)."""
+        self._yazilabilir(no)
+        govde = f"**{self.onek}** {metin}" if self.onek else metin
+        gh(
+            "issue",
+            "comment",
+            str(no),
+            "-R",
+            self.repo,
+            "--body-file",
+            "-",
+            girdi=govde.replace("@", "@\u200b"),
+        )
+
+    def govde_yaz(self, no: int, metin: str) -> None:
+        """Kartın gövdesini yazar."""
+        self._yazilabilir(no)
+        gh("issue", "edit", str(no), "-R", self.repo, "--body-file", "-", girdi=metin)
+
+    def etiketle(self, no: int, ekle: tuple[str, ...], kaldir: tuple[str, ...] = ()) -> None:
+        """Etiket ekler ve kaldırır; sınıflı `alp:bekliyor` eklenirse Alp atanır (GitHub Mobile)."""
+        sonra = tuple((set(self._yazilabilir(no)) | set(ekle)) - set(kaldir))
+        arg = [f"--add-label={e}" for e in ekle] + [f"--remove-label={e}" for e in kaldir]
+        if BEKLIYOR in ekle and alp_bildirimi(sonra, self.alp_siniflari):
+            arg.append(f"--add-assignee={self.sahip}")
+        gh("issue", "edit", str(no), "-R", self.repo, *arg)
+
+    def alt_kart_ac(self, ebeveyn: int, govde: str) -> int:
+        """Ebeveyne GitHub alt kart bağıyla bağlı kart açar."""
+        self._yazilabilir(ebeveyn)
+        baslik = f"{self.onek} alt iş #{ebeveyn}".strip()
+        url = gh(
+            "issue",
+            "create",
+            "-R",
+            self.repo,
+            "--title",
+            baslik,
+            "--body-file",
+            "-",
+            "--parent",
+            str(ebeveyn),
+            girdi=govde,
+        )
+        return int(url.strip().rsplit("/", 1)[-1])
+
+    def pr_ac(self, no: int, *, taslak: bool) -> str:
+        """`is/<no>` dalının PR'ı; taslak değilse kendiliğinden birleşir (Mac'te yasak)."""
+        self._yazilabilir(no)
+        if self.onek and not taslak:
+            raise YazmaYasak("Mac'te kendiliğinden birleşme yok (kimlik ayrımı iş 3.4)")
+        arg = ["--head", f"is/{no}", "--title", f"{self.onek} #{no}".strip(), "--body", f"#{no}"]
+        url = gh("pr", "create", "-R", self.repo, *arg, *(["--draft"] if taslak else [])).strip()
+        if not taslak:
+            gh("pr", "merge", url, "-R", self.repo, "--auto", "--merge")
+        return url
+
+    def ara(self, etiket: str) -> list[Kart]:
+        """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
+        arg = ("-R", self.repo, "--state", "open", f"--label={etiket}", "--json", "number")
+        nolar = [k["number"] for k in json.loads(gh("issue", "list", *arg, "--limit", "100"))]
+        return [k for k in map(self.oku, nolar) if k.baslik.startswith(self.onek)]
+
+    def pr_var(self, no: int) -> bool:
+        """Kartın açık `is/<no>` PR'ı var mı."""
+        arg = ("-R", self.repo, "--head", f"is/{no}", "--state", "open", "--json", "number")
+        return bool(json.loads(gh("pr", "list", *arg)))
