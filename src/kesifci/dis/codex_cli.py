@@ -1,6 +1,7 @@
 """Codex CLI bağdaştırıcısı: bağımsız göz (karşı aile; alanlar/omurga-mvp.md §2 madde 5, omurga §2
 güven sınırı). Göz çalışma kopyasını görmez: brif, kapı çıktısı, fark ve teslim istemde metindir;
-koşu boş geçici dizinde `-s read-only --ephemeral`, stdin kapalı, en küçük ortamla. Çıktı şemaya
+koşu boş geçici dizinde `-s read-only --ephemeral`, istem stdin'den (yazılıp kapanır), en küçük
+ortamla. Çıktı şemaya
 bizde yeniden bakılır; koşmayan, şemaya uymayan ya da kendi alanlarıyla çelişen hüküm `hukum_yok`
 olur (kanıt eksik: dönüş saymaz)."""
 
@@ -134,12 +135,14 @@ class CodexGoz:
         ):
             sema, cikis = Path(dis) / "sema.json", Path(dis) / "hukum.json"
             sema.write_text(json.dumps(kati_sema(self.sema)), encoding="utf-8")
+            # istem stdin'den (`-`): tek argv dizgesinin tavanı (Linux 128 KB, E2BIG) yok; stdin
+            # yazılıp kapanır, `codex exec` beklemez (< /dev/null'un karşılığı)
             komut = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-                     "-C", bos, "--output-schema", str(sema), "-o", str(cikis), "--json", "--",
-                     istem]  # fmt: skip
+                     "-C", bos, "--output-schema", str(sema), "-o", str(cikis), "--json",
+                     "-"]  # fmt: skip
             try:
                 kod, jsonl, hata = kos(
-                    komut, Ortam(Path(bos), self.degiskenler, "", self.zaman_asimi)
+                    komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)
                 )
             except ZamanAsimi:
                 return None, {"hata": f"süre kutusu doldu ({self.zaman_asimi:g} sn)"}
