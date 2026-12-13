@@ -15,6 +15,9 @@ from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 
 DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
+# `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
+# o güne dek her PR taslak, kendiliğinden birleşme yok. Ruleset bağlanınca (sprint 4'ten önce) True.
+DOGRULA_ZORUNLU = False
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
@@ -185,6 +188,7 @@ class GitHubKartlari:
         self._yazilabilir(no)
         if self.onek and not taslak:
             raise YazmaYasak("Mac'te kendiliğinden birleşme yok (kimlik ayrımı iş 3.4)")
+        taslak = taslak or not DOGRULA_ZORUNLU  # dogrula zorunlu olana dek kapalı düşer
         arg = ["--head", f"is/{no}", "--title", f"{self.onek} #{no}".strip(), "--body", f"#{no}"]
         url = gh("pr", "create", "-R", self.repo, *arg, *(["--draft"] if taslak else [])).strip()
         if not taslak:
