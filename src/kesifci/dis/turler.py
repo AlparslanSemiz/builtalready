@@ -67,10 +67,21 @@ class Kart:
 
 @dataclass(frozen=True)
 class KapiSonucu:
-    """Modelsiz kapının sonucu: geçti mi, geçmediyse nedenleri."""
+    """Modelsiz kapının sonucu: geçti mi, geçmediyse nedenleri; `ek_goz` doluysa kapı geçse de iş
+    kendiliğinden birleşmez (insan ya da bağımsız göz ister)."""
 
     gecti: bool
     nedenler: tuple[str, ...] = ()
+    ek_goz: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class KapiAyari:
+    """Ön kapının listeleri: `kilitli` (ayar.toml) ve pytest'in test dosyası desenleri
+    (pyproject `python_files`)."""
+
+    kilitli: tuple[str, ...]
+    test_desenleri: tuple[str, ...]
 
 
 @dataclass(frozen=True)
