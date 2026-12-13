@@ -6,6 +6,7 @@ taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
 import json
 import re
 import shutil
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -19,6 +20,12 @@ DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
 # `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
 # o güne dek her PR taslak, kendiliğinden birleşme yok. Ruleset bağlanınca (sprint 4'ten önce) True.
 DOGRULA_ZORUNLU = False
+KONTROL_ISLERI = (
+    "kontrol",
+    "dogrula",
+)  # ölçüt hükmü: kalite ve kapı (pr-komut'un junit'i dogrula'da)
+BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
+SHA = re.compile(r"[0-9a-f]{40}")
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
@@ -177,23 +184,52 @@ class GitHubKartlari:
         self._yaz(no, "issue", "comment", str(no), metin=f"brif-ozet: {ozet}")
 
     def pr_ac(self, no: int, *, taslak: bool) -> str:
-        """`is/<no>` dalının PR'ı; taslak değilse kendiliğinden birleşir (Mac'te yasak)."""
-        if self.onek and not taslak:
-            raise YazmaYasak("Mac'te kendiliğinden birleşme yok (kimlik ayrımı iş 3.4)")
-        taslak = taslak or not DOGRULA_ZORUNLU  # dogrula zorunlu olana dek kapalı düşer
-        arg = [
-            "--head",
-            f"is/{no}",
-            "--base",
-            self.taban,
-            "--title",
-            f"{self.onek} #{no}".strip(),
-            *["--draft"] * taslak,
-        ]
-        url = self._yaz(no, "pr", "create", *arg, metin=f"#{no}").strip()
+        """`is/<no>` dalının PR'ı (varsa o); taslak değilse kendiliğinden birleşir. Mac'te (önek)
+        ve `dogrula` zorunlu olana dek istenen birleşme taslağa düşer (kapalı)."""
+        taslak = taslak or bool(self.onek) or not DOGRULA_ZORUNLU
+        if (var := self._pr(no)) is not None:
+            url = var["url"]
+        else:
+            arg = [
+                "--head",
+                f"is/{no}",
+                "--base",
+                self.taban,
+                "--title",
+                f"{self.onek} #{no}".strip(),
+            ]
+            url = self._yaz(no, "pr", "create", *arg, *["--draft"] * taslak, metin=f"#{no}").strip()
         if not taslak:
             self._gh("pr", "merge", url, "--auto", "--merge")
         return url
+
+    def kontrol_sonucu(self, no: int) -> tuple[int, str]:
+        """Ölçütlerin kodu yalnız GitHub koşucusunda koşar (`kontrol` pr-komut); burada yalnız hüküm
+        okunur: PR yoksa taslak açılır, baş commit'te `kontrol` ve `dogrula` bitene dek beklenir.
+        İkisi de `success` değilse, sonuç okunamazsa ya da süre dolarsa kırmızı (kapalı)."""
+        self.pr_ac(no, taslak=True)
+        sha = str((self._pr(no) or {}).get("headRefOid", ""))
+        if not SHA.fullmatch(sha):
+            return 1, f"PR baş commit'i okunamadı: {sha!r}"
+        for _ in range(BEKLEME_TURU):
+            isler = self._isler(sha)
+            if all(isler.get(ad, {}).get("status") == "completed" for ad in KONTROL_ISLERI):
+                sonuc = {ad: isler[ad].get("conclusion") for ad in KONTROL_ISLERI}
+                kod = 0 if set(sonuc.values()) == {"success"} else 1
+                return kod, f"{sonuc} {isler['dogrula'].get('html_url', '')}"
+            time.sleep(BEKLEME_SN)
+        return 1, f"süre doldu: {KONTROL_ISLERI} bitmedi ({sha})"
+
+    def _isler(self, sha: str) -> dict[str, dict]:
+        """Commit'in iş sonuçları adla; aynı ad birden çoksa en yenisi."""
+        veri = json.loads(gh("api", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100"))
+        return {r["name"]: r for r in reversed(veri.get("check_runs", []))}
+
+    def _pr(self, no: int) -> dict | None:
+        """Kartın açık `is/<no>` PR'ı (url, baş commit) ya da None."""
+        arg = ("--head", f"is/{no}", "--state", "open", "--json", "url,headRefOid")
+        bulunan = json.loads(self._gh("pr", "list", *arg))
+        return bulunan[0] if bulunan else None
 
     def ara(self, etiket: str) -> list[Kart]:
         """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
@@ -206,5 +242,4 @@ class GitHubKartlari:
 
     def pr_var(self, no: int) -> bool:
         """Kartın açık `is/<no>` PR'ı var mı."""
-        arg = ("--head", f"is/{no}", "--state", "open", "--json", "number")
-        return bool(json.loads(self._gh("pr", "list", *arg)))
+        return self._pr(no) is not None

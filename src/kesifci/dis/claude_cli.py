@@ -140,10 +140,11 @@ class ClaudeKosucu:
     ortam: Ortam
     ayar: dict
     olcum: list[dict]
+    araclar: str = OKUMA  # `--tools`; göz araçsız koşar (""), brif yazarı yalnız `Read`
 
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
         """Salt okur koşu; yapılı çıktıyı döner. Ölçüm hata olsa da havuza girer."""
-        komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", OKUMA,
+        komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", self.araclar,
                  "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(cli_semasi(sema)),
                  "--settings", json.dumps(self.ayar)]  # fmt: skip
         if sistem:
@@ -158,13 +159,19 @@ class ClaudeKosucu:
         return cikti
 
     def goz(self, istem: str, sema: dict) -> tuple[dict | None, dict]:
-        """Göz çalıştırıcısı (`CodexGoz.calistir`): (çıktı ya da None, ölçüm); ölçümü gözün kendisi
-        havuza koyar (çift kayıt yok), şemaya ve çelişkiye göz bakar."""
+        """Göz çalıştırıcısı (`CodexGoz.calistir`): (çıktı ya da None, ölçüm). Göz araçsızdır
+        (`araclar = ""`): farktaki metin göze dosya okutamaz; yine de araç çağrısı görülürse çıktı
+        atılır (`hukum_yok`). Ölçümü gözün kendisi havuza koyar, şemaya ve çelişkiye göz bakar."""
+        if self.araclar:  # yanlış kurulum: model çağrılmaz
+            return None, {"model": self.model, "hata": "göz araçlı kurulmuş (araclar boş olmalı)"}
         try:
             cikti = self.kos(istem, sema)
         except ModelHatasi as hata:
             return None, self.olcum.pop() | {"hata": str(hata)[:HATA_TAVANI]}
-        return cikti, self.olcum.pop()
+        olcum = self.olcum.pop()
+        if olcum.get("okunan"):
+            return None, olcum | {"hata": f"göz araç çağırdı: {olcum['okunan'][:3]}"}
+        return cikti, olcum
 
     def _calistir(self, komut: list[str], istem: str) -> tuple[int, dict]:
         """(çıkış kodu, ölçüm); süre kutusu ve okunamayan akış ölçümde `hata` olur."""
