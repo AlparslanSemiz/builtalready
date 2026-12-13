@@ -95,6 +95,13 @@ def _hedef(girdi: dict, dizin: Path) -> str:
     return str(cozulmus.relative_to(kok)) if cozulmus.is_relative_to(kok) else str(cozulmus)
 
 
+def _baglam(olay: dict) -> int:
+    """Bir turun bağlamı: girdi + önbellek yazımı + önbellek okuması (taban ölçüsü, prototip S4)."""
+    u = (olay.get("message") or {}).get("usage") or {}
+    adlar = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(u.get(a, 0) for a in adlar if isinstance(u.get(a, 0), int))
+
+
 def akis_coz(jsonl: str, dizin: Path) -> dict:
     """`stream-json` dökümü → ölçüm: kullanım, maliyet, tur, reddedilen izin, kota, okunan dosyalar,
     yapılı çıktı. Sonuç olayı yoksa `hata` dolar (kapalı)."""
@@ -106,6 +113,7 @@ def akis_coz(jsonl: str, dizin: Path) -> dict:
             olcum["kota"] = _kota(olay)
         elif tur == "assistant":
             olcum["okunan"] += _okunan(olay, dizin)
+            olcum.setdefault("ilk_tur_token", _baglam(olay))
         elif tur == "result":
             u = olay.get("usage") or {}
             olcum |= {
