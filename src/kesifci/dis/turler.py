@@ -6,11 +6,27 @@ from datetime import datetime
 
 @dataclass(frozen=True)
 class Olcut:
-    """Kabul ölçütü: komutu müdür yazar; `yeniden` ci ya da canli, `taban` kirmizi ya da yesil."""
+    """Kabul ölçütü (müdür yazar, yapılıdır; komut dizgesi yok): `ci` ise test yolları ve isteğe
+    bağlı `-k` ifadesi, `canli` ise modelsiz yoklamanın adı; `taban` kirmizi ya da yesil."""
 
-    komut: str
     yeniden: str
     taban: str
+    testler: tuple[str, ...] = ()
+    k: str | None = None
+    yoklama: str | None = None
+
+
+@dataclass(frozen=True)
+class DegisenDosya:
+    """Farkın bir dosyası (bağdaştırıcı `git diff --raw --numstat`'tan üretir): durum A, M, D ya da
+    R; ikili dosyada satır sayıları None; `kip` git dosya kipi (120000 bağ, 160000 alt modül)."""
+
+    yol: str
+    durum: str
+    eklenen: int | None
+    silinen: int | None
+    kip: str = "100644"
+    eski_yol: str | None = None
 
 
 @dataclass(frozen=True)
