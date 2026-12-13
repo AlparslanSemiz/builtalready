@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from omurga.baglayicilar.surec import calistir
-from omurga.cekirdek.turler import BrifOzeti, Kart, Onay
+from omurga.cekirdek.turler import BrifOzeti, GovdeMaskelendi, Kart, Onay
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 from ortak.maske import maskele
 
@@ -162,7 +162,10 @@ class GitHubKartlari:
         self._gh("issue", "edit", str(no), *arg, *[f"--add-assignee={self.sahip}"] * ata)
 
     def alt_kart_ac(self, ebeveyn: int, govde: str) -> int:
-        """Ebeveyne GitHub alt kart bağıyla bağlı kart açar."""
+        """Ebeveyne GitHub alt kart bağıyla bağlı kart açar; maske gövdeyi değiştirecekse açmaz
+        (`brif-ozet` maskesiz gövdenin özetidir, kart sessizce kapalı düşerdi)."""
+        if self.maske(govde) != govde:
+            raise GovdeMaskelendi("maske gövdeyi değiştirdi (sır benzeri dizge)")
         bag = ("--title", f"{self.onek} alt iş #{ebeveyn}".strip(), "--parent", str(ebeveyn))
         url = self._yaz(ebeveyn, "issue", "create", *bag, metin=govde)
         return int(url.strip().rsplit("/", 1)[-1])
