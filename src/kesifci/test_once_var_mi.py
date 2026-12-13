@@ -107,3 +107,29 @@ def test_json_cikti_hazir_arac_alanlarini_tasir(kayitli_ag, capsys):
 def test_yalniz_https():
     with pytest.raises(ovm.Taranamadi):
         ovm.getir("file:///etc/passwd")
+
+
+@pytest.mark.parametrize("cevap", ["[]", '{"items": [{}]}', '{"items": 5}', "kesik {"])
+def test_bicimsiz_cevap_taranamadi_olur(monkeypatch, cevap):
+    monkeypatch.setattr(ovm, "github", lambda *a, **k: cevap)
+    monkeypatch.setattr(ovm, "getir", lambda *a, **k: cevap)
+    sonuc = ovm.tara(SORGU)
+    assert "github-arama" in sonuc["taranamadi"] and not sonuc["adaylar"]  # çökmez, uydurmaz
+
+
+def test_kesik_http_govdesi_taranamadi(monkeypatch):
+    import http.client
+
+    class Kesik:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            raise http.client.IncompleteRead(b"{", 10)
+
+    monkeypatch.setattr(ovm.urllib.request, "urlopen", lambda *a, **k: Kesik())
+    with pytest.raises(ovm.Taranamadi):
+        ovm.getir("https://hn.algolia.com/api/v1/search")

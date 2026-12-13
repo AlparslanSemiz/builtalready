@@ -2,11 +2,11 @@
 
 Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh` kuruluysa onunla, yoksa
 anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia, deps.dev (Scorecard puanı). Hiçbir şey yazmaz,
-kabuk açmaz (`gh` liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?".
+kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?".
 Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
-import argparse, json, re, shutil, subprocess, sys, urllib.parse, urllib.request
+import argparse, http.client, json, re, shutil, subprocess, sys, urllib.parse, urllib.request
 
-from omurga.gh import toml_oku
+from omurga.gh import gh, toml_oku
 
 ARAYAN = ("github-arama", "awesome", "hn", "depsdev")  # once-var-mi'nin yokladığı kaynak türleri
 ZAMAN_ASIMI = 20
@@ -21,6 +21,9 @@ class Taranamadi(Exception):
     """Kaynağa ulaşılamadı ya da cevabı ayrıştırılamadı."""
 
 
+BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)  # JSON geçerli ama beklenen şemada değil
+
+
 def getir(url, basliklar=None):
     """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata `Taranamadi`."""
     if not url.startswith("https://"):
@@ -29,8 +32,8 @@ def getir(url, basliklar=None):
     try:
         with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:
             return cevap.read().decode("utf-8")
-    except (OSError, ValueError) as hata:
-        raise Taranamadi(str(hata)[:120]) from hata
+    except (OSError, ValueError, http.client.HTTPException) as hata:  # IncompleteRead dahil
+        raise Taranamadi(str(hata)[:120] or type(hata).__name__) from hata
 
 
 def github(yol, parametre=None, ham=False):
@@ -38,11 +41,11 @@ def github(yol, parametre=None, ham=False):
     parametre = parametre or {}
     kabul = "application/vnd.github.raw" if ham else "application/vnd.github+json"
     if shutil.which("gh"):
-        arg = ["gh", "api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]
+        arg = ["api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]
         for ad, deger in parametre.items():
             arg += ["-f", f"{ad}={deger}"]
         try:
-            return subprocess.run(arg, check=True, capture_output=True, text=True, timeout=ZAMAN_ASIMI).stdout
+            return gh(*arg, zaman_asimi=ZAMAN_ASIMI)
         except (OSError, subprocess.SubprocessError) as hata:
             raise Taranamadi(f"gh api {yol}: {getattr(hata, 'stderr', '') or hata}"[:160]) from hata
     sorgu = f"?{urllib.parse.urlencode(parametre)}" if parametre else ""
@@ -50,10 +53,14 @@ def github(yol, parametre=None, ham=False):
 
 
 def json_oku(metin):
+    """Nesne beklenen JSON cevabı; ayrıştırılamayan ya da nesne olmayan cevap `Taranamadi`."""
     try:
-        return json.loads(metin)
+        veri = json.loads(metin)
     except ValueError as hata:
         raise Taranamadi("JSON ayrıştırılamadı") from hata
+    if not isinstance(veri, dict):
+        raise Taranamadi("cevap beklenen biçimde değil")
+    return veri
 
 
 def aday_repodan(r):
@@ -171,6 +178,8 @@ def tara(sorgu, kol=None):
             bakilan.append(k["ad"])
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
+        except BICIM_HATASI as hata:
+            taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
     zenginlestir(adaylar, taranamadi)
     if any(k["tur"] == "depsdev" for k in kaynaklari_sec(kol)):
         puanla(adaylar, bakilan, taranamadi)
@@ -187,6 +196,8 @@ def zenginlestir(adaylar, taranamadi):
             a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard")})
         except Taranamadi as hata:
             taranamadi[f"repos/{a['ad']}"] = str(hata)
+        except BICIM_HATASI as hata:
+            taranamadi[f"repos/{a['ad']}"] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
 
 
 def puanla(adaylar, bakilan, taranamadi):
@@ -201,6 +212,8 @@ def puanla(adaylar, bakilan, taranamadi):
         bakilan.append("deps.dev")
     except Taranamadi as hata:
         taranamadi["deps.dev"] = str(hata)
+    except BICIM_HATASI as hata:
+        taranamadi["deps.dev"] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
 
 
 def hucre(metin):
