@@ -4,6 +4,7 @@
 bütün dizgeleriyle maskeden geçer."""
 
 import json
+import math
 import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -39,53 +40,54 @@ class DosyaKayitDeposu:
         gecici.write_text(metin, encoding="utf-8")
         gecici.replace(self.dizin / f"{kayit.run_id}.json")
 
-    def _kayitlar(self) -> list[dict]:
-        """Kayıtlar eskiden yeniye; okunamayan dosya atlanır (aranan bilgi yoksa sayılır)."""
-        kayitlar = []
+    def _kayitlar(self) -> list[dict | None]:
+        """Kayıtlar eskiden yeniye; okunamayan dosya None (yerinde durur: okuyan karar verir)."""
+        kayitlar: list[dict | None] = []
         for yol in sorted(self.dizin.glob("*.json")):
             try:
                 veri = json.loads(yol.read_text(encoding="utf-8"))
-            except ValueError:
-                continue
-            if isinstance(veri, dict):
-                kayitlar.append(veri)
+            except (OSError, ValueError):
+                veri = None
+            kayitlar.append(veri if isinstance(veri, dict) else None)
         return kayitlar
 
     def brif_ozeti(self, no: int) -> str | None:
         """Müdürün en son kayda yazdığı alt kart özeti."""
         for kayit in reversed(self._kayitlar()):
-            ozet = (kayit.get("brif_ozetleri") or {}).get(str(no))
+            ozet = ((kayit or {}).get("brif_ozetleri") or {}).get(str(no))
             if isinstance(ozet, str):
                 return ozet
         return None
 
-    def _claude_olcumleri(self) -> list[dict]:
-        """Claude koşularının ölçümleri eskiden yeniye (Codex ölçümünde kota yoktur)."""
-        return [
-            o
-            for k in self._kayitlar()
-            for a in k.get("adimlar") or []
-            for o in a.get("kullanim") or []
-            if o.get("model") != "codex"
-        ]
+    def _son_claude_olcumu(self) -> dict | None:
+        """En yeni Claude ölçümü (Codex ölçümünde kota yoktur); ondan sonra okunamayan kayıt varsa
+        None: o kayıt daha yeni bir Claude koşusu olabilir (eski okumaya dönülmez)."""
+        for kayit in reversed(self._kayitlar()):
+            if kayit is None:
+                return None
+            olcumler = [o for a in kayit.get("adimlar") or [] for o in a.get("kullanim") or []]
+            if claude := [o for o in olcumler if o.get("model") != "codex"]:
+                return claude[-1]
+        return None
 
     def kota_oku(self) -> KotaOkumasi | None:
-        """Yalnız SON Claude koşusunun okuması; onda kota yoksa ya da okunamazsa None (eski okumaya
-        dönülmez: tavanın yarısı)."""
-        olcumler = self._claude_olcumleri()
-        kota = olcumler[-1].get("kota") if olcumler else None
+        """Yalnız son Claude koşusunun okuması; yoksa, okunamazsa ya da yüzde 0-100 arası sonlu bir
+        sayı değilse None (tavanın yarısı)."""
+        kota = (self._son_claude_olcumu() or {}).get("kota")
         if not isinstance(kota, dict):
             return None
         try:
-            return KotaOkumasi(float(kota["yuzde"]), datetime.fromisoformat(kota["sifirlanma"]))
+            yuzde = float(kota["yuzde"])
+            sifir = datetime.fromisoformat(kota["sifirlanma"])
         except (KeyError, TypeError, ValueError):
             return None
+        return KotaOkumasi(yuzde, sifir) if math.isfinite(yuzde) and 0 <= yuzde <= 100 else None
 
     def bugun_kosu(self, gun: str) -> int:
         """`gun` (YYYY-AA-GG) günü başlayan model koşusu adımı sayısı (kota tavanı için)."""
         return sum(
             1
             for k in self._kayitlar()
-            for a in k.get("adimlar") or []
+            for a in (k or {}).get("adimlar") or []
             if str(a.get("basladi", "")).startswith(gun) and a.get("kullanim")
         )

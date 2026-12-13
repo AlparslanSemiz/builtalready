@@ -102,7 +102,10 @@ class CodexGoz:
     def hukum(self, paket: KanitPaketi) -> Hukum:
         """Kanıt paketine hüküm; her yolda ölçüm havuza girer."""
         bas = monotonic()
-        veri, olcum = self._kos(paket)
+        try:
+            veri, olcum = self._kos(paket)
+        except OSError as yok:  # codex başlatılamadı, geçici dizin ya da şema yazılamadı
+            veri, olcum = None, {"hata": f"göz koşmadı: {yok}"[:HATA_TAVANI]}
         olcum |= {"model": "codex", "sure_sn": round(monotonic() - bas, 1)}
         if veri is not None and (sorunlar := self.denetle(veri)):
             olcum["hata"], veri = f"şemaya uymuyor: {sorunlar[:3]}", None
@@ -140,8 +143,6 @@ class CodexGoz:
                 )
             except ZamanAsimi:
                 return None, {"hata": f"süre kutusu doldu ({self.zaman_asimi:g} sn)"}
-            except OSError as yok:  # codex kurulu değil ya da başlatılamadı
-                return None, {"hata": f"codex başlatılamadı: {yok}"[:HATA_TAVANI]}
             olcum = kullanim(jsonl)
             if kod != 0 or not cikis.exists():
                 return None, olcum | {"hata": f"codex {kod}: {hata[-HATA_TAVANI:]}"}
