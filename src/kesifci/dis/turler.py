@@ -23,6 +23,10 @@ class Durum(StrEnum):
 HATA_TAVANI = 300  # kayda, ölçüme ve çıkışa giden ham hata metninin tavanı (tek yer)
 
 
+class GovdeMaskelendi(ValueError):
+    """Gövde maskeden değişerek geçerdi: doğrulanan brif ile yazılan ayrışır (kart açılmaz)."""
+
+
 @dataclass(frozen=True)
 class Olcut:
     """Kabul ölçütü (müdür yazar, yapılıdır; komut dizgesi yok): `ci` ise test yolları ve isteğe
