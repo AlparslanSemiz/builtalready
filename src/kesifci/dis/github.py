@@ -10,15 +10,17 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from omurga.baglayicilar.surec import calistir
-from omurga.cekirdek.turler import Kart
+from omurga.cekirdek.turler import Kart, Onay
 from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 
+ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
 issue(number: $no) { number title body lastEditedAt author { login } parent { number }
 labels(first: 100) { nodes { name } }
-comments(last: 100) { nodes { author { login } createdAt body } }
+comments(last: 100) { nodes { author { login } createdAt lastEditedAt body
+editor { login } userContentEdits(first: 1) { totalCount } } }
 timelineItems(last: 100, itemTypes: [LABELED_EVENT]) {
 nodes { ... on LabeledEvent { createdAt label { name } } } } } } }"""
 
@@ -61,9 +63,18 @@ def _son_an(olaylar: list[dict], onek: str) -> datetime | None:
     return datetime.fromisoformat(max(anlar)) if anlar else None
 
 
+def _onay(yorum: dict) -> Onay:
+    """Yorum → `Onay`: silinmiş yazar boş ad; düzenleme anı, düzenleyen ya da düzenleme geçmişinden
+    biri varsa düzenlenmiş."""
+    duzenleme = (yorum.get("userContentEdits") or {}).get("totalCount", 0)
+    duzenlendi = bool(yorum.get("lastEditedAt") or yorum.get("editor") or duzenleme)
+    yazar = (yorum.get("author") or {}).get("login") or ""
+    return Onay(yazar, datetime.fromisoformat(yorum["createdAt"]), duzenlendi)
+
+
 def kart_coz(issue: dict) -> Kart:
-    """GraphQL `issue` düğümü → `Kart`. `onay` yorumları yazarıyla taşınır (sahip mi kararı kural
-    katmanında); silinmiş kullanıcı boş addır."""
+    """GraphQL `issue` düğümü → `Kart`. Yalnız `onay` sözlü yorumlar yapılı taşınır; sayılır mı
+    kararı kural katmanında (`guven.alp_onayli`)."""
     yorumlar = issue["comments"]["nodes"]
     olaylar = issue["timelineItems"]["nodes"]
     duzenleme = issue.get("lastEditedAt")
@@ -72,11 +83,7 @@ def kart_coz(issue: dict) -> Kart:
         baslik=issue["title"],
         yazar=(issue.get("author") or {}).get("login", ""),
         izinli_yollar=_izinli_yollar(issue["body"]),
-        onaylar=tuple(
-            ((y.get("author") or {}).get("login", ""), datetime.fromisoformat(y["createdAt"]))
-            for y in yorumlar
-            if ONAY.fullmatch(y["body"].strip().casefold())
-        ),
+        onaylar=tuple(_onay(y) for y in yorumlar if ONAY.fullmatch(y["body"].strip().casefold())),
         son_duzenleme=datetime.fromisoformat(duzenleme) if duzenleme else None,
         govde=issue["body"],
         etiketler=tuple(sorted(e["name"] for e in issue["labels"]["nodes"])),
@@ -170,7 +177,10 @@ class GitHubKartlari:
     def ara(self, etiket: str) -> list[Kart]:
         """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
         arg = ("-R", self.repo, "--state", "open", f"--label={etiket}", "--json", "number")
-        nolar = [k["number"] for k in json.loads(gh("issue", "list", *arg, "--limit", "100"))]
+        bulunan = json.loads(gh("issue", "list", *arg, "--limit", str(ARAMA_TAVANI)))
+        if len(bulunan) >= ARAMA_TAVANI:
+            raise RuntimeError(f"{etiket}: {ARAMA_TAVANI}+ kart, liste kesilir (sessiz kayıp yok)")
+        nolar = [k["number"] for k in bulunan]
         return [k for k in map(self.oku, nolar) if k.baslik.startswith(self.onek)]
 
     def pr_var(self, no: int) -> bool:

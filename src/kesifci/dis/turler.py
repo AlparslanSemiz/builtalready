@@ -55,6 +55,16 @@ class Brif:
 
 
 @dataclass(frozen=True)
+class Onay:
+    """Karttaki `onay` yorumu (bağdaştırıcı ayıklar): yazar (silinmiş kullanıcıda boş), yazılma anı
+    ve sonradan düzenlenip düzenlenmediği; sayılıp sayılmadığına `guven.alp_onayli` karar verir."""
+
+    yazar: str
+    zaman: datetime
+    duzenlendi: bool = False
+
+
+@dataclass(frozen=True)
 class Kart:
     """İş kartı (GitHub issue): gövdedeki `izinli_yollar` (kök kartta işin kapsamı), `onay`
     yorumları (yazar, zaman), gövdenin son düzenlenme anı, gövde (brif), etiketler; alt kartta
@@ -65,7 +75,7 @@ class Kart:
     baslik: str
     yazar: str
     izinli_yollar: tuple[str, ...] = ()
-    onaylar: tuple[tuple[str, datetime], ...] = ()
+    onaylar: tuple[Onay, ...] = ()
     son_duzenleme: datetime | None = None
     govde: str = ""
     etiketler: tuple[str, ...] = ()
