@@ -48,6 +48,7 @@ GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.
 
 
 def yukle():
+    """Kaynak veri tabanını (kaynaklar.toml) okur."""
     return toml_oku(YOL)
 
 
@@ -151,6 +152,7 @@ def sorunlar(veri):
 
 
 def repo_adi(url):
+    """GitHub repo adresinden `sahip/ad` adını verir; GitHub değilse None."""
     m = GITHUB_REPO.fullmatch(url)
     return m.group(1) if m else None
 
@@ -179,9 +181,12 @@ def vadesi_gelenler(veri, bugun, alan=None):
 
 
 def main(argv=None):
+    """Komut satırı girişi: `omurga kaynak`."""
     ayr = argparse.ArgumentParser(prog="omurga kaynak", description="Kaynak veri tabanı")
     ayr.add_argument("eylem", choices=["vade", "denetle"])
-    ayr.add_argument("--bugun", type=dt.date.fromisoformat, default=dt.date.today())
+    ayr.add_argument(
+        "--bugun", type=dt.date.fromisoformat, default=dt.datetime.now().astimezone().date()
+    )  # yerel gün, saat dilimi açık
     ayr.add_argument("--alan", choices=sorted(BIRIMLER), default=None)
     arg = ayr.parse_args(argv)
     veri = yukle()
