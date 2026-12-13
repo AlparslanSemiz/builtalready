@@ -1,11 +1,12 @@
-"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> [--kol <ad>] [--json]`: yazmadan önce, iş büyüyünce ve
-yazdıktan sonra dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
+"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> [--kol <ad>] [--json]`: yazmadan
+önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360,
+I-366).
 
-Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh` kuruluysa onunla, yoksa
-anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia, deps.dev (Scorecard puanı). Hiçbir şey yazmaz,
-kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur;
-değer uydurulmaz, bilinmeyen hücre "?".
-Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
+Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh`
+kuruluysa onunla, yoksa anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia,
+deps.dev (Scorecard puanı). Hiçbir şey yazmaz, kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden,
+liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz, bilinmeyen hücre
+"?". Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
 
 import argparse
 import json
@@ -20,7 +21,18 @@ GITHUB_AZAMI, LISTE_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 6, 5, 1
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-SUTUNLAR = ("aday", "yıldız", "son itme", "lisans", "açık kayıt", "sahip", "scorecard", "kaynak", "bizde")
+SUTUNLAR = (
+    "aday",
+    "yıldız",
+    "son itme",
+    "lisans",
+    "açık kayıt",
+    "sahip",
+    "scorecard",
+    "kaynak",
+    "bizde",
+)
+OLCULER = ("yildiz", "son_itme", "lisans", "acik_kayit", "sahip", "scorecard")  # bilinmezse "?"
 
 
 def aday_repodan(r):
@@ -42,17 +54,7 @@ def aday_repodan(r):
 
 def bos_aday(ad, link):
     """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
-    return {
-        "ad": ad,
-        "link": link,
-        "yildiz": "?",
-        "son_itme": "?",
-        "lisans": "?",
-        "acik_kayit": "?",
-        "sahip": "?",
-        "scorecard": "?",
-        "kaynak": [],
-    }
+    return {"ad": ad, "link": link, **dict.fromkeys(OLCULER, "?"), "kaynak": []}
 
 
 def github_ara(sorgu):
@@ -67,7 +69,7 @@ def kelimeler(sorgu):
 
 
 def gecen(sozler, metin):
-    """Metinde sözcük başında geçen sorgu sözcüğü sayısı (hooks'ta hook geçer, qr-code'da code geçer)."""
+    """Metinde sözcük başında geçen sorgu sözcüğü sayısı (hooks'ta hook, qr-code'da code geçer)."""
     return sum(bool(re.search(rf"\b{re.escape(s)}", metin.lower())) for s in sozler)
 
 
@@ -110,7 +112,8 @@ def hn_ara(sorgu):
 def scorecard(repo):
     """deps.dev proje kaydındaki OpenSSF Scorecard puanı; kayıt yoksa "yok"."""
     try:
-        veri = json_oku(getir("https://api.deps.dev/v3/projects/" + urllib.parse.quote(f"github.com/{repo}", safe="")))
+        proje = urllib.parse.quote(f"github.com/{repo}", safe="")
+        veri = json_oku(getir(f"https://api.deps.dev/v3/projects/{proje}"))
     except Taranamadi as hata:
         if "404" in str(hata):
             return "yok"
@@ -120,7 +123,7 @@ def scorecard(repo):
 
 
 def kaynaklari_sec(veri, kol=None):
-    """Veri tabanından once-var-mi'nin yokladıkları (`tarama` alanı olanlar): alanı genel olanlar + `--kol` verildiyse o kolunkiler."""
+    """Yoklanacaklar (`tarama` alanı olanlar): genel olanlar + `--kol` verilirse onunkiler."""
     secilen = []
     for k in veri["kaynak"]:
         alan = set(k["alan"] if isinstance(k["alan"], list) else [k["alan"]])
@@ -130,19 +133,20 @@ def kaynaklari_sec(veri, kol=None):
 
 
 def kayitta_ara(veri, sorgu):
-    """Önce kendi veri tabanımız: adı, url'si ya da ne_icin'i sorguyla eşleşen kayıt ve elenenler."""
+    """Önce kendi veri tabanımız: adı, url'si ya da ne_icin'i sorguya uyan kayıt ve elenenler."""
     sozler = kelimeler(sorgu)
     esik = (len(sozler) + 1) // 2
     bulunan = []
     for e in veri["kaynak"] + veri.get("elenen", []):
         aciklama = e.get("ne_icin") or e.get("neden", "")
-        if gecen(sozler, " ".join((e["ad"].replace("-", " "), e["url"].replace("-", " "), aciklama))) >= esik:
+        metin = " ".join((e["ad"].replace("-", " "), e["url"].replace("-", " "), aciklama))
+        if gecen(sozler, metin) >= esik:
             bulunan.append((e.get("durum") or "elendi", e["ad"], e["url"], aciklama))
     return bulunan
 
 
 def ekle(adaylar, yeni, kaynak):
-    """Aynı repo (büyük-küçük harf duyarsız) tek satırdır; kaynak listesi birleşir, bilinen değer "?"nin yerine geçer."""
+    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
     for a in yeni:
         var = adaylar.setdefault(a["ad"].lower(), a)
         for alan, deger in a.items():
@@ -154,7 +158,7 @@ def ekle(adaylar, yeni, kaynak):
 
 
 def tara(sorgu, kol=None):
-    """Önce veri tabanına, sonra dışarıya bakar; {aranan, kayitta, bakilan_kaynaklar, taranamadi, adaylar} döndürür."""
+    """Önce veri tabanı, sonra dış kaynaklar; aranan, kayitta, bakılan, taranamadı, adaylar."""
     veri = kaynaklar.yukle()
     adaylar, bakilan, taranamadi = {}, [], {}
     secilen = kaynaklari_sec(veri, kol)
@@ -167,9 +171,8 @@ def tara(sorgu, kol=None):
             elif k["tarama"] == "hn":
                 ekle(adaylar, hn_ara(sorgu), k["ad"])
             else:
-                ekle(
-                    adaylar, liste_ara(github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True), sorgu), k["ad"]
-                )
+                readme = github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True)
+                ekle(adaylar, liste_ara(readme, sorgu), k["ad"])
             bakilan.append(k["ad"])
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
@@ -182,7 +185,8 @@ def tara(sorgu, kol=None):
     for a in adaylar.values():
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
     sirali = sorted(
-        adaylar.values(), key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1))
+        adaylar.values(),
+        key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1)),
     )
     return {
         "aranan": sorgu,
@@ -194,9 +198,9 @@ def tara(sorgu, kol=None):
 
 
 def zenginlestir(adaylar, taranamadi):
-    """Listeden ya da HN'den gelen GitHub reposunun yıldız, itme, lisans ve açık kaydını repo uç noktasından doldurur."""
-    eksik = [a for a in adaylar.values() if a["yildiz"] == "?" and REPO_ADI.fullmatch(a["ad"])][:ZENGIN_AZAMI]
-    for a in eksik:
+    """Listeden ya da HN'den gelen GitHub reposunun ölçülerini repo uç noktasından doldurur."""
+    eksik = [a for a in adaylar.values() if a["yildiz"] == "?" and REPO_ADI.fullmatch(a["ad"])]
+    for a in eksik[:ZENGIN_AZAMI]:
         try:
             dolu = aday_repodan(json_oku(github(f"repos/{a['ad']}")))
             a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard")})
@@ -230,17 +234,15 @@ def hucre(metin):
 def tablo(sonuc):
     """Markdown tablosu ve altında bakılan ve taranamayan kaynaklar."""
     satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
-    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or ["- eşleşen kayıt yok"]
+    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or [
+        "- eşleşen kayıt yok"
+    ]
     satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     for a in sonuc["adaylar"]:
+        olculer = (a[k] for k in OLCULER)
         degerler = (
             f"[{a['ad']}]({a['link']})",
-            a["yildiz"],
-            a["son_itme"],
-            a["lisans"],
-            a["acik_kayit"],
-            a["sahip"],
-            a["scorecard"],
+            *olculer,
             ", ".join(a["kaynak"]),
             a.get("bizde", ""),
         )
@@ -257,7 +259,7 @@ def tablo(sonuc):
 
 
 def yazilan_sorgulari(ad):
-    """Kendi yazdığımız parçanın saklı sorguları (`kaynaklar.toml` `[[yazilan]]`; I-366: daha iyisi çıktı mı)."""
+    """Kendi yazdığımız parçanın saklı sorguları (`kaynaklar.toml` `[[yazilan]]`; I-366)."""
     for y in kaynaklar.yukle().get("yazilan", []):
         if y["ad"] == ad:
             return y["aranan"]
@@ -266,15 +268,23 @@ def yazilan_sorgulari(ad):
 
 def main(argv=None):
     """Komut satırı girişi: `omurga once-var-mi`."""
-    ayr = argparse.ArgumentParser(prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz).")
+    ayr = argparse.ArgumentParser(
+        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz)."
+    )
     ayr.add_argument("sorgu", nargs="?")
-    ayr.add_argument("--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)")
-    ayr.add_argument("--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla")
+    ayr.add_argument(
+        "--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)"
+    )
+    ayr.add_argument(
+        "--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla"
+    )
     ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
     arg = ayr.parse_args(argv)
     if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
         ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
-    sonuclar = [tara(s, arg.kol) for s in (yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu])]
+    sonuclar = [
+        tara(s, arg.kol) for s in (yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu])
+    ]
     if arg.json:
         print(json.dumps(sonuclar if arg.yazilan else sonuclar[0], ensure_ascii=False, indent=2))
     else:
