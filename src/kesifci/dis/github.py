@@ -68,7 +68,7 @@ def _onay(yorum: dict) -> Onay:
     """Yorum → `Onay`: silinmiş yazar boş ad; düzenleme anı, düzenleyen ya da düzenleme geçmişinden
     biri varsa ya da bu alanlar yanıtta yoksa (okunamadı) düzenlenmiş sayılır (kapalı)."""
     duzenleme = (yorum.get("userContentEdits") or {}).get("totalCount", 0)
-    okunamadi = not DUZENLEME_ALANLARI <= yorum.keys()
+    okunamadi = not yorum.keys() >= DUZENLEME_ALANLARI
     duzenlendi = okunamadi or bool(yorum.get("lastEditedAt") or yorum.get("editor") or duzenleme)
     yazar = (yorum.get("author") or {}).get("login") or ""
     return Onay(yazar, datetime.fromisoformat(yorum["createdAt"]), duzenlendi)
