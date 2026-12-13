@@ -120,6 +120,7 @@ class GitHubKartlari:
     sahip: str
     onek: str = "[deneme]"
     maske: Callable[[str], str] = maskele
+    taban: str = "main"  # PR'ın birleşeceği dal (gösterim tabanı `deneme/…`, Sprint 2.5 B)
 
     def _gh(self, *arg: str, girdi: str | None = None) -> str:
         """Bu repoda `gh`: alt komut, `-R repo`, sonra argümanlar."""
@@ -171,15 +172,24 @@ class GitHubKartlari:
         return int(url.strip().rsplit("/", 1)[-1])
 
     def ozet_yaz(self, no: int, ozet: str) -> None:
-        """Müdürün `brif-ozet` yorumu; Mac'te önekli olduğundan sayılmaz (işçi orada koşmaz)."""
-        self.yorum(no, f"brif-ozet: {ozet}")
+        """Müdürün `brif-ozet` yorumu, öneksiz (tam eşleşme). Sayılması kimliğe bağlıdır (`guven`):
+        yalnız müdürden ve kimlik ayrımından sonra; ana ayarda ayrım yok, tek kimlikte ayrım ret."""
+        self._yaz(no, "issue", "comment", str(no), metin=f"brif-ozet: {ozet}")
 
     def pr_ac(self, no: int, *, taslak: bool) -> str:
         """`is/<no>` dalının PR'ı; taslak değilse kendiliğinden birleşir (Mac'te yasak)."""
         if self.onek and not taslak:
             raise YazmaYasak("Mac'te kendiliğinden birleşme yok (kimlik ayrımı iş 3.4)")
         taslak = taslak or not DOGRULA_ZORUNLU  # dogrula zorunlu olana dek kapalı düşer
-        arg = ["--head", f"is/{no}", "--title", f"{self.onek} #{no}".strip(), *["--draft"] * taslak]
+        arg = [
+            "--head",
+            f"is/{no}",
+            "--base",
+            self.taban,
+            "--title",
+            f"{self.onek} #{no}".strip(),
+            *["--draft"] * taslak,
+        ]
         url = self._yaz(no, "pr", "create", *arg, metin=f"#{no}").strip()
         if not taslak:
             self._gh("pr", "merge", url, "--auto", "--merge")
