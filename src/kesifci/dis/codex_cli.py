@@ -11,7 +11,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
-from typing import Any
 
 from omurga.baglayicilar.surec import Ortam, ZamanAsimi, kos
 from omurga.cekirdek.turler import Hukum, KanitPaketi
@@ -39,19 +38,6 @@ TESLİM:
 """
 KIRMIZI_BAYRAK = ("uydurma_kanit", "kapiyi_gevsetiyor", "kapsam_disi_degisiklik", "gereksiz_kod")
 YESIL_SART = ("repo_standardi", "hazir_arac_yeterli")  # `gecti` için doğru olmalı
-
-
-def kati_sema(sema: Any) -> Any:
-    """Codex `--output-schema` katı kipte her nesnede bütün alanları zorunlu ister; isteğe bağlı
-    alanlar (`mast`, `puan`) zaten `null` alabilir. Kaynak şema değişmez."""
-    if isinstance(sema, list):
-        return [kati_sema(s) for s in sema]
-    if not isinstance(sema, dict):
-        return sema
-    kopya = {k: kati_sema(v) for k, v in sema.items()}
-    if isinstance(kopya.get("properties"), dict):
-        kopya["required"] = list(kopya["properties"])
-    return kopya
 
 
 def kullanim(jsonl: str) -> dict:
@@ -134,7 +120,7 @@ class CodexGoz:
             tempfile.TemporaryDirectory(prefix="lonca-goz-cikti-") as dis,
         ):
             sema, cikis = Path(dis) / "sema.json", Path(dis) / "hukum.json"
-            sema.write_text(json.dumps(kati_sema(self.sema)), encoding="utf-8")
+            sema.write_text(json.dumps(self.sema), encoding="utf-8")
             # istem stdin'den (`-`): tek argv dizgesinin tavanı (Linux 128 KB, E2BIG) yok; stdin
             # yazılıp kapanır, `codex exec` beklemez (< /dev/null'un karşılığı)
             komut = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",

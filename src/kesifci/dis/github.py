@@ -6,13 +6,14 @@ taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
 import json
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 from omurga.baglayicilar.surec import calistir
 from omurga.cekirdek.turler import BrifOzeti, Kart, Onay
-from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
+from ortak.maske import maskele
 
 DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
 # `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
@@ -112,19 +113,29 @@ def kart_coz(issue: dict) -> Kart:
 @dataclass(frozen=True)
 class GitHubKartlari:
     """İş kartları `gh` ile. `onek` doluysa (Mac) yalnız o önekli kartlara yazar, yorumu önekler
-    (sahte `onay` olamaz), kendiliğinden birleşme istemez; boşsa sınır yok (bedesten, sprint 3)."""
+    (sahte `onay` olamaz), kendiliğinden birleşme istemez; boşsa sınır yok (bedesten, sprint 3).
+    GitHub'a giden her serbest metin tek noktadan (`_yaz`) maskeden geçer (`ortak/maske.py`)."""
 
     repo: str
     sahip: str
-    alp_siniflari: tuple[str, ...]
     onek: str = "[deneme]"
+    maske: Callable[[str], str] = maskele
 
-    def _yazilabilir(self, no: int) -> tuple[str, ...]:
-        """Yazmadan önce başlık öneki; kartın etiketlerini döner."""
-        veri = json.loads(gh("issue", "view", str(no), "-R", self.repo, "--json", "title,labels"))
+    def _gh(self, *arg: str, girdi: str | None = None) -> str:
+        """Bu repoda `gh`: alt komut, `-R repo`, sonra argümanlar."""
+        return gh(*arg[:2], "-R", self.repo, *arg[2:], girdi=girdi)
+
+    def _yazilabilir(self, no: int) -> None:
+        """Yazmadan önce başlık öneki."""
+        veri = json.loads(self._gh("issue", "view", str(no), "--json", "title"))
         if not veri["title"].startswith(self.onek):
             raise YazmaYasak(f"#{no} başlığı {self.onek!r} ile başlamıyor")
-        return tuple(e["name"] for e in veri["labels"])
+
+    def _yaz(self, no: int, *arg: str, metin: str) -> str:
+        """Serbest metinli her yazımın tek noktası: önek denetimi, maske, gövde stdin'den. Maske
+        gövdeyi değiştirirse `brif-ozet` tutmaz: kart kapalı düşer."""
+        self._yazilabilir(no)
+        return self._gh(*arg, "--body-file", "-", girdi=self.maske(metin))
 
     def oku(self, no: int) -> Kart:
         """Kartı tek GraphQL sorgusuyla okur."""
@@ -133,50 +144,27 @@ class GitHubKartlari:
         return kart_coz(json.loads(gh("api", "graphql", *arg))["data"]["repository"]["issue"])
 
     def yorum(self, no: int, metin: str) -> None:
-        """Önekli yorum; `@` anması kırılır (bildirim yalnız atamayla, `alp_bildirimi`)."""
-        self._yazilabilir(no)
+        """Önekli yorum; `@` anması kırılır (bildirim yalnız atamayla)."""
         govde = f"**{self.onek}** {metin}" if self.onek else metin
-        gh(
-            "issue",
-            "comment",
-            str(no),
-            "-R",
-            self.repo,
-            "--body-file",
-            "-",
-            girdi=govde.replace("@", "@\u200b"),
-        )
+        self._yaz(no, "issue", "comment", str(no), metin=govde.replace("@", "@\u200b"))
 
     def govde_yaz(self, no: int, metin: str) -> None:
         """Kartın gövdesini yazar."""
-        self._yazilabilir(no)
-        gh("issue", "edit", str(no), "-R", self.repo, "--body-file", "-", girdi=metin)
+        self._yaz(no, "issue", "edit", str(no), metin=metin)
 
-    def etiketle(self, no: int, ekle: tuple[str, ...], kaldir: tuple[str, ...] = ()) -> None:
-        """Etiket ekler ve kaldırır; sınıflı `alp:bekliyor` eklenirse Alp atanır (GitHub Mobile)."""
-        sonra = tuple((set(self._yazilabilir(no)) | set(ekle)) - set(kaldir))
+    def etiketle(
+        self, no: int, ekle: tuple[str, ...], kaldir: tuple[str, ...] = (), *, ata: bool = False
+    ) -> None:
+        """Etiket ekler ve kaldırır; `ata` ise Alp atanır (GitHub Mobile). Kararı akış verir
+        (`kurallar.bildirim.alp_bildirimi`); bağdaştırıcı karar vermez."""
+        self._yazilabilir(no)
         arg = [f"--add-label={e}" for e in ekle] + [f"--remove-label={e}" for e in kaldir]
-        if BEKLIYOR in ekle and alp_bildirimi(sonra, self.alp_siniflari):
-            arg.append(f"--add-assignee={self.sahip}")
-        gh("issue", "edit", str(no), "-R", self.repo, *arg)
+        self._gh("issue", "edit", str(no), *arg, *[f"--add-assignee={self.sahip}"] * ata)
 
     def alt_kart_ac(self, ebeveyn: int, govde: str) -> int:
         """Ebeveyne GitHub alt kart bağıyla bağlı kart açar."""
-        self._yazilabilir(ebeveyn)
-        baslik = f"{self.onek} alt iş #{ebeveyn}".strip()
-        url = gh(
-            "issue",
-            "create",
-            "-R",
-            self.repo,
-            "--title",
-            baslik,
-            "--body-file",
-            "-",
-            "--parent",
-            str(ebeveyn),
-            girdi=govde,
-        )
+        bag = ("--title", f"{self.onek} alt iş #{ebeveyn}".strip(), "--parent", str(ebeveyn))
+        url = self._yaz(ebeveyn, "issue", "create", *bag, metin=govde)
         return int(url.strip().rsplit("/", 1)[-1])
 
     def ozet_yaz(self, no: int, ozet: str) -> None:
@@ -185,20 +173,19 @@ class GitHubKartlari:
 
     def pr_ac(self, no: int, *, taslak: bool) -> str:
         """`is/<no>` dalının PR'ı; taslak değilse kendiliğinden birleşir (Mac'te yasak)."""
-        self._yazilabilir(no)
         if self.onek and not taslak:
             raise YazmaYasak("Mac'te kendiliğinden birleşme yok (kimlik ayrımı iş 3.4)")
         taslak = taslak or not DOGRULA_ZORUNLU  # dogrula zorunlu olana dek kapalı düşer
-        arg = ["--head", f"is/{no}", "--title", f"{self.onek} #{no}".strip(), "--body", f"#{no}"]
-        url = gh("pr", "create", "-R", self.repo, *arg, *(["--draft"] if taslak else [])).strip()
+        arg = ["--head", f"is/{no}", "--title", f"{self.onek} #{no}".strip(), *["--draft"] * taslak]
+        url = self._yaz(no, "pr", "create", *arg, metin=f"#{no}").strip()
         if not taslak:
-            gh("pr", "merge", url, "-R", self.repo, "--auto", "--merge")
+            self._gh("pr", "merge", url, "--auto", "--merge")
         return url
 
     def ara(self, etiket: str) -> list[Kart]:
         """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
-        arg = ("-R", self.repo, "--state", "open", f"--label={etiket}", "--json", "number")
-        bulunan = json.loads(gh("issue", "list", *arg, "--limit", str(ARAMA_TAVANI)))
+        arg = ("--state", "open", f"--label={etiket}", "--json", "number")
+        bulunan = json.loads(self._gh("issue", "list", *arg, "--limit", str(ARAMA_TAVANI)))
         if len(bulunan) >= ARAMA_TAVANI:
             raise RuntimeError(f"{etiket}: {ARAMA_TAVANI}+ kart, liste kesilir (sessiz kayıp yok)")
         nolar = [k["number"] for k in bulunan]
@@ -206,5 +193,5 @@ class GitHubKartlari:
 
     def pr_var(self, no: int) -> bool:
         """Kartın açık `is/<no>` PR'ı var mı."""
-        arg = ("-R", self.repo, "--head", f"is/{no}", "--state", "open", "--json", "number")
-        return bool(json.loads(gh("pr", "list", *arg)))
+        arg = ("--head", f"is/{no}", "--state", "open", "--json", "number")
+        return bool(json.loads(self._gh("pr", "list", *arg)))
