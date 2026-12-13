@@ -6,6 +6,11 @@ from typing import Literal
 
 HukumSonucu = Literal["gecti", "ret", "hukum_yok"]
 HUKUM_SONUCLARI: tuple[HukumSonucu, ...] = ("gecti", "ret", "hukum_yok")  # sema/hukum.json ile aynı
+GOZ_AILELERI = (
+    "claude",
+    "codex",
+    "agy",
+)  # izinli göz aileleri; aile yapılandırmadan gelir, modelden değil
 
 
 @dataclass(frozen=True)
@@ -141,7 +146,7 @@ class KanitPaketi:
 @dataclass(frozen=True)
 class Hukum:
     """Bir gözün ya da gözlerin birleşik kararı: gecti, ret ya da hukum_yok (kanıt eksik); `aile`
-    hükmü veren model ailesi (claude, codex, agy)."""
+    hükmü veren gözün yapılandırmadaki ailesi (akış yazar; modelin beyanı yok sayılır)."""
 
     sonuc: HukumSonucu
     neden: str
