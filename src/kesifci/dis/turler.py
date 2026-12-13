@@ -6,23 +6,18 @@ from typing import Literal
 
 HukumSonucu = Literal["gecti", "ret", "hukum_yok"]
 HUKUM_SONUCLARI: tuple[HukumSonucu, ...] = ("gecti", "ret", "hukum_yok")  # sema/hukum.json ile aynı
-GOZ_AILELERI = (
-    "claude",
-    "codex",
-    "agy",
-)  # izinli göz aileleri; aile yapılandırmadan gelir, modelden değil
 
 
 @dataclass(frozen=True)
 class Olcut:
     """Kabul ölçütü (müdür yazar, yapılıdır; komut dizgesi yok): `ci` ise test yolları ve isteğe
-    bağlı `-k` ifadesi, `canli` ise modelsiz yoklamanın adı; `taban` kirmizi ya da yesil."""
+    bağlı `-k` ifadesi; `taban` kirmizi ya da yesil. `canli` ölçütün yoklama adını şema doğrular;
+    alan, yoklamayı koşan bağdaştırıcıyla (sprint 4) gelir: okuyanı olmayan alan tutulmaz."""
 
     yeniden: str
     taban: str
     testler: tuple[str, ...] = ()
     k: str | None = None
-    yoklama: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +72,7 @@ class Kart:
     ebeveyn: int | None = None
     brif_ozeti: str | None = None
     durum_zamani: datetime | None = None  # son durum etiketinin konduğu an (timeline API)
+    yukseltme_zamani: datetime | None = None  # son `yukseltme:` etiketinin (sevkin) konduğu an
 
 
 @dataclass(frozen=True)
