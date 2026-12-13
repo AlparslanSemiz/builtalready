@@ -10,64 +10,94 @@ DURUMLAR = {"kullaniliyor", "dene", "parcasini-al", "oku", "izle"}
 SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TARAMA = {"github-arama", "hn", "depsdev", "awesome"}
 ALANLAR = ("ad", "url", "tur", "alan", "durum", "ne_icin", "referans", "son_bakis", "bakis_sikligi", "lisans", "dogrulandi")
-GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+)")
+ISTEGE_BAGLI = ("tarama",)
+ELENEN_ALANLARI = ("ad", "url", "neden", "tarih")
+BIRIMLER = {"genel", "omurga", "tezgahhane", "hane", "teftis", "ogrenim", "yasam", "oyun", "video", "uygulama-web", "arastirma", "arge"}
+URL = re.compile(r"https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?")
+GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 
 
 def yukle():
     return toml_oku(YOL)
 
 
+def _tarih_mi(metin):
+    try:
+        dt.date.fromisoformat(metin)
+        return True
+    except ValueError:
+        return False
+
+
+def _referans_var(yol):
+    hedef = (KOK / yol).resolve()
+    return not yol.startswith("/") and hedef.is_relative_to(KOK) and hedef.is_file()
+
+
 def _kayit_sorunlari(k):
-    s = [f"eksik alan {a}" for a in ALANLAR if a not in k]
+    s = [f"eksik alan {a}" for a in ALANLAR if a not in k] + [f"bilinmeyen alan {a}" for a in k if a not in ALANLAR + ISTEGE_BAGLI]
     if s:
         return s
     if not all(isinstance(k[a], str) for a in ALANLAR if a not in ("alan", "dogrulandi")) or not isinstance(k["dogrulandi"], bool):
         return ["alan türü yanlış (metin ya da dogrulandi için true/false)"]
     alan = k["alan"] if isinstance(k["alan"], list) else [k["alan"]]
-    if not k["ad"].strip() or not k["url"].startswith("https://") or not all(isinstance(a, str) and a for a in alan):
-        s.append("ad, https url ve alan dolu olmalı")
+    if not k["ad"].strip() or not URL.fullmatch(k["url"]):
+        s.append("ad dolu ve url gerçek bir https adresi olmalı")
+    if not alan or not all(a in BIRIMLER for a in alan):
+        s.append(f"alan {k['alan']!r}: şunlardan biri ya da listesi olmalı: {', '.join(sorted(BIRIMLER))}")
     for alan_adi, izinli in (("tur", TURLER), ("durum", DURUMLAR), ("bakis_sikligi", SIKLIK)):
         if k[alan_adi] not in izinli:
             s.append(f"{alan_adi} = {k[alan_adi]!r} izinli değil")
     if k.get("tarama") is not None and k["tarama"] not in TARAMA:
         s.append(f"tarama = {k['tarama']!r} izinli değil")
-    if k.get("tarama") == "awesome" and not GITHUB_REPO.fullmatch(k["url"]):
+    if k.get("tarama") == "awesome" and not repo_adi(k["url"]):
         s.append("awesome taraması GitHub repo url'si ister")
-    if k["referans"] and not (KOK / k["referans"]).is_file():
-        s.append(f"referans dosyası yok: {k['referans']}")
-    if k["son_bakis"]:
-        try:
-            dt.date.fromisoformat(k["son_bakis"])
-        except ValueError:
-            s.append("son_bakis YYYY-AA-GG olmalı")
+    if k["referans"] and not _referans_var(k["referans"]):
+        s.append(f"referans repo içinde bir dosya olmalı: {k['referans']}")
+    if k["son_bakis"] and not _tarih_mi(k["son_bakis"]):
+        s.append("son_bakis YYYY-AA-GG olmalı")
     return s
 
 
+def _elenen_sorunlari(e):
+    if set(e) != set(ELENEN_ALANLARI) or not all(isinstance(e[a], str) for a in ELENEN_ALANLARI):
+        return [f"alanlar tam {', '.join(ELENEN_ALANLARI)} ve metin olmalı"]
+    s = [] if e["ad"].strip() and e["neden"].strip() else ["ad ve neden dolu olmalı"]
+    if e["url"] and not URL.fullmatch(e["url"]):
+        s.append("url gerçek bir https adresi olmalı")
+    return s + ([] if _tarih_mi(e["tarih"]) else ["tarih YYYY-AA-GG olmalı"])
+
+
+def anahtar(url):
+    """Eşleme ve yineleme anahtarı: GitHub reposu için `sahip/ad` (küçük harf, `.git` ve son `/` yok), öteki için url."""
+    repo = repo_adi(url)
+    return repo.lower() if repo else url.lower().rstrip("/")
+
+
 def sorunlar(veri):
-    """Bütün veri tabanının şema sorunları ("ad: sorun"); boşsa geçer. Yinelenen ad ya da url de sorundur."""
-    hatalar, gorulen = [], {}
+    """Bütün veri tabanının şema sorunları ("ad: sorun"); boşsa geçer. Yinelenen ad ya da adres de sorundur."""
+    hatalar, gorulen = [], set()
     for k in veri.get("kaynak", []):
         hatalar += [f"{k.get('ad', '?')}: {s}" for s in _kayit_sorunlari(k)]
     for e in veri.get("elenen", []):
-        if not all(isinstance(e.get(a), str) for a in ("ad", "url", "neden", "tarih")) or not e["ad"] or not e["neden"]:
-            hatalar.append(f"elenen {e.get('ad', '?')}: ad, url, neden, tarih metin olmalı; ad ve neden dolu")
+        hatalar += [f"elenen {e.get('ad', '?')}: {s}" for s in _elenen_sorunlari(e)]
     for k in veri.get("kaynak", []) + veri.get("elenen", []):
-        for anahtar in (k.get("ad", "").lower(), k.get("url", "").lower().rstrip("/")):
-            if anahtar and anahtar in gorulen:
-                hatalar.append(f"yineleniyor: {anahtar}")
-            gorulen[anahtar] = True
+        anahtarlar = {str(k.get("ad", "")).lower(), anahtar(str(k.get("url", "")))} - {""}
+        hatalar += [f"yineleniyor: {a}" for a in sorted(anahtarlar & gorulen)]
+        gorulen |= anahtarlar
     return hatalar
 
 
 def repo_adi(url):
-    m = GITHUB_REPO.fullmatch(url.rstrip("/"))
+    m = GITHUB_REPO.fullmatch(url)
     return m.group(1) if m else None
 
 
 def kayit_durumu(veri):
-    """{repo adı (küçük harf): "kayıtta: <durum>" | "elendi: <neden>"}; once-var-mi adayları buna göre işaretler."""
-    durum = {repo_adi(k["url"]).lower(): f"kayıtta: {k['durum']}" for k in veri.get("kaynak", []) if repo_adi(k["url"])}
-    durum |= {repo_adi(e["url"]).lower(): f"elendi: {e['neden']}" for e in veri.get("elenen", []) if repo_adi(e["url"])}
+    """{anahtar: "kayıtta: <durum>" | "elendi: <neden>"} (GitHub reposu ve öteki adresler); once-var-mi adayları buna göre işaretler."""
+    durum = {anahtar(k["url"]): f"kayıtta: {k['durum']}" for k in veri.get("kaynak", [])}
+    durum |= {anahtar(e["url"]): f"elendi: {e['neden']}" for e in veri.get("elenen", []) if e["url"]}
+    durum |= {e["ad"].lower(): f"elendi: {e['neden']}" for e in veri.get("elenen", [])}
     return durum
 
 

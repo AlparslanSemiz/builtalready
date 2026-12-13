@@ -197,7 +197,7 @@ def tara(sorgu, kol=None):
         puanla(adaylar, bakilan, taranamadi)
     durum = kaynaklar.kayit_durumu(veri)
     for a in adaylar.values():
-        a["bizde"] = durum.get(a["ad"].lower(), "")
+        a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
     sirali = sorted(adaylar.values(), key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1)))
     return {"aranan": sorgu, "kayitta": kayitta_ara(veri, sorgu), "bakilan_kaynaklar": bakilan, "taranamadi": taranamadi,
             "adaylar": sirali}
