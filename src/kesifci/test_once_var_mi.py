@@ -49,7 +49,7 @@ def test_liste_basligi_esigi_rozet_ve_github_disi():
 
 def test_tara_birlestirir_ve_uydurmaz(kayitli_ag):
     sonuc = ovm.tara(SORGU)
-    assert sonuc["bakilan_kaynaklar"] == ["awesome", "github-arama", "hn", "deps.dev"]
+    assert set(sonuc["bakilan_kaynaklar"]) == {"awesome", "github-arama", "hn", "deps.dev"}
     adaylar = {a["ad"]: a for a in sonuc["adaylar"]}
     dcg = adaylar["Dicklesworthstone/destructive_command_guard"]
     assert (dcg["yildiz"], dcg["lisans"], dcg["scorecard"]) == (6435, "NOASSERTION", "8.2")
@@ -133,3 +133,15 @@ def test_kesik_http_govdesi_taranamadi(monkeypatch):
     monkeypatch.setattr(ovm.urllib.request, "urlopen", lambda *a, **k: Kesik())
     with pytest.raises(ovm.Taranamadi):
         ovm.getir("https://hn.algolia.com/api/v1/search")
+
+
+def test_once_kayitta_arar_ve_adayi_isaretler(kayitli_ag, monkeypatch):
+    sonuc = ovm.tara("safety net")
+    assert ("dene", "cc-safety-net") in [(d, ad) for d, ad, _, _ in sonuc["kayitta"]]
+    veri = ovm.kaynaklar.yukle()
+    veri["elenen"].append({"ad": "x", "url": "https://github.com/Dicklesworthstone/destructive_command_guard",
+                           "neden": "sınama", "tarih": "2026-12-13"})
+    monkeypatch.setattr(ovm.kaynaklar, "yukle", lambda: veri)
+    bizde = {a["ad"]: a["bizde"] for a in ovm.tara(SORGU)["adaylar"]}
+    assert bizde["Dicklesworthstone/destructive_command_guard"] == "elendi: sınama"
+    assert bizde["inoX-Network/claude-code-safety-guard"] == ""

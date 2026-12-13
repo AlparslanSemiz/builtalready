@@ -6,15 +6,15 @@ kabuk açmaz (`gh` yalnız `omurga/gh.py` üzerinden, liste argümanıyla çağr
 Kararı (kullan · fork · parca · yaz) model verir: `.claude/skills/once-var-mi/SKILL.md`."""
 import argparse, http.client, json, re, shutil, subprocess, sys, urllib.parse, urllib.request
 
-from omurga.gh import gh, toml_oku
+from omurga import kaynaklar
+from omurga.gh import gh
 
-ARAYAN = ("github-arama", "awesome", "hn", "depsdev")  # once-var-mi'nin yokladığı kaynak türleri
 ZAMAN_ASIMI = 20
 GITHUB_AZAMI, LISTE_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 6, 5, 12, 5
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-SUTUNLAR = ("aday", "yıldız", "son itme", "lisans", "açık kayıt", "sahip", "scorecard", "kaynak")
+SUTUNLAR = ("aday", "yıldız", "son itme", "lisans", "açık kayıt", "sahip", "scorecard", "kaynak", "bizde")
 
 
 class Taranamadi(Exception):
@@ -138,16 +138,26 @@ def scorecard(repo):
     return "yok" if puan is None else str(puan)
 
 
-def kaynaklari_sec(kol=None):
-    """Kaynak kaydından once-var-mi'nin yokladıkları: herkesinkiler + `--kol` verildiyse o kolunkiler."""
+def kaynaklari_sec(veri, kol=None):
+    """Veri tabanından once-var-mi'nin yokladıkları (`tarama` alanı olanlar): alanı genel olanlar + `--kol` verildiyse o kolunkiler."""
     secilen = []
-    for k in toml_oku("omurga/kaynaklar.toml")["kaynak"]:
-        if k["tur"] not in ARAYAN or not ({"*", kol} & set(k["kol"])):
-            continue
-        if "repo" in k and not REPO_ADI.fullmatch(k["repo"]):
-            raise SystemExit(f"kaynaklar.toml: geçersiz repo adı {k['repo']!r}")
-        secilen.append(k)
+    for k in veri["kaynak"]:
+        alan = set(k["alan"] if isinstance(k["alan"], list) else [k["alan"]])
+        if k.get("tarama") and {"genel", kol} & alan:
+            secilen.append(k)
     return secilen
+
+
+def kayitta_ara(veri, sorgu):
+    """Önce kendi veri tabanımız: adı, url'si ya da ne_icin'i sorguyla eşleşen kayıt ve elenenler."""
+    sozler = kelimeler(sorgu)
+    esik = (len(sozler) + 1) // 2
+    bulunan = []
+    for e in veri["kaynak"] + veri.get("elenen", []):
+        aciklama = e.get("ne_icin") or e.get("neden", "")
+        if gecen(sozler, " ".join((e["ad"].replace("-", " "), e["url"].replace("-", " "), aciklama))) >= esik:
+            bulunan.append((e.get("durum") or "elendi", e["ad"], e["url"], aciklama))
+    return bulunan
 
 
 def ekle(adaylar, yeni, kaynak):
@@ -163,28 +173,34 @@ def ekle(adaylar, yeni, kaynak):
 
 
 def tara(sorgu, kol=None):
-    """Bütün kaynakları yoklar; {aranan, bakilan_kaynaklar, taranamadi, adaylar} döndürür."""
+    """Önce veri tabanına, sonra dışarıya bakar; {aranan, kayitta, bakilan_kaynaklar, taranamadi, adaylar} döndürür."""
+    veri = kaynaklar.yukle()
     adaylar, bakilan, taranamadi = {}, [], {}
-    for k in kaynaklari_sec(kol):
-        if k["tur"] == "depsdev":
+    secilen = kaynaklari_sec(veri, kol)
+    for k in secilen:
+        if k["tarama"] == "depsdev":
             continue
         try:
-            if k["tur"] == "github-arama":
+            if k["tarama"] == "github-arama":
                 ekle(adaylar, github_ara(sorgu), k["ad"])
-            elif k["tur"] == "hn":
+            elif k["tarama"] == "hn":
                 ekle(adaylar, hn_ara(sorgu), k["ad"])
             else:
-                ekle(adaylar, liste_ara(github(f"repos/{k['repo']}/readme", ham=True), sorgu), k["ad"])
+                ekle(adaylar, liste_ara(github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True), sorgu), k["ad"])
             bakilan.append(k["ad"])
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
         except BICIM_HATASI as hata:
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
     zenginlestir(adaylar, taranamadi)
-    if any(k["tur"] == "depsdev" for k in kaynaklari_sec(kol)):
+    if any(k["tarama"] == "depsdev" for k in secilen):
         puanla(adaylar, bakilan, taranamadi)
+    durum = kaynaklar.kayit_durumu(veri)
+    for a in adaylar.values():
+        a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
     sirali = sorted(adaylar.values(), key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1)))
-    return {"aranan": sorgu, "bakilan_kaynaklar": bakilan, "taranamadi": taranamadi, "adaylar": sirali}
+    return {"aranan": sorgu, "kayitta": kayitta_ara(veri, sorgu), "bakilan_kaynaklar": bakilan, "taranamadi": taranamadi,
+            "adaylar": sirali}
 
 
 def zenginlestir(adaylar, taranamadi):
@@ -222,10 +238,12 @@ def hucre(metin):
 
 def tablo(sonuc):
     """Markdown tablosu ve altında bakılan ve taranamayan kaynaklar."""
-    satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
+    satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
+    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or ["- eşleşen kayıt yok"]
+    satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     for a in sonuc["adaylar"]:
         degerler = (f"[{a['ad']}]({a['link']})", a["yildiz"], a["son_itme"], a["lisans"], a["acik_kayit"], a["sahip"],
-                    a["scorecard"], ", ".join(a["kaynak"]))
+                    a["scorecard"], ", ".join(a["kaynak"]), a.get("bizde", ""))
         satirlar.append("| " + " | ".join(hucre(d) for d in degerler) + " |")
     if not sonuc["adaylar"]:
         satirlar.append("| (aday yok) |" + " |" * (len(SUTUNLAR) - 1))
