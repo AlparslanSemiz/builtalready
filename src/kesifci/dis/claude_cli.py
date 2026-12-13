@@ -19,6 +19,7 @@ BAYRAKLAR = (
     "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
     "--no-session-persistence",
 )  # fmt: skip
+YAPILI_CIKTI = "StructuredOutput"  # --json-schema'nın yanıt aracı (Claude Code 2.1.346)
 OKUMA = "Read"  # salt okur profil: yalnız adı verilen dosya okunur (Glob/Grep dizin tarar)
 HATA_TAVANI = 300  # ölçüme giren ham hata metni (kayıt deposu ayrıca maskeler)
 TUR_TAVANI = 15  # brif yazarı (tahmin); işçinin efordan tavanı Isci profiliyle (sprint 3)
@@ -40,6 +41,12 @@ KÖK KART #{no}: {baslik}
 
 {govde}
 """
+
+
+def cli_semasi(sema: dict) -> dict:
+    """`--json-schema` `$schema` (2020-12) anahtarını reddeder (gerçek koşu, 2.1.346): kök meta
+    anahtarları atılır, şema kuralları aynı kalır (çıktıya bizde yine tam şemayla bakılır)."""
+    return {k: v for k, v in sema.items() if k not in {"$schema", "$id"}}
 
 
 def izin_ayari(ortak: dict) -> dict:
@@ -67,12 +74,13 @@ def _kota(olay: dict) -> dict | None:
 
 def _okunan(olay: dict, dizin: Path) -> list[str]:
     """Her araç çağrısının hedefi: `Read` dosyası çalışma dizinine göreli (dışarıdaysa mutlak);
+    `--json-schema`'nın yanıt aracı (`StructuredOutput`, gerçek koşuda görüldü) okuma değildir;
     başka her araç `<ad>` olur ve paket dışı sayılır (kapalı)."""
     icerik = (olay.get("message") or {}).get("content") or []
     return [
         _hedef(c.get("input") or {}, dizin) if c.get("name") == OKUMA else f"<{c.get('name')}>"
         for c in icerik
-        if c.get("type") == "tool_use"
+        if c.get("type") == "tool_use" and c.get("name") != YAPILI_CIKTI
     ]
 
 
@@ -87,6 +95,13 @@ def _hedef(girdi: dict, dizin: Path) -> str:
     return str(cozulmus.relative_to(kok)) if cozulmus.is_relative_to(kok) else str(cozulmus)
 
 
+def _baglam(olay: dict) -> int:
+    """Bir turun bağlamı: girdi + önbellek yazımı + önbellek okuması (taban ölçüsü, prototip S4)."""
+    u = (olay.get("message") or {}).get("usage") or {}
+    adlar = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(u.get(a, 0) for a in adlar if isinstance(u.get(a, 0), int))
+
+
 def akis_coz(jsonl: str, dizin: Path) -> dict:
     """`stream-json` dökümü → ölçüm: kullanım, maliyet, tur, reddedilen izin, kota, okunan dosyalar,
     yapılı çıktı. Sonuç olayı yoksa `hata` dolar (kapalı)."""
@@ -98,6 +113,7 @@ def akis_coz(jsonl: str, dizin: Path) -> dict:
             olcum["kota"] = _kota(olay)
         elif tur == "assistant":
             olcum["okunan"] += _okunan(olay, dizin)
+            olcum.setdefault("ilk_tur_token", _baglam(olay))
         elif tur == "result":
             u = olay.get("usage") or {}
             olcum |= {
@@ -126,7 +142,7 @@ class ClaudeKosucu:
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
         """Salt okur koşu; yapılı çıktıyı döner. Ölçüm (ham dökümle) hata olsa da havuza girer."""
         komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", OKUMA,
-                 "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(sema),
+                 "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(cli_semasi(sema)),
                  "--settings", json.dumps(self.ayar)]  # fmt: skip
         if sistem:
             komut += ["--append-system-prompt", sistem]
