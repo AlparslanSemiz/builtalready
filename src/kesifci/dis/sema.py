@@ -9,10 +9,14 @@ from jsonschema import Draft202012Validator
 from omurga.baglayicilar.surec import KOK
 
 
+def oku(ad: str) -> dict:
+    """`omurga/sema/<ad>.json` şeması (model CLI'larına `--json-schema` olarak da gider)."""
+    return json.loads((KOK / "omurga" / "sema" / f"{ad}.json").read_text(encoding="utf-8"))
+
+
 def denetleyici(ad: str) -> Callable[[dict], list[str]]:
     """Şemaya uymayan her alanı `yol: ileti` (kök `.`) diye veren işlev."""
-    sema = json.loads((KOK / "omurga" / "sema" / f"{ad}.json").read_text(encoding="utf-8"))
-    dogrulayici = Draft202012Validator(sema)
+    dogrulayici = Draft202012Validator(oku(ad))
 
     def sorunlar(veri: dict) -> list[str]:
         hatalar = dogrulayici.iter_errors(veri)
