@@ -2,13 +2,14 @@
 
 import pytest
 
-from omurga.baglayicilar.dosya import json_oku, toml_oku
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.baglayicilar.sema import denetleyici
 
 
 @pytest.fixture(scope="session")
 def brif_semasi():
-    """omurga/sema/brif.json."""
-    return json_oku("omurga/sema/brif.json")
+    """omurga/sema/brif.json denetleyicisi."""
+    return denetleyici("brif")
 
 
 @pytest.fixture(scope="session")

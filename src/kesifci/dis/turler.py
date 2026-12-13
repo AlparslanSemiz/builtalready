@@ -5,9 +5,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Olcut:
-    """Kabul ölçütü: komutu müdür yazar, işçi değiştiremez; `taban` kirmizi ya da yesil."""
+    """Kabul ölçütü: komutu müdür yazar; `yeniden` ci ya da canli, `taban` kirmizi ya da yesil."""
 
     komut: str
+    yeniden: str
     taban: str
 
 
