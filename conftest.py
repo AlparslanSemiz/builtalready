@@ -1,10 +1,27 @@
 """Omurga testlerinin ortak verisi: saf kural testlerine dosyadan okunan şema ve kapı listesi.
-`duman` işaretli testler gerçek model çağırır (pahalı): yalnız `-m duman` ile koşar."""
+`duman` işaretli testler gerçek model çağırır (pahalı): yalnız `-m duman` ile koşar. Bekleyen
+kabul testleri (`kapi.BEKLEYEN_KABUL`, tabanda kırmızı) yalnız dosyası açıkça verilince koşar."""
+
+from pathlib import Path
 
 import pytest
 
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.baglayicilar.sema import denetleyici
+from omurga.kurallar.kapi import BEKLEYEN_KABUL
+
+BEKLEYEN = (Path(__file__).parent.parent / BEKLEYEN_KABUL).resolve()
+
+
+def bekleyen_atlanir(yol: Path, acik: set[Path]) -> bool:
+    """Bekleyen kabul dizinindeki dosya, komut satırında açıkça verilmediyse hiç toplanmaz."""
+    return BEKLEYEN in yol.resolve().parents and yol.resolve() not in acik
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Bekleyen kabul testi toplanmaz (içe alma hatası da `birim`'i kırmaz); kararsızsa None."""
+    acik = {(config.invocation_params.dir / a.split("::", 1)[0]).resolve() for a in config.args}
+    return True if bekleyen_atlanir(collection_path, acik) else None
 
 
 def pytest_configure(config):
