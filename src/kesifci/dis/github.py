@@ -14,6 +14,7 @@ from omurga.cekirdek.turler import Kart, Onay
 from omurga.kurallar.bildirim import BEKLIYOR, alp_bildirimi
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 
+DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
@@ -65,9 +66,10 @@ def _son_an(olaylar: list[dict], onek: str) -> datetime | None:
 
 def _onay(yorum: dict) -> Onay:
     """Yorum → `Onay`: silinmiş yazar boş ad; düzenleme anı, düzenleyen ya da düzenleme geçmişinden
-    biri varsa düzenlenmiş."""
+    biri varsa ya da bu alanlar yanıtta yoksa (okunamadı) düzenlenmiş sayılır (kapalı)."""
     duzenleme = (yorum.get("userContentEdits") or {}).get("totalCount", 0)
-    duzenlendi = bool(yorum.get("lastEditedAt") or yorum.get("editor") or duzenleme)
+    okunamadi = not DUZENLEME_ALANLARI <= yorum.keys()
+    duzenlendi = okunamadi or bool(yorum.get("lastEditedAt") or yorum.get("editor") or duzenleme)
     yazar = (yorum.get("author") or {}).get("login") or ""
     return Onay(yazar, datetime.fromisoformat(yorum["createdAt"]), duzenlendi)
 
