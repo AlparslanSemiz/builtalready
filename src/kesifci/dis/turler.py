@@ -103,6 +103,7 @@ class Kart:
     yukseltme_zamani: datetime | None = None  # son `yukseltme:` etiketinin (sevkin) konduğu an
     acik: bool = False
     brif_ozetleri: tuple[BrifOzeti, ...] = ()
+    acilis: datetime | None = None  # GitHub `createdAt`; bilinmiyorsa güven yorumu sayılmaz
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,8 @@ ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetm
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
 SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
-issue(number: $no) { number title body state lastEditedAt author { login } parent { number }
+issue(number: $no) { number title body state createdAt lastEditedAt author { login }
+parent { number }
 labels(first: 100) { nodes { name } }
 comments(last: 100) { nodes { author { login } createdAt lastEditedAt body
 editor { login } userContentEdits(first: 1) { totalCount } } }
@@ -100,6 +101,7 @@ def kart_coz(issue: dict) -> Kart:
         durum_zamani=_son_an(olaylar, "durum:"),
         yukseltme_zamani=_son_an(olaylar, "yukseltme:"),
         acik=issue.get("state") == "OPEN",
+        acilis=datetime.fromisoformat(issue["createdAt"]) if issue.get("createdAt") else None,
         brif_ozetleri=_ozetler(yorumlar),
     )
 
