@@ -19,7 +19,7 @@ from omurga.baglayicilar.github_coz import (
     yanit_coz,
 )
 from omurga.baglayicilar.surec import Hata, calistir
-from omurga.cekirdek.turler import GovdeMaskelendi, Kart, PrReddi
+from omurga.cekirdek.turler import HATA_TAVANI, GovdeMaskelendi, Kart, PrReddi
 from ortak.maske import maskele
 
 # `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
@@ -181,10 +181,10 @@ class GitHubKartlari:
         satir += notlar_coz(gh("api", yol)) or ["kapı notu yok: neden yalnız koşu günlüğünde"]
         return 1, " · ".join(satir)
 
-    def _pr(self, no: int, durum: str = "open") -> dict | None:
-        """Kartın `is/<no>` PR'ı ya da None; yalnız aynı depodan tek aday (`pr_coz`)."""
+    def _pr(self, no: int, durum: str = "open", dal: str = "") -> dict | None:
+        """Kartın `is/<no>` (ya da `dal`) PR'ı ya da None; yalnız aynı depodan tek aday."""
         alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner"
-        arg = ("--head", f"is/{no}", "--state", durum, "--json", alanlar)
+        arg = ("--head", dal or f"is/{no}", "--state", durum, "--json", alanlar)
         return pr_coz(self._gh("pr", "list", *arg), self.repo.split("/")[0])
 
     def birlesme(self, no: int) -> tuple[str, str] | None:
@@ -200,41 +200,56 @@ class GitHubKartlari:
         neden = "completed" if tamamlandi else "not planned"
         self._gh("issue", "close", str(no), "--reason", neden)
 
-    def kabul_tasi(self, no: int, eski: str, yeni: str) -> str:
-        """3.6: tabanda `eski`'yi `yeni`'ye taşıyan tek commit'li `kabul/<no>` dalı ve PR'ı, linki.
-        İşçi dalı değil (`dogrula` koşmaz, `kontrol` koşar); yerel kopya yok (Git veri API'si, `gh`
-        kimliği). Birleşme işçi PR'ıyla aynı kural: Mac'te ve `dogrula` zorunlu olana dek taslak.
-        `eski` tabanda dosya değilse, `yeni` varsa ya da `gh` hata verirse (dal var) `PrReddi`."""
-        self._yazilabilir(no)
+    def kabul_tasi(self, no: int, eski: str, yeni: str, kaynak: str) -> str:
+        """3.6: `eski`'yi (içeriği hükmedilen işin birleşme commit'i `kaynak`'tan) tabanda `yeni`'ye
+        taşıyan tek commit'li `kabul/<no>` dalı ve her zaman taslak PR'ı, linki. İşçi dalı değil
+        (`dogrula` koşmaz, `kontrol` koşar); yerel kopya yok (Git veri API'si, `gh` kimliği). Yarım
+        kalan yeniden denenir: PR açık ya da birleşmişse "zaten", dal beklenen taşımaysa yalnız PR
+        açılır. Tabanda `eski` kaynaktakiyle aynı düz dosya değilse, `yeni` varsa, dal başka bir
+        şeyse ya da `gh` hata verirse `PrReddi` (`gh`'nin stderr'i kısa ve maskeli)."""
         try:
-            return self._tasi(no, eski, yeni)
+            self._yazilabilir(no)
+            return self._tasi(no, eski, yeni, kaynak)
         except (Hata, ValueError, KeyError, TypeError) as hata:
-            raise PrReddi(f"kabul testi taşınamadı: {hata}") from hata
+            ileti = " ".join(str(getattr(hata, "stderr", None) or hata).split())
+            raise PrReddi(f"kabul testi taşınamadı: {self.maske(ileti)[:HATA_TAVANI]}") from hata
 
-    def _tasi(self, no: int, eski: str, yeni: str) -> str:
-        api = f"repos/{self.repo}"
+    def _dosyalar(self, ref: str, *yollar: str) -> dict[str, tuple[str, str]]:
+        """`ref`'te yolların dizinlerindeki girdiler: {yol: (tür, blob)}; tür `file` değilse
+        (sembolik bağ, alt modül, dizin) düz dosya sayılmaz."""
+        dosyalar: dict[str, tuple[str, str]] = {}
+        for dizin in dict.fromkeys(y.rsplit("/", 1)[0] for y in yollar):
+            liste = yanit_coz(gh("api", f"repos/{self.repo}/contents/{dizin}?ref={ref}"))
+            dosyalar |= {d["path"]: (d["type"], d["sha"]) for d in liste}
+        return dosyalar
+
+    def _tasi(self, no: int, eski: str, yeni: str, kaynak: str) -> str:
+        dal, api = f"kabul/{no}", f"repos/{self.repo}"
+        for durum, ad in (("open", "açık"), ("merged", "birleşti")):
+            if (pr := self._pr(no, durum, dal)) is not None:
+                return f"{pr['url']} (zaten {ad})"
+        blob = self._dosyalar(kaynak, eski).get(eski)
         taban = yanit_coz(gh("api", f"{api}/commits/{self.taban}"))
-        commit, agac = taban["sha"], taban["commit"]["tree"]["sha"]
-        dosyalar: dict[str, dict] = {}
-        for dizin in dict.fromkeys(y.rsplit("/", 1)[0] for y in (eski, yeni)):
-            liste = yanit_coz(gh("api", f"{api}/contents/{dizin}?ref={commit}"))
-            dosyalar |= {d["path"]: d for d in liste}
-        if dosyalar.get(eski, {}).get("type") != "file" or yeni in dosyalar:
-            raise PrReddi(f"tabanda {eski} dosya değil ya da {yeni} zaten var")
-        ogeler = ((yeni, dosyalar[eski]["sha"]), (eski, None))  # sha None: git'te silme
-        tree = [{"path": y, "mode": "100644", "type": "blob", "sha": s} for y, s in ogeler]
-        yeni_agac = self._post(f"{api}/git/trees", {"base_tree": agac, "tree": tree})["sha"]
-        mesaj = f"kabul testi kalıcı alana: {eski} → {yeni} (kart #{no})"
-        govde = {"message": mesaj, "tree": yeni_agac, "parents": [commit]}
-        yeni_commit = self._post(f"{api}/git/commits", govde)["sha"]
-        self._post(f"{api}/git/refs", {"ref": f"refs/heads/kabul/{no}", "sha": yeni_commit})
-        taslak = bool(self.onek) or not DOGRULA_ZORUNLU
+        tabanda = self._dosyalar(taban["sha"], eski, yeni)
+        if blob is None or blob[0] != "file" or tabanda.get(eski) != blob or yeni in tabanda:
+            raise PrReddi(f"{eski} birleşme ile tabanda aynı düz dosya değil ya da {yeni} var")
+        mesaj = self.maske(f"kabul testi kalıcı alana: {eski} → {yeni} (kart #{no})")
+        refler = yanit_coz(gh("api", f"{api}/git/matching-refs/heads/{dal}"))
+        if any(r["ref"] == f"refs/heads/{dal}" for r in refler):  # yarım kalmış deneme
+            dalda = self._dosyalar(dal, eski, yeni)
+            if eski in dalda or dalda.get(yeni) != blob:
+                raise PrReddi(f"{dal} dalı var ama beklenen taşıma değil")
+        else:
+            ogeler = ((yeni, blob[1]), (eski, None))  # sha None: git'te silme
+            tree = [{"path": y, "mode": "100644", "type": "blob", "sha": b} for y, b in ogeler]
+            agac = {"base_tree": taban["commit"]["tree"]["sha"], "tree": tree}
+            govde = {"message": mesaj, "parents": [taban["sha"]]}
+            govde["tree"] = self._post(f"{api}/git/trees", agac)["sha"]
+            commit = self._post(f"{api}/git/commits", govde)["sha"]
+            self._post(f"{api}/git/refs", {"ref": f"refs/heads/{dal}", "sha": commit})
         baslik = f"{self.onek} kabul #{no}".strip()
-        bas = ("--head", f"kabul/{no}", "--base", self.taban, "--title", baslik)
-        url = self._yaz(no, "pr", "create", *bas, *["--draft"] * taslak, metin=mesaj).strip()
-        if not taslak:
-            self._gh("pr", "merge", url, "--auto", "--merge", "--match-head-commit", yeni_commit)
-        return url
+        bas = ("--head", dal, "--base", self.taban, "--title", baslik, "--draft")
+        return self._yaz(no, "pr", "create", *bas, metin=mesaj).strip()
 
     def _post(self, yol: str, govde: dict) -> dict:
         """Git veri API'sine JSON gövdeli POST (gövde stdin'den)."""
