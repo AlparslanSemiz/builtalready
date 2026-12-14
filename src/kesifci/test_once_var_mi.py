@@ -5,6 +5,7 @@ import json
 import pathlib
 import re
 import subprocess
+import time
 
 import pytest
 
@@ -248,3 +249,13 @@ def test_sozluk_cevap_adi_tasimaz():
             ad = k.split("/")[1].lower()
             parcalar = {ad, *re.split(r"[-_.0-9]", ad)}
             assert not (parcalar & degerler) - sorgu, (s["metin"], k)
+
+
+# kurallar katmanı `time` alamaz (import-linter): süre testi burada
+@pytest.mark.parametrize(
+    "kotu", ["<" * 200_000, "```" + "x" * 200_000, "[" * 200_000, "<!--" * 50_000]
+)
+def test_readme_girisi_kotu_niyetli_girdide_hizli(kotu):
+    basla = time.perf_counter()
+    ovm.kk.kesif.readme_girisi(kotu)
+    assert time.perf_counter() - basla < 0.5
