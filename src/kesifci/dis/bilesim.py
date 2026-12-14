@@ -6,6 +6,7 @@ from pathlib import Path
 
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.claude_cli import ClaudeKosucu, izin_ayari
+from omurga.baglayicilar.codex_cli import CodexGoz
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.baglayicilar.surec import Ortam, en_kucuk_ortam
 from omurga.cekirdek.turler import GuvenAyari, KapiAyari, KotaAyari
@@ -48,6 +49,18 @@ def vekil_secilebilir(ayar: dict) -> bool:
     kimlik ve kimlik ayrımı yazılı. main'in ayarı (müdür = sahip, ayrım yok) hiçbirini tutmaz."""
     ayri = bool(ayar.get("mudur")) and ayar.get("mudur") != ayar.get("sahip")
     return gosterim(ayar) and ayri and bool(kimlik_ayrimi(ayar))
+
+
+def gozler(ayar: dict, dizin: Path, olcum: list[dict]) -> tuple[CodexGoz, CodexGoz]:
+    """İki aile: Claude (kalfa, boş dizinde, ARAÇSIZ) ve Codex; şema ve çelişki denetimi aynı
+    (devir ve tuzak seti aynı gözleri kurar)."""
+    hukum_semasi, denetle = sema.oku("hukum"), sema.denetleyici("hukum")
+    claude = claude_kosucu(ayar, dizin, olcum, araclar="")  # göz araçsız (H11)
+    calistir = lambda i: claude.goz(i, hukum_semasi)  # noqa: E731  # bileşim
+    return (
+        CodexGoz("claude", hukum_semasi, denetle, {}, olcum, calistir=calistir),
+        CodexGoz("codex", hukum_semasi, denetle, en_kucuk_ortam(), olcum),
+    )
 
 
 def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
