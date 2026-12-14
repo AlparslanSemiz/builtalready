@@ -21,6 +21,8 @@ SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TABLOLAR = ("kaynak", "elenen", "yazilan")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
+KOD_KOKLERI = ("omurga", "host", "ortak")
+KAYITSIZ = ("__init__.py", "conftest.py")  # paket işareti ve pytest kancası: kod parçası değil
 
 
 def yukle():
@@ -96,6 +98,23 @@ def sorunlar(veri):
     return _sema_sorunlari(veri) + _capraz_sorunlar(veri)
 
 
+def uretim_modulleri():
+    """Önce-var-mı kanıtı (`[[yazilan]]`; neden ve aranan şemada zorunlu) isteyen her modül: kod
+    köklerindeki `.py`, testler (`test_*`) ve `KAYITSIZ` hariç."""
+    return {
+        str(y.relative_to(KOK))
+        for kok in KOD_KOKLERI
+        for y in (KOK / kok).rglob("*.py")
+        if not y.name.startswith("test_") and y.name not in KAYITSIZ
+    }
+
+
+def kayitsiz_moduller(veri):
+    """`[[yazilan]]` kaydı olmayan üretim modülleri ("yol: sorun"); boşsa geçer."""
+    yazilan = {k.get("yol") for k in veri.get("yazilan", []) if isinstance(k, dict)}
+    return [f"{m}: [[yazilan]] kaydı yok" for m in sorted(uretim_modulleri() - yazilan)]
+
+
 def anahtar(url):
     """Eşleme ve yineleme anahtarı: GitHub reposu için `sahip/ad` (küçük harf, `.git` ve son `/`
     yok), öteki için url."""
@@ -150,7 +169,7 @@ def main(argv=None):
     arg = ayr.parse_args(argv)
     veri = yukle()
     if arg.eylem == "denetle":
-        hatalar = sorunlar(veri)
+        hatalar = sorunlar(veri) + kayitsiz_moduller(veri)
         print(
             "\n".join(hatalar)
             or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, "
