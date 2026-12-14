@@ -56,10 +56,10 @@ class DegisenDosya:
 
 @dataclass(frozen=True)
 class KabulTesti:
-    """Müdürün ayrı, önceki PR'da yazdığı kabul testi; yolu işçinin izinli yollarında olamaz."""
+    """Müdürün ayrı, önceki PR'da yazdığı kabul testi; yolu işçinin izinli yollarında olamaz. PR
+    numarası tutulmaz (3.22): testin tabanda var olduğunu kapı junit'ten doğrular."""
 
     yol: str
-    pr: int
 
 
 @dataclass(frozen=True)
