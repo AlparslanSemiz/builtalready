@@ -6,6 +6,7 @@ kayıtları listeler (keşif işinin girdisi); kendi yazdığımız parçalar (`
 "daha iyisi çıktı mı" diye listelenir (omurga kolunun işidir)."""
 
 import argparse
+import ast
 import datetime as dt
 import json
 import re
@@ -21,6 +22,11 @@ SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TABLOLAR = ("kaynak", "elenen", "yazilan")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
+# kayıt isteyen kod: her Python ve PowerShell dosyası, iş akışı ve eylem, launchd işi
+KOD = re.compile(r".*\.(pyw?|ps1)|\.github/.*\.ya?ml|host/.*\.plist")
+ATLANAN = ("arastirma", "__pycache__")  # tarihsel arşiv (ruff da dışlar), derleme önbelleği
+GORUNUR = (".github", ".claude")  # taranan gizli dizinler (.git, .venv, önbellekler taranmaz)
+TEST_VAR = re.compile(r"^\s*(async\s+)?def test_|^class Test", re.M)
 
 
 def yukle():
@@ -96,6 +102,37 @@ def sorunlar(veri):
     return _sema_sorunlari(veri) + _capraz_sorunlar(veri)
 
 
+def _muaf(yol, metin):
+    """Kayıt istemeyen: içinde test olan `test_*.py` ve yalnız belge dizgisi taşıyan `__init__.py`
+    (`conftest.py` ve test içermeyen `test_*.py` destek kodudur, kayıt ister)."""
+    if yol.name == "__init__.py":
+        agac = ast.parse(metin)
+        return len(agac.body) == (ast.get_docstring(agac) is not None)  # boş ya da yalnız belge
+    return yol.name.startswith("test_") and yol.suffix == ".py" and bool(TEST_VAR.search(metin))
+
+
+def _dosyalar(kok):
+    for dizin, altlar, adlar in kok.walk():
+        altlar[:] = [a for a in altlar if a not in ATLANAN and (a in GORUNUR or a[0] != ".")]
+        yield from ((dizin / a).relative_to(kok) for a in adlar)
+
+
+def uretim_modulleri(kok=KOK):
+    """Önce-var-mı kanıtı (`[[yazilan]]`; neden ve aranan şemada zorunlu) isteyen her kod dosyası
+    (`KOD`), `_muaf` olanlar hariç."""
+    return {
+        y.as_posix()
+        for y in _dosyalar(kok)
+        if KOD.fullmatch(y.as_posix()) and not _muaf(y, (kok / y).read_text(encoding="utf-8"))
+    }
+
+
+def kayitsiz_moduller(veri):
+    """`[[yazilan]]` kaydı olmayan üretim modülleri ("yol: sorun"); boşsa geçer."""
+    yazilan = {k.get("yol") for k in veri.get("yazilan", []) if isinstance(k, dict)}
+    return [f"{m}: [[yazilan]] kaydı yok" for m in sorted(uretim_modulleri() - yazilan)]
+
+
 def anahtar(url):
     """Eşleme ve yineleme anahtarı: GitHub reposu için `sahip/ad` (küçük harf, `.git` ve son `/`
     yok), öteki için url."""
@@ -150,7 +187,7 @@ def main(argv=None):
     arg = ayr.parse_args(argv)
     veri = yukle()
     if arg.eylem == "denetle":
-        hatalar = sorunlar(veri)
+        hatalar = sorunlar(veri) + kayitsiz_moduller(veri)
         print(
             "\n".join(hatalar)
             or f"kaynaklar: {len(veri['kaynak'])} kayıt, {len(veri.get('elenen', []))} elenen, "

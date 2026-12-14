@@ -41,15 +41,6 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(atla)
 
 
-def pytest_terminal_summary(terminalreporter):
-    """`-q` koşuda (CI) da duman dışı her atlamanın nedeni yazılır: kapsam sessizce daralmasın (ör.
-    sığ klonda tuzak tabanı)."""
-    for rapor in terminalreporter.stats.get("skipped", []):
-        neden = rapor.longrepr[2].removeprefix("Skipped: ")
-        if neden != DUMAN_NEDENI:
-            terminalreporter.write_line(f"atlandı: {rapor.nodeid}: {neden}")
-
-
 @pytest.fixture(scope="session")
 def brif_semasi():
     """omurga/sema/brif.json denetleyicisi."""
