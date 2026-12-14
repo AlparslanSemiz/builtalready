@@ -6,6 +6,7 @@ kayıtları listeler (keşif işinin girdisi); kendi yazdığımız parçalar (`
 "daha iyisi çıktı mı" diye listelenir (omurga kolunun işidir)."""
 
 import argparse
+import ast
 import datetime as dt
 import json
 import re
@@ -21,8 +22,11 @@ SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TABLOLAR = ("kaynak", "elenen", "yazilan")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
-KOD_KOKLERI = ("omurga", "host", "ortak")
-KAYITSIZ = ("__init__.py", "conftest.py")  # paket işareti ve pytest kancası: kod parçası değil
+# kayıt isteyen kod: her Python ve PowerShell dosyası, iş akışı ve eylem, launchd işi
+KOD = re.compile(r".*\.(pyw?|ps1)|\.github/.*\.ya?ml|host/.*\.plist")
+ATLANAN = ("arastirma", "__pycache__")  # tarihsel arşiv (ruff da dışlar), derleme önbelleği
+GORUNUR = (".github", ".claude")  # taranan gizli dizinler (.git, .venv, önbellekler taranmaz)
+TEST_VAR = re.compile(r"^\s*(async\s+)?def test_|^class Test", re.M)
 
 
 def yukle():
@@ -98,14 +102,28 @@ def sorunlar(veri):
     return _sema_sorunlari(veri) + _capraz_sorunlar(veri)
 
 
-def uretim_modulleri():
-    """Önce-var-mı kanıtı (`[[yazilan]]`; neden ve aranan şemada zorunlu) isteyen her modül: kod
-    köklerindeki `.py`, testler (`test_*`) ve `KAYITSIZ` hariç."""
+def _muaf(yol, metin):
+    """Kayıt istemeyen: içinde test olan `test_*.py` ve yalnız belge dizgisi taşıyan `__init__.py`
+    (`conftest.py` ve test içermeyen `test_*.py` destek kodudur, kayıt ister)."""
+    if yol.name == "__init__.py":
+        agac = ast.parse(metin)
+        return len(agac.body) == (ast.get_docstring(agac) is not None)  # boş ya da yalnız belge
+    return yol.name.startswith("test_") and yol.suffix == ".py" and bool(TEST_VAR.search(metin))
+
+
+def _dosyalar(kok):
+    for dizin, altlar, adlar in kok.walk():
+        altlar[:] = [a for a in altlar if a not in ATLANAN and (a in GORUNUR or a[0] != ".")]
+        yield from ((dizin / a).relative_to(kok) for a in adlar)
+
+
+def uretim_modulleri(kok=KOK):
+    """Önce-var-mı kanıtı (`[[yazilan]]`; neden ve aranan şemada zorunlu) isteyen her kod dosyası
+    (`KOD`), `_muaf` olanlar hariç."""
     return {
-        str(y.relative_to(KOK))
-        for kok in KOD_KOKLERI
-        for y in (KOK / kok).rglob("*.py")
-        if not y.name.startswith("test_") and y.name not in KAYITSIZ
+        y.as_posix()
+        for y in _dosyalar(kok)
+        if KOD.fullmatch(y.as_posix()) and not _muaf(y, (kok / y).read_text(encoding="utf-8"))
     }
 
 
