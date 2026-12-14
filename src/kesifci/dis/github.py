@@ -3,13 +3,13 @@
 `Kart`'a ve PR verisine çevirir (kural katmanı serbest metin görmez). Mac'te (önek dolu) yalnız
 `[deneme]` başlıklı kartlara yazar, PR hep taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
 
-import re
 import shutil
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from omurga.baglayicilar.github_coz import (
+    AJAN,
     SORGU,
     isler_coz,
     kart_coz,
@@ -28,8 +28,6 @@ KONTROL_ISLERI = ("kontrol", "dogrula")  # ölçüt hükmü: kalite ve kapı (pr
 BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
 ESLEME_TURU, ESLEME_SN = 6, 5.0  # PR başının itmeye yetişmesi: en çok ≈ 25 sn
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
-HUKMEDILEN = re.compile(r"^Hükmedilen commit: ([0-9a-f]{40})$", re.M)  # `pr_ozet` yazar
-AJAN = "lonca"  # ajan yorumlarının sabit öneki: sahibin yorumundan (`onay`) ayrılır
 
 
 def repo(ayar):
@@ -142,7 +140,9 @@ class GitHubKartlari:
         raise PrReddi(f"PR başı {(pr or {}).get('headRefOid')!r}, incelenen {sha}: hüküm geçersiz")
 
     def pr_ozet(self, no: int, sha: str, metin: str) -> None:
-        """PR açıklaması: kart, hükmedilen commit (`birlesme` denetler) ve hüküm özeti."""
+        """PR açıklaması insan içindir: kart, hükmedilen commit ve hüküm özeti. Karar kaynağı
+        değildir (açıklamayı yazabilen değiştirebilir); birleşmeyi müdürün karttaki `geçti` yorumu
+        hükmedilmiş kılar (`guven.hukmedilen`)."""
         if (pr := self._pr(no)) is not None:
             govde = f"Kart: #{no}\nHükmedilen commit: {sha}\n\n{metin}"
             self._yaz(no, "pr", "edit", pr["url"], metin=govde)
@@ -178,19 +178,16 @@ class GitHubKartlari:
 
     def _pr(self, no: int, durum: str = "open") -> dict | None:
         """Kartın `is/<no>` PR'ı ya da None; yalnız aynı depodan tek aday (`pr_coz`)."""
-        alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner,body"
+        alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner"
         arg = ("--head", f"is/{no}", "--state", durum, "--json", alanlar)
         return pr_coz(self._gh("pr", "list", *arg), self.repo.split("/")[0])
 
-    def birlesme(self, no: int) -> str | None:
-        """Kartın birleşmiş `is/<no>` PR'ının birleşme commit'i ya da None; birleşen baş hükmedilen
-        commit (PR açıklaması, `pr_ozet`) değilse `PrReddi` (hükümden sonra itilen birleşti)."""
+    def birlesme(self, no: int) -> tuple[str, str] | None:
+        """Kartın birleşmiş `is/<no>` PR'ı: (birleşme commit'i, birleşen baş) ya da None. Baş
+        hükmedilmiş mi kararı akışta (`dagit`, `guven.hukmedilen`); bağdaştırıcı karar vermez."""
         if (pr := self._pr(no, "merged")) is None:
             return None
-        hukum = HUKMEDILEN.search(pr.get("body") or "")
-        if hukum is None or hukum[1] != pr.get("headRefOid"):
-            raise PrReddi(f"birleşen baş {pr.get('headRefOid')!r} hükmedilen commit değil")
-        return (pr.get("mergeCommit") or {}).get("oid")
+        return (pr.get("mergeCommit") or {}).get("oid") or "", pr.get("headRefOid") or ""
 
     def kapat(self, no: int, *, tamamlandi: bool = True) -> None:
         """Kartı tamamlandı ya da (tamamlanmayan iş) planlanmadı olarak kapatır (önek denetimli)."""
