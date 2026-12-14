@@ -24,6 +24,7 @@ DOGRULA_ZORUNLU = False
 # ölçüt hükmü: kalite ve kapı (pr-komut'un junit'i dogrula'da)
 KONTROL_ISLERI = ("kontrol", "dogrula")  # fmt: skip
 BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
+ESLEME_TURU, ESLEME_SN = 6, 5.0  # PR başının itmeye yetişmesi: en çok ≈ 25 sn
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
@@ -228,24 +229,24 @@ class GitHubKartlari:
         `dogrula` zorunlu olana dek istenen birleşme taslağa düşer (kapalı)."""
         taslak = taslak or bool(self.onek) or not DOGRULA_ZORUNLU
         if self._pr(no) is None:
-            bas = (
-                "--head",
-                f"is/{no}",
-                "--base",
-                self.taban,
-                "--title",
-                f"{self.onek} #{no}".strip(),
-            )
+            baslik = f"{self.onek} #{no}".strip()
+            bas = ("--head", f"is/{no}", "--base", self.taban, "--title", baslik)
             metin = f"Kart: #{no}\nİncelenen commit: {sha}"
             self._yaz(no, "pr", "create", *bas, *["--draft"] * taslak, metin=metin)
-        pr = self._pr(no)
-        if pr is None or pr.get("headRefOid") != sha:
-            raise PrReddi(
-                f"PR başı {(pr or {}).get('headRefOid')!r}, incelenen {sha}: hüküm geçersiz"
-            )
+        pr = self._basi(no, sha)
         if not taslak:
             self._gh("pr", "merge", pr["url"], "--auto", "--merge", "--match-head-commit", sha)
         return pr["url"]
+
+    def _basi(self, no: int, sha: str) -> dict:
+        """PR'ın başı `sha` olana dek kısa bekler (itmeden sonra GitHub PR'ı birkaç saniyede
+        günceller, H15); olmazsa `PrReddi` (başka itme ya da PR yok: hüküm geçersiz)."""
+        for tur in range(ESLEME_TURU):
+            if (pr := self._pr(no)) is not None and pr.get("headRefOid") == sha:
+                return pr
+            if tur + 1 < ESLEME_TURU:
+                time.sleep(ESLEME_SN)
+        raise PrReddi(f"PR başı {(pr or {}).get('headRefOid')!r}, incelenen {sha}: hüküm geçersiz")
 
     def pr_ozet(self, no: int, metin: str) -> None:
         """PR açıklaması: kart bağlantısı ve hüküm özeti (maskeli, tek yazma noktası)."""
@@ -257,11 +258,9 @@ class GitHubKartlari:
         commit'inin `kontrol` ve `dogrula` hükmü okunur. PR'ın başı `sha` değilse, ikisi `success`
         değilse, sonuç okunamazsa ya da süre dolarsa kırmızı (kapalı)."""
         try:
-            pr = self._pr(no)
+            self._basi(no, sha)
         except PrReddi as hata:
             return 1, f"RET: {hata}"
-        if pr is None or pr.get("headRefOid") != sha:
-            return 1, f"RET: PR başı {(pr or {}).get('headRefOid')!r}, incelenen {sha}"
         for _ in range(BEKLEME_TURU):
             isler = isler_coz(gh("api", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100"))
             if all(isler.get(ad, {}).get("status") == "completed" for ad in KONTROL_ISLERI):
