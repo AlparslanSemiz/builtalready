@@ -21,7 +21,7 @@ from omurga.baglayicilar.github_coz import (
 )
 from omurga.baglayicilar.surec import Hata, calistir
 from omurga.cekirdek.turler import HATA_TAVANI, GovdeMaskelendi, Kart, PrReddi
-from ortak.maske import maskele
+from ortak.maske import maske_sorunu, maskele
 
 # `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
 # o güne dek her PR taslak, kendiliğinden birleşme yok. Ruleset bağlanınca (sprint 4'ten önce) True.
@@ -105,8 +105,8 @@ class GitHubKartlari:
     def alt_kart_ac(self, ebeveyn: int, govde: str) -> int:
         """Ebeveyne GitHub alt kart bağıyla bağlı kart açar; maske gövdeyi değiştirecekse açmaz
         (`brif-ozet` maskesiz gövdenin özetidir, kart sessizce kapalı düşerdi)."""
-        if self.maske(govde) != govde:
-            raise GovdeMaskelendi("maske gövdeyi değiştirdi (sır benzeri dizge)")
+        if sorun := maske_sorunu(govde, self.maske):
+            raise GovdeMaskelendi(sorun)
         bag = ("--title", f"{self.onek} alt iş #{ebeveyn}".strip(), "--parent", str(ebeveyn))
         url = self._yaz(ebeveyn, "issue", "create", *bag, metin=govde)
         return int(url.strip().rsplit("/", 1)[-1])
