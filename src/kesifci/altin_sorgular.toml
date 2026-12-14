@@ -1,9 +1,11 @@
 #:schema ./sema/altin_sorgular.json
-# once-var-mi altın sorgu seti (14.12.2026): cevabı tartışmasız sorgular; `uv run python -m omurga once-var-mi --olc`
-# ilk 10 adayda isabeti ölçer. Geçer ölçütü (sahip, 14.12): çekirdek 20 sorgunun (`cekirdek = true`) 20'si de ilk 10'da;
-# çekirdek dışı (`cekirdek = false`; doğal cümleler ve haftalık eklenen deneme sorguları) ayrı raporlanır, karara girmez. Kurallar: cevabın adı sorguda geçmez; set kolaylaştırılmaz, kabul listesi şişirilmez;
-# kabul = deponun bugünkü tam adı (yeniden adlandırılan depo GitHub aramasında yeni adıyla gelir). İlk 10 sorgu
-# 14.12 araştırmasınınki (bugünkü araç 3/10), sonra 10 farklı alan ve aynı cevaplı 5 doğal cümle.
+# once-var-mi altın sorgu seti (14.12.2026); ölçüm `uv run python -m omurga once-var-mi --olc` (ilk 10'da isabet).
+# Geçer (sahip, I-393): çekirdek 20 sorgunun (`cekirdek = true`) 20'si ilk 10'da. Çekirdek dışı (doğal cümleler, haftalık
+# deneme sorguları) ayrı raporlanır, karara girmez. Kalite (I-398): kabul listesinin ilki en bilinen cevaptır, "ilk 3"
+# ölçüsü ona bakar. Kurallar: cevabın adı sorguda geçmez; set kolaylaştırılmaz; kabul listesi şişirilmez; kabul = deponun
+# bugünkü tam adı. Denetim (14.12): arşivli bors-ng, araç olmayan Mergifyio/mergify, işi değişen sweepai/sweep çıktı;
+# "systemd sandbox" sorusu cevapların gerçek işine göre "linux process sandbox" oldu (bubblewrap ve firejail systemd'ye
+# özgü değil; soru onların yaptığı işi sormuyordu).
 
 [[sorgu]]
 metin = "junit xml parser"
@@ -13,7 +15,7 @@ cekirdek = true
 
 [[sorgu]]
 metin = "task runner python"
-kabul = ["nat-n/poethepoet", "wntrblm/nox", "pyinvoke/invoke"]
+kabul = ["pyinvoke/invoke", "nat-n/poethepoet", "wntrblm/nox"]
 tur = "kisa"
 cekirdek = true
 
@@ -37,12 +39,12 @@ cekirdek = true
 
 [[sorgu]]
 metin = "pr merge bot"
-kabul = ["Mergifyio/mergify", "chdsbd/kodiak", "bors-ng/bors-ng"]
+kabul = ["chdsbd/kodiak"]
 tur = "kisa"
 cekirdek = true
 
 [[sorgu]]
-metin = "systemd sandbox"
+metin = "linux process sandbox"
 kabul = ["containers/bubblewrap", "netblue30/firejail"]
 tur = "kisa"
 cekirdek = true
@@ -61,7 +63,7 @@ cekirdek = true
 
 [[sorgu]]
 metin = "issue to pr agent"
-kabul = ["OpenHands/OpenHands", "SWE-agent/SWE-agent", "sweepai/sweep"]
+kabul = ["OpenHands/OpenHands", "SWE-agent/SWE-agent"]
 tur = "kisa"
 cekirdek = true
 
@@ -121,7 +123,7 @@ cekirdek = true
 
 [[sorgu]]
 metin = "type checker python"
-kabul = ["microsoft/pyright", "DetachHead/basedpyright", "python/mypy"]
+kabul = ["python/mypy", "microsoft/pyright", "DetachHead/basedpyright"]
 tur = "kisa"
 cekirdek = true
 
@@ -133,7 +135,7 @@ cekirdek = false
 
 [[sorgu]]
 metin = "tool that automatically merges pull requests when ci is green"
-kabul = ["Mergifyio/mergify", "chdsbd/kodiak", "bors-ng/bors-ng"]
+kabul = ["chdsbd/kodiak"]
 tur = "cumle"
 cekirdek = false
 

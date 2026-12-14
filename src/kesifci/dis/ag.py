@@ -11,7 +11,7 @@ import urllib.request
 
 from omurga.baglayicilar.github import gh, kurulu
 
-ZAMAN_ASIMI = 20
+ZAMAN_ASIMI, GOVDE_AZAMI = 20, 2 * 1024 * 1024  # saniye; bayt (aşan cevap taranamadı)
 ARAMA_ARALIGI, ARAMA = 2.1, {"son": 0.0}  # GitHub arama API'si: 30 çağrı/dk; aşılmadan beklenir
 
 
@@ -24,16 +24,23 @@ BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)
 
 
 def getir(url, basliklar=None):
-    """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata `Taranamadi`."""
+    """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata ve `GOVDE_AZAMI`'yı aşan gövde
+    `Taranamadi`."""
     if not url.startswith("https://"):
         raise Taranamadi("yalnız https")
     basliklar = {"User-Agent": "lonca-once-var-mi", **(basliklar or {})}
     istek = urllib.request.Request(url, headers=basliklar)  # noqa: S310  # yalnız https (üstte)
     try:
         with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:  # noqa: S310  # yalnız https
-            return cevap.read().decode("utf-8")
+            govde = cevap.read(GOVDE_AZAMI + 1)
     except (OSError, ValueError, http.client.HTTPException) as hata:  # IncompleteRead dahil
         raise Taranamadi(str(hata)[:120] or type(hata).__name__) from hata
+    if len(govde) > GOVDE_AZAMI:
+        raise Taranamadi(f"cevap {GOVDE_AZAMI} baytı aşıyor")
+    try:
+        return govde.decode("utf-8")
+    except UnicodeDecodeError as hata:
+        raise Taranamadi("cevap UTF-8 değil") from hata
 
 
 def github(yol, parametre=None, ham=False):

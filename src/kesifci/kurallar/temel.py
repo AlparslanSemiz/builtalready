@@ -9,7 +9,7 @@ REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dış�
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-OLCULER = (  # tablo sütunları; bilinmezse "?"
+OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
     "yildiz",
     "son_itme",
     "son_surum",
@@ -40,6 +40,7 @@ def aday_repodan(r):
         "dil": r.get("language") or "",
         "arsiv": bool(r.get("archived")),
         "metin": " ".join([r["full_name"], r.get("description") or "", *r.get("topics", [])]),
+        "konular": list(r.get("topics") or []),
     }
 
 

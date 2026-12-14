@@ -25,6 +25,9 @@ EKOSISTEM = {
     "Go": "go",
 }
 ECO = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
+ECO_SIRA = (
+    "per_page=1&sort=downloads&order=desc"  # yalnız en çok indirilen (tam liste 80 MB olabilir)
+)
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 HATA = (Taranamadi, *BICIM_HATASI)
 
@@ -55,6 +58,19 @@ def github_ara(sorgu):
     if hatalar and not adaylar:
         raise Taranamadi("; ".join(hatalar)[:300])
     return list(adaylar.values()), hatalar
+
+
+def komsu_ara(sorgu, konu):
+    """Komşu konuyla ikinci tur (`topic:<konu>`, yıldıza göre, sorgunun dil süzgeciyle; I-397)."""
+    _, dil = kesif_sira.terimler(sorgu, sozluk())
+    q = f"topic:{konu}" + (f" language:{dil}" if dil else "")
+    bulunan = json_oku(
+        github("search/repositories", {"q": q, "per_page": GITHUB_AZAMI, "sort": "stars"})
+    )
+    return [
+        kesif.aday_repodan(r) | {"rrf": kesif_sira.rrf(n)}
+        for n, r in enumerate(bulunan.get("items", []), 1)
+    ]
 
 
 def hn_ara(sorgu):
@@ -123,24 +139,35 @@ def zenginlestir(adaylar, taranamadi):
             taranamadi[f"repos/{a['ad']}"] = str(hata)
 
 
+def _eco(adres, tur: type = dict):
+    """ecosyste.ms okuması; 404 (kayıt yok) None'dır, başka hata `Taranamadi`."""
+    try:
+        return json_oku(getir(adres), tur=tur)
+    except Taranamadi as hata:
+        if "404" in str(hata):
+            return None
+        raise
+
+
 def ekosistem(adaylar, taranamadi):
-    """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin paket kaydından son sürüm,
-    indirme, bağımlı; awesome listelerinde kaç bölümde. İlk hatada durur (tek not)."""
+    """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin en çok indirilen paketinden son
+    sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur; üç
+    hatadan sonra durur (kaynak düşmüş sayılır)."""
+    hatalar = 0
     for a in [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]:
         depo = urllib.parse.urlencode({"repository_url": f"https://github.com/{a['ad']}"})
         try:
             if a.get("dil") in EKOSISTEM:
-                adres = f"{ECO}{depo}&ecosystem={EKOSISTEM[a['dil']]}"
-                a.update(kesif.paket_ozeti(json_oku(getir(adres), tur=list)))
-            proje = json_oku(getir(AWESOME + urllib.parse.urlencode({"url": a["link"]})))
-            a["awesome"] = len(set(proje.get("categories") or []))
-        except Taranamadi as hata:
-            if "404" not in str(hata):  # 404: awesome listesinde yok
-                taranamadi["ecosyste.ms/zenginleştirme"] = str(hata)
+                adres = f"{ECO}{depo}&ecosystem={EKOSISTEM[a['dil']]}&{ECO_SIRA}"
+                a.update(kesif.paket_ozeti(_eco(adres, tur=list) or []))
+            proje = _eco(AWESOME + urllib.parse.urlencode({"url": a["link"]}))
+            if proje is not None:
+                a["awesome"] = len(set(proje.get("categories") or []))
+        except HATA as hata:
+            taranamadi[f"ecosyste.ms/{a['ad']}"] = str(hata)[:120]
+            hatalar += 1
+            if hatalar == 3:
                 return
-        except BICIM_HATASI as hata:
-            taranamadi["ecosyste.ms/zenginleştirme"] = f"beklenmeyen biçim ({type(hata).__name__})"
-            return
 
 
 def scorecard(repo):

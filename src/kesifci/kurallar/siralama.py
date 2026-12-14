@@ -23,20 +23,23 @@ def terimler(sorgu, sozluk):
     return sozler, dil
 
 
-def varyantlar(sorgu, sozluk, azami=6):
+def varyantlar(sorgu, sozluk, azami=8):
     """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
-    terimler, eş anlamlısı, ikililer (üç terimde hepsi, fazlasında komşular), kısa sorguda konu
-    (`topic:`, yıldıza göre). Her varyanta dil süzgeci eklenir; tekrarlar düşer."""
+    terimler, eş anlamlısı, iki-üç terimde birleşik konu (`topic:a-b-c`), ikililer (üç terimde
+    hepsi, fazlasında komşular; iki terimde sorgunun kendisi), iki terimde tekli konular. Konu ve
+    ikililer yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Her
+    varyanta dil süzgeci; tekrarlar düşer."""
     sozler, dil = terimler(sorgu, sozluk)
     if not sozler:
         return []
     es = [sozluk["es_anlam"].get(s, [s])[0] for s in sozler]
     ikili = itertools.combinations(sozler, 2) if len(sozler) == 3 else itertools.pairwise(sozler)
     aday = [(" ".join(sozler), None), (" ".join(es), None)]
-    if len(sozler) == 2:
+    if len(sozler) in (2, 3):
         aday += [(f"topic:{'-'.join(sozler)}", "stars")]
+    aday += [(" ".join(i), "stars") for i in ikili]
+    if len(sozler) == 2:
         aday += [(f"topic:{s}", "stars") for s in sozler]
-    aday += [(" ".join(i), None) for i in ikili]
     ek = f" language:{dil}" if dil else ""
     return list(dict.fromkeys((q + ek, sira) for q, sira in aday))[:azami]
 
@@ -65,35 +68,65 @@ def _log(deger):
     return math.log10(1 + deger) if isinstance(deger, int) and deger > 0 else 0.0
 
 
-def _tazelik(aday, bugun):
+def _son_tarih(aday):
     tarihler = [aday.get(k) for k in ("son_surum", "son_itme")]
     gecerli = [t for t in tarihler if isinstance(t, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", t)]
-    if not gecerli:
-        return 0.0
-    gun = (bugun - date.fromisoformat(max(gecerli))).days
-    return 1.0 if gun <= 365 else (-1.0 if gun > 3 * 365 else 0.0)
+    return date.fromisoformat(max(gecerli)) if gecerli else None
+
+
+def kalite_notlari(aday, bugun):
+    """Adayı geride bırakan kısa notlar (eleme değil): arşivli, 2 yıldır güncelleme yok, lisans
+    yok ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome yok)."""
+    son = _son_tarih(aday)
+    yildiz = aday["yildiz"] if isinstance(aday["yildiz"], int) else 0
+    izi = any(
+        isinstance(aday.get(k), int) and aday[k] > 0 for k in ("indirme_ay", "bagimli", "awesome")
+    )
+    notlar = [
+        ("arşivli", bool(aday.get("arsiv"))),
+        ("2 yıldır güncelleme yok", son is not None and (bugun - son).days > 2 * 365),
+        ("lisans yok", aday["lisans"] == "yok"),
+        ("lisans belirsiz", aday["lisans"] == "NOASSERTION"),
+        ("kullanım izi yok", isinstance(aday["yildiz"], int) and yildiz < 20 and not izi),
+    ]
+    return [n for n, var in notlar if var]
 
 
 def puan(aday, terim_kumeleri, bugun):
     """Sıralama puanı: ilgi ağır basar; kullanım (yıldız, indirme, bağımlı, awesome bölümü) ilgiyle
-    ölçeklenir (ünlü ama ilgisiz aday öne geçmesin); kaynak sırası (RRF), kaynak çokluğu ve bakım
-    ekler; arşiv ve bilinmeyen lisans düşürür."""
-    kaynak = {e.split(" (")[0] for e in aday["kaynak"]}
+    ölçeklenir (ünlü ama ilgisiz aday öne geçmesin); kaynak sırası (RRF), kaynak çokluğu ve son
+    bir yılda bakım ekler; her kalite notu belirgin düşürür (arşiv iki kat)."""
+    kaynak = {e.split(" (")[0] for e in aday["kaynak"]} - {"komşu"}
     uyum = ilgi(aday, terim_kumeleri)
     kullanim = (
         0.6 * _log(aday["yildiz"])
         + 0.25 * (_log(aday.get("indirme_ay")) + _log(aday.get("bagimli")))
         + _log(aday.get("awesome"))
     )
+    son = _son_tarih(aday)
     return (
         4 * uyum
         + uyum * kullanim
         + 1.5 * (len(kaynak) - 1)
         + 8 * aday.get("rrf", 0.0)
-        + _tazelik(aday, bugun)
-        - 2.0 * bool(aday.get("arsiv"))
-        - 0.5 * (aday["lisans"] in ("yok", "NOASSERTION"))
+        + (son is not None and (bugun - son).days <= 365)
+        - 1.5 * (len(kalite_notlari(aday, bugun)) + bool(aday.get("arsiv")))
     )
+
+
+def komsu_konular(adaylar, terim_kumeleri, genel, azami=3):
+    """Sözde ilgi geri beslemesi: ilgili ilk adayların (ilgi ≥ 0,5) GitHub konularından sorguda
+    olmayan, genel olmayan ve en az iki adayda geçen en sık `azami` konu."""
+    sorgu = {t for k in terim_kumeleri for t in k}
+    sayac = {}
+    for a in adaylar:
+        if ilgi(a, terim_kumeleri) < 0.5:
+            continue
+        for konu in a.get("konular") or []:
+            if konu not in genel and not set(konu.split("-")) <= sorgu:
+                sayac[konu] = sayac.get(konu, 0) + 1
+    sik = sorted((k for k, n in sayac.items() if n >= 2), key=lambda k: (-sayac[k], k))
+    return sik[:azami]
 
 
 def sirala(adaylar, terim_kumeleri, bugun):

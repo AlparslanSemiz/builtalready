@@ -13,11 +13,19 @@ dolgu = [
 # sorguda geçen dil adı GitHub `language:` süzgecine döner (sözcük aramadan çıkar)
 diller = { python = "python", rust = "rust", go = "go", golang = "go", javascript = "javascript", typescript = "typescript", node = "javascript", java = "java", ruby = "ruby", elixir = "elixir" }
 
+# komşu konu aramasında (I-397) kullanılmayan çok genel GitHub konuları: dil, ekosistem, biçim, etiket
+genel_konular = [
+  "python", "python3", "rust", "go", "golang", "javascript", "typescript", "nodejs", "java", "ruby", "c", "cpp", "shell",
+  "bash", "linux", "macos", "windows", "cli", "tool", "tools", "library", "framework", "awesome", "awesome-list",
+  "hacktoberfest", "open-source", "opensource", "github", "developer-tools", "devtools", "ai", "llm", "docker",
+  "security", "productivity", "automation", "api", "rust-lang", "rustlang", "npm", "pypi", "terminal",
+]
+
 # eş anlam: sözcük -> yerine denenecek sözcük(ler); ilki eş anlamlı varyantta kullanılır
 [es_anlam]
 eval = ["evaluation"]
 evaluation = ["eval"]
-scanner = ["scanning", "detection"]
+scanner = ["scanning"]
 scanning = ["scanner"]
 linter = ["lint", "linting"]
 lint = ["linter"]
@@ -28,11 +36,10 @@ parse = ["parser"]
 formatter = ["format"]
 recorder = ["recording"]
 record = ["recorder"]
-delete = ["trash", "remove"]
+delete = ["remove"]
 remove = ["delete"]
 pr = ["pull request"]
 prs = ["pull requests"]
-systemd = ["linux"]
 infra = ["infrastructure"]
 manager = ["management"]
 secrets = ["secret"]

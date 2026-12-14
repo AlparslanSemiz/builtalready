@@ -22,12 +22,12 @@ from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.kurallar.kesif import OLCULER, REPO_ADI, ekle, gecen, kelimeler, liste_ara
 from omurga.kurallar.kesif_olcum import olcum_raporu
-from omurga.kurallar.kesif_sira import kumeler, sirala
+from omurga.kurallar.kesif_sira import kalite_notlari, komsu_konular, kumeler, sirala
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
-ALTIN = "omurga/altin_sorgular.toml"
+ALTIN, KOMSU_AZAMI = "omurga/altin_sorgular.toml", 3
 SUTUNLAR = ("aday", "yıldız", "son itme", "son sürüm", "lisans", "kullanım", "açık kayıt", "sahip")
-SUTUNLAR += ("scorecard", "kaynak", "bizde")
+SUTUNLAR += ("scorecard", "kalite notu", "kaynak", "bizde")
 
 
 def kaynaklari_sec(veri, kol=None):
@@ -86,6 +86,7 @@ def tara(sorgu, kol=None, yildizli=False):
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
     kk.zenginlestir(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
+    komsu = komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
     sirali = sirala(adaylar.values(), terim, bugun)
     if any(k["tarama"] == "ecosystems" for k in secilen):
         kk.ekosistem(sirali, taranamadi)
@@ -94,14 +95,33 @@ def tara(sorgu, kol=None, yildizli=False):
         kk.puanla(sirali, bakilan, taranamadi)
     durum = kaynaklar.kayit_durumu(veri)
     for a in sirali:
+        a["kalite"] = ", ".join(kalite_notlari(a, bugun))
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
     return {
         "aranan": sorgu,
         "kayitta": kayitta_ara(veri, sorgu),
         "bakilan_kaynaklar": bakilan,
         "taranamadi": taranamadi,
+        "komsu": komsu,
         "adaylar": sirali,
     }
+
+
+def komsu_tara(sorgu, adaylar, terim, durum):
+    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama;
+    bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
+    bakilan, taranamadi = durum
+    ilk = sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
+    konular = komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
+    try:
+        for konu in konular:
+            ekle(adaylar, kk.komsu_ara(sorgu, konu), f"komşu (topic:{konu})")
+    except (Taranamadi, *BICIM_HATASI) as hata:
+        taranamadi["komşu"] = str(hata)[:200]
+        return konular
+    if konular:
+        bakilan.append("komşu")
+    return konular
 
 
 def hucre(metin):
@@ -131,6 +151,8 @@ def tablo(sonuc):
         "",
         "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
         "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
+        "Şunlara da bakıldı (komşu konular): "
+        + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
     return "\n".join(satirlar)

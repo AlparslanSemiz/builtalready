@@ -17,6 +17,7 @@ def test_varyantlar_dil_suzgeci_es_anlam_konu_ve_tavan():
         ("secret scanner", None),
         ("secret scanning", None),
         ("topic:secret-scanner", "stars"),
+        ("secret scanner", "stars"),
         ("topic:secret", "stars"),
         ("topic:scanner", "stars"),
     ]
@@ -25,7 +26,7 @@ def test_varyantlar_dil_suzgeci_es_anlam_konu_ve_tavan():
         ("issue pr agent language:python", None),
         ("issue pull request agent language:python", None),
     ]
-    assert ("issue agent language:python", None) in ucu  # üç terimde bütün ikililer
+    assert ("issue agent language:python", "stars") in ucu  # üç terimde bütün ikililer
     assert len(kesif_sira.varyantlar("a b c d e f g h", SOZLUK, azami=4)) == 4
     assert kesif_sira.varyantlar("a tool to", SOZLUK) == []
 
@@ -67,3 +68,30 @@ def test_hn_yalniz_depo_baglantisi_ve_baslikta_terim():
     assert kesif_sira.hn_uygun("Show HN: a secret scanner", "https://github.com/a/b", kumeler)
     assert not kesif_sira.hn_uygun("Show HN: a secret scanner", "https://a.dev/blog", kumeler)
     assert not kesif_sira.hn_uygun("Show HN: my editor", "https://github.com/a/b", kumeler)
+
+
+def test_kalite_notu_belirgin_ceza_eleme_degil():
+    kumeler = kesif_sira.kumeler("secret scanner", SOZLUK)
+    iyi = depo("o/a", 500, "secret scanner", pushed_at="2026-11-01")
+    zayif = depo("o/b", 5, "secret scanner", pushed_at="2023-01-01")
+    iyi["lisans"], zayif["lisans"] = "MIT", "NOASSERTION"
+    for a in (iyi, zayif):
+        a["kaynak"] = ["github-arama"]
+    assert kesif_sira.kalite_notlari(iyi, BUGUN) == []
+    assert kesif_sira.kalite_notlari(zayif, BUGUN) == [
+        "2 yıldır güncelleme yok",
+        "lisans belirsiz",
+        "kullanım izi yok",
+    ]
+    assert kesif_sira.puan(iyi, kumeler, BUGUN) - kesif_sira.puan(zayif, kumeler, BUGUN) > 4.5
+    assert [a["ad"] for a in kesif_sira.sirala([zayif], kumeler, BUGUN)] == ["o/b"]  # elenmez
+
+
+def test_komsu_konular_ilgili_adaylardan_sorguda_ve_genelde_olmayan():
+    kumeler = kesif_sira.kumeler("secret scanner", SOZLUK)
+    adaylar = [
+        depo("o/a", 1, "secret scanner", topics=["secret-scanner", "leak-detection", "python"]),
+        depo("o/b", 1, "secret scanning", topics=["leak-detection", "python", "dlp"]),
+        depo("o/c", 1, "a game", topics=["dlp", "dlp"]),  # ilgisiz aday sayılmaz
+    ]
+    assert kesif_sira.komsu_konular(adaylar, kumeler, {"python"}) == ["leak-detection"]

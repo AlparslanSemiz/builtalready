@@ -4,9 +4,10 @@
   "title": "once-var-mi sorgu genişletme sözlüğü (omurga/kesif_sozluk.toml)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["dolgu", "diller", "es_anlam"],
+  "required": ["dolgu", "diller", "genel_konular", "es_anlam"],
   "properties": {
     "dolgu": {"type": "array", "items": {"$ref": "#/$defs/soz"}},
+    "genel_konular": {"type": "array", "items": {"$ref": "#/$defs/soz"}},
     "diller": {"type": "object", "additionalProperties": {"$ref": "#/$defs/soz"}},
     "es_anlam": {
       "type": "object",

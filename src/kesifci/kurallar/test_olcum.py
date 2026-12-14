@@ -19,7 +19,10 @@ def test_rapor_karari_yalniz_cekirdekten_uc_durum():
     deneme = {**cekirdek, "metin": "d", "cekirdek": False}
     rapor, kod = kesif_olcum.olcum_raporu([(cekirdek, dolu), (deneme, bos)])
     assert kod == 0 and rapor.startswith("Karar: GEÇER")
-    assert "| q | ✓ 1. o/dogru | github-arama | hn | hn |" in rapor and "| d | ✗ kaçtı |" in rapor
+    assert "ilk 10: 1/1 · ilk 3 (en iyi cevap): 1/1" in rapor
+    assert (
+        "| q | ✓ 1. o/dogru | 1. | github-arama | hn | hn |" in rapor and "| d | ✗ kaçtı |" in rapor
+    )
     assert kesif_olcum.olcum_raporu([(cekirdek, eksik)])[1] == 2  # cevap yok, kaynak eksik
     rapor, kod = kesif_olcum.olcum_raporu([(cekirdek, eksik), (cekirdek | {"metin": "r"}, bos)])
     assert kod == 1 and "KALDI (geçmeyen: q; r)" in rapor

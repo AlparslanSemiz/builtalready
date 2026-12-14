@@ -20,7 +20,7 @@
           "type": "array",
           "minItems": 1,
           "items": {"type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$"},
-          "description": "kabul edilen cevaplar: GitHub deposunun bugünkü tam adı (sahip/ad)"
+          "description": "kabul edilen cevaplar: GitHub deposunun bugünkü tam adı (sahip/ad); ilki en bilinen ve kaliteli cevaptır (I-398, ilk 3 ölçüsü)"
         },
         "tur": {"enum": ["kisa", "cumle"], "description": "kısa anahtar sözcük ya da doğal cümle"},
         "cekirdek": {"type": "boolean", "description": "geçer kararına giren 20 sorgudan mı (tam 20; geçer = 20/20)"}

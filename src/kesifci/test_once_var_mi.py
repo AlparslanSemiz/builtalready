@@ -146,7 +146,7 @@ def test_kesik_http_govdesi_taranamadi(monkeypatch):
         def __exit__(self, *_):
             return False
 
-        def read(self):
+        def read(self, *_):
             raise http.client.IncompleteRead(b"{", 10)
 
     monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *a, **k: Kesik())
@@ -231,3 +231,20 @@ def test_yildizli_kaynak_istege_bagli_eslesen_isaretlenir(monkeypatch):
     monkeypatch.setattr(ovm.kk, "github", ilk)  # kimlik yok: 404
     ovm.kk.yildizlar.cache_clear()
     assert "yıldızlı" in ovm.tara(SORGU, yildizli=True)["taranamadi"]
+
+
+def test_sozluk_cevap_adi_tasimaz():
+    """Eş anlam ve dil süzgeci, hiçbir kabul cevabının adını ya da ad parçasını soruya eklemez
+    (soruda zaten geçen sözcük ve iki yönlü eş anlam çiftinin genel sözcüğü, ör. lint/linter,
+    hariç; dolgu yalnız siler): sözlük altın sete kopya olamaz."""
+    sozluk = ovm.kk.sozluk()
+    es = sozluk["es_anlam"]
+    iki_yonlu = {d for k, v in es.items() for d in v if k in es.get(d, [])}
+    degerler = set(sozluk["diller"].values())
+    degerler |= {s for v in es.values() for d in v for s in d.split()} - iki_yonlu
+    for s in toml_oku(ovm.ALTIN)["sorgu"]:
+        sorgu = set(re.findall(r"[\w]+", s["metin"].lower()))
+        for k in s["kabul"]:
+            ad = k.split("/")[1].lower()
+            parcalar = {ad, *re.split(r"[-_.0-9]", ad)}
+            assert not (parcalar & degerler) - sorgu, (s["metin"], k)
