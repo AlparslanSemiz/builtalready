@@ -29,6 +29,7 @@ DOGRULA_ZORUNLU = False
 KONTROL_ISLERI = ("kontrol", "dogrula")  # ölçüt hükmü: kalite ve kapı (pr-komut junit'i dogrula'da)
 BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
 ESLEME_TURU, ESLEME_SN = 6, 5.0  # PR başının itmeye yetişmesi: en çok ≈ 25 sn
+PR_ALANLARI = "url,headRefOid,baseRefName,isDraft,mergeCommit,isCrossRepository,headRepositoryOwner"
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 
 
@@ -184,8 +185,7 @@ class GitHubKartlari:
 
     def _pr(self, no: int, durum: str = "open", dal: str = "") -> dict | None:
         """Kartın `is/<no>` (ya da `dal`) PR'ı ya da None; yalnız aynı depodan tek aday."""
-        alanlar = "url,headRefOid,baseRefName,mergeCommit,isCrossRepository,headRepositoryOwner"
-        arg = ("--head", dal or f"is/{no}", "--state", durum, "--json", alanlar)
+        arg = ("--head", dal or f"is/{no}", "--state", durum, "--json", PR_ALANLARI)
         return pr_coz(self._gh("pr", "list", *arg), self.repo.split("/")[0])
 
     def birlesme(self, no: int) -> tuple[str, str] | None:
@@ -202,18 +202,16 @@ class GitHubKartlari:
         self._gh("issue", "close", str(no), "--reason", neden)
 
     def kabul_tasi(self, no: int, eski: str, yeni: str, kaynak: str) -> str:
-        """3.6: `eski`'yi (içeriği hükmedilen işin birleşme commit'i `kaynak`'tan) tabanda `yeni`'ye
-        taşıyan tek commit'li `kabul/<no>` dalı ve her zaman taslak PR'ı, linki. İşçi dalı değil
-        (`dogrula` koşmaz, `kontrol` koşar); yerel kopya yok (Git veri API'si, `gh` kimliği). Yarım
-        kalan yeniden denenir: PR açık ya da birleşmişse "zaten", dal beklenen taşımaysa yalnız PR
-        açılır. Tabanda `eski` kaynaktakiyle aynı düz dosya değilse, `yeni` varsa, dal başka bir
-        şeyse ya da `gh` hata verirse `PrReddi` (`gh`'nin stderr'i kısa ve maskeli)."""
+        """3.6: `eski`'yi (içeriği birleşme commit'i `kaynak`'tan) tabanda `yeni`'ye taşıyan tek
+        commit'li `kabul/<no>` dalı ve taslak PR'ı, linki (Git veri API'si). Yarım kalan yeniden
+        denenir (var olan dal ve PR doğrulanır); PR'ın başı, tabanı ve taslaklığı en sonda yeniden
+        okunur. Tutmayan her durumda ya da `gh` hatasında `PrReddi` (stderr maskeli, kısa)."""
         try:
             self._yazilabilir(no)
             return self._tasi(no, eski, yeni, kaynak)
         except (Hata, ValueError, KeyError, TypeError) as hata:
-            ileti = " ".join(str(getattr(hata, "stderr", None) or hata).split())
-            raise PrReddi(f"kabul testi taşınamadı: {self.maske(ileti)[:HATA_TAVANI]}") from hata
+            ileti = self.maske(str(getattr(hata, "stderr", None) or hata))[:HATA_TAVANI]
+            raise PrReddi(f"kabul testi taşınamadı: {ileti}") from hata
 
     def _dosyalar(self, ref: str, *yollar: str) -> dict[str, tuple[str, str]]:
         """`ref`'te yolların dizinlerindeki girdiler: {yol: (tür, blob)}; tür `file` değilse
@@ -225,36 +223,36 @@ class GitHubKartlari:
         return dosyalar
 
     def _tasi(self, no: int, eski: str, yeni: str, kaynak: str) -> str:
-        dal, api = f"kabul/{no}", f"repos/{self.repo}"
+        dal, api = f"kabul/{no}", f"repos/{self.repo}"  # ref'ler hep tam adla (aynı adlı etiket)
         blob = self._dosyalar(kaynak, eski).get(eski)
-        bilgi = yanit_coz(gh("api", f"{api}/commits/{self.taban}"))
-        taban = bilgi["sha"]
+        bilgi = yanit_coz(gh("api", f"{api}/commits/refs/heads/{self.taban}"))
         if blob is None or blob[0] != "file":
             raise PrReddi(f"{eski} birleşmede düz dosya değil")
         if (pr := self._pr(no, "merged", dal)) is not None:  # taşınmış olmalı: yeni tabanda
-            if self._dosyalar(taban, yeni).get(yeni) != blob:
+            if self._dosyalar(bilgi["sha"], yeni).get(yeni) != blob:
                 raise PrReddi(f"{dal} birleşmiş ama tabanda {yeni} beklenen blob değil")
             return f"{pr['url']} (zaten birleşti)"
-        tabanda = self._dosyalar(taban, eski, yeni)
+        tabanda = self._dosyalar(bilgi["sha"], eski, yeni)
         if tabanda.get(eski) != blob or yeni in tabanda:
             raise PrReddi(f"tabanda {eski} birleşmedeki dosya değil ya da {yeni} var")
         mesaj = self.maske(f"kabul testi kalıcı alana: {eski} → {yeni} (kart #{no})")
         acik = self._pr(no, "open", dal)
         refler = yanit_coz(gh("api", f"{api}/git/matching-refs/heads/{dal}"))
         if acik or any(r["ref"] == f"refs/heads/{dal}" for r in refler):  # yarım kalmış deneme
-            bas = self._dal_dogrula(dal, (eski, yeni, blob[1]), taban)
-            if acik:
-                if (acik.get("headRefOid"), acik.get("baseRefName")) != (bas, self.taban):
-                    raise PrReddi(f"{dal} PR'ının başı ya da tabanı beklenen değil")
-                return f"{acik['url']} (zaten açık)"
+            uc = self._dal_dogrula(dal, (eski, yeni, blob[1]), bilgi["sha"])
         else:
-            self._dal_kur(dal, (eski, yeni, blob[1]), bilgi, mesaj)
-        baslik = f"{self.onek} kabul #{no}".strip()
-        arg = ("--head", dal, "--base", self.taban, "--title", baslik, "--draft")
-        return self._yaz(no, "pr", "create", *arg, metin=mesaj).strip()
+            uc = self._dal_kur(dal, (eski, yeni, blob[1]), bilgi, mesaj)
+        if acik is None:
+            baslik = f"{self.onek} kabul #{no}".strip()
+            arg = ("--head", dal, "--base", self.taban, "--title", baslik, "--draft")
+            self._yaz(no, "pr", "create", *arg, metin=mesaj)
+        pr = self._pr(no, "open", dal) or {}
+        if [pr.get(a) for a in ("headRefOid", "baseRefName", "isDraft")] != [uc, self.taban, True]:
+            raise PrReddi(f"{dal} PR'ı doğrulanan uçta, kartın tabanında taslak değil")
+        return pr["url"] + " (zaten açık)" * bool(acik)
 
-    def _dal_kur(self, dal: str, tasima: tuple[str, str, str], taban: dict, mesaj: str) -> None:
-        """Tabana tek commit (eski silinir, aynı blob yeni yolda) ve dal."""
+    def _dal_kur(self, dal: str, tasima: tuple[str, str, str], taban: dict, mesaj: str) -> str:
+        """Tabana tek commit (eski silinir, aynı blob yeni yolda) ve dal; commit'i döner."""
         eski, yeni, blob = tasima
         api = f"repos/{self.repo}"
         ogeler = ((yeni, blob), (eski, None))  # sha None: git'te silme
@@ -264,19 +262,23 @@ class GitHubKartlari:
         govde = {"message": mesaj, "parents": [taban["sha"]], "tree": agac_sha}
         commit = self._post(f"{api}/git/commits", govde)["sha"]
         self._post(f"{api}/git/refs", {"ref": f"refs/heads/{dal}", "sha": commit})
+        return commit
 
     def _dal_dogrula(self, dal: str, tasima: tuple[str, str, str], taban: str) -> str:
         """Var olan dal (başkası açmış olabilir; yazarına güvenilmez) ancak ucu tek ebeveynli,
-        ebeveyni tabanın kendisi ya da atası ve ebeveyne göre farkı yalnız bu taşımaysa (eski
-        silindi, yeni beklenen blobla; ya da tek `renamed`) kabul; ucu döner, değilse `PrReddi`."""
+        ebeveyni tabanın kendisi ya da atası, ebeveyne göre farkı yalnız bu taşıma (`tek_tasima`)
+        ve uçta `yeni` beklenen blobla düz dosyaysa kabul; ucu döner, değilse `PrReddi`."""
         eski, yeni, blob = tasima
         api = f"repos/{self.repo}"
-        uc = yanit_coz(gh("api", f"{api}/commits/{dal}"))
+        uc = yanit_coz(gh("api", f"{api}/commits/refs/heads/{dal}"))
         if len(ebeveyn := [e["sha"] for e in uc["parents"]]) != 1:
             raise PrReddi(f"{dal} ucu tek ebeveynli değil")
         ata = yanit_coz(gh("api", f"{api}/compare/{ebeveyn[0]}...{taban}"))["status"]
         dosyalar = yanit_coz(gh("api", f"{api}/compare/{ebeveyn[0]}...{uc['sha']}"))["files"]
-        if ata not in {"identical", "ahead"} or not tek_tasima(dosyalar, eski, yeni, blob):
+        ucta = self._dosyalar(uc["sha"], yeni).get(yeni)  # tür: bağ ya da alt modül değil
+        if ata not in {"identical", "ahead"} or ucta != ("file", blob):
+            raise PrReddi(f"{dal} ucu tabanın üstünde ya da {yeni} beklenen düz dosya değil")
+        if not tek_tasima(dosyalar, eski, yeni, blob):
             raise PrReddi(f"{dal} dalı tabandan tek taşıma commit'i değil")
         return uc["sha"]
 
