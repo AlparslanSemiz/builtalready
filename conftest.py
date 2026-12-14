@@ -12,6 +12,7 @@ from omurga.baglayicilar.sema import denetleyici
 from omurga.kurallar.kapi import BEKLEYEN_KABUL
 
 BEKLEYEN = (Path(__file__).parent.parent / BEKLEYEN_KABUL).resolve()
+DUMAN_NEDENI = "gerçek model çağrısı: `-m duman` ile koş"
 
 
 def bekleyen_atlanir(yol: Path, acik: set[Path]) -> bool:
@@ -34,10 +35,19 @@ def pytest_collection_modifyitems(config, items):
     """`-m` ifadesi `duman` istemiyorsa duman testleri atlanır (CI ve olağan koşu modelsiz)."""
     if "duman" in (config.getoption("markexpr") or "").replace("not duman", ""):
         return
-    atla = pytest.mark.skip(reason="gerçek model çağrısı: `-m duman` ile koş")
+    atla = pytest.mark.skip(reason=DUMAN_NEDENI)
     for item in items:
         if "duman" in item.keywords:
             item.add_marker(atla)
+
+
+def pytest_terminal_summary(terminalreporter):
+    """`-q` koşuda (CI) da duman dışı her atlamanın nedeni yazılır: kapsam sessizce daralmasın (ör.
+    sığ klonda tuzak tabanı)."""
+    for rapor in terminalreporter.stats.get("skipped", []):
+        neden = rapor.longrepr[2].removeprefix("Skipped: ")
+        if neden != DUMAN_NEDENI:
+            terminalreporter.write_line(f"atlandı: {rapor.nodeid}: {neden}")
 
 
 @pytest.fixture(scope="session")
