@@ -16,6 +16,7 @@ from omurga.baglayicilar.github_coz import (
     kart_coz,
     notlar_coz,
     pr_coz,
+    tek_tasima,
     yanit_coz,
 )
 from omurga.baglayicilar.surec import Hata, calistir
@@ -183,7 +184,7 @@ class GitHubKartlari:
 
     def _pr(self, no: int, durum: str = "open", dal: str = "") -> dict | None:
         """Kartın `is/<no>` (ya da `dal`) PR'ı ya da None; yalnız aynı depodan tek aday."""
-        alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner"
+        alanlar = "url,headRefOid,baseRefName,mergeCommit,isCrossRepository,headRepositoryOwner"
         arg = ("--head", dal or f"is/{no}", "--state", durum, "--json", alanlar)
         return pr_coz(self._gh("pr", "list", *arg), self.repo.split("/")[0])
 
@@ -225,31 +226,59 @@ class GitHubKartlari:
 
     def _tasi(self, no: int, eski: str, yeni: str, kaynak: str) -> str:
         dal, api = f"kabul/{no}", f"repos/{self.repo}"
-        for durum, ad in (("open", "açık"), ("merged", "birleşti")):
-            if (pr := self._pr(no, durum, dal)) is not None:
-                return f"{pr['url']} (zaten {ad})"
         blob = self._dosyalar(kaynak, eski).get(eski)
-        taban = yanit_coz(gh("api", f"{api}/commits/{self.taban}"))
-        tabanda = self._dosyalar(taban["sha"], eski, yeni)
-        if blob is None or blob[0] != "file" or tabanda.get(eski) != blob or yeni in tabanda:
-            raise PrReddi(f"{eski} birleşme ile tabanda aynı düz dosya değil ya da {yeni} var")
+        bilgi = yanit_coz(gh("api", f"{api}/commits/{self.taban}"))
+        taban = bilgi["sha"]
+        if blob is None or blob[0] != "file":
+            raise PrReddi(f"{eski} birleşmede düz dosya değil")
+        if (pr := self._pr(no, "merged", dal)) is not None:  # taşınmış olmalı: yeni tabanda
+            if self._dosyalar(taban, yeni).get(yeni) != blob:
+                raise PrReddi(f"{dal} birleşmiş ama tabanda {yeni} beklenen blob değil")
+            return f"{pr['url']} (zaten birleşti)"
+        tabanda = self._dosyalar(taban, eski, yeni)
+        if tabanda.get(eski) != blob or yeni in tabanda:
+            raise PrReddi(f"tabanda {eski} birleşmedeki dosya değil ya da {yeni} var")
         mesaj = self.maske(f"kabul testi kalıcı alana: {eski} → {yeni} (kart #{no})")
+        acik = self._pr(no, "open", dal)
         refler = yanit_coz(gh("api", f"{api}/git/matching-refs/heads/{dal}"))
-        if any(r["ref"] == f"refs/heads/{dal}" for r in refler):  # yarım kalmış deneme
-            dalda = self._dosyalar(dal, eski, yeni)
-            if eski in dalda or dalda.get(yeni) != blob:
-                raise PrReddi(f"{dal} dalı var ama beklenen taşıma değil")
+        if acik or any(r["ref"] == f"refs/heads/{dal}" for r in refler):  # yarım kalmış deneme
+            bas = self._dal_dogrula(dal, (eski, yeni, blob[1]), taban)
+            if acik:
+                if (acik.get("headRefOid"), acik.get("baseRefName")) != (bas, self.taban):
+                    raise PrReddi(f"{dal} PR'ının başı ya da tabanı beklenen değil")
+                return f"{acik['url']} (zaten açık)"
         else:
-            ogeler = ((yeni, blob[1]), (eski, None))  # sha None: git'te silme
-            tree = [{"path": y, "mode": "100644", "type": "blob", "sha": b} for y, b in ogeler]
-            agac = {"base_tree": taban["commit"]["tree"]["sha"], "tree": tree}
-            govde = {"message": mesaj, "parents": [taban["sha"]]}
-            govde["tree"] = self._post(f"{api}/git/trees", agac)["sha"]
-            commit = self._post(f"{api}/git/commits", govde)["sha"]
-            self._post(f"{api}/git/refs", {"ref": f"refs/heads/{dal}", "sha": commit})
+            self._dal_kur(dal, (eski, yeni, blob[1]), bilgi, mesaj)
         baslik = f"{self.onek} kabul #{no}".strip()
-        bas = ("--head", dal, "--base", self.taban, "--title", baslik, "--draft")
-        return self._yaz(no, "pr", "create", *bas, metin=mesaj).strip()
+        arg = ("--head", dal, "--base", self.taban, "--title", baslik, "--draft")
+        return self._yaz(no, "pr", "create", *arg, metin=mesaj).strip()
+
+    def _dal_kur(self, dal: str, tasima: tuple[str, str, str], taban: dict, mesaj: str) -> None:
+        """Tabana tek commit (eski silinir, aynı blob yeni yolda) ve dal."""
+        eski, yeni, blob = tasima
+        api = f"repos/{self.repo}"
+        ogeler = ((yeni, blob), (eski, None))  # sha None: git'te silme
+        tree = [{"path": y, "mode": "100644", "type": "blob", "sha": b} for y, b in ogeler]
+        agac = {"base_tree": taban["commit"]["tree"]["sha"], "tree": tree}
+        agac_sha = self._post(f"{api}/git/trees", agac)["sha"]
+        govde = {"message": mesaj, "parents": [taban["sha"]], "tree": agac_sha}
+        commit = self._post(f"{api}/git/commits", govde)["sha"]
+        self._post(f"{api}/git/refs", {"ref": f"refs/heads/{dal}", "sha": commit})
+
+    def _dal_dogrula(self, dal: str, tasima: tuple[str, str, str], taban: str) -> str:
+        """Var olan dal (başkası açmış olabilir; yazarına güvenilmez) ancak ucu tek ebeveynli,
+        ebeveyni tabanın kendisi ya da atası ve ebeveyne göre farkı yalnız bu taşımaysa (eski
+        silindi, yeni beklenen blobla; ya da tek `renamed`) kabul; ucu döner, değilse `PrReddi`."""
+        eski, yeni, blob = tasima
+        api = f"repos/{self.repo}"
+        uc = yanit_coz(gh("api", f"{api}/commits/{dal}"))
+        if len(ebeveyn := [e["sha"] for e in uc["parents"]]) != 1:
+            raise PrReddi(f"{dal} ucu tek ebeveynli değil")
+        ata = yanit_coz(gh("api", f"{api}/compare/{ebeveyn[0]}...{taban}"))["status"]
+        dosyalar = yanit_coz(gh("api", f"{api}/compare/{ebeveyn[0]}...{uc['sha']}"))["files"]
+        if ata not in {"identical", "ahead"} or not tek_tasima(dosyalar, eski, yeni, blob):
+            raise PrReddi(f"{dal} dalı tabandan tek taşıma commit'i değil")
+        return uc["sha"]
 
     def _post(self, yol: str, govde: dict) -> dict:
         """Git veri API'sine JSON gövdeli POST (gövde stdin'den)."""
