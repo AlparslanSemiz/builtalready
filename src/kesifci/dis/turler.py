@@ -98,12 +98,14 @@ class BrifOzeti(Onay):
 @dataclass(frozen=True)
 class GuvenAyari:
     """Güven kararının ayarı: sahip (Alp, `onay`), müdür (alt kart ve brif özeti yazarı), kimlik
-    ayrımı anı (iş 3.4; yoksa hiçbir onay sayılmaz) ve o aşamada kabul edilen kart durumları."""
+    ayrımı anı (iş 3.4; yoksa hiçbir onay sayılmaz), o aşamada kabul edilen kart durumları ve
+    ayarın gösterim tabanının (`deneme/…`) ayarı olup olmadığı."""
 
     sahip: str
     mudur: str
     ayrim: datetime | None
     durumlar: tuple[str, ...]
+    gosterim: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,7 @@ class Kart:
     brif_ozetleri: tuple[BrifOzeti, ...] = ()
     acilis: datetime | None = None  # GitHub `createdAt`; bilinmiyorsa güven yorumu sayılmaz
     altlar: tuple[tuple[int, bool], ...] = ()  # GitHub alt kartları: (no, açık mı)
+    altlar_tam: bool = False  # alt kart listesi kesiksiz okundu mu (bilinmiyorsa kesik sayılır)
 
 
 @dataclass(frozen=True)

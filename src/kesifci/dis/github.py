@@ -18,19 +18,18 @@ from omurga.kurallar.brif import BrifHatasi, toml_blogu
 from ortak.maske import maskele
 
 DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
-# `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
-# o güne dek her PR taslak, kendiliğinden birleşme yok. Ruleset bağlanınca (sprint 4'ten önce) True.
-DOGRULA_ZORUNLU = False
-# ölçüt hükmü: kalite ve kapı (pr-komut'un junit'i dogrula'da)
-KONTROL_ISLERI = ("kontrol", "dogrula")  # fmt: skip
+# `dogrula` zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir: o güne dek
+DOGRULA_ZORUNLU = False  # her PR taslak; ruleset bağlanınca (sprint 4'ten önce) True
+KONTROL_ISLERI = ("kontrol", "dogrula")  # ölçüt hükmü: kalite ve kapı (pr-komut junit'i dogrula'da)
 BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
 ESLEME_TURU, ESLEME_SN = 6, 5.0  # PR başının itmeye yetişmesi: en çok ≈ 25 sn
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
+HUKMEDILEN = re.compile(r"^Hükmedilen commit: ([0-9a-f]{40})$", re.M)  # `pr_ozet` yazar
 SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
 issue(number: $no) { number title body state createdAt lastEditedAt author { login }
-parent { number } subIssues(first: 50) { nodes { number state } }
+parent { number } subIssues(first: 50) { totalCount nodes { number state } }
 labels(first: 100) { nodes { name } }
 comments(last: 100) { nodes { author { login } createdAt lastEditedAt body
 editor { login } userContentEdits(first: 1) { totalCount } } }
@@ -47,9 +46,8 @@ def yanit_coz(metin: str) -> Any:
 
 
 def pr_coz(metin: str, sahip: str) -> dict | None:
-    """`gh pr list --head is/<no>` yanıtı → tek PR ya da None. Dal adıyla arama başka depodan (fork)
-    gelen aynı adlı PR'ı da bulur: yalnız aynı depodan (`isCrossRepository` false, sahip eşit) tek
-    aday kabul; fork ya da birden çok aday ret (`PrReddi`)."""
+    """`gh pr list --head is/<no>` yanıtı → tek PR ya da None. Dal adıyla arama fork'taki aynı adlı
+    dalı da bulur: yalnız aynı depodan (`isCrossRepository` false, sahip eşit) tek aday."""
     adaylar = yanit_coz(metin)
     if not isinstance(adaylar, list) or len(adaylar) > 1:
         raise PrReddi(f"PR aranırken birden çok aday ya da biçim dışı yanıt: {len(adaylar)}")
@@ -63,8 +61,7 @@ def pr_coz(metin: str, sahip: str) -> dict | None:
 
 
 def isler_coz(metin: str) -> dict[str, dict]:
-    """check-runs yanıtı → {iş adı: iş}; aynı ad birden çoksa en yenisi; ad ya da durum dizge
-    değilse ValueError (kapalı düşer)."""
+    """check-runs yanıtı → {iş adı: iş} (aynı adda en yenisi); ad ya da durum dizge değilse hata."""
     veri = yanit_coz(metin)
     kosular = veri.get("check_runs") if isinstance(veri, dict) else None
     if not isinstance(kosular, list) or not all(
@@ -134,6 +131,7 @@ def kart_coz(issue: dict) -> Kart:
     sayılır mı kararı kural katmanında (`guven`). Durum alanı yoksa kart kapalı sayılır."""
     yorumlar = issue["comments"]["nodes"]
     olaylar = issue["timelineItems"]["nodes"]
+    altlar = (issue.get("subIssues") or {}).get("nodes", [])
     duzenleme = issue.get("lastEditedAt")
     return Kart(
         no=issue["number"],
@@ -150,10 +148,8 @@ def kart_coz(issue: dict) -> Kart:
         acik=issue.get("state") == "OPEN",
         acilis=datetime.fromisoformat(issue["createdAt"]) if issue.get("createdAt") else None,
         brif_ozetleri=_ozetler(yorumlar),
-        altlar=tuple(
-            (a["number"], a.get("state") == "OPEN")
-            for a in (issue.get("subIssues") or {}).get("nodes", [])
-        ),
+        altlar=tuple((a["number"], a.get("state") == "OPEN") for a in altlar),
+        altlar_tam=(issue.get("subIssues") or {}).get("totalCount") == len(altlar),
     )
 
 
@@ -180,8 +176,7 @@ class GitHubKartlari:
             raise YazmaYasak(f"#{no} başlığı {self.onek!r} ile başlamıyor")
 
     def _yaz(self, no: int, *arg: str, metin: str) -> str:
-        """Serbest metinli her yazımın tek noktası: önek denetimi, maske, gövde stdin'den. Maske
-        gövdeyi değiştirirse `brif-ozet` tutmaz: kart kapalı düşer."""
+        """Serbest metinli her yazımın tek noktası: önek denetimi, maske, gövde stdin'den."""
         self._yazilabilir(no)
         return self._gh(*arg, "--body-file", "-", girdi=self.maske(metin))
 
@@ -203,8 +198,7 @@ class GitHubKartlari:
     def etiketle(
         self, no: int, ekle: tuple[str, ...], kaldir: tuple[str, ...] = (), *, ata: bool = False
     ) -> None:
-        """Etiket ekler ve kaldırır; `ata` ise Alp atanır (GitHub Mobile). Kararı akış verir
-        (`kurallar.bildirim.alp_bildirimi`); bağdaştırıcı karar vermez."""
+        """Etiket ekler ve kaldırır; `ata` ise Alp atanır (karar akışta, `alp_bildirimi`)."""
         self._yazilabilir(no)
         arg = [f"--add-label={e}" for e in ekle] + [f"--remove-label={e}" for e in kaldir]
         self._gh("issue", "edit", str(no), *arg, *[f"--add-assignee={self.sahip}"] * ata)
@@ -219,14 +213,12 @@ class GitHubKartlari:
         return int(url.strip().rsplit("/", 1)[-1])
 
     def ozet_yaz(self, no: int, ozet: str) -> None:
-        """Müdürün `brif-ozet` yorumu, öneksiz (tam eşleşme). Sayılması kimliğe bağlıdır (`guven`):
-        yalnız müdürden ve kimlik ayrımından sonra; ana ayarda ayrım yok, tek kimlikte ayrım ret."""
+        """Müdürün `brif-ozet` yorumu, öneksiz (tam eşleşme); sayılması kimliğe bağlı (`guven`)."""
         self._yaz(no, "issue", "comment", str(no), metin=f"brif-ozet: {ozet}")
 
     def pr_ac(self, no: int, sha: str, *, taslak: bool) -> str:
-        """`is/<no>` dalının PR'ı (varsa o); baş commit'i incelenen `sha` değilse `PrReddi`. Taslak
-        değilse yalnız o commit kendiliğinden birleşir (`--match-head-commit`). Mac'te (önek) ve
-        `dogrula` zorunlu olana dek istenen birleşme taslağa düşer (kapalı)."""
+        """`is/<no>` dalının PR'ı (varsa o); başı incelenen `sha` değilse `PrReddi`. Taslak değilse
+        yalnız o commit kendiliğinden birleşir; Mac'te ve `dogrula` zorunlu olana dek hep taslak."""
         taslak = taslak or bool(self.onek) or not DOGRULA_ZORUNLU
         if self._pr(no) is None:
             baslik = f"{self.onek} #{no}".strip()
@@ -248,15 +240,15 @@ class GitHubKartlari:
                 time.sleep(ESLEME_SN)
         raise PrReddi(f"PR başı {(pr or {}).get('headRefOid')!r}, incelenen {sha}: hüküm geçersiz")
 
-    def pr_ozet(self, no: int, metin: str) -> None:
-        """PR açıklaması: kart bağlantısı ve hüküm özeti (maskeli, tek yazma noktası)."""
+    def pr_ozet(self, no: int, sha: str, metin: str) -> None:
+        """PR açıklaması: kart, hükmedilen commit (`birlesme` denetler) ve hüküm özeti."""
         if (pr := self._pr(no)) is not None:
-            self._yaz(no, "pr", "edit", pr["url"], metin=f"Kart: #{no}\n\n{metin}")
+            govde = f"Kart: #{no}\nHükmedilen commit: {sha}\n\n{metin}"
+            self._yaz(no, "pr", "edit", pr["url"], metin=govde)
 
     def kontrol_sonucu(self, no: int, sha: str) -> tuple[int, str]:
-        """Ölçütlerin kodu yalnız GitHub koşucusunda koşar (`kontrol` pr-komut); burada yalnız `sha`
-        commit'inin `kontrol` ve `dogrula` hükmü okunur. PR'ın başı `sha` değilse, ikisi `success`
-        değilse, sonuç okunamazsa ya da süre dolarsa kırmızı (kapalı)."""
+        """Ölçüt kodu yalnız GitHub koşucusunda koşar; burada `sha`'nın `kontrol` ve `dogrula` hükmü
+        okunur. PR başı `sha` değilse, ikisi `success` değilse ya da süre dolarsa kırmızı."""
         try:
             self._basi(no, sha)
         except PrReddi as hata:
@@ -272,13 +264,19 @@ class GitHubKartlari:
 
     def _pr(self, no: int, durum: str = "open") -> dict | None:
         """Kartın `is/<no>` PR'ı ya da None; yalnız aynı depodan tek aday (`pr_coz`)."""
-        alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner"
+        alanlar = "url,headRefOid,mergeCommit,isCrossRepository,headRepositoryOwner,body"
         arg = ("--head", f"is/{no}", "--state", durum, "--json", alanlar)
         return pr_coz(self._gh("pr", "list", *arg), self.repo.split("/")[0])
 
     def birlesme(self, no: int) -> str | None:
-        """Kartın birleşmiş `is/<no>` PR'ının birleşme commit'i ya da None."""
-        return ((self._pr(no, "merged") or {}).get("mergeCommit") or {}).get("oid")
+        """Kartın birleşmiş `is/<no>` PR'ının birleşme commit'i ya da None; birleşen baş hükmedilen
+        commit (PR açıklaması, `pr_ozet`) değilse `PrReddi` (hükümden sonra itilen birleşti)."""
+        if (pr := self._pr(no, "merged")) is None:
+            return None
+        hukum = HUKMEDILEN.search(pr.get("body") or "")
+        if hukum is None or hukum[1] != pr.get("headRefOid"):
+            raise PrReddi(f"birleşen baş {pr.get('headRefOid')!r} hükmedilen commit değil")
+        return (pr.get("mergeCommit") or {}).get("oid")
 
     def kapat(self, no: int) -> None:
         """Kartı tamamlandı olarak kapatır (önek denetimiyle)."""
@@ -291,8 +289,7 @@ class GitHubKartlari:
         bulunan = yanit_coz(self._gh("issue", "list", *arg, "--limit", str(ARAMA_TAVANI)))
         if len(bulunan) >= ARAMA_TAVANI:
             raise RuntimeError(f"{etiket}: {ARAMA_TAVANI}+ kart, liste kesilir (sessiz kayıp yok)")
-        nolar = [k["number"] for k in bulunan]
-        return [k for k in map(self.oku, nolar) if k.baslik.startswith(self.onek)]
+        return [k for n in bulunan if (k := self.oku(n["number"])).baslik.startswith(self.onek)]
 
     def pr_var(self, no: int) -> bool:
         """Kartın açık `is/<no>` PR'ı var mı."""

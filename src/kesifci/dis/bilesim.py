@@ -30,24 +30,24 @@ def kaynak_adlari() -> frozenset[str]:
 def akis_ayari(ayar: dict, durumlar: tuple[str, ...] = DURUM_DEVIR) -> AkisAyari:
     """Akışın verisi `ayar.toml`'dan: güven (aşamanın kart durumlarıyla), kapı, ek göz, brif şeması,
     göz aileleri, kaynak adları."""
-    guven = GuvenAyari(ayar["sahip"], ayar["mudur"], kimlik_ayrimi(ayar), durumlar)
+    guven = GuvenAyari(ayar["sahip"], ayar["mudur"], kimlik_ayrimi(ayar), durumlar, gosterim(ayar))
     desenler = toml_oku("pyproject.toml")["tool"]["pytest"]["ini_options"]["python_files"]
     kapi = KapiAyari(tuple(ayar["kapi"]["kilitli"]), tuple(desenler))
     aileler, ek_goz = tuple(ayar["model"]["goz_aileleri"]), tuple(ayar["kapi"]["ek_goz"])
     return AkisAyari(guven, kapi, ek_goz, sema.denetleyici("brif"), aileler, kaynak_adlari())
 
 
+def gosterim(ayar: dict) -> bool:
+    """Ayar gösterim tabanının mı (`deneme_tabani` bir `deneme/` dalı; main'de alan yok)."""
+    taban = ayar.get("deneme_tabani")
+    return isinstance(taban, str) and taban.startswith(DENEME_ONEKI)
+
+
 def vekil_secilebilir(ayar: dict) -> bool:
     """Sabit vekil yalnız gösterim tabanında: `deneme_tabani` `deneme/` dalı, müdür sahipten ayrı
     kimlik ve kimlik ayrımı yazılı. main'in ayarı (müdür = sahip, ayrım yok) hiçbirini tutmaz."""
-    taban = ayar.get("deneme_tabani")
     ayri = bool(ayar.get("mudur")) and ayar.get("mudur") != ayar.get("sahip")
-    return (
-        isinstance(taban, str)
-        and taban.startswith(DENEME_ONEKI)
-        and ayri
-        and bool(kimlik_ayrimi(ayar))
-    )
+    return gosterim(ayar) and ayri and bool(kimlik_ayrimi(ayar))
 
 
 def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
