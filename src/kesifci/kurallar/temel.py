@@ -45,10 +45,15 @@ def aday_repodan(r):
 
 
 def readme_girisi(metin, azami=400):
-    """README'nin ilk düz metni (HTML, resim, rozet, kod bloğu ve bağlantı adresi atılır)."""
-    metin = re.sub(r"```.*?```|<!--.*?-->|<[^>]+>|!\[[^\]]*\]\([^)]*\)", " ", metin, flags=re.S)
-    metin = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", metin)
-    return " ".join(re.sub(r"[#*_`>|]", " ", metin).split())[:azami]
+    """README'nin ilk düz metni (HTML, resim, rozet, kod bloğu ve bağlantı adresi atılır). Girdi
+    güvenilmez: önce kesilir, kalıplar sınırlı niceleyicilidir (kapanmayan dizi karesel olmaz)."""
+    metin = metin[: azami * 20]
+    resim = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
+    metin = re.sub(
+        rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{resim}", " ", metin
+    )
+    metin = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", metin)
+    return " ".join(re.sub(r"[#*_`>|!]", " ", metin).split())[:azami]
 
 
 def bos_aday(ad, link):

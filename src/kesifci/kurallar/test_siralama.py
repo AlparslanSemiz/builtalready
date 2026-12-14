@@ -1,6 +1,9 @@
 """Sorgu genişletme, tekilleştirme ve sıralama (saf, ağsız)."""
 
+import time
 from datetime import date
+
+import pytest
 
 from omurga.kurallar import kesif, kesif_sira
 
@@ -110,3 +113,12 @@ def test_ilgi_cogul_ve_ek_farkini_tolere_eder():
         '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
     )
     assert kesif.readme_girisi(readme) == "T T is a fast tool."
+
+
+@pytest.mark.parametrize(
+    "kotu", ["<" * 200_000, "```" + "x" * 200_000, "[" * 200_000, "<!--" * 50_000]
+)
+def test_readme_girisi_kotu_niyetli_girdide_hizli(kotu):
+    basla = time.perf_counter()
+    kesif.readme_girisi(kotu)
+    assert time.perf_counter() - basla < 0.5
