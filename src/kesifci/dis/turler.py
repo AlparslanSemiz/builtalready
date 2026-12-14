@@ -89,8 +89,9 @@ class Onay:
 
 @dataclass(frozen=True)
 class BrifOzeti(Onay):
-    """Müdürün alt kartta doğruladığı gövdenin `brif-ozet: <sha256>` yorumu; `onay` ile aynı
-    ayıklanır (yazar, an, düzenlendi mi), sayılıp sayılmadığına `guven.kart_sorunu` karar verir."""
+    """Müdürün alt karttaki değerli yorumu: doğruladığı gövdenin `brif-ozet: <sha256>`'i ya da
+    `geçti` hükmü verdiği commit (`Kart.gecti_hukumleri`); `onay` ile aynı ayıklanır (yazar, an,
+    düzenlendi mi), sayılıp sayılmadığına `guven` karar verir."""
 
     deger: str = ""
 
@@ -131,6 +132,7 @@ class Kart:
     acilis: datetime | None = None  # GitHub `createdAt`; bilinmiyorsa güven yorumu sayılmaz
     altlar: tuple[tuple[int, bool], ...] = ()  # GitHub alt kartları: (no, açık mı)
     altlar_tam: bool = False  # alt kart listesi kesiksiz okundu mu (bilinmiyorsa kesik sayılır)
+    gecti_hukumleri: tuple[BrifOzeti, ...] = ()  # `iz: hüküm: gecti` yorumları (değer: commit)
 
 
 @dataclass(frozen=True)
