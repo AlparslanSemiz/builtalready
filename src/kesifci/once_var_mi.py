@@ -1,105 +1,33 @@
-"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> [--kol <ad>] [--json]`: yazmadan
-önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360,
-I-366).
+"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc [--kol <ad>] [--json]
+[--yildizli]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır aracı arar
+(yetenekler §7, I-358, I-360, I-366).
 
-Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`): GitHub arama (`gh`
-kuruluysa onunla, yoksa anahtarsız REST), awesome listelerinde başlık araması, Hacker News Algolia,
-deps.dev (Scorecard puanı). Hiçbir şey yazmaz, kabuk açmaz (`gh` yalnız `baglayicilar/github.py`
-üzerinden, liste argümanıyla çağrılır). Hata veren kaynak "taranamadı" olur; değer uydurulmaz,
-bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
-`.claude/skills/once-var-mi/SKILL.md`."""
+Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar
+`omurga/kesif_kaynaklari.py`): GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome
+listelerinde başlık araması, Hacker News; zenginleştirme ecosyste.ms ve deps.dev. `--yildizli`
+sahibin GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız
+değildir (`kurallar/kesif_sira.py`). Hiçbir şey yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı"
+olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
+`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`kesif_olcum`)."""
 
 import argparse
-import functools
 import json
-import re
 import sys
-import urllib.parse
+from datetime import UTC, datetime
 
 from omurga import kaynaklar
-from omurga.ag import BICIM_HATASI, Taranamadi, getir, github, json_oku
+from omurga import kesif_kaynaklari as kk
+from omurga.ag import BICIM_HATASI, Taranamadi, github
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
-from omurga.kurallar.kesif import (
-    OLCULER,
-    aday_linkten,
-    aday_repodan,
-    ekle,
-    gecen,
-    kelimeler,
-    liste_ara,
-    olcum_raporu,
-    varyantlar,
-)
+from omurga.kurallar.kesif import OLCULER, REPO_ADI, ekle, gecen, kelimeler, liste_ara
+from omurga.kurallar.kesif_olcum import olcum_raporu
+from omurga.kurallar.kesif_sira import kumeler, sirala
 
-GITHUB_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 5, 12, 5
-REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
-ALTIN, SOZLUK = "omurga/altin_sorgular.toml", "omurga/kesif_sozluk.toml"
-SUTUNLAR = (
-    "aday",
-    "yıldız",
-    "son itme",
-    "lisans",
-    "açık kayıt",
-    "sahip",
-    "scorecard",
-    "kaynak",
-    "bizde",
-)
-
-
-@functools.cache
-def sozluk():
-    """Sorgu genişletme sözlüğü (`SOZLUK`; repo içi, şemalı)."""
-    veri = toml_oku(SOZLUK)
-    if sorunlar := sema.denetleyici("kesif_sozluk")(veri):
-        raise SystemExit(f"once-var-mi: {SOZLUK} şemaya uymuyor: {sorunlar}")
-    return veri
-
-
-def github_ara(sorgu):
-    """GitHub repo araması, sorgu varyantlarıyla (`varyantlar`); adayın `eslesme`'si kaç varyantta
-    çıktığıdır (arama oran sınırını `ag.github` gözetir); hepsi taranamazsa kaynak taranamadı."""
-    adaylar, hatalar = {}, []
-    for q, sira in varyantlar(sorgu, sozluk()):
-        parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
-        try:
-            veri = json_oku(github("search/repositories", parametre))
-            for r in veri.get("items", []):
-                a = adaylar.setdefault(r["full_name"].lower(), aday_repodan(r) | {"eslesme": 0})
-                a["eslesme"] += 1
-        except (Taranamadi, *BICIM_HATASI) as hata:
-            hatalar.append(f"{q}: {hata}")
-    if hatalar and not adaylar:
-        raise Taranamadi("; ".join(hatalar)[:300])
-    return list(adaylar.values())
-
-
-def hn_ara(sorgu):
-    """Hacker News (Algolia) aramasından adayları getirir."""
-    adres = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
-        {"query": sorgu, "tags": "story", "hitsPerPage": HN_AZAMI}
-    )
-    adaylar = []
-    for h in json_oku(getir(adres)).get("hits", []):
-        link = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
-        aday = aday_linkten(h.get("title") or link, link)
-        aday["hn"] = f"{h.get('points', '?')} puan"
-        adaylar.append(aday)
-    return adaylar
-
-
-def scorecard(repo):
-    """deps.dev proje kaydındaki OpenSSF Scorecard puanı; kayıt yoksa "yok"."""
-    try:
-        proje = urllib.parse.quote(f"github.com/{repo}", safe="")
-        veri = json_oku(getir(f"https://api.deps.dev/v3/projects/{proje}"))
-    except Taranamadi as hata:
-        if "404" in str(hata):
-            return "yok"
-        raise
-    puan = (veri.get("scorecard") or {}).get("overallScore")
-    return "yok" if puan is None else str(puan)
+__all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
+ALTIN = "omurga/altin_sorgular.toml"
+SUTUNLAR = ("aday", "yıldız", "son itme", "son sürüm", "lisans", "kullanım", "açık kayıt", "sahip")
+SUTUNLAR += ("scorecard", "kaynak", "bizde")
 
 
 def kaynaklari_sec(veri, kol=None):
@@ -125,41 +53,48 @@ def kayitta_ara(veri, sorgu):
     return bulunan
 
 
-def tara(sorgu, kol=None):
+def kaynak_tara(k, sorgu, taranamadi):
+    """Tek kaynağın adayları (`tarama` türüne göre); taranamayan varyant notu `taranamadi`'ye."""
+    if k["tarama"] == "github-arama":
+        adaylar, hatalar = kk.github_ara(sorgu)
+        if hatalar:
+            taranamadi[f"{k['ad']} ({len(hatalar)} varyant)"] = "; ".join(hatalar)[:300]
+        return adaylar
+    if k["tarama"] == "hn":
+        return kk.hn_ara(sorgu)
+    if k["tarama"] in ("npm", "crates"):
+        return kk.paket_ara(sorgu, k["tarama"])
+    if k["tarama"] == "yildizli":
+        return kk.yildizli_ara(sorgu)
+    readme = github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True)
+    return liste_ara(readme, sorgu)
+
+
+def tara(sorgu, kol=None, yildizli=False):
     """Önce veri tabanı, sonra dış kaynaklar; aranan, kayitta, bakılan, taranamadı, adaylar."""
     veri = kaynaklar.yukle()
     adaylar, bakilan, taranamadi = {}, [], {}
     secilen = kaynaklari_sec(veri, kol)
-    for k in secilen:
-        if k["tarama"] == "depsdev":
-            continue
+    ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
+    for k in [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler:
         try:
-            if k["tarama"] == "github-arama":
-                ekle(adaylar, github_ara(sorgu), k["ad"])
-            elif k["tarama"] == "hn":
-                ekle(adaylar, hn_ara(sorgu), k["ad"])
-            else:
-                readme = github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True)
-                ekle(adaylar, liste_ara(readme, sorgu), k["ad"])
+            ekle(adaylar, kaynak_tara(k, sorgu, taranamadi), k["ad"])
             bakilan.append(k["ad"])
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
         except BICIM_HATASI as hata:
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
-    zenginlestir(adaylar, taranamadi)
+    kk.zenginlestir(adaylar, taranamadi)
+    terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
+    sirali = sirala(adaylar.values(), terim, bugun)
+    if any(k["tarama"] == "ecosystems" for k in secilen):
+        kk.ekosistem(sirali, taranamadi)
+        sirali = sirala(sirali, terim, bugun)
     if any(k["tarama"] == "depsdev" for k in secilen):
-        puanla(adaylar, bakilan, taranamadi)
+        kk.puanla(sirali, bakilan, taranamadi)
     durum = kaynaklar.kayit_durumu(veri)
-    for a in adaylar.values():
+    for a in sirali:
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
-    sirali = sorted(
-        adaylar.values(),
-        key=lambda a: (
-            -len(a["kaynak"]),
-            -a.get("eslesme", 0),
-            -(a["yildiz"] if isinstance(a["yildiz"], int) else -1),
-        ),
-    )
     return {
         "aranan": sorgu,
         "kayitta": kayitta_ara(veri, sorgu),
@@ -167,35 +102,6 @@ def tara(sorgu, kol=None):
         "taranamadi": taranamadi,
         "adaylar": sirali,
     }
-
-
-def zenginlestir(adaylar, taranamadi):
-    """Listeden ya da HN'den gelen GitHub reposunun ölçülerini repo uç noktasından doldurur."""
-    eksik = [a for a in adaylar.values() if a["yildiz"] == "?" and REPO_ADI.fullmatch(a["ad"])]
-    for a in eksik[:ZENGIN_AZAMI]:
-        try:
-            dolu = aday_repodan(json_oku(github(f"repos/{a['ad']}")))
-            a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard")})
-        except Taranamadi as hata:
-            taranamadi[f"repos/{a['ad']}"] = str(hata)
-        except BICIM_HATASI as hata:
-            taranamadi[f"repos/{a['ad']}"] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
-
-
-def puanla(adaylar, bakilan, taranamadi):
-    """En çok yıldızlı GitHub adaylarına deps.dev Scorecard puanı."""
-    repolar = [a for a in adaylar.values() if isinstance(a["yildiz"], int)]
-    repolar.sort(key=lambda a: -a["yildiz"])
-    if not repolar:
-        return  # bakılacak aday yok: deps.dev "bakıldı" sayılmaz
-    try:
-        for a in repolar[:SCORECARD_AZAMI]:
-            a["scorecard"] = scorecard(a["ad"])
-        bakilan.append("deps.dev")
-    except Taranamadi as hata:
-        taranamadi["deps.dev"] = str(hata)
-    except BICIM_HATASI as hata:
-        taranamadi["deps.dev"] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
 
 
 def hucre(metin):
@@ -211,7 +117,7 @@ def tablo(sonuc):
     ]
     satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     for a in sonuc["adaylar"]:
-        olculer = (a[k] for k in OLCULER)
+        olculer = (a.get(k, "?") for k in OLCULER)
         degerler = (
             f"[{a['ad']}]({a['link']})",
             *olculer,
@@ -239,8 +145,9 @@ def yazilan_sorgulari(ad):
 
 
 def olc():
-    """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ (kesif.
-    olcum_raporu). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Önbellek yok."""
+    """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
+    (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve
+    önbellek kullanılmaz (ölçüm kişiye bağlı olmasın)."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
@@ -263,15 +170,18 @@ def main(argv=None):
     )
     ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
     ayr.add_argument("--olc", action="store_true", help="altın sorgu setinde isabeti ölç (ağ)")
+    ayr.add_argument(
+        "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
+    )
     arg = ayr.parse_args(argv)
     if arg.olc:
         olc()
         return
     if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
         ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
-    sonuclar = [
-        tara(s, arg.kol) for s in (yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu])
-    ]
+    ek = {"yildizli": True} if arg.yildizli else {}
+    sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
+    sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:
         print(json.dumps(sonuclar if arg.yazilan else sonuclar[0], ensure_ascii=False, indent=2))
     else:

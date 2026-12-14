@@ -1,0 +1,167 @@
+"""once-var-mi'nin dış kaynak okumaları (ağ; `omurga/once_var_mi.py` çağırır): GitHub araması
+(sorgu varyantlarıyla), Hacker News, npm, crates.io, isteğe bağlı sahibin yıldızları; aday
+zenginleştirmesi: GitHub repo, ecosyste.ms (paket: son sürüm, indirme, bağımlı; awesome: kaç liste
+bölümünde), deps.dev Scorecard. Her çağrı `omurga.ag` üzerinden (yalnız https, anahtarsız, `gh`
+liste argümanıyla); hata `Taranamadi`, değer uydurulmaz. Saf eşleme `omurga/kurallar/kesif*.py`.
+Düz modüldür: `omurga.ag`'ı (dolaylı `subprocess`) katmanlardan yalnız düz modüller içe alabilir;
+ag bir katmana taşınınca (sinirlar.toml, kilitli) bu da taşınır."""
+
+import functools
+import urllib.parse
+
+from omurga.ag import BICIM_HATASI, Taranamadi, getir, github, json_oku
+from omurga.baglayicilar import sema
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.kurallar import kesif, kesif_sira
+
+SOZLUK = "omurga/kesif_sozluk.toml"
+GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 10, 10, 15, 5
+EKOSISTEM_AZAMI, YILDIZ_SAYFA, YILDIZ_AZAMI = 12, 30, 5
+EKOSISTEM = {
+    "Python": "pypi",
+    "JavaScript": "npm",
+    "TypeScript": "npm",
+    "Rust": "cargo",
+    "Go": "go",
+}
+ECO = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
+AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
+HATA = (Taranamadi, *BICIM_HATASI)
+
+
+@functools.cache
+def sozluk():
+    """Sorgu genişletme sözlüğü (`SOZLUK`; repo içi, şemalı)."""
+    veri = toml_oku(SOZLUK)
+    if sorunlar := sema.denetleyici("kesif_sozluk")(veri):
+        raise SystemExit(f"once-var-mi: {SOZLUK} şemaya uymuyor: {sorunlar}")
+    return veri
+
+
+def github_ara(sorgu):
+    """GitHub repo araması varyantlarla (`kesif_sira.varyantlar`); `eslesme` adayın kaç varyantta
+    çıktığıdır. (adaylar, taranamayan varyantlar); hiçbiri taranamazsa `Taranamadi`."""
+    adaylar, hatalar = {}, []
+    for q, sira in kesif_sira.varyantlar(sorgu, sozluk()):
+        parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
+        try:
+            for r in json_oku(github("search/repositories", parametre)).get("items", []):
+                a = adaylar.setdefault(
+                    r["full_name"].lower(), kesif.aday_repodan(r) | {"eslesme": 0}
+                )
+                a["eslesme"] += 1
+        except HATA as hata:
+            hatalar.append(f"{q}: {hata}")
+    if hatalar and not adaylar:
+        raise Taranamadi("; ".join(hatalar)[:300])
+    return list(adaylar.values()), hatalar
+
+
+def hn_ara(sorgu):
+    """Hacker News (Algolia): yalnız GitHub deposuna bağlanan, başlığında sorgu terimi geçenler."""
+    terimler, _ = kesif_sira.terimler(sorgu, sozluk())
+    adres = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
+        {"query": " ".join(terimler) or sorgu, "tags": "story", "hitsPerPage": HN_AZAMI}
+    )
+    kumeler, adaylar = kesif_sira.kumeler(sorgu, sozluk()), []
+    for h in json_oku(getir(adres)).get("hits", []):
+        if kesif_sira.hn_uygun(h.get("title") or "", h.get("url"), kumeler):
+            aday = kesif.aday_linkten(h["title"], h["url"])
+            aday["hn"] = f"{h.get('points', '?')} puan"
+            adaylar.append(aday)
+    return adaylar
+
+
+def paket_ara(sorgu, kayit):
+    """npm ya da crates.io araması (dil süzgeci başka dilse bakılmaz: boş)."""
+    terimler, dil = kesif_sira.terimler(sorgu, sozluk())
+    metin = urllib.parse.quote(" ".join(terimler) or sorgu)
+    if kayit == "npm":
+        if dil not in (None, "javascript", "typescript"):
+            return []
+        adres = f"https://registry.npmjs.org/-/v1/search?text={metin}&size={PAKET_AZAMI}"
+        return [kesif.npm_adayi(o) for o in json_oku(getir(adres)).get("objects", [])]
+    if dil not in (None, "rust"):
+        return []
+    adres = f"https://crates.io/api/v1/crates?q={metin}&per_page={PAKET_AZAMI}"
+    return [kesif.crate_adayi(c) for c in json_oku(getir(adres)).get("crates", [])]
+
+
+@functools.cache
+def yildizlar():
+    """Sahibin GitHub yıldızları (`gh` kimliğiyle; sayfalı, en çok `YILDIZ_SAYFA` × 100)."""
+    hepsi = []
+    for sayfa in range(1, YILDIZ_SAYFA + 1):
+        parca = json_oku(github("user/starred", {"per_page": 100, "page": sayfa}), tur=list)
+        hepsi += [kesif.aday_repodan(r) for r in parca]
+        if len(parca) < 100:
+            break
+    return tuple(hepsi)
+
+
+def yildizli_ara(sorgu):
+    """Yıldızlı depolardan terimlerin en az üçte ikisi adında/açıklamasında/konusunda geçenler."""
+    kumeler = kesif_sira.kumeler(sorgu, sozluk())
+    uyan = [a for a in yildizlar() if kesif_sira.ilgi(a, kumeler) >= 2 / 3]
+    uyan.sort(key=lambda a: -kesif_sira.ilgi(a, kumeler))
+    return [dict(a, kaynak=[]) for a in uyan[:YILDIZ_AZAMI]]
+
+
+def zenginlestir(adaylar, taranamadi):
+    """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından."""
+    eksik = [
+        a for a in adaylar.values() if a["yildiz"] == "?" and kesif.REPO_ADI.fullmatch(a["ad"])
+    ]
+    for a in eksik[:ZENGIN_AZAMI]:
+        try:
+            dolu = kesif.aday_repodan(json_oku(github(f"repos/{a['ad']}")))
+            a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard", "metin")})
+            a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
+        except HATA as hata:
+            taranamadi[f"repos/{a['ad']}"] = str(hata)
+
+
+def ekosistem(adaylar, taranamadi):
+    """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin paket kaydından son sürüm,
+    indirme, bağımlı; awesome listelerinde kaç bölümde. İlk hatada durur (tek not)."""
+    for a in [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]:
+        depo = urllib.parse.urlencode({"repository_url": f"https://github.com/{a['ad']}"})
+        try:
+            if a.get("dil") in EKOSISTEM:
+                adres = f"{ECO}{depo}&ecosystem={EKOSISTEM[a['dil']]}"
+                a.update(kesif.paket_ozeti(json_oku(getir(adres), tur=list)))
+            proje = json_oku(getir(AWESOME + urllib.parse.urlencode({"url": a["link"]})))
+            a["awesome"] = len(set(proje.get("categories") or []))
+        except Taranamadi as hata:
+            if "404" not in str(hata):  # 404: awesome listesinde yok
+                taranamadi["ecosyste.ms/zenginleştirme"] = str(hata)
+                return
+        except BICIM_HATASI as hata:
+            taranamadi["ecosyste.ms/zenginleştirme"] = f"beklenmeyen biçim ({type(hata).__name__})"
+            return
+
+
+def scorecard(repo):
+    """deps.dev proje kaydındaki OpenSSF Scorecard puanı; kayıt yoksa "yok"."""
+    try:
+        proje = urllib.parse.quote(f"github.com/{repo}", safe="")
+        veri = json_oku(getir(f"https://api.deps.dev/v3/projects/{proje}"))
+    except Taranamadi as hata:
+        if "404" in str(hata):
+            return "yok"
+        raise
+    puan = (veri.get("scorecard") or {}).get("overallScore")
+    return "yok" if puan is None else str(puan)
+
+
+def puanla(adaylar, bakilan, taranamadi):
+    """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı."""
+    repolar = [a for a in adaylar if isinstance(a["yildiz"], int)]
+    if not repolar:
+        return  # bakılacak aday yok: deps.dev "bakıldı" sayılmaz
+    try:
+        for a in repolar[:SCORECARD_AZAMI]:
+            a["scorecard"] = scorecard(a["ad"])
+        bakilan.append("deps.dev")
+    except HATA as hata:
+        taranamadi["deps.dev"] = str(hata)

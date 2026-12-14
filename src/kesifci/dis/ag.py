@@ -56,12 +56,13 @@ def github(yol, parametre=None, ham=False):
     return getir(f"https://api.github.com/{yol}{sorgu}", {"Accept": kabul})
 
 
-def json_oku(metin):
-    """Nesne beklenen JSON cevabı; ayrıştırılamayan ya da nesne olmayan cevap `Taranamadi`."""
+def json_oku(metin, tur: type = dict):
+    """`tur` (nesne ya da liste) beklenen JSON cevabı; ayrıştırılamayan ya da başka türde cevap
+    `Taranamadi`."""
     try:
         veri = json.loads(metin)
     except ValueError as hata:
         raise Taranamadi("JSON ayrıştırılamadı") from hata
-    if not isinstance(veri, dict):
+    if not isinstance(veri, tur):
         raise Taranamadi("cevap beklenen biçimde değil")
     return veri

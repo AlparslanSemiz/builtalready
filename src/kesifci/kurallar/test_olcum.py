@@ -1,12 +1,12 @@
-"""Keşif hattının saf kuralları ve altın sorgu seti (ağsız)."""
+"""Altın sette ölçüm kuralları (ağsız)."""
 
-from omurga.kurallar import kesif
+from omurga.kurallar import kesif, kesif_olcum
 
 
 def test_isabet_ilk_onda_harf_duyarsiz():
     adaylar = [kesif.bos_aday(f"x/a{i}", "") for i in range(12)]
-    assert kesif.isabet(adaylar, ["X/A3"]) == (4, adaylar[3])
-    assert kesif.isabet(adaylar, ["x/a11"]) is None  # 12. sırada: ilk 10 dışında
+    assert kesif_olcum.isabet(adaylar, ["X/A3"]) == (4, adaylar[3])
+    assert kesif_olcum.isabet(adaylar, ["x/a11"]) is None  # 12. sırada: ilk 10 dışında
 
 
 def test_rapor_karari_yalniz_cekirdekten_uc_durum():
@@ -17,9 +17,9 @@ def test_rapor_karari_yalniz_cekirdekten_uc_durum():
     dolu = {**eksik, "adaylar": [a]}  # hn taranamadı ama cevap ilk 10'da: geçti
     cekirdek = {"metin": "q", "kabul": ["o/dogru"], "cekirdek": True}
     deneme = {**cekirdek, "metin": "d", "cekirdek": False}
-    rapor, kod = kesif.olcum_raporu([(cekirdek, dolu), (deneme, bos)])
+    rapor, kod = kesif_olcum.olcum_raporu([(cekirdek, dolu), (deneme, bos)])
     assert kod == 0 and rapor.startswith("Karar: GEÇER")
     assert "| q | ✓ 1. o/dogru | github-arama | hn | hn |" in rapor and "| d | ✗ kaçtı |" in rapor
-    assert kesif.olcum_raporu([(cekirdek, eksik)])[1] == 2  # cevap yok, kaynak eksik
-    rapor, kod = kesif.olcum_raporu([(cekirdek, eksik), (cekirdek | {"metin": "r"}, bos)])
+    assert kesif_olcum.olcum_raporu([(cekirdek, eksik)])[1] == 2  # cevap yok, kaynak eksik
+    rapor, kod = kesif_olcum.olcum_raporu([(cekirdek, eksik), (cekirdek | {"metin": "r"}, bos)])
     assert kod == 1 and "KALDI (geçmeyen: q; r)" in rapor
