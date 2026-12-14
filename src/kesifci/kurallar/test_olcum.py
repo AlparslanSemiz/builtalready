@@ -9,15 +9,17 @@ def test_isabet_ilk_onda_harf_duyarsiz():
     assert kesif.isabet(adaylar, ["x/a11"]) is None  # 12. sırada: ilk 10 dışında
 
 
-def test_rapor_gecer_karari_yalniz_cekirdekten():
+def test_rapor_karari_yalniz_cekirdekten_uc_durum():
     a = kesif.bos_aday("o/dogru", "")
     a["kaynak"] = ["github-arama"]
-    bos = {"adaylar": [], "bakilan_kaynaklar": ["github-arama", "hn"], "taranamadi": {"hn": "403"}}
-    dolu = {**bos, "adaylar": [a]}
+    bos = {"adaylar": [], "bakilan_kaynaklar": ["github-arama", "hn"], "taranamadi": {}}
+    eksik = {**bos, "taranamadi": {"hn": "403"}}
+    dolu = {**eksik, "adaylar": [a]}  # hn taranamadı ama cevap ilk 10'da: geçti
     cekirdek = {"metin": "q", "kabul": ["o/dogru"], "cekirdek": True}
-    deneme = {**cekirdek, "cekirdek": False}
-    rapor, gecti = kesif.olcum_raporu([(cekirdek, dolu), (deneme, bos)])
-    assert gecti and rapor.startswith("Karar: GEÇER")
-    assert "| q | ✓ 1. o/dogru | github-arama | hn | hn |" in rapor
-    rapor, gecti = kesif.olcum_raporu([(cekirdek, bos)])
-    assert not gecti and "KALDI (kaçan: q)" in rapor
+    deneme = {**cekirdek, "metin": "d", "cekirdek": False}
+    rapor, kod = kesif.olcum_raporu([(cekirdek, dolu), (deneme, bos)])
+    assert kod == 0 and rapor.startswith("Karar: GEÇER")
+    assert "| q | ✓ 1. o/dogru | github-arama | hn | hn |" in rapor and "| d | ✗ kaçtı |" in rapor
+    assert kesif.olcum_raporu([(cekirdek, eksik)])[1] == 2  # cevap yok, kaynak eksik
+    rapor, kod = kesif.olcum_raporu([(cekirdek, eksik), (cekirdek | {"metin": "r"}, bos)])
+    assert kod == 1 and "KALDI (geçmeyen: q; r)" in rapor

@@ -10,6 +10,7 @@ bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
 `.claude/skills/once-var-mi/SKILL.md`."""
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -28,11 +29,12 @@ from omurga.kurallar.kesif import (
     kelimeler,
     liste_ara,
     olcum_raporu,
+    varyantlar,
 )
 
 GITHUB_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 5, 12, 5
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
-ALTIN = "omurga/altin_sorgular.toml"
+ALTIN, SOZLUK = "omurga/altin_sorgular.toml", "omurga/kesif_sozluk.toml"
 SUTUNLAR = (
     "aday",
     "yıldız",
@@ -46,10 +48,31 @@ SUTUNLAR = (
 )
 
 
+@functools.cache
+def sozluk():
+    """Sorgu genişletme sözlüğü (`SOZLUK`; repo içi, şemalı)."""
+    veri = toml_oku(SOZLUK)
+    if sorunlar := sema.denetleyici("kesif_sozluk")(veri):
+        raise SystemExit(f"once-var-mi: {SOZLUK} şemaya uymuyor: {sorunlar}")
+    return veri
+
+
 def github_ara(sorgu):
-    """GitHub repo aramasından adayları getirir."""
-    veri = json_oku(github("search/repositories", {"q": sorgu, "per_page": GITHUB_AZAMI}))
-    return [aday_repodan(r) for r in veri.get("items", [])]
+    """GitHub repo araması, sorgu varyantlarıyla (`varyantlar`); adayın `eslesme`'si kaç varyantta
+    çıktığıdır (arama oran sınırını `ag.github` gözetir); hepsi taranamazsa kaynak taranamadı."""
+    adaylar, hatalar = {}, []
+    for q, sira in varyantlar(sorgu, sozluk()):
+        parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
+        try:
+            veri = json_oku(github("search/repositories", parametre))
+            for r in veri.get("items", []):
+                a = adaylar.setdefault(r["full_name"].lower(), aday_repodan(r) | {"eslesme": 0})
+                a["eslesme"] += 1
+        except (Taranamadi, *BICIM_HATASI) as hata:
+            hatalar.append(f"{q}: {hata}")
+    if hatalar and not adaylar:
+        raise Taranamadi("; ".join(hatalar)[:300])
+    return list(adaylar.values())
 
 
 def hn_ara(sorgu):
@@ -131,7 +154,11 @@ def tara(sorgu, kol=None):
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
     sirali = sorted(
         adaylar.values(),
-        key=lambda a: (-len(a["kaynak"]), -(a["yildiz"] if isinstance(a["yildiz"], int) else -1)),
+        key=lambda a: (
+            -len(a["kaynak"]),
+            -a.get("eslesme", 0),
+            -(a["yildiz"] if isinstance(a["yildiz"], int) else -1),
+        ),
     )
     return {
         "aranan": sorgu,
@@ -212,15 +239,14 @@ def yazilan_sorgulari(ad):
 
 
 def olc():
-    """Altın sette (`ALTIN`) ilk 10 isabeti; çekirdeğin hepsi bulunmazsa çıkış 1. Ağ ister; CI'da
-    koşmaz (kota). Taranamayan kaynak satırda yazılır, isabet uydurulmaz."""
+    """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ (kesif.
+    olcum_raporu). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Önbellek yok."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
-    rapor, gecti = olcum_raporu([(s, tara(s["metin"])) for s in veri["sorgu"]])
+    rapor, kod = olcum_raporu([(s, tara(s["metin"])) for s in veri["sorgu"]])
     print(rapor)
-    if not gecti:
-        sys.exit(1)
+    sys.exit(kod)
 
 
 def main(argv=None):

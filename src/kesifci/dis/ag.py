@@ -5,12 +5,14 @@ liste argümanıyla çağrılır."""
 import http.client
 import json
 import subprocess
+import time
 import urllib.parse
 import urllib.request
 
 from omurga.baglayicilar.github import gh, kurulu
 
 ZAMAN_ASIMI = 20
+ARAMA_ARALIGI, ARAMA = 2.1, {"son": 0.0}  # GitHub arama API'si: 30 çağrı/dk; aşılmadan beklenir
 
 
 class Taranamadi(Exception):
@@ -35,9 +37,12 @@ def getir(url, basliklar=None):
 
 
 def github(yol, parametre=None, ham=False):
-    """GitHub REST GET. `gh` varsa onunla (girişli, oran sınırı yüksek); yoksa anahtarsız. Metin
-    döndürür."""
+    """GitHub REST GET. `gh` varsa onunla (girişli, oran sınırı yüksek); yoksa anahtarsız. Arama
+    çağrıları arasında `ARAMA_ARALIGI` beklenir (kota baştan önlenir). Metin döndürür."""
     parametre = parametre or {}
+    if yol.startswith("search/"):
+        time.sleep(max(0.0, ARAMA["son"] + ARAMA_ARALIGI - time.monotonic()))
+        ARAMA["son"] = time.monotonic()
     kabul = "application/vnd.github.raw" if ham else "application/vnd.github+json"
     if kurulu():
         arg = ["api", "-X", "GET", yol, "-H", f"Accept: {kabul}"]

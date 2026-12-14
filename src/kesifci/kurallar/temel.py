@@ -1,6 +1,7 @@
 """Keşif hattının saf kuralları (`omurga once-var-mi`): aday satırı, awesome satırı eşleme,
 tekilleştirme ve altın sette isabet. G/Ç yok; ağ ve dosya `omurga/once_var_mi.py`'de."""
 
+import itertools
 import re
 
 LISTE_AZAMI = 6
@@ -63,6 +64,35 @@ def liste_ara(metin, sorgu):
     return [aday_linkten(baslik, link) for _, baslik, link in bulunan[:LISTE_AZAMI]]
 
 
+def terimler(sorgu, sozluk):
+    """Aramaya girecek sözcükler ve dil süzgeci: dolgu ve -ly zarfı düşer, dil adı süzgece döner."""
+    sozler, dil = [], None
+    for s in re.findall(r"[\w-]+", sorgu.lower()):
+        if s in sozluk["diller"] and dil is None:
+            dil = sozluk["diller"][s]
+        elif s not in sozluk["dolgu"] and not (s.endswith("ly") and len(s) > 4) and s not in sozler:
+            sozler.append(s)
+    return sozler, dil
+
+
+def varyantlar(sorgu, sozluk, azami=6):
+    """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
+    terimler, eş anlamlısı, ikililer (üç terimde hepsi, fazlasında komşular), kısa sorguda konu
+    (`topic:`, yıldıza göre). Her varyanta dil süzgeci eklenir; tekrarlar düşer."""
+    sozler, dil = terimler(sorgu, sozluk)
+    if not sozler:
+        return []
+    es = [sozluk["es_anlam"].get(s, [s])[0] for s in sozler]
+    ikili = itertools.combinations(sozler, 2) if len(sozler) == 3 else itertools.pairwise(sozler)
+    aday = [(" ".join(sozler), None), (" ".join(es), None)]
+    if len(sozler) == 2:
+        aday += [(f"topic:{'-'.join(sozler)}", "stars")]
+        aday += [(f"topic:{s}", "stars") for s in sozler]
+    aday += [(" ".join(i), None) for i in ikili]
+    ek = f" language:{dil}" if dil else ""
+    return list(dict.fromkeys((q + ek, sira) for q, sira in aday))[:azami]
+
+
 def ekle(adaylar, yeni, kaynak):
     """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
     for a in yeni:
@@ -89,39 +119,52 @@ def _kaynak_adi(etiket):
 
 
 def degerlendir(sorgu, sonuc):
-    """Bir altın sorgunun tablo satırı: ilk 10 isabeti, bulan ve kaçıran kaynaklar (kabul edilen
-    cevap o kaynağın adaylarında herhangi bir sırada var mı), taranamayanlar."""
+    """Bir altın sorgunun durumu ve tablo satırı. Durum: kabul edilen cevap ilk 10'da ise `gecti`
+    (bir kaynak taranamasa da); yoksa en az bir kaynak taranamadıysa `olculemedi`, hepsi
+    tarandıysa `kacti`. Bulan kaynak: cevap o kaynağın adaylarında herhangi bir sırada."""
     kabuller = {k.lower() for k in sorgu["kabul"]}
     bulan = {
         _kaynak_adi(e) for a in sonuc["adaylar"] if a["ad"].lower() in kabuller for e in a["kaynak"]
     }
     tutan = isabet(sonuc["adaylar"], sorgu["kabul"])
-    kacan = [k for k in sonuc["bakilan_kaynaklar"] if k not in bulan]
-    return [
+    eksik = [
+        k for k in sonuc["taranamadi"] if "/" not in k
+    ]  # "repos/x" gibi aday zenginleştirmesi değil
+    durum = "gecti" if tutan else ("olculemedi" if eksik else "kacti")
+    return durum, [
         sorgu["metin"],
-        f"✓ {tutan[0]}. {tutan[1]['ad']}" if tutan else "✗",
+        f"✓ {tutan[0]}. {tutan[1]['ad']}" if tutan else DURUM[durum],
         ", ".join(sorted(bulan)) or "-",
-        ", ".join(kacan) or "-",
+        ", ".join(k for k in sonuc["bakilan_kaynaklar"] if k not in bulan) or "-",
         ", ".join(sonuc["taranamadi"]) or "-",
     ]
 
 
 def olcum_raporu(sonuclar):
-    """(altın sorgu, tara sonucu) çiftlerinden Markdown rapor ve geçer kararı: çekirdeğin hepsi
-    ilk 10'da ise geçer; çekirdek dışı ayrı bölümdür, karara girmez."""
-    metin, gecti = [], True
+    """(altın sorgu, tara sonucu) çiftlerinden Markdown rapor ve koşu kararı (yalnız çekirdek):
+    hepsi geçtiyse GEÇER (0), en az biri kaçtıysa KALDI (1), kaçan yok ama ölçülemeyen varsa
+    ÖLÇÜLEMEDİ (2; yeniden koşulur). Çekirdek dışı ayrı bölümdür, karara girmez."""
+    metin, karar = [], ("GEÇER", 0)
     for baslik, cekirdek in (("Çekirdek", True), ("Çekirdek dışı (karara girmez)", False)):
         grup = [degerlendir(s, r) for s, r in sonuclar if s["cekirdek"] is cekirdek]
-        tutan = sum(g[1] != "✗" for g in grup)
-        metin += [f"### {baslik}: {tutan}/{len(grup)}", "", BASLIK, "|---|---|---|---|---|"]
-        metin += ["| " + " | ".join(h.replace("|", "\\|") for h in g) + " |" for g in grup]
+        sayi = {d: sum(g[0] == d for g in grup) for d in DURUM}
+        ozet = ", ".join(f"{n} {DURUM[d]}" for d, n in sayi.items() if n and d != "gecti")
+        metin += [
+            f"### {baslik}: {sayi['gecti']}/{len(grup)} geçti" + (f" ({ozet})" if ozet else "")
+        ]
+        metin += ["", BASLIK, "|---|---|---|---|---|"]
+        metin += ["| " + " | ".join(h.replace("|", "\\|") for h in g[1]) + " |" for g in grup]
         metin.append("")
         if cekirdek:
-            gecti = bool(grup) and tutan == len(grup)
-            kacan = [g[0] for g in grup if g[1] == "✗"]
-            karar = "GEÇER" if gecti else "KALDI (kaçan: " + "; ".join(kacan) + ")"
-            metin.insert(0, f"Karar: {karar}\n")
-    return "\n".join(metin).rstrip(), gecti
+            kacan = [g[1][0] for g in grup if g[0] != "gecti"]
+            if sayi["kacti"] or not grup:
+                karar = ("KALDI", 1)
+            elif sayi["olculemedi"]:
+                karar = ("ÖLÇÜLEMEDİ", 2)
+            ek = f" (geçmeyen: {'; '.join(kacan)})" if kacan else ""
+            metin.insert(0, f"Karar: {karar[0]}{ek}\n")
+    return "\n".join(metin).rstrip(), karar[1]
 
 
+DURUM = {"gecti": "geçti", "kacti": "✗ kaçtı", "olculemedi": "? ölçülemedi"}
 BASLIK = "| sorgu | ilk 10 | bulan kaynak | kaçıran kaynak | taranamadı |"
