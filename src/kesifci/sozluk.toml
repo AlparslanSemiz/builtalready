@@ -1,0 +1,47 @@
+#:schema ./sema/kesif_sozluk.json
+# once-var-mi sorgu genişletme sözlüğü (modelsiz; `omurga/kurallar/kesif.py` `varyantlar`). Genel İngilizce ve yazılım
+# terimleri; hiçbir aracın adı yazılmaz (altın seti kolaylaştırmak yasak). Ekleme: yeni eş anlam gerçek bir kaçıştan
+# gelir ve `--olc` ile ölçülür.
+
+# aramaya girmeyen dolgu sözcükleri (-ly ile biten zarflar da düşer)
+dolgu = [
+  "a", "an", "and", "are", "for", "from", "how", "into", "its", "of", "or", "that", "the", "them", "their", "this",
+  "to", "when", "which", "with", "is", "it", "in", "on", "by", "can", "my", "our", "your", "you", "we", "find", "check",
+  "tool", "tools", "library", "libraries", "lib", "package", "utility", "program", "as", "simple", "good", "best",
+]
+
+# sorguda geçen dil adı GitHub `language:` süzgecine döner (sözcük aramadan çıkar)
+diller = { python = "python", rust = "rust", go = "go", golang = "go", javascript = "javascript", typescript = "typescript", node = "javascript", java = "java", ruby = "ruby", elixir = "elixir" }
+
+# komşu konu aramasında (I-397) kullanılmayan çok genel GitHub konuları: dil, ekosistem, biçim, etiket
+genel_konular = [
+  "python", "python3", "rust", "go", "golang", "javascript", "typescript", "nodejs", "java", "ruby", "c", "cpp", "shell",
+  "bash", "linux", "macos", "windows", "cli", "tool", "tools", "library", "framework", "awesome", "awesome-list",
+  "hacktoberfest", "open-source", "opensource", "github", "developer-tools", "devtools", "ai", "llm", "docker",
+  "security", "productivity", "automation", "api", "rust-lang", "rustlang", "npm", "pypi", "terminal",
+]
+
+# eş anlam: sözcük -> yerine denenecek sözcük(ler); ilki eş anlamlı varyantta kullanılır
+[es_anlam]
+eval = ["evaluation"]
+evaluation = ["eval"]
+scanner = ["scanning"]
+scanning = ["scanner"]
+linter = ["lint", "linting"]
+lint = ["linter"]
+validator = ["validation"]
+validate = ["validation"]
+parser = ["parse", "parsing"]
+parse = ["parser"]
+formatter = ["format"]
+recorder = ["recording"]
+record = ["recorder"]
+delete = ["remove"]
+remove = ["delete"]
+pr = ["pull request"]
+prs = ["pull requests"]
+infra = ["infrastructure"]
+manager = ["management"]
+secrets = ["secret"]
+hooks = ["hook"]
+sandbox = ["sandboxing"]

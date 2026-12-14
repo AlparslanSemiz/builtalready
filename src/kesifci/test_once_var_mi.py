@@ -3,12 +3,15 @@ birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu
 
 import json
 import pathlib
+import re
 import subprocess
 
 import pytest
 
 from omurga import ag
 from omurga import once_var_mi as ovm
+from omurga.baglayicilar import sema
+from omurga.baglayicilar.dosya import toml_oku
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
 SORGU = "claude code hook guard"
@@ -39,8 +42,9 @@ def kayitli_ag(monkeypatch):
             return ornek("depsdev.json")
         raise ovm.Taranamadi("HTTP Error 404: Not Found")
 
-    monkeypatch.setattr(ovm, "github", github)
-    monkeypatch.setattr(ovm, "getir", getir)
+    for modul in (ovm, ovm.kk):
+        monkeypatch.setattr(modul, "github", github)
+    monkeypatch.setattr(ovm.kk, "getir", getir)
     return cagrilar
 
 
@@ -79,14 +83,15 @@ def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
     def kopuk(*_, **__):
         raise ovm.Taranamadi("<urlopen error [Errno 8] nodename nor servname provided>")
 
-    monkeypatch.setattr(ovm, "github", kopuk)
-    monkeypatch.setattr(ovm, "getir", kopuk)
+    for modul in (ovm, ovm.kk):
+        monkeypatch.setattr(modul, "github", kopuk)
+    monkeypatch.setattr(ovm.kk, "getir", kopuk)
     with pytest.raises(SystemExit) as cikis:
         ovm.main([SORGU])
     assert cikis.value.code and "taranamadı" in str(cikis.value.code)
     cikti = capsys.readouterr().out
-    # github-arama, awesome, hn; deps.dev'e aday yok
-    assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 3
+    # github-arama, npm, crates.io, hn, awesome; deps.dev'e ve ecosyste.ms'e aday yok
+    assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 5
 
 
 def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
@@ -99,7 +104,7 @@ def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/gh")
     monkeypatch.setattr(ag.subprocess, "run", run)
     kotu = "x; rm -rf / $(id) `id`"
-    ovm.github("search/repositories", {"q": kotu})
+    ag.github("search/repositories", {"q": kotu})
     assert f"q={kotu}" in goruldu["arg"] and "shell" not in goruldu["kw"]
 
 
@@ -119,13 +124,14 @@ def test_json_cikti_hazir_arac_alanlarini_tasir(kayitli_ag, capsys):
 
 def test_yalniz_https():
     with pytest.raises(ovm.Taranamadi):
-        ovm.getir("file:///etc/passwd")
+        ag.getir("file:///etc/passwd")
 
 
 @pytest.mark.parametrize("cevap", ["[]", '{"items": [{}]}', '{"items": 5}', "kesik {"])
 def test_bicimsiz_cevap_taranamadi_olur(monkeypatch, cevap):
-    monkeypatch.setattr(ovm, "github", lambda *a, **k: cevap)
-    monkeypatch.setattr(ovm, "getir", lambda *a, **k: cevap)
+    for modul in (ovm, ovm.kk):
+        monkeypatch.setattr(modul, "github", lambda *a, **k: cevap)
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: cevap)
     sonuc = ovm.tara(SORGU)
     assert "github-arama" in sonuc["taranamadi"] and not sonuc["adaylar"]  # çökmez, uydurmaz
 
@@ -140,12 +146,12 @@ def test_kesik_http_govdesi_taranamadi(monkeypatch):
         def __exit__(self, *_):
             return False
 
-        def read(self):
+        def read(self, *_):
             raise http.client.IncompleteRead(b"{", 10)
 
     monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *a, **k: Kesik())
     with pytest.raises(ovm.Taranamadi):
-        ovm.getir("https://hn.algolia.com/api/v1/search")
+        ag.getir("https://hn.algolia.com/api/v1/search")
 
 
 def test_once_kayitta_arar_ve_adayi_isaretler(kayitli_ag, monkeypatch):
@@ -192,3 +198,53 @@ def test_yazilan_sakli_sorgularla_kosar(monkeypatch, capsys):
     for argv in ([], ["x", "--yazilan", "belge"], ["  "]):
         with pytest.raises(SystemExit):
             ovm.main(argv)
+
+
+def test_altin_set_semali_cekirdek_yirmi_cevap_sorguda_gecmez():
+    """Altın set kolaylaştırılmaz: çekirdek tam 20, cevabın (depo adının) kendisi sorguda yok."""
+    veri = toml_oku(ovm.ALTIN)
+    assert sema.denetleyici("altin_sorgular")(veri) == []
+    assert sum(s["cekirdek"] for s in veri["sorgu"]) == 20
+    for s in veri["sorgu"]:
+        sozler = set(re.findall(r"[\w-]+", s["metin"].lower()))
+        assert not {k.split("/")[1].lower() for k in s["kabul"]} & sozler, s["metin"]
+
+
+@pytest.mark.usefixtures("kayitli_ag")
+def test_yildizli_kaynak_istege_bagli_eslesen_isaretlenir(monkeypatch):
+    """Sahibin yıldızları yalnız `yildizli` ile taranır; eşleşen depo "yıldızlı" işaretlenir, gh
+    girişi yoksa kaynak taranamadı notuyla atlanır (araç yine çalışır)."""
+    yildizli = [
+        {"full_name": "s/guard", "description": "claude code hook guard", "topics": []},
+        {"full_name": "s/oyun", "description": "a game", "topics": []},
+    ]
+    ilk = ovm.kk.github
+
+    def github(yol, parametre=None, ham=False):
+        return json.dumps(yildizli) if yol == "user/starred" else ilk(yol, parametre, ham)
+
+    monkeypatch.setattr(ovm.kk, "github", github)
+    ovm.kk.yildizlar.cache_clear()
+    assert "yıldızlı" not in ovm.tara(SORGU)["bakilan_kaynaklar"]
+    adaylar = {a["ad"]: a for a in ovm.tara(SORGU, yildizli=True)["adaylar"]}
+    assert "yıldızlı" in adaylar["s/guard"]["kaynak"] and "s/oyun" not in adaylar
+    monkeypatch.setattr(ovm.kk, "github", ilk)  # kimlik yok: 404
+    ovm.kk.yildizlar.cache_clear()
+    assert "yıldızlı" in ovm.tara(SORGU, yildizli=True)["taranamadi"]
+
+
+def test_sozluk_cevap_adi_tasimaz():
+    """Eş anlam ve dil süzgeci, hiçbir kabul cevabının adını ya da ad parçasını soruya eklemez
+    (soruda zaten geçen sözcük ve iki yönlü eş anlam çiftinin genel sözcüğü, ör. lint/linter,
+    hariç; dolgu yalnız siler): sözlük altın sete kopya olamaz."""
+    sozluk = ovm.kk.sozluk()
+    es = sozluk["es_anlam"]
+    iki_yonlu = {d for k, v in es.items() for d in v if k in es.get(d, [])}
+    degerler = set(sozluk["diller"].values())
+    degerler |= {s for v in es.values() for d in v for s in d.split()} - iki_yonlu
+    for s in toml_oku(ovm.ALTIN)["sorgu"]:
+        sorgu = set(re.findall(r"[\w]+", s["metin"].lower()))
+        for k in s["kabul"]:
+            ad = k.split("/")[1].lower()
+            parcalar = {ad, *re.split(r"[-_.0-9]", ad)}
+            assert not (parcalar & degerler) - sorgu, (s["metin"], k)

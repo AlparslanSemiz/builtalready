@@ -1,0 +1,158 @@
+#:schema ./sema/altin_sorgular.json
+# once-var-mi altın sorgu seti (14.12.2026); ölçüm `uv run python -m omurga once-var-mi --olc` (ilk 10'da isabet).
+# Geçer (sahip, I-393): çekirdek 20 sorgunun (`cekirdek = true`) 20'si ilk 10'da. Çekirdek dışı (doğal cümleler, haftalık
+# deneme sorguları) ayrı raporlanır, karara girmez. Kalite (I-398): kabul listesinin ilki en bilinen cevaptır, "ilk 3"
+# ölçüsü ona bakar. Kurallar: cevabın adı sorguda geçmez; set kolaylaştırılmaz; kabul listesi şişirilmez; kabul = deponun
+# bugünkü tam adı. Denetim (14.12): arşivli bors-ng, araç olmayan Mergifyio/mergify, işi değişen sweepai/sweep çıktı;
+# "systemd sandbox" sorusu cevapların gerçek işine göre "linux process sandbox" oldu (bubblewrap ve firejail systemd'ye
+# özgü değil; soru onların yaptığı işi sormuyordu).
+
+[[sorgu]]
+metin = "junit xml parser"
+kabul = ["weiwei/junitparser"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "task runner python"
+kabul = ["pyinvoke/invoke", "nat-n/poethepoet", "wntrblm/nox"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "import boundary linter"
+kabul = ["import-linter/import-linter", "tach-org/tach"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "secret scanner"
+kabul = ["gitleaks/gitleaks", "trufflesecurity/trufflehog", "Yelp/detect-secrets"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "llm eval"
+kabul = ["promptfoo/promptfoo", "UKGovernmentBEIS/inspect_ai", "confident-ai/deepeval"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "pr merge bot"
+kabul = ["chdsbd/kodiak"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "linux process sandbox"
+kabul = ["containers/bubblewrap", "netblue30/firejail"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "safe delete"
+kabul = ["arsenetar/send2trash"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "github app manifest"
+kabul = ["gr2m/register-github-app-cli"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "issue to pr agent"
+kabul = ["OpenHands/OpenHands", "SWE-agent/SWE-agent"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "toml formatter"
+kabul = ["tamasfe/taplo", "tombi-toml/tombi"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "markdown linter"
+kabul = ["DavidAnson/markdownlint", "rvben/rumdl"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "workflow linter"
+kabul = ["rhysd/actionlint", "zizmorcore/zizmor"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "infra as code python"
+kabul = ["pyinfra-dev/pyinfra"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "dead code python"
+kabul = ["jendrikseipp/vulture"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "json schema validator python"
+kabul = ["python-jsonschema/jsonschema", "python-jsonschema/check-jsonschema"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "retry library python"
+kabul = ["jd/tenacity"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "git hooks manager"
+kabul = ["pre-commit/pre-commit", "evilmartians/lefthook", "j178/prek"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "terminal recorder"
+kabul = ["asciinema/asciinema"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "type checker python"
+kabul = ["python/mypy", "microsoft/pyright", "DetachHead/basedpyright"]
+tur = "kisa"
+cekirdek = true
+
+[[sorgu]]
+metin = "python library to parse junit xml test reports"
+kabul = ["weiwei/junitparser"]
+tur = "cumle"
+cekirdek = false
+
+[[sorgu]]
+metin = "tool that automatically merges pull requests when ci is green"
+kabul = ["chdsbd/kodiak"]
+tur = "cumle"
+cekirdek = false
+
+[[sorgu]]
+metin = "find secrets accidentally committed to a git repository"
+kabul = ["gitleaks/gitleaks", "trufflesecurity/trufflehog", "Yelp/detect-secrets"]
+tur = "cumle"
+cekirdek = false
+
+[[sorgu]]
+metin = "check that python modules respect architecture layer boundaries"
+kabul = ["import-linter/import-linter", "tach-org/tach"]
+tur = "cumle"
+cekirdek = false
+
+[[sorgu]]
+metin = "record terminal sessions and share them"
+kabul = ["asciinema/asciinema"]
+tur = "cumle"
+cekirdek = false
