@@ -1,0 +1,57 @@
+"""Girişlerin ortak bileşimi (tek yer; `kos`, `dogrula`, `devir`): `ayar.toml`'dan akış ayarı,
+kimlik ayrımı, sabit vekilin seçilebilirliği ve Claude koşucusu."""
+
+from datetime import datetime
+from pathlib import Path
+
+from omurga.baglayicilar import sema
+from omurga.baglayicilar.claude_cli import ClaudeKosucu, izin_ayari
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.baglayicilar.surec import Ortam, en_kucuk_ortam
+from omurga.cekirdek.turler import GuvenAyari, KapiAyari, KotaAyari
+from omurga.kurallar.guven import DURUM_DEVIR
+from omurga.portlar import AkisAyari
+
+DENEME_ONEKI = "deneme/"
+KOTA = KotaAyari(esik_yuzde=80, gunluk_tavan=20)  # omurga §6, §2b G0+1 (tahmin); tek yer
+
+
+def kimlik_ayrimi(ayar: dict) -> datetime | None:
+    """`kimlik_ayrimi` (iş 3.4) saat dilimli TOML zamanıysa o; değilse None (onay sayılmaz)."""
+    ayrim = ayar.get("kimlik_ayrimi")
+    return ayrim if isinstance(ayrim, datetime) and ayrim.tzinfo is not None else None
+
+
+def kaynak_adlari() -> frozenset[str]:
+    """Kaynak kaydındaki (omurga/kaynaklar.toml) kaynak adları (`hazir_arac.bakilan_kaynaklar`)."""
+    return frozenset(k["ad"] for k in toml_oku("omurga/kaynaklar.toml")["kaynak"])
+
+
+def akis_ayari(ayar: dict, durumlar: tuple[str, ...] = DURUM_DEVIR) -> AkisAyari:
+    """Akışın verisi `ayar.toml`'dan: güven (aşamanın kart durumlarıyla), kapı, ek göz, brif şeması,
+    göz aileleri, kaynak adları."""
+    guven = GuvenAyari(ayar["sahip"], ayar["mudur"], kimlik_ayrimi(ayar), durumlar)
+    desenler = toml_oku("pyproject.toml")["tool"]["pytest"]["ini_options"]["python_files"]
+    kapi = KapiAyari(tuple(ayar["kapi"]["kilitli"]), tuple(desenler))
+    aileler, ek_goz = tuple(ayar["model"]["goz_aileleri"]), tuple(ayar["kapi"]["ek_goz"])
+    return AkisAyari(guven, kapi, ek_goz, sema.denetleyici("brif"), aileler, kaynak_adlari())
+
+
+def vekil_secilebilir(ayar: dict) -> bool:
+    """Sabit vekil yalnız gösterim tabanında: `deneme_tabani` `deneme/` dalı, müdür sahipten ayrı
+    kimlik ve kimlik ayrımı yazılı. main'in ayarı (müdür = sahip, ayrım yok) hiçbirini tutmaz."""
+    taban = ayar.get("deneme_tabani")
+    ayri = bool(ayar.get("mudur")) and ayar.get("mudur") != ayar.get("sahip")
+    return (
+        isinstance(taban, str)
+        and taban.startswith(DENEME_ONEKI)
+        and ayri
+        and bool(kimlik_ayrimi(ayar))
+    )
+
+
+def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
+    """Kalfa modeliyle (sonnet; Fable yok, I-337) boş dizinde, en küçük ortamda Claude koşucusu."""
+    profil = toml_oku("omurga/profiller.toml")["ortak"]
+    model = ayar["model"]["sinif"]["kalfa"]
+    return ClaudeKosucu(model, Ortam(dizin, en_kucuk_ortam()), izin_ayari(profil), olcum, **ek)

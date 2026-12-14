@@ -27,6 +27,10 @@ class GovdeMaskelendi(ValueError):
     """Gövde maskeden değişerek geçerdi: doğrulanan brif ile yazılan ayrışır (kart açılmaz)."""
 
 
+class PrReddi(ValueError):
+    """PR incelenen commit'e ya da bu depoya bağlanamadı (baş değişti, fork, çok aday): ret."""
+
+
 @dataclass(frozen=True)
 class Olcut:
     """Kabul ölçütü (müdür yazar, yapılıdır; komut dizgesi yok): `ci` ise test yolları ve isteğe
@@ -123,6 +127,7 @@ class Kart:
     acik: bool = False
     brif_ozetleri: tuple[BrifOzeti, ...] = ()
     acilis: datetime | None = None  # GitHub `createdAt`; bilinmiyorsa güven yorumu sayılmaz
+    altlar: tuple[tuple[int, bool], ...] = ()  # GitHub alt kartları: (no, açık mı)
 
 
 @dataclass(frozen=True)
@@ -182,12 +187,13 @@ class Teslim:
 @dataclass(frozen=True)
 class KanitPaketi:
     """Göze kesilmeden giden kanıt (S1): kartın gövdesi (brif), fark, kapı çıktısı ve işçinin
-    şemalı teslimi."""
+    şemalı teslimi; `sha` incelenen commit'tir (fark, ölçüt ve hüküm ona bağlı)."""
 
     govde: str
     fark: str
     kapi_ciktisi: str
     teslim: dict
+    sha: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,6 +205,7 @@ class Hukum:
     neden: str
     aile: str
     bulgular: tuple[str, ...] = ()
+    sha: str = ""  # hükmün bağlı olduğu incelenen commit (akış yazar)
 
 
 @dataclass
