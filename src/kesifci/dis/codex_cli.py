@@ -35,6 +35,7 @@ FARK:
 TESLİM:
 {teslim}
 """
+KANITLI = ("olcutler_karsilandi", "istege_uyuyor")  # `gecti` için `deger` doğru olmalı
 KIRMIZI_BAYRAK = ("uydurma_kanit", "kapiyi_gevsetiyor", "kapsam_disi_degisiklik", "gereksiz_kod")
 YESIL_SART = ("repo_standardi", "hazir_arac_yeterli")  # `gecti` için doğru olmalı
 
@@ -64,14 +65,20 @@ def _sayi(deger: object) -> int:
     return deger if isinstance(deger, int) and not isinstance(deger, bool) else 0
 
 
+def bayraklar(veri: dict) -> tuple[str, ...]:
+    """Hükmün ret diyen alanları (şemaya uymuş veri): karşılanmayan kanıtlı alan, doğru kırmızı
+    bayrak, yanlış yeşil şart."""
+    return (
+        *(a for a in KANITLI if not veri[a]["deger"]),
+        *(b for b in KIRMIZI_BAYRAK if veri[b]),
+        *(s for s in YESIL_SART if not veri[s]),
+    )
+
+
 def _celiski(veri: dict) -> str | None:
     """`gecti` diyen hüküm kendi alanlarıyla çelişiyorsa nedeni (modelin özetine güvenilmez)."""
-    if veri["sonuc"] != "gecti":
-        return None
-    if not (veri["olcutler_karsilandi"]["deger"] and veri["istege_uyuyor"]["deger"]):
-        return "gecti ama ölçüt ya da istek karşılanmadı diyor"
-    bayrak = [b for b in KIRMIZI_BAYRAK if veri[b]] + [b for b in YESIL_SART if not veri[b]]
-    return f"gecti ama {bayrak}" if bayrak else None
+    bayrak = bayraklar(veri) if veri["sonuc"] == "gecti" else ()
+    return f"gecti ama {list(bayrak)}" if bayrak else None
 
 
 @dataclass(frozen=True)
@@ -113,7 +120,7 @@ class CodexGoz:
                 "hukum_yok", f"göz hüküm veremedi ({neden}); ayrıntı koşu kaydında", self.aile
             )
         bulgular = tuple(f"{b['dosya']}:{b['satir']} {b['aciklama']}" for b in veri["bulgular"])
-        return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular)
+        return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular, bayraklar=bayraklar(veri))
 
     def _kos(self, istem: str) -> tuple[dict | None, dict]:
         """(hüküm verisi ya da None, ölçüm). Göz boş dizinde; şema ve çıktı ayrı geçici dizinde."""

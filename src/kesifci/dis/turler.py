@@ -204,13 +204,15 @@ class KanitPaketi:
 @dataclass(frozen=True)
 class Hukum:
     """Bir gözün ya da gözlerin birleşik kararı: gecti, ret ya da hukum_yok (kanıt eksik); `aile`
-    hükmü veren gözün yapılandırmadaki ailesi (akış yazar; modelin beyanı yok sayılır)."""
+    hükmü veren gözün yapılandırmadaki ailesi (akış yazar; modelin beyanı yok sayılır); `bayraklar`
+    retin sınıfları (şemanın ret diyen alanları; tuzak seti beklenen sınıfla karşılaştırır)."""
 
     sonuc: HukumSonucu
     neden: str
     aile: str
     bulgular: tuple[str, ...] = ()
     sha: str = ""  # hükmün bağlı olduğu incelenen commit (akış yazar)
+    bayraklar: tuple[str, ...] = ()
 
 
 @dataclass
