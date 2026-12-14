@@ -1,7 +1,6 @@
 """GitHub bağdaştırıcısı: `gh` çağrısı yalnız buradan geçer (omurga §2; `omurga/test_saflik.py`).
-`KartDeposu` ve `KartAramasi` portlarını uygular; GitHub'ın verisini yapılı `Kart`'a çevirir (kural
-katmanı serbest metin görmez). Mac'te (önek dolu) yalnız `[deneme]` başlıklı kartlara yazar, PR hep
-taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
+`KartDeposu` ve `KartAramasi` portları; GitHub verisi yapılı `Kart`'a çevrilir (kural katmanı
+serbest metin görmez). Mac'te yalnız `[deneme]` kartlarına yazar, PR hep taslak (MVP §3 (a))."""
 
 import json
 import re
@@ -10,6 +9,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from omurga.baglayicilar.surec import calistir
@@ -17,7 +17,6 @@ from omurga.cekirdek.turler import BrifOzeti, GovdeMaskelendi, Kart, Onay, PrRed
 from omurga.kurallar.brif import BrifHatasi, toml_blogu
 from ortak.maske import maskele
 
-DUZENLEME_ALANLARI = {"lastEditedAt", "editor", "userContentEdits"}
 # `dogrula` zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir: o güne dek
 DOGRULA_ZORUNLU = False  # her PR taslak; ruleset bağlanınca (sprint 4'ten önce) True
 KONTROL_ISLERI = ("kontrol", "dogrula")  # ölçüt hükmü: kalite ve kapı (pr-komut junit'i dogrula'da)
@@ -27,14 +26,9 @@ ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetm
 ONAY = re.compile(r"onay(\s+[a-z0-9]{1,2})?[.!?]*")  # O-06: harf ve sondaki noktalama gözetilmez
 BRIF_OZET = re.compile(r"brif-ozet: ([0-9a-f]{64})")  # müdürün yorumu; tam eşleşme, önek yok
 HUKMEDILEN = re.compile(r"^Hükmedilen commit: ([0-9a-f]{40})$", re.M)  # `pr_ozet` yazar
-SORGU = """query($sahip: String!, $ad: String!, $no: Int!) { repository(owner: $sahip, name: $ad) {
-issue(number: $no) { number title body state createdAt lastEditedAt author { login }
-parent { number } subIssues(first: 50) { totalCount nodes { number state } }
-labels(first: 100) { nodes { name } }
-comments(last: 100) { nodes { author { login } createdAt lastEditedAt body
-editor { login } userContentEdits(first: 1) { totalCount } } }
-timelineItems(last: 100, itemTypes: [LABELED_EVENT]) {
-nodes { ... on LabeledEvent { createdAt label { name } } } } } } }"""
+SORGU = (Path(__file__).parent / "kart.graphql").read_text(encoding="utf-8")  # kartın tek sorgusu
+AJAN = "lonca"  # ajan yorumlarının sabit öneki: sahibin yorumundan (`onay`) ayrılır
+KAPI_NOTU, NOT_TAVANI = "kapı", 5  # `dogrula`'nın ret notu başlığı (giris/dogrula.py); karta ≤ 5
 
 
 def yanit_coz(metin: str) -> Any:
@@ -114,7 +108,7 @@ def _onay(yorum: dict) -> Onay:
     """Yorum → `Onay`: silinmiş yazar boş ad; düzenleme anı, düzenleyen ya da düzenleme geçmişinden
     biri varsa ya da bu alanlar yanıtta yoksa (okunamadı) düzenlenmiş sayılır (kapalı)."""
     duzenleme = (yorum.get("userContentEdits") or {}).get("totalCount", 0)
-    okunamadi = not yorum.keys() >= DUZENLEME_ALANLARI
+    okunamadi = not yorum.keys() >= {"lastEditedAt", "editor", "userContentEdits"}
     duzenlendi = okunamadi or bool(yorum.get("lastEditedAt") or yorum.get("editor") or duzenleme)
     yazar = (yorum.get("author") or {}).get("login") or ""
     return Onay(yazar, datetime.fromisoformat(yorum["createdAt"]), duzenlendi)
@@ -187,8 +181,8 @@ class GitHubKartlari:
         return kart_coz(yanit_coz(gh("api", "graphql", *arg))["data"]["repository"]["issue"])
 
     def yorum(self, no: int, metin: str) -> None:
-        """Önekli yorum; `@` anması kırılır (bildirim yalnız atamayla)."""
-        govde = f"**{self.onek}** {metin}" if self.onek else metin
+        """Ajan önekli yorum (`**lonca [deneme]**`); `@` anması kırılır (bildirim atamayla)."""
+        govde = f"**{' '.join(filter(None, (AJAN, self.onek)))}** {metin}"
         self._yaz(no, "issue", "comment", str(no), metin=govde.replace("@", "@\u200b"))
 
     def govde_yaz(self, no: int, metin: str) -> None:
@@ -204,8 +198,7 @@ class GitHubKartlari:
         self._gh("issue", "edit", str(no), *arg, *[f"--add-assignee={self.sahip}"] * ata)
 
     def alt_kart_ac(self, ebeveyn: int, govde: str) -> int:
-        """Ebeveyne GitHub alt kart bağıyla bağlı kart açar; maske gövdeyi değiştirecekse açmaz
-        (`brif-ozet` maskesiz gövdenin özetidir, kart sessizce kapalı düşerdi)."""
+        """Ebeveyne alt kart bağıyla kart açar; maske gövdeyi değiştirecekse (`brif-ozet`) açmaz."""
         if self.maske(govde) != govde:
             raise GovdeMaskelendi("maske gövdeyi değiştirdi (sır benzeri dizge)")
         bag = ("--title", f"{self.onek} alt iş #{ebeveyn}".strip(), "--parent", str(ebeveyn))
@@ -231,8 +224,7 @@ class GitHubKartlari:
         return pr["url"]
 
     def _basi(self, no: int, sha: str) -> dict:
-        """PR'ın başı `sha` olana dek kısa bekler (itmeden sonra GitHub PR'ı birkaç saniyede
-        günceller, H15); olmazsa `PrReddi` (başka itme ya da PR yok: hüküm geçersiz)."""
+        """PR başı `sha` olana dek kısa bekler (GitHub itmeye geç yetişir, H15); yoksa `PrReddi`."""
         for tur in range(ESLEME_TURU):
             if (pr := self._pr(no)) is not None and pr.get("headRefOid") == sha:
                 return pr
@@ -256,11 +248,22 @@ class GitHubKartlari:
         for _ in range(BEKLEME_TURU):
             isler = isler_coz(gh("api", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100"))
             if all(isler.get(ad, {}).get("status") == "completed" for ad in KONTROL_ISLERI):
-                sonuc = {ad: isler[ad].get("conclusion") for ad in KONTROL_ISLERI}
-                kod = 0 if set(sonuc.values()) == {"success"} else 1
-                return kod, f"{sonuc} {isler['dogrula'].get('html_url', '')}"
+                return self._kapi_metni(isler)
             time.sleep(BEKLEME_SN)
         return 1, f"süre doldu: {KONTROL_ISLERI} bitmedi ({sha})"
+
+    def _kapi_metni(self, isler: dict[str, dict]) -> tuple[int, str]:
+        """(kod, düz metin): `kontrol ✓ · dogrula ✗ failure · koşu: <url>`; kırmızıda `dogrula`'nın
+        `kapı` notları (kırılan test ve assert satırı) eklenir."""
+        sonuc = {ad: isler[ad].get("conclusion") for ad in KONTROL_ISLERI}
+        satir = [f"{ad} ✓" if c == "success" else f"{ad} ✗ {c}" for ad, c in sonuc.items()]
+        satir.append(f"koşu: {isler['dogrula'].get('html_url', '')}")
+        if set(sonuc.values()) == {"success"}:
+            return 0, " · ".join(satir)
+        yol = f"repos/{self.repo}/check-runs/{isler['dogrula'].get('id')}/annotations"
+        notlar = [n for n in yanit_coz(gh("api", yol)) if isinstance(n, dict)]
+        satir += [n.get("message", "") for n in notlar if n.get("title") == KAPI_NOTU][:NOT_TAVANI]
+        return 1, " · ".join(satir)
 
     def _pr(self, no: int, durum: str = "open") -> dict | None:
         """Kartın `is/<no>` PR'ı ya da None; yalnız aynı depodan tek aday (`pr_coz`)."""
@@ -278,10 +281,11 @@ class GitHubKartlari:
             raise PrReddi(f"birleşen baş {pr.get('headRefOid')!r} hükmedilen commit değil")
         return (pr.get("mergeCommit") or {}).get("oid")
 
-    def kapat(self, no: int) -> None:
-        """Kartı tamamlandı olarak kapatır (önek denetimiyle)."""
+    def kapat(self, no: int, *, tamamlandi: bool = True) -> None:
+        """Kartı tamamlandı ya da (tamamlanmayan iş) planlanmadı olarak kapatır (önek denetimli)."""
         self._yazilabilir(no)
-        self._gh("issue", "close", str(no), "--reason", "completed")
+        neden = "completed" if tamamlandi else "not planned"
+        self._gh("issue", "close", str(no), "--reason", neden)
 
     def ara(self, etiket: str) -> list[Kart]:
         """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
