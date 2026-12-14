@@ -16,7 +16,7 @@ from omurga.kurallar import kesif, kesif_sira
 
 SOZLUK = "omurga/kesif_sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 10, 10, 15, 5
-EKOSISTEM_AZAMI, YILDIZ_SAYFA, YILDIZ_AZAMI = 12, 30, 5
+EKOSISTEM_AZAMI, YILDIZ_SAYFA, YILDIZ_AZAMI = 20, 30, 5
 EKOSISTEM = {
     "Python": "pypi",
     "JavaScript": "npm",
@@ -39,17 +39,17 @@ def sozluk():
 
 
 def github_ara(sorgu):
-    """GitHub repo araması varyantlarla (`kesif_sira.varyantlar`); `eslesme` adayın kaç varyantta
-    çıktığıdır. (adaylar, taranamayan varyantlar); hiçbiri taranamazsa `Taranamadi`."""
+    """GitHub repo araması varyantlarla (`kesif_sira.varyantlar`); her varyanttaki sırası adayın
+    `rrf`'sine eklenir (`kesif_sira.rrf`). (adaylar, taranamayan varyantlar); hiçbiri taranamazsa
+    `Taranamadi`."""
     adaylar, hatalar = {}, []
     for q, sira in kesif_sira.varyantlar(sorgu, sozluk()):
         parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
         try:
-            for r in json_oku(github("search/repositories", parametre)).get("items", []):
-                a = adaylar.setdefault(
-                    r["full_name"].lower(), kesif.aday_repodan(r) | {"eslesme": 0}
-                )
-                a["eslesme"] += 1
+            bulunan = json_oku(github("search/repositories", parametre)).get("items", [])
+            for sira_no, r in enumerate(bulunan, 1):
+                a = adaylar.setdefault(r["full_name"].lower(), kesif.aday_repodan(r) | {"rrf": 0.0})
+                a["rrf"] += kesif_sira.rrf(sira_no)
         except HATA as hata:
             hatalar.append(f"{q}: {hata}")
     if hatalar and not adaylar:
@@ -80,11 +80,13 @@ def paket_ara(sorgu, kayit):
         if dil not in (None, "javascript", "typescript"):
             return []
         adres = f"https://registry.npmjs.org/-/v1/search?text={metin}&size={PAKET_AZAMI}"
-        return [kesif.npm_adayi(o) for o in json_oku(getir(adres)).get("objects", [])]
-    if dil not in (None, "rust"):
+        adaylar = [kesif.npm_adayi(o) for o in json_oku(getir(adres)).get("objects", [])]
+    elif dil not in (None, "rust"):
         return []
-    adres = f"https://crates.io/api/v1/crates?q={metin}&per_page={PAKET_AZAMI}"
-    return [kesif.crate_adayi(c) for c in json_oku(getir(adres)).get("crates", [])]
+    else:
+        adres = f"https://crates.io/api/v1/crates?q={metin}&per_page={PAKET_AZAMI}"
+        adaylar = [kesif.crate_adayi(c) for c in json_oku(getir(adres)).get("crates", [])]
+    return [a | {"rrf": kesif_sira.rrf(n)} for n, a in enumerate(adaylar, 1)]
 
 
 @functools.cache

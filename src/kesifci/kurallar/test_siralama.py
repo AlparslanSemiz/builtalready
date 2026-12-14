@@ -41,11 +41,12 @@ def test_paket_deposuna_cozulur_ve_github_adayiyla_birlesir():
         "downloads": {"monthly": 900},
     }
     adaylar = {}
-    kesif.ekle(adaylar, [depo("o/X", 5, "x")], "github-arama")
-    kesif.ekle(adaylar, [kesif.npm_adayi(npm)], "npm")
+    kesif.ekle(adaylar, [depo("o/X", 5, "x") | {"rrf": kesif_sira.rrf(1)}], "github-arama")
+    kesif.ekle(adaylar, [kesif.npm_adayi(npm) | {"rrf": kesif_sira.rrf(2)}], "npm")
     kesif.ekle(adaylar, [kesif.crate_adayi({"name": "solo", "recent_downloads": 30})], "crates.io")
     assert adaylar["o/x"]["kaynak"] == ["github-arama", "npm"]
     assert adaylar["o/x"]["indirme_ay"] == 900 and adaylar["o/x"]["yildiz"] == 5
+    assert adaylar["o/x"]["rrf"] == 1 / 11 + 1 / 12  # iki kaynağın sırası toplanır
     assert adaylar["solo"]["link"] == "https://crates.io/crates/solo"
 
 

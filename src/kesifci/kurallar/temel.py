@@ -125,6 +125,8 @@ def ekle(adaylar, yeni, kaynak):
     """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
     for a in yeni:
         var = adaylar.setdefault(a["ad"].lower(), a)
+        if var is not a and "rrf" in a:
+            var["rrf"] = var.get("rrf", 0.0) + a["rrf"]  # kaynak sıraları toplanır
         for alan, deger in a.items():
             if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
                 var[alan] = deger

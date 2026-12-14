@@ -1,7 +1,8 @@
 """Keşif hattında sorgu genişletme ve sıralama (saf): terimler, GitHub arama varyantları, ilgi
 (sorgu terimi ya da eş anlamlısı adayın adında, açıklamasında, konularında geçiyor mu) ve puan.
-Puan yalnız yıldız değildir: ilgi, kaç kaynakta göründüğü, kullanım (indirme, bağımlı, awesome),
-bakım tazeliği, lisans ve arşiv. Ağırlıklar altın sette (`--olc`) ölçülerek seçildi."""
+Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), kaç kaynakta göründüğü,
+kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar altın sette
+(`--olc`) ölçülerek seçildi; aşırı uydurmamak için az ve yuvarlak tutuldu."""
 
 import itertools
 import math
@@ -54,6 +55,12 @@ def ilgi(aday, terim_kumeleri):
     return sum(any(gecen([t], metin) for t in k) for k in terim_kumeleri) / len(terim_kumeleri)
 
 
+def rrf(sira, k=10):
+    """Karşılıklı sıra kaynaşması (reciprocal rank fusion) katkısı: kaynağın kendi sıralaması
+    (GitHub en iyi eşleşme, npm/crates arama puanı) birden çok varyantta toplanır."""
+    return 1 / (k + sira)
+
+
 def _log(deger):
     return math.log10(1 + deger) if isinstance(deger, int) and deger > 0 else 0.0
 
@@ -68,15 +75,21 @@ def _tazelik(aday, bugun):
 
 
 def puan(aday, terim_kumeleri, bugun):
-    """Sıralama puanı: ilgi ağır basar; kaynak çokluğu, kullanım ve bakım onu destekler."""
+    """Sıralama puanı: ilgi ağır basar; kullanım (yıldız, indirme, bağımlı, awesome bölümü) ilgiyle
+    ölçeklenir (ünlü ama ilgisiz aday öne geçmesin); kaynak sırası (RRF), kaynak çokluğu ve bakım
+    ekler; arşiv ve bilinmeyen lisans düşürür."""
     kaynak = {e.split(" (")[0] for e in aday["kaynak"]}
-    return (
-        4 * ilgi(aday, terim_kumeleri)
-        + 1.5 * (len(kaynak) - 1)
-        + 0.3 * min(aday.get("eslesme", 0), 5)
-        + 0.6 * _log(aday["yildiz"])
+    uyum = ilgi(aday, terim_kumeleri)
+    kullanim = (
+        0.6 * _log(aday["yildiz"])
         + 0.25 * (_log(aday.get("indirme_ay")) + _log(aday.get("bagimli")))
-        + 0.5 * _log(aday.get("awesome"))
+        + _log(aday.get("awesome"))
+    )
+    return (
+        4 * uyum
+        + uyum * kullanim
+        + 1.5 * (len(kaynak) - 1)
+        + 8 * aday.get("rrf", 0.0)
         + _tazelik(aday, bugun)
         - 2.0 * bool(aday.get("arsiv"))
         - 0.5 * (aday["lisans"] in ("yok", "NOASSERTION"))
