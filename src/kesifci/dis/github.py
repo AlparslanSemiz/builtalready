@@ -132,6 +132,7 @@ class GitHubKartlari:
     def _basi(self, no: int, sha: str) -> dict:
         """PR'ın başı `sha` olana dek kısa bekler (itmeden sonra GitHub PR'ı birkaç saniyede
         günceller, H15); olmazsa `PrReddi` (başka itme ya da PR yok: hüküm geçersiz)."""
+        pr = None
         for tur in range(ESLEME_TURU):
             if (pr := self._pr(no)) is not None and pr.get("headRefOid") == sha:
                 return pr
