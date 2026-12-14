@@ -164,16 +164,20 @@ class GitHubKartlari:
         return 1, f"süre doldu: {KONTROL_ISLERI} bitmedi ({sha})"
 
     def _kapi_metni(self, isler: dict[str, dict]) -> tuple[int, str]:
-        """(kod, düz metin): `kontrol ✓ · dogrula ✗ failure · koşu: <url>`; kırmızıda `dogrula`'nın
-        `kapı` notları (kırılan test ve assert satırı) güvenilmeyen işaretli, kırpılmış düz kod
-        olarak eklenir (`notlar_coz`): metin PR kodundan gelir, karta ve işçiye gider."""
+        """(kod, düz metin): `kontrol ✓ · dogrula ✗ failure · koşu: <url>`; kırmızıda koşu linki
+        kırmızı işlerin (3.12: `kontrol` kırmızısında `dogrula`'nın değil, kendisinin) ve
+        `dogrula`'nın `kapı` notları (kırılan test ve assert satırı) güvenilmeyen işaretli,
+        kırpılmış düz kod olarak eklenir (`notlar_coz`): metin PR kodundan gelir, karta ve işçiye
+        gider. Not yoksa (`kontrol` kırmızısı, `dogrula`'nın iş akışı adımı) bu açıkça yazılır."""
         sonuc = {ad: isler[ad].get("conclusion") for ad in KONTROL_ISLERI}
         satir = [f"{ad} ✓" if c == "success" else f"{ad} ✗ {c}" for ad, c in sonuc.items()]
-        satir.append(f"koşu: {isler['dogrula'].get('html_url', '')}")
-        if set(sonuc.values()) == {"success"}:
+        kirmizi = [ad for ad, c in sonuc.items() if c != "success"]
+        linkler = dict.fromkeys(isler[ad].get("html_url", "") for ad in kirmizi or ["dogrula"])
+        satir.append(f"koşu: {' '.join(linkler)}")
+        if not kirmizi:
             return 0, " · ".join(satir)
         yol = f"repos/{self.repo}/check-runs/{isler['dogrula'].get('id')}/annotations"
-        satir += notlar_coz(gh("api", yol))
+        satir += notlar_coz(gh("api", yol)) or ["kapı notu yok: neden yalnız koşu günlüğünde"]
         return 1, " · ".join(satir)
 
     def _pr(self, no: int, durum: str = "open") -> dict | None:
