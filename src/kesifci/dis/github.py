@@ -3,6 +3,7 @@
 `Kart`'a ve PR verisine çevirir (kural katmanı serbest metin görmez). Mac'te (önek dolu) yalnız
 `[deneme]` başlıklı kartlara yazar, PR hep taslaktır (alanlar/omurga-mvp.md §3 (a), prototip S5)."""
 
+import json
 import shutil
 import time
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from omurga.baglayicilar.github_coz import (
     pr_coz,
     yanit_coz,
 )
-from omurga.baglayicilar.surec import calistir
+from omurga.baglayicilar.surec import Hata, calistir
 from omurga.cekirdek.turler import GovdeMaskelendi, Kart, PrReddi
 from ortak.maske import maskele
 
@@ -194,6 +195,46 @@ class GitHubKartlari:
         self._yazilabilir(no)
         neden = "completed" if tamamlandi else "not planned"
         self._gh("issue", "close", str(no), "--reason", neden)
+
+    def kabul_tasi(self, no: int, eski: str, yeni: str) -> str:
+        """3.6: tabanda `eski`'yi `yeni`'ye taşıyan tek commit'li `kabul/<no>` dalı ve PR'ı, linki.
+        İşçi dalı değil (`dogrula` koşmaz, `kontrol` koşar); yerel kopya yok (Git veri API'si, `gh`
+        kimliği). Birleşme işçi PR'ıyla aynı kural: Mac'te ve `dogrula` zorunlu olana dek taslak.
+        `eski` tabanda dosya değilse, `yeni` varsa ya da `gh` hata verirse (dal var) `PrReddi`."""
+        self._yazilabilir(no)
+        try:
+            return self._tasi(no, eski, yeni)
+        except (Hata, ValueError, KeyError, TypeError) as hata:
+            raise PrReddi(f"kabul testi taşınamadı: {hata}") from hata
+
+    def _tasi(self, no: int, eski: str, yeni: str) -> str:
+        api = f"repos/{self.repo}"
+        taban = yanit_coz(gh("api", f"{api}/commits/{self.taban}"))
+        commit, agac = taban["sha"], taban["commit"]["tree"]["sha"]
+        dosyalar: dict[str, dict] = {}
+        for dizin in dict.fromkeys(y.rsplit("/", 1)[0] for y in (eski, yeni)):
+            liste = yanit_coz(gh("api", f"{api}/contents/{dizin}?ref={commit}"))
+            dosyalar |= {d["path"]: d for d in liste}
+        if dosyalar.get(eski, {}).get("type") != "file" or yeni in dosyalar:
+            raise PrReddi(f"tabanda {eski} dosya değil ya da {yeni} zaten var")
+        ogeler = ((yeni, dosyalar[eski]["sha"]), (eski, None))  # sha None: git'te silme
+        tree = [{"path": y, "mode": "100644", "type": "blob", "sha": s} for y, s in ogeler]
+        yeni_agac = self._post(f"{api}/git/trees", {"base_tree": agac, "tree": tree})["sha"]
+        mesaj = f"kabul testi kalıcı alana: {eski} → {yeni} (kart #{no})"
+        govde = {"message": mesaj, "tree": yeni_agac, "parents": [commit]}
+        yeni_commit = self._post(f"{api}/git/commits", govde)["sha"]
+        self._post(f"{api}/git/refs", {"ref": f"refs/heads/kabul/{no}", "sha": yeni_commit})
+        taslak = bool(self.onek) or not DOGRULA_ZORUNLU
+        baslik = f"{self.onek} kabul #{no}".strip()
+        bas = ("--head", f"kabul/{no}", "--base", self.taban, "--title", baslik)
+        url = self._yaz(no, "pr", "create", *bas, *["--draft"] * taslak, metin=mesaj).strip()
+        if not taslak:
+            self._gh("pr", "merge", url, "--auto", "--merge", "--match-head-commit", yeni_commit)
+        return url
+
+    def _post(self, yol: str, govde: dict) -> dict:
+        """Git veri API'sine JSON gövdeli POST (gövde stdin'den)."""
+        return yanit_coz(gh("api", "-X", "POST", yol, "--input", "-", girdi=json.dumps(govde)))
 
     def ara(self, etiket: str) -> list[Kart]:
         """Etiketi taşıyan açık kartlar (önek doluysa yalnız önekliler)."""
