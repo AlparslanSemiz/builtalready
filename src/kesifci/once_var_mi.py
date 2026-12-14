@@ -17,11 +17,22 @@ import urllib.parse
 
 from omurga import kaynaklar
 from omurga.ag import BICIM_HATASI, Taranamadi, getir, github, json_oku
+from omurga.baglayicilar import sema
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.kurallar.kesif import (
+    OLCULER,
+    aday_linkten,
+    aday_repodan,
+    ekle,
+    gecen,
+    kelimeler,
+    liste_ara,
+    olcum_raporu,
+)
 
-GITHUB_AZAMI, LISTE_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 6, 5, 12, 5
+GITHUB_AZAMI, HN_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 5, 12, 5
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
-GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
-LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
+ALTIN = "omurga/altin_sorgular.toml"
 SUTUNLAR = (
     "aday",
     "yıldız",
@@ -33,67 +44,12 @@ SUTUNLAR = (
     "kaynak",
     "bizde",
 )
-OLCULER = ("yildiz", "son_itme", "lisans", "acik_kayit", "sahip", "scorecard")  # bilinmezse "?"
-
-
-def aday_repodan(r):
-    """GitHub repo nesnesinden aday satırı; olmayan alan "?" kalır."""
-    sahip = (r.get("owner") or {}).get("type")
-    return {
-        "ad": r["full_name"],
-        "link": r.get("html_url") or f"https://github.com/{r['full_name']}",
-        "yildiz": r.get("stargazers_count", "?"),
-        "son_itme": (r.get("pushed_at") or "?")[:10],
-        "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
-        "acik_kayit": r.get("open_issues_count", "?"),
-        "sahip": {"Organization": "kurum", "User": "kişi"}.get(sahip or "", "?")
-        + (" · arşiv" if r.get("archived") else ""),
-        "scorecard": "?",
-        "kaynak": [],
-    }
-
-
-def bos_aday(ad, link):
-    """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
-    return {"ad": ad, "link": link, **dict.fromkeys(OLCULER, "?"), "kaynak": []}
 
 
 def github_ara(sorgu):
     """GitHub repo aramasından adayları getirir."""
     veri = json_oku(github("search/repositories", {"q": sorgu, "per_page": GITHUB_AZAMI}))
     return [aday_repodan(r) for r in veri.get("items", [])]
-
-
-def kelimeler(sorgu):
-    """Sorgunun üç harf ve üstü kelimeleri; yoksa sorgunun kendisi."""
-    return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
-
-
-def gecen(sozler, metin):
-    """Metinde sözcük başında geçen sorgu sözcüğü sayısı (hooks'ta hook, qr-code'da code geçer)."""
-    return sum(bool(re.search(rf"\b{re.escape(s)}", metin.lower())) for s in sozler)
-
-
-def liste_ara(metin, sorgu):
-    """Awesome README'sinde başlığında sorgu sözcüğü geçen satırlar; en çok sözcük eşleşen önce."""
-    sozler, bulunan = kelimeler(sorgu), []
-    esik = (len(sozler) + 1) // 2  # sözcüklerin en az yarısı başlıkta ya da açıklamada
-    for satir in metin.splitlines():
-        m = LISTE_SATIRI.match(satir)
-        if not m or m.group(1).startswith("!"):
-            continue
-        baslik, link = m.group(1), m.group(2)
-        basliktaki, toplam = gecen(sozler, baslik), gecen(sozler, f"{baslik} {m.group(3)}")
-        if basliktaki and toplam >= esik:
-            bulunan.append((basliktaki * 2 + toplam, baslik, link))
-    bulunan.sort(key=lambda b: -b[0])
-    return [aday_linkten(baslik, link) for _, baslik, link in bulunan[:LISTE_AZAMI]]
-
-
-def aday_linkten(baslik, link):
-    """Bağlantı GitHub reposuysa repo adayı, değilse başlıklı boş aday kurar."""
-    m = GITHUB_LINKI.fullmatch(link)
-    return bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(baslik, link)
 
 
 def hn_ara(sorgu):
@@ -144,18 +100,6 @@ def kayitta_ara(veri, sorgu):
         if gecen(sozler, metin) >= esik:
             bulunan.append((e.get("durum") or "elendi", e["ad"], e["url"], aciklama))
     return bulunan
-
-
-def ekle(adaylar, yeni, kaynak):
-    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
-    for a in yeni:
-        var = adaylar.setdefault(a["ad"].lower(), a)
-        for alan, deger in a.items():
-            if var.get(alan) == "?" and deger != "?":
-                var[alan] = deger
-        etiket = f"{kaynak} ({a['hn']})" if "hn" in a else kaynak
-        if etiket not in var["kaynak"]:
-            var["kaynak"].append(etiket)
 
 
 def tara(sorgu, kol=None):
@@ -267,6 +211,18 @@ def yazilan_sorgulari(ad):
     raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {ad}")
 
 
+def olc():
+    """Altın sette (`ALTIN`) ilk 10 isabeti; çekirdeğin hepsi bulunmazsa çıkış 1. Ağ ister; CI'da
+    koşmaz (kota). Taranamayan kaynak satırda yazılır, isabet uydurulmaz."""
+    veri = toml_oku(ALTIN)
+    if sorunlar := sema.denetleyici("altin_sorgular")(veri):
+        raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
+    rapor, gecti = olcum_raporu([(s, tara(s["metin"])) for s in veri["sorgu"]])
+    print(rapor)
+    if not gecti:
+        sys.exit(1)
+
+
 def main(argv=None):
     """Komut satırı girişi: `omurga once-var-mi`."""
     ayr = argparse.ArgumentParser(
@@ -280,7 +236,11 @@ def main(argv=None):
         "--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla"
     )
     ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
+    ayr.add_argument("--olc", action="store_true", help="altın sorgu setinde isabeti ölç (ağ)")
     arg = ayr.parse_args(argv)
+    if arg.olc:
+        olc()
+        return
     if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
         ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
     sonuclar = [

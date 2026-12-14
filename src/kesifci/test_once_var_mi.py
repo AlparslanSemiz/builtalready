@@ -3,12 +3,15 @@ birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu
 
 import json
 import pathlib
+import re
 import subprocess
 
 import pytest
 
 from omurga import ag
 from omurga import once_var_mi as ovm
+from omurga.baglayicilar import sema
+from omurga.baglayicilar.dosya import toml_oku
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
 SORGU = "claude code hook guard"
@@ -192,3 +195,13 @@ def test_yazilan_sakli_sorgularla_kosar(monkeypatch, capsys):
     for argv in ([], ["x", "--yazilan", "belge"], ["  "]):
         with pytest.raises(SystemExit):
             ovm.main(argv)
+
+
+def test_altin_set_semali_cekirdek_yirmi_cevap_sorguda_gecmez():
+    """Altın set kolaylaştırılmaz: çekirdek tam 20, cevabın (depo adının) kendisi sorguda yok."""
+    veri = toml_oku(ovm.ALTIN)
+    assert sema.denetleyici("altin_sorgular")(veri) == []
+    assert sum(s["cekirdek"] for s in veri["sorgu"]) == 20
+    for s in veri["sorgu"]:
+        sozler = set(re.findall(r"[\w-]+", s["metin"].lower()))
+        assert not {k.split("/")[1].lower() for k in s["kabul"]} & sozler, s["metin"]
