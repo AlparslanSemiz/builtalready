@@ -16,6 +16,7 @@ def test_varyantlar_dil_suzgeci_es_anlam_konu_ve_tavan():
     assert kesif_sira.varyantlar("secret scanner", SOZLUK) == [
         ("secret scanner", None),
         ("secret scanning", None),
+        ("secret scanner in:name,description,readme", "stars"),  # iki terimde README de
         ("topic:secret-scanner", "stars"),
         ("secret scanner", "stars"),
         ("topic:secret", "stars"),
@@ -28,6 +29,10 @@ def test_varyantlar_dil_suzgeci_es_anlam_konu_ve_tavan():
     ]
     assert ("issue agent language:python", "stars") in ucu  # üç terimde bütün ikililer
     assert len(kesif_sira.varyantlar("a b c d e f g h", SOZLUK, azami=4)) == 4
+    uzun = kesif_sira.varyantlar("record terminal sessions share", SOZLUK)
+    assert ("record terminal sessions share", None) in uzun  # tam terimler olduğu gibi
+    assert ("record terminal session share", None) in uzun  # eşi yoksa tekil
+    assert ("record share", "stars") in uzun  # dört terimde komşu olmayan ikili de
     assert kesif_sira.varyantlar("a tool to", SOZLUK) == []
 
 
@@ -95,3 +100,13 @@ def test_komsu_konular_ilgili_adaylardan_sorguda_ve_genelde_olmayan():
         depo("o/c", 1, "a game", topics=["dlp", "dlp"]),  # ilgisiz aday sayılmaz
     ]
     assert kesif_sira.komsu_konular(adaylar, kumeler, {"python"}) == ["leak-detection"]
+
+
+def test_ilgi_cogul_ve_ek_farkini_tolere_eder():
+    kumeler = kesif_sira.kumeler("dependency vulnerability scanner", SOZLUK)
+    audit = depo("p/audit", 10, "audits dependency trees for known vulnerabilities")
+    assert kesif_sira.ilgi(audit, kumeler) == 2 / 3  # vulnerability ~ vulnerabilities
+    readme = (
+        '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
+    )
+    assert kesif.readme_girisi(readme) == "T T is a fast tool."

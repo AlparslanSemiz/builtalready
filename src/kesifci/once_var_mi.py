@@ -86,6 +86,7 @@ def tara(sorgu, kol=None, yildizli=False):
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
     kk.zenginlestir(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
+    kk.readme_oku(adaylar, terim, taranamadi)
     komsu = komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
     sirali = sirala(adaylar.values(), terim, bugun)
     if any(k["tarama"] == "ecosystems" for k in secilen):

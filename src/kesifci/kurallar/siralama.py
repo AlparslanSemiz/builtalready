@@ -23,18 +23,32 @@ def terimler(sorgu, sozluk):
     return sozler, dil
 
 
+README = " in:name,description,readme"  # bu varyantın bulduğu adayın README girişi okunur
+
+
+def tekil(soz):
+    """Kaba tekil (GitHub araması çoğulu tekile eşlemiyor: sessions ≠ session): ies → y, s düşer."""
+    if len(soz) <= 4 or soz.endswith(("ss", "us", "is")):
+        return soz
+    return soz[:-3] + "y" if soz.endswith("ies") else soz.removesuffix("s")
+
+
 def varyantlar(sorgu, sozluk, azami=8):
     """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
-    terimler, eş anlamlısı, iki-üç terimde birleşik konu (`topic:a-b-c`), ikililer (üç terimde
-    hepsi, fazlasında komşular; iki terimde sorgunun kendisi), iki terimde tekli konular. Konu ve
-    ikililer yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Her
-    varyanta dil süzgeci; tekrarlar düşer."""
+    terimler, eş anlamlısı (eşi olmayan terim tekil), iki terimde README'de de geçenler (yıldıza
+    göre: açıklaması terimi taşımayan yerleşik araç), iki-üç terimde birleşik konu
+    (`topic:a-b-c`), tekil biçimle bütün ikililer, iki terimde tekli konular. Konu ve ikililer
+    yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Her varyanta dil
+    süzgeci; tekrarlar düşer."""
     sozler, dil = terimler(sorgu, sozluk)
     if not sozler:
         return []
-    es = [sozluk["es_anlam"].get(s, [s])[0] for s in sozler]
-    ikili = itertools.combinations(sozler, 2) if len(sozler) == 3 else itertools.pairwise(sozler)
+    tek = [tekil(s) for s in sozler]
+    es = [sozluk["es_anlam"].get(s, [t])[0] for s, t in zip(sozler, tek, strict=True)]
+    ikili = itertools.combinations(tek, 2)
     aday = [(" ".join(sozler), None), (" ".join(es), None)]
+    if len(sozler) <= 2:  # üç terimde README eşleşmesi dev listelere gider (awesome, kitap)
+        aday += [(" ".join(sozler) + README, "stars")]
     if len(sozler) in (2, 3):
         aday += [(f"topic:{'-'.join(sozler)}", "stars")]
     aday += [(" ".join(i), "stars") for i in ikili]

@@ -44,6 +44,13 @@ def aday_repodan(r):
     }
 
 
+def readme_girisi(metin, azami=400):
+    """README'nin ilk düz metni (HTML, resim, rozet, kod bloğu ve bağlantı adresi atılır)."""
+    metin = re.sub(r"```.*?```|<!--.*?-->|<[^>]+>|!\[[^\]]*\]\([^)]*\)", " ", metin, flags=re.S)
+    metin = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", metin)
+    return " ".join(re.sub(r"[#*_`>|]", " ", metin).split())[:azami]
+
+
 def bos_aday(ad, link):
     """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
     return {"ad": ad, "link": link, **dict.fromkeys(OLCULER, "?"), "kaynak": []}
@@ -60,9 +67,18 @@ def kelimeler(sorgu):
     return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
 
 
+EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities
+
+
+def kok(soz):
+    """Sözcüğün kaba kökü (beş harften kısa sözcük olduğu gibi kalır): merges → merg."""
+    return EK.sub("", soz) if len(soz) > 4 else soz
+
+
 def gecen(sozler, metin):
-    """Metinde sözcük başında geçen sorgu sözcüğü sayısı (hooks'ta hook, qr-code'da code geçer)."""
-    return sum(bool(re.search(rf"\b{re.escape(s)}", metin.lower())) for s in sozler)
+    """Metinde sözcük başında geçen sorgu sözcüğü (kökü) sayısı: hooks'ta hook, qr-code'da code,
+    vulnerabilities'te vulnerability geçer."""
+    return sum(bool(re.search(rf"\b{re.escape(kok(s))}", metin.lower())) for s in sozler)
 
 
 def liste_ara(metin, sorgu):

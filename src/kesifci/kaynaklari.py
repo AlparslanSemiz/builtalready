@@ -16,6 +16,7 @@ from omurga.kurallar import kesif, kesif_sira
 
 SOZLUK = "omurga/kesif_sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 10, 10, 15, 5
+README_AZAMI = 10
 EKOSISTEM_AZAMI, YILDIZ_SAYFA, YILDIZ_AZAMI = 20, 30, 5
 EKOSISTEM = {
     "Python": "pypi",
@@ -53,6 +54,7 @@ def github_ara(sorgu):
             for sira_no, r in enumerate(bulunan, 1):
                 a = adaylar.setdefault(r["full_name"].lower(), kesif.aday_repodan(r) | {"rrf": 0.0})
                 a["rrf"] += kesif_sira.rrf(sira_no)
+                a["readme"] = a.get("readme") or kesif_sira.README in q
         except HATA as hata:
             hatalar.append(f"{q}: {hata}")
     if hatalar and not adaylar:
@@ -137,6 +139,19 @@ def zenginlestir(adaylar, taranamadi):
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except HATA as hata:
             taranamadi[f"repos/{a['ad']}"] = str(hata)
+
+
+def readme_oku(adaylar, kumeler, taranamadi):
+    """README'de eşleşip adında, açıklamasında, konusunda terimin hepsi geçmeyen adayların (en
+    yıldızlı `README_AZAMI`) README girişini metne ekler: kendini README'de anlatan araç (ilgi)."""
+    eksik = [a for a in adaylar.values() if a.get("readme") and kesif_sira.ilgi(a, kumeler) < 1]
+    eksik.sort(key=lambda a: -a["yildiz"] if isinstance(a["yildiz"], int) else 0)
+    for a in eksik[:README_AZAMI]:
+        try:
+            giris = kesif.readme_girisi(github(f"repos/{a['ad']}/readme", ham=True))
+            a["metin"] = f"{a['metin']} {giris}"
+        except HATA as hata:
+            taranamadi[f"repos/{a['ad']}/readme"] = str(hata)[:120]
 
 
 def _eco(adres, tur: type = dict):
