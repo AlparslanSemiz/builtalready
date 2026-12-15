@@ -38,7 +38,8 @@ ILERLEME: dict[str, float | None] = {"bas": None}  # komut açar: stderr'e aşam
 def ilerle(asama: str) -> None:
     """Uzun koşuda stderr'e kısa aşama satırı (yalnız komut açtıysa; stdout ve JSON temiz kalır)."""
     if (bas := ILERLEME["bas"]) is not None:
-        print(f"once-var-mi: [{time.monotonic() - bas:3.0f} sn] {asama}", file=sys.stderr)
+        satir = f"once-var-mi: [{time.monotonic() - bas:3.0f} sn] {temel.temizle(asama)}"
+        print(satir, file=sys.stderr)
 
 
 def eszamanli[T](isler: Sequence[Callable[[], T]]) -> list[Future[T]]:

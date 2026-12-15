@@ -7,7 +7,7 @@ hata satır olarak kalır. Sıra ve aday kümesi `once_var_mi.tara`'nındır, bu
 import re
 from typing import Any
 
-from omurga.kesif.kurallar.temel import OLCULER, Aday
+from omurga.kesif.kurallar.temel import OLCULER, Aday, temizle
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -16,8 +16,9 @@ DEPO_YOLU = re.compile(r"repos/[^/]+/[^/]+")
 
 
 def hucre(metin: object) -> str:
-    """Metni Markdown tablo hücresine güvenli biçime çevirir."""
-    return str(metin).replace("|", "\\|").replace("\n", " ")
+    """Dış metni Markdown tablo hücresine ya da satırına güvenli biçime çevirir (denetim karakteri
+    yok, `temel.temizle`; `|` kaçışlı)."""
+    return temizle(metin).replace("|", "\\|")
 
 
 def kisa_aciklama(aday: Aday) -> str:
@@ -50,20 +51,21 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
     satirlar = [
         "",
         "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
-        "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
+        "Bakılan kaynaklar: " + hucre(", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
         *atiflar,
         "Şunlara da bakıldı (komşu konular): "
-        + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
+        + hucre(", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
     satirlar += [
-        f"Taranamadı: {ad} ({hucre(neden)})"
+        f"Taranamadı: {hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc["taranamadi"].items()
         if ad not in yok
     ]
     satirlar += [f"GitHub'da bulunamayan depo bağlantısı (404): {len(yok)}"] if yok else []
     return satirlar + [
-        f"Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): {ad} ({hucre(neden)})"
+        "Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): "
+        f"{hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc.get("uygulanamaz", {}).items()
     ]
 
@@ -72,9 +74,10 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
     """Markdown tablosu (ilk `GOSTERILEN` aday; `hepsi` ile tamamı) ve altında bakılan, taranamayan
     kaynaklar; `atiflar` veri kaynağı atıf satırları."""
     satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
-    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or [
-        "- eşleşen kayıt yok"
+    kayit = [
+        f"- {hucre(d)}: [{hucre(a)}]({hucre(u)}) {hucre(n)}" for d, a, u, n in sonuc["kayitta"]
     ]
+    satirlar += kayit or ["- eşleşen kayıt yok"]
     adaylar = sonuc["adaylar"] if hepsi else sonuc["adaylar"][:GOSTERILEN]
     satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     satirlar += [_satir(a) for a in adaylar] or ["| (aday yok) |" + " |" * (len(SUTUNLAR) - 1)]

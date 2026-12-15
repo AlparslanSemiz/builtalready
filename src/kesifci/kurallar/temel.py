@@ -15,6 +15,7 @@ REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dış�
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
+KONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # C0 ve C1 denetim karakterleri (ESC, CSI, OSC)
 OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
     "yildiz",
     "son_itme",
@@ -72,6 +73,12 @@ def aday_linkten(baslik: str, link: str) -> Aday:
     """Bağlantı GitHub reposuysa repo adayı, değilse başlıklı boş aday kurar."""
     m = GITHUB_LINKI.fullmatch(link)
     return bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(baslik, link)
+
+
+def temizle(metin: object) -> str:
+    """Dış metin çıktıya gitmeden: satır sonu ve sekme boşluk olur, öteki C0/C1 denetim
+    karakterleri atılır (terminal kaçış dizisi, ör. OSC 52 pano yazması, basılamaz)."""
+    return KONTROL.sub("", re.sub(r"[\t\n\r]", " ", str(metin)))
 
 
 def kelimeler(sorgu: str) -> list[str]:

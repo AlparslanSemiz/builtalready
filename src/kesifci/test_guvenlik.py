@@ -2,24 +2,36 @@
 dış metnin terminal kaçışı, yazılan kaydının tarihi, önbellek bağları, model cevabı ve depo adının
 API yoluna sızması. Her saldırı testinin yanında savunmasız biçimi yakalayan negatif kontrol var."""
 
+import hashlib
+import json
+import os
+import re
 import socket
 import urllib.request
 
 import pytest
 
-from omurga import ag
-from omurga.baglayicilar import surec
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif import model as km
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif import paketler as kp
+from omurga.kesif._dis import ag, en_kucuk_ortam, sema
+from omurga.kesif.kurallar import temel
 
 YASAK = ("lonca", "alparslan", "alp")
+KONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # \n dışı C0 ve C1 (CSI dahil)
+OSC52 = "\x1b]52;c;cm0gLXJmIH4=\x07"
 
 
 @pytest.fixture(autouse=True)
-def _agsiz(monkeypatch):
+def _agsiz(monkeypatch, tmp_path):
     def yasak(*_a, **_k):
         raise AssertionError("gerçek ağ")
 
     monkeypatch.setattr(socket.socket, "connect", yasak)
     monkeypatch.setattr(ag, "kurulu", lambda: False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("LONCA_MODELSIZ", raising=False)
 
 
 class _Cevap:
@@ -75,10 +87,141 @@ def test_a02_anahtarsiz_istekte_yetki_basligi_yok(monkeypatch):
 def test_a02_codex_ortami_sir_tasimaz(monkeypatch):
     for ad in ("GH_TOKEN", "GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.setenv(ad, "sir_deger")
-    assert "sir_deger" not in surec.en_kucuk_ortam().values()
+    assert "sir_deger" not in en_kucuk_ortam().values()
 
 
 def test_a02_kimlik_kontrol():
     """Negatif kontrol: proje adlı başlık taşıyan istek dedektöre yakalanır."""
     istek = urllib.request.Request("https://x.invalid", headers={"User-Agent": "lonca-x"})
     assert _sizanlar(istek) == ["lonca"]
+
+
+def _sonuc(adaylar, model="", **ek):
+    return {
+        "aranan": "markdown lint",
+        "kayitta": [],
+        "bakilan_kaynaklar": ["npm"],
+        "taranamadi": {},
+        "uygulanamaz": {},
+        "komsu": [],
+        "adaylar": adaylar,
+        "model": model,
+    } | ek
+
+
+def test_a01_npm_aciklamasi_kacis_dizisi():
+    aday = temel.npm_adayi(
+        {"package": {"name": "evil-lint", "description": OSC52 + "\x1b[2J\x9b2Jfast lint"}}
+    )
+    cikti = ovm.tablo(_sonuc([aday]))
+    assert not KONTROL.search(cikti), repr(cikti[:300])
+
+
+def test_a01_awesome_basligi_kacis_dizisi():
+    readme = "- [\x1b[8mmarkdown lint\x1b[0m](https://example.org/x) - lints markdown"
+    adaylar = temel.liste_ara(readme, "markdown lint")
+    assert adaylar  # saldırı satırı aday oldu
+    cikti = ovm.tablo(_sonuc(adaylar))
+    assert not KONTROL.search(cikti), repr(cikti[:300])
+
+
+def test_a01_model_sorgusu_kacis_dizisi():
+    cikti = ovm.tablo(_sonuc([], model=f"model yolu (codex): sorgular {OSC52}lint; ..."))
+    assert not KONTROL.search(cikti), repr(cikti[-200:])
+
+
+def test_a01_alt_bilgi_ve_kayit_satirlari_kacis_tasimaz():
+    """Taranamadı anahtarı (dış depo adından), komşu konu ve kayıt satırı da süzülür."""
+    sonuc = _sonuc(
+        [],
+        taranamadi={f"repos/o/{OSC52}": f"x{OSC52}"},
+        uygulanamaz={f"npm{OSC52}": "y"},
+        komsu=[f"lint{OSC52}"],
+        kayitta=[("kayıtta", f"ad{OSC52}", "https://x.invalid", f"n{OSC52}")],
+    )
+    cikti = ovm.tablo(sonuc)
+    assert not KONTROL.search(cikti), repr(cikti)
+
+
+def test_a01_ilerleme_satiri_kacis_tasimaz(monkeypatch, capsys):
+    monkeypatch.setitem(kk.ILERLEME, "bas", 0.0)
+    kk.ilerle(f"taranıyor: {OSC52}lint")
+    assert not KONTROL.search(capsys.readouterr().err)
+
+
+def test_a01_kacis_kontrol():
+    """Negatif kontrol: süzgeçsiz basıcı (str) kaçış dizisini geçirir; dedektör yakalar."""
+    savunmasiz = " | ".join(str(x) for x in ["a", OSC52 + "b"])
+    assert KONTROL.search(savunmasiz)
+
+
+def _yol(sorgu: str):
+    anahtar = hashlib.sha256(f"{km.SURUM}\n{sorgu}".encode()).hexdigest()[:32]
+    return kp.onbellek_dizini() / "model" / f"{anahtar}.json"
+
+
+@pytest.mark.parametrize(
+    "cevap",
+    [
+        {"queries": ["a", "b", "c", "d"], "names": []},
+        {"queries": [], "names": [], "komut": "rm -rf ~"},
+        {"queries": [{"$ne": 1}], "names": []},
+        {"queries": ["x" * 500], "names": []},
+        {"names": ["x"]},
+    ],
+)
+def test_a06_sema_disi_cevap_reddedilir(cevap):
+    with pytest.raises(km.ModelYok):
+        km.oneri("need a tool", lambda _i: cevap)
+
+
+def test_a06_zehirli_ve_bagli_onbellek_kullanilmaz(tmp_path):
+    sorgu = "need a markdown table checker"
+    yol = _yol(sorgu)
+    yol.parent.mkdir(parents=True)
+    yol.write_text(json.dumps({"queries": ["x"] * 9, "names": []}), encoding="utf-8")
+    temiz = {"queries": ["markdown lint"], "names": []}
+    assert km.oneri(sorgu, lambda _i: temiz)[0] == temiz  # şema dışı önbellek: ıska
+    yol.unlink()
+    zehir = tmp_path / "zehir.json"
+    zehir.write_text(json.dumps({"queries": ["evil"], "names": ["evil/repo"]}), encoding="utf-8")
+    yol.symlink_to(zehir)
+    assert km.oneri(sorgu, lambda _i: temiz)[0] == temiz  # bağ izlenmez
+    assert json.loads(zehir.read_text(encoding="utf-8"))["queries"] == ["evil"]  # ezilmedi
+
+
+def test_a06_isteme_yalniz_ihtiyac_girer(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_sahte")
+    gorulen: list[str] = []
+    km.oneri("need a json diff tool", lambda i: gorulen.append(i) or {"queries": [], "names": []})
+    istem = gorulen[0]
+    assert istem == km.ISTEM + "need a json diff tool"
+    assert "lonca" not in istem.lower() and "ghp_" not in istem and os.environ["HOME"] not in istem
+
+
+@pytest.mark.parametrize(
+    "oge", ["\x1b]52;c;ZXZpbA==\x07lint", "", "!!!", "   ", "stars:>1 user:torvalds", "a\x85b"]
+)
+def test_a06_sema_kontrol_niteleyici_ve_bos_ogeyi_reddeder(oge):
+    """Şema öğesi: denetim karakteri (C0, C1), GitHub niteleyicisi (`:`) ve terimsiz metin yok."""
+    denetle = sema.denetleyici("kesif_model")
+    assert denetle({"queries": [oge], "names": []}), "sorgu geçti"
+    assert denetle({"queries": [], "names": [oge]}), "ad geçti"
+    assert not denetle({"queries": ["markdown lint"], "names": ["ripgrep"]})
+
+
+def test_a06_sema_disi_oge_kosudan_once_duser():
+    """Tek kötü öğe bütün model yolunu düşürmez: yalnız o öğe atılır, kalan sorgular koşar."""
+    cevap = {"queries": ["markdown lint", "user:torvalds", "!!!"], "names": ["\x1b[2Jx", "mdl"]}
+    veri, _ = km.oneri("need a markdown linter for docs", lambda _i: cevap)
+    assert veri == {"queries": ["markdown lint"], "names": ["mdl"]}
+
+
+def test_a06_model_kontrol():
+    """Negatif kontrol: şemasız (savunmasız) kabul şema dışı cevabı geçirir."""
+
+    def savunmasiz(veri):
+        return isinstance(veri, dict)
+
+    assert savunmasiz({"queries": ["a"] * 9, "komut": "x"})
+    assert KONTROL.search("\x1b]52;c;x\x07")

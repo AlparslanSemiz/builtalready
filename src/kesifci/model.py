@@ -14,6 +14,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -55,13 +56,32 @@ def cumle_mi(sorgu: str) -> bool:
     return len(siralama.terimler(sorgu, kk.sozluk())[0]) > siralama.UZUN
 
 
+def suz(veri: dict) -> dict:
+    """Şemanın öğe kalıbına uymayan metin öğeleri (denetim karakteri, `:` ile GitHub niteleyicisi,
+    boş ya da yalnız noktalama) koşudan önce düşer; öteki şema ihlali (tür, sayı, uzunluk) kalır
+    ve şema cevabı reddeder."""
+    if not isinstance(veri, dict):
+        return veri
+    suzulen = dict(veri)
+    for alan in ("queries", "names"):
+        kalip = re.compile(sema.oku("kesif_model")["properties"][alan]["items"]["pattern"])
+        if isinstance(ogeler := veri.get(alan), list):
+            suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or kalip.search(o)]
+    return suzulen
+
+
+def _denetleyici() -> Callable[[dict], list[str]]:
+    """Süzülmüş cevabın şema sorunları (göz, önbellek ve `oneri` aynı kuralı görür)."""
+    denetle = sema.denetleyici("kesif_model")
+    return lambda veri: denetle(suz(veri))
+
+
 def _sor(istem: str) -> dict:
     """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
     olcum: list[dict] = []
-    denetle = sema.denetleyici("kesif_model")
     sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
     goz = CodexGoz(
-        "codex", sema.oku("kesif_model"), denetle, en_kucuk_ortam(), olcum, ZAMAN_ASIMI,
+        "codex", sema.oku("kesif_model"), _denetleyici(), en_kucuk_ortam(), olcum, ZAMAN_ASIMI,
         sarmalayici=sarmalayici,
     )  # fmt: skip
     veri = goz.sor(istem)
@@ -108,10 +128,10 @@ def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
         raise ModelYok("kapalı (LONCA_MODELSIZ)")
     anahtar = hashlib.sha256(f"{SURUM}\n{sorgu}".encode()).hexdigest()[:32]
     yol = kp.onbellek_dizini() / "model" / f"{anahtar}.json"
-    denetle = sema.denetleyici("kesif_model")
+    denetle = _denetleyici()
     if (veri := _onbellek_oku(yol, denetle)) is not None:
-        return veri, ""
-    veri = sor(ISTEM + sorgu)
+        return suz(veri), ""
+    veri = suz(sor(ISTEM + sorgu))
     if denetle(veri):
         raise ModelYok("cevap şemaya uymuyor")
     return veri, _onbellek_yaz(yol, veri)

@@ -9,14 +9,14 @@
     "queries": {
       "type": "array",
       "maxItems": 3,
-      "description": "≤ 3 kısa sorgu; her biri Keşifçi'nin kendi tarama hattından geçer",
-      "items": {"type": "string", "maxLength": 80}
+      "description": "≤ 3 kısa sorgu; her biri Keşifçi'nin kendi tarama hattından geçer. Öğe: denetim karakteri ve `:` (GitHub niteleyicisi, ör. user:) yok, en az bir harf ya da rakam",
+      "items": {"type": "string", "maxLength": 80, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f:]*[0-9A-Za-z][^\\u0000-\\u001f\\u007f-\\u009f:]*$"}
     },
     "names": {
       "type": "array",
       "maxItems": 8,
-      "description": "≤ 8 araç adı tahmini; yalnız yerel katalogda bulunan depo aday olur",
-      "items": {"type": "string", "maxLength": 100}
+      "description": "≤ 8 araç adı tahmini; yalnız yerel katalogda bulunan depo aday olur. Öğe kuralı sorgularınkiyle aynı",
+      "items": {"type": "string", "maxLength": 100, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f:]*[0-9A-Za-z][^\\u0000-\\u001f\\u007f-\\u009f:]*$"}
     }
   }
 }
