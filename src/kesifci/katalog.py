@@ -6,13 +6,14 @@ katalog.db`; üretimi `omurga/kesif_katalog_kur.py`. Dosya yoksa kaynak bu makin
 (soru ölçülemez olmaz). Salt okur açılır; sorgu parametrelidir, terimler FTS5 dizgesi olarak
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
+import contextlib
 import os
 import pathlib
 import sqlite3
 from collections.abc import Iterable
 
 from omurga import kesif_kaynaklari as kk
-from omurga.ag import Taranamadi, Uygulanamaz
+from omurga.ag import Uygulanamaz
 from omurga.kurallar import kesif, kesif_sira
 
 KATALOG_AZAMI = 10
@@ -65,7 +66,7 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
 
 def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None) -> list:
     """Katalogda bm25 × log yıldız sırasıyla ilk `KATALOG_AZAMI` aday (dil süzgeciyle). Dosya yoksa
-    `Uygulanamaz`, okunamazsa `Taranamadi`."""
+    ya da bozuksa `Uygulanamaz` (tabloda neden ve "yeniden üret"; ölçümü bozmaz)."""
     yol = yol or katalog_yolu()
     ifade = fts_ifadesi(kumeler)
     if not yol.is_file():
@@ -73,10 +74,13 @@ def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | No
     if not ifade:
         return []
     try:
-        with sqlite3.connect(f"{yol.resolve().as_uri()}?mode=ro", uri=True) as baglanti:
+        adres = f"{yol.resolve().as_uri()}?mode=ro"
+        with contextlib.closing(sqlite3.connect(adres, uri=True)) as baglanti:
             satirlar = baglanti.execute(SORGU, (ifade, dil, dil, KATALOG_AZAMI)).fetchall()
-    except sqlite3.Error as hata:
-        raise Taranamadi(f"katalog okunamadı: {hata}"[:120]) from hata
+    except sqlite3.Error as hata:  # bozuk ya da eski şemalı dosya: soru ölçülemez olmaz
+        raise Uygulanamaz(
+            f"katalog bozuk: yeniden üret (kesif_katalog_kur; {hata})"[:160]
+        ) from hata
     adaylar = (katalog_adayi(s, n) for n, s in enumerate(satirlar, 1))
     return [a for a in adaylar if a]
 

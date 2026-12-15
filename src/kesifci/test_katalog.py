@@ -3,13 +3,14 @@ bozuksa taranamadı; kullanıcı terimi FTS5 işleci olamaz; canlı değer bayat
 üretici HF hız sınırında geri çekilir, var olan parçayı atlar."""
 
 import pathlib
+import sqlite3
 
 import pytest
 
 from omurga import kesif_katalog as kc
 from omurga import kesif_katalog_kur as kur
 from omurga import once_var_mi as ovm
-from omurga.ag import Taranamadi, Uygulanamaz
+from omurga.ag import Uygulanamaz
 
 SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "tmux/tmux", "tmux source code", None, 40000, "isc", "C", "2026-10-18 06:54:56", False),
@@ -48,18 +49,41 @@ def test_homebrew_anlatimi_ve_konu_bulur_kotu_ad_aday_olmaz(tmp_path):
 )
 def test_kullanici_terimi_fts5_islecine_donusmez(tmp_path, terim):
     yol = katalog_kur(tmp_path)
-    kc.katalog_ara([{terim}], None, yol)  # sözdizimi hatası (Taranamadi) yok: tırnaklı dizge
+    kc.katalog_ara([{terim}], None, yol)  # sözdizimi hatası yok: tırnaklı dizge
     assert kc.fts_ifadesi([{'x" OR "linux'}]) == '"x"" OR ""linux"'
     assert kc.katalog_ara([{'x" OR "linux'}], None, yol) == []  # VEYA işleci değil, terim
 
 
-def test_dosya_yoksa_uygulanamaz_bozuksa_taranamadi(tmp_path):
+def test_dosya_yoksa_ya_da_bozuksa_uygulanamaz_yeniden_uret_notu(tmp_path):
     with pytest.raises(Uygulanamaz):
         kc.katalog_ara([{"linux"}], None, tmp_path / "yok.db")
     bozuk = tmp_path / "bozuk.db"
     bozuk.write_bytes(b"SQLite format 3\x00" + b"\xff" * 200)
-    with pytest.raises(Taranamadi):
-        kc.katalog_ara([{"linux"}], None, bozuk)
+    eski = tmp_path / "eski.db"
+    sqlite3.connect(eski).execute("CREATE TABLE repo(ad TEXT)").connection.close()  # eski şema
+    for yol in (bozuk, eski):
+        with pytest.raises(Uygulanamaz, match="katalog bozuk: yeniden üret"):
+            kc.katalog_ara([{"linux"}], None, yol)
+
+
+def test_baglanti_kapanir(tmp_path, monkeypatch):
+    yol, kapanan = katalog_kur(tmp_path), []
+    gercek = sqlite3.connect
+
+    class Izli:
+        def __init__(self, *a, **k):
+            self.b = gercek(*a, **k)
+
+        def execute(self, *a):
+            return self.b.execute(*a)
+
+        def close(self):
+            kapanan.append(True)
+            self.b.close()
+
+    monkeypatch.setattr(kc.sqlite3, "connect", Izli)
+    kc.katalog_ara([{"linux"}], None, yol)
+    assert kapanan == [True]
 
 
 def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():

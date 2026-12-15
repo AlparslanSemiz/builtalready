@@ -1,9 +1,11 @@
 """Yerel katalogu üretir (`omurga/kesif_katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
 dökümü, Hugging Face `ossinsight/github-repos` (ODC-BY, atıf: "OSSInsight (PingCAP)"; 2026-10-22'de
 dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez):
-`uv run --with duckdb python -m omurga.kesif_katalog_kur [--esik 50]`. Adımlar: (1) 29 Parquet
-dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar), ara
-dizinde dosya başına sonuç; var olan atlanır (yarıda kalan koşu sürer). HF anonim hız sınırına
+`uv run --with 'duckdb==2.0.1' python -m omurga.kesif_katalog_kur [--esik 50]`. Ağ erişimi
+`omurga.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve HF'yi
+kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1) 29
+Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
+ara dizinde dosya başına sonuç; var olan atlanır (yarıda kalan koşu sürer). HF anonim hız sınırına
 uyulur: dosya başına `BEKLEME` sn, 429'da `GERI_CEKILME` sn (≈ 30 dk); (2) konular tek dosyadan
 birleşir; (3) Homebrew anlatımı önbellekteki dizinden (`kesif_paketler`) depo adıyla bağlanır; (4)
 SQLite FTS5 (porter) geçici dosyaya yazılır, bitince yerine konur."""
@@ -48,7 +50,7 @@ CREATE TABLE meta(anahtar TEXT PRIMARY KEY, deger TEXT);
 
 def baglan() -> tuple[Any, type[Exception]]:
     """DuckDB bağlantısı (httpfs, 1,5 GB bellek, 4 iş parçacığı) ve hata türü."""
-    import duckdb  # type: ignore[import-not-found]  # noqa: PLC0415  # yalnız `uv run --with duckdb`
+    import duckdb  # type: ignore[import-not-found]  # noqa: PLC0415  # yalnız `uv run --with duckdb==…`
 
     baglanti = duckdb.connect()
     baglanti.execute("INSTALL httpfs; LOAD httpfs; SET memory_limit='1500MB'; SET threads=4;")
