@@ -229,4 +229,4 @@ def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> N
 
 def katalog_notu(aday: dict) -> list[str]:
     """Kalite notu: ölçüler canlı değil, katalogdan (bayat) geldiyse söyler."""
-    return ["ölçüler katalogdan (bayat)"] if aday.pop("katalog_bayat", False) else []
+    return ["ölçüler katalogdan (bayat)"] if aday.get("katalog_bayat") else []

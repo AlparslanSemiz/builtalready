@@ -13,6 +13,16 @@ GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
 SUTUNLAR += ("açık kayıt", "sahip", "scorecard", "kalite notu", "kaynak", "bizde")
 DEPO_YOLU = re.compile(r"repos/[^/]+/[^/]+")
+# `--json` adayında yalnız bunlar (açık izdüşüm): iç alanlar (`metin`, `rrf`, `readme*`,
+# `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
+JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
+JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi")
+
+
+def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
+    """`--json` çıktısı: sonuç olduğu gibi, adaylar yalnız `JSON_ALANLARI` ile."""
+    adaylar = [{k: a[k] for k in JSON_ALANLARI if k in a} for a in sonuc["adaylar"]]
+    return sonuc | {"adaylar": adaylar}
 
 
 def hucre(metin: object) -> str:

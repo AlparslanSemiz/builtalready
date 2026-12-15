@@ -228,7 +228,8 @@ def main(argv: list[str] | None = None) -> None:
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
     sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:
-        print(json.dumps(sonuclar if arg.yazilan else sonuclar[0], ensure_ascii=False, indent=2))
+        cikti = [kt.json_izdusumu(s) for s in sonuclar]
+        print(json.dumps(cikti if arg.yazilan else cikti[0], ensure_ascii=False, indent=2))
     else:
         print("\n\n".join(tablo(s, arg.hepsi) for s in sonuclar))
     if not all(s["bakilan_kaynaklar"] for s in sonuclar):

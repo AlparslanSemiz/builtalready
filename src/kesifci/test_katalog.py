@@ -98,6 +98,7 @@ def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():
     assert (canli["yildiz"], canli["lisans"], kc.katalog_notu(canli)) == (5, "MIT", [])
     assert (bayat["yildiz"], bayat["lisans"], bayat["arsiv"]) == (9, "MIT", True)
     assert kc.katalog_notu(bayat) == ["ölçüler katalogdan (bayat)"] and "katalog" not in bayat
+    assert kc.katalog_notu(bayat) == ["ölçüler katalogdan (bayat)"]  # okumak alanı silmez
 
 
 def test_tara_katalogu_kaynak_sayar_yoksa_olcumu_bozmaz(monkeypatch, tmp_path):

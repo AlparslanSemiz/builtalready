@@ -139,6 +139,7 @@ def test_json_cikti_hazir_arac_alanlarini_tasir(kayitli_ag, capsys):
     ovm.main([SORGU, "--json"])
     veri = json.loads(capsys.readouterr().out)
     assert {"aranan", "bakilan_kaynaklar", "taranamadi", "adaylar"} <= set(veri)
+    assert all(set(a) <= set(ovm.kt.JSON_ALANLARI) for a in veri["adaylar"])  # iç alan yok
 
 
 def test_yalniz_https():

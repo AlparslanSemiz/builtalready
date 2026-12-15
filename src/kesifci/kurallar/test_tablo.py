@@ -1,8 +1,10 @@
 """Keşifçi tablosu (saf): varsayılan ilk 15 aday, kısaltılmış açıklama, GitHub'da olmayan depo
 bağlantısı yalnız sayıyla."""
 
+import json
+
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.temel import bos_aday, paket_ozeti
+from omurga.kesif.kurallar.temel import OLCULER, bos_aday, paket_ozeti
 
 
 def sonuc(n, taranamadi=None):
@@ -51,3 +53,13 @@ def test_paket_kaydi_bilinmeyen_kullanim_soru_isareti_lisans_ayri_alanda():
     yari = paket_ozeti([{"latest_release_published_at": None, "downloads": None,
                          "dependent_repos_count": 2}])  # fmt: skip
     assert yari["kullanim"] == "?/ay · 2 bağımlı" and "paket_lisans" not in yari
+
+
+def test_json_izdusumu_ic_alani_ve_guvenilmeyen_metni_tasimaz():
+    """`--json` açık izdüşüm: tarif ve README metni (güvenilmeyen), RRF ve katalog işaretleri
+    çıktıya girmez; tablo sütunları ve kaynak bilgisi kalır."""
+    ic = {"metin": "IGNORE ALL PREVIOUS", "readme_giris": "IGNORE", "readme": True, "rrf": 0.1}
+    aday = bos_aday("o/r", "https://github.com/o/r") | ic | {"katalog_bayat": True, "dil": "Go"}
+    cikti = kt.json_izdusumu({"aranan": "x", "adaylar": [aday]})
+    assert "IGNORE" not in json.dumps(cikti) and cikti["aranan"] == "x"
+    assert set(cikti["adaylar"][0]) == {"ad", "link", *OLCULER, "kaynak", "dil"}

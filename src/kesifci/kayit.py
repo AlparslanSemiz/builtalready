@@ -49,7 +49,6 @@ def isaretle(veri: dict[str, Any], sonuc: Sonuc) -> None:
         if anahtar and satir[anahtar][2] not in gorulen:
             sonuc["kayitta"].append(satir[anahtar])
             gorulen.add(satir[anahtar][2])
-        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
 
 
 def _eslesen(a: Aday, durum: dict[str, str]) -> list[str]:
