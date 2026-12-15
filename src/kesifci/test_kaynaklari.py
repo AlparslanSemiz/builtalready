@@ -46,7 +46,7 @@ def test_github_ara_reddedilen_varyanti_atlar_eksik_saymaz(monkeypatch):
     cagri = []
 
     def github(yol, parametre=None, ham=False):
-        cagri.append(parametre["q"])
+        cagri.append((parametre or {})["q"])
         if len(cagri) == 1:
             raise Uygulanamaz("gh api search/repositories: HTTP 422")
         return json.dumps({"items": [{"full_name": "o/r", "description": "x"}]})
