@@ -14,12 +14,9 @@ ESIK, UZUN_ESIK, AZAMI = 0.5, 0.3, 10  # ağırlıklı ilgi eşiği (üçten ço
 BREW = "https://formulae.brew.sh"
 
 
-def _depo(*adresler: object) -> str | None:
-    """İlk GitHub deposu adresinden `sahip/depo`; yoksa None."""
-    for adres in adresler:
-        if isinstance(adres, str) and (m := temel.DEPO.search(adres)):
-            return m.group(1)
-    return None
+def _depo(depo_coz: temel.DepoCoz, *adresler: object) -> str | None:
+    """İlk GitHub deposu adresinden `sahip/depo` (`depo_coz`: gerçek host denetimi); yoksa None."""
+    return next((d for d in map(depo_coz, adresler) if d), None)
 
 
 def _sayi(metin: object) -> int:
@@ -28,9 +25,12 @@ def _sayi(metin: object) -> int:
     return int(rakam) if rakam.isdigit() else 0
 
 
-def brew_kayitlari(formuller: list[dict], casklar: list[dict], kurulum: dict) -> list[list]:
+def brew_kayitlari(
+    formuller: list[dict], casklar: list[dict], kurulum: dict, depo_coz: temel.DepoCoz
+) -> list[list]:
     """formula.json ve cask.json'dan sade kayıtlar: (ad, açıklama, depo, kurulum/30 gün, tür).
-    `kurulum`: {"formula": analitik, "cask": analitik} (her biri `items` listeli)."""
+    `kurulum`: {"formula": analitik, "cask": analitik} (her biri `items` listeli); depo adresini
+    `depo_coz` çözer."""
     sayi = {
         tur: {i.get(tur): _sayi(i.get("count")) for i in (kurulum.get(tur) or {}).get("items", [])}
         for tur in ("formula", "cask")
@@ -39,11 +39,11 @@ def brew_kayitlari(formuller: list[dict], casklar: list[dict], kurulum: dict) ->
     for f in formuller:
         urls = f.get("urls") or {}
         adresler = ((urls.get("head") or {}).get("url"), f.get("homepage"))
-        depo = _depo(*adresler, (urls.get("stable") or {}).get("url"))
+        depo = _depo(depo_coz, *adresler, (urls.get("stable") or {}).get("url"))
         kurulan = sayi["formula"].get(f["name"], 0)
         kayitlar.append([f["name"], f.get("desc") or "", depo, kurulan, "formula"])
     for c in casklar:
-        depo = _depo(c.get("homepage"), c.get("url"))
+        depo = _depo(depo_coz, c.get("homepage"), c.get("url"))
         adi = " ".join([c["token"], *(c.get("name") or [])])
         kayitlar.append([adi, c.get("desc") or "", depo, sayi["cask"].get(c["token"], 0), "cask"])
     return kayitlar

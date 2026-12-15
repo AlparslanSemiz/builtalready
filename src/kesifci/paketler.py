@@ -13,7 +13,7 @@ import threading
 from collections.abc import Callable
 
 from omurga.kesif import onbellek
-from omurga.kesif._dis import BICIM_HATASI, Taranamadi, getir, json_oku
+from omurga.kesif._dis import BICIM_HATASI, Taranamadi, getir, json_oku, kaynaklar
 from omurga.kesif.kurallar import paket
 
 GUN = 86_400
@@ -43,7 +43,7 @@ def brew_indir() -> list[list]:
     }
     kurulum = {"formula": veri["formula_kurulum"], "cask": veri["cask_kurulum"]}
     try:
-        return paket.brew_kayitlari(veri["formula"], veri["cask"], kurulum)
+        return paket.brew_kayitlari(veri["formula"], veri["cask"], kurulum, kaynaklar.github_deposu)
     except BICIM_HATASI as hata:
         raise Taranamadi(f"Homebrew dizini biçim dışı ({type(hata).__name__})") from hata
 

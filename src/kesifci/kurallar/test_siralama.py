@@ -1,5 +1,6 @@
 """Sorgu genişletme, tekilleştirme ve sıralama (saf, ağsız)."""
 
+import re
 from datetime import date
 
 from omurga.kesif.kurallar import siralama, temel
@@ -41,6 +42,12 @@ def depo(ad, yildiz, aciklama, **ek):
     return temel.aday_repodan(r | ek)
 
 
+def _coz(adres):
+    """Sınama çözücüsü (gerçeği `kaynaklar.github_deposu`, G/Ç katmanında sınanır)."""
+    m = re.search(r"github\.com/([\w-]+/[\w-]+)", adres) if isinstance(adres, str) else None
+    return m.group(1) if m else None
+
+
 def test_paket_deposuna_cozulur_ve_github_adayiyla_birlesir():
     npm = {
         "package": {"name": "x-cli", "links": {"repository": "git+https://github.com/o/x.git"}},
@@ -48,8 +55,10 @@ def test_paket_deposuna_cozulur_ve_github_adayiyla_birlesir():
     }
     adaylar = {}
     temel.ekle(adaylar, [depo("o/X", 5, "x") | {"rrf": siralama.rrf(1)}], "github-arama")
-    temel.ekle(adaylar, [temel.npm_adayi(npm) | {"rrf": siralama.rrf(2)}], "npm")
-    temel.ekle(adaylar, [temel.crate_adayi({"name": "solo", "recent_downloads": 30})], "crates.io")
+    temel.ekle(adaylar, [temel.npm_adayi(npm, _coz) | {"rrf": siralama.rrf(2)}], "npm")
+    temel.ekle(
+        adaylar, [temel.crate_adayi({"name": "solo", "recent_downloads": 30}, _coz)], "crates.io"
+    )
     assert adaylar["o/x"]["kaynak"] == ["github-arama", "npm"]
     assert adaylar["o/x"]["indirme_ay"] == 900 and adaylar["o/x"]["yildiz"] == 5
     assert adaylar["o/x"]["rrf"] == 1 / 11 + 1 / 12  # iki kaynağın sırası toplanır

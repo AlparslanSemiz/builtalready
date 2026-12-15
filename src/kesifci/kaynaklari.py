@@ -21,6 +21,7 @@ from omurga.kesif._dis import (
     Uygulanamaz,
     getir,
     json_oku,
+    kaynaklar,
     sema,
     toml_oku,
 )
@@ -138,12 +139,14 @@ def paket_ara(sorgu: str, kayit: str) -> list[temel.Aday]:
         if dil not in (None, "javascript", "typescript"):
             return []
         adres = f"https://registry.npmjs.org/-/v1/search?text={metin}&size={PAKET_AZAMI}"
-        adaylar = [temel.npm_adayi(o) for o in json_oku(https_oku(adres)).get("objects", [])]
+        bulunan = json_oku(https_oku(adres)).get("objects", [])
+        adaylar = [temel.npm_adayi(o, kaynaklar.github_deposu) for o in bulunan]
     elif dil not in (None, "rust"):
         return []
     else:
         adres = f"https://crates.io/api/v1/crates?q={metin}&per_page={PAKET_AZAMI}"
-        adaylar = [temel.crate_adayi(c) for c in json_oku(https_oku(adres)).get("crates", [])]
+        bulunan = json_oku(https_oku(adres)).get("crates", [])
+        adaylar = [temel.crate_adayi(c, kaynaklar.github_deposu) for c in bulunan]
     return [a | {"rrf": siralama.rrf(n)} for n, a in enumerate(adaylar, 1)]
 
 

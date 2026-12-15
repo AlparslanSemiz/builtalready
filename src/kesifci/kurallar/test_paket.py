@@ -1,5 +1,7 @@
 """Paket yöneticisi dizininde yerel arama (saf, ağsız)."""
 
+import re
+
 from omurga.kesif.kurallar import paket, siralama, temel
 
 SOZLUK = {"dolgu": ["a", "for"], "diller": {}, "es_anlam": {}}
@@ -20,8 +22,14 @@ FORMULLER = [
 KURULUM = {"formula": {"items": [{"formula": "tmux", "count": "120,345"}]}, "cask": {}}
 
 
+def _coz(adres):
+    """Sınama çözücüsü (gerçeği `kaynaklar.github_deposu`, G/Ç katmanında sınanır)."""
+    m = re.search(r"github\.com/([\w-]+/[\w-]+)", adres) if isinstance(adres, str) else None
+    return m.group(1) if m else None
+
+
 def kayitlar():
-    return paket.brew_kayitlari(FORMULLER, [{"token": "t", "desc": "Terminal app"}], KURULUM)
+    return paket.brew_kayitlari(FORMULLER, [{"token": "t", "desc": "Terminal app"}], KURULUM, _coz)
 
 
 def test_brew_kaydi_depoya_cozulur_ve_kurulum_sayisi_okunur():

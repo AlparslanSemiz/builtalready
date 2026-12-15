@@ -30,9 +30,7 @@ AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 
 def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> None:
     """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından."""
-    eksik = [
-        a for a in adaylar.values() if a["yildiz"] == "?" and temel.REPO_ADI.fullmatch(a["ad"])
-    ]
+    eksik = [a for a in adaylar.values() if a["yildiz"] == "?" and temel.depo_mu(a["ad"])]
     eksik = eksik[:ZENGIN_AZAMI]
     cevaplar = kk.eszamanli([functools.partial(kk.gh_oku, f"repos/{a['ad']}") for a in eksik])
     for a, cevap in zip(eksik, cevaplar, strict=True):
@@ -48,6 +46,7 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
 def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
     """Katalogdan (bayat) gelen adayların depo adı taşındıysa (GitHub eski adı yeni depoya
     yönlendirir) (aday, yeni `sahip/ad`); okunamayan aday atlanır (yalnız kayıt eşleşmesi için)."""
+    adaylar = [a for a in adaylar if temel.depo_mu(a["ad"])]
     cevaplar = kk.eszamanli([functools.partial(kk.gh_oku, f"repos/{a['ad']}") for a in adaylar])
     tasinan = []
     for a, cevap in zip(adaylar, cevaplar, strict=True):
@@ -55,7 +54,7 @@ def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
             yeni = str(json_oku(cevap.result())["full_name"])
         except kk.HATA:
             continue
-        if yeni.lower() != a["ad"].lower() and temel.REPO_ADI.fullmatch(yeni):
+        if yeni.lower() != a["ad"].lower() and temel.depo_mu(yeni):
             tasinan.append((a, yeni))
     return tasinan
 
@@ -66,7 +65,11 @@ def readme_oku(
     """README'de eşleşip adında, açıklamasında, konusunda terimin hepsi geçmeyen adayların (en
     yıldızlı `README_AZAMI`) README girişini `readme_giris`'e yazar: kendini README'de anlatan
     araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez."""
-    eksik = [a for a in adaylar.values() if a.get("readme") and siralama.ilgi(a, kumeler) < 1]
+    eksik = [
+        a
+        for a in adaylar.values()
+        if a.get("readme") and temel.depo_mu(a["ad"]) and siralama.ilgi(a, kumeler) < 1
+    ]
     eksik.sort(key=lambda a: -a["yildiz"] if isinstance(a["yildiz"], int) else 0)
     eksik = eksik[:README_AZAMI]
     oku = [functools.partial(kk.gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]

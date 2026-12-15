@@ -10,6 +10,7 @@ import ast
 import datetime as dt
 import json
 import re
+import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -23,6 +24,8 @@ BIRIMLER = SEMA["$defs"]["birim"]["enum"]
 SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TABLOLAR = ("kaynak", "elenen", "yazilan")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
+DEPO_ADI = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")  # `..` ve tek `.` kesimi yok
+GITHUB_HOSTLARI = frozenset({"github.com", "www.github.com"})
 SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
 # kayıt isteyen kod: her Python ve PowerShell dosyası, iş akışı ve eylem, launchd işi
 KOD = re.compile(r".*\.(pyw?|ps1)|\.github/.*\.ya?ml|host/.*\.plist")
@@ -164,6 +167,28 @@ def repo_adi(url: str) -> str | None:
     """GitHub repo adresinden `sahip/ad` adını verir; GitHub değilse None."""
     m = GITHUB_REPO.fullmatch(url)
     return m.group(1) if m else None
+
+
+def github_deposu(adres: object) -> str | None:
+    """Adresteki GitHub deposu `sahip/ad` (harfler korunur) ya da None. Host `urllib.parse` ile
+    denetlenir: yalnız github.com (www.); `notgithub.com/…` ya da başka hostun yolundaki
+    `github.com/…` değil. https, git+https, git://, ssh://, `git@github.com:sahip/ad` ve şemasız
+    `github.com/sahip/ad`; `.git` eki düşer, `..` taşıyan ad reddedilir."""
+    if not isinstance(adres, str):
+        return None
+    metin = adres.strip()
+    if metin.startswith("git@github.com:"):
+        metin = "ssh://git@github.com/" + metin.removeprefix("git@github.com:")
+    elif "://" not in metin:
+        metin = f"https://{metin}"
+    try:
+        parca = urllib.parse.urlsplit(metin)
+        host = parca.hostname
+    except ValueError:
+        return None
+    sahip, _, kalan = parca.path.lstrip("/").partition("/")
+    ad = f"{sahip}/{kalan.split('/')[0].removesuffix('.git')}"
+    return ad if host in GITHUB_HOSTLARI and DEPO_ADI.fullmatch(ad) else None
 
 
 def kayit_durumu(veri: dict) -> dict[str, str]:

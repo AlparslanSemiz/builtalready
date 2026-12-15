@@ -3,17 +3,18 @@ awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
 `omurga/kesif/kaynaklari.py`, sıralama `siralama.py`, ölçüm `olcum.py`."""
 
 import re
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Callable, Iterable
+from typing import Any, TypeGuard
 
 Aday = dict[str, Any]  # kaynaklara göre değişen alanlı aday satırı (JSON benzeri)
+DepoCoz = Callable[[object], str | None]  # adres → GitHub `sahip/ad` (G/Ç katmanından verilir)
 LISTE_AZAMI = 6
 ACIKLAMA_AZAMI = (
     350  # GitHub depo açıklamasının üst sınırı; başka kaynağın anlatımı da en çok bu kadar
 )
-REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
+# depo adı: `..` yok, sahip `.` ile başlamaz, ad tek `.` değil (API yolu dışına çıkılmaz)
+REPO_ADI = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
-DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 KONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # C0 ve C1 denetim karakterleri (ESC, CSI, OSC)
 OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
@@ -28,12 +29,21 @@ OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
 )
 
 
+def depo_mu(ad: object) -> TypeGuard[str]:
+    """`ad` GitHub API yoluna girebilecek bir `sahip/ad` mı (`REPO_ADI`)."""
+    return isinstance(ad, str) and bool(REPO_ADI.fullmatch(ad))
+
+
 def aday_repodan(r: dict[str, Any]) -> Aday:
-    """GitHub repo nesnesinden aday satırı; olmayan alan "?" kalır."""
+    """GitHub repo nesnesinden aday satırı; olmayan alan "?" kalır. Biçim dışı `full_name` (ör.
+    `..` taşıyan) aday olmaz: `ValueError` (depo adının API yoluna giden tek kapısı)."""
+    if not depo_mu(ad := r.get("full_name")):
+        raise ValueError("depo adı biçim dışı")
     sahip = (r.get("owner") or {}).get("type")
+    link = r.get("html_url")
     return {
-        "ad": r["full_name"],
-        "link": r.get("html_url") or f"https://github.com/{r['full_name']}",
+        "ad": ad,
+        "link": link if str(link).startswith("https://github.com/") else f"https://github.com/{ad}",
         "yildiz": r.get("stargazers_count", "?"),
         "son_itme": (r.get("pushed_at") or "?")[:10],
         "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
@@ -46,7 +56,7 @@ def aday_repodan(r: dict[str, Any]) -> Aday:
         "kaynak": [],
         "dil": r.get("language") or "",
         "arsiv": bool(r.get("archived")),
-        "metin": " ".join([r["full_name"], r.get("description") or "", *r.get("topics", [])]),
+        "metin": " ".join([ad, r.get("description") or "", *r.get("topics", [])]),
         "konular": list(r.get("topics") or []),
         "aciklama": r.get("description") or "?",
     }
@@ -70,9 +80,11 @@ def bos_aday(ad: str, link: str) -> Aday:
 
 
 def aday_linkten(baslik: str, link: str) -> Aday:
-    """Bağlantı GitHub reposuysa repo adayı, değilse başlıklı boş aday kurar."""
+    """Bağlantı GitHub reposuysa (geçerli depo adıyla) repo adayı, değilse başlıklı boş aday."""
     m = GITHUB_LINKI.fullmatch(link)
-    return bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(baslik, link)
+    if m and REPO_ADI.fullmatch(m.group(1)):
+        return bos_aday(m.group(1), f"https://github.com/{m.group(1)}")
+    return bos_aday(baslik, link)
 
 
 def temizle(metin: object) -> str:
@@ -128,11 +140,12 @@ def liste_ara(metin: str, sorgu: str) -> list[Aday]:
 def paket_adayi(
     ad: str, aciklama: str | None, depo: str | None, kayit_indirme: tuple[str, int | None]
 ) -> Aday:
-    """Paket kaydından aday: GitHub deposu çözülürse depo adıyla (öteki kaynaklarla birleşir),
-    yoksa paket adı ve kayıt sayfasıyla; `kayit_indirme` (kayıt sayfası, aylık indirme)."""
+    """Paket kaydından aday: `depo` (çözülmüş GitHub `sahip/ad`) varsa depo adıyla (öteki
+    kaynaklarla birleşir), yoksa paket adı ve kayıt sayfasıyla; `kayit_indirme` (kayıt sayfası,
+    aylık indirme)."""
     kayit, indirme_ay = kayit_indirme
-    m = DEPO.search(depo or "")
-    aday = bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(ad, kayit)
+    gecerli = depo if depo and REPO_ADI.fullmatch(depo) else None
+    aday = bos_aday(gecerli, f"https://github.com/{gecerli}") if gecerli else bos_aday(ad, kayit)
     return aday | {
         "metin": f"{ad} {aciklama or ''}",
         "indirme_ay": indirme_ay,
@@ -140,20 +153,22 @@ def paket_adayi(
     }
 
 
-def npm_adayi(o: dict[str, Any]) -> Aday:
-    """npm arama nesnesinden aday (aylık indirme `downloads.monthly`)."""
+def npm_adayi(o: dict[str, Any], depo_coz: DepoCoz) -> Aday:
+    """npm arama nesnesinden aday (aylık indirme `downloads.monthly`); depo adresini `depo_coz`
+    çözer (gerçek host denetimi G/Ç katmanında: `kaynaklar.github_deposu`)."""
     p = o["package"]
     kayit = f"https://www.npmjs.com/package/{p['name']}"
-    depo = (p.get("links") or {}).get("repository")
+    depo = depo_coz((p.get("links") or {}).get("repository"))
     aylik = (o.get("downloads") or {}).get("monthly")
     return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik)) | {"eko": "npm"}
 
 
-def crate_adayi(c: dict[str, Any]) -> Aday:
-    """crates.io arama nesnesinden aday (son 90 gün indirmesinin aylığı)."""
+def crate_adayi(c: dict[str, Any], depo_coz: DepoCoz) -> Aday:
+    """crates.io arama nesnesinden aday (son 90 gün indirmesinin aylığı; depo `depo_coz`)."""
     kayit = f"https://crates.io/crates/{c['name']}"
     aylik = (c.get("recent_downloads") or 0) // 3
-    aday = paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    depo = depo_coz(c.get("repository"))
+    aday = paket_adayi(c["name"], c.get("description"), depo, (kayit, aylik))
     return aday | {"eko": "cargo"}
 
 

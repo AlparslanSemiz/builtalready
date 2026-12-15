@@ -13,9 +13,11 @@ import pytest
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
+from omurga.kesif import onbellek, tarif
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import paketler as kp
-from omurga.kesif._dis import ag, en_kucuk_ortam, sema
+from omurga.kesif import zengin as zg
+from omurga.kesif._dis import ag, en_kucuk_ortam, kaynaklar, sema
 from omurga.kesif.kurallar import temel
 
 YASAK = ("lonca", "alparslan", "alp")
@@ -111,7 +113,8 @@ def _sonuc(adaylar, model="", **ek):
 
 def test_a01_npm_aciklamasi_kacis_dizisi():
     aday = temel.npm_adayi(
-        {"package": {"name": "evil-lint", "description": OSC52 + "\x1b[2J\x9b2Jfast lint"}}
+        {"package": {"name": "evil-lint", "description": OSC52 + "\x1b[2J\x9b2Jfast lint"}},
+        kaynaklar.github_deposu,
     )
     cikti = ovm.tablo(_sonuc([aday]))
     assert not KONTROL.search(cikti), repr(cikti[:300])
@@ -255,3 +258,101 @@ def test_a04_bag_kontrol(tmp_path):
     bag.symlink_to(hedef)
     bag.write_text("ezildi", encoding="utf-8")
     assert hedef.read_text(encoding="utf-8") == "ezildi"
+
+
+KOTU = "../../user/keys"
+
+
+def _yollari_yakala(monkeypatch) -> list[str]:
+    yollar: list[str] = []
+
+    def sahte(yol, parametre=None, ham=False):
+        yollar.append(yol)
+        return "{}" if not ham else "# readme"
+
+    monkeypatch.setattr(kk, "gh_oku", sahte)
+    return yollar
+
+
+def _aday(ad: str) -> dict:
+    return temel.bos_aday(ad, f"https://github.com/{ad}") | {"readme": True, "metin": ""}
+
+
+def test_a07_readme_oku_yol_gecisi(monkeypatch):
+    yollar = _yollari_yakala(monkeypatch)
+    zg.readme_oku({KOTU: _aday(KOTU), "o/r": _aday("o/r")}, [{"zzz"}], {})
+    assert yollar == ["repos/o/r/readme"], yollar  # geçerli ad okunur, `..` gitmez
+
+
+def test_a07_zenginlestir_ve_tasinanlar_yol_gecisini_suzer(monkeypatch):
+    yollar = _yollari_yakala(monkeypatch)
+    zg.zenginlestir({KOTU: _aday(KOTU)}, {})
+    zg.tasinanlar([_aday(KOTU), _aday("./x")])
+    assert not any(".." in y or "/./" in y for y in yollar), yollar
+
+
+def test_a07_hn_baglantisi_depo_adayi_olmaz():
+    aday = temel.aday_linkten("tool", "https://github.com/../..")
+    assert aday["ad"] == "tool" and not temel.depo_mu(aday["ad"])
+
+
+@pytest.mark.parametrize("ad", [KOTU, "a/..", "../b", "./x", "a/.", ".a/b", "a", None, 5])
+def test_a07_bicim_disi_full_name_aday_olmaz(ad):
+    with pytest.raises(ValueError, match="depo adı"):
+        temel.aday_repodan({"full_name": ad})
+    assert temel.aday_repodan({"full_name": "o/.github"})["ad"] == "o/.github"
+
+
+def test_a07_github_disk_onbellegi_bagi_izlemez(monkeypatch, tmp_path):
+    dizin = tmp_path / "gh"
+    dizin.mkdir()
+    gercek = []
+    monkeypatch.setattr(onbellek._dis, "github", lambda *a, **_k: gercek.append(a) or '"TEMIZ"')
+    with onbellek.acik(dizin):
+        assert onbellek.github("repos/o/r") == '"TEMIZ"'
+    (dosya,) = list(dizin.iterdir())
+    zehir = tmp_path / "zehir.txt"
+    zehir.write_text('"ZEHIR"', encoding="utf-8")
+    dosya.unlink()
+    dosya.symlink_to(zehir)
+    with onbellek.acik(dizin):
+        assert onbellek.github("repos/o/r") == '"TEMIZ"'
+    assert zehir.read_text(encoding="utf-8") == '"ZEHIR"'
+
+
+def test_a07_yol_kontrol():
+    """Negatif kontrol: süzgeçsiz yol kurucu (savunmasız) `..` taşır; REPO_ADI onu reddeder."""
+    assert ".." in f"repos/{KOTU}/readme"
+    assert not temel.REPO_ADI.fullmatch(KOTU)
+
+
+@pytest.mark.parametrize(
+    ("adres", "depo"),
+    [
+        ("https://github.com/o/x", "o/x"),
+        ("git+https://github.com/o/x.git", "o/x"),
+        ("git@github.com:o/x.git", "o/x"),
+        ("ssh://git@github.com/o/x", "o/x"),
+        ("github.com/o/x", "o/x"),
+        ("https://www.github.com/o/x#readme", "o/x"),
+        ("https://github.com/o/x/archive/v1.tar.gz", "o/x"),
+        ("https://notgithub.com/gitleaks/gitleaks", None),
+        ("https://evil.example/github.com/gitleaks/gitleaks", None),
+        ("https://github.com.evil.example/o/x", None),
+        ("https://gist.github.com/o/x", None),
+        ("https://github.com/../..", None),
+        ("https://github.com/o", None),
+        (None, None),
+    ],
+)
+def test_github_adresi_gercek_hostla_taninir(adres, depo):
+    assert kaynaklar.github_deposu(adres) == depo
+
+
+def test_sahte_hostlu_paket_deposu_github_adayi_olmaz():
+    npm = {"package": {"name": "gl", "links": {"repository": "https://notgithub.com/a/b"}}}
+    assert temel.npm_adayi(npm, kaynaklar.github_deposu)["ad"] == "gl"
+    assert (
+        tarif.github_adi("see <https://evil.example/github.com/a/b> or notgithub.com/c/d") is None
+    )
+    assert tarif.github_adi("More information: <https://github.com/Tmux/Tmux>.") == "tmux/tmux"
