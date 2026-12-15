@@ -11,6 +11,7 @@ import itertools
 import math
 import os
 import pathlib
+import re
 import sqlite3
 from collections.abc import Iterable, Iterator
 
@@ -163,6 +164,30 @@ def katalog_tara(sorgu: str) -> list:
     """Sorgunun terim kümeleri ve dil süzgeciyle katalog araması (`once_var_mi` kaynağı)."""
     sozluk = kk.sozluk()
     return katalog_ara(kesif_sira.kumeler(sorgu, sozluk), kesif_sira.terimler(sorgu, sozluk)[1])
+
+
+AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)
+    "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, r.arsivli "
+    "FROM repo r WHERE lower(r.ad) = ? OR (? AND lower(r.ad) LIKE ? ESCAPE '\\') "
+    "ORDER BY r.yildiz DESC LIMIT 1"
+)
+AD = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
+
+
+def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
+    """Model ad tahminlerinden yalnız katalogda bulunan depolar (aday uydurulmaz): "sahip/ad" tam
+    eşleşir; yalnız ad verilmişse o adlı en çok yıldızlı depo. Biçim dışı ad atlanır."""
+    bulunan = []
+    for ham in adlar:
+        ad = "-".join(ham.strip().lower().split())
+        if not AD.fullmatch(ad):
+            continue
+        desen = "%/" + re.sub(r"([\\%_])", r"\\\1", ad)
+        satir = _oku(yol, AD_SORGU, (ad, "/" not in ad, desen))
+        aday = katalog_adayi(satir[0], len(bulunan) + 1) if satir else None
+        if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
+            bulunan.append(aday)
+    return bulunan
 
 
 def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> None:

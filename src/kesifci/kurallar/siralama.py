@@ -120,6 +120,24 @@ def rrf(sira: int, k: int = 10) -> float:
     return 1 / (k + sira)
 
 
+def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> list[Aday]:
+    """Model yolu (plan 2.6): özgün liste, her yeniden yazılmış sorgunun listesi ve katalogda
+    çözülen ad tahminleri RRF (`rrf`, k = 10) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
+    listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"). Eşitlikte özgün
+    sıra."""
+    puan: dict[str, float] = {}
+    satir: dict[str, Aday] = {}
+    etiketli = [("", ozgun), *(("model-sorgu", e) for e in ekler), ("model-ad", adlar)]
+    for etiket, liste in etiketli:
+        for sira, a in enumerate(liste, 1):
+            anahtar = a["ad"].lower()
+            satir.setdefault(anahtar, a)
+            puan[anahtar] = puan.get(anahtar, 0.0) + rrf(sira)
+            if etiket and etiket not in satir[anahtar]["kaynak"]:
+                satir[anahtar]["kaynak"].append(etiket)
+    return [satir[k] for k in sorted(puan, key=lambda k: -puan[k])]
+
+
 def _log(deger: object) -> float:
     return math.log10(1 + deger) if isinstance(deger, int) and deger > 0 else 0.0
 

@@ -1,16 +1,14 @@
 """İhtiyaç metni (başka ellerin yazdığı tarifler: awesome madde ve kategorisi, tldr tanım ve örnek
-cümleleri, Debian uzun paket açıklaması) için saf ayrıştırma ve kaynaştırma. Girdi indirilmiş,
+cümleleri, Debian uzun paket açıklaması) için saf ayrıştırma. Girdi indirilmiş,
 güvenilmeyen veridir: yalnız metin olarak ayrıştırılır, depo adı `REPO_ADI` ile doğrulanır.
 Eşleme ada göre değil, bağlantıdaki `github.com/sahip/ad` iledir; tldr'de bağlantı yoksa yalnız
-tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma kaynak başına ayrı listelerin
-RRF'sidir (tek listede birleştirmek uzun belgeye yaslanır: deney 15.12, `kayit/` "6. tur")."""
+tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma `kesif_sira.kaynastir`'dadır."""
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from omurga.kurallar.kesif import REPO_ADI
-from omurga.kurallar.kesif_sira import rrf
 
 GITHUB = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE)
 SAHTE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})
@@ -97,13 +95,3 @@ def awesome_parcalari(madde: Any) -> tuple[str | None, list[str]]:  # güvenilme
         alanlar += deger if isinstance(deger, list) else []
     parcalar = [str(x)[:PARCA_AZAMI] for x in alanlar if isinstance(x, str) and x.strip()]
     return (depo, list(dict.fromkeys(parcalar))) if depo else (None, [])
-
-
-def kaynastir(listeler: Iterable[Sequence[str]], k: int = 10) -> list[str]:
-    """Kaynak başına sıralı listelerin RRF kaynaşması (k = 10: tek listede üstte olan az
-    cezalanır; deneyde 60'tan iyi). Eşitlikte ilk görünen önce."""
-    puan: dict[str, float] = {}
-    for liste in listeler:
-        for sira, ad in enumerate(liste, 1):
-            puan[ad] = puan.get(ad, 0.0) + rrf(sira, k)
-    return sorted(puan, key=lambda ad: -puan[ad])

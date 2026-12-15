@@ -26,3 +26,12 @@ def test_rapor_karari_yalniz_cekirdekten_uc_durum():
     assert kesif_olcum.olcum_raporu([(cekirdek, eksik)])[1] == 2  # cevap yok, kaynak eksik
     rapor, kod = kesif_olcum.olcum_raporu([(cekirdek, eksik), (cekirdek | {"metin": "r"}, bos)])
     assert kod == 1 and "KALDI (geçmeyen: q; r)" in rapor
+
+
+def test_model_ozeti_gercek_durumu_soyler():
+    acik = kesif_olcum.model_ozeti
+    dustu = {"model": "model yolu kullanılamadı: codex koşmadı"}
+    assert acik([dustu, dustu, {"model": ""}], True).startswith("Model yolu: açık AMA HİÇ")
+    karisik = acik([dustu, {"model": "model yolu (codex): sorgular a"}, {"model": ""}], True)
+    assert karisik == "Model yolu: açık; 1 cümlede kullanıldı, 1 cümlede düştü (codex koşmadı)"
+    assert acik([dustu], False) == "Model yolu: kapalı (--modelsiz)"

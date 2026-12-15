@@ -15,17 +15,18 @@ import bz2
 import contextlib
 import io
 import lzma
+import os
 import pathlib
 import sqlite3
 import sys
+import tempfile
 import time
 import urllib.parse
 import zipfile
 from datetime import UTC, datetime
 
-from omurga import kesif_ihtiyac, kesif_katalog
+from omurga import kesif_ihtiyac, kesif_katalog, kesif_tarif
 from omurga.ag import Taranamadi, getir, getir_bayt, json_oku
-from omurga.kurallar import kesif_tarif
 from omurga.kurallar.kesif import REPO_ADI
 
 KOK = "https://awesome.ecosyste.ms/api/v1"
@@ -140,7 +141,7 @@ def ac(veri: bytes, acici: "bz2.BZ2Decompressor | lzma.LZMADecompressor") -> str
     try:
         acik = acici.decompress(veri, ACIK_AZAMI)
     except (OSError, EOFError, lzma.LZMAError) as hata:
-        raise Taranamadi(f"arşiv açılamadı: {hata}") from hata
+        raise Taranamadi(f"arşiv açılamadı ({type(hata).__name__})") from hata
     if not acici.eof:
         raise Taranamadi("arşiv yarım ya da açılmış boyut sınırı aşıyor")
     return acik.decode("utf-8", "replace")
@@ -164,7 +165,7 @@ def tldr_sayfalari(veri: bytes) -> list[tuple[str, str]]:
         with zipfile.ZipFile(io.BytesIO(veri)) as arsiv:
             sayfalar = [_uye_oku(arsiv, uye) for uye in arsiv.infolist()]
     except (zipfile.BadZipFile, OSError, EOFError) as hata:
-        raise Taranamadi(f"tldr arşivi bozuk: {hata}") from hata
+        raise Taranamadi(f"tldr arşivi bozuk ({type(hata).__name__})") from hata
     return [s for s in sayfalar if s]
 
 
@@ -202,20 +203,44 @@ def brew_adlari(katalog: pathlib.Path) -> dict[str, str]:
 
 
 def yaz(cikis: pathlib.Path, yarim: pathlib.Path, katalog: pathlib.Path, meta: dict) -> int:
-    """Yarım dosyadaki parçaları katalogla birleştirip FTS5 dosyasına yazar (geçici dosya bitince
-    `cikis`'in yerine geçer). Yazılan (depo, kaynak) satırı sayısı."""
-    gecici = cikis.with_suffix(".tmp")
-    gecici.unlink(missing_ok=True)
-    with contextlib.closing(sqlite3.connect(gecici.resolve().as_uri(), uri=True)) as s:
-        s.executescript(SEMA)
-        s.execute("ATTACH DATABASE ? AS y", (f"{yarim.resolve().as_uri()}?mode=ro",))
-        s.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
-        s.executescript(BIRLESTIR)
-        s.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))
-        s.commit()
-        sayi = s.execute("SELECT count(*) FROM metin").fetchone()[0]
-    gecici.replace(cikis)
+    """Yarım dosyadaki parçaları katalogla birleştirip FTS5 dosyasına yazar: dışlayıcı yeni geçici
+    dosya (aynı dizinde), bitince `Path.replace` (rename: bağ izlenmez; `cikis` bağsa bağın yerine
+    geçer, hedefi ezilmez). Yazılan (depo, kaynak) satırı sayısı."""
+    tanitici, ad = tempfile.mkstemp(dir=cikis.parent, prefix=f".{cikis.name}.", suffix=".tmp")
+    os.close(tanitici)
+    gecici = pathlib.Path(ad)
+    try:
+        with contextlib.closing(sqlite3.connect(gecici.resolve().as_uri(), uri=True)) as s:
+            s.executescript(SEMA)
+            s.execute("ATTACH DATABASE ? AS y", (f"{yarim.resolve().as_uri()}?mode=ro",))
+            s.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
+            s.executescript(BIRLESTIR)
+            s.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))
+            s.commit()
+            sayi = s.execute("SELECT count(*) FROM metin").fetchone()[0]
+        gecici.replace(cikis)
+    finally:
+        gecici.unlink(missing_ok=True)
     return sayi
+
+
+def yarim_ac(yarim: pathlib.Path) -> sqlite3.Connection:
+    """İlerleme dosyası: bağ ya da olağan dışı dosyaysa ret (başka dosyaya yazılmaz); bozuk ya da
+    yanlış şemalıysa (kendi önbelleğimiz) silinip baştan açılır."""
+    if yarim.is_symlink() or (yarim.exists() and not yarim.is_file()):
+        raise SystemExit(f"ilerleme dosyası olağan dosya değil ({yarim}); elle bak")
+    y = sqlite3.connect(yarim)
+    try:
+        y.executescript(YARIM)
+        y.execute("SELECT depo, kaynak, parca FROM ham LIMIT 0")
+        y.execute("SELECT liste FROM bitti LIMIT 0")
+    except sqlite3.DatabaseError:
+        y.close()
+        print(f"ilerleme dosyası bozuktu, baştan: {yarim}", file=sys.stderr)
+        yarim.unlink()
+        y = sqlite3.connect(yarim)
+        y.executescript(YARIM)
+    return y
 
 
 def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
@@ -224,8 +249,7 @@ def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
         raise SystemExit(f"katalog yok ({katalog}); önce: kesif_katalog_kur")
     yarim = cikis.with_suffix(".yarim")
     cikis.parent.mkdir(parents=True, exist_ok=True)
-    with contextlib.closing(sqlite3.connect(yarim)) as y:
-        y.executescript(YARIM)
+    with contextlib.closing(yarim_ac(yarim)) as y:
         atlanan = awesome_topla(y, butce)
         y.execute("DELETE FROM ham WHERE kaynak IN ('debian', 'tldr')")
         ikili = debian_topla(y)
@@ -250,6 +274,8 @@ def main(argv: list[str] | None = None) -> None:
         print(kur(arg.cikis, arg.katalog, Butce()))
     except Durdu as hata:
         sys.exit(f"durdu: {hata}; ilerleme saklı, aynı komutla sürdür (ör. bir saat sonra)")
+    except Taranamadi as hata:
+        sys.exit(f"indirilemedi: {hata}; ilerleme saklı, aynı komutla sürdür")
     print(f"Atıf ve lisans: {kesif_ihtiyac.ATIF}. Dosya yalnız bu makinede; dağıtılmaz.")
 
 

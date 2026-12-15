@@ -104,6 +104,10 @@ def _zip() -> bytes:
     return tampon.getvalue()
 
 
+def _agsiz(*_: object, **__: object) -> str:
+    raise Taranamadi("sınamada ağ yok")
+
+
 class SahteAg:
     """awesome.ecosyste.ms, Debian ve tldr cevapları; istenen çağrıda 429 döner."""
 
@@ -186,6 +190,7 @@ def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch
     monkeypatch.setenv("LONCA_KATALOG", str(katalog))
     monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
     monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(ovm, "github", _agsiz)
     monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     sonuc = ovm.tara("fuzzy finder")
@@ -199,3 +204,89 @@ def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch
         and ki.NOT_ANAHTARI in sonuc["taranamadi"]
     )
     assert "Tarif verisi" not in ovm.tablo(sonuc)
+
+
+@pytest.mark.parametrize("bozma", ["kesik", "sema", "tur"])
+def test_bozuk_kesik_ya_da_yanlis_semali_dosya_aramayi_dusurmez(dosyalar, monkeypatch, bozma):
+    """Bozuk ihtiyaç dosyası: yalnız katalog + not (uygulanamaz); soru ölçülemez olmaz."""
+    ihtiyac, katalog = dosyalar
+    if bozma == "kesik":
+        ihtiyac.write_bytes(ihtiyac.read_bytes()[:3000])
+    else:
+        with contextlib.closing(sqlite3.connect(ihtiyac)) as s:
+            if bozma == "sema":
+                s.execute("DROP TABLE tarif")
+            else:  # ad sayı, kimlik metin: yanlış türlü satır düşer, çökme yok
+                s.execute("UPDATE metin SET ad = 7, katalog_id = 'x' WHERE kaynak = 'awesome'")
+            s.commit()
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    notlar: dict[str, str] = {}
+    adaylar = ki.katalog_tara("fuzzy finder", notlar)
+    assert adaylar and "a/finder-kit" in [a["ad"] for a in adaylar]
+    assert (ki.NOT_ANAHTARI in notlar) == (bozma != "tur")
+
+
+def test_ilerleme_dosyasi_bozuksa_bastan_bagsa_ret_cikis_bagsa_hedef_ezilmez(dosyalar, monkeypatch):
+    _, katalog = dosyalar
+    cikis = katalog.with_name("yeni.db")
+    cikis.with_suffix(".yarim").write_bytes(b"bozuk ilerleme")
+    _kur(monkeypatch, SahteAg(), katalog, cikis)  # bozuk ilerleme silinip baştan kuruldu
+    assert _metin(cikis) and not cikis.with_suffix(".yarim").exists()
+    hedef = katalog.with_name("baska.txt")
+    hedef.write_text("dokunma")
+    cikis.unlink()
+    cikis.symlink_to(hedef)
+    _kur(monkeypatch, SahteAg(), katalog, cikis)
+    assert hedef.read_text() == "dokunma" and not cikis.is_symlink() and _metin(cikis)
+    cikis.with_suffix(".yarim").symlink_to(hedef)
+    with pytest.raises(SystemExit, match="olağan dosya değil"):
+        _kur(monkeypatch, SahteAg(), katalog, cikis)
+    assert hedef.read_text() == "dokunma"
+    assert not list(katalog.parent.glob(".*.tmp"))  # geçici dosya kalmadı
+
+
+def test_hata_iletisine_dis_metin_sizmaz():
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w") as z:
+        z.writestr("pages.en/common/GIZLI-ICERIK.md", "x" * 100)
+    with pytest.raises(Taranamadi) as hata:
+        # yerel başlıktaki ad merkez dizinle uyuşmaz: zipfile iletisi iki adı da taşır
+        kur.tldr_sayfalari(tampon.getvalue().replace(b"ICERIK.md", b"ICERIX.md", 1))
+    assert "GIZLI" not in str(hata.value)
+    with pytest.raises(Taranamadi) as hata:
+        kur.ac(b"GIZLI-ICERIK" * 10, lzma.LZMADecompressor())
+    assert "GIZLI" not in str(hata.value)
+
+
+def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, monkeypatch):
+    """Model açık: alt sorgu katalog kaynağından (ihtiyaç metniyle) geçer, modele dönmez; aday tek
+    satır. İhtiyaç yokken ve `--modelsiz` (model=False) iken de tarama sürer."""
+    ihtiyac, katalog = dosyalar
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(ovm, "github", _agsiz)
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    cumle = "I want an interactive tool to pick files from a long list with fuzzy matching"
+    sorulan: list[str] = []
+
+    def oneri(sorgu: str, sor: object = None) -> tuple[dict, str]:
+        sorulan.append(sorgu)
+        assert sorulan.count(sorgu) == 1, "özyineleme: alt sorgu yeniden modele gitti"
+        return {"queries": ["fuzzy finder"], "names": ["fzf"]}, ""
+
+    monkeypatch.setattr(ovm.km, "oneri", oneri)
+    sonuc = ovm.tara(cumle)
+    adlar = [a["ad"] for a in sonuc["adaylar"]]
+    assert sorulan == [cumle] and adlar.count("junegunn/fzf") == 1 and "model" in sonuc["model"]
+    assert "model" in sonuc["bakilan_kaynaklar"]
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("yok.db")))
+    sorulan.clear()
+    sonuc = ovm.tara(cumle)  # ihtiyaç yok: alt sorgunun notu da üst sonuca geçer
+    assert ki.NOT_ANAHTARI in sonuc["taranamadi"] and "junegunn/fzf" in [
+        a["ad"] for a in sonuc["adaylar"]
+    ]
+    sonuc = ovm.tara(cumle, model=False)
+    assert "kapalı" in sonuc["model"] and "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]

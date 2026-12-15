@@ -1,7 +1,7 @@
 """İhtiyaç metni ayrıştırması: eşleme yalnız GitHub bağlantısıyla (ada göre tahmin yok), anlamsız
-ikili düşer, güvenilmeyen JSON biçim dışıysa aday olmaz; kaynaştırma ayrı listelerin RRF'si."""
+ikili düşer, güvenilmeyen JSON biçim dışıysa aday olmaz."""
 
-from omurga.kurallar import kesif_tarif as kt
+from omurga import kesif_tarif as kt
 
 SOURCES = """Package: tmux
 Binary: tmux
@@ -81,10 +81,3 @@ def test_awesome_maddesi_parcalari_bicim_disi_duser():
     assert kt.awesome_parcalari({"project": {"url": "https://example.org"}}) == (None, [])
     assert kt.awesome_parcalari(["liste"]) == (None, [])
     assert kt.awesome_parcalari({"project": "metin"}) == (None, [])
-
-
-def test_kaynastirma_ayri_listelerin_rrf_si():
-    katalog, awesome, tldr = ["a", "b", "c"], ["c", "d"], ["c"]
-    assert kt.kaynastir([katalog, awesome, tldr]) == ["c", "a", "b", "d"]
-    assert kt.kaynastir([["x", "y"], ["y", "x"]]) == ["x", "y"]  # eşitlikte ilk görünen
-    assert kt.kaynastir([]) == []

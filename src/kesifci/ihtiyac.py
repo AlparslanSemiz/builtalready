@@ -24,7 +24,7 @@ from omurga.kesif_katalog import (
     katalog_yolu,
 )
 from omurga.kesif_katalog import katalog_tara as yalniz_katalog
-from omurga.kurallar import kesif, kesif_sira, kesif_tarif
+from omurga.kurallar import kesif, kesif_sira
 
 ATIF = (
     "awesome.ecosyste.ms (CC BY-SA 4.0), tldr-pages (CC BY 4.0), "
@@ -72,11 +72,15 @@ def _listeler(b: sqlite3.Connection, ifade: str, dil: str | None) -> tuple[dict,
     """Katalog listesi ve kaynak başına tarif listeleri (küçük harfli adlar); ad → katalog satırı
     ya da katalog kimliği."""
     satirlar: dict[str, tuple | int] = {}
-    katalog = b.execute(SORGU, (ifade, dil, dil, DERIN)).fetchall()
+    katalog = [s for s in b.execute(SORGU, (ifade, dil, dil, DERIN)) if isinstance(s[0], str)]
     listeler = [[s[0].lower() for s in katalog]]
     satirlar.update((s[0].lower(), s) for s in katalog)
-    for kaynak in KAYNAKLAR:
-        bulunan = b.execute(TARIF, (ifade, kaynak, dil, dil, DERIN)).fetchall()
+    for kaynak in KAYNAKLAR:  # yanlış türlü satır (bozuk ya da elle değişmiş dosya) düşer
+        bulunan = [
+            (k, ad)
+            for k, ad in b.execute(TARIF, (ifade, kaynak, dil, dil, DERIN))
+            if isinstance(k, int) and isinstance(ad, str)
+        ]
         listeler.append([ad.lower() for _, ad in bulunan])
         for kimlik, ad in bulunan:
             satirlar.setdefault(ad.lower(), kimlik)
@@ -90,7 +94,9 @@ def _aday(b: sqlite3.Connection, satir: tuple | int, sira: int, tarif: list[str]
     aday = katalog_adayi(kayit, sira) if kayit else None
     if aday and tarif:
         metinler = b.execute(METINLER, (aday["ad"],)).fetchall()
-        ek = " ".join(m[: kesif.ACIKLAMA_AZAMI] for k, m in metinler if k in tarif)
+        ek = " ".join(
+            m[: kesif.ACIKLAMA_AZAMI] for k, m in metinler if k in tarif and isinstance(m, str)
+        )
         aday |= {"metin": f"{aday['metin']} {ek}".strip(), "tarif": tarif}
     return aday
 
@@ -109,7 +115,9 @@ def ihtiyac_ara(
             return []
         satirlar, listeler = _listeler(b, ifade, dil)
         adaylar = []
-        for sira, ad in enumerate(kesif_tarif.kaynastir(listeler), 1):
+        yer_tutucu = [[{"ad": ad, "kaynak": []} for ad in liste] for liste in listeler]
+        sira_adlari = [a["ad"] for a in kesif_sira.kaynastir(yer_tutucu[0], yer_tutucu[1:], [])]
+        for sira, ad in enumerate(sira_adlari, 1):
             tarif = [k for k, liste in zip(KAYNAKLAR, listeler[1:], strict=True) if ad in liste]
             if aday := _aday(b, satirlar[ad], sira, tarif):
                 adaylar.append(aday)
