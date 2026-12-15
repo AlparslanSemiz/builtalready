@@ -47,6 +47,7 @@ def _yasak(ne: str) -> Callable[..., NoReturn]:
 def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
     """Her Keşifçi testinde ağ ve Codex kapalı; GitHub çağrısı CLI'a değil (kapalı) HTTPS'e."""
     monkeypatch.setattr(urllib.request, "urlopen", _yasak("https"))
+    monkeypatch.setattr(ag.ACICI, "open", _yasak("https"))
     monkeypatch.setattr(socket.socket, "connect", _yasak("soket"))
     monkeypatch.setattr(ag, "kurulu", lambda: False)  # GitHub çağrısı `gh` yerine HTTPS'e
     monkeypatch.setattr(codex_cli, "kos", _yasak("codex"))

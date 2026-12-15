@@ -136,7 +136,7 @@ def test_bayt_damlatan_sunucu_istek_suresinde_kesilir(monkeypatch):
             return b"x"
 
     monkeypatch.setattr(ag, "ISTEK_SURESI", 0.3)
-    monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *_a, **_k: Damla())
+    monkeypatch.setattr(ag.ACICI, "open", lambda *_a, **_k: Damla())
     bas = time.monotonic()
     with pytest.raises(Taranamadi, match="süre doldu"):
         ag.getir("https://hn.algolia.com/api/v1/search", azami=1024)
@@ -355,7 +355,7 @@ def test_retry_after_basligi_http_hatasindan_okunur(monkeypatch):
     def kota(*_a, **_k):
         raise hata
 
-    monkeypatch.setattr(ag.urllib.request, "urlopen", kota)
+    monkeypatch.setattr(ag.ACICI, "open", kota)
     with pytest.raises(Taranamadi) as yakalanan:
         ag.getir("https://api.github.com/repos/o/r")
     assert yakalanan.value.bekle == 12.0 and ag._retry_after(OSError("x")) is None

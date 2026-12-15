@@ -158,7 +158,7 @@ def test_kesik_http_govdesi_taranamadi(monkeypatch):
         def read(self, *_):
             raise http.client.IncompleteRead(b"{", 10)
 
-    monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *a, **k: Kesik())
+    monkeypatch.setattr(ag.ACICI, "open", lambda *a, **k: Kesik())
     with pytest.raises(ovm.Taranamadi):
         ag.getir("https://hn.algolia.com/api/v1/search")
 

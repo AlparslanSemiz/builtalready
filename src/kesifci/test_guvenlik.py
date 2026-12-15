@@ -61,7 +61,7 @@ def _yakala(monkeypatch) -> list[urllib.request.Request]:
         istekler.append(istek)
         return _Cevap(b"{}")
 
-    monkeypatch.setattr(urllib.request, "urlopen", sahte)
+    monkeypatch.setattr(ag.ACICI, "open", sahte)
     return istekler
 
 
