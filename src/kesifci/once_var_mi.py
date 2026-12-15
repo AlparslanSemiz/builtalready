@@ -32,6 +32,7 @@ from omurga.kesif._dis import (
     Uygulanamaz,
     kaynaklar,
 )
+from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.siralama import komsu_konular, kumeler, sirala
 from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara
@@ -39,6 +40,8 @@ from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 KOMSU_AZAMI = 3
+SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
+EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
 Sonuc = dict[
     str, Any
 ]  # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
@@ -48,7 +51,7 @@ def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[st
     """Yoklanacaklar (`tarama` alanı olanlar): genel olanlar + `--kol` verilirse onunkiler."""
     secilen = []
     for k in veri["kaynak"]:
-        alan = set(k["alan"] if isinstance(k["alan"], list) else [k["alan"]])
+        alan = set(_alanlar(k))
         if k.get("tarama") and {"genel", kol} & alan:
             secilen.append(k)
     return secilen
@@ -95,6 +98,8 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         kayit.isaretle(veri, sonuc)
+    sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
+    sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
     return sonuc
 
 
@@ -221,6 +226,26 @@ def _ayristirici() -> argparse.ArgumentParser:
     return ayr
 
 
+def _dogrula(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
+    """Komut satırı: tam bir sorgu ya da --yazilan; sorgu `SORGU_AZAMI` harfi aşmaz ve arama terimi
+    taşır; --kol kaynaklar.toml'daki bir kol."""
+    sorgu = (arg.sorgu or "").strip()
+    if bool(arg.yazilan) == bool(sorgu):
+        ayr.error("sorgu ya da --yazilan ver (yalnız biri)")
+    if len(sorgu) > SORGU_AZAMI:
+        ayr.error(f"sorgu en çok {SORGU_AZAMI} harf olur ({len(sorgu)})")
+    terimler, dil = siralama.terimler(sorgu, kk.sozluk())
+    if sorgu and not terimler and dil is None:
+        ayr.error("sorgu arama terimi taşımıyor (yalnız noktalama ya da dolgu sözcüğü)")
+    kollar = {a for k in kaynaklar.yukle()["kaynak"] for a in _alanlar(k)} - {"genel"}
+    if arg.kol is not None and arg.kol not in kollar:
+        ayr.error(f"bilinmeyen kol: {arg.kol} (bilinenler: {', '.join(sorted(kollar))})")
+
+
+def _alanlar(k: dict[str, Any]) -> list[str]:
+    return k["alan"] if isinstance(k["alan"], list) else [k["alan"]]
+
+
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı girişi: `omurga once-var-mi`."""
     ayr = _ayristirici()
@@ -231,8 +256,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     if arg.olc:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)
-    if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
-        ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
+    _dogrula(ayr, arg)
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
     ek = {"yildizli": True} if arg.yildizli else {}
     ek |= {"model": False} if arg.modelsiz else {}
@@ -245,6 +269,9 @@ def main(argv: list[str] | None = None) -> None:
         print("\n\n".join(tablo(s, arg.hepsi) for s in sonuclar))
     if not all(s["bakilan_kaynaklar"] for s in sonuclar):
         sys.exit("once-var-mi: hiçbir kaynak taranamadı; sonuç yok sayılır")
+    if any(kt.eksik_nedenleri(s) for s in sonuclar):  # "yok" değil "bakılamadı"
+        print("once-var-mi: SONUÇ EKSİK (çıkış 3); nedenler tablonun başında", file=sys.stderr)
+        sys.exit(EKSIK_CIKIS)
 
 
 if __name__ == "__main__":

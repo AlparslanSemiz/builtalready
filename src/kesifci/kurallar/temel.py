@@ -115,8 +115,9 @@ def temizle(metin: object) -> str:
 
 
 def kelimeler(sorgu: str) -> list[str]:
-    """Sorgunun üç harf ve üstü kelimeleri; yoksa sorgunun kendisi."""
-    return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
+    """Sorgunun üç harf ve üstü kelimeleri, tekil ve sırası korunmuş; yoksa sorgunun kendisi."""
+    sozler = [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3]
+    return list(dict.fromkeys(sozler)) or [sorgu.lower().strip()]
 
 
 EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities

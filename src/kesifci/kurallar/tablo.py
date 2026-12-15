@@ -31,6 +31,22 @@ def hucre(metin: object) -> str:
     return temizle(metin).replace("|", "\\|")
 
 
+def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
+    """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
+    taranamadı; cümlede model yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken
+    bir kaynak taranamadı (anahtarında "/" olan not sayılmaz). Çağıran "yok" ile "bakılamadı"yı
+    ayırsın: tablonun başına, JSON'a ve çıkış koduna gider."""
+    taranamadi = sonuc["taranamadi"]
+    github = [ad for ad in taranamadi if ad.split(" (")[0] == "github-arama"]
+    nedenler = [f"{ad} taranamadı" for ad in github]
+    model = sonuc.get("model") or ""
+    if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:
+        nedenler.append(model)
+    if not sonuc["adaylar"]:
+        nedenler += [f"{ad} taranamadı" for ad in taranamadi if "/" not in ad and ad not in github]
+    return nedenler
+
+
 def kisa_aciklama(aday: Aday) -> str:
     """Adayın açıklamasının ilk satırı, `ACIKLAMA_SINIRI` harfe kısaltılmış; yoksa "?"."""
     metin = " ".join(str(aday.get("aciklama") or "").split())
@@ -82,8 +98,10 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
 
 def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str:
     """Markdown tablosu (ilk `GOSTERILEN` aday; `hepsi` ile tamamı) ve altında bakılan, taranamayan
-    kaynaklar; `atiflar` veri kaynağı atıf satırları."""
-    satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
+    kaynaklar; `atiflar` veri kaynağı atıf satırları. Sonuç eksikse en üstte "SONUÇ EKSİK: …"."""
+    eksik = eksik_nedenleri(sonuc)
+    satirlar = [f"SONUÇ EKSİK: {hucre('; '.join(eksik))}", ""] if eksik else []
+    satirlar += [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
     kayit = [
         f"- {hucre(d)}: [{hucre(a)}]({hucre(u)}) {hucre(n)}" for d, a, u, n in sonuc["kayitta"]
     ]

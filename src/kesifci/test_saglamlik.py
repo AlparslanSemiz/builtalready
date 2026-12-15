@@ -136,3 +136,78 @@ def test_bayt_damlatan_sunucu_istek_suresinde_kesilir(monkeypatch):
     with pytest.raises(Taranamadi, match="süre doldu"):
         ag.getir("https://hn.algolia.com/api/v1/search", azami=1024)
     assert time.monotonic() - bas < 2.5
+
+
+def _hn_getir(url, *_a, **_k):
+    if url.startswith("https://hn.algolia.com/"):
+        hit = {"title": "markdown link checker", "url": "https://github.com/o/hn", "points": 3}
+        return json.dumps({"hits": [hit]})
+    raise Taranamadi("HTTP Error 404: Not Found")
+
+
+def test_github_dusunce_sonuc_eksik_ustte_json_ve_cikis_3(monkeypatch, capsys):
+    sahte_ag(monkeypatch, _hn_getir)
+
+    def kopuk(yol, parametre=None, ham=False):
+        raise Taranamadi("HTTP Error 503: Service Unavailable")
+
+    for modul in (ovm, kk):
+        monkeypatch.setattr(modul, "github", kopuk)
+    with pytest.raises(SystemExit) as cikis:
+        ovm.main([SORGU])
+    assert cikis.value.code == ovm.EKSIK_CIKIS == 3
+    cikti = capsys.readouterr()
+    assert cikti.out.startswith("SONUÇ EKSİK: github-arama taranamadı") and "o/hn" in cikti.out
+    with pytest.raises(SystemExit):
+        ovm.main([SORGU, "--json"])
+    veri = json.loads(capsys.readouterr().out)
+    assert veri["eksik"] is True and veri["eksik_nedenleri"] == ["github-arama taranamadı"]
+
+
+def test_tam_sonuc_eksik_degil_cikis_0(monkeypatch, capsys):
+    sahte_ag(monkeypatch, _hn_getir)
+    ovm.main([SORGU, "--json"])
+    veri = json.loads(capsys.readouterr().out)
+    assert veri["eksik"] is False and veri["eksik_nedenleri"] == []
+
+
+CUMLE = "I need a command line tool that checks markdown files for broken links in docs"
+
+
+def test_istenen_model_yolu_dusunce_eksik_kapatilinca_degil(monkeypatch):
+    sahte_ag(monkeypatch)
+
+    def dusen(*_a, **_k):
+        raise ovm.km.ModelYok("codex 1")
+
+    monkeypatch.setattr(ovm.km, "oneri", dusen)
+    sonuc = ovm.tara(CUMLE)
+    assert sonuc["eksik"] and "model yolu kullanılamadı: codex 1" in sonuc["eksik_nedenleri"]
+    assert not ovm.tara(CUMLE, model=False)["eksik"]  # --modelsiz bir seçim, eksik değil
+
+
+def test_aday_yokken_taranamayan_kaynak_eksiktir(monkeypatch):
+    sahte_ag(monkeypatch, ogeler=[])
+    sonuc = ovm.tara(SORGU, model=False)
+    assert not sonuc["adaylar"] and "hn taranamadı" in sonuc["eksik_nedenleri"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "ileti"),
+    [
+        (["!!!"], "arama terimi"),
+        (["the for a"], "arama terimi"),
+        (["a" * 1001], "en çok 1000"),
+        ([], "yalnız biri"),
+        (["   "], "yalnız biri"),
+        ([SORGU, "--kol", "yokkol"], "bilinmeyen kol"),
+    ],
+)
+def test_komut_satiri_reddeder(argv, ileti, capsys):
+    with pytest.raises(SystemExit) as cikis:
+        ovm.main(argv)
+    assert cikis.value.code == 2 and ileti in capsys.readouterr().err
+
+
+def test_kelimeler_tekil_ve_sirali():
+    assert temel.kelimeler("lint Markdown lint docs markdown") == ["lint", "markdown", "docs"]
