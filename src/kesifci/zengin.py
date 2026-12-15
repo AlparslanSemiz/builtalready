@@ -11,7 +11,7 @@ from typing import Any
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Taranamadi, json_oku
-from omurga.kesif.kurallar import siralama, temel
+from omurga.kesif.kurallar import siralama, tablo, temel
 
 ZENGIN_AZAMI, SCORECARD_AZAMI, README_AZAMI, EKOSISTEM_AZAMI = 15, 5, 10, 20
 EKOSISTEM = {
@@ -29,11 +29,13 @@ AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 
 
 def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> None:
-    """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından."""
-    eksik = [a for a in adaylar.values() if a["yildiz"] == "?" and temel.depo_mu(a["ad"])]
+    """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından.
+    GitHub'da bulunamayan (404) depo, hangi kaynaktan gelirse gelsin adaylardan çıkar (not
+    `repos/sahip/ad` kalır; tabloda yalnız sayısı, `tablo.bulunamayan`)."""
+    eksik = [(k, a) for k, a in adaylar.items() if a["yildiz"] == "?" and temel.depo_mu(a["ad"])]
     eksik = eksik[:ZENGIN_AZAMI]
-    cevaplar = kk.eszamanli([functools.partial(kk.gh_oku, f"repos/{a['ad']}") for a in eksik])
-    for a, cevap in zip(eksik, cevaplar, strict=True):
+    okuma = [functools.partial(kk.gh_oku, f"repos/{a['ad']}") for _, a in eksik]
+    for (anahtar, a), cevap in zip(eksik, kk.eszamanli(okuma), strict=True):
         try:
             dolu = temel.aday_repodan(json_oku(cevap.result()))
             a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard", "metin")})
@@ -41,6 +43,8 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except kk.HATA as hata:
             taranamadi[f"repos/{a['ad']}"] = kk.neden(hata)
+            if tablo.bulunamaz(taranamadi[f"repos/{a['ad']}"]):
+                del adaylar[anahtar]
 
 
 def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:

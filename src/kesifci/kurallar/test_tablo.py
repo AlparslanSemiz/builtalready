@@ -40,7 +40,7 @@ def test_github_da_olmayan_depo_yalniz_sayi_baska_hata_satir():
     }
     metin = kt.tablo(sonuc(1, taranamadi), [])
     assert "repos/a/yok" not in metin and "repos/b/yok" not in metin
-    assert "GitHub'da bulunamayan depo bağlantısı (404): 2" in metin
+    assert "GitHub'da bulunamayan (404), listeden çıkarılan aday: 2" in metin
     for kalan in ("repos/c/var", "repos/d/var/readme", "Taranamadı: npm"):
         assert kalan in metin
 

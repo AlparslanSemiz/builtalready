@@ -1,7 +1,8 @@
 """Keşifçi'nin Markdown tablosu (saf; `omurga once-var-mi`): varsayılan ilk `GOSTERILEN` aday
 (tamamı `--hepsi` ya da `--json`), her adaya tek satırlık kısaltılmış açıklama (kaynağın kendi
-anlatımı; yeni istek yok). GitHub'da bulunamayan depo bağlantıları (404: paketin ya da HN'in
-gösterdiği, var olmayan depo) tek tek "taranamadı" satırı olmaz, yalnız sayısı yazılır; başka
+anlatımı; yeni istek yok). GitHub'da bulunamayan depolar (404: paketin, HN'in ya da listenin
+gösterdiği, var olmayan depo) aday listesinden çıkarılır (`zengin.zenginlestir`,
+`bulunamayani_cikar`); tek tek "taranamadı" satırı olmaz, yalnız çıkarılan sayısı yazılır; başka
 hata satır olarak kalır. Sıra ve aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
 import re
@@ -52,9 +53,21 @@ def kisa_aciklama(aday: Aday) -> str:
     return metin if len(metin) <= ACIKLAMA_SINIRI else metin[: ACIKLAMA_SINIRI - 1] + "…"
 
 
+def bulunamaz(neden: str) -> bool:
+    """Depo okumasının notu GitHub'da bulunamadı (404) diyor mu."""
+    return "404" in neden
+
+
 def bulunamayan(taranamadi: dict[str, str]) -> list[str]:
-    """GitHub'da olmayan (404) depo bağlantılarının anahtarları (`repos/sahip/ad`)."""
-    return [k for k, neden in taranamadi.items() if DEPO_YOLU.fullmatch(k) and "404" in neden]
+    """GitHub'da olmayan (404) depo bağlantılarının anahtarları (`repos/sahip/ad`); bu depolar
+    aday listesinden çıkarılmıştır."""
+    return [k for k, neden in taranamadi.items() if DEPO_YOLU.fullmatch(k) and bulunamaz(neden)]
+
+
+def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
+    """Notlarında 404 olan depolar `sonuc["adaylar"]`dan çıkar (birleşen alt sorgu notları da)."""
+    yok = {k.removeprefix("repos/").lower() for k in bulunamayan(sonuc["taranamadi"])}
+    sonuc["adaylar"] = [a for a in sonuc["adaylar"] if str(a["ad"]).lower() not in yok]
 
 
 def _satir(a: Aday) -> str:
@@ -85,7 +98,7 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
         for ad, neden in sonuc["taranamadi"].items()
         if ad not in yok
     ]
-    satirlar += [f"GitHub'da bulunamayan depo bağlantısı (404): {len(yok)}"] if yok else []
+    satirlar += [f"GitHub'da bulunamayan (404), listeden çıkarılan aday: {len(yok)}"] if yok else []
     return satirlar + [
         "Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): "
         f"{hucre(ad)} ({hucre(neden)})"

@@ -45,6 +45,8 @@ def kayitli_ag(monkeypatch, sabit_kaynaklar):
             return ornek("github_arama.json")
         if yol.endswith("/readme"):
             return ornek("awesome.md")
+        if yol.count("/") == 2 and yol != "repos/JeongJaeSoon/agent-guard":
+            return json.dumps({"full_name": yol.removeprefix("repos/")})  # depo var, ölçü yok
         raise ovm.Taranamadi("HTTP Error 404: Not Found")
 
     def getir(url, basliklar=None):
@@ -87,9 +89,10 @@ def test_tara_birlestirir_ve_uydurmaz(kayitli_ag):
     dcg = adaylar["Dicklesworthstone/destructive_command_guard"]
     assert (dcg["yildiz"], dcg["lisans"], dcg["scorecard"]) == (6435, "NOASSERTION", "8.2")
     assert adaylar["LeriderTechnologies/bright-lines"]["kaynak"] == ["hn (2 puan)"]
-    # repo uç noktası 404 verdi: değer "?" kalır, neden yazılır
-    assert adaylar["JeongJaeSoon/agent-guard"]["yildiz"] == "?"
+    # repo uç noktası 404 verdi: aday listeden çıkar, neden yazılır, tabloda sayısı
+    assert "JeongJaeSoon/agent-guard" not in adaylar
     assert "repos/JeongJaeSoon/agent-guard" in sonuc["taranamadi"]
+    assert "listeden çıkarılan aday: 1" in ovm.tablo(sonuc)
     satir = next(s for s in ovm.tablo(sonuc).splitlines() if "| [Dicklesworthstone" in s)
     assert satir.count("|") == len(ovm.kt.SUTUNLAR) + 1  # kalite notu sütunu kaymaz
 
@@ -224,7 +227,7 @@ def test_yildizli_kaynak_istege_bagli_eslesen_isaretlenir(monkeypatch):
     """Sahibin yıldızları yalnız `yildizli` ile taranır; eşleşen depo "yıldızlı" işaretlenir, gh
     girişi yoksa kaynak taranamadı notuyla atlanır (araç yine çalışır)."""
     yildizli = [
-        {"full_name": "s/guard", "description": "claude code hook guard", "topics": []},
+        {"full_name": "s/guard", "description": "claude code hook guard", "stargazers_count": 3},
         {"full_name": "s/oyun", "description": "a game", "topics": []},
     ]
     ilk = ovm.kk.github

@@ -35,6 +35,7 @@ from omurga.kesif._dis import (
     toml_oku,
 )
 from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import tablo as kt
 
 ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişince SURUM artar
     "For the software need below, return ONLY a JSON object (no prose, no code fence): "
@@ -176,6 +177,7 @@ def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict
     adlar = list(bulunan.values())
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
+    kt.bulunamayani_cikar(sonuc)  # özgünde okunmamış, alt sorguda 404 dönen depo da çıkar
     komsu = [k for e in [sonuc, *ekler] for k in e.get("komsu", [])]
     sonuc["komsu"] = list(dict.fromkeys(komsu))  # alt sorguların komşuları da (tabloda kaynak)
     sonuc["bakilan_kaynaklar"].append("model")

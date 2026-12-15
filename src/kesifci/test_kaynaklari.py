@@ -135,3 +135,22 @@ def test_kota_yuzunden_dusen_varyant_eksik_nedenidir(monkeypatch):
     ]
     sonuc = {"taranamadi": taranamadi, "adaylar": adaylar, "model": ""}
     assert kt.eksik_nedenleri(sonuc) == ["github-arama (1 varyant) taranamadı"]
+
+
+def test_zenginlestirmede_404_donen_depo_hangi_kaynaktan_olsa_cikar(monkeypatch):
+    """HN, paket ya da liste adayı: 404 dönen depo adaylardan çıkar, not kalır; başka hata
+    (502) adayı düşürmez (Codex-eski 5)."""
+
+    def gh_oku(yol, *_a, **_k):
+        if yol == "repos/o/olu":
+            raise Taranamadi("HTTP Error 404: Not Found")
+        if yol == "repos/o/kopuk":
+            raise Taranamadi("HTTP Error 502: Bad Gateway")
+        return json.dumps({"full_name": "o/var", "stargazers_count": 7})
+
+    monkeypatch.setattr(kk, "gh_oku", gh_oku)
+    adaylar = {ad: temel.bos_aday(ad, "") for ad in ("o/olu", "o/kopuk", "o/var")}
+    taranamadi: dict[str, str] = {}
+    zg.zenginlestir(adaylar, taranamadi)
+    assert sorted(adaylar) == ["o/kopuk", "o/var"] and adaylar["o/var"]["yildiz"] == 7
+    assert kt.bulunamayan(taranamadi) == ["repos/o/olu"]
