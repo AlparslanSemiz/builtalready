@@ -26,7 +26,7 @@ from omurga import kesif_gomme, kesif_katalog, kesif_paketler
 DOKUM = "hf://datasets/ossinsight/github-repos"
 DOSYA_SAYISI, BEKLEME, GERI_CEKILME, DENEME = 29, 45, 120, 4
 uyu = time.sleep  # sınamada sahtesi konur
-PARCA, GOMME_PARCA = 50_000, 20_000
+PARCA = 50_000
 SUZ = (  # eşik ve adres koddan gelir (kullanıcı metni yok); DuckDB tablo işlevinde parametre yok
     "COPY (SELECT repo_id, repo_name, description, primary_language AS dil, license AS lisans, "
     "stars, is_archived AS arsivli, pushed_at "
@@ -148,10 +148,11 @@ def gomme_kur(
     katalog: pathlib.Path, dizin: pathlib.Path, kodla: kesif_gomme.Kodla | None = None
 ) -> int:
     """Ayrı adım (DuckDB'siz, isteğe bağlı `kesif` grubu): katalogun yıldız ≥ `kesif_gomme.ESIK`
-    satırlarını gömer (`kesif_gomme.indeks_yaz`); CPU'da ≈ 18 dk."""
+    satırlarını gömer (`kesif_gomme.indeks_yaz`), katalogun parmak iziyle; CPU'da ≈ 18 dk."""
     satirlar = kesif_katalog.gomme_satirlari(kesif_gomme.ESIK, katalog)
     kodla = kodla or kesif_gomme.kodlayici(dizin)
-    return kesif_gomme.indeks_yaz(dizin, satirlar, kodla, GOMME_PARCA)
+    iz = kesif_katalog.parmak_izi(katalog)
+    return kesif_gomme.indeks_yaz(dizin, satirlar, kodla, iz)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -162,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
     ayr.add_argument("--gomme", action="store_true", help="var olan katalogdan gömme indeksi kur")
     arg = ayr.parse_args(argv)
     if arg.gomme:
-        print(f"{gomme_kur(arg.cikis, kesif_gomme.gomme_yolu())} depo gömüldü")
+        print(f"{gomme_kur(arg.cikis, kesif_gomme.gomme_yolu(arg.cikis))} depo gömüldü")
         return
     ara = arg.cikis.parent / "suz"
     baglanti, hata = baglan()

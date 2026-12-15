@@ -28,7 +28,7 @@ from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.kurallar.kesif import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
-from omurga.kurallar.kesif_olcum import olcum_raporu
+from omurga.kurallar.kesif_olcum import model_ozeti, olcum_raporu
 from omurga.kurallar.kesif_paket import paket_notu
 from omurga.kurallar.kesif_sira import kalite_notlari, komsu_konular, kumeler, sirala
 
@@ -233,8 +233,9 @@ def olc(model: bool = True) -> NoReturn:
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
-    rapor, kod = olcum_raporu([(s, tara(s["metin"], model=model)) for s in veri["sorgu"]])
-    print(f"Model yolu: {'açık' if model else 'kapalı (--modelsiz)'}\n\n{rapor}")
+    ciftler = [(s, tara(s["metin"], model=model)) for s in veri["sorgu"]]
+    rapor, kod = olcum_raporu(ciftler)
+    print(f"{model_ozeti([r for _, r in ciftler], model)}\n\n{rapor}")
     sys.exit(kod)
 
 

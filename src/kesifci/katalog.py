@@ -7,6 +7,7 @@ katalog.db`; üretimi `omurga/kesif_katalog_kur.py`. Dosya yoksa kaynak bu makin
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
 import contextlib
+import functools
 import itertools
 import json
 import math
@@ -200,6 +201,14 @@ def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
         if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
             bulunan.append(aday)
     return bulunan
+
+
+@functools.cache
+def parmak_izi(yol: pathlib.Path | None = None) -> str:
+    """Katalogun içerikten türeyen ucuz özeti (satır sayısı, en büyük ve toplam satır no, toplam
+    yıldız): gömme indeksi kurulduğu katalogla eşleşiyor mu. Katalog yoksa `Uygulanamaz`."""
+    sorgu = "SELECT count(*), max(id), total(id), total(yildiz) FROM repo"
+    return "-".join(str(int(d or 0)) for d in _oku(yol or katalog_yolu(), sorgu, ())[0])
 
 
 def gomme_satirlari(esik: int, yol: pathlib.Path | None = None) -> list:

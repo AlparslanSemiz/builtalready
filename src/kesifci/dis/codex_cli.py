@@ -36,6 +36,15 @@ FARK:
 TESLİM:
 {teslim}
 """
+# sarmalayıcıyla (host/ocak/codex_goz.py) aynı araç kısıtı: MCP, kabuk ve görüntü aracı kapalı
+ARACSIZ = (
+    "-c",
+    "mcp_servers={}",
+    "-c",
+    "features.shell_tool=false",
+    "-c",
+    "features.view_image=false",
+)
 KANITLI = ("olcutler_karsilandi", "istege_uyuyor")  # `gecti` için `deger` doğru olmalı
 KIRMIZI_BAYRAK = ("uydurma_kanit", "kapiyi_gevsetiyor", "kapsam_disi_degisiklik", "gereksiz_kod")
 YESIL_SART = ("repo_standardi", "hazir_arac_yeterli")  # `gecti` için doğru olmalı
@@ -131,6 +140,8 @@ class CodexGoz:
             veri, olcum = self._kos(istem)
         except OSError as yok:  # codex başlatılamadı (kurulu değil), geçici dizin yazılamadı
             veri, olcum = None, {"hata": f"codex koşmadı: {yok}"[:HATA_TAVANI]}
+        except ValueError:  # çıktı geçersiz UTF-8 (metin kipinde çözülemedi)
+            veri, olcum = None, {"hata": "çıktı okunamadı: geçersiz UTF-8"}
         if veri is not None and (sorunlar := self.denetle(veri)):
             olcum["hata"], veri = f"şemaya uymuyor: {sorunlar[:3]}", None
         self.olcum.append(olcum)
@@ -176,7 +187,7 @@ class CodexGoz:
             # istem stdin'den (`-`): tek argv dizgesinin tavanı (Linux 128 KB, E2BIG) yok; stdin
             # yazılıp kapanır, `codex exec` beklemez (< /dev/null'un karşılığı)
             komut = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-                     "-C", bos, "--output-schema", str(sema), "-o", str(cikis), "--json",
+                     *ARACSIZ, "-C", bos, "--output-schema", str(sema), "-o", str(cikis), "--json",
                      "-"]  # fmt: skip
             kod, jsonl, hata = kos(
                 komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)

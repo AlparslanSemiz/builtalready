@@ -57,12 +57,18 @@ def gozler(ayar: dict, dizin: Path, olcum: list[dict]) -> tuple[CodexGoz, CodexG
     hukum_semasi, denetle = sema.oku("hukum"), sema.denetleyici("hukum")
     claude = claude_kosucu(ayar, dizin, olcum, araclar="")  # göz araçsız (H11)
     calistir = lambda i: claude.goz(i, hukum_semasi)  # noqa: E731  # bileşim
-    yol = ayar["model"].get("codex_sarmalayici", "")
-    sarmalayici = yol if yol and Path(yol).exists() else ""  # `ocak`ta var; Mac'te doğrudan
+    sarmalayici = codex_sarmalayici(ayar)
     return (
         CodexGoz("claude", hukum_semasi, denetle, {}, olcum, calistir=calistir),
         CodexGoz("codex", hukum_semasi, denetle, en_kucuk_ortam(), olcum, sarmalayici=sarmalayici),
     )
+
+
+def codex_sarmalayici(ayar: dict) -> str:
+    """Codex çağrısının sertleştirilmiş sarmalayıcısı (`model.codex_sarmalayici`): `ocak`ta var
+    (ayrı kimlik, maske, kapalı araçlar); yoksa boş (Mac'te doğrudan, aynı araç kısıtlarıyla)."""
+    yol = ayar["model"].get("codex_sarmalayici", "")
+    return yol if yol and Path(yol).exists() else ""
 
 
 def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:

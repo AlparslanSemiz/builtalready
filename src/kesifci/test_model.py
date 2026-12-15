@@ -17,6 +17,7 @@ SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (2, "baska/caddy", "kopya", None, 50, "mit", "Go", "2026-01-01", 0),
     (3, "a/b_c", "alt çizgili", None, 10, "mit", "Go", "2026-01-01", 0),
     (4, "a/bxc", "benzer ad", None, 99999, "mit", "Go", "2026-01-01", 0),
+    (5, "z/supercaddy", "ad sonu benzer", None, 999999, "mit", "Go", "2026-01-01", 0),
 ]
 
 
@@ -45,10 +46,13 @@ def sayan(cevap):
 
 def test_oneri_onbellekte_ikinci_kez_sormaz_kapaliysa_sormaz(modelli, monkeypatch):
     sor, sorulan = sayan(ONERI)
-    assert km.oneri(CUMLE, sor) == ONERI and km.oneri(CUMLE, sor) == ONERI
+    assert km.oneri(CUMLE, sor) == (ONERI, "") and km.oneri(CUMLE, sor) == (ONERI, "")
     assert len(sorulan) == 1 and sorulan[0] == km.ISTEM + CUMLE  # istemde yalnız ihtiyaç
     km.oneri(CUMLE + " too", sor)
     assert len(sorulan) == 2  # başka metin: başka önbellek anahtarı
+    monkeypatch.setattr(km, "SURUM", "2")  # istem sürümü önbellek anahtarında
+    km.oneri(CUMLE, sor)
+    assert len(sorulan) == 3
     monkeypatch.setenv("LONCA_MODELSIZ", "1")
     with pytest.raises(km.ModelYok, match="kapalı"):
         km.oneri("yeni cümle", sor)
@@ -142,3 +146,105 @@ def test_gercek_yol_goz_baglayicisindan_salt_okur(modelli, monkeypatch):
     assert komut[:4] == ["codex", "exec", "-s", "read-only"] and "--ephemeral" in komut
     assert ortam.girdi == km.ISTEM + CUMLE and ortam.zaman_asimi == km.ZAMAN_ASIMI
     assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
+
+
+def onbellek_yolu(sorgu=CUMLE):
+    anahtar = km.hashlib.sha256(f"{km.SURUM}\n{sorgu}".encode()).hexdigest()[:32]
+    return km.kp.onbellek_dizini() / "model" / f"{anahtar}.json"
+
+
+@pytest.mark.parametrize(
+    "icerik", [b'{"queries": ["x"] , "names": [], "komut": 1}', b"\xff\xfe bozuk", b"[1, 2]"]
+)
+def test_zehirli_bozuk_onbellek_iskadir_yeniden_sorulur(modelli, icerik):
+    yol = onbellek_yolu()
+    yol.parent.mkdir(parents=True)
+    yol.write_bytes(icerik)
+    sor, sorulan = sayan(ONERI)
+    assert km.oneri(CUMLE, sor) == (ONERI, "") and len(sorulan) == 1
+    assert yol.read_text() and km.oneri(CUMLE, sor)[0] == ONERI and len(sorulan) == 1
+
+
+def test_onbellek_bagi_izlenmez_dizin_0700_atomik(modelli, tmp_path):
+    hedef = tmp_path / "kurban.json"
+    hedef.write_text('{"queries": ["zehir"], "names": []}')  # şemaya uyan, başkasının dosyası
+    yol = onbellek_yolu()
+    yol.parent.mkdir(parents=True)
+    yol.symlink_to(hedef)
+    sor, sorulan = sayan(ONERI)
+    assert km.oneri(CUMLE, sor) == (ONERI, "") and len(sorulan) == 1  # bağ okunmaz: ıska
+    assert "zehir" in hedef.read_text() and not yol.is_symlink()  # bağın yerine dosya
+    assert not [p for p in yol.parent.iterdir() if p.suffix == ".tmp"]  # geçici kalmaz
+
+
+def test_onbellek_dizini_0700_olusur(modelli):
+    sor, _ = sayan(ONERI)
+    km.oneri(CUMLE, sor)
+    assert onbellek_yolu().parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_onbellek_yazilamazsa_cevap_yine_kullanilir_not_duser(modelli, monkeypatch):
+    def yazamaz(*a, **k):
+        raise PermissionError("izin yok")
+
+    orijinal = km.tempfile.mkstemp
+    monkeypatch.setattr(km.tempfile, "mkstemp", yazamaz)
+    s = sonuc([aday("x/y")])
+    km.genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    assert (
+        "model" in s["bakilan_kaynaklar"] and "önbellek yazılamadı (PermissionError)" in s["model"]
+    )
+    monkeypatch.setattr(km.tempfile, "mkstemp", orijinal)
+    yol = onbellek_yolu()
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_text("{}")
+    yol.chmod(0)  # okunamaz önbellek: ıska, arama düşmez
+    try:
+        assert km.oneri(CUMLE, sayan(ONERI)[0])[0] == ONERI
+    finally:
+        yol.chmod(0o600)
+
+
+def test_sarmalayici_varsa_onunla_yoksa_aracsiz_dogrudan(modelli, monkeypatch):
+    komutlar = []
+
+    def kos(komut, ortam):
+        komutlar.append(komut)
+        return 3, "", "auth failed TOKEN=gizli-deger-123"
+
+    monkeypatch.setattr(codex_cli, "kos", kos)
+    monkeypatch.setattr(km.bilesim, "codex_sarmalayici", lambda ayar: "/usr/local/lib/x")
+    with pytest.raises(km.ModelYok) as hata:
+        km.oneri(CUMLE)
+    assert komutlar[0] == ["sudo", "-n", "-u", "mufettis-codex", "/usr/local/lib/x"]
+    monkeypatch.setattr(km.bilesim, "codex_sarmalayici", lambda ayar: "")
+    with pytest.raises(km.ModelYok) as hata:
+        km.oneri(CUMLE)
+    assert str(hata.value) == "codex 3" and "gizli" not in str(hata.value)  # ham stderr yok
+    for bayrak in ("mcp_servers={}", "features.shell_tool=false", "features.view_image=false"):
+        assert bayrak in komutlar[1]
+
+
+def test_gecersiz_utf8_cikti_model_yok(modelli, monkeypatch):
+    def kos(komut, ortam):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "geçersiz")
+
+    monkeypatch.setattr(codex_cli, "kos", kos)
+    with pytest.raises(km.ModelYok, match="çıktı okunamadı"):
+        km.oneri(CUMLE)
+
+
+def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
+    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    sorulan = []
+
+    def oneri(sorgu, sor=None):
+        sorulan.append(sorgu)
+        return {"queries": [CUMLE + " again", "another very long sentence about many things"],
+                "names": []}, ""  # fmt: skip
+
+    monkeypatch.setattr(km, "oneri", oneri)
+    ovm.tara(CUMLE)
+    assert sorulan == [CUMLE]  # model sorguları modelsiz taranır (özyineleme yok)
