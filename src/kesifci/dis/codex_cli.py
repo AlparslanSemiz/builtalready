@@ -169,7 +169,10 @@ class CodexGoz:
             kod, jsonl, hata = kos(
                 komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)
             )
-            metin = cikis.read_text(encoding="utf-8") if cikis.exists() else None
+            try:
+                metin = cikis.read_text(encoding="utf-8") if cikis.exists() else None
+            except (OSError, ValueError) as bozuk:  # disk, izin, geçersiz UTF-8
+                return kod, jsonl, None, f"çıktı okunamadı: {bozuk}"
         return kod, jsonl, metin, hata
 
     def _sarmalayicidan(self, istem: str) -> tuple[int, str, str | None, str]:
