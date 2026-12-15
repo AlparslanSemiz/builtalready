@@ -15,6 +15,7 @@ import pytest
 from omurga import kesif_ihtiyac as ki
 from omurga import kesif_ihtiyac_kur as kur
 from omurga import kesif_katalog_kur
+from omurga import once_var_mi as ovm
 from omurga.ag import Taranamadi, Uygulanamaz
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
@@ -176,3 +177,25 @@ def test_arsiv_siniri_ve_yarim_arsiv_taranamadi(monkeypatch):
         kur.ac(bz2.compress(b"abc")[:-4], bz2.BZ2Decompressor())
     with pytest.raises(Taranamadi, match="tldr"):
         kur.tldr_sayfalari(b"zip degil")
+
+
+def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch):
+    """`once_var_mi` bağlantısı: katalog kaynağı tarifle kaynaşır, tabloda tarif notu ve atfı;
+    ihtiyaç dosyası yoksa katalog yine bakılır, not ölçümü bozmaz."""
+    ihtiyac, katalog = dosyalar
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    sonuc = ovm.tara("fuzzy finder")
+    fzf = next(a for a in sonuc["adaylar"] if a["ad"] == "junegunn/fzf")
+    assert "tarif: awesome, tldr" in fzf["kalite"]
+    assert f"Tarif verisi: {ki.ATIF}" in ovm.tablo(sonuc)
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("yok.db")))
+    sonuc = ovm.tara("fuzzy finder")
+    assert (
+        "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
+        and ki.NOT_ANAHTARI in sonuc["taranamadi"]
+    )
+    assert "Tarif verisi" not in ovm.tablo(sonuc)
