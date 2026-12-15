@@ -6,6 +6,7 @@ import pytest
 
 from omurga import kesif_paketler as kp
 from omurga.ag import Taranamadi
+from omurga.kurallar import kesif, kesif_paket
 
 KAYIT = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
 
@@ -39,3 +40,28 @@ def test_bozuk_onbellek_taranamadi(dizin):
     os.utime(dizin / "brew.json")
     with pytest.raises(Taranamadi):
         kp.onbellekli("brew", ag_yok)
+
+
+def test_brew_dizini_acik_64_mb_sinirla_indirilir(monkeypatch):
+    """formula.json ≈ 33 MB: varsayılan 2 MB sınırla Homebrew sessizce taranamadı olurdu."""
+    sinirlar = []
+
+    def getir(url, azami=None):
+        sinirlar.append(azami)
+        return '{"items": []}' if "analytics" in url else "[]"
+
+    monkeypatch.setattr(kp, "getir", getir)
+    assert kp.brew_indir() == []
+    assert sinirlar == [64 * 1024 * 1024] * len(kp.BREW_DOSYALARI)
+
+
+def test_taze_ama_bozuk_onbellek_bir_kez_yeniden_indirilir(dizin):
+    dizin.mkdir(parents=True)
+    (dizin / "brew.json").write_text("{bozuk", encoding="utf-8")
+    assert kp.onbellekli("brew", lambda: KAYIT) == (KAYIT, None)
+    assert kp.onbellekli("brew", ag_yok) == (KAYIT, None)  # yenisi yazıldı
+
+
+def test_uzun_anlatim_github_aciklama_sinirinda():
+    uzun = ["x", "a" * 5000, "o/r", 1, "formula"]
+    assert len(kesif_paket.brew_adayi(uzun, 1)["metin"]) <= kesif.ACIKLAMA_AZAMI + 2

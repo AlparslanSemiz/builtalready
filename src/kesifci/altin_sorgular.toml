@@ -6,6 +6,9 @@
 # bugünkü tam adı. Denetim (14.12): arşivli bors-ng, araç olmayan Mergifyio/mergify, işi değişen sweepai/sweep çıktı;
 # "systemd sandbox" sorusu cevapların gerçek işine göre "linux process sandbox" oldu (bubblewrap ve firejail systemd'ye
 # özgü değil; soru onların yaptığı işi sormuyordu).
+# Haftalık 1. set (15.12, `yazan` alanlı 20 satır): Keşif 2'nin 2. ve 3. turunda seçimler bu sayılara bakılarak yapıldı ve durak
+# listesine kalıbından sözcük girdi: AYARLI (görülmüş) settir, ezber dışı ölçü değildir. Sonraki ölçüm için 10 YENİ, görülmemiş
+# haftalık soru gerekir; aracı düzelten oturum yazmaz (plan 2.3: ayrı ajan ya da karşı aile, araç çıktısını görmeden).
 
 [[sorgu]]
 metin = "junit xml parser"

@@ -4,6 +4,7 @@ arama yereldir (`omurga/kurallar/kesif_paket.py`). Ağ yoksa ve önbellek ≤ 30
 "bayat" işaretiyle okunur; ikisi de yoksa `Taranamadi`. Okumalar `omurga.ag` üzerinden (yalnız
 https, gövde sınırı açık); önbellek dosyası da güvenilmeyen veri sayılır (`json_oku`)."""
 
+import contextlib
 import functools
 import json
 import os
@@ -50,12 +51,13 @@ def onbellekli(
     ad: str, indir: Callable[[], list], simdi: float | None = None
 ) -> tuple[list, str | None]:
     """`ad` önbellek dosyasının kayıtları ve bayatlık notu (taze ise None). Dosya bir günden
-    eskiyse ya da yoksa `indir()` denenir; ağ hatasında ≤ `OMUR` önbellek "bayat" döner."""
+    eskiyse, yoksa ya da bozuksa `indir()` denenir; ağ hatasında ≤ `OMUR` önbellek "bayat" döner."""
     yol = onbellek_dizini() / f"{ad}.json"
     simdi = time.time() if simdi is None else simdi
     yas = simdi - yol.stat().st_mtime if yol.exists() else None
     if yas is not None and yas < TAZELEME:
-        return json_oku(yol.read_text(encoding="utf-8"), tur=list), None
+        with contextlib.suppress(Taranamadi):  # taze ama bozuk: bir kez yeniden indirilir
+            return json_oku(yol.read_text(encoding="utf-8"), tur=list), None
     try:
         kayitlar = indir()
     except Taranamadi:

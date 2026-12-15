@@ -3,7 +3,7 @@
 import json
 
 from omurga import kesif_kaynaklari as kk
-from omurga.ag import Taranamadi
+from omurga.ag import Taranamadi, Uygulanamaz
 from omurga.kurallar import kesif
 
 
@@ -39,3 +39,18 @@ def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
     monkeypatch.setattr(kk, "getir", kopuk)
     kk.ekosistem([kesif.aday_repodan(r)], taranamadi)
     assert "ecosyste.ms/o/a" in taranamadi  # aday başına not; ölçümde kaynak düşmüş sayılmaz
+
+
+def test_github_ara_reddedilen_varyanti_atlar_eksik_saymaz(monkeypatch):
+    """GitHub'ın reddettiği varyant (422) atlanır: öteki varyantların adayları gelir, hata yok."""
+    cagri = []
+
+    def github(yol, parametre=None, ham=False):
+        cagri.append(parametre["q"])
+        if len(cagri) == 1:
+            raise Uygulanamaz("gh api search/repositories: HTTP 422")
+        return json.dumps({"items": [{"full_name": "o/r", "description": "x"}]})
+
+    monkeypatch.setattr(kk, "github", github)
+    adaylar, hatalar = kk.github_ara("terminal multiplexer")
+    assert len(cagri) > 1 and hatalar == [] and [a["ad"] for a in adaylar] == ["o/r"]

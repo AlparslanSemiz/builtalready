@@ -55,7 +55,7 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
         return None  # güvenilmeyen döküm satırı: depo adı değilse aday olmaz
     bayat = {"yildiz": yildiz, "son_itme": (itme or "?")[:10], "lisans": _lisans(lisans)}
     return kesif.bos_aday(ad, f"https://github.com/{ad}") | {
-        "metin": " ".join(m for m in (ad, aciklama, konular, brew) if m),
+        "metin": " ".join(m[: kesif.ACIKLAMA_AZAMI] for m in (ad, aciklama, konular, brew) if m),
         "konular": (konular or "").split(),
         "dil": dil or "",
         "rrf": kesif_sira.rrf(sira),

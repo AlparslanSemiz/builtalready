@@ -195,8 +195,9 @@ def yazilan_sorgulari(ad):
 
 def olc():
     """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
-    (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve
-    önbellek kullanılmaz (ölçüm kişiye bağlı olmasın)."""
+    (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
+    cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
+    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm)."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")

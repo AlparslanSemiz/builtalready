@@ -127,3 +127,8 @@ def test_ad_metni_ve_brew_eslemesi():
     assert kur.brew_eslemesi([*BREW, ["x", "y", None, 0, "cask"]]) == {
         "tmux/tmux": "tmux Terminal multiplexer"
     }
+
+
+def test_uzun_aciklama_github_siniriyla_kesilir():
+    aday = kc.katalog_adayi(("o/r", "a" * 5000, None, "b" * 5000, 1, "", "", "", 0), 1)
+    assert aday and len(aday["metin"]) <= 3 * 350

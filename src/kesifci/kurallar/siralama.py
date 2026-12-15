@@ -1,8 +1,10 @@
 """Keşif hattında sorgu genişletme ve sıralama (saf): terimler, GitHub arama varyantları, ilgi
 (sorgu terimi ya da eş anlamlısı adayın adında, açıklamasında, konularında geçiyor mu) ve puan.
 Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), kaç kaynakta göründüğü,
-kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar altın sette
-(`--olc`) ölçülerek seçildi; aşırı uydurmamak için az ve yuvarlak tutuldu."""
+kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar ve seçenekler
+altın sette (çekirdek, doğal) ve 15.12 haftalık setinde ölçülerek seçildi: ikisi de artık ayarlı
+(görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. Aşırı
+uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 
 import itertools
 import math

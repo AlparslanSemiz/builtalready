@@ -85,7 +85,7 @@ def brew_adayi(kayit: list, sira: int) -> dict:
     sayfa = f"{BREW}/{tur}/{kisa}"
     aday = kesif.bos_aday(*((depo, f"https://github.com/{depo}") if depo else (kisa, sayfa)))
     return aday | {
-        "metin": f"{kisa} {aciklama}",
+        "metin": f"{kisa} {aciklama[: kesif.ACIKLAMA_AZAMI]}",
         "brew_kurulum": kurulum,
         "paketli": [f"brew {tur}"],
         "rrf": kesif_sira.rrf(sira),

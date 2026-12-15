@@ -5,6 +5,9 @@ awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
 import re
 
 LISTE_AZAMI = 6
+ACIKLAMA_AZAMI = (
+    350  # GitHub depo açıklamasının üst sınırı; başka kaynağın anlatımı da en çok bu kadar
+)
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
