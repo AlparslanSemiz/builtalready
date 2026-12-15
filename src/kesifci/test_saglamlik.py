@@ -282,7 +282,9 @@ def _kota_ag(monkeypatch, hata):
 
 
 def test_429_retry_aftera_uyar_once_stderre_yazar(monkeypatch, capsys):
-    cagri, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 429: Too Many Requests", 7, ag.Http(429)))
+    cagri, uyku = _kota_ag(
+        monkeypatch, Taranamadi("HTTP Error 429: Too Many Requests", 7, ag.Http(429))
+    )
     assert ag.github("repos/o/r") == "{}" and len(cagri) == 2 and uyku == [7]
     assert "GitHub kotası: 7 sn bekleniyor" in capsys.readouterr().err
 
