@@ -11,6 +11,7 @@ import pytest
 
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import ag, sema, toml_oku
+from omurga.kesif.kurallar.temel import bos_aday
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
 SORGU = "claude code hook guard"
@@ -18,6 +19,10 @@ SORGU = "claude code hook guard"
 
 def ornek(ad):
     return (ORNEK / ad).read_text(encoding="utf-8")
+
+
+def aday(ad):
+    return bos_aday(ad, f"https://github.com/{ad}") | {"yildiz": 10, "kaynak": ["hn"]}
 
 
 def brew_yok(monkeypatch):
@@ -82,7 +87,7 @@ def test_tara_birlestirir_ve_uydurmaz(kayitli_ag):
     assert adaylar["JeongJaeSoon/agent-guard"]["yildiz"] == "?"
     assert "repos/JeongJaeSoon/agent-guard" in sonuc["taranamadi"]
     satir = next(s for s in ovm.tablo(sonuc).splitlines() if "| [Dicklesworthstone" in s)
-    assert satir.count("|") == len(ovm.SUTUNLAR) + 1  # kalite notu sütunu kaymaz
+    assert satir.count("|") == len(ovm.kt.SUTUNLAR) + 1  # kalite notu sütunu kaymaz
 
 
 def test_kol_listesi_yalniz_kol_verilince(kayitli_ag):
@@ -318,3 +323,31 @@ def test_kaynagin_reddettigi_sorgu_olcumu_bozmaz(kayitli_ag, monkeypatch):
     sonuc = ovm.tara(SORGU)
     assert "npm" in sonuc["uygulanamaz"] and "npm" not in sonuc["taranamadi"]  # ölçüm yalnız
     # taranamadı'ya bakar (olcum.degerlendir)
+
+
+def test_isaretleme_baslik_tabloyla_tutarli_tasinan_depo_lisans_paketten(monkeypatch):
+    """Sıradan sonra yalnız gösterim: tablo "kayıtta" diyorsa başlık da der; katalogdan gelen eski
+    ad yeni adına yönlenince kayıtla eşleşir; belirsiz lisans paket kaydından; sıra değişmez."""
+    veri = {"kaynak": [{"ad": "import-linter", "url": "https://github.com/import-linter/import-linter",
+                        "durum": "kullaniliyor", "ne_icin": "katman"}], "elenen": []}  # fmt: skip
+    eski: dict = aday("seddonym/import-linter")
+    eski |= {"katalog_bayat": True, "lisans": "NOASSERTION", "paket_lisans": "BSD-2-Clause"}
+    canli = aday("import-linter/import-linter")
+    okunan = []
+
+    def github(yol, parametre=None, ham=False):
+        okunan.append(yol)
+        return json.dumps({"full_name": "import-linter/import-linter"})
+
+    monkeypatch.setattr(ovm.kk, "github", github)
+    sonuc = {"adaylar": [eski, canli], "kayitta": [], "bakilan_kaynaklar": [], "taranamadi": {}}
+    ovm._isaretle(veri, sonuc)
+    assert okunan == ["repos/seddonym/import-linter"]  # canlı (bayat olmayan) aday okunmaz
+    assert [a["ad"] for a in sonuc["adaylar"]] == ["seddonym/import-linter", canli["ad"]]
+    assert eski["bizde"] == canli["bizde"] == "kayıtta: kullaniliyor"
+    assert "taşındı: import-linter/import-linter" in eski["kalite"]
+    assert (
+        eski["lisans"] == "BSD-2-Clause (paket kaydı)" and "lisans belirsiz" not in eski["kalite"]
+    )
+    assert [ad for _, ad, _, _ in sonuc["kayitta"]] == ["import-linter"]  # bir kez
+    assert "eşleşen kayıt yok" not in ovm.tablo(sonuc | {"aranan": "x", "model": ""})

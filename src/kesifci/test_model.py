@@ -104,10 +104,12 @@ def test_sorgular_taramadan_adlar_yalniz_katalogdan_rrf_ile(modelli):
 
     def tara(q):
         taranan.append(q)
-        return {"adaylar": [aday("z/w", "github-arama")], "taranamadi": {"npm": "429"}}
+        return {"adaylar": [aday("z/w", "github-arama")], "taranamadi": {"npm": "429"},
+                "komsu": ["sandbox"]}  # fmt: skip
 
+    s["komsu"] = ["cli"]
     genislet(s, tara, sayan(ONERI)[0])
-    assert taranan == ONERI["queries"]
+    assert taranan == ONERI["queries"] and s["komsu"] == ["cli", "sandbox"]  # alt sorgunun da
     adlar = [a["ad"] for a in s["adaylar"]]
     assert adlar == ["z/w", "x/y", "caddyserver/caddy"]  # 1/12+1/11 > 1/11 > 1/11 (eşitte özgün)
     assert "uydurma-arac" not in str(adlar) and "baska/caddy" not in adlar  # en yıldızlısı

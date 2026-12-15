@@ -31,15 +31,14 @@ from omurga.kesif._dis import (
     Uygulanamaz,
     kaynaklar,
 )
+from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.paket import paket_notu
 from omurga.kesif.kurallar.siralama import kalite_notlari, komsu_konular, kumeler, sirala
-from omurga.kesif.kurallar.temel import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
+from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
 from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 KOMSU_AZAMI = 3
-SUTUNLAR = ("aday", "yıldız", "son itme", "son sürüm", "lisans", "kullanım", "açık kayıt", "sahip")
-SUTUNLAR += ("scorecard", "kalite notu", "kaynak", "bizde")
 Sonuc = dict[
     str, Any
 ]  # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
@@ -108,14 +107,50 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             kk.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-    durum, bugun = kaynaklar.kayit_durumu(veri), datetime.now(UTC).date()
-    for a in sonuc["adaylar"]:
-        a["kalite"] = ", ".join(
-            kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a) + ki.tarif_notu(a)
-        )
-        a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
-        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
+        _isaretle(veri, sonuc)
     return sonuc
+
+
+def _isaretle(veri: dict[str, Any], sonuc: Sonuc) -> None:
+    """Sıralamadan sonra, yalnız gösterim: "bizde" (kayıt eşleşmesi; gösterilecek ilk adaylarda
+    katalogdan gelen eski ad taşındıysa yeni adıyla da), "Kayıtta" başlığına tablodaki eşleşen
+    kayıtlar, belirsiz lisansa paket kaydındaki lisans, kalite notu. Sıra ve ad değişmez."""
+    durum, satir = kaynaklar.kayit_durumu(veri), _kayit_satirlari(veri)
+    ilk = [a for a in sonuc["adaylar"][: kt.GOSTERILEN] if not _eslesen(a, durum)]
+    for a, yeni in kk.tasinanlar([a for a in ilk if a.get("katalog_bayat")]):
+        a["tasindi"] = yeni
+    bugun, gorulen = datetime.now(UTC).date(), {url for _, _, url, _ in sonuc["kayitta"]}
+    for a in sonuc["adaylar"]:
+        if a["lisans"] == "NOASSERTION" and a.get("paket_lisans"):
+            a["lisans"] = f"{a['paket_lisans']} (paket kaydı)"
+        notlar = kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a) + ki.tarif_notu(a)
+        a["kalite"] = ", ".join(notlar + ([f"taşındı: {a['tasindi']}"] if a.get("tasindi") else []))
+        anahtar = next(iter(_eslesen(a, durum)), None)
+        a["bizde"] = durum[anahtar] if anahtar else ""
+        if anahtar and satir[anahtar][2] not in gorulen:
+            sonuc["kayitta"].append(satir[anahtar])
+            gorulen.add(satir[anahtar][2])
+        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
+
+
+def _eslesen(a: Aday, durum: dict[str, str]) -> list[str]:
+    """Adayın kayıtta bulunan eşleşme anahtarları: ad, bağlantı ve (taşındıysa) yeni ad."""
+    yeni = [a["tasindi"].lower()] if a.get("tasindi") else []
+    return [k for k in (a["ad"].lower(), kaynaklar.anahtar(a["link"]), *yeni) if k in durum]
+
+
+def _kayit_satirlari(veri: dict[str, Any]) -> dict[str, tuple[str, str, str, str]]:
+    """Eşleşme anahtarından "Kayıtta" satırına (durum, ad, url, ne için ya da eleme nedeni)."""
+    satir = {
+        kaynaklar.anahtar(k["url"]): (k["durum"], k["ad"], k["url"], k.get("ne_icin", ""))
+        for k in veri.get("kaynak", [])
+    }
+    for e in veri.get("elenen", []):
+        kayit = ("elendi", e["ad"], e["url"], e.get("neden", ""))
+        satir[e["ad"].lower()] = kayit
+        if e["url"]:
+            satir[kaynaklar.anahtar(e["url"])] = kayit
+    return satir
 
 
 def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
@@ -187,50 +222,15 @@ def komsu_tara(
     return konular
 
 
-def hucre(metin: object) -> str:
-    """Metni Markdown tablo hücresine güvenli biçime çevirir."""
-    return str(metin).replace("|", "\\|").replace("\n", " ")
-
-
-def tablo(sonuc: Sonuc) -> str:
-    """Markdown tablosu ve altında bakılan ve taranamayan kaynaklar."""
-    satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
-    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or [
-        "- eşleşen kayıt yok"
-    ]
-    satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
-    for a in sonuc["adaylar"]:
-        olculer = (a.get(k, "?") for k in OLCULER)
-        degerler = (
-            f"[{a['ad']}]({a['link']})",
-            *olculer,
-            a.get("kalite", ""),
-            ", ".join(a["kaynak"]),
-            a.get("bizde", ""),
-        )
-        satirlar.append("| " + " | ".join(hucre(d) for d in degerler) + " |")
-    if not sonuc["adaylar"]:
-        satirlar.append("| (aday yok) |" + " |" * (len(SUTUNLAR) - 1))
-    satirlar += [
-        "",
-        "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
-        "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
-        *(
-            ["Katalog verisi: " + kc.ATIF]
-            if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
-            else []
-        ),
-        *(["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []),
-        "Şunlara da bakıldı (komşu konular): "
-        + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
-    ]
-    satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
-    satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
-    satirlar += [
-        f"Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): {ad} ({hucre(neden)})"
-        for ad, neden in sonuc.get("uygulanamaz", {}).items()
-    ]
-    return "\n".join(satirlar)
+def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
+    """Markdown tablosu (`kurallar.tablo`) ve veri kaynağı atıfları."""
+    atiflar = (
+        ["Katalog verisi: " + kc.ATIF]
+        if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+        else []
+    )
+    atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
+    return kt.tablo(sonuc, atiflar, hepsi)
 
 
 def yazilan_sorgulari(ad: str) -> list[str]:
@@ -253,6 +253,7 @@ def _ayristirici() -> argparse.ArgumentParser:
         "--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla"
     )
     ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
+    ayr.add_argument("--hepsi", action="store_true", help="tabloda bütün adaylar (varsayılan 15)")
     ayr.add_argument("--olc", action="store_true", help="altın sorgu setinde isabeti ölç (ağ)")
     ayr.add_argument(
         "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
@@ -284,7 +285,7 @@ def main(argv: list[str] | None = None) -> None:
     if arg.json:
         print(json.dumps(sonuclar if arg.yazilan else sonuclar[0], ensure_ascii=False, indent=2))
     else:
-        print("\n\n".join(tablo(s) for s in sonuclar))
+        print("\n\n".join(tablo(s, arg.hepsi) for s in sonuclar))
     if not all(s["bakilan_kaynaklar"] for s in sonuclar):
         sys.exit("once-var-mi: hiçbir kaynak taranamadı; sonuç yok sayılır")
 

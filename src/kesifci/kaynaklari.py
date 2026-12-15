@@ -190,9 +190,25 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
         try:
             dolu = temel.aday_repodan(json_oku(cevap.result()))
             a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard", "metin")})
+            a["aciklama"] = dolu["aciklama"] if dolu["aciklama"] != "?" else a.get("aciklama", "?")
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except HATA as hata:
             taranamadi[f"repos/{a['ad']}"] = str(hata)
+
+
+def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
+    """Katalogdan (bayat) gelen adayların depo adı taşındıysa (GitHub eski adı yeni depoya
+    yönlendirir) (aday, yeni `sahip/ad`); okunamayan aday atlanır (yalnız kayıt eşleşmesi için)."""
+    cevaplar = eszamanli([functools.partial(gh_oku, f"repos/{a['ad']}") for a in adaylar])
+    tasinan = []
+    for a, cevap in zip(adaylar, cevaplar, strict=True):
+        try:
+            yeni = str(json_oku(cevap.result())["full_name"])
+        except HATA:
+            continue
+        if yeni.lower() != a["ad"].lower() and temel.REPO_ADI.fullmatch(yeni):
+            tasinan.append((a, yeni))
+    return tasinan
 
 
 def readme_oku(

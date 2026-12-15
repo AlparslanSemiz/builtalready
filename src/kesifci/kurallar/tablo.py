@@ -1,0 +1,85 @@
+"""Keşifçi'nin Markdown tablosu (saf; `omurga once-var-mi`): varsayılan ilk `GOSTERILEN` aday
+(tamamı `--hepsi` ya da `--json`), her adaya tek satırlık kısaltılmış açıklama (kaynağın kendi
+anlatımı; yeni istek yok). GitHub'da bulunamayan depo bağlantıları (404: paketin ya da HN'in
+gösterdiği, var olmayan depo) tek tek "taranamadı" satırı olmaz, yalnız sayısı yazılır; başka
+hata satır olarak kalır. Sıra ve aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
+
+import re
+from typing import Any
+
+from omurga.kesif.kurallar.temel import OLCULER, Aday
+
+GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
+SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
+SUTUNLAR += ("açık kayıt", "sahip", "scorecard", "kalite notu", "kaynak", "bizde")
+DEPO_YOLU = re.compile(r"repos/[^/]+/[^/]+")
+
+
+def hucre(metin: object) -> str:
+    """Metni Markdown tablo hücresine güvenli biçime çevirir."""
+    return str(metin).replace("|", "\\|").replace("\n", " ")
+
+
+def kisa_aciklama(aday: Aday) -> str:
+    """Adayın açıklamasının ilk satırı, `ACIKLAMA_SINIRI` harfe kısaltılmış; yoksa "?"."""
+    metin = " ".join(str(aday.get("aciklama") or "").split())
+    if not metin or metin == "?":
+        return "?"
+    return metin if len(metin) <= ACIKLAMA_SINIRI else metin[: ACIKLAMA_SINIRI - 1] + "…"
+
+
+def bulunamayan(taranamadi: dict[str, str]) -> list[str]:
+    """GitHub'da olmayan (404) depo bağlantılarının anahtarları (`repos/sahip/ad`)."""
+    return [k for k, neden in taranamadi.items() if DEPO_YOLU.fullmatch(k) and "404" in neden]
+
+
+def _satir(a: Aday) -> str:
+    degerler = (
+        f"[{a['ad']}]({a['link']})",
+        kisa_aciklama(a),
+        *(a.get(k, "?") for k in OLCULER),
+        a.get("kalite", ""),
+        ", ".join(a["kaynak"]),
+        a.get("bizde", ""),
+    )
+    return "| " + " | ".join(hucre(d) for d in degerler) + " |"
+
+
+def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
+    yok = bulunamayan(sonuc["taranamadi"])
+    satirlar = [
+        "",
+        "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
+        "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
+        *atiflar,
+        "Şunlara da bakıldı (komşu konular): "
+        + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
+    ]
+    satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
+    satirlar += [
+        f"Taranamadı: {ad} ({hucre(neden)})"
+        for ad, neden in sonuc["taranamadi"].items()
+        if ad not in yok
+    ]
+    satirlar += [f"GitHub'da bulunamayan depo bağlantısı (404): {len(yok)}"] if yok else []
+    return satirlar + [
+        f"Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): {ad} ({hucre(neden)})"
+        for ad, neden in sonuc.get("uygulanamaz", {}).items()
+    ]
+
+
+def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str:
+    """Markdown tablosu (ilk `GOSTERILEN` aday; `hepsi` ile tamamı) ve altında bakılan, taranamayan
+    kaynaklar; `atiflar` veri kaynağı atıf satırları."""
+    satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
+    satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or [
+        "- eşleşen kayıt yok"
+    ]
+    adaylar = sonuc["adaylar"] if hepsi else sonuc["adaylar"][:GOSTERILEN]
+    satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
+    satirlar += [_satir(a) for a in adaylar] or ["| (aday yok) |" + " |" * (len(SUTUNLAR) - 1)]
+    if len(adaylar) < len(sonuc["adaylar"]):
+        satirlar.append(
+            f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"
+        )
+    return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar))

@@ -144,6 +144,8 @@ def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict
     adlar = list(bulunan.values())
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
+    komsu = [k for e in [sonuc, *ekler] for k in e.get("komsu", [])]
+    sonuc["komsu"] = list(dict.fromkeys(komsu))  # alt sorguların komşuları da (tabloda kaynak)
     sonuc["bakilan_kaynaklar"].append("model")
     sonuc["model"] = (
         f"model yolu (codex): sorgular {'; '.join(o['queries']) or '-'}; ad tahmini "

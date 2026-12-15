@@ -87,6 +87,7 @@ def brew_adayi(kayit: list, sira: int) -> dict:
     return aday | {
         "metin": f"{kisa} {aciklama[: temel.ACIKLAMA_AZAMI]}",
         "brew_kurulum": kurulum,
+        "aciklama": aciklama or "?",
         "paketli": [f"brew {tur}"],
         "rrf": siralama.rrf(sira),
     }

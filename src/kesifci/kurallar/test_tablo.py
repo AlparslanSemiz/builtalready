@@ -1,0 +1,53 @@
+"""Keşifçi tablosu (saf): varsayılan ilk 15 aday, kısaltılmış açıklama, GitHub'da olmayan depo
+bağlantısı yalnız sayıyla."""
+
+from omurga.kesif.kurallar import tablo as kt
+from omurga.kesif.kurallar.temel import bos_aday, paket_ozeti
+
+
+def sonuc(n, taranamadi=None):
+    adaylar = [bos_aday(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(n)]
+    adaylar[0]["aciklama"] = "Fast | async link checker\nwritten in Rust " + "x" * 80
+    return {"aranan": "q", "kayitta": [], "adaylar": adaylar, "bakilan_kaynaklar": ["hn"],
+            "taranamadi": taranamadi or {}, "komsu": [], "model": ""}  # fmt: skip
+
+
+def test_varsayilan_ilk_15_hepsi_bayragiyla_tamami():
+    metin = kt.tablo(sonuc(20), [])
+    assert "[o/a14]" in metin and "[o/a15]" not in metin and "İlk 15 / 20 aday" in metin
+    hepsi = kt.tablo(sonuc(20), [], hepsi=True)
+    assert "[o/a19]" in hepsi and "İlk 15" not in hepsi
+    assert "İlk" not in kt.tablo(sonuc(3), [])
+
+
+def test_aciklama_tek_satir_kisaltilmis_hucre_bozulmaz():
+    satir = next(s for s in kt.tablo(sonuc(2), []).splitlines() if "[o/a0]" in s)
+    assert "Fast \\| async link checker written in Rust" in satir and "…" in satir
+    assert satir.count(" | ") + satir.count("\\|") >= len(kt.SUTUNLAR) - 1
+    assert len(kt.kisa_aciklama(sonuc(1)["adaylar"][0])) == kt.ACIKLAMA_SINIRI
+    assert kt.kisa_aciklama({"aciklama": "?"}) == "?" and kt.kisa_aciklama({}) == "?"
+
+
+def test_github_da_olmayan_depo_yalniz_sayi_baska_hata_satir():
+    taranamadi = {
+        "repos/a/yok": "gh api repos/a/yok: gh: Not Found (HTTP 404)",
+        "repos/b/yok": "HTTP Error 404: Not Found",
+        "repos/c/var": "gh: Server Error (HTTP 502)",
+        "repos/d/var/readme": "HTTP Error 404: Not Found",  # README yok: depo var
+        "npm": "HTTP Error 404",
+    }
+    metin = kt.tablo(sonuc(1, taranamadi), [])
+    assert "repos/a/yok" not in metin and "repos/b/yok" not in metin
+    assert "GitHub'da bulunamayan depo bağlantısı (404): 2" in metin
+    for kalan in ("repos/c/var", "repos/d/var/readme", "Taranamadı: npm"):
+        assert kalan in metin
+
+
+def test_paket_kaydi_bilinmeyen_kullanim_soru_isareti_lisans_ayri_alanda():
+    kayit = {"latest_release_published_at": "2026-11-01", "downloads": None}
+    go = paket_ozeti([kayit | {"dependent_repos_count": None, "normalized_licenses": ["MIT"]}])
+    assert go["kullanim"] == "?" and go["indirme_ay"] is None and go["bagimli"] is None
+    assert go["paket_lisans"] == "MIT"
+    yari = paket_ozeti([{"latest_release_published_at": None, "downloads": None,
+                         "dependent_repos_count": 2}])  # fmt: skip
+    assert yari["kullanim"] == "?/ay · 2 bağımlı" and "paket_lisans" not in yari

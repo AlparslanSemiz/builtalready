@@ -62,6 +62,7 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
         "metin": " ".join(m[: temel.ACIKLAMA_AZAMI] for m in (ad, aciklama, konular, brew) if m),
         "konular": (konular or "").split(),
         "dil": dil or "",
+        "aciklama": aciklama or "?",
         "rrf": siralama.rrf(sira),
         "katalog": bayat | {"arsiv": bool(arsiv)},
     }

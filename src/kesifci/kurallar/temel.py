@@ -47,6 +47,7 @@ def aday_repodan(r: dict[str, Any]) -> Aday:
         "arsiv": bool(r.get("archived")),
         "metin": " ".join([r["full_name"], r.get("description") or "", *r.get("topics", [])]),
         "konular": list(r.get("topics") or []),
+        "aciklama": r.get("description") or "?",
     }
 
 
@@ -109,9 +110,12 @@ def liste_ara(metin: str, sorgu: str) -> list[Aday]:
         baslik, link = m.group(1), m.group(2)
         basliktaki, toplam = gecen(sozler, baslik), gecen(sozler, f"{baslik} {m.group(3)}")
         if basliktaki and toplam >= esik:
-            bulunan.append((basliktaki * 2 + toplam, baslik, link))
+            bulunan.append((basliktaki * 2 + toplam, baslik, link, m.group(3)))
     bulunan.sort(key=lambda b: -b[0])
-    return [aday_linkten(baslik, link) for _, baslik, link in bulunan[:LISTE_AZAMI]]
+    return [
+        aday_linkten(baslik, link) | {"aciklama": aciklama.strip(" -–—:") or "?"}
+        for _, baslik, link, aciklama in bulunan[:LISTE_AZAMI]
+    ]
 
 
 def paket_adayi(
@@ -122,7 +126,11 @@ def paket_adayi(
     kayit, indirme_ay = kayit_indirme
     m = DEPO.search(depo or "")
     aday = bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(ad, kayit)
-    return aday | {"metin": f"{ad} {aciklama or ''}", "indirme_ay": indirme_ay}
+    return aday | {
+        "metin": f"{ad} {aciklama or ''}",
+        "indirme_ay": indirme_ay,
+        "aciklama": aciklama or "?",
+    }
 
 
 def npm_adayi(o: dict[str, Any]) -> Aday:
@@ -142,20 +150,33 @@ def crate_adayi(c: dict[str, Any]) -> Aday:
     return aday | {"eko": "cargo"}
 
 
+def _en_cok(paketler: list[dict[str, Any]], alan: str) -> int | None:
+    """Paketlerdeki en büyük sayı; hiçbiri vermiyorsa None (bilinmiyor: Go ikilisi indirme
+    sayısı vermez; sıfır sanılmasın)."""
+    sayilar = [p[alan] for p in paketler if isinstance(p.get(alan), int)]
+    return max(sayilar) if sayilar else None
+
+
+def _sayi_metni(sayi: int | None) -> str:
+    return "?" if sayi is None else f"{sayi:,}".replace(",", ".")
+
+
 def paket_ozeti(paketler: list[dict[str, Any]]) -> dict[str, Any]:
     """ecosyste.ms paket kayıtlarından (aynı depo, bir ekosistem) son sürüm tarihi, en çok aylık
-    indirme ve bağımlı depo sayısı; boşsa boş sözlük."""
+    indirme ve bağımlı depo sayısı (bilinmeyen "?"), paket kaydındaki lisans (`paket_lisans`,
+    yalnız gösterim); boşsa boş sözlük."""
     if not paketler:
         return {}
     tarihler = [p["latest_release_published_at"] or "" for p in paketler]
-    indirme = max((p.get("downloads") or 0) for p in paketler)
-    bagimli = max((p.get("dependent_repos_count") or 0) for p in paketler)
+    indirme, bagimli = _en_cok(paketler, "downloads"), _en_cok(paketler, "dependent_repos_count")
+    lisanslar = paketler[0].get("normalized_licenses") or []
+    kullanim = f"{_sayi_metni(indirme)}/ay · {_sayi_metni(bagimli)} bağımlı"
     return {
         "son_surum": max(tarihler)[:10] or "?",
         "indirme_ay": indirme,
         "bagimli": bagimli,
-        "kullanim": f"{indirme:,}/ay · {bagimli:,} bağımlı".replace(",", "."),
-    }
+        "kullanim": "?" if indirme is None and bagimli is None else kullanim,
+    } | ({"paket_lisans": " OR ".join(map(str, lisanslar))} if lisanslar else {})
 
 
 def _birlestir(var: Aday, a: Aday) -> None:
