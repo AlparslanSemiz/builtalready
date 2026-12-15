@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from omurga import kaynaklar
+from omurga import kesif_ihtiyac as ki
 from omurga import kesif_katalog as kc
 from omurga import kesif_kaynaklari as kk
 from omurga import kesif_model as km
@@ -70,7 +71,7 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
         return adaylar
     tarayici = {
         "hn": kk.hn_ara,
-        "katalog": kc.katalog_tara,
+        "katalog": lambda s: ki.katalog_tara(s, taranamadi),  # + ihtiyaç metni (RRF)
         "yildizli": kk.yildizli_ara,
         "npm": lambda s: kk.paket_ara(s, "npm"),
         "crates": lambda s: kk.paket_ara(s, "crates"),
@@ -98,7 +99,9 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
             sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
     durum, bugun = kaynaklar.kayit_durumu(veri), datetime.now(UTC).date()
     for a in sonuc["adaylar"]:
-        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a))
+        a["kalite"] = ", ".join(
+            kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a) + ki.tarif_notu(a)
+        )
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
         a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
     return sonuc
@@ -199,6 +202,7 @@ def tablo(sonuc: Sonuc) -> str:
             if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
             else []
         ),
+        *(["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []),
         "Şunlara da bakıldı (komşu konular): "
         + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
