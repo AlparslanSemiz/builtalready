@@ -29,9 +29,12 @@ def _fark(s: dict[str, Any], o: dict[str, Any] | None, alan: str) -> str:
 
 def ozet_tablosu(simdi: Sayilar, once: Sayilar | None) -> str:
     """Kip başına ilk 10, ilk 3 (x/(n−ö) ve Wilson %95 aralığı), MRR@10 ve ölçülemeyen; önceki
-    koşu verilirse fark (iki koşudan birinde ölçülemeyen varsa "karşılaştırılamaz")."""
+    koşu verilirse fark (iki koşudan birinde ölçülemeyen varsa "karşılaştırılamaz"). İsabet sorusu
+    olmayan kip yazılmaz."""
     satirlar = ["| kip | ilk 10 | ilk 3 | MRR@10 | ölçülemedi |", "|---|---|---|---|---|"]
     for kip, s in simdi.items():
+        if not s["n"]:  # bu kipte isabet sorusu yok (yalnız "yok" sorusu ya da hiç)
+            continue
         o = (once or {}).get(kip)
         hucre = [_oran(s[a], s["n"], s["olculemedi"]) + _fark(s, o, a) for a in ("ilk10", "ilk3")]
         hucre += [f"{s['mrr']:.2f}{_fark(s, o, 'mrr')}", str(s["olculemedi"])]
@@ -51,7 +54,7 @@ def esli_tablosu(simdi: dict[str, dict[str, list[int]]], once: dict[str, Any] | 
             cift = sinav.esli(s, once.get(kip), alan)
             hucre.append(f"{cift[0]} / {cift[1]} (p={mcnemar(*cift):.2f})" if cift else "-")
         satirlar.append(f"| {kip} | " + " | ".join(hucre) + " |")
-    return "Eşli karşılaştırma (kesin McNemar):\n" + "\n".join(satirlar)
+    return "Eşli karşılaştırma (kesin McNemar):\n\n" + "\n".join(satirlar)
 
 
 def katman_tablosu(sorular: list[sinav.Soru], olcumler: list[sinav.Olcum]) -> str:

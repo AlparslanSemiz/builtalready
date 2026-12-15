@@ -78,7 +78,9 @@ def test_model_duserse_taban_olculemez_unutulunca_yeniden_sorulur_taze_sayilir(o
     o = olcer(oneri, [], taze=True)
     assert o.sonuc("cumle-sorgu", CUMLE)["taranamadi"] == {
         "model": "model yolu kullanılamadı: codex koşmadı"}  # fmt: skip
+    o.sonuc("cumle-acik", CUMLE)
     o.unut(CUMLE)
+    assert len(o.model_sonuclari()) == 1  # yeniden ölçümde model açık sonucu kaybolmaz
     assert o.sonuc("cumle-sorgu", CUMLE)["adaylar"]
     assert o.model_cevabi == {"taze": 1, "onbellek": 0, "dustu": 1}
     assert oneri["sorulan"] == [(CUMLE, True), (CUMLE, True)]

@@ -136,7 +136,7 @@ def _bas(
         rapor.katman_tablosu(sorular, olcumler),
         rapor.soru_tablosu(sorular, olcumler),
     )
-    print("".join(f"\n{ek}" for ek in ekler if ek))
+    print("\n" + "\n\n".join(ek for ek in ekler if ek))  # tablolar arası boş satır
     if ayrinti:
         print(f"\n{BASLIK}\n|---|---|---|---|---|---|")
         print(

@@ -66,6 +66,7 @@ class Olcer:
     def __init__(self, tara: Tara, sayac: dict[str, int], taze: bool = False) -> None:
         self.tara, self.sayac, self.taze = tara, sayac, taze
         self.bellek: dict[tuple[str, bool], dict[str, Any]] = {}
+        self.modelli: dict[str, dict[str, Any]] = {}  # cümlenin son model açık sonucu (unutulmaz)
         self.oneriler: dict[str, dict[str, Any] | str] = {}  # öneri ya da düşme nedeni
         self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
 
@@ -81,8 +82,8 @@ class Olcer:
         return self._tara(metin, kip.endswith("-acik") and cumle)
 
     def model_sonuclari(self) -> list[dict[str, Any]]:
-        """Model açık taranan cümlelerin sonuçları (model yolu gerçekten kullanıldı mı)."""
-        return [s for (_, acik), s in self.bellek.items() if acik]
+        """Model açık taranan cümlelerin son sonuçları (model yolu gerçekten kullanıldı mı)."""
+        return list(self.modelli.values())
 
     def unut(self, metin: str) -> None:
         """Metnin tarama sonuçlarını, düşmüş önerisini ve öneri sorgularının sonuçlarını siler."""
@@ -96,6 +97,8 @@ class Olcer:
     def _tara(self, metin: str, acik: bool) -> dict[str, Any]:
         if (metin, acik) not in self.bellek:
             self.bellek[(metin, acik)] = self.tara(metin, acik)
+            if acik:
+                self.modelli[metin] = self.bellek[(metin, acik)]
         return self.bellek[(metin, acik)]
 
     def _oneri(self, metin: str) -> dict[str, Any] | str:
