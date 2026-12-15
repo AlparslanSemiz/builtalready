@@ -2,6 +2,7 @@
 dış metnin terminal kaçışı, yazılan kaydının tarihi, önbellek bağları, model cevabı ve depo adının
 API yoluna sızması. Her saldırı testinin yanında savunmasız biçimi yakalayan negatif kontrol var."""
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -356,3 +357,35 @@ def test_sahte_hostlu_paket_deposu_github_adayi_olmaz():
         tarif.github_adi("see <https://evil.example/github.com/a/b> or notgithub.com/c/d") is None
     )
     assert tarif.github_adi("More information: <https://github.com/Tmux/Tmux>.") == "tmux/tmux"
+
+
+SAHTE_YAZILAN = {
+    "ad": "sahte",
+    "yol": "",
+    "neden": "hazırı yok",
+    "aranan": ["zzqx hic aranmadi"],
+    "son_bakis": "2099-12-31",
+    "bakis_sikligi": "ceyreklik",
+}
+
+
+def test_a03_gelecek_tarihli_sahte_kayit_reddedilir():
+    sorunlar = kaynaklar.sorunlar({"yazilan": [SAHTE_YAZILAN]})
+    assert any("bugünden ileri" in s for s in sorunlar), sorunlar
+    bugun = kaynaklar.yerel_gun().isoformat()
+    assert not kaynaklar.sorunlar({"yazilan": [SAHTE_YAZILAN | {"son_bakis": bugun}]})
+
+
+def test_a03_ileri_tarihli_kayit_vadeye_duser():
+    """İleri tarihli bakış hiç yapılmamış sayılır: dönemsel 'daha iyisi çıktı mı' bakışı gelir."""
+    gelen = kaynaklar.vadesi_gelenler({"yazilan": [SAHTE_YAZILAN]}, dt.date(2027, 6, 1))
+    assert [k["ad"] for k in gelen] == ["sahte"]
+
+
+def test_a03_sahte_kontrol():
+    """Negatif kontrol: yalnız 'aranan boş değil' bakan savunmasız denetçi sahte kaydı geçirir."""
+
+    def savunmasiz(k):
+        return [] if k["aranan"] else ["aranan boş"]
+
+    assert savunmasiz(SAHTE_YAZILAN) == []

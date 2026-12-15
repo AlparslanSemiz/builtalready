@@ -65,6 +65,19 @@ def _sema_sorunlari(veri: dict) -> list[str]:
     return hatalar
 
 
+def yerel_gun() -> dt.date:
+    """Yerel gün (saat dilimi açık)."""
+    return dt.datetime.now().astimezone().date()
+
+
+def _ileride(metin: object) -> bool:
+    """Geçerli bir gün ve bugünden ileri: bakış gelecekte yapılmış olamaz (dönemsel bakıştan
+    kaçış: `son_bakis = 2099-12-31` kaydı hiç vadeye düşmezdi)."""
+    if not isinstance(metin, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", metin) or _gun_yok(metin):
+        return False
+    return dt.date.fromisoformat(metin) > yerel_gun()
+
+
 def _gun_yok(metin: object) -> bool:
     """Şema biçimi YYYY-AA-GG sınar; takvimde olmayan gün (2026-02-30) burada yakalanır."""
     if not (isinstance(metin, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", metin)):
@@ -77,13 +90,16 @@ def _gun_yok(metin: object) -> bool:
 
 
 def _kayit_sorunlari(onek: str, k: dict) -> list[str]:
-    """Tek kaydın şemanın söyleyemediği sorunları: dosya yolu, gerçek gün, awesome adresi."""
+    """Tek kaydın şemanın söyleyemediği sorunları: dosya yolu, gerçek gün, bugünden ileri son bakış,
+    awesome adresi."""
     s = [
         f"{onek}: {a} repo içinde bir dosya olmalı: {k[a]}"
         for a in ("referans", "yol")
         if isinstance(k.get(a), str) and k[a] and not _referans_var(k[a])
     ]
     s += [f"{onek}: {a} takvimde olmayan gün" for a in ("son_bakis", "tarih") if _gun_yok(k.get(a))]
+    if _ileride(k.get("son_bakis")):
+        s.append(f"{onek}: son_bakis bugünden ileri")
     if k.get("tarama") == "awesome" and not repo_adi(str(k.get("url", ""))):
         s.append(f"{onek}: awesome taraması GitHub repo url'si ister")
     return s
@@ -215,6 +231,7 @@ def vadesi_gelenler(veri: dict, bugun: dt.date, alan: str | None = None) -> list
     for k in adaylar:
         gun = SIKLIK.get(k["bakis_sikligi"])
         son = dt.date.fromisoformat(k["son_bakis"]) if k["son_bakis"] else dt.date.min
+        son = dt.date.min if son > bugun else son  # ileri tarihli bakış hiç yapılmamış sayılır
         if gun is not None and (bugun - son).days >= gun:
             gelen.append((son, k))
     return [k for _, k in sorted(gelen, key=lambda g: g[0])]
@@ -225,9 +242,7 @@ def main(argv: list[str] | None = None) -> None:
     ayr = argparse.ArgumentParser(prog="omurga kaynak", description="Kaynak veri tabanı")
     ayr.add_argument("eylem", choices=["vade", "denetle"])
     # yerel gün, saat dilimi açık
-    ayr.add_argument(
-        "--bugun", type=dt.date.fromisoformat, default=dt.datetime.now().astimezone().date()
-    )
+    ayr.add_argument("--bugun", type=dt.date.fromisoformat, default=yerel_gun())
     ayr.add_argument("--alan", choices=sorted(BIRIMLER), default=None)
     arg = ayr.parse_args(argv)
     veri = yukle()
