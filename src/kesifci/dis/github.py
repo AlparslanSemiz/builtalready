@@ -30,17 +30,17 @@ ESLEME_TURU, ESLEME_SN = 6, 5.0  # PR başının itmeye yetişmesi: en çok ≈ 
 ARAMA_TAVANI = 1000  # `gh issue list --limit`; tavana değen arama kart kaybetmesin diye hata
 
 
-def repo(ayar):
+def repo(ayar: dict) -> str:
     """Şirket reposunun `sahip/ad` adı; `ayar` omurga/ayar.toml'un içeriğidir."""
     return f"{ayar['sahip']}/{ayar['repo']}"
 
 
-def kurulu():
+def kurulu() -> bool:
     """`gh` bu makinede kurulu mu."""
     return shutil.which("gh") is not None
 
 
-def gh(*arg, zaman_asimi=None, girdi=None):
+def gh(*arg: str, zaman_asimi: float | None = None, girdi: str | None = None) -> str:
     """gh'yi kabuksuz, liste argümanıyla çalıştırır, stdout döndürür."""
     return calistir(["gh", *arg], zaman_asimi, girdi)
 
