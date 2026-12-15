@@ -34,7 +34,7 @@ ZIP_HATALARI = (
     struct.error,
 )
 ZIP_YONTEMLERI = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
-EOCD, ZIP64_KONUM, ZIP64_EOCD, MERKEZ = b"PK\x05\x06", b"PK\x06\x07", b"PK\x06\x06", b"PK\x01\x02"
+EOCD, ZIP64_KONUM, MERKEZ = b"PK\x05\x06", b"PK\x06\x07", b"PK\x01\x02"
 
 
 def ac(veri: bytes, acici: "bz2.BZ2Decompressor | lzma.LZMADecompressor") -> str:
@@ -52,44 +52,47 @@ def tldr_sayfalari(veri: bytes) -> Iterator[tuple[str, str]]:
     """Zip'teki İngilizce sayfalar, akışla: (komut, metin). Yalnız `TLDR_YOLU` kalıbına tam uyan ad
     (yol kaçışı yok), sıkıştırmasız ya da deflate, şifresiz üye; sınır aşımı `Taranamadi`."""
     try:
-        uye_sayisi(veri, TLDR_UYE_AZAMI)  # ZipFile merkez dizini belleğe almadan önce
+        sayi = uye_sayisi(veri, TLDR_UYE_AZAMI)  # ZipFile merkez dizini belleğe almadan önce
         with zipfile.ZipFile(io.BytesIO(veri)) as arsiv:
+            if len(arsiv.infolist()) != sayi:  # çift denetim: zipfile başka kayıt okuduysa
+                raise Taranamadi("tldr arşivi bozuk (üye sayısı ayrışıyor)")
             yield from _sayfalar(arsiv)
     except ZIP_HATALARI as hata:
         raise Taranamadi(f"tldr arşivi bozuk ({type(hata).__name__})") from hata
 
 
 def _merkez_dizin(veri: bytes) -> tuple[int, int, int]:
-    """(üye sayısı, merkez dizinin başı, boyutu): EOCD kaydından (Zip64'te onun kaydından)."""
+    """(üye sayısı, merkez dizinin başı, boyutu) EOCD kaydından. tldr arşivi Zip64 gerektirmez:
+    Zip64 konum kaydı taşıyan ya da sayısı/boyutu Zip64 işaretli arşiv reddedilir (zipfile Zip64
+    kaydını her zaman arar; iki ayrıştırıcı ayrı kayıt okumasın)."""
     son = veri.rfind(EOCD, max(0, len(veri) - 22 - 0xFFFF))
     if son < 0 or len(veri) < son + 22:
         raise Taranamadi("tldr arşivi bozuk (merkez dizin sonu yok)")
     sayi, boyut = struct.unpack_from("<HI", veri, son + 10)
-    if sayi != 0xFFFF:
-        return sayi, son - boyut, boyut
-    konum = son - 20  # Zip64: konum kaydı EOCD'nin hemen önünde
-    kayit = struct.unpack_from("<Q", veri, konum + 8)[0] if konum >= 0 else -1
-    if veri[konum : konum + 4] != ZIP64_KONUM or veri[kayit : kayit + 4] != ZIP64_EOCD:
-        raise Taranamadi("tldr arşivi bozuk (Zip64 kaydı yok)")
-    sayi, boyut = struct.unpack_from("<QQ", veri, kayit + 32)
-    return sayi, kayit - boyut, boyut
+    if sayi == 0xFFFF or boyut == 0xFFFFFFFF or veri[max(0, son - 20) : son - 16] == ZIP64_KONUM:
+        raise Taranamadi("tldr arşivi Zip64 (desteklenmiyor)")
+    if boyut > son:
+        raise Taranamadi("tldr arşivi bozuk (merkez dizin boyutu)")
+    return sayi, son - boyut, boyut
 
 
 def uye_sayisi(veri: bytes, azami: int) -> int:
     """Zip üye sayısı `ZipFile` açılmadan (üye nesnesi kurulmaz): EOCD'deki sayı ve merkez dizin
-    başlıklarının sayımı (EOCD'nin söylediğinden çok başlık taşıyan arşiv de); `azami`yı aşan ya
-    da bozuk dizin `Taranamadi`."""
+    başlıklarının sayımı; başlıklar EOCD'ye kadar olan bölgeyi tam kaplamalı ve sayısı EOCD'ninkiyle
+    aynı olmalı. `azami`yı aşan, çelişen ya da bozuk dizin `Taranamadi`."""
     sayi, konum, boyut = _merkez_dizin(veri)
     if sayi > azami:
         raise Taranamadi("tldr arşivinde üye sayısı sınırı aşıyor")
     sayac, bitis = 0, konum + boyut
-    while 0 <= konum < bitis:
-        if veri[konum : konum + 4] != MERKEZ or konum + 46 > len(veri):
+    while konum < bitis:
+        if veri[konum : konum + 4] != MERKEZ or konum + 46 > bitis:
             raise Taranamadi("tldr arşivi bozuk (merkez dizin başlığı)")
         ad, ek, yorum = struct.unpack_from("<HHH", veri, konum + 28)
         konum, sayac = konum + 46 + ad + ek + yorum, sayac + 1
         if sayac > azami:
             raise Taranamadi("tldr arşivinde üye sayısı sınırı aşıyor")
+    if konum != bitis or sayac != sayi:
+        raise Taranamadi("tldr arşivi bozuk (merkez dizin EOCD ile çelişiyor)")
     return sayac
 
 

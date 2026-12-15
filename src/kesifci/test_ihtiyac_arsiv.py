@@ -78,10 +78,12 @@ def _cok_uyeli(sayi: int) -> bytes:
     return tampon.getvalue()
 
 
-def test_a05_uye_sayisi_siniri_merkez_dizini_yuklemeden():
+def test_a05_uye_sayisi_siniri_merkez_dizini_yuklemeden(monkeypatch):
     """Sınırı aşan arşiv, merkez dizinin her üyesi ZipInfo olarak belleğe alınmadan reddedilir
-    (EOCD'deki üye sayısı tek okumayla bilinir); 64 MB arşivde ≈ 740k üye olurdu."""
-    veri = _cok_uyeli(arsiv.TLDR_UYE_AZAMI + 20_000)
+    (EOCD'deki üye sayısı tek okumayla bilinir); 64 MB arşivde ≈ 740k üye olurdu. Sınır
+    küçültüldü: 65535'ten çok üye Zip64 ister, o ayrıca reddedilir."""
+    monkeypatch.setattr(arsiv, "TLDR_UYE_AZAMI", 30_000)
+    veri = _cok_uyeli(50_000)
     tracemalloc.start()
     try:
         with pytest.raises(Taranamadi, match="üye sayısı"):
@@ -99,7 +101,7 @@ def test_eocd_sayisini_az_gosteren_arsiv_de_reddedilir(monkeypatch):
     veri = bytearray(_cok_uyeli(80))
     son = veri.rfind(b"PK\x05\x06")
     veri[son + 8 : son + 12] = struct.pack("<HH", 1, 1)
-    with pytest.raises(Taranamadi, match="üye sayısı"):
+    with pytest.raises(Taranamadi, match="üye sayısı sınırı aşıyor"):
         list(arsiv.tldr_sayfalari(bytes(veri)))
     assert arsiv.uye_sayisi(_cok_uyeli(50), 50) == 50
 
@@ -157,3 +159,47 @@ def test_a05_arsiv_kontrol():
     """Negatif kontrol: sınırsız açıcı (savunmasız) bombayı sonuna kadar açar."""
     acik = bz2.decompress(bz2.compress(b"\0" * (4 << 20)))
     assert len(acik) > (1 << 20)
+
+
+def _eocd_once_ekle(veri: bytes, ek: bytes) -> bytes:
+    son = veri.rfind(b"PK\x05\x06")
+    return veri[:son] + ek + veri[son:]
+
+
+def test_zip64_konum_kaydi_tasiyan_arsiv_reddedilir():
+    """EOCD ile Zip64 kayıtları çelişirse zipfile Zip64'ü okur: iki ayrıştırıcı ayrışmasın diye
+    Zip64 konum kaydı (EOCD-20'de imza) taşıyan arşiv hiç açılmaz; sahte ofsetli kayıt da."""
+    sahte = b"PK\x06\x07" + struct.pack("<IQI", 0, 0, 1)  # Zip64 EOCD'yi yanlış ofsete gösterir
+    with pytest.raises(Taranamadi, match="Zip64"):
+        list(arsiv.tldr_sayfalari(_eocd_once_ekle(_zip({"pages.en/common/a.md": "> a"}), sahte)))
+
+
+def test_zip64_isaretli_sayi_ve_gercek_zip64_reddedilir():
+    veri = bytearray(_zip({"pages.en/common/a.md": "> a"}))
+    son = veri.rfind(b"PK\x05\x06")
+    veri[son + 8 : son + 12] = struct.pack("<HH", 0xFFFF, 0xFFFF)
+    with pytest.raises(Taranamadi, match="Zip64"):
+        list(arsiv.tldr_sayfalari(bytes(veri)))
+    with pytest.raises(Taranamadi, match="Zip64"):
+        list(arsiv.tldr_sayfalari(_cok_uyeli(0x10000)))  # zipfile gerçekten Zip64 yazar
+
+
+def test_merkez_dizin_eocdye_kadar_bolgeyi_tam_kaplamali():
+    """Merkez dizin ile EOCD arasına araya giren bayt ya da EOCD'den farklı sayıda başlık: ret."""
+    veri = _zip({f"pages.en/common/{i}.md": "> a" for i in range(3)})
+    with pytest.raises(Taranamadi, match="bozuk"):
+        list(arsiv.tldr_sayfalari(_eocd_once_ekle(veri, b"ARA")))
+    yalan = bytearray(veri)
+    son = yalan.rfind(b"PK\x05\x06")
+    yalan[son + 8 : son + 12] = struct.pack("<HH", 2, 2)  # 3 başlık var, EOCD 2 diyor
+    with pytest.raises(Taranamadi, match="çelişiyor"):
+        list(arsiv.tldr_sayfalari(bytes(yalan)))
+
+
+def test_zipfile_baska_sayi_okursa_reddedilir(monkeypatch):
+    """Çift denetim: ayrıştırıcılar ayrışırsa (burada sahte sayıyla) ZipFile'ın üye sayısı
+    bizimkiyle eşit değil: ret."""
+    veri = _zip({"pages.en/common/a.md": "> a", "pages.en/common/b.md": "> b"})
+    monkeypatch.setattr(arsiv, "uye_sayisi", lambda *_a: 1)
+    with pytest.raises(Taranamadi, match="ayrışıyor"):
+        list(arsiv.tldr_sayfalari(veri))
