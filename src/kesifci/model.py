@@ -119,6 +119,20 @@ def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
     return veri, onbellek.yaz(yol, json.dumps(veri, ensure_ascii=False))
 
 
+def _alt_sorgular(
+    sorgular: list[str], tara: Callable[[str], Sonuc], taranamadi: dict[str, str]
+) -> list[Sonuc]:
+    """Model sorgularının taraması (eşzamanlı); tek alt sorgunun hatası model yolunu düşürmez."""
+    ekler = []
+    gelecekler = kk.eszamanli([functools.partial(tara, q) for q in sorgular])
+    for q, ek in zip(sorgular, gelecekler, strict=True):
+        try:
+            ekler.append(ek.result())
+        except kk.HATA as hata:
+            taranamadi[f"model-sorgu ({q[:40]})"] = kk.neden(hata)
+    return ekler
+
+
 def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> Sonuc:
     """Model yolu: özgün tarama ile model önerisi eşzamanlı; önerinin sorguları `tara`dan
     (eşzamanlı), adları katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model
@@ -133,7 +147,7 @@ def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict
         sonuc["model"] = f"model yolu kullanılamadı: {yok}"
         return sonuc
     kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
-    ekler = [e.result() for e in kk.eszamanli([functools.partial(tara, q) for q in o["queries"]])]
+    ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
     try:
         sozluk = kk.sozluk()  # ad çakışmasında cümle ve model sorgularıyla örtüşen depo
         kumeler = [k for q in (sorgu, *o["queries"]) for k in siralama.kumeler(q, sozluk)]

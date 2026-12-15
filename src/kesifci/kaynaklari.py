@@ -8,6 +8,7 @@ argümanıyla); hata `Taranamadi`, değer uydurulmaz. Bağımsız istekler eşza
 `omurga/kesif/kurallar/`."""
 
 import functools
+import sqlite3
 import sys
 import time
 import urllib.parse
@@ -32,7 +33,20 @@ SOZLUK = "omurga/kesif/sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI = 10, 10, 10
 PAKET_METNI = 64  # npm arama metni en çok 64 karakter (400 ERR_TEXT_LENGTH)
 YILDIZ_SAYFA, YILDIZ_AZAMI = 30, 5
-HATA = (Taranamadi, *BICIM_HATASI)
+# beklenmeyen (iç) hata: tek kaynağı ya da adayı düşürür, koşuyu değil ("iç hata: Sınıf")
+IC_HATA = (ArithmeticError, LookupError, RuntimeError, OSError, AssertionError, sqlite3.Error)
+HATA = (Taranamadi, *BICIM_HATASI, *IC_HATA)
+
+
+def neden(hata: BaseException) -> str:
+    """Hata notu: ağ ya da biçim hatası kendi iletisiyle, beklenmeyen hata "iç hata: Sınıf"."""
+    return (
+        str(hata)
+        if isinstance(hata, (Taranamadi, *BICIM_HATASI))
+        else f"iç hata: {type(hata).__name__}"
+    )
+
+
 ILERLEME: dict[str, float | None] = {"bas": None}  # komut açar: stderr'e aşama satırı
 
 
@@ -89,15 +103,17 @@ def github_ara(
     cevaplar = eszamanli(ara)
     for (q, _), cevap in zip(varyant, cevaplar, strict=True):
         try:
-            bulunan = json_oku(cevap.result()).get("items", [])
-            for sira_no, r in enumerate(bulunan, 1):
-                a = adaylar.setdefault(r["full_name"].lower(), temel.aday_repodan(r) | {"rrf": 0.0})
+            iyi, bozuk = temel.repo_listesi(json_oku(cevap.result()).get("items", []))
+            if bozuk and not iyi:
+                hatalar.append(f"{q}: {bozuk} öğe biçim dışı")
+            for sira_no, r in iyi:
+                a = adaylar.setdefault(r["ad"].lower(), r | {"rrf": 0.0})
                 a["rrf"] += siralama.rrf(sira_no)
                 a["readme"] = a.get("readme") or siralama.README in q
         except Uygulanamaz:
             continue  # GitHub bu varyantı kabul etmedi (422): varyant uygulanamaz, eksik değil
         except HATA as hata:
-            hatalar.append(f"{q}: {hata}")
+            hatalar.append(f"{q}: {neden(hata)}")
     if hatalar and not adaylar:
         raise Taranamadi("; ".join(hatalar)[:300])
     return list(adaylar.values()), hatalar
@@ -110,10 +126,8 @@ def komsu_ara(sorgu: str, konu: str) -> list[temel.Aday]:
     bulunan = json_oku(
         gh_oku("search/repositories", {"q": q, "per_page": GITHUB_AZAMI, "sort": "stars"})
     )
-    return [
-        temel.aday_repodan(r) | {"rrf": siralama.rrf(n)}
-        for n, r in enumerate(bulunan.get("items", []), 1)
-    ]
+    iyi, _ = temel.repo_listesi(bulunan.get("items", []))
+    return [a | {"rrf": siralama.rrf(n)} for n, a in iyi]
 
 
 def hn_ara(sorgu: str) -> list[temel.Aday]:
@@ -156,7 +170,7 @@ def yildizlar() -> tuple[temel.Aday, ...]:
     hepsi = []
     for sayfa in range(1, YILDIZ_SAYFA + 1):
         parca = json_oku(github("user/starred", {"per_page": 100, "page": sayfa}), tur=list)
-        hepsi += [temel.aday_repodan(r) for r in parca]
+        hepsi += [a for _, a in temel.repo_listesi(parca)[0]]
         if len(parca) < 100:
             break
     return tuple(hepsi)

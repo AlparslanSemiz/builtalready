@@ -98,14 +98,13 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
     return sonuc
 
 
-def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
-    """Tek sorgunun modelsiz taraması (kalite notu, "bizde" ve deps.dev puanı `tara`da). Kaynaklar
-    eşzamanlı taranır, sonuçları kaynak sırasıyla birleşir (çıktı sıralı koşuyla aynı)."""
-    kk.ilerle(f"taranıyor: {sorgu[:60]}")
+def _kaynaklardan(
+    taranan: list[dict[str, Any]], sorgu: str
+) -> tuple[dict[str, Aday], list[str], dict[str, str], dict[str, str]]:
+    """Kaynaklar eşzamanlı taranır, sonuçları kaynak sırasıyla birleşir (çıktı sıralı koşuyla
+    aynı): (adaylar, bakılan, taranamadı, uygulanamaz). Tek kaynağın hatası (beklenmeyen de)
+    yalnız o kaynağı düşürür."""
     adaylar, bakilan, taranamadi, uygulanamaz = {}, [], {}, {}
-    secilen = kaynaklari_sec(veri, kol)
-    ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
-    taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
     notlar: list[dict[str, str]] = [{} for _ in taranan]
     sonuclar = kk.eszamanli(
         [functools.partial(kaynak_tara, k, sorgu, n) for k, n in zip(taranan, notlar, strict=True)]
@@ -121,6 +120,18 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
             taranamadi[k["ad"]] = str(hata)
         except BICIM_HATASI as hata:
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
+        except kk.IC_HATA as hata:
+            taranamadi[k["ad"]] = kk.neden(hata)
+    return adaylar, bakilan, taranamadi, uygulanamaz
+
+
+def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
+    """Tek sorgunun modelsiz taraması (kalite notu, "bizde" ve deps.dev puanı `tara`da)."""
+    kk.ilerle(f"taranıyor: {sorgu[:60]}")
+    secilen = kaynaklari_sec(veri, kol)
+    ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
+    taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
+    adaylar, bakilan, taranamadi, uygulanamaz = _kaynaklardan(taranan, sorgu)
     zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
@@ -158,8 +169,8 @@ def komsu_tara(
     try:
         for konu in konular:
             ekle(adaylar, kc.konu_tara(sorgu, konu), f"komşu (topic:{konu})")
-    except (Taranamadi, *BICIM_HATASI) as hata:
-        taranamadi["komşu"] = str(hata)[:200]
+    except kk.HATA as hata:
+        taranamadi["komşu"] = kk.neden(hata)[:200]
         return konular
     kc.katalogdan_doldur(adaylar, taranamadi)  # katalogdan gelen komşuların bayat ölçüleri
     if konular:

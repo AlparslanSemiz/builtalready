@@ -146,7 +146,7 @@ def json_oku(metin: str, tur: type = dict) -> Any:  # JSON gövdesi: şekli ça�
     `Taranamadi`."""
     try:
         veri = json.loads(metin)
-    except ValueError as hata:
+    except (ValueError, RecursionError) as hata:  # iç içe derin gövde de (tek kaynak düşer)
         raise Taranamadi("JSON ayrıştırılamadı") from hata
     if not isinstance(veri, tur):
         raise Taranamadi("cevap beklenen biçimde değil")

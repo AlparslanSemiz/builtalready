@@ -39,27 +39,48 @@ def aday_repodan(r: dict[str, Any]) -> Aday:
     `..` taşıyan) aday olmaz: `ValueError` (depo adının API yoluna giden tek kapısı)."""
     if not depo_mu(ad := r.get("full_name")):
         raise ValueError("depo adı biçim dışı")
-    sahip = (r.get("owner") or {}).get("type")
-    link = r.get("html_url")
+    sahip = _tip(r.get("owner"), dict, {}).get("type")
+    link, konular = r.get("html_url"), _tip(r.get("topics"), list, [])
+    konular = [k for k in konular if isinstance(k, str)]
+    aciklama = _tip(r.get("description"), str, "")
+    yildiz = r.get("stargazers_count")
     return {
         "ad": ad,
         "link": link if str(link).startswith("https://github.com/") else f"https://github.com/{ad}",
-        "yildiz": r.get("stargazers_count", "?"),
-        "son_itme": (r.get("pushed_at") or "?")[:10],
-        "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
-        "acik_kayit": r.get("open_issues_count", "?"),
-        "sahip": {"Organization": "kurum", "User": "kişi"}.get(sahip or "", "?")
+        "yildiz": yildiz if isinstance(yildiz, int) and not isinstance(yildiz, bool) else "?",
+        "son_itme": (_tip(r.get("pushed_at"), str, "") or "?")[:10],
+        "lisans": _tip(_tip(r.get("license"), dict, {}).get("spdx_id"), str, "") or "yok",
+        "acik_kayit": _tip(r.get("open_issues_count"), int, "?"),
+        "sahip": {"Organization": "kurum", "User": "kişi"}.get(str(sahip), "?")
         + (" · arşiv" if r.get("archived") else ""),
         "scorecard": "?",
         "son_surum": "?",
         "kullanim": "?",
         "kaynak": [],
-        "dil": r.get("language") or "",
+        "dil": _tip(r.get("language"), str, ""),
         "arsiv": bool(r.get("archived")),
-        "metin": " ".join([ad, r.get("description") or "", *r.get("topics", [])]),
-        "konular": list(r.get("topics") or []),
-        "aciklama": r.get("description") or "?",
+        "metin": " ".join([ad, aciklama, *konular]),
+        "konular": konular,
+        "aciklama": aciklama or "?",
     }
+
+
+def _tip(deger: object, tur: type, yoksa: Any) -> Any:  # JSON alanı: türü tutmazsa `yoksa`
+    return deger if isinstance(deger, tur) else yoksa
+
+
+def repo_listesi(bulunan: object) -> tuple[list[tuple[int, Aday]], int]:
+    """GitHub sayfasındaki depo nesneleri: (özgün sırası, aday) ve biçim dışı öğe sayısı; bozuk
+    öğe yalnız kendini düşürür (sonrakiler kalır). Liste değilse `TypeError`."""
+    if not isinstance(bulunan, list):
+        raise TypeError("öğe listesi değil")
+    iyi, bozuk = [], 0
+    for sira, r in enumerate(bulunan, 1):
+        try:
+            iyi.append((sira, aday_repodan(r)))
+        except (ValueError, AttributeError, TypeError):
+            bozuk += 1
+    return iyi, bozuk
 
 
 def readme_girisi(metin: str, azami: int = 400) -> str:

@@ -40,7 +40,7 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
             a["aciklama"] = dolu["aciklama"] if dolu["aciklama"] != "?" else a.get("aciklama", "?")
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except kk.HATA as hata:
-            taranamadi[f"repos/{a['ad']}"] = str(hata)
+            taranamadi[f"repos/{a['ad']}"] = kk.neden(hata)
 
 
 def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
@@ -77,7 +77,7 @@ def readme_oku(
         try:
             a["readme_giris"] = temel.readme_girisi(cevap.result())
         except kk.HATA as hata:
-            taranamadi[f"repos/{a['ad']}/readme"] = str(hata)[:120]
+            taranamadi[f"repos/{a['ad']}/readme"] = kk.neden(hata)[:120]
 
 
 def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
@@ -113,7 +113,7 @@ def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None
             if (proje := awesome.result()) is not None:
                 a["awesome"] = len(set(proje.get("categories") or []))
         except kk.HATA as hata:
-            taranamadi[f"ecosyste.ms/{a['ad']}"] = str(hata)[:120]
+            taranamadi[f"ecosyste.ms/{a['ad']}"] = kk.neden(hata)[:120]
             hatalar += 1
             if hatalar == 3:
                 return
@@ -143,4 +143,4 @@ def puanla(adaylar: Iterable[temel.Aday], bakilan: list[str], taranamadi: dict[s
             a["scorecard"] = puan.result()
         bakilan.append("deps.dev")
     except kk.HATA as hata:
-        taranamadi["deps.dev"] = str(hata)
+        taranamadi["deps.dev"] = kk.neden(hata)
