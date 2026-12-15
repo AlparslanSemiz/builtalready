@@ -235,6 +235,8 @@ def test_gecersiz_utf8_cikti_model_yok(modelli, monkeypatch):
 
 
 def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
+    monkeypatch.setattr(ovm, "github", lambda *a, **k: pytest.fail("ağ"))
+    monkeypatch.setattr(ovm, "kaynaklari_sec", lambda v, kol=None: [])  # ağsız: kaynak yok
     monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
     monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
@@ -242,6 +244,7 @@ def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
 
     def oneri(sorgu, sor=None):
         sorulan.append(sorgu)
+        assert len(sorulan) == 1, "özyineleme: alt sorgu yeniden modele gitti"  # hızlı kızarır
         return {"queries": [CUMLE + " again", "another very long sentence about many things"],
                 "names": []}, ""  # fmt: skip
 
@@ -254,4 +257,11 @@ def test_canli_okumada_404_donen_depo_model_adiyla_geri_gelmez(modelli):
     s = sonuc([aday("x/y")])
     s["taranamadi"]["repos/caddyserver/caddy"] = "HTTP Error 404: Not Found"
     km.genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
+
+
+def test_alt_sorgunun_404u_de_model_adini_dusurur(modelli):
+    s = sonuc([aday("x/y")])
+    alt = {"adaylar": [], "taranamadi": {"repos/caddyserver/caddy": "HTTP Error 404: Not Found"}}
+    km.genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
