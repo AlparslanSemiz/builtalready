@@ -1,8 +1,10 @@
 """Keşif hattında sorgu genişletme ve sıralama (saf): terimler, GitHub arama varyantları, ilgi
 (sorgu terimi ya da eş anlamlısı adayın adında, açıklamasında, konularında geçiyor mu) ve puan.
 Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), kaç kaynakta göründüğü,
-kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar altın sette
-(`--olc`) ölçülerek seçildi; aşırı uydurmamak için az ve yuvarlak tutuldu."""
+kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar ve seçenekler
+altın sette (çekirdek, doğal) ve 15.12 haftalık setinde ölçülerek seçildi: ikisi de artık ayarlı
+(görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. Aşırı
+uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 
 import itertools
 import math
@@ -14,27 +16,62 @@ from omurga.kurallar.kesif import gecen
 
 def terimler(sorgu, sozluk):
     """Aramaya girecek sözcükler ve dil süzgeci: dolgu ve -ly zarfı düşer, dil adı süzgece döner."""
-    sozler, dil = [], None
+    sozler, dil, dolgu = [], None, set(sozluk["dolgu"])
     for s in re.findall(r"[\w-]+", sorgu.lower()):
         if s in sozluk["diller"] and dil is None:
             dil = sozluk["diller"][s]
-        elif s not in sozluk["dolgu"] and not (s.endswith("ly") and len(s) > 4) and s not in sozler:
+        elif {s, tekil(s)} & dolgu or (s.endswith("ly") and len(s) > 4) or s in sozler:
+            continue
+        else:
             sozler.append(s)
     return sozler, dil
 
 
+README = " in:name,description,readme"  # bu varyantın bulduğu adayın README girişi okunur
+UZUN = 4  # daha çok terimde bütün terimler birlikte (VE) hemen hiç eşleşmez: yalnız ikililer
+
+
+def tekil(soz):
+    """Kaba tekil (GitHub araması çoğulu tekile eşlemiyor: sessions ≠ session): ies → y; ches, shes,
+    xes, sses → es düşer; yoksa s düşer."""
+    if len(soz) <= 4 or soz.endswith(("ss", "us", "is")):
+        return soz
+    if soz.endswith("ies"):
+        return soz[:-3] + "y"
+    return soz[:-2] if soz.endswith(("ches", "shes", "xes", "sses")) else soz.removesuffix("s")
+
+
 def varyantlar(sorgu, sozluk, azami=8):
     """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
-    terimler, eş anlamlısı, iki-üç terimde birleşik konu (`topic:a-b-c`), ikililer (üç terimde
-    hepsi, fazlasında komşular; iki terimde sorgunun kendisi), iki terimde tekli konular. Konu ve
+    terimler, eş anlamlısı (eşi olmayan terim tekil), README'de de geçenler (yıldıza
+    göre: açıklaması terimi taşımayan yerleşik araç), iki-üç terimde birleşik konu
+    (`topic:a-b-c`), bütün ikililer (cümlede komşu olanlar önce; özgün biçimden sonra tekili),
+    iki terimde tekli konular. `UZUN`'dan çok terimde tam terim ve README varyantları düşer
+    (VE eşleşmesi boş döner; sınır ikililere kalır). Konu ve
     ikililer yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Her
     varyanta dil süzgeci; tekrarlar düşer."""
     sozler, dil = terimler(sorgu, sozluk)
     if not sozler:
         return []
-    es = [sozluk["es_anlam"].get(s, [s])[0] for s in sozler]
-    ikili = itertools.combinations(sozler, 2) if len(sozler) == 3 else itertools.pairwise(sozler)
-    aday = [(" ".join(sozler), None), (" ".join(es), None)]
+    tek = [tekil(s) for s in sozler]
+    es = [sozluk["es_anlam"].get(s, [t])[0] for s, t in zip(sozler, tek, strict=True)]
+    sira = sorted(itertools.combinations(range(len(tek)), 2), key=lambda c: c[1] - c[0])
+    # komşu önce: ad öbeği (container image); özgün biçim önce (kubernetes, postgres addır), tekili
+    # sonra (GitHub çoğulu tekile eşlemez: sessions ≠ session). Kısa sorguda her ikilinin iki
+    # biçimi yan yana; uzun cümlede önce bütün komşu ikililerin özgünü (sınır kapsamaya kalsın).
+    ozgun, tekli = [(sozler[i], sozler[j]) for i, j in sira], [(tek[i], tek[j]) for i, j in sira]
+    ikili = (
+        ozgun + tekli
+        if len(sozler) > UZUN
+        else [b for c in zip(ozgun, tekli, strict=True) for b in c]
+    )
+    aday = []
+    if len(sozler) <= UZUN:
+        aday += [
+            (" ".join(sozler), None),
+            (" ".join(es), None),
+            (" ".join(sozler) + README, "stars"),
+        ]
     if len(sozler) in (2, 3):
         aday += [(f"topic:{'-'.join(sozler)}", "stars")]
     aday += [(" ".join(i), "stars") for i in ikili]
@@ -44,6 +81,16 @@ def varyantlar(sorgu, sozluk, azami=8):
     return list(dict.fromkeys((q + ek, sira) for q, sira in aday))[:azami]
 
 
+def sigdir(sozler, azami):
+    """Sözcükleri sırayla, boşlukla birleşik metin `azami` karakteri aşmayacak kadar alır."""
+    metin = ""
+    for s in sozler:
+        if len(f"{metin} {s}".strip()) > azami:
+            break
+        metin = f"{metin} {s}".strip()
+    return metin or sozler[0][:azami]
+
+
 def kumeler(sorgu, sozluk):
     """Her arama terimi için {terim, eş anlamlıları} kümesi (ilgi ölçüsü)."""
     sozler, _ = terimler(sorgu, sozluk)
@@ -51,10 +98,11 @@ def kumeler(sorgu, sozluk):
 
 
 def ilgi(aday, terim_kumeleri):
-    """Terim kümelerinden kaçının adayın metninde (ad, açıklama, konu) geçtiği, 0-1."""
+    """Terim kümelerinden kaçının adayın metninde (ad, açıklama, konu, README girişi) geçtiği."""
     if not terim_kumeleri:
         return 0.0
-    metin = re.sub(r"[-_/]", " ", aday.get("metin") or aday["ad"])
+    metin = f"{aday.get('metin') or aday['ad']} {aday.get('readme_giris', '')}"
+    metin = re.sub(r"[-_/]", " ", metin)
     return sum(any(gecen([t], metin) for t in k) for k in terim_kumeleri) / len(terim_kumeleri)
 
 
@@ -66,6 +114,26 @@ def rrf(sira, k=10):
 
 def _log(deger):
     return math.log10(1 + deger) if isinstance(deger, int) and deger > 0 else 0.0
+
+
+# Kullanım kanıtının ekosistem içi log ölçeği: log10(değer) / log10(o ekosistemin tavanı), en çok
+# 1. Tavanlar her kaynağın en çok kullanılanlarının düzeyidir (aylık indirme: npm ≈ 3·10⁹, PyPI ≈
+# 10⁹, crates ≈ 3·10⁷; yıldız ≈ 3·10⁵; Homebrew 30 günlük kurulum ≈ 5·10⁵; bağımlı depo ≈ 10⁵).
+# Bilinmeyen kanıt cezalandırmaz: adayın en güçlü kanıtı sayılır (npm indirmesi şişkin diye Go
+# aracı geride kalmaz).
+KULLANIM = 4  # kanıt ağırlığı (eski toplamda 30k yıldızlı paket ≈ 3-5 puandı)
+TAVAN = {"npm": 9.5, "pypi": 9.0, "cargo": 7.5, "yildiz": 5.5, "brew": 5.7, "bagimli": 5.0}
+
+
+def kullanim(aday):
+    """En güçlü kullanım kanıtı, 0-1 (yıldız, ekosisteminde indirme, bağımlı, Homebrew kurulumu)."""
+    kanit = [
+        ("yildiz", aday["yildiz"]),
+        (aday.get("eko") or "npm", aday.get("indirme_ay")),
+        ("bagimli", aday.get("bagimli")),
+        ("brew", aday.get("brew_kurulum")),
+    ]
+    return min(1.0, max(_log(d) / TAVAN.get(e, TAVAN["npm"]) for e, d in kanit))
 
 
 def _son_tarih(aday):
@@ -80,7 +148,8 @@ def kalite_notlari(aday, bugun):
     son = _son_tarih(aday)
     yildiz = aday["yildiz"] if isinstance(aday["yildiz"], int) else 0
     izi = any(
-        isinstance(aday.get(k), int) and aday[k] > 0 for k in ("indirme_ay", "bagimli", "awesome")
+        isinstance(aday.get(k), int) and aday[k] > 0
+        for k in ("indirme_ay", "bagimli", "awesome", "brew_kurulum")
     )
     notlar = [
         ("arşivli", bool(aday.get("arsiv"))),
@@ -98,15 +167,10 @@ def puan(aday, terim_kumeleri, bugun):
     bir yılda bakım ekler; her kalite notu belirgin düşürür (arşiv iki kat)."""
     kaynak = {e.split(" (")[0] for e in aday["kaynak"]} - {"komşu"}
     uyum = ilgi(aday, terim_kumeleri)
-    kullanim = (
-        0.6 * _log(aday["yildiz"])
-        + 0.25 * (_log(aday.get("indirme_ay")) + _log(aday.get("bagimli")))
-        + _log(aday.get("awesome"))
-    )
     son = _son_tarih(aday)
     return (
         4 * uyum
-        + uyum * kullanim
+        + uyum * (KULLANIM * kullanim(aday) + _log(aday.get("awesome")))
         + 1.5 * (len(kaynak) - 1)
         + 8 * aday.get("rrf", 0.0)
         + (son is not None and (bugun - son).days <= 365)

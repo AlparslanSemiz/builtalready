@@ -23,7 +23,9 @@
           "description": "kabul edilen cevaplar: GitHub deposunun bugünkü tam adı (sahip/ad); ilki en bilinen ve kaliteli cevaptır (I-398, ilk 3 ölçüsü)"
         },
         "tur": {"enum": ["kisa", "cumle"], "description": "kısa anahtar sözcük ya da doğal cümle"},
-        "cekirdek": {"type": "boolean", "description": "geçer kararına giren 20 sorgudan mı (tam 20; geçer = 20/20)"}
+        "cekirdek": {"type": "boolean", "description": "geçer kararına giren 20 sorgudan mı (tam 20; geçer = 20/20)"},
+        "yazan": {"type": "string", "pattern": "\\S", "description": "soruyu yazan (haftalık sorular: aracın çıktısını görmeden yazan, plan 2.3)"},
+        "tarih": {"type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\d$", "description": "sete katıldığı gün"}
       }
     }
   }

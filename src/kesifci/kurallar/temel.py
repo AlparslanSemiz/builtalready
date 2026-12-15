@@ -5,6 +5,9 @@ awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
 import re
 
 LISTE_AZAMI = 6
+ACIKLAMA_AZAMI = (
+    350  # GitHub depo açıklamasının üst sınırı; başka kaynağın anlatımı da en çok bu kadar
+)
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
@@ -44,6 +47,18 @@ def aday_repodan(r):
     }
 
 
+def readme_girisi(metin, azami=400):
+    """README'nin ilk düz metni (HTML, resim, rozet, kod bloğu ve bağlantı adresi atılır). Girdi
+    güvenilmez: önce kesilir, kalıplar sınırlı niceleyicilidir (kapanmayan dizi karesel olmaz)."""
+    metin = metin[: azami * 20]
+    resim = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
+    metin = re.sub(
+        rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{resim}", " ", metin
+    )
+    metin = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", metin)
+    return " ".join(re.sub(r"[#*_`>|!]", " ", metin).split())[:azami]
+
+
 def bos_aday(ad, link):
     """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
     return {"ad": ad, "link": link, **dict.fromkeys(OLCULER, "?"), "kaynak": []}
@@ -60,9 +75,24 @@ def kelimeler(sorgu):
     return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
 
 
+EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities
+KOK_AZ = 4  # daha kısa kök yanlış eşler: string → str (streaming), water → wat (watch)
+
+
+def kok(soz):
+    """Sözcüğün kaba kökü: merges → merg. Kök en az `KOK_AZ` harf (y düşünce beş: proxy →
+    prox proximity'yi eşlerdi); ss, us, is sonu çoğul değildir (class → clas clash'i eşlerdi)."""
+    m = EK.search(soz)
+    if not m or soz.endswith(("ss", "us", "is")):
+        return soz
+    kalan = len(soz) - len(m.group())
+    return soz[: m.start()] if kalan >= KOK_AZ + (m.group() == "y") else soz
+
+
 def gecen(sozler, metin):
-    """Metinde sözcük başında geçen sorgu sözcüğü sayısı (hooks'ta hook, qr-code'da code geçer)."""
-    return sum(bool(re.search(rf"\b{re.escape(s)}", metin.lower())) for s in sozler)
+    """Metinde sözcük başında geçen sorgu sözcüğü (kökü) sayısı: hooks'ta hook, qr-code'da code,
+    vulnerabilities'te vulnerability geçer."""
+    return sum(bool(re.search(rf"\b{re.escape(kok(s))}", metin.lower())) for s in sozler)
 
 
 def liste_ara(metin, sorgu):
@@ -96,14 +126,15 @@ def npm_adayi(o):
     kayit = f"https://www.npmjs.com/package/{p['name']}"
     depo = (p.get("links") or {}).get("repository")
     aylik = (o.get("downloads") or {}).get("monthly")
-    return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik))
+    return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik)) | {"eko": "npm"}
 
 
 def crate_adayi(c):
     """crates.io arama nesnesinden aday (son 90 gün indirmesinin aylığı)."""
     kayit = f"https://crates.io/crates/{c['name']}"
     aylik = (c.get("recent_downloads") or 0) // 3
-    return paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    aday = paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    return aday | {"eko": "cargo"}
 
 
 def paket_ozeti(paketler):
@@ -122,8 +153,19 @@ def paket_ozeti(paketler):
     }
 
 
+def _birlestir(var, a):
+    """Başka kaynağın anlatımı metne eklenir (ilgi: "tmux source code" + "Terminal multiplexer"),
+    paket yöneticisi listeleri birleşir."""
+    if a.get("metin") and a["metin"] not in (var.get("metin") or ""):
+        var["metin"] = f"{var.get('metin') or ''} {a['metin']}".strip()
+    for paket in a.get("paketli", []):
+        if paket not in var.setdefault("paketli", []):
+            var["paketli"].append(paket)
+
+
 def ekle(adaylar, yeni, kaynak):
-    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
+    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır,
+    metin ve paket listesi birleşir."""
     for a in yeni:
         var = adaylar.setdefault(a["ad"].lower(), a)
         if var is not a and "rrf" in a:
@@ -131,6 +173,8 @@ def ekle(adaylar, yeni, kaynak):
         for alan, deger in a.items():
             if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
                 var[alan] = deger
+        if var is not a:
+            _birlestir(var, a)
         etiket = f"{kaynak} ({a['hn']})" if "hn" in a else kaynak
         if etiket not in var["kaynak"]:
             var["kaynak"].append(etiket)

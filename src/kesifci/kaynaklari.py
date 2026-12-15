@@ -9,13 +9,14 @@ ag bir katmana taşınınca (sinirlar.toml, kilitli) bu da taşınır."""
 import functools
 import urllib.parse
 
-from omurga.ag import BICIM_HATASI, Taranamadi, getir, github, json_oku
+from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, github, json_oku
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.kurallar import kesif, kesif_sira
 
 SOZLUK = "omurga/kesif_sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 10, 10, 15, 5
+README_AZAMI, PAKET_METNI = 10, 64  # npm arama metni en çok 64 karakter (400 ERR_TEXT_LENGTH)
 EKOSISTEM_AZAMI, YILDIZ_SAYFA, YILDIZ_AZAMI = 20, 30, 5
 EKOSISTEM = {
     "Python": "pypi",
@@ -53,6 +54,9 @@ def github_ara(sorgu):
             for sira_no, r in enumerate(bulunan, 1):
                 a = adaylar.setdefault(r["full_name"].lower(), kesif.aday_repodan(r) | {"rrf": 0.0})
                 a["rrf"] += kesif_sira.rrf(sira_no)
+                a["readme"] = a.get("readme") or kesif_sira.README in q
+        except Uygulanamaz:
+            continue  # GitHub bu varyantı kabul etmedi (422): varyant uygulanamaz, eksik değil
         except HATA as hata:
             hatalar.append(f"{q}: {hata}")
     if hatalar and not adaylar:
@@ -91,7 +95,7 @@ def hn_ara(sorgu):
 def paket_ara(sorgu, kayit):
     """npm ya da crates.io araması (dil süzgeci başka dilse bakılmaz: boş)."""
     terimler, dil = kesif_sira.terimler(sorgu, sozluk())
-    metin = urllib.parse.quote(" ".join(terimler) or sorgu)
+    metin = urllib.parse.quote(kesif_sira.sigdir(terimler or [sorgu], PAKET_METNI))
     if kayit == "npm":
         if dil not in (None, "javascript", "typescript"):
             return []
@@ -139,6 +143,19 @@ def zenginlestir(adaylar, taranamadi):
             taranamadi[f"repos/{a['ad']}"] = str(hata)
 
 
+def readme_oku(adaylar, kumeler, taranamadi):
+    """README'de eşleşip adında, açıklamasında, konusunda terimin hepsi geçmeyen adayların (en
+    yıldızlı `README_AZAMI`) README girişini `readme_giris`'e yazar: kendini README'de anlatan
+    araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez."""
+    eksik = [a for a in adaylar.values() if a.get("readme") and kesif_sira.ilgi(a, kumeler) < 1]
+    eksik.sort(key=lambda a: -a["yildiz"] if isinstance(a["yildiz"], int) else 0)
+    for a in eksik[:README_AZAMI]:
+        try:
+            a["readme_giris"] = kesif.readme_girisi(github(f"repos/{a['ad']}/readme", ham=True))
+        except HATA as hata:
+            taranamadi[f"repos/{a['ad']}/readme"] = str(hata)[:120]
+
+
 def _eco(adres, tur: type = dict):
     """ecosyste.ms okuması; 404 (kayıt yok) None'dır, başka hata `Taranamadi`."""
     try:
@@ -159,7 +176,8 @@ def ekosistem(adaylar, taranamadi):
         try:
             if a.get("dil") in EKOSISTEM:
                 adres = f"{ECO}{depo}&ecosystem={EKOSISTEM[a['dil']]}&{ECO_SIRA}"
-                a.update(kesif.paket_ozeti(_eco(adres, tur=list) or []))
+                ozet = kesif.paket_ozeti(_eco(adres, tur=list) or [])
+                a.update(ozet | ({"eko": EKOSISTEM[a["dil"]]} if ozet else {}))
             proje = _eco(AWESOME + urllib.parse.urlencode({"url": a["link"]}))
             if proje is not None:
                 a["awesome"] = len(set(proje.get("categories") or []))
