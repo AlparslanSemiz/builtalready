@@ -1,9 +1,11 @@
 """Bağdaştırıcıların ortak altyapısı: süreç çağrısı (yalnız buradan; import-linter) ve repo kökü."""
 
+import contextlib
 import os
 import signal
 import subprocess
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,52 +15,73 @@ ZamanAsimi = subprocess.TimeoutExpired
 ORTAM_ADLARI = ("PATH", "HOME", "LANG", "USER")  # model CLI'ına geçen tek değişkenler (kimlik yok)
 SONLANMA_BEKLEMESI = 2.0  # saniye: SIGTERM'den sonra SIGKILL'e dek
 CANLI: set[subprocess.Popen[str]] = set()  # koşan alt süreçler (kesintide grupları kapanır)
-CANLI_KILIDI = threading.Lock()
+CANLI_KILIDI = threading.Lock()  # başlatma + kayıt ve kapanış bayrağı aynı kilit altında
+KAPANIS = {"var": False}  # `cocuklari_oldur` açar: bundan sonra yeni süreç başlamaz
 
 
-def _grubu_kapat(surec: subprocess.Popen[str]) -> None:
-    """Sürecin bütün grubu (torunlar dahil: ör. node sarmalayıcısının başlattığı ikili) SIGTERM,
-    `SONLANMA_BEKLEMESI` sonra SIGKILL (SIGTERM'i yok sayan torun kalmasın); grup yoksa sessiz."""
-    for isaret in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(surec.pid, isaret)
-        except (ProcessLookupError, PermissionError):
-            return
-        try:
-            surec.wait(SONLANMA_BEKLEMESI if isaret == signal.SIGTERM else None)
-        except subprocess.TimeoutExpired:
-            continue
+class Kapaniyor(OSError):
+    """Komut kapanıyor (Ctrl-C): yeni alt süreç başlatılmadı."""
+
+
+def _grup_var(surec: subprocess.Popen[str]) -> bool:
+    """Grupta yaşayan süreç var mı (lider biçilir: zombisi grubu canlı göstermesin)."""
+    surec.poll()
+    try:
+        os.killpg(surec.pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def _gruplari_kapat(surecler: list[subprocess.Popen[str]]) -> None:
+    """Süreçlerin bütün grupları (torunlar dahil: ör. node sarmalayıcısının başlattığı ikili)
+    SIGTERM; grupların kapanması (yalnız liderin değil) en çok `SONLANMA_BEKLEMESI` beklenir, hâlâ
+    yaşayan grup üyesi SIGKILL alır (SIGTERM'i yok sayan torun kalmasın); grup yoksa sessiz."""
+    for surec in surecler:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(surec.pid, signal.SIGTERM)
+    son = time.monotonic() + SONLANMA_BEKLEMESI
+    while (kalan := [s for s in surecler if _grup_var(s)]) and time.monotonic() < son:
+        time.sleep(0.02)
+    for surec in kalan:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(surec.pid, signal.SIGKILL)
 
 
 def cocuklari_oldur() -> None:
-    """Koşan bütün alt süreç gruplarını kapatır (Ctrl-C: komut çıkmadan önce, öksüz kalmasın)."""
+    """Koşan bütün alt süreç gruplarını kapatır (Ctrl-C: komut çıkmadan önce, öksüz kalmasın);
+    bundan sonra yeni alt süreç başlamaz (`Kapaniyor`)."""
     with CANLI_KILIDI:
+        KAPANIS["var"] = True
         canli = list(CANLI)
-    for surec in canli:
-        _grubu_kapat(surec)
+    _gruplari_kapat(canli)
 
 
 def _grupta_kos(
     komut: list[str], girdi: str | None, zaman_asimi: float | None, ortam: "Ortam | None" = None
 ) -> tuple[int, str, str]:
     """Kabuksuz, kendi süreç grubunda (yeni oturum) koşar: (kod, stdout, stderr). Süre dolunca ya
-    da kesilince bütün grup kapanır, sonra TimeoutExpired (ya da kesinti) yeniden çıkar."""
-    with subprocess.Popen(
-        komut,
-        stdin=subprocess.PIPE if girdi is not None else None,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-        cwd=ortam.dizin if ortam else None,
-        env=ortam.degiskenler if ortam else None,
-    ) as surec:
-        with CANLI_KILIDI:
-            CANLI.add(surec)
+    da kesilince bütün grup kapanır, sonra TimeoutExpired (ya da kesinti) yeniden çıkar. Başlatma ve
+    `CANLI` kaydı tek kilit altında; kapanış başladıysa süreç başlamaz (`Kapaniyor`)."""
+    with CANLI_KILIDI:
+        if KAPANIS["var"]:
+            raise Kapaniyor("komut kapanıyor: yeni süreç başlatılmadı")
+        surec = subprocess.Popen(
+            komut,
+            stdin=subprocess.PIPE if girdi is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+            cwd=ortam.dizin if ortam else None,
+            env=ortam.degiskenler if ortam else None,
+        )
+        CANLI.add(surec)
+    with surec:
         try:
             cikti, hata = surec.communicate(girdi, timeout=zaman_asimi)
         except BaseException:
-            _grubu_kapat(surec)
+            _gruplari_kapat([surec])
             raise
         finally:
             with CANLI_KILIDI:

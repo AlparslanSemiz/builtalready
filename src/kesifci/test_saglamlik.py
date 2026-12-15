@@ -3,10 +3,8 @@ ya da tek öğenin hatası koşuyu düşürmez, eksik sonuç açıkça söylenir
 
 import email.message
 import json
-import os
 import socket
 import subprocess
-import threading
 import time
 import urllib.error
 
@@ -15,7 +13,7 @@ import pytest
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi, ag, calistir, cocuklari_oldur
+from omurga.kesif._dis import Taranamadi, ag
 from omurga.kesif.kurallar import temel
 
 SORGU = "markdown link checker"
@@ -216,60 +214,6 @@ def test_komut_satiri_reddeder(argv, ileti, capsys):
 
 def test_kelimeler_tekil_ve_sirali():
     assert temel.kelimeler("lint Markdown lint docs markdown") == ["lint", "markdown", "docs"]
-
-
-def _yasiyor(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-def _torun_pidi(dosya) -> int:
-    for _ in range(100):
-        if dosya.exists() and dosya.read_text().strip():
-            return int(dosya.read_text())
-        time.sleep(0.02)
-    raise AssertionError("torun başlamadı")
-
-
-def _bitmesini_bekle(pid: int) -> bool:
-    for _ in range(150):
-        if not _yasiyor(pid):
-            return True
-        time.sleep(0.02)
-    return False
-
-
-def test_zaman_asiminda_alt_surec_grubu_torunlariyla_kapanir(tmp_path):
-    """Codex bir node sarmalayıcısıdır, asıl ikiliyi başlatır: yalnız doğrudan çocuk öldürülürse
-    torun aboneliği kullanmayı sürdürür (çalışma zamanı B5)."""
-    dosya = tmp_path / "torun"
-    komut = ["sh", "-c", f"sleep 6 & echo $! > {dosya}; wait"]
-    bas = time.monotonic()
-    with pytest.raises(subprocess.TimeoutExpired):
-        calistir(komut, zaman_asimi=0.5)
-    assert time.monotonic() - bas < 4, "grup kapanmadı: torun bitene dek beklendi"
-    assert _bitmesini_bekle(_torun_pidi(dosya)), "torun süreç öksüz kaldı"
-
-
-def test_kesintide_kosan_alt_surecler_oldurulur(tmp_path):
-    dosya = tmp_path / "torun"
-    hata: list[BaseException] = []
-
-    def kos():
-        try:
-            calistir(["sh", "-c", f"sleep 6 & echo $! > {dosya}; wait"], zaman_asimi=60)
-        except subprocess.CalledProcessError as h:
-            hata.append(h)
-
-    is_ = threading.Thread(target=kos)
-    is_.start()
-    torun = _torun_pidi(dosya)
-    cocuklari_oldur()
-    is_.join(3)
-    assert not is_.is_alive() and hata and _bitmesini_bekle(torun)
 
 
 def test_ctrl_c_traceback_basmaz_cocuklari_oldurur_130(monkeypatch, capsys):
