@@ -21,8 +21,8 @@ from omurga.baglayicilar.surec import calistir
 from omurga.cekirdek.turler import GovdeMaskelendi, Kart, PrReddi
 from ortak.maske import maske_sorunu, maskele
 
-# `dogrula` ruleset'te zorunlu kontrol değilken `--auto` kırmızı dogrula'yı beklemeden birleştirir:
-# o güne dek her PR taslak, kendiliğinden birleşme yok. Ruleset bağlanınca (sprint 4'ten önce) True.
+# `dogrula` 16.12'den beri ruleset'te zorunlu (omurga/github/ruleset-main.md). `--match-head-commit`
+# yolu gerçek koşuyla sınanana dek (3.16, iş 4.2) yine her PR taslak, kendiliğinden birleşme yok.
 DOGRULA_ZORUNLU = False
 KONTROL_ISLERI = ("kontrol", "dogrula")  # ölçüt hükmü: kalite ve kapı (pr-komut junit'i dogrula'da)
 BEKLEME_TURU, BEKLEME_SN = 60, 20.0  # en çok ≈ 20 dk
