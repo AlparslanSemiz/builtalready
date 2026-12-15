@@ -197,9 +197,9 @@ def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
     aranan = []
 
-    def github(yol, parametre=None, **_):
+    def github(yol: str, parametre: dict | None = None, **_: object) -> str:
         if yol == "search/repositories":
-            aranan.append(parametre["q"])
+            aranan.append((parametre or {})["q"])
         return '{"items": []}'
 
     monkeypatch.setattr(ovm.kk, "github", github)
