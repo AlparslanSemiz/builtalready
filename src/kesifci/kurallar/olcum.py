@@ -16,6 +16,11 @@ def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[in
     return None
 
 
+def eksik_kaynaklar(sonuc: dict[str, Any]) -> list[str]:
+    """Taranamayan kaynaklar ("repos/x" gibi aday zenginleştirmesi değil): varsa ölçülemez."""
+    return [k for k in sonuc["taranamadi"] if "/" not in k]
+
+
 def _kaynak_adi(etiket: str) -> str:
     return etiket.split(" (", 1)[0]
 
@@ -30,10 +35,7 @@ def degerlendir(sorgu: dict[str, Any], sonuc: dict[str, Any]) -> tuple[str, bool
         _kaynak_adi(e) for a in sonuc["adaylar"] if a["ad"].lower() in kabuller for e in a["kaynak"]
     }
     tutan = isabet(sonuc["adaylar"], sorgu["kabul"])
-    eksik = [
-        k for k in sonuc["taranamadi"] if "/" not in k
-    ]  # "repos/x" gibi aday zenginleştirmesi değil
-    durum = "gecti" if tutan else ("olculemedi" if eksik else "kacti")
+    durum = "gecti" if tutan else ("olculemedi" if eksik_kaynaklar(sonuc) else "kacti")
     adlar = [a["ad"].lower() for a in sonuc["adaylar"]]
     en_iyi = sorgu["kabul"][0].lower()
     sira = adlar.index(en_iyi) + 1 if en_iyi in adlar else None

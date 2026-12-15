@@ -1,16 +1,17 @@
-"""Kalıcı sınav komutu (ağsız, sahte `tara`): varsayılan çıktı ve geçmiş yalnız sayı, karma ve soru
-numarası taşır; kısa sorgu iki kipte bir kez taranır; fark aynı sınavın (içerik karması) son
-koşusuyla, model durumu farklıysa model açık kollar karşılaştırılmaz; bozuk, bağ ya da yazılamaz
-geçmiş sonucu engellemez; GitHub önbelleği bağı izlemez, hatayı saklamaz."""
+"""Kalıcı sınav komutu (ağsız, sahte `tara` ve model önerisi): varsayılan çıktı ve geçmiş yalnız
+sayı, karma ve soru numarası taşır; kısa sorgu iki kipte bir kez taranır; model açıkken iki taban
+kolu da ölçülür; ölçülemeyen bir kez yeniden denenir, kalırsa paydadan çıkar ve çıkış kodu 2; fark
+yalnız aynı sınavın aynı koşullardaki son koşusuyla; bozuk, bağ ya da yazılamaz geçmiş sonucu
+engellemez; göreli yol çalışma dizinine göre."""
 
 import hashlib
 import json
 
 import pytest
 
-from omurga.kesif import _dis, onbellek, sinav
+from omurga.kesif import _dis, sinav, sinav_kol
+from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi
 from omurga.kesif.kurallar import temel
 
 CUMLE = "I need a secret tool that does many different useful things for me"
@@ -21,49 +22,75 @@ cumle = "{CUMLE}"
 kabul = ["sahip/dogru"]
 zorluk = "zor"
 """
-GIZLI = ("gizli", "secret", "sahip/dogru")
+GIZLI = ("gizli", "secret", "sahip/dogru", "model sorgu")
+ONERI = {"queries": ["model sorgu"], "names": ["dogru"]}
 
 
-def sahte_tara(bulunan=(), model="", cagrilar=None):
+def sahte_tara(bulunan=(), model="", cagrilar=None, kopuk=()):
     def tara(metin, acik):
         if cagrilar is not None:
             cagrilar.append((metin, acik))
         adaylar = [temel.bos_aday("x/y", "")]
         if metin in bulunan:
             adaylar.append(temel.bos_aday("sahip/dogru", ""))
-        durum = model if acik else ""
-        return {"adaylar": adaylar, "bakilan_kaynaklar": ["hn"], "taranamadi": {}, "model": durum}
+        taranamadi = {"hn": "HTTP 502"} if metin in kopuk else {}
+        return {"adaylar": adaylar, "bakilan_kaynaklar": ["hn"], "taranamadi": taranamadi,
+                "model": model if acik else ""}  # fmt: skip
 
     return tara
 
 
 @pytest.fixture
 def ortam(tmp_path, monkeypatch):
-    """Geçmiş geçici dizinde, commit sabit; sınav dosyası yazılmış."""
+    """Geçmiş geçici dizinde, commit sabit; model önerisi ve katalog çözümü sahte; sınav dosyası
+    yazılmış."""
     monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
+    monkeypatch.setattr(km, "oneri", lambda metin, sor=None, taze=False: (ONERI, ""))
+    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda adlar, kumeler: [
+        temel.bos_aday(f"sahip/{a}", "") for a in adlar])  # fmt: skip
     (tmp_path / "s.toml").write_text(SINAV, encoding="utf-8")
     return tmp_path
 
 
-def test_sinav_metin_basmaz_kisa_bir_kez_gecmis_ve_fark(ortam, capsys):
+def satir(cikti, kip):
+    """Özet tablosunda kipin hücreleri (ilk eşleşen satır)."""
+    bulunan = next(s for s in cikti.splitlines() if s.startswith(f"| {kip} |"))
+    return [h.strip() for h in bulunan.strip("|").split("|")][1:]
+
+
+def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     cagrilar = []
     sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa"}, cagrilar=cagrilar))
     cikti = capsys.readouterr().out
-    assert "önceki koşusu yok" in cikti and "| kisa-kapali | 1/1 | 1/1 | 0 |" in cikti
-    assert "| cumle-acik | 0/1 | 0/1 | 0 |" in cikti and "| 1 | zor | 2* | 2* | - | - |" in cikti
-    assert "Model yolu: açık" in cikti and not any(g in cikti for g in GIZLI)
-    assert [m for _, m in cagrilar] == [False, False, True]  # kısa sorgu iki kipte tek tarama
+    assert "önceki koşusu yok" in cikti and "Model yolu: açık" in cikti
+    assert satir(cikti, "kisa-kapali") == ["1/1 [0.21-1.00]", "1/1 [0.21-1.00]", "0.50", "0"]
+    assert satir(cikti, "cumle-acik")[:2] == ["0/1 [0.00-0.79]"] * 2
+    assert satir(cikti, "cumle-ad")[2] == "1.00"  # ad tahmini 1. sırada (taban)
+    assert "| 1 | zor |  | 2* | 2* | - | - | 1* | - |" in cikti and not any(
+        g in cikti for g in GIZLI
+    )
+    assert cagrilar == [
+        ("gizli kisa", False),
+        (CUMLE, False),
+        (CUMLE, True),
+        ("model sorgu", False),
+    ]
     sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa", CUMLE}), sinav.Ayar(ayrinti=True))
     cikti = capsys.readouterr().out
-    assert "| cumle-kapali | 1/1 (+1) | 1/1 (+1) | 0 (=) |" in cikti and "gizli kisa" in cikti
+    assert satir(cikti, "cumle-kapali")[0] == "1/1 [0.21-1.00] (+1)" and "gizli kisa" in cikti
+    assert "| cumle-kapali | 0 / 1 (p=1.00) |" in cikti  # eşli: yalnız şimdi isabet
     gecmis = (ortam / "gecmis.jsonl").read_text(encoding="utf-8")
     assert len(gecmis.splitlines()) == 2 and not any(g in gecmis for g in GIZLI)
-    assert json.loads(gecmis.splitlines()[0])["model"] == {
-        "acik": True,
-        "kullanildi": 0,
-        "dustu": 0,
-    }
+    kayit = json.loads(gecmis.splitlines()[0])
+    assert kayit["model"] == {"acik": True, "kullanildi": 0, "dustu": 0}
+    assert (
+        set(kayit["kosullar"]) == set(sinav.kural.KOSUL) and kayit["kosullar"]["katalog"] == "yok"
+    )
+    assert kayit["isabet"]["cumle-ad"] == {"ilk10": [1], "ilk3": [1], "olculemedi": []}
+    assert set(kayit["cagri"]) == {"https", "surec", "model"} and kayit["yeniden_denenen"] == 0
+    assert kayit["model_cevabi"] == {"taze": 0, "onbellek": 1, "dustu": 0}
+    assert isinstance(kayit["sure_sn"], float)
 
 
 def test_model_durumu_farkli_kosu_model_kollarini_karsilastirmaz(ortam, capsys):
@@ -71,22 +98,75 @@ def test_model_durumu_farkli_kosu_model_kollarini_karsilastirmaz(ortam, capsys):
     sinav.kos(ortam / "s.toml", sahte_tara(model="model yolu kullanılamadı: codex yok"))
     cikti = capsys.readouterr().out.split("Sınav ")[2]
     assert "AMA HİÇ KULLANILAMADI" in cikti and "model açık kollar karşılaştırılamaz" in cikti
-    assert "| cumle-acik | 0/1 | 0/1 | 0 |" in cikti and "| cumle-kapali | 0/1 (=)" in cikti
+    assert satir(cikti, "cumle-acik")[0] == "0/1 [0.00-0.79]"
+    assert satir(cikti, "cumle-ad")[0] == "1/1 [0.21-1.00]"  # taban da düşer
+    assert satir(cikti, "cumle-kapali")[0] == "0/1 [0.00-0.79] (=)"
     kayitlar = [json.loads(s) for s in (ortam / "gecmis.jsonl").read_text().splitlines()]
     assert [k["model"]["dustu"] for k in kayitlar] == [0, 1]
 
 
-def test_fark_ayni_icerigin_son_kosusuyla(ortam, capsys):
-    """Başka sınavın kaydı karışmaz; yol değil içerik karması; ilk değil son kayıt."""
+def test_fark_ayni_icerigin_ayni_kosuldaki_son_kosusuyla(ortam, capsys):
+    """Başka sınavın kaydı karışmaz; yol değil içerik karması; ilk değil son kayıt; deney koşulu
+    (`--kol`) farklı koşu karşılaştırılmaz."""
     (ortam / "b.toml").write_text(SINAV.replace("gizli kisa", "baska"), encoding="utf-8")
     (ortam / "kopya.toml").write_text(SINAV, encoding="utf-8")
     sinav.kos(ortam / "s.toml", sahte_tara())
     sinav.kos(ortam / "b.toml", sahte_tara({"baska"}))
     assert capsys.readouterr().out.count("önceki koşusu yok") == 2
     sinav.kos(ortam / "kopya.toml", sahte_tara({"gizli kisa"}))
-    assert "| kisa-kapali | 1/1 (+1)" in capsys.readouterr().out
+    assert satir(capsys.readouterr().out, "kisa-kapali")[0].endswith("(+1)")
     sinav.kos(ortam / "s.toml", sahte_tara())
-    assert "| kisa-kapali | 0/1 (-1)" in capsys.readouterr().out
+    assert satir(capsys.readouterr().out, "kisa-kapali")[0].endswith("(-1)")
+    sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa"}), sinav.Ayar(kol="oyun"))
+    cikti = capsys.readouterr().out
+    assert "(kol): karşılaştırılamaz" in cikti and "Eşli" not in cikti
+    assert satir(cikti, "kisa-kapali")[0] == "1/1 [0.21-1.00]"
+
+
+def test_olculemeyen_bir_kez_yeniden_denenir_kalirsa_paydadan_cikar_kod_2(ortam, capsys):
+    deneme = []
+
+    def bir_kez_kopuk(metin, acik):
+        deneme.append(metin)
+        return sahte_tara(kopuk=() if deneme.count(metin) > 1 else (metin,))(metin, acik)
+
+    sinav.kos(ortam / "s.toml", bir_kez_kopuk, sinav.Ayar(model=False))
+    cikti = capsys.readouterr().out
+    assert satir(cikti, "kisa-kapali")[3] == "0" and "yeniden denenen: 2" in cikti
+    with pytest.raises(SystemExit) as cikis:
+        sinav.kos(ortam / "s.toml", sahte_tara(kopuk=("gizli kisa",)), sinav.Ayar(model=False))
+    cikti = capsys.readouterr()
+    assert cikis.value.code == 2 and "1 ölçüm yeniden denemede de" in cikti.err
+    assert satir(cikti.out, "kisa-kapali") == ["0/(1−1) [0.00-1.00] (karşılaştırılamaz)"] * 2 + [
+        "0.00 (karşılaştırılamaz)", "1"]  # fmt: skip
+    assert "| 1 | zor |  | ? | - |" in cikti.out
+
+
+def test_yok_sorusu_paydaya_girmez_katman_dokumu(ortam, capsys):
+    yok = '[[ihtiyac]]\nkisa = "bos alan"\nkabul = []\nbeklenen = "yok"\nkatman = "yok"\n'
+    (ortam / "y.toml").write_text(SINAV + 'katman = "5k-ustu"\n' + yok, encoding="utf-8")
+    sinav.kos(ortam / "y.toml", sahte_tara({"gizli kisa"}), sinav.Ayar(model=False))
+    cikti = capsys.readouterr().out
+    assert satir(cikti, "kisa-kapali")[0] == "1/1 [0.21-1.00]"  # yok sorusu paydada değil
+    assert (
+        "Yok soruları (1; isabet paydasına girmez), ilk 3'te gösterilen aday: kisa-kapali 1/3"
+        in cikti
+    )
+    assert "| 5k-ustu | kisa-kapali | 1/1 [0.21-1.00] |" in cikti
+    assert "| 2 |  | yok | yok:1 |" in cikti
+
+
+def test_goreli_yol_calisma_dizinine_gore_bos_ve_bicim_disi_reddedilir(ortam, monkeypatch, capsys):
+    monkeypatch.chdir(ortam)
+    sinav.kos(sinav.Path("s.toml"), sahte_tara(), sinav.Ayar(model=False))
+    assert "Sınav " in capsys.readouterr().out
+    for icerik, ileti in (("sorgu = []\n", "soru yok"), (b"\xff", "biçim dışı")):
+        yol = ortam / "bos.toml"
+        yol.write_bytes(icerik if isinstance(icerik, bytes) else icerik.encode())
+        with pytest.raises(SystemExit, match=ileti):
+            sinav.kos(sinav.Path("bos.toml"), sahte_tara())
+    with pytest.raises(SystemExit, match="okunamadı"):
+        sinav.kos(sinav.Path("yok.toml"), sahte_tara())
 
 
 def test_modelsiz_yalniz_kapali_kollar(ortam, capsys):
@@ -94,6 +174,7 @@ def test_modelsiz_yalniz_kapali_kollar(ortam, capsys):
     sinav.kos(ortam / "s.toml", sahte_tara(cagrilar=cagrilar), sinav.Ayar(model=False))
     cikti = capsys.readouterr().out
     assert {m for _, m in cagrilar} == {False} and "acik" not in cikti and "kapalı" in cikti
+    assert "cumle-ad" not in cikti
 
 
 @pytest.mark.parametrize(
@@ -103,7 +184,7 @@ def test_bozuk_gecmis_sonucu_engellemez(ortam, capsys, gecmis):
     ozet = hashlib.sha256(SINAV.encode()).hexdigest()[:16]
     (ortam / "gecmis.jsonl").write_bytes(gecmis.replace(b"OZET", ozet.encode()))
     sinav.kos(ortam / "s.toml", sahte_tara())
-    assert "| kisa-kapali | 0/1" in capsys.readouterr().out  # eksik tarih ve commit: "?"
+    assert satir(capsys.readouterr().out, "kisa-kapali")[0] == "0/1 [0.00-0.79]"
 
 
 def test_gecmis_bagi_izlenmez_yazilamayan_gecmis_not_olur(ortam, monkeypatch, capsys):
@@ -116,7 +197,20 @@ def test_gecmis_bagi_izlenmez_yazilamayan_gecmis_not_olur(ortam, monkeypatch, ca
     monkeypatch.setenv("LONCA_SINAV_GECMIS", str(ortam))  # dizin
     sinav.kos(ortam / "s.toml", sahte_tara())
     cikti = capsys.readouterr().out
-    assert "| kisa-kapali | 0/1" in cikti and "geçmişe yazılamadı" in cikti
+    assert satir(cikti, "kisa-kapali")[0] == "0/1 [0.00-0.79]" and "geçmişe yazılamadı" in cikti
+
+
+def test_bag_olan_gecmis_okunmaz_varsayilan_yol_xdg_altinda(ortam, monkeypatch, capsys):
+    sinav.kos(ortam / "s.toml", sahte_tara())
+    (ortam / "gercek.jsonl").write_bytes((ortam / "gecmis.jsonl").read_bytes())
+    (ortam / "gecmis.jsonl").unlink()
+    (ortam / "gecmis.jsonl").symlink_to(ortam / "gercek.jsonl")
+    capsys.readouterr()
+    sinav.kos(ortam / "s.toml", sahte_tara())
+    assert "önceki koşusu yok" in capsys.readouterr().out
+    monkeypatch.delenv("LONCA_SINAV_GECMIS")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(ortam / "xdg"))
+    assert sinav.gecmis_yolu() == ortam / "xdg" / "lonca" / "sinav" / "gecmis.jsonl"
 
 
 def test_commit_kirli_eki(monkeypatch):
@@ -129,51 +223,21 @@ def test_commit_kirli_eki(monkeypatch):
     assert sinav._commit() == "abc1234"
 
 
-def test_github_onbellegi_bagi_izlemez_hatayi_saklamaz(tmp_path, monkeypatch):
-    cagri = []
-
-    def github(yol, parametre=None, ham=False):
-        cagri.append(yol)
-        if yol == "kopuk":
-            raise Taranamadi("ağ yok")
-        return json.dumps([yol, parametre, ham])
-
-    monkeypatch.setattr(_dis, "github", github)
-    with onbellek.acik(tmp_path / "gh") as sayac:
-        assert (
-            onbellek.github("a", {"q": 1})
-            == onbellek.github("a", {"q": 1})
-            == json.dumps(["a", {"q": 1}, False])
-        )
-        for _ in range(2):
-            with pytest.raises(Taranamadi):
-                onbellek.github("kopuk")
-        (kayit,) = (tmp_path / "gh").iterdir()
-        (sahte := tmp_path / "sahte").write_text('"SAHTE"', encoding="utf-8")
-        kayit.unlink()
-        kayit.symlink_to(sahte)
-        assert onbellek.github("a", {"q": 1}) != '"SAHTE"'
-    assert cagri == ["a", "kopuk", "kopuk", "a"] and sayac["disk"] == 1
-    (tmp_path / "dosya").write_text("", encoding="utf-8")
-    with onbellek.acik(tmp_path / "dosya" / "alt") as sayac:  # dizin açılamaz: ölümcül değil
-        assert onbellek.github("b") == json.dumps(["b", None, False])
-        assert sayac["yazilamadi"] == 1
-    onbellek.github("a", {"q": 1})  # blok dışında önbellek kapalı: yine ağa gider
-    assert cagri[-1] == "a" and len(cagri) == 6
-
-
-def test_komut_katmani_modelsiz_bayragi_ayara_ve_taraya_gecer(monkeypatch):
-    """`once-var-mi --sinav <dosya> [--modelsiz]`: bayrak `Ayar.model`'e, kipin model durumu
-    `tara`ya gider (sahte `kos` ve `tara`)."""
+def test_komut_katmani_bayraklari_ayara_ve_taraya_gecer(monkeypatch):
+    """`once-var-mi --sinav <dosya> [--modelsiz] [--taze-model] [--kol]`: bayraklar `Ayar`'a, kipin
+    model durumu `tara`ya gider (sahte `kos` ve `tara`)."""
     alinan, taranan = [], []
     monkeypatch.setattr(ovm.sinav, "kos", lambda yol, tara, ayar: alinan.append((tara, ayar)))
-    monkeypatch.setattr(ovm, "tara", lambda s, kol=None, model=True: taranan.append(model))
-    for argv, beklenen in ((["--modelsiz"], False), ([], True)):
+    monkeypatch.setattr(ovm, "tara", lambda s, kol=None, model=True: taranan.append((kol, model)))
+    for argv, beklenen in (
+        (["--modelsiz"], sinav.Ayar(onbellek=True, model=False)),
+        (["--taze-model", "--kol", "oyun"], sinav.Ayar(onbellek=True, taze_model=True, kol="oyun")),
+    ):
         ovm.main(["--sinav", "s.toml", "--onbellek", *argv])
         tara, ayar = alinan.pop()
-        assert ayar == sinav.Ayar(ayrinti=False, onbellek=True, model=beklenen)
+        assert ayar == beklenen
         tara("q", False)
-        assert taranan.pop() is False
+        assert taranan.pop() == (beklenen.kol, False)
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,12 @@ def toml_oku(yol: str | Path) -> dict:
         return tomllib.load(f)
 
 
+def toml_coz(bayt: bytes) -> dict:
+    """Bir kez okunmuş dosya baytlarından TOML (karma ve içerik aynı bayttan); UTF-8 ve TOML hatası
+    `ValueError`."""
+    return tomllib.loads(bayt.decode("utf-8"))
+
+
 def maskeli(deger: object, maske: Callable[[str], str]) -> object:
     """Kayda giden her dizge (iç içe) maskeden geçer ve kısaltılır; tek nokta."""
     if isinstance(deger, str):

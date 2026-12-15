@@ -4,7 +4,9 @@ tarama hattından, adlar yalnız katalogdan geçer (uydurma ad aday olmaz); kıs
 
 import collections
 import json
+import os
 import socket
+import time
 
 import pytest
 
@@ -146,10 +148,8 @@ def test_ad_cakismasinda_ihtiyacla_ortusen_depo_ortusmezse_aday_yok(modelli):
     ]
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_kisa_sorgu_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypatch):
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(km, "oneri", lambda *a: pytest.fail("kısa sorguda model"))
     assert ovm.tara("reverse proxy")["model"] == ""
     sonuc = ovm.tara(CUMLE, model=False)
@@ -357,3 +357,28 @@ def test_a08_kota_kontrol(katalogsuz):
     for i in range(ARAMA_KOTASI + 1):
         _dis.github("search/repositories", {"q": f"q{i}"})
     assert katalogsuz["search"] > ARAMA_KOTASI
+
+
+def test_cumle_siniri_dort_terim_kisa_bes_terim_cumle():
+    assert not km.cumle_mi("terminal multiplexer session recorder")
+    assert km.cumle_mi("terminal multiplexer session recorder sharing")
+
+
+def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_path):
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    s = sonuc([aday("x/y")])
+    genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    assert "katalog" in s["uygulanamaz"]["model-ad"] and "model-ad" not in str(s["adaylar"])
+
+
+def test_onbellek_otuz_gunden_eskiyse_ve_taze_istenirse_yeniden_sorar(modelli):
+    sor, sorulan = sayan(ONERI)
+    km.oneri(CUMLE, sor)
+    (yol,) = (km.kp.onbellek_dizini() / "model").iterdir()
+    for yas, beklenen in ((km.TAZELIK - 86400, 1), (km.TAZELIK + 86400, 2)):
+        zaman = time.time() - yas
+        os.utime(yol, (zaman, zaman))
+        km.oneri(CUMLE, sor)
+        assert len(sorulan) == beklenen
+    km.oneri(CUMLE, sor, taze=True)  # yeni yazılan kayıt taze ama `taze` önbelleği atlar
+    assert len(sorulan) == 3

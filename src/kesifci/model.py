@@ -5,7 +5,8 @@ küçük ortam, süre kutusu). Model en çok 3 kısa sorgu ve 8 araç adı verir
 veridir: şemayla (`omurga/sema/kesif_model.json`) doğrulanır, sorgular Keşifçi'nin kendi tarama
 hattından geçer, ad tahmini yalnız yerel katalogda bulunan depoya çözülürse aday olur (model aday
 uyduramaz). Listeler RRF (k = 10) ile kaynaşır (`siralama.kaynastir`). İsteme yalnız ihtiyaç
-cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (depo dışı). Model yolu
+cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (depo dışı; `TAZELIK`'ten
+eskisi yeniden sorulur; sınavda `--taze-model` önbelleği atlar). Model yolu
 kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve
 nedeni yazar."""
 
@@ -44,6 +45,7 @@ ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişinc
 )
 SURUM, ZAMAN_ASIMI = "1", 60  # süre kutusu (sn): cümle sorgusu ≤ 60 sn hedefi
 BEKLEME_ARALIGI = 10  # saniye: model beklenirken ilerleme satırı aralığı
+TAZELIK = 30 * 24 * 3600  # saniye: daha eski önbellek kaydı ıskadır (model yeniden sorulur)
 Sonuc = dict[str, Any]
 
 
@@ -91,8 +93,8 @@ def _sor(istem: str) -> dict:
 
 
 def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | None:
-    """Önbellekteki öneri (`onbellek.oku`: bağ izlenmez); bozuk ya da şema dışı (zehirli, eski)
-    kayıt silinir ve ıska sayılır (yeniden sorulur)."""
+    """Önbellekteki öneri (`onbellek.oku`: bağ izlenmez); `TAZELIK`'ten eski kayıt ıskadır; bozuk
+    ya da şema dışı (zehirli, eski) kayıt silinir ve ıska sayılır (yeniden sorulur)."""
 
     def gecerli(metin: str) -> bool:
         try:
@@ -100,19 +102,19 @@ def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | Non
         except Taranamadi:
             return False
 
-    kayit = onbellek.oku(yol, None, gecerli)
+    kayit = onbellek.oku(yol, TAZELIK, gecerli)
     return None if kayit is None else json_oku(kayit[0])
 
 
-def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
+def oneri(sorgu: str, sor: Callable[[str], dict] = _sor, taze: bool = False) -> tuple[dict, str]:
     """Sorgunun model önerisi {"queries", "names"} ve tanı notu (boş ya da "önbellek
-    yazılamadı"): önce önbellek, yoksa tek model çağrısı."""
+    yazılamadı"): önce önbellek (`taze` atlar, cevap yine yazılır), yoksa tek model çağrısı."""
     if os.environ.get("LONCA_MODELSIZ"):
         raise ModelYok("kapalı (LONCA_MODELSIZ)")
     anahtar = hashlib.sha256(f"{SURUM}\n{sorgu}".encode()).hexdigest()[:32]
     yol = kp.onbellek_dizini() / "model" / f"{anahtar}.json"
     denetle = _denetleyici()
-    if (veri := _onbellek_oku(yol, denetle)) is not None:
+    if not taze and (veri := _onbellek_oku(yol, denetle)) is not None:
         return suz(veri), ""
     veri = suz(sor(ISTEM + sorgu))
     if denetle(veri):
