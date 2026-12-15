@@ -3,8 +3,9 @@
 Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), kaç kaynakta göründüğü,
 kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar ve seçenekler
 altın sette (çekirdek, doğal) ve 15.12 haftalık setinde ölçülerek seçildi: ikisi de artık ayarlı
-(görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. Aşırı
-uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
+(görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. 4. turun
+kullanım ağırlığı ve havuza göre ilgi `omurga/kesif_gelistirme.toml`'a (ayarlı) bakılarak
+seçildi. Aşırı uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 
 import itertools
 import math
@@ -121,7 +122,8 @@ def _log(deger):
 # 10⁹, crates ≈ 3·10⁷; yıldız ≈ 3·10⁵; Homebrew 30 günlük kurulum ≈ 5·10⁵; bağımlı depo ≈ 10⁵).
 # Bilinmeyen kanıt cezalandırmaz: adayın en güçlü kanıtı sayılır (npm indirmesi şişkin diye Go
 # aracı geride kalmaz).
-KULLANIM = 4  # kanıt ağırlığı (eski toplamda 30k yıldızlı paket ≈ 3-5 puandı)
+KULLANIM = 8  # kanıt ağırlığı (4. tur: 4 → 8; 10k ile 100k yıldız arası 0,73 ↔ 0,91 log farkı
+# 4'le 0,7 puandan azdı, kaynak sayısı ve RRF'nin gürültüsü altında kalıyordu)
 TAVAN = {"npm": 9.5, "pypi": 9.0, "cargo": 7.5, "yildiz": 5.5, "brew": 5.7, "bagimli": 5.0}
 
 
@@ -161,12 +163,14 @@ def kalite_notlari(aday, bugun):
     return [n for n, var in notlar if var]
 
 
-def puan(aday, terim_kumeleri, bugun):
+def puan(aday, terim_kumeleri, bugun, enust=1.0):
     """Sıralama puanı: ilgi ağır basar; kullanım (yıldız, indirme, bağımlı, awesome bölümü) ilgiyle
     ölçeklenir (ünlü ama ilgisiz aday öne geçmesin); kaynak sırası (RRF), kaynak çokluğu ve son
-    bir yılda bakım ekler; her kalite notu belirgin düşürür (arşiv iki kat)."""
+    bir yılda bakım ekler; her kalite notu belirgin düşürür (arşiv iki kat). İlgi havuzun en
+    iyisine (`enust`) göredir: uzun cümlede hiçbir aday bütün terimleri taşımaz, en ilgililer
+    arasında kullanım yine tam ağırlıkla ayırsın."""
     kaynak = {e.split(" (")[0] for e in aday["kaynak"]} - {"komşu"}
-    uyum = ilgi(aday, terim_kumeleri)
+    uyum = ilgi(aday, terim_kumeleri) / enust if enust > 0 else 0.0
     son = _son_tarih(aday)
     return (
         4 * uyum
@@ -194,11 +198,13 @@ def komsu_konular(adaylar, terim_kumeleri, genel, azami=3):
 
 
 def sirala(adaylar, terim_kumeleri, bugun):
-    """Puana göre azalan; eşitlikte yıldız."""
+    """Puana göre azalan (ilgi havuzun en ilgili adayına göre); eşitlikte yıldız."""
+    adaylar = list(adaylar)
+    enust = max((ilgi(a, terim_kumeleri) for a in adaylar), default=1.0)
 
     def anahtar(a):
         yildiz = a["yildiz"] if isinstance(a["yildiz"], int) else -1
-        return (-puan(a, terim_kumeleri, bugun), -yildiz)
+        return (-puan(a, terim_kumeleri, bugun, enust), -yildiz)
 
     return sorted(adaylar, key=anahtar)
 
