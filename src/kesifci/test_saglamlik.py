@@ -1,12 +1,14 @@
 """Keşifçi sağlamlık sınamaları (çalışma zamanı kırıcısı, 15.12 9. tur; ağ sahtedir): tek kaynağın
 ya da tek öğenin hatası koşuyu düşürmez, eksik sonuç açıkça söylenir, süreçler ve kota."""
 
+import email.message
 import json
 import os
 import socket
 import subprocess
 import threading
 import time
+import urllib.error
 
 import pytest
 
@@ -312,3 +314,59 @@ def test_model_suresi_en_cok_60_sn_ve_beklerken_ilerleme(monkeypatch, capsys):
     sonuc = ovm.km.genislet(CUMLE, lambda q: {"adaylar": [], "taranamadi": {}, "model": ""})
     assert "kullanılamadı" in sonuc["model"]
     assert capsys.readouterr().err.count("model cevabı bekleniyor") >= 2
+
+
+def _kota_ag(monkeypatch, hata):
+    cagri, uyku = [], []
+
+    def getir(url, basliklar=None):
+        cagri.append(url)
+        if len(cagri) == 1:
+            raise hata
+        return "{}"
+
+    monkeypatch.setattr(ag, "kurulu", lambda: False)
+    monkeypatch.setattr(ag, "getir", getir)
+    monkeypatch.setattr(ag.time, "sleep", uyku.append)
+    return cagri, uyku
+
+
+def test_429_retry_aftera_uyar_once_stderre_yazar(monkeypatch, capsys):
+    cagri, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 429: Too Many Requests", 7))
+    assert ag.github("repos/o/r") == "{}" and len(cagri) == 2 and uyku == [7]
+    assert "GitHub kotası: 7 sn bekleniyor" in capsys.readouterr().err
+
+
+def test_ikincil_kota_yeniden_denenir_retry_after_tavanli(monkeypatch):
+    hata = Taranamadi("HTTP Error 403: You have exceeded a secondary rate limit", 600)
+    _, uyku = _kota_ag(monkeypatch, hata)
+    assert ag.github("repos/o/r/readme", ham=True) == "{}" and uyku == [ag.KOTA_TAVANI]
+    _, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 404: Not Found"))
+    with pytest.raises(Taranamadi):
+        ag.github("repos/o/r")
+    assert uyku == []
+
+
+def test_retry_after_basligi_http_hatasindan_okunur(monkeypatch):
+    basliklar = email.message.Message()
+    basliklar["Retry-After"] = "12"
+    hata = urllib.error.HTTPError("https://x.invalid", 429, "Too Many", basliklar, None)
+
+    def kota(*_a, **_k):
+        raise hata
+
+    monkeypatch.setattr(ag.urllib.request, "urlopen", kota)
+    with pytest.raises(Taranamadi) as yakalanan:
+        ag.getir("https://api.github.com/repos/o/r")
+    assert yakalanan.value.bekle == 12.0 and ag._retry_after(OSError("x")) is None
+
+
+def test_gh_hata_iletisinde_once_neden(monkeypatch):
+    def zaman_asimi(*_a, **_k):
+        raise subprocess.TimeoutExpired(["gh", "api", "-X", "GET", "x" * 300], 20)
+
+    monkeypatch.setattr(ag, "kurulu", lambda: True)
+    monkeypatch.setattr(ag, "gh", zaman_asimi)
+    with pytest.raises(Taranamadi) as hata:
+        ag.github("repos/o/r")
+    assert str(hata.value).startswith(f"zaman aşımı ({ag.ZAMAN_ASIMI} sn) (gh api repos/o/r)")
