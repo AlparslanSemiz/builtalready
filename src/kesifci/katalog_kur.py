@@ -1,8 +1,7 @@
 """Yerel katalogu üretir (`omurga/kesif_katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
 dökümü, Hugging Face `ossinsight/github-repos` (ODC-BY, atıf: "OSSInsight (PingCAP)"; 2026-10-22'de
-dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez): `uv run
---with 'duckdb==2.0.1' python -m omurga.kesif_katalog_kur [--esik 50]`; gömme indeksi ayrı adım: `uv
-run --group kesif python -m omurga.kesif_katalog_kur --gomme` (`kesif_gomme`). Ağ erişimi
+dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez):
+`uv run --with 'duckdb==2.0.1' python -m omurga.kesif_katalog_kur [--esik 50]`. Ağ erişimi
 `omurga.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve HF'yi
 kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1) 29
 Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
@@ -21,7 +20,7 @@ from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga import kesif_gomme, kesif_katalog, kesif_paketler
+from omurga import kesif_katalog, kesif_paketler
 
 DOKUM = "hf://datasets/ossinsight/github-repos"
 DOSYA_SAYISI, BEKLEME, GERI_CEKILME, DENEME = 29, 45, 120, 4
@@ -144,27 +143,12 @@ def _oku(baglanti: Any, ara: pathlib.Path) -> Iterator[tuple]:
         yield from parca
 
 
-def gomme_kur(
-    katalog: pathlib.Path, dizin: pathlib.Path, kodla: kesif_gomme.Kodla | None = None
-) -> int:
-    """Ayrı adım (DuckDB'siz, isteğe bağlı `kesif` grubu): katalogun yıldız ≥ `kesif_gomme.ESIK`
-    satırlarını gömer (`kesif_gomme.indeks_yaz`), katalogun parmak iziyle; CPU'da ≈ 18 dk."""
-    satirlar = kesif_katalog.gomme_satirlari(kesif_gomme.ESIK, katalog)
-    kodla = kodla or kesif_gomme.kodlayici(dizin)
-    iz = kesif_katalog.parmak_izi(katalog)
-    return kesif_gomme.indeks_yaz(dizin, satirlar, kodla, iz)
-
-
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: süz, birleştir, yaz."""
     ayr = argparse.ArgumentParser(prog="kesif_katalog_kur", description="Yerel katalogu üretir.")
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kesif_katalog.katalog_yolu())
-    ayr.add_argument("--gomme", action="store_true", help="var olan katalogdan gömme indeksi kur")
     arg = ayr.parse_args(argv)
-    if arg.gomme:
-        print(f"{gomme_kur(arg.cikis, kesif_gomme.gomme_yolu(arg.cikis))} depo gömüldü")
-        return
     ara = arg.cikis.parent / "suz"
     baglanti, hata = baglan()
     suz(baglanti, ara, arg.esik, hata)

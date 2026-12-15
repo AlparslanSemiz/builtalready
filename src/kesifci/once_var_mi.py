@@ -1,15 +1,13 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc [--kol <ad>] [--json]
 [--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır
-aracı arar (yetenekler §7, I-358, I-360, I-366).
-
-Tarama modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar
-`omurga/kesif_kaynaklari.py`): GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome
-listelerinde başlık araması, Hacker News, yerel katalog ve gömme indeksi; zenginleştirme
-ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`kesif_model`: abonelikteki Codex CLI kısa
-sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır). `--yildizli` sahibin GitHub
-yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız değildir
-(`kurallar/kesif_sira.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı"
-olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
+aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve yalnız anahtarsız uçları okur
+(kaynaklar `omurga/kaynaklar.toml`; okumalar `omurga/kesif_kaynaklari.py`): GitHub arama (sorgu
+varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker News, yerel katalog;
+zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`kesif_model`: abonelikteki Codex
+CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır). `--yildizli` sahibin
+GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız değildir
+(`kurallar/kesif_sira.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı" olur; değer
+uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
 `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`kesif_olcum`)."""
 
 import argparse
@@ -19,7 +17,6 @@ from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from omurga import kaynaklar
-from omurga import kesif_gomme as kg
 from omurga import kesif_katalog as kc
 from omurga import kesif_kaynaklari as kk
 from omurga import kesif_model as km
@@ -74,7 +71,6 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
     tarayici = {
         "hn": kk.hn_ara,
         "katalog": kc.katalog_tara,
-        "gomme": kg.gomme_tara,
         "yildizli": kk.yildizli_ara,
         "npm": lambda s: kk.paket_ara(s, "npm"),
         "crates": lambda s: kk.paket_ara(s, "crates"),
@@ -227,9 +223,9 @@ def olc(model: bool = True) -> NoReturn:
     """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
     (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
     cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
-    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm) ile gömme
-    indeksi (`kesif_gomme`). Model yolu (`model`, `--modelsiz` kapatır) A-B için ayrı koşulur;
-    model cevabı kullanıcı önbelleğindedir (aynı cümleye ikinci koşu modeli çağırmaz)."""
+    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm). Model yolu
+    (`model`, `--modelsiz` kapatır) A-B için ayrı koşulur; model cevabı kullanıcı önbelleğindedir
+    (aynı cümleye ikinci koşu modeli çağırmaz)."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")

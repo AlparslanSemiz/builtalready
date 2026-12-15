@@ -7,9 +7,7 @@ katalog.db`; üretimi `omurga/kesif_katalog_kur.py`. Dosya yoksa kaynak bu makin
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
 import contextlib
-import functools
 import itertools
-import json
 import math
 import os
 import pathlib
@@ -168,23 +166,12 @@ def katalog_tara(sorgu: str) -> list:
     return katalog_ara(kesif_sira.kumeler(sorgu, sozluk), kesif_sira.terimler(sorgu, sozluk)[1])
 
 
-IDLER_SORGU = (  # gömme aramasının satır no'ları (JSON dizisi parametre; sıra Python'da korunur)
-    "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, "
-    "r.arsivli, r.id FROM repo r WHERE r.id IN (SELECT value FROM json_each(?))"
-)
 AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)
     "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, r.arsivli "
     "FROM repo r WHERE lower(r.ad) = ? OR (? AND lower(r.ad) LIKE ? ESCAPE '\\') "
     "ORDER BY r.yildiz DESC LIMIT 1"
 )
 AD = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
-
-
-def satirlardan(idler: list[int], yol: pathlib.Path | None = None) -> list:
-    """Katalog satır no'larından adaylar, verilen sırayla (gömme araması)."""
-    satirlar = {s[-1]: s[:-1] for s in _oku(yol, IDLER_SORGU, (json.dumps(idler),))}
-    adaylar = (katalog_adayi(satirlar[i], n) for n, i in enumerate(idler, 1) if i in satirlar)
-    return [a for a in adaylar if a]
 
 
 def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
@@ -201,23 +188,6 @@ def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
         if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
             bulunan.append(aday)
     return bulunan
-
-
-@functools.cache
-def parmak_izi(yol: pathlib.Path | None = None) -> str:
-    """Katalogun içerikten türeyen ucuz özeti (satır sayısı, en büyük ve toplam satır no, toplam
-    yıldız): gömme indeksi kurulduğu katalogla eşleşiyor mu. Katalog yoksa `Uygulanamaz`."""
-    sorgu = "SELECT count(*), max(id), total(id), total(yildiz) FROM repo"
-    return "-".join(str(int(d or 0)) for d in _oku(yol or katalog_yolu(), sorgu, ())[0])
-
-
-def gomme_satirlari(esik: int, yol: pathlib.Path | None = None) -> list:
-    """Gömme indeksine girecek satırlar (id, ad, açıklama, konular, brew, yıldız), id sırasıyla."""
-    return _oku(
-        yol,
-        "SELECT id, ad, aciklama, konular, brew, yildiz FROM repo WHERE yildiz >= ? ORDER BY id",
-        (esik,),
-    )
 
 
 def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> None:
