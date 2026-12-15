@@ -14,6 +14,7 @@ model verir: `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setind
 import argparse
 import functools
 import json
+import os
 import sys
 import time
 from datetime import UTC, datetime
@@ -30,6 +31,7 @@ from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
     Uygulanamaz,
+    cocuklari_oldur,
     kaynaklar,
 )
 from omurga.kesif.kurallar import siralama
@@ -41,6 +43,7 @@ from omurga.kesif.onbellek import bir_kez, github, kosu
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 KOMSU_AZAMI = 3
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
+KESINTI_CIKIS = 130  # Ctrl-C (128 + SIGINT)
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
 Sonuc = dict[
     str, Any
@@ -247,7 +250,19 @@ def _alanlar(k: dict[str, Any]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı girişi: `omurga once-var-mi`."""
+    """Komut satırı girişi: `omurga once-var-mi`. Ctrl-C: alt süreç grupları (gh, Codex)
+    kapanır, traceback basılmaz, çıkış 130; koşan ağ okumaları beklenmez."""
+    try:
+        _calistir(argv)
+    except KeyboardInterrupt:
+        cocuklari_oldur()
+        print("once-var-mi: kesildi", file=sys.stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(KESINTI_CIKIS)  # iş parçacığı havuzlarının koşan okumasını beklemeden
+
+
+def _calistir(argv: list[str] | None) -> None:
     ayr = _ayristirici()
     arg = ayr.parse_args(argv)
     if arg.sinav:

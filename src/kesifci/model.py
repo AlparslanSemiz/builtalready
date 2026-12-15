@@ -15,7 +15,7 @@ import json
 import os
 import re
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, wait
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,8 @@ ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişinc
     'reading], "names": [up to 8 existing open-source tool or library names that satisfy the '
     "need, best first]}. Do not use tools; answer from knowledge.\n\nNeed: "
 )
-SURUM, ZAMAN_ASIMI = "1", 180
+SURUM, ZAMAN_ASIMI = "1", 60  # süre kutusu (sn): cümle sorgusu ≤ 60 sn hedefi
+BEKLEME_ARALIGI = 10  # saniye: model beklenirken ilerleme satırı aralığı
 Sonuc = dict[str, Any]
 
 
@@ -133,14 +134,25 @@ def _alt_sorgular(
     return ekler
 
 
+def _ozgun_ve_oneri(
+    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict]
+) -> tuple[Sonuc, Future[tuple[dict, str]]]:
+    """Özgün tarama ile model önerisi eşzamanlı; öneri beklenirken her `BEKLEME_ARALIGI` sn
+    stderr'e ilerleme satırı (süre kutusu `ZAMAN_ASIMI`)."""
+    kk.ilerle("model önerisi isteniyor (Codex)")
+    with kk.havuz(2) as havuz:
+        ozgun, onerisi = havuz.submit(tara, sorgu), havuz.submit(oneri, sorgu, sor)
+        sonuc = ozgun.result()
+        while not wait([onerisi], timeout=BEKLEME_ARALIGI).done:
+            kk.ilerle(f"model cevabı bekleniyor (Codex, süre kutusu {ZAMAN_ASIMI} sn)")
+    return sonuc, onerisi
+
+
 def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> Sonuc:
     """Model yolu: özgün tarama ile model önerisi eşzamanlı; önerinin sorguları `tara`dan
     (eşzamanlı), adları katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model
     kullanılamazsa özgün liste aynen döner, `sonuc["model"]` nedeni söyler."""
-    kk.ilerle("model önerisi isteniyor (Codex)")
-    with ThreadPoolExecutor(max_workers=2) as havuz:
-        ozgun, onerisi = havuz.submit(tara, sorgu), havuz.submit(oneri, sorgu, sor)
-    sonuc = ozgun.result()
+    sonuc, onerisi = _ozgun_ve_oneri(sorgu, tara, sor)
     try:
         o, not_ = onerisi.result()
     except ModelYok as yok:

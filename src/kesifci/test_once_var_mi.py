@@ -4,7 +4,6 @@ birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu
 import json
 import pathlib
 import re
-import subprocess
 import time
 
 import pytest
@@ -116,15 +115,27 @@ def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
 def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
     goruldu = {}
 
-    def run(arg, **kw):
-        goruldu["arg"], goruldu["kw"] = arg, kw
-        return subprocess.CompletedProcess(arg, 0, stdout="{}")
+    class Popen:  # alt süreç başlatılmaz: argüman ve seçenekler yakalanır
+        def __init__(self, arg, **kw):
+            goruldu["arg"], goruldu["kw"] = arg, kw
+            self.pid, self.returncode = 0, 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def communicate(self, *_a, **_k):
+            return "{}", ""
 
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/gh")
-    monkeypatch.setattr(ag.subprocess, "run", run)
+    monkeypatch.setattr(ag.subprocess, "Popen", Popen)
+    monkeypatch.setattr(ag, "_kotayi_oku", lambda: None)
     kotu = "x; rm -rf / $(id) `id`"
     ag.github("search/repositories", {"q": kotu})
     assert f"q={kotu}" in goruldu["arg"] and "shell" not in goruldu["kw"]
+    assert goruldu["kw"]["start_new_session"]  # kendi süreç grubunda: zaman aşımında grup kapanır
 
 
 @pytest.mark.parametrize(

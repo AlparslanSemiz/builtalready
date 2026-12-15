@@ -6,11 +6,11 @@ from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, getir_bayt, 
 from omurga.baglayicilar import codex_cli, sema
 from omurga.baglayicilar.codex_cli import CodexGoz
 from omurga.baglayicilar.dosya import toml_oku
-from omurga.baglayicilar.surec import KOK, Hata, calistir, en_kucuk_ortam
+from omurga.baglayicilar.surec import KOK, Hata, calistir, cocuklari_oldur, en_kucuk_ortam
 from omurga.giris import bilesim
 
 __all__ = [
     "BICIM_HATASI", "KOK", "CodexGoz", "Hata", "Taranamadi", "Uygulanamaz", "ag", "bilesim",
-    "calistir", "codex_cli", "en_kucuk_ortam", "getir", "getir_bayt", "github", "json_oku",
-    "kaynaklar", "sema", "toml_oku",
+    "calistir", "cocuklari_oldur", "codex_cli", "en_kucuk_ortam", "getir", "getir_bayt", "github",
+    "json_oku", "kaynaklar", "sema", "toml_oku",
 ]  # fmt: skip

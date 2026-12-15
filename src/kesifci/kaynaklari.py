@@ -7,13 +7,14 @@ argümanıyla); hata `Taranamadi`, değer uydurulmaz. Bağımsız istekler eşza
 çıktı sıralı koşuyla aynıdır. Koşu içi aynı istek bir kez gider (`onbellek.bir_kez`). Saf eşleme
 `omurga/kesif/kurallar/`."""
 
+import contextlib
 import functools
 import sqlite3
 import sys
 import time
 import urllib.parse
-from collections.abc import Callable, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 
 from omurga.kesif import onbellek
 from omurga.kesif._dis import (
@@ -57,11 +58,24 @@ def ilerle(asama: str) -> None:
         print(satir, file=sys.stderr)
 
 
+@contextlib.contextmanager
+def havuz(isci: int) -> Iterator[ThreadPoolExecutor]:
+    """İş parçacığı havuzu; çıkışta beklemez, bekleyen işleri iptal eder (Ctrl-C ikinci kez
+    gerekmesin, koşan iş kendi zaman aşımıyla biter)."""
+    h = ThreadPoolExecutor(max_workers=max(1, isci))
+    try:
+        yield h
+    finally:
+        h.shutdown(wait=False, cancel_futures=True)
+
+
 def eszamanli[T](isler: Sequence[Callable[[], T]]) -> list[Future[T]]:
     """Bağımsız işleri eşzamanlı koşar, hepsini bekler; sırası korunmuş, bitmiş `Future`'lar
     (hata `result()`'ta yeniden çıkar: çağıran sıralı koşudaki gibi yakalar)."""
-    with ThreadPoolExecutor(max_workers=max(1, len(isler))) as havuz:
-        return [havuz.submit(i) for i in isler]
+    with havuz(len(isler)) as h:
+        gelecekler = [h.submit(i) for i in isler]
+        wait(gelecekler)
+    return gelecekler
 
 
 def gh_oku(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
