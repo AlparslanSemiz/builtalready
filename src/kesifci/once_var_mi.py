@@ -1,12 +1,14 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc [--kol <ad>] [--json]
-[--yildizli]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır aracı arar
-(yetenekler §7, I-358, I-360, I-366).
+[--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır
+aracı arar (yetenekler §7, I-358, I-360, I-366).
 
-Modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar
+Tarama modelsizdir ve yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar
 `omurga/kesif_kaynaklari.py`): GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome
-listelerinde başlık araması, Hacker News; zenginleştirme ecosyste.ms ve deps.dev. `--yildizli`
-sahibin GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız
-değildir (`kurallar/kesif_sira.py`). Hiçbir şey yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı"
+listelerinde başlık araması, Hacker News, yerel katalog ve gömme indeksi; zenginleştirme
+ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`kesif_model`: abonelikteki Codex CLI kısa
+sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır). `--yildizli` sahibin GitHub
+yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız değildir
+(`kurallar/kesif_sira.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı"
 olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
 `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`kesif_olcum`)."""
 
@@ -20,6 +22,7 @@ from omurga import kaynaklar
 from omurga import kesif_gomme as kg
 from omurga import kesif_katalog as kc
 from omurga import kesif_kaynaklari as kk
+from omurga import kesif_model as km
 from omurga import kesif_paketler as kp
 from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
 from omurga.baglayicilar import sema
@@ -87,9 +90,26 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
     return liste_ara(readme, sorgu)
 
 
-def tara(sorgu: str, kol: str | None = None, yildizli: bool = False) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; aranan, kayitta, bakılan, taranamadı, adaylar."""
+def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool = True) -> Sonuc:
+    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`kesif_model`, `model`
+    kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı, adaylar, model."""
     veri = kaynaklar.yukle()
+    sonuc = _tara(veri, sorgu, kol, yildizli)
+    if km.cumle_mi(sorgu):
+        if model:
+            km.genislet(sonuc, lambda q: _tara(veri, q, kol, yildizli))
+        else:
+            sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
+    durum, bugun = kaynaklar.kayit_durumu(veri), datetime.now(UTC).date()
+    for a in sonuc["adaylar"]:
+        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a))
+        a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
+        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
+    return sonuc
+
+
+def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
+    """Tek sorgunun modelsiz taraması (kalite notu ve "bizde" sütunu `tara`da)."""
     adaylar, bakilan, taranamadi, uygulanamaz = {}, [], {}, {}
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
@@ -114,11 +134,6 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False) -> Sonuc:
         sirali = sirala(sirali, terim, bugun)
     if any(k["tarama"] == "depsdev" for k in secilen):
         kk.puanla(sirali, bakilan, taranamadi)
-    durum = kaynaklar.kayit_durumu(veri)
-    for a in sirali:
-        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a))
-        a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
-        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
     return {
         "aranan": sorgu,
         "kayitta": kayitta_ara(veri, sorgu),
@@ -127,6 +142,7 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False) -> Sonuc:
         "uygulanamaz": uygulanamaz,
         "komsu": komsu,
         "adaylar": sirali,
+        "model": "",
     }
 
 
@@ -190,6 +206,7 @@ def tablo(sonuc: Sonuc) -> str:
         "Şunlara da bakıldı (komşu konular): "
         + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
+    satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
     satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
     satirlar += [
         f"Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): {ad} ({hucre(neden)})"
@@ -206,23 +223,25 @@ def yazilan_sorgulari(ad: str) -> list[str]:
     raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {ad}")
 
 
-def olc() -> NoReturn:
+def olc(model: bool = True) -> NoReturn:
     """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
     (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
     cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
-    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm)."""
+    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm) ile gömme
+    indeksi (`kesif_gomme`). Model yolu (`model`, `--modelsiz` kapatır) A-B için ayrı koşulur;
+    model cevabı kullanıcı önbelleğindedir (aynı cümleye ikinci koşu modeli çağırmaz)."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
         raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
-    rapor, kod = olcum_raporu([(s, tara(s["metin"])) for s in veri["sorgu"]])
-    print(rapor)
+    rapor, kod = olcum_raporu([(s, tara(s["metin"], model=model)) for s in veri["sorgu"]])
+    print(f"Model yolu: {'açık' if model else 'kapalı (--modelsiz)'}\n\n{rapor}")
     sys.exit(kod)
 
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı girişi: `omurga once-var-mi`."""
     ayr = argparse.ArgumentParser(
-        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz)."
+        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara."
     )
     ayr.add_argument("sorgu", nargs="?")
     ayr.add_argument(
@@ -236,13 +255,17 @@ def main(argv: list[str] | None = None) -> None:
     ayr.add_argument(
         "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
     )
+    ayr.add_argument(
+        "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
+    )
     arg = ayr.parse_args(argv)
     if arg.olc:
-        olc()
+        olc(model=not arg.modelsiz)
         return
     if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
         ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
     ek = {"yildizli": True} if arg.yildizli else {}
+    ek |= {"model": False} if arg.modelsiz else {}
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
     sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:

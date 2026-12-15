@@ -124,6 +124,18 @@ class CodexGoz:
         bulgular = tuple(f"{b['dosya']}:{b['satir']} {b['aciklama']}" for b in veri["bulgular"])
         return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular, bayraklar=bayraklar(veri))
 
+    def sor(self, istem: str) -> dict | None:
+        """Göz dışı tek soru (Keşifçi'nin model yolu): aynı koşu ve ayrıştırma, cevap şemaya
+        bakılır; koşmayan ya da şemaya uymayan cevap None, nedeni `olcum`'un son kaydında."""
+        try:
+            veri, olcum = self._kos(istem)
+        except OSError as yok:  # codex başlatılamadı (kurulu değil), geçici dizin yazılamadı
+            veri, olcum = None, {"hata": f"codex koşmadı: {yok}"[:HATA_TAVANI]}
+        if veri is not None and (sorunlar := self.denetle(veri)):
+            olcum["hata"], veri = f"şemaya uymuyor: {sorunlar[:3]}", None
+        self.olcum.append(olcum)
+        return veri
+
     def _kos(self, istem: str) -> tuple[dict | None, dict]:
         """(hüküm verisi ya da None, ölçüm). Doğrudan ya da sarmalayıcıyla; ayrıştırma yalnız
         burada (güven sınırı, omurga/sinirlar.toml)."""

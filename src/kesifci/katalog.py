@@ -12,6 +12,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import sqlite3
 from collections.abc import Iterable, Iterator
 
@@ -170,6 +171,12 @@ IDLER_SORGU = (  # gömme aramasının satır no'ları (JSON dizisi parametre; s
     "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, "
     "r.arsivli, r.id FROM repo r WHERE r.id IN (SELECT value FROM json_each(?))"
 )
+AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)
+    "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, r.arsivli "
+    "FROM repo r WHERE lower(r.ad) = ? OR (? AND lower(r.ad) LIKE ? ESCAPE '\\') "
+    "ORDER BY r.yildiz DESC LIMIT 1"
+)
+AD = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
 
 
 def satirlardan(idler: list[int], yol: pathlib.Path | None = None) -> list:
@@ -177,6 +184,22 @@ def satirlardan(idler: list[int], yol: pathlib.Path | None = None) -> list:
     satirlar = {s[-1]: s[:-1] for s in _oku(yol, IDLER_SORGU, (json.dumps(idler),))}
     adaylar = (katalog_adayi(satirlar[i], n) for n, i in enumerate(idler, 1) if i in satirlar)
     return [a for a in adaylar if a]
+
+
+def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
+    """Model ad tahminlerinden yalnız katalogda bulunan depolar (aday uydurulmaz): "sahip/ad" tam
+    eşleşir; yalnız ad verilmişse o adlı en çok yıldızlı depo. Biçim dışı ad atlanır."""
+    bulunan = []
+    for ham in adlar:
+        ad = "-".join(ham.strip().lower().split())
+        if not AD.fullmatch(ad):
+            continue
+        desen = "%/" + re.sub(r"([\\%_])", r"\\\1", ad)
+        satir = _oku(yol, AD_SORGU, (ad, "/" not in ad, desen))
+        aday = katalog_adayi(satir[0], len(bulunan) + 1) if satir else None
+        if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
+            bulunan.append(aday)
+    return bulunan
 
 
 def gomme_satirlari(esik: int, yol: pathlib.Path | None = None) -> list:
