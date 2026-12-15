@@ -229,6 +229,6 @@ def test_seyrek_birlikte_gecen_cift_guclu_sayilmaz(tmp_path):
 
 def test_other_lisansi_belirsiz_bicim_disi_ad_katalogu_sorgulamaz(monkeypatch):
     satir = ("o/a", "x", None, None, 10, "other", "Go", "2026-01-01", False)
-    assert kc.katalog_adayi(satir, 1)["katalog"]["lisans"] == "NOASSERTION"
+    assert (kc.katalog_adayi(satir, 1) or {})["katalog"]["lisans"] == "NOASSERTION"
     monkeypatch.setattr(kc, "_oku", lambda *a: pytest.fail("biçim dışı ad sorguya gitti"))
     assert kc.ad_coz(["x;y", "a/b/c", "x'y"]) == []

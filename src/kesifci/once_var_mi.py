@@ -270,8 +270,7 @@ def main(argv: list[str] | None = None) -> None:
     ayr = _ayristirici()
     arg = ayr.parse_args(argv)
     if arg.sinav:
-        ayar = sinav.Ayar(arg.ayrinti, arg.onbellek, model=not arg.modelsiz)
-        sinav.kos(arg.sinav, lambda s, m: tara(s, arg.kol, model=m), ayar)
+        sinav.kos(arg.sinav, lambda s, m: tara(s, arg.kol, model=m), sinav.ayar(arg))
         return
     if arg.olc:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)

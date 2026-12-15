@@ -341,7 +341,8 @@ def test_isaretleme_baslik_tabloyla_tutarli_tasinan_depo_lisans_paketten(monkeyp
     assert "eşleşen kayıt yok" not in ovm.tablo(sonuc | {"aranan": "x", "model": ""})
 
 
-def test_ekosistem_verisi_sirayi_yeniden_belirler(bos_ag, monkeypatch):
+@pytest.mark.usefixtures("bos_ag")
+def test_ekosistem_verisi_sirayi_yeniden_belirler(monkeypatch):
     depolar = [{"full_name": ad, "stargazers_count": y, "description": "secret scanner"}
                for ad, y in (("o/unlu", 1000), ("o/indirilen", 10))]  # fmt: skip
     for modul in (ovm, ovm.kk):
