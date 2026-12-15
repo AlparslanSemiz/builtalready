@@ -3,7 +3,6 @@ arama hattına gitmez, katalog yoksa ölçülemez; yalnız sorgu tabanı ad tahm
 düşerse taban ölçülemez ve unutulunca yeniden sorulur; taze ve önbellekten cevap sayılır; denetim
 kancası HTTPS, Codex ve öteki süreç çağrısını sayar."""
 
-import subprocess
 import sys
 
 import pytest
@@ -86,17 +85,17 @@ def test_model_duserse_taban_olculemez_unutulunca_yeniden_sorulur_taze_sayilir(o
     assert oneri["sorulan"] == [(CUMLE, True), (CUMLE, True)]
 
 
-def test_cagri_sayaci_https_gh_codex_sayar_disinda_saymaz(tmp_path):
-    def kos(*komut):
-        with pytest.raises(OSError):
-            subprocess.run([str(tmp_path / komut[0]), *komut[1:]], check=False)
+def test_cagri_sayaci_https_codex_ve_surec_sayar_disinda_saymaz():
+    """Denetim olayları doğrudan üretilir (süreç başlatılmaz, ağa çıkılmaz)."""
+
+    def surec(*komut):
+        sys.audit("subprocess.Popen", komut[0], list(komut), None, None)
 
     with sinav_kol.cagri_sayaci() as sayac:
         sys.audit("urllib.Request", "https://x.invalid", None, {}, "GET")
-        kos("gh", "api")
-        kos("codex", "exec")
-        kos("sudo", "-n", "-u", "mufettis-codex", "/x")
-        kos("git", "status")
-    assert sayac == {"https": 1, "surec": 2, "model": 2}  # gh ve git: öteki süreç
+        surec("/usr/local/bin/gh", "api")
+        surec("codex", "exec")
+        surec("sudo", "-n", "-u", "mufettis-codex", "/x")
+    assert sayac == {"https": 1, "surec": 1, "model": 2}
     sys.audit("urllib.Request", "https://x.invalid", None, {}, "GET")
     assert sayac["https"] == 1  # blok dışında sayılmaz
