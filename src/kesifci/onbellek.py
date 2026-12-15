@@ -129,8 +129,8 @@ def yaz(yol: Path, metin: str) -> str:
 def json_mu(metin: str) -> bool:
     """Metin ayrıştırılabilir JSON mu (bozuk ya da kesik cevap önbelleğe girmez)."""
     try:
-        json.loads(metin)
-    except (ValueError, RecursionError):
+        _dis.json_oku(metin, tur=object)
+    except _dis.Taranamadi:
         return False
     return True
 

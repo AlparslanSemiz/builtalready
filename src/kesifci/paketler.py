@@ -62,13 +62,14 @@ def onbellekli(ad: str, indir: Callable[[], list]) -> tuple[list, str | None]:
     yol = onbellek_dizini() / f"{ad}.json"
     kayit = onbellek.oku(yol, OMUR, _liste_mi)
     if kayit is not None and kayit[1] < TAZELEME:
-        return json.loads(kayit[0]), None
+        return json_oku(kayit[0], tur=list), None
     try:
         kayitlar = indir()
     except Taranamadi:
         if kayit is None:
             raise
-        return json.loads(kayit[0]), f"bayat: {int(kayit[1] // GUN)} gün (ağdan tazelenemedi)"
+        bayat = f"bayat: {int(kayit[1] // GUN)} gün (ağdan tazelenemedi)"
+        return json_oku(kayit[0], tur=list), bayat
     return kayitlar, onbellek.yaz(yol, json.dumps(kayitlar, ensure_ascii=False)) or None
 
 
