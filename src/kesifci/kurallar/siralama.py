@@ -120,22 +120,30 @@ def rrf(sira: int, k: int = 10) -> float:
     return 1 / (k + sira)
 
 
-def rrf_sirasi(listeler: Iterable[Sequence[str]]) -> list[str]:
-    """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları toplanır;
-    eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve ihtiyaç metni (`ihtiyac`)."""
+def rrf_sirasi(listeler: Iterable[Sequence[str]], agirliklar: Sequence[float] = ()) -> list[str]:
+    """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları (liste
+    ağırlığıyla; verilmeyen 1) toplanır; eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve
+    ihtiyaç metni (`ihtiyac`)."""
     puan: dict[str, float] = {}
-    for liste in listeler:
+    for i, liste in enumerate(listeler):
+        agirlik = agirliklar[i] if i < len(agirliklar) else 1.0
         for sira, ad in enumerate(liste, 1):
-            puan[ad] = puan.get(ad, 0.0) + rrf(sira)
+            puan[ad] = puan.get(ad, 0.0) + agirlik * rrf(sira)
     return sorted(puan, key=lambda ad: -puan[ad])
+
+
+# Uzun cümlenin kendi listesi kaynaşmada yarım oy (8. tur): modelsiz cümle listesi ölçülen en zayıf
+# listedir (geliştirme setinde modelsiz cümle ilk 10: 16/20, kısa 18/20; Türkçe cümlede ilk 5'i
+# alakasız, kullanım sınaması 15.12), eşit oyla kısa sorgunun tek listede bulduğunu bastırır.
+OZGUN_AGIRLIGI = 0.5
 
 
 def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> list[Aday]:
     """Model yolu (plan 2.6): özgün liste, her yeniden yazılmış sorgunun listesi ve katalogda
     çözülen ad tahminleri RRF (`rrf_sirasi`) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
     listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"); sonraki
-    listedeki tarif kaynakları (`tarif`, atıf) satıra eklenir, sırayı değiştirmez. Eşitlikte
-    özgün sıra."""
+    listedeki tarif kaynakları (`tarif`, atıf) satıra eklenir, sırayı değiştirmez. Özgün cümle
+    listesi yarım oy (`OZGUN_AGIRLIGI`). Eşitlikte özgün sıra."""
     satir: dict[str, Aday] = {}
     etiketli = [("", ozgun), *(("model-sorgu", e) for e in ekler), ("model-ad", adlar)]
     for etiket, liste in etiketli:
@@ -145,7 +153,7 @@ def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> 
                 var["kaynak"].append(etiket)
             if var is not a and a.get("tarif"):
                 var["tarif"] = list(dict.fromkeys([*var.get("tarif", []), *a["tarif"]]))
-    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli])
+    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli], [OZGUN_AGIRLIGI])
     return [satir[k] for k in sira]
 
 

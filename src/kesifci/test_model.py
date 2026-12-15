@@ -111,9 +111,9 @@ def test_sorgular_taramadan_adlar_yalniz_katalogdan_rrf_ile(modelli):
     genislet(s, tara, sayan(ONERI)[0])
     assert taranan == ONERI["queries"] and s["komsu"] == ["cli", "sandbox"]  # alt sorgunun da
     adlar = [a["ad"] for a in s["adaylar"]]
-    assert adlar == ["z/w", "x/y", "caddyserver/caddy"]  # 1/12+1/11 > 1/11 > 1/11 (eşitte özgün)
+    assert adlar == ["z/w", "caddyserver/caddy", "x/y"]  # 0,5/12+1/11 > 1/11 > 0,5/11 (özgün yarım)
     assert "uydurma-arac" not in str(adlar) and "baska/caddy" not in adlar  # en yıldızlısı
-    caddy = s["adaylar"][2]
+    caddy = s["adaylar"][1]
     assert caddy["kaynak"] == ["model-ad"] and caddy["yildiz"] == 60000  # katalogdan bayat ölçü
     assert "model-sorgu" in s["adaylar"][0]["kaynak"] and s["taranamadi"] == {"npm": "429"}
     assert "model" in s["bakilan_kaynaklar"] and "1/3 katalogda" in s["model"]

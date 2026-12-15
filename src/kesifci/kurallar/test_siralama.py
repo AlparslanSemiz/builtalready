@@ -195,24 +195,28 @@ def test_kaynastir_rrf_k10_esitlikte_ozgun_sira_model_katkisi_kaynakta():
     a, b, c = ({"ad": x, "kaynak": ["hn"]} for x in ("o/A", "o/b", "o/c"))
     ek = [{"ad": "O/C", "kaynak": ["npm"]}, {"ad": "o/d", "kaynak": ["npm"]}]
     sira = siralama.kaynastir([a, b, c], [ek], [{"ad": "o/d", "kaynak": []}])
-    # d: 1/12 + 1/11, c: 1/13 + 1/11, A: 1/11, b: 1/12 (adlar küçük harfle birleşir)
+    # özgün yarım oy: d 1/12 + 1/11, c 0,5/13 + 1/11, A 0,5/11, b 0,5/12 (küçük harfle birleşir)
     assert [x["ad"] for x in sira] == ["o/d", "o/c", "o/A", "o/b"]
     assert c["kaynak"] == ["hn", "model-sorgu"] and a["kaynak"] == ["hn"]
     assert sira[0] is ek[1] and ek[1]["kaynak"] == ["npm", "model-sorgu", "model-ad"]
     assert siralama.kaynastir([b, a], [], []) == [b, a]  # model katkısı yoksa sıra aynen
     dolgu = [{"ad": f"d/{i}", "kaynak": []} for i in range(11)]
     y = {"ad": "o/y", "kaynak": []}
-    sira = siralama.kaynastir([a, *dolgu, y], [[*dolgu[::-1], y]], [])
+    sira = siralama.kaynastir([], [[a, *dolgu, y], [*dolgu[::-1], y]], [])
     assert sira.index(a) < sira.index(
         y
-    )  # k = 10: tek 1. (1/11) iki 13.'yü (2/23) geçer; k = 60'ta geçmezdi
+    )  # k = 10: tek 1. (1/11) bir 13. ve bir 12.'yi (1/23 + 1/22) geçer; k = 60'ta geçmezdi
+    sira = siralama.kaynastir([a, *dolgu, y], [[*dolgu[::-1], y]], [])
+    assert sira.index(y) < sira.index(a)  # özgünün 1.'si yarım oy (0,5/11) < 0,5/23 + 1/22
 
 
 def test_rrf_sirasi_ad_listeleri_ve_kaynastirma_tarifi_birlestirir_sirayi_degistirmez():
     assert siralama.rrf_sirasi([["a", "b", "c"], ["c", "d"], ["c"]]) == ["c", "a", "b", "d"]
     assert siralama.rrf_sirasi([["x", "y"], ["y", "x"]]) == ["x", "y"]  # eşitlikte ilk görünen
+    assert siralama.rrf_sirasi([["x", "y"], ["y", "x"]], [0.5]) == ["y", "x"]  # yarım oy
     ozgun = [{"ad": "o/a", "kaynak": []}, {"ad": "o/b", "kaynak": [], "tarif": ["debian"]}]
     alt = [{"ad": "O/B", "kaynak": [], "tarif": ["awesome", "debian"]}, {"ad": "o/a", "kaynak": []}]
     sira = siralama.kaynastir(ozgun, [alt], [])
-    assert [x["ad"] for x in sira] == ["o/a", "o/b"] and sira[1] is ozgun[1]  # eşit puan
-    assert sira[1]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[0]
+    # özgün yarım oy: b 0,5/12 + 1/11 > a 0,5/11 + 1/12; satır ilk göründüğü (özgün) listeden
+    assert [x["ad"] for x in sira] == ["o/b", "o/a"] and sira[0] is ozgun[1]
+    assert sira[0]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[1]
