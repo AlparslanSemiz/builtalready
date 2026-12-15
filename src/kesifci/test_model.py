@@ -2,6 +2,9 @@
 çağırmaz, şema dışı cevap reddedilir, model yoksa liste aynen kalır ve neden yazılır; sorgular
 tarama hattından, adlar yalnız katalogdan geçer (uydurma ad aday olmaz); kısa sorgu model görmez."""
 
+import os
+import time
+
 import pytest
 
 from omurga.kesif import katalog as kc
@@ -294,3 +297,16 @@ def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_pat
     s = sonuc([aday("x/y")])
     genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert "katalog" in s["uygulanamaz"]["model-ad"] and "model-ad" not in str(s["adaylar"])
+
+
+def test_onbellek_otuz_gunden_eskiyse_ve_taze_istenirse_yeniden_sorar(modelli):
+    sor, sorulan = sayan(ONERI)
+    km.oneri(CUMLE, sor)
+    (yol,) = (km.kp.onbellek_dizini() / "model").iterdir()
+    for yas, beklenen in ((km.TAZELIK - 86400, 1), (km.TAZELIK + 86400, 2)):
+        zaman = time.time() - yas
+        os.utime(yol, (zaman, zaman))
+        km.oneri(CUMLE, sor)
+        assert len(sorulan) == beklenen
+    km.oneri(CUMLE, sor, taze=True)  # yeni yazılan kayıt taze ama `taze` önbelleği atlar
+    assert len(sorulan) == 3

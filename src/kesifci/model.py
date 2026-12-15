@@ -5,7 +5,8 @@ küçük ortam, süre kutusu). Model en çok 3 kısa sorgu ve 8 araç adı verir
 veridir: şemayla (`omurga/sema/kesif_model.json`) doğrulanır, sorgular Keşifçi'nin kendi tarama
 hattından geçer, ad tahmini yalnız yerel katalogda bulunan depoya çözülürse aday olur (model aday
 uyduramaz). Listeler RRF (k = 10) ile kaynaşır (`siralama.kaynastir`). İsteme yalnız ihtiyaç
-cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (depo dışı). Model yolu
+cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (depo dışı; `TAZELIK`'ten
+eskisi yeniden sorulur; sınavda `--taze-model` önbelleği atlar). Model yolu
 kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve
 nedeni yazar."""
 
@@ -15,6 +16,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -43,6 +45,7 @@ ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişinc
     "need, best first]}. Do not use tools; answer from knowledge.\n\nNeed: "
 )
 SURUM, ZAMAN_ASIMI = "1", 180
+TAZELIK = 30 * 24 * 3600  # saniye: daha eski önbellek kaydı ıskadır (model yeniden sorulur)
 Sonuc = dict[str, Any]
 
 
@@ -71,10 +74,10 @@ def _sor(istem: str) -> dict:
 
 
 def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | None:
-    """Önbellekteki öneri; yok, sembolik bağ, olağan dosya değil, okunamaz, bozuk ya da şema dışı
-    (zehirli, eski) ise None (ıska: yeniden sorulur)."""
+    """Önbellekteki öneri; yok, sembolik bağ, olağan dosya değil, `TAZELIK`'ten eski, okunamaz,
+    bozuk ya da şema dışı (zehirli, eski) ise None (ıska: yeniden sorulur)."""
     try:
-        if yol.is_symlink() or not yol.is_file():
+        if yol.is_symlink() or not yol.is_file() or time.time() - yol.stat().st_mtime >= TAZELIK:
             return None
         veri = json_oku(yol.read_text(encoding="utf-8"))
     except (Taranamadi, OSError, ValueError):
@@ -101,15 +104,15 @@ def _onbellek_yaz(yol: Path, veri: dict) -> str:
     return ""
 
 
-def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
+def oneri(sorgu: str, sor: Callable[[str], dict] = _sor, taze: bool = False) -> tuple[dict, str]:
     """Sorgunun model önerisi {"queries", "names"} ve tanı notu (boş ya da "önbellek
-    yazılamadı"): önce önbellek, yoksa tek model çağrısı."""
+    yazılamadı"): önce önbellek (`taze` atlar, cevap yine yazılır), yoksa tek model çağrısı."""
     if os.environ.get("LONCA_MODELSIZ"):
         raise ModelYok("kapalı (LONCA_MODELSIZ)")
     anahtar = hashlib.sha256(f"{SURUM}\n{sorgu}".encode()).hexdigest()[:32]
     yol = kp.onbellek_dizini() / "model" / f"{anahtar}.json"
     denetle = sema.denetleyici("kesif_model")
-    if (veri := _onbellek_oku(yol, denetle)) is not None:
+    if not taze and (veri := _onbellek_oku(yol, denetle)) is not None:
         return veri, ""
     veri = sor(ISTEM + sorgu)
     if denetle(veri):
