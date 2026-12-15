@@ -7,10 +7,12 @@ katalog.db`; üretimi `omurga/kesif_katalog_kur.py`. Dosya yoksa kaynak bu makin
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
 import contextlib
+import itertools
+import math
 import os
 import pathlib
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 
 from omurga import kesif_kaynaklari as kk
 from omurga.ag import Uygulanamaz
@@ -38,7 +40,7 @@ def fts_ifadesi(kumeler: Iterable[set[str]]) -> str:
     """Terim kümelerinden FTS5 sorgusu: küme içi ve kümeler arası VEYA; her terim çift tırnaklı
     dizge (içindeki tırnak ikilenir), böylece kullanıcı terimi FTS5 işleci olamaz."""
     terimler = sorted({t for k in kumeler for t in k if t.strip()})
-    return " OR ".join('"{}"'.format(t.replace('"', '""')) for t in terimler)
+    return " OR ".join(_tirnak(t) for t in terimler)
 
 
 def _lisans(anahtar: str | None) -> str:
@@ -64,20 +66,56 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
     }
 
 
-def _oku(yol: pathlib.Path | None, sorgu: str, parametre: tuple) -> list:
-    """Kataloğu salt okur açıp parametreli sorguyu koşar. Dosya yoksa ya da bozuk/eski şemalıysa
-    `Uygulanamaz` (tabloda neden ve "yeniden üret"; soru ölçülemez olmaz)."""
+@contextlib.contextmanager
+def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
+    """Kataloğu salt okur açar. Dosya yoksa ya da bozuk/eski şemalıysa `Uygulanamaz` (tabloda
+    neden ve "yeniden üret"; soru ölçülemez olmaz)."""
     yol = yol or katalog_yolu()
     if not yol.is_file():
         raise Uygulanamaz(f"katalog dosyası bu makinede yok ({yol}; kur: kesif_katalog_kur)")
     try:
         adres = f"{yol.resolve().as_uri()}?mode=ro"
         with contextlib.closing(sqlite3.connect(adres, uri=True)) as baglanti:
-            return baglanti.execute(sorgu, parametre).fetchall()
+            yield baglanti
     except sqlite3.Error as hata:
         raise Uygulanamaz(
             f"katalog bozuk: yeniden üret (kesif_katalog_kur; {hata})"[:160]
         ) from hata
+
+
+def _oku(yol: pathlib.Path | None, sorgu: str, parametre: tuple) -> list:
+    """Parametreli sorguyu salt okur katalogda koşar (`_baglan`)."""
+    with _baglan(yol) as baglanti:
+        return baglanti.execute(sorgu, parametre).fetchall()
+
+
+def _tirnak(terim: str) -> str:
+    """Terimi FTS5 dizgesi yapar (içindeki tırnak ikilenir): kullanıcı terimi işleç olamaz."""
+    return '"{}"'.format(terim.replace('"', '""'))
+
+
+IKILI_EN_AZ = 10  # katalogda birlikte en az bu kadar depoda geçen terim çifti (seyrek çift gürültü)
+
+
+def cumle_ikilileri(terimler: list[str], yol: pathlib.Path | None = None) -> list[tuple[str, str]]:
+    """Uzun cümlenin terim çiftleri, katalogda birlikte geçme gücüne (PMI: çiftin belge sayısı ×
+    N / iki terimin belge sayıları çarpımı) göre: "tls certificates", "amazon s3", "disk space"
+    gibi kavram öbekleri "sits front" gibi komşu dolgu çiftlerinden önce. Model yok; katalog
+    yoksa ya da çift yoksa boş (çağıran cümle sırasına döner)."""
+    try:
+        with _baglan(yol) as b:
+            say = b.execute("SELECT count(*) FROM ara").fetchone()[0]
+            df = {t: _sayi(b, t) for t in terimler}
+            ciftler = [(x, y, _sayi(b, x, y)) for x, y in itertools.combinations(terimler, 2)]
+    except Uygulanamaz:
+        return []
+    guc = [(math.log(n * say / (df[x] * df[y])), x, y) for x, y, n in ciftler if n >= IKILI_EN_AZ]
+    return [(x, y) for _, x, y in sorted(guc, key=lambda g: -g[0])]
+
+
+def _sayi(baglanti: sqlite3.Connection, *terimler: str) -> int:
+    ifade = " AND ".join(_tirnak(t) for t in terimler)
+    return baglanti.execute("SELECT count(*) FROM ara WHERE ara MATCH ?", (ifade,)).fetchone()[0]
 
 
 def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None) -> list:
@@ -113,6 +151,12 @@ def konu_tara(sorgu: str, konu: str) -> list:
         return konu_ara(konu, kesif_sira.terimler(sorgu, kk.sozluk())[1])
     except Uygulanamaz:
         return kk.komsu_ara(sorgu, konu)
+
+
+def guclu_ikililer(sorgu: str) -> list[tuple[str, str]]:
+    """Uzun cümlede (`kesif_sira.UZUN`'dan çok terim) GitHub varyantlarına güçlü çiftler."""
+    terimler, _ = kesif_sira.terimler(sorgu, kk.sozluk())
+    return cumle_ikilileri(terimler) if len(terimler) > kesif_sira.UZUN else []
 
 
 def katalog_tara(sorgu: str) -> list:

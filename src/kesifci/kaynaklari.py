@@ -42,12 +42,12 @@ def sozluk():
     return veri
 
 
-def github_ara(sorgu):
+def github_ara(sorgu, guclu=()):
     """GitHub repo araması varyantlarla (`kesif_sira.varyantlar`); her varyanttaki sırası adayın
     `rrf`'sine eklenir (`kesif_sira.rrf`). (adaylar, taranamayan varyantlar); hiçbiri taranamazsa
     `Taranamadi`."""
     adaylar, hatalar = {}, []
-    for q, sira in kesif_sira.varyantlar(sorgu, sozluk()):
+    for q, sira in kesif_sira.varyantlar(sorgu, sozluk(), guclu=guclu):
         parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
         try:
             bulunan = json_oku(github("search/repositories", parametre)).get("items", [])

@@ -59,7 +59,7 @@ def kayitta_ara(veri, sorgu):
 def kaynak_tara(k, sorgu, taranamadi):
     """Tek kaynağın adayları (`tarama` türüne göre); taranamayan varyant notu `taranamadi`'ye."""
     if k["tarama"] == "github-arama":
-        adaylar, hatalar = kk.github_ara(sorgu)
+        adaylar, hatalar = kk.github_ara(sorgu, kc.guclu_ikililer(sorgu))
         if hatalar:
             taranamadi[f"{k['ad']} ({len(hatalar)} varyant)"] = "; ".join(hatalar)[:300]
         return adaylar

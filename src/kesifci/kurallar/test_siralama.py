@@ -105,6 +105,16 @@ def test_cumlede_ilgi_havuza_gore_yaygin_arac_ek_kaynagi_yener():
     assert [a["ad"] for a in kesif_sira.sirala([az, unlu], kumeler, BUGUN)] == ["o/unlu", "o/az"]
 
 
+def test_uzun_cumlede_guclu_ikililer_once_kisa_sorguda_yok_sayilir():
+    uzun = "web server that sits in front of apps and gets tls certificates"
+    guclu = [("tls", "certificates"), ("web", "front"), ("a", "b"), ("c", "d"), ("e", "f")]
+    sorgular = [q for q, _ in kesif_sira.varyantlar(uzun, SOZLUK, guclu=guclu)]
+    assert sorgular[:4] == ["tls certificates", "web front", "a b", "c d"]  # en çok yarısı
+    assert "e f" not in sorgular and "web server" in sorgular  # komşu ikililer de kalır
+    kisa = [q for q, _ in kesif_sira.varyantlar("secret scanner", SOZLUK, guclu=guclu)]
+    assert "tls certificates" not in kisa
+
+
 def test_komsu_konular_ilgili_adaylardan_sorguda_ve_genelde_olmayan():
     kumeler = kesif_sira.kumeler("secret scanner", SOZLUK)
     adaylar = [

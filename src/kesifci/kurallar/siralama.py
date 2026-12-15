@@ -42,14 +42,15 @@ def tekil(soz):
     return soz[:-2] if soz.endswith(("ches", "shes", "xes", "sses")) else soz.removesuffix("s")
 
 
-def varyantlar(sorgu, sozluk, azami=8):
+def varyantlar(sorgu, sozluk, azami=8, guclu=()):
     """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
     terimler, eş anlamlısı (eşi olmayan terim tekil), README'de de geçenler (yıldıza
     göre: açıklaması terimi taşımayan yerleşik araç), iki-üç terimde birleşik konu
     (`topic:a-b-c`), bütün ikililer (cümlede komşu olanlar önce; özgün biçimden sonra tekili),
     iki terimde tekli konular. `UZUN`'dan çok terimde tam terim ve README varyantları düşer
     (VE eşleşmesi boş döner; sınır ikililere kalır). Konu ve
-    ikililer yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Her
+    ikililer yıldıza göre sıralanır (ikili çok genel eşleşir: yerleşik araç öne gelsin). Uzun
+    cümlede `guclu` çiftler (katalogda birlikte geçme gücüyle sıralı) komşulardan önce gelir. Her
     varyanta dil süzgeci; tekrarlar düşer."""
     sozler, dil = terimler(sorgu, sozluk)
     if not sozler:
@@ -62,7 +63,7 @@ def varyantlar(sorgu, sozluk, azami=8):
     # biçimi yan yana; uzun cümlede önce bütün komşu ikililerin özgünü (sınır kapsamaya kalsın).
     ozgun, tekli = [(sozler[i], sozler[j]) for i, j in sira], [(tek[i], tek[j]) for i, j in sira]
     ikili = (
-        ozgun + tekli
+        [*guclu[: azami // 2], *ozgun, *tekli]  # uzun cümlede önce katalogda güçlü çiftler
         if len(sozler) > UZUN
         else [b for c in zip(ozgun, tekli, strict=True) for b in c]
     )
