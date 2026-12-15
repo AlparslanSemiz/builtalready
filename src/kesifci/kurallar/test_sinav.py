@@ -109,3 +109,36 @@ def test_esli_yalniz_iki_kosu_da_tam_olculduyse():
     assert sinav.esli(simdi, {"ilk10": [2], "ilk3": [], "olculemedi": [5]}, "ilk10") is None
     assert sinav.esli(simdi | {"olculemedi": [5]}, simdi, "ilk3") is None
     assert sinav.esli(simdi, None, "ilk3") is None
+
+
+def _tek_sonuc(model="", taranamadi=None):
+    return {"adaylar": [temel.bos_aday("o/a", "")], "taranamadi": taranamadi or {},
+            "bakilan_kaynaklar": ["hn"], "model": model}  # fmt: skip
+
+
+def test_olculebilirlik_isabetten_bagimsiz_model_dusmesi_model_kolunda_olculemez():
+    """Kaynak kesintisi olan soru isabet etse de ölçülemez (C5: eskiden yalnız kaçıran soru
+    paydadan düşüyordu); model düşen soru model açık kollarda ölçülemez (C7), kapalı kolda
+    ölçülür; oran ve MRR aynı tam ölçülmüş kümede."""
+    (soru,) = sinav.sorular({"ihtiyac": [{"kisa": "k", "cumle": "c", "kabul": ["o/a"]}]})
+    kesik = sinav.olcum(soru, "kisa-kapali", _tek_sonuc(taranamadi={"github-arama": "HTTP 503"}))
+    assert (kesik["durum"], kesik["ilk3"], kesik["sira"]) == ("olculemedi", False, None)
+    dustu = _tek_sonuc("model yolu kullanılamadı: codex 1")
+    for kip in ("cumle-acik", "cumle-ad", "cumle-sorgu"):
+        assert sinav.olcum(soru, kip, dustu)["durum"] == "olculemedi", kip
+    assert sinav.olcum(soru, "cumle-kapali", dustu)["durum"] == "gecti"
+    tam = sinav.olcum(soru | {"no": 2}, "kisa-kapali", _tek_sonuc())
+    sayi = sinav.sayilar([kesik, tam], ["kisa-kapali"])["kisa-kapali"]
+    assert (sayi["olculemedi"], sayi["ilk10"], sayi["ilk3"], sayi["mrr"]) == (1, 1, 1, 1.0)
+    assert sinav.isabetler([kesik, tam])["kisa-kapali"]["ilk3"] == [2]
+
+
+def test_model_dusen_soru_kimlikleri_farkliysa_model_kollari_karsilastirilmaz():
+    """Düşme sayısı eşit, düşen sorular farklı: model açık kollar eşli karşılaştırılmaz (C7)."""
+    kosul = dict.fromkeys(sinav.KOSUL)
+    once = {"kosullar": kosul, "sayilar": {"cumle-acik": {}, "cumle-kapali": {}}, "isabet": {},
+            "model": {"acik": True, "kullanildi": 1, "dustu": 1, "dusen_sorular": [1]}}  # fmt: skip
+    simdi = once | {"model": once["model"] | {"dusen_sorular": [2]}}
+    parca, notu = sinav.karsilastirma(simdi, once)
+    assert parca is not None and "karşılaştırılamaz" in notu
+    assert list(parca["sayilar"]) == ["cumle-kapali"]

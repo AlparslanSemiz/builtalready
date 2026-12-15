@@ -21,9 +21,10 @@ from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar.sinav import TABAN
+from omurga.kesif.kurallar.sinav import TABAN, model_acik
 
-Tara = Callable[[str, bool], dict[str, Any]]  # (sorgu, model açık mı) → `once_var_mi.tara` sonucu
+# (sorgu, model: açık mı ya da önceden alınmış öneri) → `once_var_mi.tara` sonucu
+Tara = Callable[[str, bool | dict[str, Any]], dict[str, Any]]
 KILIT = threading.Lock()
 DURUM: dict[str, Any] = {"sayac": None, "kanca": False}  # açık sayaç; kanca bir kez kurulur
 
@@ -71,15 +72,20 @@ class Olcer:
         self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
 
     def sonuc(self, kip: str, metin: str) -> dict[str, Any]:
-        """Kipin sonucu (`once_var_mi.tara` biçimi); taban kolu yalnız model yolunun açıldığı
-        cümlede ayrıdır (kısa metinde ürün de modele sormaz: model kapalı sonucu)."""
-        cumle = km.cumle_mi(metin)
-        if kip in TABAN and cumle:
-            o = self._oneri(metin)
-            if isinstance(o, str):
-                return _bos({"model": o})
-            return self._yalniz_ad(metin, o) if kip == "cumle-ad" else self._yalniz_sorgu(metin, o)
-        return self._tara(metin, kip.endswith("-acik") and cumle)
+        """Kipin sonucu (`once_var_mi.tara` biçimi). Model açık kollar (ürün ve tabanlar) yalnız
+        model yolunun açıldığı cümlede ayrıdır ve aynı öneriyi kullanır (soru başına bir çağrı;
+        düştüyse kol `model` notuyla boş döner); kısa metinde ürün de modele sormaz."""
+        if not (km.cumle_mi(metin) and model_acik(kip)):
+            return self._tara(metin, False)
+        o = self._oneri(metin)
+        if isinstance(o, str):
+            bos = _bos({}) | {"model": o}
+            if kip not in TABAN:  # ürün kolu: model durumu sayılır
+                self.modelli[metin] = bos
+            return bos
+        if kip not in TABAN:
+            return self._tara(metin, True, o)
+        return self._yalniz_ad(metin, o) if kip == "cumle-ad" else self._yalniz_sorgu(metin, o)
 
     def model_sonuclari(self) -> list[dict[str, Any]]:
         """Model açık taranan cümlelerin son sonuçları (model yolu gerçekten kullanıldı mı)."""
@@ -94,9 +100,9 @@ class Olcer:
         for anahtar in [a for a in self.bellek if a[0] in (metin, *sorgular)]:
             del self.bellek[anahtar]
 
-    def _tara(self, metin: str, acik: bool) -> dict[str, Any]:
+    def _tara(self, metin: str, acik: bool, oneri: dict[str, Any] | None = None) -> dict[str, Any]:
         if (metin, acik) not in self.bellek:
-            self.bellek[(metin, acik)] = self.tara(metin, acik)
+            self.bellek[(metin, acik)] = self.tara(metin, oneri if acik and oneri else acik)
             if acik:
                 self.modelli[metin] = self.bellek[(metin, acik)]
         return self.bellek[(metin, acik)]

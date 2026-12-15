@@ -75,14 +75,26 @@ def test_yalniz_sorgu_ad_katmaz_ozgun_yarim_oy_taranamadi_birlesir(oneri):
 def test_model_duserse_taban_olculemez_unutulunca_yeniden_sorulur_taze_sayilir(oneri):
     oneri["dus"] = 1
     o = olcer(oneri, [], taze=True)
-    assert o.sonuc("cumle-sorgu", CUMLE)["taranamadi"] == {
-        "model": "model yolu kullanılamadı: codex koşmadı"}  # fmt: skip
-    o.sonuc("cumle-acik", CUMLE)
+    dusen = o.sonuc("cumle-sorgu", CUMLE)
+    assert dusen["model"] == "model yolu kullanılamadı: codex koşmadı" and not dusen["adaylar"]
+    assert o.sonuc("cumle-acik", CUMLE)["model"] == dusen["model"]  # ürün de aynı düşmeyle
     o.unut(CUMLE)
     assert len(o.model_sonuclari()) == 1  # yeniden ölçümde model açık sonucu kaybolmaz
     assert o.sonuc("cumle-sorgu", CUMLE)["adaylar"]
     assert o.model_cevabi == {"taze": 1, "onbellek": 0, "dustu": 1}
     assert oneri["sorulan"] == [(CUMLE, True), (CUMLE, True)]
+
+
+def test_urun_ve_tabanlar_tek_oneriyle_taze_ilk_cagriya_sayac_urunu_de_sayar(oneri):
+    """`--taze-model` ilk (ve tek) öneri çağrısına uygulanır; ürün kolu modeli yeniden çağırmaz,
+    tabanlarla aynı öneriyi alır; taze sayacı ürünle başlayan soruyu da sayar (C6)."""
+    cagrilar = []
+    o = olcer(oneri, cagrilar, taze=True)
+    for kip in ("cumle-acik", "cumle-ad", "cumle-sorgu"):
+        o.sonuc(kip, CUMLE)
+    assert oneri["sorulan"] == [(CUMLE, True)] and o.model_cevabi["taze"] == 1
+    assert (CUMLE, {"queries": ["q1"], "names": ["ad1", "ad2"]}) in cagrilar
+    assert (CUMLE, True) not in cagrilar  # ürün kendi öneri çağrısını yapmadı
 
 
 def test_cagri_sayaci_https_codex_ve_surec_sayar_disinda_saymaz():

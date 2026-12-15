@@ -100,7 +100,12 @@ def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
         "commit": _commit(),
         "sinav": ozet,
         "kosullar": _kosullar(ayar_),
-        "model": {"acik": ayar_.model, "kullanildi": kullanildi, "dustu": len(dusen)},
+        "model": {
+            "acik": ayar_.model,
+            "kullanildi": kullanildi,
+            "dustu": len(dusen),
+            "dusen_sorular": sorted({o["no"] for o in olcumler if o["model_dustu"]}),
+        },
         "model_cevabi": olcer.model_cevabi,
         "soru": len(sorular),
         "sure_sn": round(time.monotonic() - bas, 1),

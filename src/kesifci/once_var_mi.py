@@ -85,14 +85,17 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
     return liste_ara(bir_kez(repr(("liste", yol)), lambda: github(yol, ham=True)), sorgu)
 
 
-def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool = True) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`, `model`
-    kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı, adaylar, model. Koşu içinde
-    aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
+def tara(
+    sorgu: str, kol: str | None = None, yildizli: bool = False, model: km.Model = True
+) -> Sonuc:
+    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı ya da
+    önceden alınmış öneri; kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı,
+    adaylar, model. Koşu içinde aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
     veri = kaynaklar.yukle()
     with kosu():
         if km.cumle_mi(sorgu) and model:
-            sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli))
+            verilen = model if isinstance(model, dict) else None
+            sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli), verilen=verilen)
         else:
             sonuc = _tara(veri, sorgu, kol, yildizli)
             if km.cumle_mi(sorgu):

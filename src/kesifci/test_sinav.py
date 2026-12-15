@@ -73,7 +73,7 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     assert cagrilar == [
         ("gizli kisa", False),
         (CUMLE, False),
-        (CUMLE, True),
+        (CUMLE, ONERI),  # ürün kolu tabanlarla aynı öneriyi alır
         ("model sorgu", False),
     ]
     sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa", CUMLE}), sinav.Ayar(ayrinti=True))
@@ -83,7 +83,7 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     gecmis = (ortam / "gecmis.jsonl").read_text(encoding="utf-8")
     assert len(gecmis.splitlines()) == 2 and not any(g in gecmis for g in GIZLI)
     kayit = json.loads(gecmis.splitlines()[0])
-    assert kayit["model"] == {"acik": True, "kullanildi": 0, "dustu": 0}
+    assert kayit["model"] == {"acik": True, "kullanildi": 0, "dustu": 0, "dusen_sorular": []}
     assert (
         set(kayit["kosullar"]) == set(sinav.kural.KOSUL) and kayit["kosullar"]["katalog"] == "yok"
     )
@@ -93,16 +93,25 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     assert isinstance(kayit["sure_sn"], float)
 
 
-def test_model_durumu_farkli_kosu_model_kollarini_karsilastirmaz(ortam, capsys):
+def test_model_durumu_farkli_kosu_model_kollarini_karsilastirmaz(ortam, capsys, monkeypatch):
+    """Model düşen soru model açık kollarda ölçülemez (C7); düşen soru kimlikleri kayıtta, farklıysa
+    model açık kollar karşılaştırılmaz."""
     sinav.kos(ortam / "s.toml", sahte_tara(model="model yolu (codex): 2 sorgu"))
-    sinav.kos(ortam / "s.toml", sahte_tara(model="model yolu kullanılamadı: codex yok"))
+
+    def dusen(*_a, **_k):
+        raise km.ModelYok("codex yok")
+
+    monkeypatch.setattr(km, "oneri", dusen)
+    with pytest.raises(SystemExit):  # model açık kollar ölçülemedi: çıkış 2
+        sinav.kos(ortam / "s.toml", sahte_tara(model="model yolu (codex): 2 sorgu"))
     cikti = capsys.readouterr().out.split("Sınav ")[2]
     assert "AMA HİÇ KULLANILAMADI" in cikti and "model açık kollar karşılaştırılamaz" in cikti
-    assert satir(cikti, "cumle-acik")[0] == "0/1 [0.00-0.79]"
-    assert satir(cikti, "cumle-ad")[0] == "1/1 [0.21-1.00]"  # taban da düşer
+    for kip in ("cumle-acik", "cumle-ad", "cumle-sorgu"):
+        assert satir(cikti, kip)[0].startswith("0/(1−1)"), kip
     assert satir(cikti, "cumle-kapali")[0] == "0/1 [0.00-0.79] (=)"
     kayitlar = [json.loads(s) for s in (ortam / "gecmis.jsonl").read_text().splitlines()]
-    assert [k["model"]["dustu"] for k in kayitlar] == [0, 1]
+    assert [(k["model"]["dustu"], k["model"]["dusen_sorular"]) for k in kayitlar] == [
+        (0, []), (1, [1])]  # fmt: skip
 
 
 def test_fark_ayni_icerigin_ayni_kosuldaki_son_kosusuyla(ortam, capsys):

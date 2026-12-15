@@ -341,7 +341,7 @@ def _sayan_model(monkeypatch) -> list:
                 "names": []}  # fmt: skip
 
     asil = km.genislet
-    monkeypatch.setattr(km, "genislet", lambda s, t, sor_=sor: asil(s, t, sor_))
+    monkeypatch.setattr(km, "genislet", lambda s, t, sor_=sor, verilen=None: asil(s, t, sor_))
     return cagri
 
 

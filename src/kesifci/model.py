@@ -48,6 +48,7 @@ SURUM, ZAMAN_ASIMI = "1", 60  # süre kutusu (sn): cümle sorgusu ≤ 60 sn hede
 BEKLEME_ARALIGI = 10  # saniye: model beklenirken ilerleme satırı aralığı
 TAZELIK = 30 * 24 * 3600  # saniye: daha eski önbellek kaydı ıskadır (model yeniden sorulur)
 Sonuc = dict[str, Any]
+Model = bool | dict[str, Any]  # tarama: model yolu açık mı ya da önceden alınmış öneri (sınav)
 
 
 class ModelYok(Exception):
@@ -138,24 +139,38 @@ def _alt_sorgular(
 
 
 def _ozgun_ve_oneri(
-    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict]
+    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict], verilen: dict | None
 ) -> tuple[Sonuc, Future[tuple[dict, str]]]:
-    """Özgün tarama ile model önerisi eşzamanlı; öneri beklenirken her `BEKLEME_ARALIGI` sn
-    stderr'e ilerleme satırı (süre kutusu `ZAMAN_ASIMI`)."""
-    kk.ilerle("model önerisi isteniyor (Codex)")
+    """Özgün tarama ile model önerisi eşzamanlı (`verilen` öneri varsa model çağrılmaz); öneri
+    beklenirken her `BEKLEME_ARALIGI` sn stderr'e ilerleme satırı (süre kutusu `ZAMAN_ASIMI`)."""
+    if verilen is None:
+        kk.ilerle("model önerisi isteniyor (Codex)")
     with kk.havuz(2) as havuz:
-        ozgun, onerisi = havuz.submit(tara, sorgu), havuz.submit(oneri, sorgu, sor)
+        ozgun = havuz.submit(tara, sorgu)
+        onerisi = havuz.submit(oneri, sorgu, sor) if verilen is None else _hazir((verilen, ""))
         sonuc = ozgun.result()
         while not wait([onerisi], timeout=BEKLEME_ARALIGI).done:
             kk.ilerle(f"model cevabı bekleniyor (Codex, süre kutusu {ZAMAN_ASIMI} sn)")
     return sonuc, onerisi
 
 
-def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> Sonuc:
-    """Model yolu: özgün tarama ile model önerisi eşzamanlı; önerinin sorguları `tara`dan
-    (eşzamanlı), adları katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model
-    kullanılamazsa özgün liste aynen döner, `sonuc["model"]` nedeni söyler."""
-    sonuc, onerisi = _ozgun_ve_oneri(sorgu, tara, sor)
+def _hazir(deger: tuple[dict, str]) -> Future[tuple[dict, str]]:
+    gelecek: Future[tuple[dict, str]] = Future()
+    gelecek.set_result(deger)
+    return gelecek
+
+
+def genislet(
+    sorgu: str,
+    tara: Callable[[str], Sonuc],
+    sor: Callable[[str], dict] = _sor,
+    verilen: dict | None = None,
+) -> Sonuc:
+    """Model yolu: özgün tarama ile model önerisi eşzamanlı (`verilen`: önceden alınmış öneri,
+    sınavda bütün kollar aynı öneriyle); önerinin sorguları `tara`dan (eşzamanlı), adları
+    katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model kullanılamazsa özgün liste aynen
+    döner, `sonuc["model"]` nedeni söyler."""
+    sonuc, onerisi = _ozgun_ve_oneri(sorgu, tara, sor, verilen)
     try:
         o, not_ = onerisi.result()
     except ModelYok as yok:

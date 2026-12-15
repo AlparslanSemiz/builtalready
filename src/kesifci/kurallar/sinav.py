@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from omurga.kesif.kurallar.istatistik import mrr
-from omurga.kesif.kurallar.olcum import degerlendir, eksik_kaynaklar, isabet
+from omurga.kesif.kurallar.olcum import DUSTU, degerlendir, eksik_kaynaklar, isabet
 from omurga.kesif.kurallar.temel import temizle
 
 Soru = dict[str, Any]  # no, kabul, zorluk, katman, yok, kisa, cumle
@@ -82,21 +82,31 @@ def _dogrula(no: int, soru: dict[str, Any]) -> Soru:
     return {"no": no, "kabul": kabul, **ek, "yok": yok, **metinler}
 
 
+def model_acik(kip: str) -> bool:
+    """Kip model yolunu açar mı (ürünün `-acik` kolları ve tabanlar)."""
+    return kip.endswith("-acik") or kip in TABAN
+
+
 def olcum(soru: Soru, kip: str, sonuc: dict[str, Any]) -> Olcum:
     """Bir sorunun bir kipteki sonucu: durum (geçti, kaçtı, ölçülemedi; yok sorusunda `yok`), ilk 3
-    (en iyi cevap), kabul edilen ilk cevabın sırası, ilk 3'te gösterilen aday sayısı ve ayrıntı
-    satırı (metin ve ad taşır; yalnız `--ayrinti`)."""
+    (en iyi cevap), kabul edilen ilk cevabın sırası, ilk 3'te gösterilen aday sayısı, modelin
+    düşüp düşmediği ve ayrıntı satırı (metin ve ad taşır; yalnız `--ayrinti`). Ölçülebilirlik
+    isabetten bağımsızdır: bir kaynak taranamadıysa ya da model açık kipte model düştüyse soru
+    isabet etse de ölçülemez (oran, Wilson ve MRR aynı tam ölçülmüş soru kümesinde)."""
     metin, gosterilen = soru[tur(kip)], min(3, len(sonuc["adaylar"]))
+    dustu = model_acik(kip) and str(sonuc.get("model") or "").startswith(DUSTU)
+    eksik = dustu or bool(eksik_kaynaklar(sonuc))
+    ortak = {"no": soru["no"], "kip": kip, "gosterilen": gosterilen, "model_dustu": dustu}
     if soru["yok"]:
-        durum = "olculemedi" if eksik_kaynaklar(sonuc) else "yok"
         satir = [metin, f"yok: ilk 3'te {gosterilen} aday", "-", "-", "-", "-"]
-        return {"no": soru["no"], "kip": kip, "durum": durum, "ilk3": False, "sira": None,
-                "yok": True, "gosterilen": gosterilen, "satir": satir}  # fmt: skip
+        return ortak | {"durum": "olculemedi" if eksik else "yok", "ilk3": False, "sira": None,
+                        "yok": True, "satir": satir}  # fmt: skip
     durum, ilk3, satir = degerlendir({"metin": metin, "kabul": soru["kabul"]}, sonuc)
     tutan = isabet(sonuc["adaylar"], soru["kabul"])
-    return {"no": soru["no"], "kip": kip, "durum": durum, "ilk3": ilk3,
-            "sira": tutan[0] if tutan else None, "yok": False, "gosterilen": gosterilen,
-            "satir": satir}  # fmt: skip
+    if eksik:
+        durum, ilk3, tutan = "olculemedi", False, None
+    return ortak | {"durum": durum, "ilk3": ilk3, "sira": tutan[0] if tutan else None,
+                    "yok": False, "satir": satir}  # fmt: skip
 
 
 def sayilar(olcumler: Iterable[Olcum], kipler_: Iterable[str]) -> dict[str, dict]:
