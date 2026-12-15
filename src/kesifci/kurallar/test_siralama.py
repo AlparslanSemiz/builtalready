@@ -247,3 +247,17 @@ def test_kaynastir_soru_isaretli_hucreyi_sonraki_listeden_doldurur_sirayi_degist
     dolan = next(a for a in sonuc if a["ad"] == "o/a")
     assert dolan is brew and (dolan["yildiz"], dolan["lisans"]) == (900, "MIT")
     assert dolan["aciklama"] == "JSON Schema CLI" and dolan["son_itme"] == "?"
+
+
+def test_turkce_buyuk_i_arama_terimini_bozmaz():
+    """'İzmir' 'zmir' olmaz (lower'ın eklediği U+0307 atılır); I → ı yapılmaz (API, CLI kalır)."""
+    sozluk = {"dolgu": [], "diller": {}, "es_anlam": {}}
+    assert siralama.terimler("İzmir hava DURUMU CLI API", sozluk)[0] == [
+        "izmir",
+        "hava",
+        "durumu",
+        "cli",
+        "api",
+    ]
+    assert temel.kelimeler("İSTANBUL trafik") == ["istanbul", "trafik"]
+    assert temel.gecen(["izmir"], "İzmir weather station") == 1

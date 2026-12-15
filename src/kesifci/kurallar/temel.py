@@ -114,10 +114,17 @@ def temizle(metin: object) -> str:
     return KONTROL.sub("", re.sub(r"[\t\n\r]", " ", str(metin)))
 
 
+def kucuk(metin: str) -> str:
+    """Arama için küçük harf: Türkçe büyük İ (U+0130) düz i olur. Python `lower` ona birleşik nokta
+    (U+0307) ekler ve sözcük kalıbı onu ayırır ('İzmir' 'zmir' olurdu); nokta atılır. I → ı
+    eşlemesi yapılmaz (İngilizce sorgu bozulurdu)."""
+    return metin.lower().replace("\u0307", "")
+
+
 def kelimeler(sorgu: str) -> list[str]:
     """Sorgunun üç harf ve üstü kelimeleri, tekil ve sırası korunmuş; yoksa sorgunun kendisi."""
-    sozler = [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3]
-    return list(dict.fromkeys(sozler)) or [sorgu.lower().strip()]
+    sozler = [k for k in re.findall(r"\w+", kucuk(sorgu)) if len(k) >= 3]
+    return list(dict.fromkeys(sozler)) or [kucuk(sorgu).strip()]
 
 
 EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities
@@ -137,7 +144,7 @@ def kok(soz: str) -> str:
 def gecen(sozler: Iterable[str], metin: str) -> int:
     """Metinde sözcük başında geçen sorgu sözcüğü (kökü) sayısı: hooks'ta hook, qr-code'da code,
     vulnerabilities'te vulnerability geçer."""
-    return sum(bool(re.search(rf"\b{re.escape(kok(s))}", metin.lower())) for s in sozler)
+    return sum(bool(re.search(rf"\b{re.escape(kok(s))}", kucuk(metin))) for s in sozler)
 
 
 def liste_ara(metin: str, sorgu: str) -> list[Aday]:

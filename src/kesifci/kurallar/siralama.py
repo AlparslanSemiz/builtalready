@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, doldur, gecen
+from omurga.kesif.kurallar.temel import Aday, doldur, gecen, kucuk
 
 Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
@@ -22,7 +22,7 @@ Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller,
 def terimler(sorgu: str, sozluk: Sozluk) -> tuple[list[str], str | None]:
     """Aramaya girecek sözcükler ve dil süzgeci: dolgu ve -ly zarfı düşer, dil adı süzgece döner."""
     sozler, dil, dolgu = [], None, set(sozluk["dolgu"])
-    for s in re.findall(r"[\w-]+", sorgu.lower()):
+    for s in re.findall(r"[\w-]+", kucuk(sorgu)):
         if s in sozluk["diller"] and dil is None:
             dil = sozluk["diller"][s]
         elif {s, tekil(s)} & dolgu or (s.endswith("ly") and len(s) > 4) or s in sozler:
