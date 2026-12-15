@@ -21,10 +21,11 @@ from typing import Any
 
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kayit, sinav
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
-from omurga.kesif import sinav
+from omurga.kesif import zengin as zg
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
@@ -32,9 +33,8 @@ from omurga.kesif._dis import (
     kaynaklar,
 )
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.paket import paket_notu
-from omurga.kesif.kurallar.siralama import kalite_notlari, komsu_konular, kumeler, sirala
-from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
+from omurga.kesif.kurallar.siralama import komsu_konular, kumeler, sirala
+from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara
 from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
@@ -52,19 +52,6 @@ def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[st
         if k.get("tarama") and {"genel", kol} & alan:
             secilen.append(k)
     return secilen
-
-
-def kayitta_ara(veri: dict[str, Any], sorgu: str) -> list[tuple[str, str, str, str]]:
-    """Önce kendi veri tabanımız: adı, url'si ya da ne_icin'i sorguya uyan kayıt ve elenenler."""
-    sozler = kelimeler(sorgu)
-    esik = (len(sozler) + 1) // 2
-    bulunan = []
-    for e in veri["kaynak"] + veri.get("elenen", []):
-        aciklama = e.get("ne_icin") or e.get("neden", "")
-        metin = " ".join((e["ad"].replace("-", " "), e["url"].replace("-", " "), aciklama))
-        if gecen(sozler, metin) >= esik:
-            bulunan.append((e.get("durum") or "elendi", e["ad"], e["url"], aciklama))
-    return bulunan
 
 
 def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> list[Aday]:
@@ -106,51 +93,9 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            kk.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-        _isaretle(veri, sonuc)
+            zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        kayit.isaretle(veri, sonuc)
     return sonuc
-
-
-def _isaretle(veri: dict[str, Any], sonuc: Sonuc) -> None:
-    """Sıralamadan sonra, yalnız gösterim: "bizde" (kayıt eşleşmesi; gösterilecek ilk adaylarda
-    katalogdan gelen eski ad taşındıysa yeni adıyla da), "Kayıtta" başlığına tablodaki eşleşen
-    kayıtlar, belirsiz lisansa paket kaydındaki lisans, kalite notu. Sıra ve ad değişmez."""
-    durum, satir = kaynaklar.kayit_durumu(veri), _kayit_satirlari(veri)
-    ilk = [a for a in sonuc["adaylar"][: kt.GOSTERILEN] if not _eslesen(a, durum)]
-    for a, yeni in kk.tasinanlar([a for a in ilk if a.get("katalog_bayat")]):
-        a["tasindi"] = yeni
-    bugun, gorulen = datetime.now(UTC).date(), {url for _, _, url, _ in sonuc["kayitta"]}
-    for a in sonuc["adaylar"]:
-        if a["lisans"] == "NOASSERTION" and a.get("paket_lisans"):
-            a["lisans"] = f"{a['paket_lisans']} (paket kaydı)"
-        notlar = kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a) + ki.tarif_notu(a)
-        a["kalite"] = ", ".join(notlar + ([f"taşındı: {a['tasindi']}"] if a.get("tasindi") else []))
-        anahtar = next(iter(_eslesen(a, durum)), None)
-        a["bizde"] = durum[anahtar] if anahtar else ""
-        if anahtar and satir[anahtar][2] not in gorulen:
-            sonuc["kayitta"].append(satir[anahtar])
-            gorulen.add(satir[anahtar][2])
-        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
-
-
-def _eslesen(a: Aday, durum: dict[str, str]) -> list[str]:
-    """Adayın kayıtta bulunan eşleşme anahtarları: ad, bağlantı ve (taşındıysa) yeni ad."""
-    yeni = [a["tasindi"].lower()] if a.get("tasindi") else []
-    return [k for k in (a["ad"].lower(), kaynaklar.anahtar(a["link"]), *yeni) if k in durum]
-
-
-def _kayit_satirlari(veri: dict[str, Any]) -> dict[str, tuple[str, str, str, str]]:
-    """Eşleşme anahtarından "Kayıtta" satırına (durum, ad, url, ne için ya da eleme nedeni)."""
-    satir = {
-        kaynaklar.anahtar(k["url"]): (k["durum"], k["ad"], k["url"], k.get("ne_icin", ""))
-        for k in veri.get("kaynak", [])
-    }
-    for e in veri.get("elenen", []):
-        kayit = ("elendi", e["ad"], e["url"], e.get("neden", ""))
-        satir[e["ad"].lower()] = kayit
-        if e["url"]:
-            satir[kaynaklar.anahtar(e["url"])] = kayit
-    return satir
 
 
 def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
@@ -176,19 +121,19 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
             taranamadi[k["ad"]] = str(hata)
         except BICIM_HATASI as hata:
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
-    kk.zenginlestir(adaylar, taranamadi)
+    zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
-    kk.readme_oku(adaylar, terim, taranamadi)
+    zg.readme_oku(adaylar, terim, taranamadi)
     komsu = komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
     sirali = sirala(adaylar.values(), terim, bugun)
     if any(k["tarama"] == "ecosystems" for k in secilen):
-        kk.ekosistem(sirali, taranamadi)
+        zg.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
     kk.ilerle(f"bitti: {sorgu[:60]} ({len(sirali)} aday)")
     return {
         "aranan": sorgu,
-        "kayitta": kayitta_ara(veri, sorgu),
+        "kayitta": kayit.kayitta_ara(veri, sorgu),
         "bakilan_kaynaklar": bakilan,
         "taranamadi": taranamadi,
         "uygulanamaz": uygulanamaz,

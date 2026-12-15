@@ -303,7 +303,7 @@ def test_readme_girisi_ilgiye_girer_butceli_ve_ciktiya_girmez(monkeypatch, capsy
     monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
     brew_yok(monkeypatch)
     ovm.main(["terminal multiplexer", "--json"])
-    assert len(okunan) == ovm.kk.README_AZAMI == 10  # istek bütçesi
+    assert len(okunan) == ovm.zg.README_AZAMI == 10  # istek bütçesi
     cikti = capsys.readouterr().out
     adlar = [a["ad"] for a in json.loads(cikti)["adaylar"]]
     assert set(adlar[:10]) == {f"o/r{i}" for i in range(5, 15)}  # README'si okunan öne
@@ -341,7 +341,7 @@ def test_isaretleme_baslik_tabloyla_tutarli_tasinan_depo_lisans_paketten(monkeyp
 
     monkeypatch.setattr(ovm.kk, "github", github)
     sonuc = {"adaylar": [eski, canli], "kayitta": [], "bakilan_kaynaklar": [], "taranamadi": {}}
-    ovm._isaretle(veri, sonuc)
+    ovm.kayit.isaretle(veri, sonuc)
     assert okunan == ["repos/seddonym/import-linter"]  # canlı (bayat olmayan) aday okunmaz
     assert [a["ad"] for a in sonuc["adaylar"]] == ["seddonym/import-linter", canli["ad"]]
     assert eski["bizde"] == canli["bizde"] == "kayıtta: kullaniliyor"

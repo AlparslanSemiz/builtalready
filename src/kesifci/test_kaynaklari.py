@@ -8,6 +8,7 @@ import pytest
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import onbellek
+from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Taranamadi, Uygulanamaz
 from omurga.kesif.kurallar import temel
 
@@ -35,14 +36,14 @@ def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
 
     monkeypatch.setattr(kk, "getir", getir)
     taranamadi = {}
-    kk.ekosistem([aday], taranamadi)
+    zg.ekosistem([aday], taranamadi)
     assert taranamadi == {} and aday["son_surum"] == "2026-12-01" and "awesome" not in aday
 
     def kopuk(url):
         raise Taranamadi("HTTP Error 503: Service Unavailable")
 
     monkeypatch.setattr(kk, "getir", kopuk)
-    kk.ekosistem([temel.aday_repodan(r)], taranamadi)
+    zg.ekosistem([temel.aday_repodan(r)], taranamadi)
     assert "ecosyste.ms/o/a" in taranamadi  # aday başına not; ölçümde kaynak düşmüş sayılmaz
 
 
