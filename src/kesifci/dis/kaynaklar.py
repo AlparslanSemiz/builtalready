@@ -28,7 +28,6 @@ SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
 KOD = re.compile(r".*\.(pyw?|ps1)|\.github/.*\.ya?ml|host/.*\.plist")
 ATLANAN = ("arastirma", "__pycache__")  # tarihsel arşiv (ruff da dışlar), derleme önbelleği
 GORUNUR = (".github", ".claude")  # taranan gizli dizinler (.git, .venv, önbellekler taranmaz)
-TEST_VAR = re.compile(r"^\s*(async\s+)?def test_|^class Test", re.M)
 
 
 def yukle() -> dict:
@@ -105,13 +104,31 @@ def sorunlar(veri: dict) -> list[str]:
     return _sema_sorunlari(veri) + _capraz_sorunlar(veri)
 
 
+def _sinar_mi(d: ast.AST) -> bool:
+    """`assert` ya da `pytest.raises` (çağrı adı `raises`)."""
+    if isinstance(d, ast.Call):
+        return getattr(d.func, "attr", getattr(d.func, "id", None)) == "raises"
+    return isinstance(d, ast.Assert)
+
+
+def _gercek_test_var(agac: ast.AST) -> bool:
+    """En az bir `test_` işlevi sınar: `def test_` geçen metin yetmez (dizgede, boş gövde)."""
+    return any(
+        isinstance(d, ast.FunctionDef | ast.AsyncFunctionDef)
+        and d.name.startswith("test_")
+        and any(_sinar_mi(i) for i in ast.walk(d))
+        for d in ast.walk(agac)
+    )
+
+
 def _muaf(yol: Path, metin: str) -> bool:
-    """Kayıt istemeyen: içinde test olan `test_*.py` ve yalnız belge dizgisi taşıyan `__init__.py`
-    (`conftest.py` ve test içermeyen `test_*.py` destek kodudur, kayıt ister)."""
+    """Kayıt istemeyen: gerçek test taşıyan `test_*.py` ve yalnız belgeli `__init__.py`
+    (`conftest.py` ve gerçek test içermeyen `test_*.py` destek kodudur, kayıt ister)."""
     if yol.name == "__init__.py":
         agac = ast.parse(metin)
         return len(agac.body) == (ast.get_docstring(agac) is not None)  # boş ya da yalnız belge
-    return yol.name.startswith("test_") and yol.suffix == ".py" and bool(TEST_VAR.search(metin))
+    test_adi = yol.name.startswith("test_") and yol.suffix == ".py"
+    return test_adi and _gercek_test_var(ast.parse(metin))
 
 
 def _dosyalar(kok: Path) -> Iterator[Path]:

@@ -133,6 +133,7 @@ class Kart:
     altlar: tuple[tuple[int, bool], ...] = ()  # GitHub alt kartları: (no, açık mı)
     altlar_tam: bool = False  # alt kart listesi kesiksiz okundu mu (bilinmiyorsa kesik sayılır)
     gecti_hukumleri: tuple[BrifOzeti, ...] = ()  # `iz: hüküm: gecti` yorumları (değer: commit)
+    yorumlar_kesik: bool = False  # yorum sayfası (son 100) bütün yorumlar değil ya da sayı yok
 
 
 @dataclass(frozen=True)
