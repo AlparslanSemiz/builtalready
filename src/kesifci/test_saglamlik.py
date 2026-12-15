@@ -269,7 +269,7 @@ def test_model_suresi_en_cok_60_sn_ve_beklerken_ilerleme(monkeypatch, capsys):
 def _kota_ag(monkeypatch, hata):
     cagri, uyku = [], []
 
-    def getir(url, basliklar=None):
+    def getir(url, basliklar=None, izin=None):
         cagri.append(url)
         if len(cagri) == 1:
             raise hata
@@ -282,16 +282,17 @@ def _kota_ag(monkeypatch, hata):
 
 
 def test_429_retry_aftera_uyar_once_stderre_yazar(monkeypatch, capsys):
-    cagri, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 429: Too Many Requests", 7))
+    cagri, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 429: Too Many Requests", 7, ag.Http(429)))
     assert ag.github("repos/o/r") == "{}" and len(cagri) == 2 and uyku == [7]
     assert "GitHub kotası: 7 sn bekleniyor" in capsys.readouterr().err
 
 
 def test_ikincil_kota_yeniden_denenir_retry_after_tavanli(monkeypatch):
-    hata = Taranamadi("HTTP Error 403: You have exceeded a secondary rate limit", 600)
+    ileti = "You have exceeded a secondary rate limit"
+    hata = Taranamadi(f"HTTP Error 403: {ileti}", 600, ag.Http(403, {}, ileti))
     _, uyku = _kota_ag(monkeypatch, hata)
     assert ag.github("repos/o/r/readme", ham=True) == "{}" and uyku == [ag.KOTA_TAVANI]
-    _, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 404: Not Found"))
+    _, uyku = _kota_ag(monkeypatch, Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404)))
     with pytest.raises(Taranamadi):
         ag.github("repos/o/r")
     assert uyku == []
