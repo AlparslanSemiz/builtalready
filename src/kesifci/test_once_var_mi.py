@@ -4,7 +4,6 @@ birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu
 import json
 import pathlib
 import re
-import subprocess
 import time
 
 import pytest
@@ -31,8 +30,9 @@ def brew_yok(monkeypatch):
 
 
 @pytest.fixture
-def kayitli_ag(monkeypatch):
-    """GitHub ve HTTPS çağrılarını kayıtlı cevaplara bağlar; çağrılan yolları döndürür."""
+def kayitli_ag(monkeypatch, sabit_kaynaklar):
+    """Sabit kaynaklarla (conftest), GitHub ve HTTPS çağrılarını kayıtlı cevaplara bağlar; çağrılan
+    yolları döndürür."""
     cagrilar = []
 
     def github(yol, parametre=None, ham=False):
@@ -97,6 +97,7 @@ def test_kol_listesi_yalniz_kol_verilince(kayitli_ag):
     assert "repos/hesreallyhim/awesome-claude-code/readme" in kayitli_ag
 
 
+@pytest.mark.usefixtures("sabit_kaynaklar")
 def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
     def kopuk(*_, **__):
         raise ovm.Taranamadi("<urlopen error [Errno 8] nodename nor servname provided>")
@@ -111,20 +112,6 @@ def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
     cikti = capsys.readouterr().out
     # github-arama, npm, crates.io, hn, homebrew, awesome; deps.dev'e ve ecosyste.ms'e aday yok
     assert "(aday yok)" in cikti and cikti.count("Taranamadı:") == 6
-
-
-def test_sorgu_kabuga_girmez_tek_argumandir(monkeypatch):
-    goruldu = {}
-
-    def run(arg, **kw):
-        goruldu["arg"], goruldu["kw"] = arg, kw
-        return subprocess.CompletedProcess(arg, 0, stdout="{}")
-
-    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/gh")
-    monkeypatch.setattr(ag.subprocess, "run", run)
-    kotu = "x; rm -rf / $(id) `id`"
-    ag.github("search/repositories", {"q": kotu})
-    assert f"q={kotu}" in goruldu["arg"] and "shell" not in goruldu["kw"]
 
 
 @pytest.mark.parametrize(

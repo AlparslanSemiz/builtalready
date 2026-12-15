@@ -141,10 +141,8 @@ def test_ad_cakismasinda_ihtiyacla_ortusen_depo_ortusmezse_aday_yok(modelli):
     ]
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_kisa_sorgu_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypatch):
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(km, "oneri", lambda *a: pytest.fail("kısa sorguda model"))
     assert ovm.tara("reverse proxy")["model"] == ""
     sonuc = ovm.tara(CUMLE, model=False)

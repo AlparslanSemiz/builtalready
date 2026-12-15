@@ -100,11 +100,9 @@ def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():
     assert kc.katalog_notu(bayat) == ["ölçüler katalogdan (bayat)"] and "katalog" not in bayat
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_katalogu_kaynak_sayar_yoksa_olcumu_bozmaz(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     sonuc = ovm.tara("terminal multiplexer")
     assert "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
     assert sonuc["adaylar"][0]["ad"] == "tmux/tmux"
@@ -171,11 +169,9 @@ def test_komsu_konu_katalogda_tam_konu_yildiza_gore_yoksa_github(tmp_path, monke
     assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["gh/x"]
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_komsu_konuyu_katalogdan_alir_bayat_olcuyle(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(ovm, "komsu_konular", lambda *a: ["sandbox"])
     sonuc = ovm.tara("terminal multiplexer")
     komsu = next(a for a in sonuc["adaylar"] if a["ad"] == "a/sandbox-kit")
@@ -193,6 +189,7 @@ def test_cumle_ikilileri_birlikte_gecme_gucune_gore_katalog_yoksa_bos(tmp_path, 
     assert kc.cumle_ikilileri(["linux", "sandbox"], tmp_path / "yok.db") == []
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
     aranan = []
@@ -203,8 +200,6 @@ def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
         return '{"items": []}'
 
     monkeypatch.setattr(ovm.kk, "github", github)
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(kc, "cumle_ikilileri", lambda t: [("tls", "certificates")])
     ovm.tara("web server that sits in front of apps and gets tls certificates")
     assert "tls certificates" in aranan  # varyantlar eşzamanlı: sırası `test_siralama`'da
