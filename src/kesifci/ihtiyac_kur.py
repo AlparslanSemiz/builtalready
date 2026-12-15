@@ -1,5 +1,5 @@
 """İhtiyaç metni dosyasını üretir (`omurga/kesif/ihtiyac.py` okur). Tek komut, yerel katalog
-(`katalog_kur`) önceden kurulu olmalı: `uv run python -m omurga.kesif.ihtiyac_kur`.
+(`katalog_kur`) önceden kurulu olmalı: `uv run python -m omurga ihtiyac-kur`.
 Kaynaklar resmî yollarından (`omurga.ag` ile; sade istemci adı, kimlik ya da e-posta yok):
 (1) awesome.ecosyste.ms API (CC BY-SA 4.0): en çok yıldızlı ve en büyük listeler, maddeleri sayfa
 sayfa; anonim sınır saatte 5.000 istek, tek koşuda en çok `ISTEK_BUTCESI`; 429'da ya da bütçe
@@ -223,7 +223,7 @@ def yarim_ac(yarim: pathlib.Path) -> sqlite3.Connection:
 def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
     """Toplar, birleştirir, yazar; özet satırı döner. 429 ya da bütçe sonunda `Durdu`."""
     if not katalog.is_file():
-        raise SystemExit(f"katalog yok ({katalog}); önce: python -m omurga.kesif.katalog_kur")
+        raise SystemExit(f"katalog yok ({katalog}); önce: python -m omurga katalog-kur")
     yarim = cikis.with_suffix(".yarim")
     cikis.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(yarim_ac(yarim)) as y:
@@ -243,9 +243,7 @@ def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: topla (sürdürülebilir), birleştir, yaz; atıf ve lisans notu basılır."""
-    ayr = argparse.ArgumentParser(
-        prog="python -m omurga.kesif.ihtiyac_kur", description="İhtiyaç metnini üretir."
-    )
+    ayr = argparse.ArgumentParser(prog="omurga ihtiyac-kur", description="İhtiyaç metnini üretir.")
     ayr.add_argument("--cikis", type=pathlib.Path, default=ki.ihtiyac_yolu())
     ayr.add_argument("--katalog", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)

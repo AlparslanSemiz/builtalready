@@ -1,7 +1,7 @@
 """Yerel katalogu üretir (`omurga/kesif/katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
 dökümü, Hugging Face `ossinsight/github-repos` (ODC-BY, atıf: "OSSInsight (PingCAP)"; 2026-10-22'de
 dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez):
-`uv run --with 'duckdb==2.0.1' python -m omurga.kesif.katalog_kur [--esik 50]`. Ağ erişimi
+`uv run --with 'duckdb==2.0.1' python -m omurga katalog-kur [--esik 50]`. Ağ erişimi
 `omurga.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve HF'yi
 kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1) 29
 Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
@@ -146,9 +146,7 @@ def _oku(baglanti: Any, ara: pathlib.Path) -> Iterator[tuple]:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: süz, birleştir, yaz."""
-    ayr = argparse.ArgumentParser(
-        prog="python -m omurga.kesif.katalog_kur", description="Yerel katalogu üretir."
-    )
+    ayr = argparse.ArgumentParser(prog="omurga katalog-kur", description="Yerel katalogu üretir.")
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)

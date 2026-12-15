@@ -74,7 +74,7 @@ def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
     yol = yol or katalog_yolu()
     if not yol.is_file():
         raise Uygulanamaz(
-            f"katalog dosyası bu makinede yok ({yol}; kur: python -m omurga.kesif.katalog_kur)"
+            f"katalog dosyası bu makinede yok ({yol}; kur: python -m omurga katalog-kur)"
         )
     try:
         adres = f"{yol.resolve().as_uri()}?mode=ro"
@@ -82,7 +82,7 @@ def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
             yield baglanti
     except sqlite3.Error as hata:
         raise Uygulanamaz(
-            f"katalog bozuk: yeniden üret (python -m omurga.kesif.katalog_kur; {hata})"[:160]
+            f"katalog bozuk: yeniden üret (python -m omurga katalog-kur; {hata})"[:160]
         ) from hata
 
 
