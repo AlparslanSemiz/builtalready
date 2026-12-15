@@ -70,12 +70,22 @@ def yerel_gun() -> dt.date:
     return dt.datetime.now().astimezone().date()
 
 
+def _simdi() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def en_ileri_gun() -> dt.date:
+    """Dünyanın herhangi bir yerinde bugün olan en ileri gün (UTC+14): saat dilimi farkı yüzünden
+    başka yerde yazılmış bugünkü kayıt reddedilmesin."""
+    return _simdi().astimezone(dt.timezone(dt.timedelta(hours=14))).date()
+
+
 def _ileride(metin: object) -> bool:
-    """Geçerli bir gün ve bugünden ileri: bakış gelecekte yapılmış olamaz (dönemsel bakıştan
-    kaçış: `son_bakis = 2099-12-31` kaydı hiç vadeye düşmezdi)."""
+    """Geçerli bir gün ve her yerde bugünden ileri (`en_ileri_gun`): bakış gelecekte yapılmış
+    olamaz (dönemsel bakıştan kaçış: `son_bakis = 2099-12-31` kaydı hiç vadeye düşmezdi)."""
     if not isinstance(metin, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", metin) or _gun_yok(metin):
         return False
-    return dt.date.fromisoformat(metin) > yerel_gun()
+    return dt.date.fromisoformat(metin) > en_ileri_gun()
 
 
 def _gun_yok(metin: object) -> bool:
