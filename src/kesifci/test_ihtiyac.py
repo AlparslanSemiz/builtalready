@@ -322,7 +322,7 @@ def test_birlestirme_parcalari_once_sinirlar_cikti_ayni(dosyalar, monkeypatch):
         y.commit()
     asil = sqlite3.connect
 
-    def sinirli(*a: object, **k: object) -> sqlite3.Connection:
+    def sinirli(*a, **k):
         baglanti = asil(*a, **k)
         baglanti.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 50_000)
         return baglanti
