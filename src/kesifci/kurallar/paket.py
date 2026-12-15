@@ -1,4 +1,4 @@
-"""Paket yöneticisi dizinlerinde yerel arama (saf; ağ ve önbellek `omurga/kesif_paketler.py`).
+"""Paket yöneticisi dizinlerinde yerel arama (saf; ağ ve önbellek `omurga/kesif/paketler.py`).
 Homebrew formül ve cask dizini önbellekte durur; sorgu terimleri ad ve açıklamada aranır, terimler
 dizindeki seyrekliğiyle (IDF) ağırlanır: uzun cümlede "container" gibi seçici terim "application"
 gibi genel terimden ağır basar. Formülün GitHub deposu (head, homepage, kaynak adresi) çözülürse
@@ -8,7 +8,7 @@ sayısı kullanım kanıtıdır (kalite sinyali)."""
 import math
 import re
 
-from omurga.kurallar import kesif, kesif_sira
+from omurga.kesif.kurallar import siralama, temel
 
 ESIK, UZUN_ESIK, AZAMI = 0.5, 0.3, 10  # ağırlıklı ilgi eşiği (üçten çok terimde düşük); aday
 BREW = "https://formulae.brew.sh"
@@ -17,7 +17,7 @@ BREW = "https://formulae.brew.sh"
 def _depo(*adresler: object) -> str | None:
     """İlk GitHub deposu adresinden `sahip/depo`; yoksa None."""
     for adres in adresler:
-        if isinstance(adres, str) and (m := kesif.DEPO.search(adres)):
+        if isinstance(adres, str) and (m := temel.DEPO.search(adres)):
             return m.group(1)
     return None
 
@@ -61,7 +61,7 @@ def yerel_ara(
     if not terim_kumeleri or not kayitlar:
         return []
     eslesme = [
-        [any(kesif.gecen([t], m) for t in k) for k in terim_kumeleri] for m in map(_metin, kayitlar)
+        [any(temel.gecen([t], m) for t in k) for k in terim_kumeleri] for m in map(_metin, kayitlar)
     ]
     df = [sum(e[i] for e in eslesme) for i in range(len(terim_kumeleri))]
     agirlik = [math.log((1 + len(kayitlar)) / (1 + d)) for d in df]
@@ -83,12 +83,12 @@ def brew_adayi(kayit: list, sira: int) -> dict:
     ad, aciklama, depo, kurulum, tur = kayit
     kisa = ad.split()[0]
     sayfa = f"{BREW}/{tur}/{kisa}"
-    aday = kesif.bos_aday(*((depo, f"https://github.com/{depo}") if depo else (kisa, sayfa)))
+    aday = temel.bos_aday(*((depo, f"https://github.com/{depo}") if depo else (kisa, sayfa)))
     return aday | {
-        "metin": f"{kisa} {aciklama[: kesif.ACIKLAMA_AZAMI]}",
+        "metin": f"{kisa} {aciklama[: temel.ACIKLAMA_AZAMI]}",
         "brew_kurulum": kurulum,
         "paketli": [f"brew {tur}"],
-        "rrf": kesif_sira.rrf(sira),
+        "rrf": siralama.rrf(sira),
     }
 
 

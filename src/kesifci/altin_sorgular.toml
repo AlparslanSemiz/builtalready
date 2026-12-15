@@ -1,4 +1,4 @@
-#:schema ./sema/altin_sorgular.json
+#:schema ../sema/altin_sorgular.json
 # once-var-mi altın sorgu seti (14.12.2026); ölçüm `uv run python -m omurga once-var-mi --olc` (ilk 10'da isabet).
 # Geçer (sahip, I-393): çekirdek 20 sorgunun (`cekirdek = true`) 20'si ilk 10'da. Çekirdek dışı (doğal cümleler, haftalık
 # deneme sorguları) ayrı raporlanır, karara girmez. Kalite (I-398): kabul listesinin ilki en bilinen cevaptır, "ilk 3"

@@ -1,5 +1,5 @@
-"""İhtiyaç metni dosyasını üretir (`omurga/kesif_ihtiyac.py` okur). Tek komut, yerel katalog
-(`kesif_katalog_kur`) önceden kurulu olmalı: `uv run python -m omurga.kesif_ihtiyac_kur`.
+"""İhtiyaç metni dosyasını üretir (`omurga/kesif/ihtiyac.py` okur). Tek komut, yerel katalog
+(`katalog_kur`) önceden kurulu olmalı: `uv run python -m omurga.kesif.ihtiyac_kur`.
 Kaynaklar resmî yollarından (`omurga.ag` ile; sade istemci adı, kimlik ya da e-posta yok):
 (1) awesome.ecosyste.ms API (CC BY-SA 4.0): en çok yıldızlı ve en büyük listeler, maddeleri sayfa
 sayfa; anonim sınır saatte 5.000 istek, tek koşuda en çok `ISTEK_BUTCESI`; 429'da ya da bütçe
@@ -23,10 +23,12 @@ import time
 import urllib.parse
 from datetime import UTC, datetime
 
-from omurga import kesif_ihtiyac, kesif_katalog, kesif_tarif
-from omurga import kesif_ihtiyac_arsiv as arsiv
-from omurga.ag import Taranamadi, getir, getir_bayt, json_oku
-from omurga.kurallar.kesif import REPO_ADI
+from omurga.kesif import ihtiyac as ki
+from omurga.kesif import ihtiyac_arsiv as arsiv
+from omurga.kesif import katalog as kc
+from omurga.kesif import tarif as kt
+from omurga.kesif._dis import Taranamadi, getir, getir_bayt, json_oku
+from omurga.kesif.kurallar.temel import REPO_ADI
 
 KOK = "https://awesome.ecosyste.ms/api/v1"
 TLDR = "https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip"
@@ -120,7 +122,7 @@ def liste_topla(y: sqlite3.Connection, butce: Butce, yol: str) -> None:
         maddeler = butce.liste(f"{adres}?per_page={SAYFA}&page={sayfa}")
         satirlar = [
             (depo, "awesome", p)
-            for depo, parcalar in map(kesif_tarif.awesome_parcalari, maddeler)
+            for depo, parcalar in map(kt.awesome_parcalari, maddeler)
             for p in parcalar
         ]
         y.executemany("INSERT OR IGNORE INTO ham VALUES (?, ?, ?)", satirlar)
@@ -144,22 +146,22 @@ def awesome_topla(y: sqlite3.Connection, butce: Butce) -> list[str]:
 
 def debian_topla(y: sqlite3.Connection) -> dict[str, str]:
     """Debian uzun açıklamaları `ham`'a; ikili paket → depo haritası (tldr eşlemesi için) döner."""
-    ikili = kesif_tarif.ikili_depolari(
+    ikili = kt.ikili_depolari(
         arsiv.ac(
             getir_bayt(KAYNAK, BASLIK, ARSIV_AZAMI), lzma.LZMADecompressor(memlimit=arsiv.XZ_BELLEK)
         )
     )
     ceviri = arsiv.ac(getir_bayt(CEVIRI, BASLIK, ARSIV_AZAMI), bz2.BZ2Decompressor())
-    tarifler = ((d, "debian", t) for d, t in kesif_tarif.debian_tarifleri(ceviri, ikili))
+    tarifler = ((d, "debian", t) for d, t in kt.debian_tarifleri(ceviri, ikili))
     y.executemany("INSERT OR IGNORE INTO ham VALUES (?, ?, ?)", tarifler)
     return ikili
 
 
 def tldr_topla(y: sqlite3.Connection, adlar: list[dict[str, str]], veri: bytes) -> None:
-    """tldr tariflerini `ham`'a yazar (eşleme `kesif_tarif.tldr_deposu`)."""
+    """tldr tariflerini `ham`'a yazar (eşleme `tarif.tldr_deposu`)."""
     for komut, metin in arsiv.tldr_sayfalari(veri):
-        bag, tarif = kesif_tarif.tldr_sayfasi(metin)
-        if (depo := kesif_tarif.tldr_deposu(komut, bag, adlar)) and tarif:
+        bag, tarif = kt.tldr_sayfasi(metin)
+        if (depo := kt.tldr_deposu(komut, bag, adlar)) and tarif:
             y.execute("INSERT OR IGNORE INTO ham VALUES (?, 'tldr', ?)", (depo, tarif))
 
 
@@ -231,7 +233,7 @@ def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
         tldr_topla(y, [ikili, brew_adlari(katalog)], getir_bayt(TLDR, BASLIK, ARSIV_AZAMI))
         y.commit()
     tarih = datetime.now(UTC).date().isoformat()
-    meta = {"atif": kesif_ihtiyac.ATIF, "tarih": tarih, "atlanan_liste": str(len(atlanan))}
+    meta = {"atif": ki.ATIF, "tarih": tarih, "atlanan_liste": str(len(atlanan))}
     sayi = yaz(cikis, yarim, katalog, meta)
     yarim.unlink()
     return f"{cikis}: {sayi} (depo, kaynak) satırı; bu koşuda {butce.sayac} awesome isteği" + (
@@ -242,8 +244,8 @@ def kur(cikis: pathlib.Path, katalog: pathlib.Path, butce: Butce) -> str:
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: topla (sürdürülebilir), birleştir, yaz; atıf ve lisans notu basılır."""
     ayr = argparse.ArgumentParser(prog="kesif_ihtiyac_kur", description="İhtiyaç metnini üretir.")
-    ayr.add_argument("--cikis", type=pathlib.Path, default=kesif_ihtiyac.ihtiyac_yolu())
-    ayr.add_argument("--katalog", type=pathlib.Path, default=kesif_katalog.katalog_yolu())
+    ayr.add_argument("--cikis", type=pathlib.Path, default=ki.ihtiyac_yolu())
+    ayr.add_argument("--katalog", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)
     try:
         print(kur(arg.cikis, arg.katalog, Butce()))
@@ -251,7 +253,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"durdu: {hata}; ilerleme saklı, aynı komutla sürdür (ör. bir saat sonra)")
     except Taranamadi as hata:
         sys.exit(f"indirilemedi: {hata}; ilerleme saklı, aynı komutla sürdür")
-    print(f"Atıf ve lisans: {kesif_ihtiyac.ATIF}. Dosya yalnız bu makinede; dağıtılmaz.")
+    print(f"Atıf ve lisans: {ki.ATIF}. Dosya yalnız bu makinede; dağıtılmaz.")
 
 
 if __name__ == "__main__":

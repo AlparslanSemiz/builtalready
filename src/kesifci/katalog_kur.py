@@ -1,13 +1,13 @@
-"""Yerel katalogu üretir (`omurga/kesif_katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
+"""Yerel katalogu üretir (`omurga/kesif/katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
 dökümü, Hugging Face `ossinsight/github-repos` (ODC-BY, atıf: "OSSInsight (PingCAP)"; 2026-10-22'de
 dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez):
-`uv run --with 'duckdb==2.0.1' python -m omurga.kesif_katalog_kur [--esik 50]`. Ağ erişimi
+`uv run --with 'duckdb==2.0.1' python -m omurga.kesif.katalog_kur [--esik 50]`. Ağ erişimi
 `omurga.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve HF'yi
 kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1) 29
 Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
 ara dizinde dosya başına sonuç; var olan atlanır (yarıda kalan koşu sürer). HF anonim hız sınırına
 uyulur: dosya başına `BEKLEME` sn, 429'da `GERI_CEKILME` sn (≈ 30 dk); (2) konular tek dosyadan
-birleşir; (3) Homebrew anlatımı önbellekteki dizinden (`kesif_paketler`) depo adıyla bağlanır; (4)
+birleşir; (3) Homebrew anlatımı önbellekteki dizinden (`paketler`) depo adıyla bağlanır; (4)
 SQLite FTS5 (porter) geçici dosyaya yazılır, bitince yerine konur."""
 
 import argparse
@@ -20,7 +20,8 @@ from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga import kesif_katalog, kesif_paketler
+from omurga.kesif import katalog as kc
+from omurga.kesif import paketler as kp
 
 DOKUM = "hf://datasets/ossinsight/github-repos"
 DOSYA_SAYISI, BEKLEME, GERI_CEKILME, DENEME = 29, 45, 120, 4
@@ -147,13 +148,13 @@ def main(argv: list[str] | None = None) -> None:
     """Komut satırı: süz, birleştir, yaz."""
     ayr = argparse.ArgumentParser(prog="kesif_katalog_kur", description="Yerel katalogu üretir.")
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
-    ayr.add_argument("--cikis", type=pathlib.Path, default=kesif_katalog.katalog_yolu())
+    ayr.add_argument("--cikis", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)
     ara = arg.cikis.parent / "suz"
     baglanti, hata = baglan()
     suz(baglanti, ara, arg.esik, hata)
-    brew, _ = kesif_paketler.brew_dizini()
-    meta = {"kaynak": kesif_katalog.ATIF, "adres": DOKUM, "esik": str(arg.esik)}
+    brew, _ = kp.brew_dizini()
+    meta = {"kaynak": kc.ATIF, "adres": DOKUM, "esik": str(arg.esik)}
     meta["tarih"] = datetime.now(UTC).date().isoformat()
     sayi = yaz(arg.cikis, _oku(baglanti, ara), brew_eslemesi(brew), meta)
     print(f"{arg.cikis}: {sayi} depo")

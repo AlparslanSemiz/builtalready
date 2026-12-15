@@ -1,4 +1,4 @@
-"""İhtiyaç metni kurucusunun arşiv açıcısı (`kesif_ihtiyac_kur`): indirilen Debian `.xz`/`.bz2` ve
+"""İhtiyaç metni kurucusunun arşiv açıcısı (`ihtiyac_kur`): indirilen Debian `.xz`/`.bz2` ve
 tldr zip'i güvenilmeyen veridir. Yalnız bellekte açılır (diske üye yazılmaz); sıkıştırılmış ve
 açılmış boyut, xz çözücü belleği, zip üye sayısı ve toplam açılım sınırlı; şifreli ve desteklenmeyen
 yöntemli üye reddedilir; hata iletisi dış metin (üye adı) taşımaz, yalnız hata sınıfı adı."""
@@ -10,8 +10,8 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 
-from omurga import kesif_tarif
-from omurga.ag import Taranamadi
+from omurga.kesif import tarif as kt
+from omurga.kesif._dis import Taranamadi
 
 ACIK_AZAMI = 256 << 20  # açılmış Debian dosyası (bayt; Sources ≈ 60 MB)
 XZ_BELLEK = (
@@ -69,7 +69,7 @@ def _sayfalar(arsiv: zipfile.ZipFile) -> Iterator[tuple[str, str]]:
 
 
 def _uye_oku(arsiv: zipfile.ZipFile, uye: zipfile.ZipInfo) -> tuple[str, str] | None:
-    m = kesif_tarif.TLDR_YOLU.fullmatch(uye.filename)
+    m = kt.TLDR_YOLU.fullmatch(uye.filename)
     if not m or uye.is_dir() or uye.flag_bits & 1 or uye.compress_type not in ZIP_YONTEMLERI:
         return None  # şifreli ya da desteklenmeyen yöntem reddedilir
     with arsiv.open(uye) as dosya:

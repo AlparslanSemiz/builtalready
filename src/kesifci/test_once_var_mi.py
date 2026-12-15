@@ -1,4 +1,4 @@
-"""once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (omurga/ornek/once_var_mi, 13.12.2026)
+"""once-var-mi ağsız sınaması: kaydedilmiş gerçek cevaplarla (`ornek/once_var_mi`, 13.12.2026)
 birleştirme ve tablo; ağ hatasında "taranamadı" ve uydurma değer yok; sorgu kabuğa girmez."""
 
 import json
@@ -9,10 +9,8 @@ import time
 
 import pytest
 
-from omurga import ag
-from omurga import once_var_mi as ovm
-from omurga.baglayicilar import sema
-from omurga.baglayicilar.dosya import toml_oku
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import ag, sema, toml_oku
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
 SORGU = "claude code hook guard"
@@ -274,7 +272,7 @@ def test_sozluk_cevap_adi_tasimaz():
 )
 def test_readme_girisi_kotu_niyetli_girdide_hizli(kotu):
     basla = time.perf_counter()
-    ovm.kk.kesif.readme_girisi(kotu)
+    ovm.kk.temel.readme_girisi(kotu)
     assert time.perf_counter() - basla < 0.5
 
 
@@ -319,4 +317,4 @@ def test_kaynagin_reddettigi_sorgu_olcumu_bozmaz(kayitli_ag, monkeypatch):
     monkeypatch.setattr(ovm.kk, "getir", getir)
     sonuc = ovm.tara(SORGU)
     assert "npm" in sonuc["uygulanamaz"] and "npm" not in sonuc["taranamadi"]  # ölçüm yalnız
-    # taranamadı'ya bakar (kesif_olcum.degerlendir)
+    # taranamadı'ya bakar (olcum.degerlendir)

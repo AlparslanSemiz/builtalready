@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "omurga/sema/kesif_sozluk.json",
-  "title": "once-var-mi sorgu genişletme sözlüğü (omurga/kesif_sozluk.toml)",
+  "title": "once-var-mi sorgu genişletme sözlüğü (omurga/kesif/sozluk.toml)",
   "type": "object",
   "additionalProperties": false,
   "required": ["dolgu", "diller", "genel_konular", "es_anlam"],

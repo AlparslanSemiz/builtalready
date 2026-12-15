@@ -4,9 +4,9 @@ katalog adaylarıyla kaynaştırılır. Model yok, sorgu anında ağ yok. Kaynak
 (bm25 × log10(yıldız + 10), ilk `DERIN`) ve katalogun kendi listesi RRF (k = 10) ile birleşir; ilk
 `KATALOG_AZAMI` aday döner (deney 15.12: tek tabloda birleştirmek uzun belgeye yaslanıyor, ayrı
 listeler iyi; `kayit/2026-12-15-kesif-2.md` "6. tur"). Dosya depo dışında: `LONCA_IHTIYAC` ya da
-katalogun yanında `ihtiyac.db`; üretimi `omurga/kesif_ihtiyac_kur.py`. Dosya yoksa ya da bozuksa
+katalogun yanında `ihtiyac.db`; üretimi `omurga/kesif/ihtiyac_kur.py`. Dosya yoksa ya da bozuksa
 katalog tek başına koşar ve not düşer (soru ölçülemez olmaz). Salt okur, sorgu parametreli,
-terimler tırnaklı FTS5 dizgesi (`kesif_katalog.fts_ifadesi`)."""
+terimler tırnaklı FTS5 dizgesi (`katalog.fts_ifadesi`)."""
 
 import contextlib
 import os
@@ -14,17 +14,17 @@ import pathlib
 import sqlite3
 from collections.abc import Iterator
 
-from omurga import kesif_kaynaklari as kk
-from omurga.ag import Uygulanamaz
-from omurga.kesif_katalog import (
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif.katalog import (
     KATALOG_AZAMI,
     SORGU,
     fts_ifadesi,
     katalog_adayi,
     katalog_yolu,
 )
-from omurga.kesif_katalog import katalog_tara as yalniz_katalog
-from omurga.kurallar import kesif, kesif_sira
+from omurga.kesif.katalog import katalog_tara as yalniz_katalog
+from omurga.kesif.kurallar import siralama, temel
 
 ATIF = (
     "awesome.ecosyste.ms (CC BY-SA 4.0), tldr-pages (CC BY 4.0), "
@@ -96,7 +96,7 @@ def _aday(b: sqlite3.Connection, satir: tuple | int, sira: int, tarif: list[str]
     if aday and tarif:
         metinler = b.execute(METINLER, (aday["ad"],)).fetchall()
         ek = " ".join(
-            m[: kesif.ACIKLAMA_AZAMI] for k, m in metinler if k in tarif and isinstance(m, str)
+            m[: temel.ACIKLAMA_AZAMI] for k, m in metinler if k in tarif and isinstance(m, str)
         )
         aday |= {"metin": f"{aday['metin']} {ek}".strip(), "tarif": tarif}
     return aday
@@ -116,7 +116,7 @@ def ihtiyac_ara(
             return []
         satirlar, listeler = _listeler(b, ifade, dil)
         adaylar = []
-        for sira, ad in enumerate(kesif_sira.rrf_sirasi(listeler), 1):
+        for sira, ad in enumerate(siralama.rrf_sirasi(listeler), 1):
             tarif = [k for k, liste in zip(KAYNAKLAR, listeler[1:], strict=True) if ad in liste]
             if aday := _aday(b, satirlar[ad], sira, tarif):
                 adaylar.append(aday)
@@ -129,7 +129,7 @@ def katalog_tara(sorgu: str, notlar: dict[str, str]) -> list:
     """`once_var_mi`'nin katalog kaynağı: katalog + ihtiyaç metni. İhtiyaç dosyası yoksa ya da
     bozuksa yalnız katalog; neden `notlar`'a (`NOT_ANAHTARI`). Katalog yoksa `Uygulanamaz`."""
     sozluk = kk.sozluk()
-    kumeler, dil = kesif_sira.kumeler(sorgu, sozluk), kesif_sira.terimler(sorgu, sozluk)[1]
+    kumeler, dil = siralama.kumeler(sorgu, sozluk), siralama.terimler(sorgu, sozluk)[1]
     try:
         return ihtiyac_ara(kumeler, dil)
     except Uygulanamaz as hata:

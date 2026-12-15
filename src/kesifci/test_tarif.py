@@ -3,7 +3,7 @@ ikili düşer, güvenilmeyen JSON biçim dışıysa aday olmaz."""
 
 import time
 
-from omurga import kesif_tarif as kt
+from omurga.kesif import tarif as kt
 
 SOURCES = """Package: tmux
 Binary: tmux

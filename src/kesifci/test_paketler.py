@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-from omurga import kesif_paketler as kp
-from omurga.ag import Taranamadi
-from omurga.kurallar import kesif, kesif_paket
+from omurga.kesif import paketler as kp
+from omurga.kesif._dis import Taranamadi
+from omurga.kesif.kurallar import paket, temel
 
 KAYIT = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
 
@@ -64,4 +64,4 @@ def test_taze_ama_bozuk_onbellek_bir_kez_yeniden_indirilir(dizin):
 
 def test_uzun_anlatim_github_aciklama_sinirinda():
     uzun = ["x", "a" * 5000, "o/r", 1, "formula"]
-    assert len(kesif_paket.brew_adayi(uzun, 1)["metin"]) <= kesif.ACIKLAMA_AZAMI + 2
+    assert len(paket.brew_adayi(uzun, 1)["metin"]) <= temel.ACIKLAMA_AZAMI + 2

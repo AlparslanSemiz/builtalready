@@ -7,10 +7,10 @@ import sqlite3
 
 import pytest
 
-from omurga import kesif_katalog as kc
-from omurga import kesif_katalog_kur as kur
-from omurga import once_var_mi as ovm
-from omurga.ag import Uygulanamaz
+from omurga.kesif import katalog as kc
+from omurga.kesif import katalog_kur as kur
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import Uygulanamaz
 
 SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "tmux/tmux", "tmux source code", None, 40000, "isc", "C", "2026-10-18 06:54:56", False),

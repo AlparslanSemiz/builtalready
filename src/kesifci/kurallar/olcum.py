@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kurallar.kesif import Aday
+from omurga.kesif.kurallar.temel import Aday
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:

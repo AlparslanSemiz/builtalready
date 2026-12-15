@@ -1,0 +1,15 @@
+"""Keşifçi'nin omurgaya tek kapısı: paketin omurgadan aldığı her ad buradan geçer (ayrı depoya
+çıkarmada değişecek tek yer; sınır `test_paket_siniri.py`). Yalnız yeniden dışa verir, iş yapmaz."""
+
+from omurga import ag, kaynaklar
+from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, getir_bayt, github, json_oku
+from omurga.baglayicilar import codex_cli, sema
+from omurga.baglayicilar.codex_cli import CodexGoz
+from omurga.baglayicilar.dosya import toml_oku
+from omurga.baglayicilar.surec import en_kucuk_ortam
+from omurga.giris import bilesim
+
+__all__ = [
+    "BICIM_HATASI", "CodexGoz", "Taranamadi", "Uygulanamaz", "ag", "bilesim", "codex_cli",
+    "en_kucuk_ortam", "getir", "getir_bayt", "github", "json_oku", "kaynaklar", "sema", "toml_oku",
+]  # fmt: skip

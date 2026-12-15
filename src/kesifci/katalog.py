@@ -2,7 +2,7 @@
 süzülmüş SQLite FTS5 dosyası (yıldız ≥ 50, fork değil; ad, açıklama, konular, Homebrew anlatımı).
 Ağsız ve kotasızdır; açıklaması zayıf yerleşik aracı konusu ya da Homebrew anlatımıyla bulur. Dosya
 depoya girmez: yolu `LONCA_KATALOG` ya da `$XDG_CACHE_HOME`/`~/.cache` altında `lonca/katalog/
-katalog.db`; üretimi `omurga/kesif_katalog_kur.py`. Dosya yoksa kaynak bu makinede uygulanamaz
+katalog.db`; üretimi `omurga/kesif/katalog_kur.py`. Dosya yoksa kaynak bu makinede uygulanamaz
 (soru ölçülemez olmaz). Salt okur açılır; sorgu parametrelidir, terimler FTS5 dizgesi olarak
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
@@ -15,9 +15,9 @@ import re
 import sqlite3
 from collections.abc import Iterable, Iterator
 
-from omurga import kesif_kaynaklari as kk
-from omurga.ag import Uygulanamaz
-from omurga.kurallar import kesif, kesif_sira
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif.kurallar import siralama, temel
 
 KATALOG_AZAMI = 10
 ATIF = "OSSInsight (PingCAP), ODC-BY"
@@ -55,14 +55,14 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
     """Katalog satırından aday. Canlı ölçüler "?" kalır (GitHub ya da zenginleştirme doldurur);
     katalogdaki bayat değerler `katalog` alanında bekler (`katalogdan_doldur`)."""
     ad, aciklama, konular, brew, yildiz, lisans, dil, itme, arsiv = satir
-    if not isinstance(ad, str) or not kesif.REPO_ADI.fullmatch(ad):
+    if not isinstance(ad, str) or not temel.REPO_ADI.fullmatch(ad):
         return None  # güvenilmeyen döküm satırı: depo adı değilse aday olmaz
     bayat = {"yildiz": yildiz, "son_itme": (itme or "?")[:10], "lisans": _lisans(lisans)}
-    return kesif.bos_aday(ad, f"https://github.com/{ad}") | {
-        "metin": " ".join(m[: kesif.ACIKLAMA_AZAMI] for m in (ad, aciklama, konular, brew) if m),
+    return temel.bos_aday(ad, f"https://github.com/{ad}") | {
+        "metin": " ".join(m[: temel.ACIKLAMA_AZAMI] for m in (ad, aciklama, konular, brew) if m),
         "konular": (konular or "").split(),
         "dil": dil or "",
-        "rrf": kesif_sira.rrf(sira),
+        "rrf": siralama.rrf(sira),
         "katalog": bayat | {"arsiv": bool(arsiv)},
     }
 
@@ -149,21 +149,21 @@ def konu_ara(konu: str, dil: str | None, yol: pathlib.Path | None = None) -> lis
 def konu_tara(sorgu: str, konu: str) -> list:
     """Komşu konu: önce katalogda (kotasız); katalog bu makinede yoksa GitHub aramasıyla."""
     try:
-        return konu_ara(konu, kesif_sira.terimler(sorgu, kk.sozluk())[1])
+        return konu_ara(konu, siralama.terimler(sorgu, kk.sozluk())[1])
     except Uygulanamaz:
         return kk.komsu_ara(sorgu, konu)
 
 
 def guclu_ikililer(sorgu: str) -> list[tuple[str, str]]:
-    """Uzun cümlede (`kesif_sira.UZUN`'dan çok terim) GitHub varyantlarına güçlü çiftler."""
-    terimler, _ = kesif_sira.terimler(sorgu, kk.sozluk())
-    return cumle_ikilileri(terimler) if len(terimler) > kesif_sira.UZUN else []
+    """Uzun cümlede (`siralama.UZUN`'dan çok terim) GitHub varyantlarına güçlü çiftler."""
+    terimler, _ = siralama.terimler(sorgu, kk.sozluk())
+    return cumle_ikilileri(terimler) if len(terimler) > siralama.UZUN else []
 
 
 def katalog_tara(sorgu: str) -> list:
     """Sorgunun terim kümeleri ve dil süzgeciyle katalog araması (`once_var_mi` kaynağı)."""
     sozluk = kk.sozluk()
-    return katalog_ara(kesif_sira.kumeler(sorgu, sozluk), kesif_sira.terimler(sorgu, sozluk)[1])
+    return katalog_ara(siralama.kumeler(sorgu, sozluk), siralama.terimler(sorgu, sozluk)[1])
 
 
 AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)

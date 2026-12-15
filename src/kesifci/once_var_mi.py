@@ -1,14 +1,14 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc [--kol <ad>] [--json]
 [--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır
 aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve yalnız anahtarsız uçları okur
-(kaynaklar `omurga/kaynaklar.toml`; okumalar `omurga/kesif_kaynaklari.py`): GitHub arama (sorgu
+(kaynaklar `omurga/kaynaklar.toml`; okumalar `omurga/kesif/kaynaklari.py`): GitHub arama (sorgu
 varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker News, yerel katalog;
-zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`kesif_model`: abonelikteki Codex
+zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`model`: abonelikteki Codex
 CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır). `--yildizli` sahibin
 GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız değildir
-(`kurallar/kesif_sira.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı" olur; değer
+(`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı" olur; değer
 uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
-`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`kesif_olcum`)."""
+`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`olcum`)."""
 
 import argparse
 import json
@@ -16,22 +16,27 @@ import sys
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga import kaynaklar
-from omurga import kesif_ihtiyac as ki
-from omurga import kesif_katalog as kc
-from omurga import kesif_kaynaklari as kk
-from omurga import kesif_model as km
-from omurga import kesif_paketler as kp
-from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
-from omurga.baglayicilar import sema
-from omurga.baglayicilar.dosya import toml_oku
-from omurga.kurallar.kesif import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
-from omurga.kurallar.kesif_olcum import model_ozeti, olcum_raporu
-from omurga.kurallar.kesif_paket import paket_notu
-from omurga.kurallar.kesif_sira import kalite_notlari, komsu_konular, kumeler, sirala
+from omurga.kesif import ihtiyac as ki
+from omurga.kesif import katalog as kc
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif import model as km
+from omurga.kesif import paketler as kp
+from omurga.kesif._dis import (
+    BICIM_HATASI,
+    Taranamadi,
+    Uygulanamaz,
+    github,
+    kaynaklar,
+    sema,
+    toml_oku,
+)
+from omurga.kesif.kurallar.olcum import model_ozeti, olcum_raporu
+from omurga.kesif.kurallar.paket import paket_notu
+from omurga.kesif.kurallar.siralama import kalite_notlari, komsu_konular, kumeler, sirala
+from omurga.kesif.kurallar.temel import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
-ALTIN, KOMSU_AZAMI = "omurga/altin_sorgular.toml", 3
+ALTIN, KOMSU_AZAMI = "omurga/kesif/altin_sorgular.toml", 3
 SUTUNLAR = ("aday", "yıldız", "son itme", "son sürüm", "lisans", "kullanım", "açık kayıt", "sahip")
 SUTUNLAR += ("scorecard", "kalite notu", "kaynak", "bizde")
 Sonuc = dict[
@@ -88,7 +93,7 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
 
 
 def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool = True) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`kesif_model`, `model`
+    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`, `model`
     kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı, adaylar, model."""
     veri = kaynaklar.yukle()
     sonuc = _tara(veri, sorgu, kol, yildizli)
@@ -152,7 +157,7 @@ def komsu_tara(
     durum: tuple[list[str], dict[str, str]],
 ) -> list[str]:
     """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
-    yerel katalogda, yoksa GitHub'da: `kesif_katalog.konu_tara`);
+    yerel katalogda, yoksa GitHub'da: `katalog.konu_tara`);
     bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
     bakilan, taranamadi = durum
     ilk = sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
@@ -225,9 +230,9 @@ def yazilan_sorgulari(ad: str) -> list[str]:
 
 def olc(model: bool = True) -> NoReturn:
     """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
-    (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
+    (`olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
     cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
-    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`kesif_katalog`, donmuş döküm). Model yolu
+    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`katalog`, donmuş döküm). Model yolu
     (`model`, `--modelsiz` kapatır) A-B için ayrı koşulur; model cevabı kullanıcı önbelleğindedir
     (aynı cümleye ikinci koşu modeli çağırmaz)."""
     veri = toml_oku(ALTIN)
