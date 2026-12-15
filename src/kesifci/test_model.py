@@ -206,14 +206,14 @@ def test_onbellek_yazilamazsa_cevap_yine_kullanilir_not_duser(modelli, monkeypat
     def yazamaz(*a, **k):
         raise PermissionError("izin yok")
 
-    orijinal = km.tempfile.mkstemp
-    monkeypatch.setattr(km.tempfile, "mkstemp", yazamaz)
+    orijinal = km.onbellek.tempfile.mkstemp
+    monkeypatch.setattr(km.onbellek.tempfile, "mkstemp", yazamaz)
     s = sonuc([aday("x/y")])
     genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert (
         "model" in s["bakilan_kaynaklar"] and "önbellek yazılamadı (PermissionError)" in s["model"]
     )
-    monkeypatch.setattr(km.tempfile, "mkstemp", orijinal)
+    monkeypatch.setattr(km.onbellek.tempfile, "mkstemp", orijinal)
     yol = onbellek_yolu()
     yol.parent.mkdir(parents=True, exist_ok=True)
     yol.write_text("{}")

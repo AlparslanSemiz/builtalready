@@ -71,9 +71,9 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
     if tarayici:
         return tarayici(sorgu)
     if k["tarama"] == "brew":
-        adaylar, bayat = kp.brew_ara(kumeler(sorgu, kk.sozluk()))
-        if bayat:  # anahtarda "/": ölçümde "taranamadı" değil, not (önbellekten geldi)
-            taranamadi[f"{k['ad']}/önbellek"] = f"{bayat} (ağdan tazelenemedi)"
+        adaylar, not_ = kp.brew_ara(kumeler(sorgu, kk.sozluk()))
+        if not_:  # anahtarda "/": ölçümde "taranamadı" değil, not (bayat ya da yazılamadı)
+            taranamadi[f"{k['ad']}/önbellek"] = not_
         return adaylar
     yol = f"repos/{kaynaklar.repo_adi(k['url'])}/readme"
     return liste_ara(bir_kez(repr(("liste", yol)), lambda: github(yol, ham=True)), sorgu)

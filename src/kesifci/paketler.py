@@ -1,18 +1,18 @@
 """Paket yöneticisi kaynak ailesi (I-399; ağ ve yerel önbellek): Homebrew formül ve cask dizini
-günde bir indirilir, depo dışında kullanıcı önbelleğinde sade kayıt olarak durur (≤ 30 gün);
+günde bir indirilir, depo dışında kullanıcı önbelleğinde sade kayıt olarak durur (≤ 30 gün;
+okuma ve atomik yazma `onbellek.oku`/`yaz`);
 arama yereldir (`omurga/kesif/kurallar/paket.py`). Ağ yoksa ve önbellek ≤ 30 günse önbellekten
 "bayat" işaretiyle okunur; ikisi de yoksa `Taranamadi`. Okumalar `omurga.ag` üzerinden (yalnız
 https, gövde sınırı açık); önbellek dosyası da güvenilmeyen veri sayılır (`json_oku`)."""
 
-import contextlib
 import functools
 import json
 import os
 import pathlib
 import threading
-import time
 from collections.abc import Callable
 
+from omurga.kesif import onbellek
 from omurga.kesif._dis import BICIM_HATASI, Taranamadi, getir, json_oku
 from omurga.kesif.kurallar import paket
 
@@ -48,28 +48,28 @@ def brew_indir() -> list[list]:
         raise Taranamadi(f"Homebrew dizini biçim dışı ({type(hata).__name__})") from hata
 
 
-def onbellekli(
-    ad: str, indir: Callable[[], list], simdi: float | None = None
-) -> tuple[list, str | None]:
-    """`ad` önbellek dosyasının kayıtları ve bayatlık notu (taze ise None). Dosya bir günden
-    eskiyse, yoksa ya da bozuksa `indir()` denenir; ağ hatasında ≤ `OMUR` önbellek "bayat" döner."""
+def _liste_mi(metin: str) -> bool:
+    try:
+        return isinstance(json_oku(metin, tur=list), list)
+    except Taranamadi:
+        return False
+
+
+def onbellekli(ad: str, indir: Callable[[], list]) -> tuple[list, str | None]:
+    """`ad` önbellek kaydının kayıtları ve notu (taze ise None). Kayıt bir günden eskiyse, yoksa ya
+    da bozuksa (silinir) `indir()` denenir; ağ hatasında ≤ `OMUR` kayıt "bayat" notuyla döner.
+    Önbellek yazılamazsa indirilen kayıtlar yine döner, not düşer (`onbellek.yaz`)."""
     yol = onbellek_dizini() / f"{ad}.json"
-    simdi = time.time() if simdi is None else simdi
-    yas = simdi - yol.stat().st_mtime if yol.exists() else None
-    if yas is not None and yas < TAZELEME:
-        with contextlib.suppress(Taranamadi):  # taze ama bozuk: bir kez yeniden indirilir
-            return json_oku(yol.read_text(encoding="utf-8"), tur=list), None
+    kayit = onbellek.oku(yol, OMUR, _liste_mi)
+    if kayit is not None and kayit[1] < TAZELEME:
+        return json.loads(kayit[0]), None
     try:
         kayitlar = indir()
     except Taranamadi:
-        if yas is None or yas > OMUR:
+        if kayit is None:
             raise
-        return json_oku(yol.read_text(encoding="utf-8"), tur=list), f"bayat: {int(yas // GUN)} gün"
-    yol.parent.mkdir(parents=True, exist_ok=True)
-    gecici = yol.with_suffix(".tmp")
-    gecici.write_text(json.dumps(kayitlar, ensure_ascii=False), encoding="utf-8")
-    gecici.replace(yol)
-    return kayitlar, None
+        return json.loads(kayit[0]), f"bayat: {int(kayit[1] // GUN)} gün (ağdan tazelenemedi)"
+    return kayitlar, onbellek.yaz(yol, json.dumps(kayitlar, ensure_ascii=False)) or None
 
 
 BREW_KILIDI = threading.Lock()  # eşzamanlı taramalar dizini bir kez okusun
@@ -87,7 +87,7 @@ def brew_dizini() -> tuple[list, str | None]:
 
 
 def brew_ara(kumeler: list[set[str]]) -> tuple[list[dict], str | None]:
-    """Homebrew'da yerel arama: (adaylar, bayatlık notu)."""
+    """Homebrew'da yerel arama: (adaylar, önbellek notu: bayat ya da yazılamadı)."""
     kayitlar, bayat = brew_dizini()
     bulunan = paket.yerel_ara(kayitlar, kumeler)
     return [paket.brew_adayi(k, n) for n, (_, k) in enumerate(bulunan, 1)], bayat

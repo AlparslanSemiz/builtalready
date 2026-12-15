@@ -225,3 +225,33 @@ def test_a06_model_kontrol():
 
     assert savunmasiz({"queries": ["a"] * 9, "komut": "x"})
     assert KONTROL.search("\x1b]52;c;x\x07")
+
+
+def test_a04_gecici_dosya_bagi_hedefi_ezmez(tmp_path):
+    hedef = tmp_path / "kurban.txt"
+    hedef.write_text("ONEMLI VERI", encoding="utf-8")
+    kp.onbellek_dizini().mkdir(parents=True)
+    for ad in ("brew.tmp", ".yaz-x.tmp"):
+        (kp.onbellek_dizini() / ad).symlink_to(hedef)
+    kp.onbellekli("brew", lambda: [["saldirgan", "kayit"]])
+    assert hedef.read_text(encoding="utf-8") == "ONEMLI VERI"
+
+
+def test_a04_onbellek_bagi_okunmaz(tmp_path):
+    zehir = tmp_path / "baska-yer.json"
+    zehir.write_text(json.dumps([["zehirli", "kayit"]]), encoding="utf-8")
+    kp.onbellek_dizini().mkdir(parents=True)
+    (kp.onbellek_dizini() / "brew.json").symlink_to(zehir)
+    kayitlar, _ = kp.onbellekli("brew", lambda: [["temiz"]])
+    assert kayitlar == [["temiz"]], kayitlar
+    assert json.loads(zehir.read_text(encoding="utf-8")) == [["zehirli", "kayit"]]  # ezilmedi
+
+
+def test_a04_bag_kontrol(tmp_path):
+    """Negatif kontrol: bağı izleyen düz yazma (savunmasız) hedefi ezer."""
+    hedef = tmp_path / "k2.txt"
+    hedef.write_text("ONEMLI", encoding="utf-8")
+    bag = tmp_path / "bag.tmp"
+    bag.symlink_to(hedef)
+    bag.write_text("ezildi", encoding="utf-8")
+    assert hedef.read_text(encoding="utf-8") == "ezildi"

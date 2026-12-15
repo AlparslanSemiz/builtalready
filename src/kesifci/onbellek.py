@@ -1,10 +1,15 @@
-"""GitHub cevaplarının isteğe bağlı disk önbelleği (`once-var-mi --sinav … --onbellek`): aynı sınavı
-kotayı yakmadan yeniden koşmak için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı
-`TAZELIK` içinde diskten gelir; hata önbelleğe girmez. Kapalıyken (varsayılan) doğrudan
-`omurga.ag.github`; davranış aynıdır. Cevap gövdesi ayrıştırılmadan saklanır (güvenilmeyen veri
-olarak kalır, ayrıştırma yine çağıranda). Ayrıca koşu içi bellek (`kosu`, `bir_kez`): bir tarama
-boyunca aynı istek (alt sorgular aynı depoyu zenginleştirir) bir kez gider; eşzamanlı aynı istek
-ilkini bekler, hata belleğe girmez."""
+"""Keşifçi'nin disk önbelleği (tek yer: `oku`, `yaz`; Homebrew dizini, model önerisi ve GitHub
+cevapları kullanır): yazma atomik (aynı dizinde `mkstemp`, sonra `replace`; dizin 0700), okuma bağ
+izlemez (`O_NOFOLLOW`); okunamayan ya da doğrulanamayan kayıt silinir ve ıska sayılır, gelecekteki
+tarihli kayıt bayattır; disk hatası koşuyu düşürmez, not olur. GitHub cevaplarının isteğe bağlı
+disk önbelleği (`once-var-mi --sinav … --onbellek`): aynı sınavı kotayı yakmadan yeniden koşmak
+için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı `TAZELIK` içinde diskten gelir; hata ve
+JSON olmayan (ham dışı) cevap önbelleğe girmez; açılışta süresi dolan ve yarım kalan kayıtlar
+silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir. Kapalıyken (varsayılan) doğrudan
+`omurga.ag.github`; davranış aynıdır. Gövde ayrıştırılmış nesne değil metin olarak saklanır
+(güvenilmeyen veri olarak kalır, ayrıştırma yine çağıranda). Ayrıca koşu içi bellek (`kosu`,
+`bir_kez`): bir tarama boyunca aynı istek (alt sorgular aynı depoyu zenginleştirir) bir kez gider;
+eşzamanlı aynı istek ilkini bekler, hata belleğe girmez."""
 
 import contextlib
 import hashlib
@@ -21,6 +26,8 @@ from pathlib import Path
 from omurga.kesif import _dis
 
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
+DISK_AZAMI = 50 * 1024 * 1024  # bayt: GitHub disk önbelleğinin tavanı (aşınca en eskiden silinir)
+YARIM_YAS = 60  # saniye: bundan eski `.yaz-*.tmp` yarım kalmış yazmadır (açılışta silinir)
 DURUM: dict[str, Path | None] = {"dizin": None}
 SAYAC = {"disk": 0, "ag": 0, "yazilamadi": 0}
 KILIT = threading.Lock()  # sayaç ve koşu belleği eşzamanlı iş parçacıklarından yazılır
@@ -66,10 +73,100 @@ def _say(ad: str) -> None:
         SAYAC[ad] += 1
 
 
+def dizin_kur(dizin: Path) -> None:
+    """Önbellek dizini ve eksik üstleri 0700 kurulur (var olan dizine dokunulmaz)."""
+    for d in reversed([d for d in (dizin, *dizin.parents) if not d.exists()]):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
+def _sil(yol: Path) -> None:
+    with contextlib.suppress(OSError):
+        yol.unlink()
+
+
+def oku(
+    yol: Path, tazelik: float | None, gecerli: Callable[[str], bool] | None = None
+) -> tuple[str, float] | None:
+    """Kayıt metni ve yaşı (sn) ya da ıska (None). Sembolik bağ, olağan olmayan dosya, gelecekteki
+    tarihli ya da `tazelik`ten eski kayıt ıskadır; okunamayan, UTF-8 olmayan ya da `gecerli`den
+    geçmeyen kayıt silinir (sonraki okuma yeniden indirir)."""
+    try:
+        bilgi = yol.lstat()
+    except OSError:
+        return None
+    yas = time.time() - bilgi.st_mtime
+    if not stat.S_ISREG(bilgi.st_mode) or yas < 0 or (tazelik is not None and yas >= tazelik):
+        return None
+    try:
+        with os.fdopen(os.open(yol, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as f:
+            metin = f.read()
+    except (OSError, ValueError):  # UnicodeDecodeError dahil
+        metin = None
+    if metin is None or (gecerli is not None and not gecerli(metin)):
+        _sil(yol)
+        return None
+    return metin, yas
+
+
+def yaz(yol: Path, metin: str) -> str:
+    """Atomik yazma: dizin 0700, aynı dizinde dışlayıcı geçici dosya, sonra `replace` (hedefteki
+    bağ izlenmez, yerine dosya konur). Hata ölümcül değil: not döner (başarıda boş)."""
+    gecici = None
+    try:
+        dizin_kur(yol.parent)
+        tanitici, ad = tempfile.mkstemp(dir=yol.parent, prefix=".yaz-", suffix=".tmp")
+        gecici = Path(ad)
+        with os.fdopen(tanitici, "w", encoding="utf-8") as f:
+            f.write(metin)
+        gecici.replace(yol)
+    except OSError as hata:
+        if gecici is not None:
+            _sil(gecici)
+        return f"önbellek yazılamadı ({type(hata).__name__})"
+    return ""
+
+
+def json_mu(metin: str) -> bool:
+    """Metin ayrıştırılabilir JSON mu (bozuk ya da kesik cevap önbelleğe girmez)."""
+    try:
+        json.loads(metin)
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+def bakim(dizin: Path, tazelik: float, azami: int) -> None:
+    """Açılışta: süresi dolmuş ya da gelecekteki tarihli kayıt ve yarım kalmış geçici dosya
+    silinir; kalanların toplamı `azami` baytı aşarsa en eskiden silinir. Hata ölümcül değil."""
+    try:
+        girdiler = list(os.scandir(dizin))
+    except OSError:
+        return
+    simdi, kalan = time.time(), []
+    for g in girdiler:
+        with contextlib.suppress(OSError):
+            bilgi = g.stat(follow_symlinks=False)
+            yas, yarim = simdi - bilgi.st_mtime, g.name.startswith(".yaz-")
+            if not stat.S_ISREG(bilgi.st_mode):
+                continue
+            if (yas > YARIM_YAS) if yarim else (yas < 0 or yas >= tazelik):
+                _sil(Path(g.path))
+            elif not yarim:
+                kalan.append((bilgi.st_mtime, bilgi.st_size, Path(g.path)))
+    toplam = sum(boyut for _, boyut, _ in kalan)
+    for _, boyut, yol in sorted(kalan):
+        if toplam <= azami:
+            break
+        _sil(yol)
+        toplam -= boyut
+
+
 @contextlib.contextmanager
 def acik(dizin: Path | None) -> Iterator[dict[str, int]]:
     """`dizin` verilirse blok boyunca önbellek açık; diskten, ağdan gelen ve diske yazılamayan
     çağrı sayısını verir."""
+    if dizin is not None:
+        bakim(dizin, TAZELIK, DISK_AZAMI)
     DURUM["dizin"] = dizin
     SAYAC.update(disk=0, ag=0, yazilamadi=0)
     try:
@@ -85,39 +182,11 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
         return _dis.github(yol, parametre, ham)
     anahtar = json.dumps([yol, parametre or {}, ham], sort_keys=True, ensure_ascii=False)
     dosya = dizin / f"{hashlib.sha256(anahtar.encode()).hexdigest()}.txt"
-    if (metin := _oku(dosya)) is not None:
+    if (kayit := oku(dosya, TAZELIK, None if ham else json_mu)) is not None:
         _say("disk")
-        return metin
+        return kayit[0]
     metin = _dis.github(yol, parametre, ham)
     _say("ag")
-    _yaz(dosya, metin)
-    return metin
-
-
-def _oku(dosya: Path) -> str | None:
-    """Taze, olağan dosya; sembolik bağ, başka tür dosya, okunamayan ya da eski kayıt ıskadır."""
-    try:
-        bilgi = dosya.lstat()
-        if not stat.S_ISREG(bilgi.st_mode) or time.time() - bilgi.st_mtime >= TAZELIK:
-            return None
-        tanitici = os.open(dosya, os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(tanitici, encoding="utf-8") as f:
-            return f.read()
-    except (OSError, ValueError):  # UnicodeDecodeError dahil
-        return None
-
-
-def _yaz(dosya: Path, metin: str) -> None:
-    """Aynı dizinde geçici dosyadan yerine koyar (hedefteki bağ izlenmez); hata ölümcül değil."""
-    gecici = None
-    try:
-        dosya.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        tanitici, ad = tempfile.mkstemp(dir=dosya.parent, prefix=".yaz-", suffix=".tmp")
-        gecici = Path(ad)
-        with os.fdopen(tanitici, "w", encoding="utf-8") as f:
-            f.write(metin)
-        gecici.replace(dosya)
-    except OSError:
+    if (ham or json_mu(metin)) and yaz(dosya, metin):
         _say("yazilamadi")
-        if gecici is not None:
-            gecici.unlink(missing_ok=True)
+    return metin

@@ -9,13 +9,11 @@ cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (de
 kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve
 nedeni yazar."""
 
-import contextlib
 import functools
 import hashlib
 import json
 import os
 import re
-import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +21,7 @@ from typing import Any
 
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
+from omurga.kesif import onbellek
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import (
     CodexGoz,
@@ -91,34 +90,17 @@ def _sor(istem: str) -> dict:
 
 
 def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | None:
-    """Önbellekteki öneri; yok, sembolik bağ, olağan dosya değil, okunamaz, bozuk ya da şema dışı
-    (zehirli, eski) ise None (ıska: yeniden sorulur)."""
-    try:
-        if yol.is_symlink() or not yol.is_file():
-            return None
-        veri = json_oku(yol.read_text(encoding="utf-8"))
-    except (Taranamadi, OSError, ValueError):
-        return None
-    return None if denetle(veri) else veri
+    """Önbellekteki öneri (`onbellek.oku`: bağ izlenmez); bozuk ya da şema dışı (zehirli, eski)
+    kayıt silinir ve ıska sayılır (yeniden sorulur)."""
 
+    def gecerli(metin: str) -> bool:
+        try:
+            return not denetle(json_oku(metin))
+        except Taranamadi:
+            return False
 
-def _onbellek_yaz(yol: Path, veri: dict) -> str:
-    """Öneriyi atomik yazar: dizin 0700, aynı dizinde dışlayıcı (`O_EXCL`) geçici dosya, sonra
-    `os.replace` (hedefteki sembolik bağ izlenmez, yerine dosya konur). Hata ölümcül değil: not."""
-    gecici = None
-    try:
-        yol.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        tanitici, ad = tempfile.mkstemp(dir=yol.parent, prefix=".yaz-", suffix=".tmp")
-        gecici = Path(ad)
-        with os.fdopen(tanitici, "w", encoding="utf-8") as dosya:
-            dosya.write(json.dumps(veri, ensure_ascii=False))
-        gecici.replace(yol)
-    except OSError as hata:
-        if gecici is not None:
-            with contextlib.suppress(OSError):
-                gecici.unlink()
-        return f"önbellek yazılamadı ({type(hata).__name__})"
-    return ""
+    kayit = onbellek.oku(yol, None, gecerli)
+    return None if kayit is None else json_oku(kayit[0])
 
 
 def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
@@ -134,7 +116,7 @@ def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
     veri = suz(sor(ISTEM + sorgu))
     if denetle(veri):
         raise ModelYok("cevap şemaya uymuyor")
-    return veri, _onbellek_yaz(yol, veri)
+    return veri, onbellek.yaz(yol, json.dumps(veri, ensure_ascii=False))
 
 
 def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> Sonuc:

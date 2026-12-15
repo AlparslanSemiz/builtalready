@@ -136,25 +136,28 @@ def test_github_onbellegi_bagi_izlemez_hatayi_saklamaz(tmp_path, monkeypatch):
         cagri.append(yol)
         if yol == "kopuk":
             raise Taranamadi("ağ yok")
-        return f"{yol}:{parametre}:{ham}"
+        return json.dumps([yol, parametre, ham])
 
     monkeypatch.setattr(_dis, "github", github)
     with onbellek.acik(tmp_path / "gh") as sayac:
         assert (
-            onbellek.github("a", {"q": 1}) == onbellek.github("a", {"q": 1}) == "a:{'q': 1}:False"
+            onbellek.github("a", {"q": 1})
+            == onbellek.github("a", {"q": 1})
+            == json.dumps(["a", {"q": 1}, False])
         )
         for _ in range(2):
             with pytest.raises(Taranamadi):
                 onbellek.github("kopuk")
         (kayit,) = (tmp_path / "gh").iterdir()
-        (sahte := tmp_path / "sahte").write_text("SAHTE", encoding="utf-8")
+        (sahte := tmp_path / "sahte").write_text('"SAHTE"', encoding="utf-8")
         kayit.unlink()
         kayit.symlink_to(sahte)
-        assert onbellek.github("a", {"q": 1}) != "SAHTE"
+        assert onbellek.github("a", {"q": 1}) != '"SAHTE"'
     assert cagri == ["a", "kopuk", "kopuk", "a"] and sayac["disk"] == 1
     (tmp_path / "dosya").write_text("", encoding="utf-8")
     with onbellek.acik(tmp_path / "dosya" / "alt") as sayac:  # dizin açılamaz: ölümcül değil
-        assert onbellek.github("b") == "b:None:False" and sayac["yazilamadi"] == 1
+        assert onbellek.github("b") == json.dumps(["b", None, False])
+        assert sayac["yazilamadi"] == 1
     onbellek.github("a", {"q": 1})  # blok dışında önbellek kapalı: yine ağa gider
     assert cagri[-1] == "a" and len(cagri) == 6
 
