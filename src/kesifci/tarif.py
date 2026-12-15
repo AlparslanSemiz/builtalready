@@ -2,13 +2,13 @@
 cümleleri, Debian uzun paket açıklaması) için saf ayrıştırma. Girdi indirilmiş,
 güvenilmeyen veridir: yalnız metin olarak ayrıştırılır, depo adı `REPO_ADI` ile doğrulanır.
 Eşleme ada göre değil, bağlantıdaki `github.com/sahip/ad` iledir; tldr'de bağlantı yoksa yalnız
-tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma `kesif_sira.kaynastir`'dadır."""
+tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma `siralama.kaynastir`'dadır."""
 
 import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from omurga.kurallar.kesif import REPO_ADI
+from omurga.kesif.kurallar.temel import REPO_ADI
 
 GITHUB = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE)
 SAHTE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})

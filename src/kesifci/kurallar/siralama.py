@@ -4,7 +4,7 @@ Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), ka
 kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar ve seçenekler
 altın sette (çekirdek, doğal) ve 15.12 haftalık setinde ölçülerek seçildi: ikisi de artık ayarlı
 (görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. 4. turun
-kullanım ağırlığı ve havuza göre ilgi `omurga/kesif_gelistirme.toml`'a (ayarlı) bakılarak
+kullanım ağırlığı ve havuza göre ilgi `omurga/kesif/gelistirme.toml`'a (ayarlı) bakılarak
 seçildi. Aşırı uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 
 import itertools
@@ -14,9 +14,9 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kurallar.kesif import Aday, gecen
+from omurga.kesif.kurallar.temel import Aday, gecen
 
-Sozluk = dict[str, Any]  # `omurga/kesif_sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
+Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
 
 def terimler(sorgu: str, sozluk: Sozluk) -> tuple[list[str], str | None]:
@@ -122,7 +122,7 @@ def rrf(sira: int, k: int = 10) -> float:
 
 def rrf_sirasi(listeler: Iterable[Sequence[str]]) -> list[str]:
     """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları toplanır;
-    eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve ihtiyaç metni (`kesif_ihtiyac`)."""
+    eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve ihtiyaç metni (`ihtiyac`)."""
     puan: dict[str, float] = {}
     for liste in listeler:
         for sira, ad in enumerate(liste, 1):

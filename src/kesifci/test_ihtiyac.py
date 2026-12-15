@@ -12,12 +12,12 @@ import zipfile
 
 import pytest
 
-from omurga import kesif_ihtiyac as ki
-from omurga import kesif_ihtiyac_arsiv as arsiv
-from omurga import kesif_ihtiyac_kur as kur
-from omurga import kesif_katalog_kur
-from omurga import once_var_mi as ovm
-from omurga.ag import Taranamadi, Uygulanamaz
+from omurga.kesif import ihtiyac as ki
+from omurga.kesif import ihtiyac_arsiv as arsiv
+from omurga.kesif import ihtiyac_kur as kur
+from omurga.kesif import katalog_kur
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import Taranamadi, Uygulanamaz
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "junegunn/fzf", "A command-line tool", None, 70000, "mit", "Go", "2026-10-01", False),
@@ -39,7 +39,7 @@ HAM = [  # (küçük harfli depo, kaynak, parça); katalogda olmayan depo yazıl
 def dosyalar(tmp_path):
     """Küçük sahte katalog ve kurucunun `yaz`'ıyla ihtiyaç dosyası; (ihtiyaç, katalog)."""
     katalog = tmp_path / "katalog.db"
-    kesif_katalog_kur.yaz(katalog, KATALOG, {}, {})
+    katalog_kur.yaz(katalog, KATALOG, {}, {})
     yarim = tmp_path / "ihtiyac.yarim"
     with contextlib.closing(sqlite3.connect(yarim)) as y:
         y.executescript(kur.YARIM)

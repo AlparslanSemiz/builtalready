@@ -4,11 +4,11 @@ tarama hattından, adlar yalnız katalogdan geçer (uydurma ad aday olmaz); kıs
 
 import pytest
 
-from omurga import kesif_katalog as kc
-from omurga import kesif_katalog_kur as kur
-from omurga import kesif_model as km
-from omurga import once_var_mi as ovm
-from omurga.baglayicilar import codex_cli
+from omurga.kesif import katalog as kc
+from omurga.kesif import katalog_kur as kur
+from omurga.kesif import model as km
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import codex_cli
 
 CUMLE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 ONERI = {"queries": ["reverse proxy automatic https"], "names": ["caddy", "uydurma-arac", "../x"]}

@@ -8,8 +8,8 @@ import zipfile
 
 import pytest
 
-from omurga import kesif_ihtiyac_arsiv as arsiv
-from omurga.ag import Taranamadi
+from omurga.kesif import ihtiyac_arsiv as arsiv
+from omurga.kesif._dis import Taranamadi
 
 
 def _zip(uyeler: dict[str, str], yontem: int = zipfile.ZIP_DEFLATED) -> bytes:

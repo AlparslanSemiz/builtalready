@@ -1,10 +1,10 @@
 """Keşifçi'nin model yolu (plan alanlar/kesif.md 2.6, S-139): uzun ihtiyaç cümlesi (terim sayısı
-`kesif_sira.UZUN`'dan çok) abonelikteki resmî Codex CLI'a tek çağrıyla sorulur (göz bağdaştırıcısı
+`siralama.UZUN`'dan çok) abonelikteki resmî Codex CLI'a tek çağrıyla sorulur (göz bağdaştırıcısı
 `CodexGoz.sor`: boş geçici dizin, salt okur, `--ephemeral`, istem stdin'den yazılıp kapanır, en
 küçük ortam, süre kutusu). Model en çok 3 kısa sorgu ve 8 araç adı verir; çıktı güvenilmeyen
 veridir: şemayla (`omurga/sema/kesif_model.json`) doğrulanır, sorgular Keşifçi'nin kendi tarama
 hattından geçer, ad tahmini yalnız yerel katalogda bulunan depoya çözülürse aday olur (model aday
-uyduramaz). Listeler RRF (k = 10) ile kaynaşır (`kesif_sira.kaynastir`). İsteme yalnız ihtiyaç
+uyduramaz). Listeler RRF (k = 10) ile kaynaşır (`siralama.kaynastir`). İsteme yalnız ihtiyaç
 cümlesi girer. Cevap sorgu metnine göre kullanıcı önbelleğinde tutulur (depo dışı). Model yolu
 kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve
 nedeni yazar."""
@@ -18,16 +18,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from omurga import kesif_katalog as kc
-from omurga import kesif_kaynaklari as kk
-from omurga import kesif_paketler as kp
-from omurga.ag import Taranamadi, Uygulanamaz, json_oku
-from omurga.baglayicilar import sema
-from omurga.baglayicilar.codex_cli import CodexGoz
-from omurga.baglayicilar.dosya import toml_oku
-from omurga.baglayicilar.surec import en_kucuk_ortam
-from omurga.giris import bilesim
-from omurga.kurallar import kesif_sira
+from omurga.kesif import katalog as kc
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif import paketler as kp
+from omurga.kesif._dis import (
+    CodexGoz,
+    Taranamadi,
+    Uygulanamaz,
+    bilesim,
+    en_kucuk_ortam,
+    json_oku,
+    sema,
+    toml_oku,
+)
+from omurga.kesif.kurallar import siralama
 
 ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişince SURUM artar
     "For the software need below, return ONLY a JSON object (no prose, no code fence): "
@@ -45,8 +49,8 @@ class ModelYok(Exception):
 
 
 def cumle_mi(sorgu: str) -> bool:
-    """Uzun cümle: arama terimi `kesif_sira.UZUN`'dan çok (kısa sorgu model görmez)."""
-    return len(kesif_sira.terimler(sorgu, kk.sozluk())[0]) > kesif_sira.UZUN
+    """Uzun cümle: arama terimi `siralama.UZUN`'dan çok (kısa sorgu model görmez)."""
+    return len(siralama.terimler(sorgu, kk.sozluk())[0]) > siralama.UZUN
 
 
 def _sor(istem: str) -> dict:
@@ -131,7 +135,7 @@ def genislet(sonuc: Sonuc, tara: Callable[[str], Sonuc], sor: Callable[[str], di
     kc.katalogdan_doldur(bulunan, sonuc["taranamadi"])  # canlı okumada 404 dönen depo düşer
     adlar = list(bulunan.values())
     listeler = [e["adaylar"] for e in ekler]
-    sonuc["adaylar"] = kesif_sira.kaynastir(sonuc["adaylar"], listeler, adlar)
+    sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
     sonuc["bakilan_kaynaklar"].append("model")
     sonuc["model"] = (
         f"model yolu (codex): sorgular {'; '.join(o['queries']) or '-'}; ad tahmini "
