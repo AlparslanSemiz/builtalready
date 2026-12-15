@@ -28,15 +28,15 @@ def github_adi(url: object) -> str | None:
 def paragraflar(metin: str) -> Iterator[dict[str, str]]:
     """Debian denetim dosyası paragrafları: {alan: değer}; devam satırları alt satırla birleşir."""
     for blok in metin.split("\n\n"):
-        alan, paragraf = "", {}
+        alan, parcalar = "", {}  # alan → satır listesi: birleştirme sonda (doğrusal)
         for satir in blok.splitlines():
             if satir[:1] in {" ", "\t"} and alan:
-                paragraf[alan] += "\n" + satir[1:]
+                parcalar[alan].append(satir[1:])
             elif ":" in satir:
                 alan, _, deger = satir.partition(":")
-                paragraf[alan] = deger.strip()
-        if paragraf:
-            yield paragraf
+                parcalar[alan] = [deger.strip()]
+        if parcalar:
+            yield {a: "\n".join(p) for a, p in parcalar.items()}
 
 
 def ikili_depolari(sources: str) -> dict[str, str]:

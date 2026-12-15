@@ -1,6 +1,8 @@
 """İhtiyaç metni ayrıştırması: eşleme yalnız GitHub bağlantısıyla (ada göre tahmin yok), anlamsız
 ikili düşer, güvenilmeyen JSON biçim dışıysa aday olmaz."""
 
+import time
+
 from omurga import kesif_tarif as kt
 
 SOURCES = """Package: tmux
@@ -81,3 +83,12 @@ def test_awesome_maddesi_parcalari_bicim_disi_duser():
     assert kt.awesome_parcalari({"project": {"url": "https://example.org"}}) == (None, [])
     assert kt.awesome_parcalari(["liste"]) == (None, [])
     assert kt.awesome_parcalari({"project": "metin"}) == (None, [])
+
+
+def test_paragraf_devam_satirlari_dogrusal():
+    """40 bin devam satırı ikinci dereceden birleştirmede ≈ 1 sn; 200 binde doğrusal kalmalı."""
+    metin = "Package: x\nDescription-en: kisa\n" + " satir satir satir\n" * 200_000
+    basla = time.perf_counter()
+    (p,) = kt.paragraflar(metin)
+    assert time.perf_counter() - basla < 1.0
+    assert p["Description-en"].count("\n") == 200_000

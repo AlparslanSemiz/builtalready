@@ -13,6 +13,7 @@ import zipfile
 import pytest
 
 from omurga import kesif_ihtiyac as ki
+from omurga import kesif_ihtiyac_arsiv as arsiv
 from omurga import kesif_ihtiyac_kur as kur
 from omurga import kesif_katalog_kur
 from omurga import once_var_mi as ovm
@@ -100,7 +101,7 @@ def _zip() -> bytes:
         z.writestr("pages.en/common/fzf.md", "# fzf\n\n> Interactive filter program.\n")
         z.writestr("pages.en/../fzf.md", "> kotu yol\n")  # yol kaçışı
         z.writestr("pages/common/fzf.md", "> başka dil\n")
-        z.writestr("pages.en/linux/fzf.md", "> " + "x" * kur.TLDR_SAYFA_AZAMI)  # sınırı aşar
+        z.writestr("pages.en/linux/fzf.md", "> " + "x" * arsiv.TLDR_SAYFA_AZAMI)  # sınırı aşar
     return tampon.getvalue()
 
 
@@ -124,6 +125,8 @@ class SahteAg:
             urller = ["https://github.com/x/awesome-a", "https://github.com/y/awesome-b", "../.."]
             return json.dumps([{"url": u} for u in urller] + ["bozuk"])
         liste = urllib.parse.unquote(url.split("/lists/")[1].partition("/list_projects")[0])
+        if not url.endswith("&page=1"):  # ikinci sayfa (yalnız `SAYFA` = 1 sınamasında istenir) boş
+            return "[]"
         return json.dumps([{"name": liste, "project": {"url": "https://github.com/b/notes"}}])
 
     def bayt(self, url: str, basliklar: dict, azami: int) -> bytes:
@@ -174,13 +177,13 @@ def test_istek_butcesi_dolunca_durur(dosyalar, monkeypatch):
 
 
 def test_arsiv_siniri_ve_yarim_arsiv_taranamadi(monkeypatch):
-    monkeypatch.setattr(kur, "ACIK_AZAMI", 10)
+    monkeypatch.setattr(arsiv, "ACIK_AZAMI", 10)
     with pytest.raises(Taranamadi, match="sınır"):
-        kur.ac(lzma.compress(b"x" * 100), lzma.LZMADecompressor())
+        arsiv.ac(lzma.compress(b"x" * 100), lzma.LZMADecompressor())
     with pytest.raises(Taranamadi):
-        kur.ac(bz2.compress(b"abc")[:-4], bz2.BZ2Decompressor())
+        arsiv.ac(bz2.compress(b"abc")[:-4], bz2.BZ2Decompressor())
     with pytest.raises(Taranamadi, match="tldr"):
-        kur.tldr_sayfalari(b"zip degil")
+        list(arsiv.tldr_sayfalari(b"zip degil"))
 
 
 def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch):
@@ -252,10 +255,10 @@ def test_hata_iletisine_dis_metin_sizmaz():
         z.writestr("pages.en/common/GIZLI-ICERIK.md", "x" * 100)
     with pytest.raises(Taranamadi) as hata:
         # yerel başlıktaki ad merkez dizinle uyuşmaz: zipfile iletisi iki adı da taşır
-        kur.tldr_sayfalari(tampon.getvalue().replace(b"ICERIK.md", b"ICERIX.md", 1))
+        list(arsiv.tldr_sayfalari(tampon.getvalue().replace(b"ICERIK.md", b"ICERIX.md", 1)))
     assert "GIZLI" not in str(hata.value)
     with pytest.raises(Taranamadi) as hata:
-        kur.ac(b"GIZLI-ICERIK" * 10, lzma.LZMADecompressor())
+        arsiv.ac(b"GIZLI-ICERIK" * 10, lzma.LZMADecompressor())
     assert "GIZLI" not in str(hata.value)
 
 
@@ -290,3 +293,90 @@ def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, mo
     ]
     sonuc = ovm.tara(cumle, model=False)
     assert "kapalı" in sonuc["model"] and "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
+
+
+def test_xz_bellek_siniri_kurucuda_verilir(monkeypatch):
+    monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
+    monkeypatch.setattr(arsiv, "XZ_BELLEK", 1 << 20)
+    with contextlib.closing(sqlite3.connect(":memory:")) as y:
+        y.executescript(kur.YARIM)
+        with pytest.raises(Taranamadi, match="açılamadı"):
+            kur.debian_topla(y)
+
+
+def test_bozuk_liste_adresi_kaydi_duser_toplama_surer():
+    cevap = [{"url": "https://[bad"}, {"url": "https://github.com/x/awesome-a"}, {"url": 3}]
+    assert kur.liste_yollari(cevap) == ["x/awesome-a"]
+
+
+def test_birlestirme_parcalari_once_sinirlar_cikti_ayni(dosyalar, monkeypatch):
+    """60 × 2000 karakterlik parça: önce birleştirip sonra kesmek SQLite uzunluk sınırına takılır
+    (burada 50 bin); sınırlı birleştirme sıralı birleşimin ilk 6000 karakterini aynen verir."""
+    _, katalog = dosyalar
+    yarim, cikis = katalog.with_name("p.yarim"), katalog.with_name("p.db")
+    parcalar = [f"{i:02d}" + "x" * 1998 for i in range(60)]
+    with contextlib.closing(sqlite3.connect(yarim)) as y:
+        y.executescript(kur.YARIM)
+        ters = [(p,) for p in reversed(parcalar)]  # ekleme sırası değil, parça sırası
+        y.executemany("INSERT INTO ham VALUES ('b/notes', 'awesome', ?)", ters)
+        y.commit()
+    asil = sqlite3.connect
+
+    def sinirli(*a: object, **k: object) -> sqlite3.Connection:
+        baglanti = asil(*a, **k)
+        baglanti.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 50_000)
+        return baglanti
+
+    monkeypatch.setattr(kur.sqlite3, "connect", sinirli)
+    kur.yaz(cikis, yarim, katalog, {})
+    monkeypatch.setattr(kur.sqlite3, "connect", asil)
+    assert _metin(cikis) == [("b/notes", "awesome", "\n".join(sorted(parcalar))[:6000])]
+
+
+def test_yazim_hatasinda_gecici_dosya_kalmaz(dosyalar):
+    _, katalog = dosyalar
+    bos = katalog.with_name("bos.yarim")
+    sqlite3.connect(bos).close()  # `ham` tablosu yok: birleştirme hata verir
+    with pytest.raises(sqlite3.OperationalError):
+        kur.yaz(katalog.with_name("h.db"), bos, katalog, {})
+    assert not list(katalog.parent.glob(".*.tmp")) and not katalog.with_name("h.db").exists()
+
+
+def test_surdurulen_kurulum_kesintisizle_ayni_satirlar(dosyalar, monkeypatch):
+    _, katalog = dosyalar
+    kesintisiz, surdurulen = katalog.with_name("a.db"), katalog.with_name("b.db")
+    monkeypatch.setattr(kur, "SAYFA", 1)  # her liste iki sayfa: ilk sayfa yazılıp kesilebilir
+    _kur(monkeypatch, SahteAg(), katalog, kesintisiz)
+    for hata in (3, 5):  # x'in ve y'nin 2. sayfasında kesilir: 1. sayfa sürdürmede yeniden okunur
+        with pytest.raises(kur.Durdu):
+            _kur(monkeypatch, SahteAg(hata_cagrisi=hata), katalog, surdurulen)
+    _kur(monkeypatch, SahteAg(), katalog, surdurulen)
+    assert _metin(surdurulen) == _metin(kesintisiz)  # çoğaltma yok
+
+
+def test_katalog_azami_kesimi(dosyalar, monkeypatch):
+    monkeypatch.setattr(ki, "KATALOG_AZAMI", 1)
+    assert len(ki.ihtiyac_ara([{"fuzzy"}], None, *dosyalar)) == 1
+
+
+def test_bozuk_indeks_metni_nota_sizmaz(dosyalar, monkeypatch):
+    ihtiyac, katalog = dosyalar
+    with contextlib.closing(sqlite3.connect(ihtiyac)) as s:
+        s.executescript('DROP TABLE metin; CREATE VIEW metin AS SELECT * FROM "DIS-METIN-GIZLI";')
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    notlar: dict[str, str] = {}
+    assert ki.katalog_tara("fuzzy finder", notlar)
+    assert "bozuk" in notlar[ki.NOT_ANAHTARI] and "GIZLI" not in notlar[ki.NOT_ANAHTARI]
+
+
+def test_yarida_kalan_liste_yeniden_okununca_cogalmaz(monkeypatch):
+    """Sürdürmede yarım liste baştan okunur; aynı parça ikinci kez yazılmaz (UNIQUE)."""
+    ag = SahteAg()
+    monkeypatch.setattr(kur, "getir", ag.getir)
+    monkeypatch.setattr(kur, "uyu", lambda _: None)
+    with contextlib.closing(sqlite3.connect(":memory:")) as y:
+        y.executescript(kur.YARIM)
+        for _ in range(2):
+            kur.liste_topla(y, kur.Butce(), "x/awesome-a")
+        assert y.execute("SELECT count(*) FROM ham").fetchone() == (1,)

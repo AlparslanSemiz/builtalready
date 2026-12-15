@@ -13,7 +13,6 @@ yazılır (ad, yıldız, dil katalogdan); FTS5 geçici dosyaya yazılır, bitinc
 import argparse
 import bz2
 import contextlib
-import io
 import lzma
 import os
 import pathlib
@@ -22,10 +21,10 @@ import sys
 import tempfile
 import time
 import urllib.parse
-import zipfile
 from datetime import UTC, datetime
 
 from omurga import kesif_ihtiyac, kesif_katalog, kesif_tarif
+from omurga import kesif_ihtiyac_arsiv as arsiv
 from omurga.ag import Taranamadi, getir, getir_bayt, json_oku
 from omurga.kurallar.kesif import REPO_ADI
 
@@ -36,8 +35,7 @@ CEVIRI, KAYNAK = f"{DEBIAN}/i18n/Translation-en.bz2", f"{DEBIAN}/source/Sources.
 BASLIK = {"User-Agent": "need-index/1", "Accept": "application/json"}  # tarayıcı UA'sı 402 döner
 LISTE_SECIMI = (("stars", 300), ("projects_count", 200))  # deneydeki seçim (477 liste)
 ISTEK_BUTCESI, BEKLEME, SAYFA = 1200, 0.4, 1000  # deneyde 769 istek, 429 yok
-SAYFA_AZAMI, ARSIV_AZAMI, ACIK_AZAMI = 128 << 20, 64 << 20, 512 << 20  # bayt
-TLDR_SAYFA_AZAMI = 64 << 10  # tldr sayfası (bayt); depo × kaynak tarifi en çok 6000 karakter (SQL)
+SAYFA_AZAMI, ARSIV_AZAMI = 128 << 20, 64 << 20  # bayt
 uyu = time.sleep  # sınamada sahtesi konur
 YARIM = """
 CREATE TABLE IF NOT EXISTS ham(depo TEXT, kaynak TEXT, parca TEXT, UNIQUE(depo, kaynak, parca));
@@ -54,8 +52,11 @@ BIRLESTIR = """
 CREATE TEMP TABLE kat(anahtar TEXT PRIMARY KEY, id INT, ad TEXT, yildiz INT, dil TEXT);
 INSERT OR IGNORE INTO kat SELECT lower(ad), id, ad, yildiz, dil FROM k.repo;
 INSERT INTO metin(katalog_id, ad, kaynak, metin, yildiz, dil)
-  SELECT r.id, r.ad, h.kaynak, substr(group_concat(h.parca, char(10)), 1, 6000),
-  r.yildiz, r.dil FROM y.ham h JOIN kat r ON r.anahtar = h.depo GROUP BY h.depo, h.kaynak;
+  SELECT r.id, r.ad, h.kaynak, substr(group_concat(h.parca, char(10) ORDER BY h.parca), 1, 6000),
+  r.yildiz, r.dil FROM (
+    SELECT depo, kaynak, parca, sum(length(parca) + 1) OVER (PARTITION BY depo, kaynak
+      ORDER BY parca ROWS UNBOUNDED PRECEDING) - length(parca) - 1 AS bas FROM y.ham
+  ) h JOIN kat r ON r.anahtar = h.depo WHERE h.bas < 6000 GROUP BY h.depo, h.kaynak;
 CREATE INDEX metin_ad ON metin(ad);
 INSERT INTO tarif(tarif) VALUES('rebuild');
 INSERT INTO tarif(tarif) VALUES('optimize');
@@ -101,8 +102,13 @@ def listeleri_sec(butce: Butce) -> list[str]:
 
 def liste_yollari(cevap: list) -> list[str]:
     """Liste dizininden geçerli depo yolları (güvenilmeyen cevap: biçim dışı satır düşer)."""
-    urller = [x.get("url") for x in cevap if isinstance(x, dict)]
-    yollar = [urllib.parse.urlparse(u).path.strip("/") for u in urller if isinstance(u, str)]
+    yollar = []
+    for x in cevap:
+        url = x.get("url") if isinstance(x, dict) else None
+        with contextlib.suppress(ValueError):  # bozuk adres ("https://[bad"): kayıt düşer
+            yollar.append(
+                urllib.parse.urlparse(url).path.strip("/") if isinstance(url, str) else ""
+            )
     return [y for y in yollar if REPO_ADI.fullmatch(y)]
 
 
@@ -136,53 +142,22 @@ def awesome_topla(y: sqlite3.Connection, butce: Butce) -> list[str]:
     return atlanan
 
 
-def ac(veri: bytes, acici: "bz2.BZ2Decompressor | lzma.LZMADecompressor") -> str:
-    """Sıkıştırılmış gövdeyi en çok `ACIK_AZAMI` bayta açar; aşan ya da yarım arşiv `Taranamadi`."""
-    try:
-        acik = acici.decompress(veri, ACIK_AZAMI)
-    except (OSError, EOFError, lzma.LZMAError) as hata:
-        raise Taranamadi(f"arşiv açılamadı ({type(hata).__name__})") from hata
-    if not acici.eof:
-        raise Taranamadi("arşiv yarım ya da açılmış boyut sınırı aşıyor")
-    return acik.decode("utf-8", "replace")
-
-
 def debian_topla(y: sqlite3.Connection) -> dict[str, str]:
     """Debian uzun açıklamaları `ham`'a; ikili paket → depo haritası (tldr eşlemesi için) döner."""
     ikili = kesif_tarif.ikili_depolari(
-        ac(getir_bayt(KAYNAK, BASLIK, ARSIV_AZAMI), lzma.LZMADecompressor())
+        arsiv.ac(
+            getir_bayt(KAYNAK, BASLIK, ARSIV_AZAMI), lzma.LZMADecompressor(memlimit=arsiv.XZ_BELLEK)
+        )
     )
-    ceviri = ac(getir_bayt(CEVIRI, BASLIK, ARSIV_AZAMI), bz2.BZ2Decompressor())
+    ceviri = arsiv.ac(getir_bayt(CEVIRI, BASLIK, ARSIV_AZAMI), bz2.BZ2Decompressor())
     tarifler = ((d, "debian", t) for d, t in kesif_tarif.debian_tarifleri(ceviri, ikili))
     y.executemany("INSERT OR IGNORE INTO ham VALUES (?, ?, ?)", tarifler)
     return ikili
 
 
-def tldr_sayfalari(veri: bytes) -> list[tuple[str, str]]:
-    """Zip'teki İngilizce sayfalar: (komut, metin). Üye diske açılmaz; yalnız `TLDR_YOLU` kalıbına
-    uyan ad (yol kaçışı yok) ve en çok `TLDR_SAYFA_AZAMI` bayt okunur."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(veri)) as arsiv:
-            sayfalar = [_uye_oku(arsiv, uye) for uye in arsiv.infolist()]
-    except (zipfile.BadZipFile, OSError, EOFError) as hata:
-        raise Taranamadi(f"tldr arşivi bozuk ({type(hata).__name__})") from hata
-    return [s for s in sayfalar if s]
-
-
-def _uye_oku(arsiv: zipfile.ZipFile, uye: zipfile.ZipInfo) -> tuple[str, str] | None:
-    m = kesif_tarif.TLDR_YOLU.fullmatch(uye.filename)
-    if not m or uye.is_dir():
-        return None
-    with arsiv.open(uye) as dosya:
-        govde = dosya.read(TLDR_SAYFA_AZAMI + 1)
-    return (
-        (m.group(1), govde.decode("utf-8", "replace")) if len(govde) <= TLDR_SAYFA_AZAMI else None
-    )
-
-
 def tldr_topla(y: sqlite3.Connection, adlar: list[dict[str, str]], veri: bytes) -> None:
     """tldr tariflerini `ham`'a yazar (eşleme `kesif_tarif.tldr_deposu`)."""
-    for komut, metin in tldr_sayfalari(veri):
+    for komut, metin in arsiv.tldr_sayfalari(veri):
         bag, tarif = kesif_tarif.tldr_sayfasi(metin)
         if (depo := kesif_tarif.tldr_deposu(komut, bag, adlar)) and tarif:
             y.execute("INSERT OR IGNORE INTO ham VALUES (?, 'tldr', ?)", (depo, tarif))
