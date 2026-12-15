@@ -16,6 +16,7 @@ import sys
 from datetime import UTC, datetime
 
 from omurga import kaynaklar
+from omurga import kesif_katalog as kc
 from omurga import kesif_kaynaklari as kk
 from omurga import kesif_paketler as kp
 from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
@@ -62,17 +63,20 @@ def kaynak_tara(k, sorgu, taranamadi):
         if hatalar:
             taranamadi[f"{k['ad']} ({len(hatalar)} varyant)"] = "; ".join(hatalar)[:300]
         return adaylar
-    if k["tarama"] == "hn":
-        return kk.hn_ara(sorgu)
+    tarayici = {
+        "hn": kk.hn_ara,
+        "katalog": kc.katalog_tara,
+        "yildizli": kk.yildizli_ara,
+        "npm": lambda s: kk.paket_ara(s, "npm"),
+        "crates": lambda s: kk.paket_ara(s, "crates"),
+    }.get(k["tarama"])
+    if tarayici:
+        return tarayici(sorgu)
     if k["tarama"] == "brew":
         adaylar, bayat = kp.brew_ara(kumeler(sorgu, kk.sozluk()))
         if bayat:  # anahtarda "/": ölçümde "taranamadı" değil, not (önbellekten geldi)
             taranamadi[f"{k['ad']}/önbellek"] = f"{bayat} (ağdan tazelenemedi)"
         return adaylar
-    if k["tarama"] in ("npm", "crates"):
-        return kk.paket_ara(sorgu, k["tarama"])
-    if k["tarama"] == "yildizli":
-        return kk.yildizli_ara(sorgu)
     readme = github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True)
     return liste_ara(readme, sorgu)
 
@@ -94,6 +98,7 @@ def tara(sorgu, kol=None, yildizli=False):
         except BICIM_HATASI as hata:
             taranamadi[k["ad"]] = f"cevap beklenen biçimde değil ({type(hata).__name__})"
     kk.zenginlestir(adaylar, taranamadi)
+    kc.katalogdan_doldur(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
     kk.readme_oku(adaylar, terim, taranamadi)
     komsu = komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
@@ -105,7 +110,7 @@ def tara(sorgu, kol=None, yildizli=False):
         kk.puanla(sirali, bakilan, taranamadi)
     durum = kaynaklar.kayit_durumu(veri)
     for a in sirali:
-        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a))
+        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a) + kc.katalog_notu(a))
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
         a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
     return {
@@ -164,12 +169,17 @@ def tablo(sonuc):
         "",
         "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
         "Bakılan kaynaklar: " + (", ".join(sonuc["bakilan_kaynaklar"]) or "hiçbiri"),
+        *(
+            ["Katalog verisi: " + kc.ATIF]
+            if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+            else []
+        ),
         "Şunlara da bakıldı (komşu konular): "
         + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
     satirlar += [
-        f"Uygulanamadı (kaynak sorguyu kabul etmedi): {ad} ({hucre(neden)})"
+        f"Uygulanamadı (kaynak sorguyu kabul etmedi ya da bu makinede yok): {ad} ({hucre(neden)})"
         for ad, neden in sonuc.get("uygulanamaz", {}).items()
     ]
     return "\n".join(satirlar)
