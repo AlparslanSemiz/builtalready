@@ -35,6 +35,16 @@ BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)
 def getir(url: str, basliklar: dict[str, str] | None = None, azami: int = GOVDE_AZAMI) -> str:
     """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata ve `azami` baytı aşan gövde
     `Taranamadi` (büyük dizin indirmesi sınırı açıkça büyütür, ör. Homebrew dizini)."""
+    try:
+        return getir_bayt(url, basliklar, azami).decode("utf-8")
+    except UnicodeDecodeError as hata:
+        raise Taranamadi("cevap UTF-8 değil") from hata
+
+
+def getir_bayt(
+    url: str, basliklar: dict[str, str] | None = None, azami: int = GOVDE_AZAMI
+) -> bytes:
+    """`getir`'in ham gövdeli biçimi (sıkıştırılmış arşiv); aynı sınırlar ve hata türleri."""
     if not url.startswith("https://"):
         raise Taranamadi("yalnız https")
     basliklar = {"User-Agent": "lonca-once-var-mi", **(basliklar or {})}
@@ -47,10 +57,7 @@ def getir(url: str, basliklar: dict[str, str] | None = None, azami: int = GOVDE_
         raise tur(str(hata)[:120] or type(hata).__name__) from hata
     if len(govde) > azami:
         raise Taranamadi(f"cevap {azami} baytı aşıyor")
-    try:
-        return govde.decode("utf-8")
-    except UnicodeDecodeError as hata:
-        raise Taranamadi("cevap UTF-8 değil") from hata
+    return govde
 
 
 def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
