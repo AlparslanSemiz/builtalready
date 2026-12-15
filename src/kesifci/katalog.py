@@ -64,25 +64,55 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
     }
 
 
-def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None) -> list:
-    """Katalogda bm25 × log yıldız sırasıyla ilk `KATALOG_AZAMI` aday (dil süzgeciyle). Dosya yoksa
-    ya da bozuksa `Uygulanamaz` (tabloda neden ve "yeniden üret"; ölçümü bozmaz)."""
+def _oku(yol: pathlib.Path | None, sorgu: str, parametre: tuple) -> list:
+    """Kataloğu salt okur açıp parametreli sorguyu koşar. Dosya yoksa ya da bozuk/eski şemalıysa
+    `Uygulanamaz` (tabloda neden ve "yeniden üret"; soru ölçülemez olmaz)."""
     yol = yol or katalog_yolu()
-    ifade = fts_ifadesi(kumeler)
     if not yol.is_file():
         raise Uygulanamaz(f"katalog dosyası bu makinede yok ({yol}; kur: kesif_katalog_kur)")
-    if not ifade:
-        return []
     try:
         adres = f"{yol.resolve().as_uri()}?mode=ro"
         with contextlib.closing(sqlite3.connect(adres, uri=True)) as baglanti:
-            satirlar = baglanti.execute(SORGU, (ifade, dil, dil, KATALOG_AZAMI)).fetchall()
-    except sqlite3.Error as hata:  # bozuk ya da eski şemalı dosya: soru ölçülemez olmaz
+            return baglanti.execute(sorgu, parametre).fetchall()
+    except sqlite3.Error as hata:
         raise Uygulanamaz(
             f"katalog bozuk: yeniden üret (kesif_katalog_kur; {hata})"[:160]
         ) from hata
+
+
+def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None) -> list:
+    """Katalogda bm25 × log yıldız sırasıyla ilk `KATALOG_AZAMI` aday (dil süzgeciyle). Dosya yoksa
+    ya da bozuksa `Uygulanamaz` (`_oku`)."""
+    ifade = fts_ifadesi(kumeler)
+    satirlar = _oku(yol, SORGU, (ifade or '""', dil, dil, KATALOG_AZAMI))
+    if not ifade:
+        return []
     adaylar = (katalog_adayi(s, n) for n, s in enumerate(satirlar, 1))
     return [a for a in adaylar if a]
+
+
+KONU_SORGU = (  # komşu konu: konular sütununda öbek, yıldıza göre; tam konu adı Python'da süzülür
+    f"SELECT {SUTUNLAR}, r.arsivli FROM ara JOIN repo r ON r.id = ara.rowid "  # noqa: S608  # sabit
+    "WHERE ara MATCH ? AND (? IS NULL OR lower(r.dil) = ?) ORDER BY r.yildiz DESC LIMIT ?"
+)
+
+
+def konu_ara(konu: str, dil: str | None, yol: pathlib.Path | None = None) -> list:
+    """Komşu konu araması (I-397) GitHub kotası yerine katalogda: konusu tam `konu` olan depolar,
+    yıldıza göre ilk `KATALOG_AZAMI` (konu tırnaklı FTS5 öbeği). Dosya yoksa `Uygulanamaz`."""
+    ifade = 'konular : "{}"'.format(" ".join(konu.replace('"', " ").replace("-", " ").split()))
+    satirlar = _oku(yol, KONU_SORGU, (ifade, dil, dil, 5 * KATALOG_AZAMI))
+    tam = [s for s in satirlar if konu in (s[2] or "").split()][:KATALOG_AZAMI]
+    adaylar = (katalog_adayi(s, n) for n, s in enumerate(tam, 1))
+    return [a for a in adaylar if a]
+
+
+def konu_tara(sorgu: str, konu: str) -> list:
+    """Komşu konu: önce katalogda (kotasız); katalog bu makinede yoksa GitHub aramasıyla."""
+    try:
+        return konu_ara(konu, kesif_sira.terimler(sorgu, kk.sozluk())[1])
+    except Uygulanamaz:
+        return kk.komsu_ara(sorgu, konu)
 
 
 def katalog_tara(sorgu: str) -> list:
