@@ -20,6 +20,7 @@ KOTA_BEKLEME = 30  # saniye: kota aşımında tek yeniden deneme öncesi (dakika
 KOTA_TAVANI = 65  # saniye: kotanın sıfırlanmasını en çok bu kadar bekle (pencere 60 sn)
 ESZAMAN_AZAMI = 8  # aynı anda en çok bu kadar istek (GitHub ikincil sınırı yığılmayı cezalandırır)
 ESZAMAN = threading.BoundedSemaphore(ESZAMAN_AZAMI)
+ISTEMCI = "tool-search/1"  # dış isteklerin User-Agent'ı: nötr (proje ya da kullanıcı adı taşımaz)
 ARAMA_KILIDI = threading.Lock()
 
 
@@ -66,7 +67,7 @@ def getir_bayt(
     """`getir`'in ham gövdeli biçimi (sıkıştırılmış arşiv); aynı sınırlar ve hata türleri."""
     if not url.startswith("https://"):
         raise Taranamadi("yalnız https")
-    basliklar = {"User-Agent": "lonca-once-var-mi", **(basliklar or {})}
+    basliklar = {"User-Agent": ISTEMCI, **(basliklar or {})}
     istek = urllib.request.Request(url, headers=basliklar)  # noqa: S310  # yalnız https (üstte)
     try:
         with ESZAMAN, urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:  # noqa: S310  # yalnız https
