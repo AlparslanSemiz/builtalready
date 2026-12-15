@@ -14,6 +14,7 @@ from time import monotonic
 
 from omurga.baglayicilar.surec import Ortam, ZamanAsimi, kos
 from omurga.cekirdek.turler import HATA_TAVANI, Hukum, KanitPaketi
+from ortak import goz_sozlesme
 
 ISTEM = """Sen Lonca'nın müfettişisin (bağımsız göz). İşi yapan sen değilsin; aşağıdaki BRİF, KAPI
 ÇIKTISI, FARK ve TESLİM'e bakıp hüküm ver. Fark brifin amacını ve kabul ölçütlerini gerçekten
@@ -94,6 +95,7 @@ class CodexGoz:
     olcum: list[dict]
     zaman_asimi: float = 600
     calistir: Callable[[str], tuple[dict | None, dict]] | None = None
+    sarmalayici: str = ""  # `ocak`: root sahipli sarmalayıcı (ayar `model.codex_sarmalayici`)
 
     def hukum(self, paket: KanitPaketi) -> Hukum:
         """Kanıt paketine hüküm; her yolda ölçüm havuza girer."""
@@ -123,7 +125,36 @@ class CodexGoz:
         return Hukum(veri["sonuc"], veri["neden"], self.aile, bulgular, bayraklar=bayraklar(veri))
 
     def _kos(self, istem: str) -> tuple[dict | None, dict]:
-        """(hüküm verisi ya da None, ölçüm). Göz boş dizinde; şema ve çıktı ayrı geçici dizinde."""
+        """(hüküm verisi ya da None, ölçüm). Doğrudan ya da sarmalayıcıyla; ayrıştırma yalnız
+        burada (güven sınırı, omurga/sinirlar.toml)."""
+        try:
+            kod, jsonl, metin, hata = (
+                self._sarmalayicidan if self.sarmalayici else self._dogrudan
+            )(istem)
+        except ZamanAsimi:
+            return None, {"hata": f"süre kutusu doldu ({self.zaman_asimi:g} sn)"}
+        if self.sarmalayici and kod == 0:
+            try:
+                donus = json.loads(metin or "")
+                goz_sozlesme.cikti_dogrula(donus)
+            except (ValueError, TypeError) as bozuk:
+                return None, {
+                    "hata": f"sarmalayıcı çıktısı sözleşmeye uymuyor: {bozuk}"[:HATA_TAVANI]
+                }
+            kod, jsonl, metin, hata = (donus[a] for a in goz_sozlesme.CIKTI)
+        olcum = kullanim(jsonl)
+        if kod != 0 or metin is None:
+            return None, olcum | {"hata": f"codex {kod}: {hata[-HATA_TAVANI:]}"}
+        try:
+            veri = json.loads(metin)
+        except ValueError as bozuk:
+            return None, olcum | {"hata": f"çıktı okunamadı: {bozuk}"[:HATA_TAVANI]}
+        if veri is None:
+            return None, olcum | {"hata": "çıktı boş: null"}
+        return veri, olcum
+
+    def _dogrudan(self, istem: str) -> tuple[int, str, str | None, str]:
+        """Mac ve yerel: `codex exec` boş dizinde; şema ve çıktı ayrı geçici dizinde."""
         with (
             tempfile.TemporaryDirectory(prefix="lonca-goz-") as bos,
             tempfile.TemporaryDirectory(prefix="lonca-goz-cikti-") as dis,
@@ -135,19 +166,22 @@ class CodexGoz:
             komut = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
                      "-C", bos, "--output-schema", str(sema), "-o", str(cikis), "--json",
                      "-"]  # fmt: skip
+            kod, jsonl, hata = kos(
+                komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)
+            )
             try:
-                kod, jsonl, hata = kos(
-                    komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)
-                )
-            except ZamanAsimi:
-                return None, {"hata": f"süre kutusu doldu ({self.zaman_asimi:g} sn)"}
-            olcum = kullanim(jsonl)
-            if kod != 0 or not cikis.exists():
-                return None, olcum | {"hata": f"codex {kod}: {hata[-HATA_TAVANI:]}"}
-            try:
-                veri = json.loads(cikis.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as bozuk:
-                return None, olcum | {"hata": f"çıktı okunamadı: {bozuk}"[:HATA_TAVANI]}
-            if veri is None:
-                return None, olcum | {"hata": "çıktı boş: null"}
-            return veri, olcum
+                metin = cikis.read_text(encoding="utf-8") if cikis.exists() else None
+            except (OSError, ValueError) as bozuk:  # disk, izin, geçersiz UTF-8
+                return kod, jsonl, None, f"çıktı okunamadı: {bozuk}"
+        return kod, jsonl, metin, hata
+
+    def _sarmalayicidan(self, istem: str) -> tuple[int, str, str | None, str]:
+        """`ocak`: `mufettis-codex` kimliğinde root sahipli sarmalayıcı, argümansız sudo; girdi ve
+        çıktı `ortak/goz_sozlesme.py`. Ham akış çağırana gelmez; dönen metin `_kos`'ta ayrışır."""
+        with tempfile.TemporaryDirectory(prefix="lonca-goz-") as bos:
+            girdi = goz_sozlesme.girdi_yaz(istem, self.sema)
+            kod, cikti, hata = kos(
+                ["sudo", "-n", "-u", "mufettis-codex", self.sarmalayici],
+                Ortam(Path(bos), self.degiskenler, girdi, self.zaman_asimi),
+            )
+        return kod, "", cikti, hata

@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import time
+from collections.abc import Callable
 
 from omurga.ag import BICIM_HATASI, Taranamadi, getir, json_oku
 from omurga.kurallar import kesif_paket
@@ -25,14 +26,14 @@ BREW_DOSYALARI = {
 }
 
 
-def onbellek_dizini():
+def onbellek_dizini() -> pathlib.Path:
     """Kullanıcı önbellek dizini (depo dışı): `$XDG_CACHE_HOME` ya da `~/.cache`, altında
     `lonca-kesifci`."""
     kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
     return pathlib.Path(kok) / "lonca-kesifci"
 
 
-def brew_indir():
+def brew_indir() -> list[list]:
     """Homebrew dizinini ve 30 günlük kurulum analitiğini indirip sade kayıtlara çevirir."""
     veri = {
         ad: json_oku(getir(f"{BREW_API}/{yol}", azami=DIZIN_AZAMI), tur=dict if "_" in ad else list)
@@ -45,7 +46,9 @@ def brew_indir():
         raise Taranamadi(f"Homebrew dizini biçim dışı ({type(hata).__name__})") from hata
 
 
-def onbellekli(ad, indir, simdi=None):
+def onbellekli(
+    ad: str, indir: Callable[[], list], simdi: float | None = None
+) -> tuple[list, str | None]:
     """`ad` önbellek dosyasının kayıtları ve bayatlık notu (taze ise None). Dosya bir günden
     eskiyse ya da yoksa `indir()` denenir; ağ hatasında ≤ `OMUR` önbellek "bayat" döner."""
     yol = onbellek_dizini() / f"{ad}.json"
@@ -67,12 +70,12 @@ def onbellekli(ad, indir, simdi=None):
 
 
 @functools.cache
-def brew_dizini():
+def brew_dizini() -> tuple[list, str | None]:
     """Süreç içinde bir kez okunan Homebrew kayıtları ve bayatlık notu."""
     return onbellekli("brew", brew_indir)
 
 
-def brew_ara(kumeler):
+def brew_ara(kumeler: list[set[str]]) -> tuple[list[dict], str | None]:
     """Homebrew'da yerel arama: (adaylar, bayatlık notu)."""
     kayitlar, bayat = brew_dizini()
     bulunan = kesif_paket.yerel_ara(kayitlar, kumeler)

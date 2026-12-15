@@ -16,13 +16,13 @@ from omurga.baglayicilar.surec import KOK
 from omurga.cekirdek.turler import HATA_TAVANI, KosuKaydi, KotaOkumasi
 
 
-def toml_oku(yol):
+def toml_oku(yol: str | Path) -> dict:
     """Repo kökünden göreli TOML dosyasını okur."""
     with (KOK / yol).open("rb") as f:
         return tomllib.load(f)
 
 
-def maskeli(deger, maske: Callable[[str], str]):
+def maskeli(deger: object, maske: Callable[[str], str]) -> object:
     """Kayda giden her dizge (iç içe) maskeden geçer ve kısaltılır; tek nokta."""
     if isinstance(deger, str):
         return maske(deger)[:HATA_TAVANI]

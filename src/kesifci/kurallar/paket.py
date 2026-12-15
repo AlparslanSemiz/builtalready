@@ -14,7 +14,7 @@ ESIK, UZUN_ESIK, AZAMI = 0.5, 0.3, 10  # ağırlıklı ilgi eşiği (üçten ço
 BREW = "https://formulae.brew.sh"
 
 
-def _depo(*adresler):
+def _depo(*adresler: object) -> str | None:
     """İlk GitHub deposu adresinden `sahip/depo`; yoksa None."""
     for adres in adresler:
         if isinstance(adres, str) and (m := kesif.DEPO.search(adres)):
@@ -22,13 +22,13 @@ def _depo(*adresler):
     return None
 
 
-def _sayi(metin):
+def _sayi(metin: object) -> int:
     """Analitik sayısı ("120,345") tamsayı; okunamazsa 0."""
     rakam = re.sub(r"[,.]", "", str(metin))
     return int(rakam) if rakam.isdigit() else 0
 
 
-def brew_kayitlari(formuller, casklar, kurulum):
+def brew_kayitlari(formuller: list[dict], casklar: list[dict], kurulum: dict) -> list[list]:
     """formula.json ve cask.json'dan sade kayıtlar: (ad, açıklama, depo, kurulum/30 gün, tür).
     `kurulum`: {"formula": analitik, "cask": analitik} (her biri `items` listeli)."""
     sayi = {
@@ -49,11 +49,13 @@ def brew_kayitlari(formuller, casklar, kurulum):
     return kayitlar
 
 
-def _metin(kayit):
+def _metin(kayit: list) -> str:
     return re.sub(r"[-_/@]", " ", f"{kayit[0]} {kayit[1]}").lower()
 
 
-def yerel_ara(kayitlar, terim_kumeleri, azami=AZAMI):
+def yerel_ara(
+    kayitlar: list[list], terim_kumeleri: list[set[str]], azami: int = AZAMI
+) -> list[tuple[float, list]]:
     """Terim kümelerinin IDF ağırlıklı ilgisi eşiği geçen kayıtlar (üçten çok terimde `UZUN_ESIK`
     ve en az iki terim), (ilgi, kurulum) azalan; en çok `azami`. Her biri (ilgi, kayıt)."""
     if not terim_kumeleri or not kayitlar:
@@ -75,7 +77,7 @@ def yerel_ara(kayitlar, terim_kumeleri, azami=AZAMI):
     return bulunan[:azami]
 
 
-def brew_adayi(kayit, sira):
+def brew_adayi(kayit: list, sira: int) -> dict:
     """Yerel arama kaydından aday: GitHub deposu varsa depo adıyla (birleşir), yoksa formül
     sayfasıyla. Kurulum kullanım kanıtıdır (`brew_kurulum`)."""
     ad, aciklama, depo, kurulum, tur = kayit
@@ -90,7 +92,7 @@ def brew_adayi(kayit, sira):
     }
 
 
-def paket_notu(aday):
+def paket_notu(aday: dict) -> list[str]:
     """Kalite notuna olumlu kanıt: hangi paket yöneticisinde, kaç kurulum (ör. "brew formula:
     72.620 kurulum/30 gün"); paketli değilse boş."""
     if not aday.get("paketli"):
