@@ -10,12 +10,16 @@ seçildi. Aşırı uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 import itertools
 import math
 import re
+from collections.abc import Iterable, Sequence
 from datetime import date
+from typing import Any
 
-from omurga.kurallar.kesif import gecen
+from omurga.kurallar.kesif import Aday, gecen
+
+Sozluk = dict[str, Any]  # `omurga/kesif_sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
 
-def terimler(sorgu, sozluk):
+def terimler(sorgu: str, sozluk: Sozluk) -> tuple[list[str], str | None]:
     """Aramaya girecek sözcükler ve dil süzgeci: dolgu ve -ly zarfı düşer, dil adı süzgece döner."""
     sozler, dil, dolgu = [], None, set(sozluk["dolgu"])
     for s in re.findall(r"[\w-]+", sorgu.lower()):
@@ -32,7 +36,7 @@ README = " in:name,description,readme"  # bu varyantın bulduğu adayın README 
 UZUN = 4  # daha çok terimde bütün terimler birlikte (VE) hemen hiç eşleşmez: yalnız ikililer
 
 
-def tekil(soz):
+def tekil(soz: str) -> str:
     """Kaba tekil (GitHub araması çoğulu tekile eşlemiyor: sessions ≠ session): ies → y; ches, shes,
     xes, sses → es düşer; yoksa s düşer."""
     if len(soz) <= 4 or soz.endswith(("ss", "us", "is")):
@@ -42,7 +46,9 @@ def tekil(soz):
     return soz[:-2] if soz.endswith(("ches", "shes", "xes", "sses")) else soz.removesuffix("s")
 
 
-def varyantlar(sorgu, sozluk, azami=8, guclu=()):
+def varyantlar(
+    sorgu: str, sozluk: Sozluk, azami: int = 8, guclu: Sequence[tuple[str, str]] = ()
+) -> list[tuple[str, str | None]]:
     """GitHub repo araması için en çok `azami` (sorgu, sıralama) varyantı, öncelik sırasıyla: tam
     terimler, eş anlamlısı (eşi olmayan terim tekil), README'de de geçenler (yıldıza
     göre: açıklaması terimi taşımayan yerleşik araç), iki-üç terimde birleşik konu
@@ -83,7 +89,7 @@ def varyantlar(sorgu, sozluk, azami=8, guclu=()):
     return list(dict.fromkeys((q + ek, sira) for q, sira in aday))[:azami]
 
 
-def sigdir(sozler, azami):
+def sigdir(sozler: Sequence[str], azami: int) -> str:
     """Sözcükleri sırayla, boşlukla birleşik metin `azami` karakteri aşmayacak kadar alır."""
     metin = ""
     for s in sozler:
@@ -93,13 +99,13 @@ def sigdir(sozler, azami):
     return metin or sozler[0][:azami]
 
 
-def kumeler(sorgu, sozluk):
+def kumeler(sorgu: str, sozluk: Sozluk) -> list[set[str]]:
     """Her arama terimi için {terim, eş anlamlıları} kümesi (ilgi ölçüsü)."""
     sozler, _ = terimler(sorgu, sozluk)
     return [{s, *sozluk["es_anlam"].get(s, [])} for s in sozler]
 
 
-def ilgi(aday, terim_kumeleri):
+def ilgi(aday: Aday, terim_kumeleri: Sequence[set[str]]) -> float:
     """Terim kümelerinden kaçının adayın metninde (ad, açıklama, konu, README girişi) geçtiği."""
     if not terim_kumeleri:
         return 0.0
@@ -108,13 +114,13 @@ def ilgi(aday, terim_kumeleri):
     return sum(any(gecen([t], metin) for t in k) for k in terim_kumeleri) / len(terim_kumeleri)
 
 
-def rrf(sira, k=10):
+def rrf(sira: int, k: int = 10) -> float:
     """Karşılıklı sıra kaynaşması (reciprocal rank fusion) katkısı: kaynağın kendi sıralaması
     (GitHub en iyi eşleşme, npm/crates arama puanı) birden çok varyantta toplanır."""
     return 1 / (k + sira)
 
 
-def _log(deger):
+def _log(deger: object) -> float:
     return math.log10(1 + deger) if isinstance(deger, int) and deger > 0 else 0.0
 
 
@@ -128,7 +134,7 @@ KULLANIM = 8  # kanıt ağırlığı (4. tur: 4 → 8; 10k ile 100k yıldız ara
 TAVAN = {"npm": 9.5, "pypi": 9.0, "cargo": 7.5, "yildiz": 5.5, "brew": 5.7, "bagimli": 5.0}
 
 
-def kullanim(aday):
+def kullanim(aday: Aday) -> float:
     """En güçlü kullanım kanıtı, 0-1 (yıldız, ekosisteminde indirme, bağımlı, Homebrew kurulumu)."""
     kanit = [
         ("yildiz", aday["yildiz"]),
@@ -139,13 +145,13 @@ def kullanim(aday):
     return min(1.0, max(_log(d) / TAVAN.get(e, TAVAN["npm"]) for e, d in kanit))
 
 
-def _son_tarih(aday):
+def _son_tarih(aday: Aday) -> date | None:
     tarihler = [aday.get(k) for k in ("son_surum", "son_itme")]
     gecerli = [t for t in tarihler if isinstance(t, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", t)]
     return date.fromisoformat(max(gecerli)) if gecerli else None
 
 
-def kalite_notlari(aday, bugun):
+def kalite_notlari(aday: Aday, bugun: date) -> list[str]:
     """Adayı geride bırakan kısa notlar (eleme değil): arşivli, 2 yıldır güncelleme yok, lisans
     yok ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome yok)."""
     son = _son_tarih(aday)
@@ -164,7 +170,7 @@ def kalite_notlari(aday, bugun):
     return [n for n, var in notlar if var]
 
 
-def puan(aday, terim_kumeleri, bugun, enust=1.0):
+def puan(aday: Aday, terim_kumeleri: Sequence[set[str]], bugun: date, enust: float = 1.0) -> float:
     """Sıralama puanı: ilgi ağır basar; kullanım (yıldız, indirme, bağımlı, awesome bölümü) ilgiyle
     ölçeklenir (ünlü ama ilgisiz aday öne geçmesin); kaynak sırası (RRF), kaynak çokluğu ve son
     bir yılda bakım ekler; her kalite notu belirgin düşürür (arşiv iki kat). İlgi havuzun en
@@ -183,7 +189,9 @@ def puan(aday, terim_kumeleri, bugun, enust=1.0):
     )
 
 
-def komsu_konular(adaylar, terim_kumeleri, genel, azami=3):
+def komsu_konular(
+    adaylar: Iterable[Aday], terim_kumeleri: Sequence[set[str]], genel: set[str], azami: int = 3
+) -> list[str]:
     """Sözde ilgi geri beslemesi: ilgili ilk adayların (ilgi ≥ 0,5) GitHub konularından sorguda
     olmayan, genel olmayan ve en az iki adayda geçen en sık `azami` konu."""
     sorgu = {t for k in terim_kumeleri for t in k}
@@ -198,19 +206,19 @@ def komsu_konular(adaylar, terim_kumeleri, genel, azami=3):
     return sik[:azami]
 
 
-def sirala(adaylar, terim_kumeleri, bugun):
+def sirala(adaylar: Iterable[Aday], terim_kumeleri: Sequence[set[str]], bugun: date) -> list[Aday]:
     """Puana göre azalan (ilgi havuzun en ilgili adayına göre); eşitlikte yıldız."""
     adaylar = list(adaylar)
     enust = max((ilgi(a, terim_kumeleri) for a in adaylar), default=1.0)
 
-    def anahtar(a):
+    def anahtar(a: Aday) -> tuple[float, int]:
         yildiz = a["yildiz"] if isinstance(a["yildiz"], int) else -1
         return (-puan(a, terim_kumeleri, bugun, enust), -yildiz)
 
     return sorted(adaylar, key=anahtar)
 
 
-def hn_uygun(baslik, link, terim_kumeleri):
+def hn_uygun(baslik: str, link: str | None, terim_kumeleri: Sequence[set[str]]) -> bool:
     """HN sonucu aday olur yalnız bağlantı GitHub deposuysa ve başlıkta bir sorgu terimi geçerse."""
     depo = re.fullmatch(r"https?://github\.com/[\w.-]+/[\w.-]+/?", link or "")
     return bool(depo) and any(gecen([t], baslik) for k in terim_kumeleri for t in k)

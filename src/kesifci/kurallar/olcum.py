@@ -1,8 +1,13 @@
 """Altın sorgu setinde ölçüm (saf; `omurga once-var-mi --olc`): ilk 10 isabeti, soru durumu
 (geçti, kaçtı, ölçülemedi), bulan ve kaçıran kaynak, koşu kararı (yalnız çekirdek)."""
 
+from collections.abc import Iterable
+from typing import Any
 
-def isabet(adaylar, kabul, ilk=10):
+from omurga.kurallar.kesif import Aday
+
+
+def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:
     """İlk `ilk` adayda kabul edilen ilk cevabın (sıra, aday) çifti; yoksa None."""
     kabuller = {k.lower() for k in kabul}
     for sira, a in enumerate(adaylar[:ilk], 1):
@@ -11,11 +16,11 @@ def isabet(adaylar, kabul, ilk=10):
     return None
 
 
-def _kaynak_adi(etiket):
-    return etiket.split(" (")[0]
+def _kaynak_adi(etiket: str) -> str:
+    return etiket.split(" (", 1)[0]
 
 
-def degerlendir(sorgu, sonuc):
+def degerlendir(sorgu: dict[str, Any], sonuc: dict[str, Any]) -> tuple[str, bool, list[str]]:
     """Bir altın sorgunun durumu ve tablo satırı. Durum: kabul edilen cevap ilk 10'da ise `gecti`
     (bir kaynak taranamasa da); yoksa en az bir kaynak taranamadıysa `olculemedi`, hepsi
     tarandıysa `kacti`. Bulan kaynak: cevap o kaynağın adaylarında herhangi bir sırada. Kalite
@@ -46,7 +51,7 @@ def degerlendir(sorgu, sonuc):
     )
 
 
-def olcum_raporu(sonuclar):
+def olcum_raporu(sonuclar: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> tuple[str, int]:
     """(altın sorgu, tara sonucu) çiftlerinden Markdown rapor ve koşu kararı (yalnız çekirdek):
     hepsi geçtiyse GEÇER (0), en az biri kaçtıysa KALDI (1), kaçan yok ama ölçülemeyen varsa
     ÖLÇÜLEMEDİ (2; yeniden koşulur). Çekirdek dışı ayrı bölümdür, karara girmez."""
