@@ -7,6 +7,8 @@ olarak kalır, ayrıştırma yine çağıranda)."""
 import contextlib
 import hashlib
 import json
+import os
+import stat
 import tempfile
 import time
 from collections.abc import Iterator
@@ -16,13 +18,15 @@ from omurga.kesif import _dis
 
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
 DURUM: dict[str, Path | None] = {"dizin": None}
-SAYAC = {"disk": 0, "ag": 0}
+SAYAC = {"disk": 0, "ag": 0, "yazilamadi": 0}
 
 
 @contextlib.contextmanager
 def acik(dizin: Path | None) -> Iterator[dict[str, int]]:
-    """`dizin` verilirse blok boyunca önbellek açık; diskten ve ağdan gelen çağrı sayısını verir."""
-    DURUM["dizin"], SAYAC["disk"], SAYAC["ag"] = dizin, 0, 0
+    """`dizin` verilirse blok boyunca önbellek açık; diskten, ağdan gelen ve diske yazılamayan
+    çağrı sayısını verir."""
+    DURUM["dizin"] = dizin
+    SAYAC.update(disk=0, ag=0, yazilamadi=0)
     try:
         yield SAYAC
     finally:
@@ -36,14 +40,39 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
         return _dis.github(yol, parametre, ham)
     anahtar = json.dumps([yol, parametre or {}, ham], sort_keys=True, ensure_ascii=False)
     dosya = dizin / f"{hashlib.sha256(anahtar.encode()).hexdigest()}.txt"
-    with contextlib.suppress(OSError):
-        if time.time() - dosya.stat().st_mtime < TAZELIK:
-            SAYAC["disk"] += 1
-            return dosya.read_text(encoding="utf-8")
+    if (metin := _oku(dosya)) is not None:
+        SAYAC["disk"] += 1
+        return metin
     metin = _dis.github(yol, parametre, ham)
     SAYAC["ag"] += 1
-    dizin.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=dizin, delete=False) as gecici:
-        gecici.write(metin)
-    Path(gecici.name).replace(dosya)
+    _yaz(dosya, metin)
     return metin
+
+
+def _oku(dosya: Path) -> str | None:
+    """Taze, olağan dosya; sembolik bağ, başka tür dosya, okunamayan ya da eski kayıt ıskadır."""
+    try:
+        bilgi = dosya.lstat()
+        if not stat.S_ISREG(bilgi.st_mode) or time.time() - bilgi.st_mtime >= TAZELIK:
+            return None
+        tanitici = os.open(dosya, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(tanitici, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, ValueError):  # UnicodeDecodeError dahil
+        return None
+
+
+def _yaz(dosya: Path, metin: str) -> None:
+    """Aynı dizinde geçici dosyadan yerine koyar (hedefteki bağ izlenmez); hata ölümcül değil."""
+    gecici = None
+    try:
+        dosya.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tanitici, ad = tempfile.mkstemp(dir=dosya.parent, prefix=".yaz-", suffix=".tmp")
+        gecici = Path(ad)
+        with os.fdopen(tanitici, "w", encoding="utf-8") as f:
+            f.write(metin)
+        gecici.replace(dosya)
+    except OSError:
+        SAYAC["yazilamadi"] += 1
+        if gecici is not None:
+            gecici.unlink(missing_ok=True)

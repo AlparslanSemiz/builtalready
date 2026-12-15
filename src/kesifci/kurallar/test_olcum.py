@@ -35,3 +35,29 @@ def test_model_ozeti_gercek_durumu_soyler():
     karisik = acik([dustu, {"model": "model yolu (codex): sorgular a"}, {"model": ""}], True)
     assert karisik == "Model yolu: açık; 1 cümlede kullanıldı, 1 cümlede düştü (codex koşmadı)"
     assert acik([dustu], False) == "Model yolu: kapalı (--modelsiz)"
+
+
+def _sonuc(adlar, taranamadi=None):
+    adaylar = [temel.bos_aday(a, "") | {"kaynak": ["hn"]} for a in adlar]
+    return {"adaylar": adaylar, "bakilan_kaynaklar": ["hn"], "taranamadi": taranamadi or {}}
+
+
+def test_ilk_on_ve_ilk_uc_sinirlari():
+    adlar = [f"x/a{i}" for i in range(1, 13)]
+    assert olcum.degerlendir({"metin": "q", "kabul": ["x/a10"]}, _sonuc(adlar))[0] == "gecti"
+    assert olcum.degerlendir({"metin": "q", "kabul": ["x/a11"]}, _sonuc(adlar))[0] == "kacti"
+    assert olcum.degerlendir({"metin": "q", "kabul": ["x/a3"]}, _sonuc(adlar))[1] is True
+    assert olcum.degerlendir({"metin": "q", "kabul": ["x/a4"]}, _sonuc(adlar))[1] is False
+
+
+def test_en_iyi_cevap_harf_duyarsiz_zenginlestirme_hatasi_olculemedi_degil():
+    durum, ilk3, satir = olcum.degerlendir(
+        {"metin": "q", "kabul": ["X/A2"]}, _sonuc(["x/a1", "x/a2"], {"repos/x/a1": "404"})
+    )
+    assert (durum, ilk3, satir[2], satir[3]) == ("gecti", True, "2.", "hn")
+    yok = _sonuc(["x/a1"], {"repos/x/a1": "404"})
+    assert olcum.degerlendir({"metin": "q", "kabul": ["o/b"]}, yok)[0] == "kacti"
+    assert (
+        olcum.degerlendir({"metin": "q", "kabul": ["o/b"]}, yok | {"taranamadi": {"hn": "x"}})[0]
+        == "olculemedi"
+    )

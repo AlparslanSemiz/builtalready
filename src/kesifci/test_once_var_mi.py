@@ -217,7 +217,7 @@ def test_yazilan_sakli_sorgularla_kosar(monkeypatch, capsys):
 
 def test_altin_set_semali_cekirdek_yirmi_cevap_sorguda_gecmez():
     """Altın set kolaylaştırılmaz: çekirdek tam 20, cevabın (depo adının) kendisi sorguda yok."""
-    veri = toml_oku(ovm.ALTIN)
+    veri = toml_oku(ovm.sinav.ALTIN)
     assert sema.denetleyici("altin_sorgular")(veri) == []
     assert sum(s["cekirdek"] for s in veri["sorgu"]) == 20
     for s in veri["sorgu"]:
@@ -258,7 +258,7 @@ def test_sozluk_cevap_adi_tasimaz():
     iki_yonlu = {d for k, v in es.items() for d in v if k in es.get(d, [])}
     degerler = set(sozluk["diller"].values())
     degerler |= {s for v in es.values() for d in v for s in d.split()} - iki_yonlu
-    for s in toml_oku(ovm.ALTIN)["sorgu"]:
+    for s in toml_oku(ovm.sinav.ALTIN)["sorgu"]:
         sorgu = set(re.findall(r"[\w]+", s["metin"].lower()))
         for k in s["kabul"]:
             ad = k.split("/")[1].lower()

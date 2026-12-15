@@ -86,14 +86,19 @@ BASLIK = "| sorgu | ilk 10 | en iyi cevap | bulan kaynak | kaçıran kaynak | ta
 DUSTU = "model yolu kullanılamadı: "
 
 
+def model_durumu(sonuclar: Iterable[dict[str, Any]]) -> tuple[int, list[str]]:
+    """Model yolunun kullanıldığı cümle sayısı ve düştüğü cümlelerin nedenleri."""
+    durumlar = [str(s.get("model") or "") for s in sonuclar]
+    kullanildi = sum(d.startswith("model yolu (") for d in durumlar)
+    return kullanildi, [d.removeprefix(DUSTU) for d in durumlar if d.startswith(DUSTU)]
+
+
 def model_ozeti(sonuclar: Iterable[dict[str, Any]], acik: bool) -> str:
     """`--olc` başlığı: model yolunun gerçek durumu (kaç cümlede kullanıldı, kaçında düştü ve
     neden); açıkken hepsi düştüyse başlık bunu söyler (taban sonucu "model açık" görünmesin)."""
     if not acik:
         return "Model yolu: kapalı (--modelsiz)"
-    durumlar = [str(s.get("model") or "") for s in sonuclar]
-    kullanildi = sum(d.startswith("model yolu (") for d in durumlar)
-    dusen = [d.removeprefix(DUSTU) for d in durumlar if d.startswith(DUSTU)]
+    kullanildi, dusen = model_durumu(sonuclar)
     nedenler = f" ({'; '.join(sorted(set(dusen)))[:200]})" if dusen else ""
     if dusen and not kullanildi:
         return f"Model yolu: açık AMA HİÇ KULLANILAMADI, {len(dusen)} cümlede düştü{nedenler}"

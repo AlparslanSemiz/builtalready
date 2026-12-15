@@ -1,26 +1,63 @@
-"""Kalıcı sınav (`omurga once-var-mi --sinav <dosya> [--ayrinti] [--onbellek]`): sınav dosyasını
-(depo dışında; biçim `kurallar/sinav.sorular`) kısa ve cümle sorgusu için, model kapalı ve açık
-ayrı ayrı koşar; ilk 10 ve ilk 3 özetini basar. Her koşu geçmiş dosyasına (`gecmis_yolu`) tarih,
-commit, sınav özeti (içerik karması), kip ve sayılarla eklenir; aynı sınavın bir önceki koşusuyla
-fark gösterilir. Varsayılan çıktı sorgu metni ve depo adı basmaz (`--ayrinti` basar). Model kipi
-yalnız cümle sorgusunu değiştirir: kısa sorgu iki kipte bir kez taranır."""
+"""Kalıcı sınav (`omurga once-var-mi --sinav <dosya> [--ayrinti] [--onbellek] [--modelsiz]`): sınav
+dosyasını (depo dışında; biçim `kurallar/sinav.sorular`) kısa ve cümle sorgusu için, model kapalı ve
+açık ayrı ayrı koşar (`--modelsiz`: yalnız kapalı kollar); ilk 10 ve ilk 3 özetini basar. Her koşu
+geçmiş dosyasına (`gecmis_yolu`) tarih, commit, sınav özeti (içerik karması), kip, model durumu ve
+sayılarla eklenir (sorgu metni ve depo adı yazılmaz); aynı sınavın bir önceki koşusuyla fark
+gösterilir. Varsayılan çıktı sorgu metni ve depo adı basmaz (`--ayrinti` basar). Kısa sorgu (model
+görmez) iki kipte bir kez taranır. Geçmiş ya da önbellek yazılamazsa sonuç yine basılır, not
+düşer."""
 
+import argparse
 import hashlib
 import json
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from omurga.kesif import model as km
 from omurga.kesif import onbellek
 from omurga.kesif import paketler as kp
-from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, toml_oku
+from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_oku
 from omurga.kesif.kurallar import sinav as kural
-from omurga.kesif.kurallar.olcum import BASLIK, model_ozeti
+from omurga.kesif.kurallar.olcum import BASLIK, model_durumu, model_ozeti, olcum_raporu
 
+ALTIN = "omurga/kesif/altin_sorgular.toml"
 Tara = Callable[[str, bool], dict[str, Any]]  # (sorgu, model açık mı) → `once_var_mi.tara` sonucu
+
+
+@dataclass(frozen=True)
+class Ayar:
+    """Koşu seçenekleri: ayrıntılı çıktı, GitHub önbelleği, model açık kollar."""
+
+    ayrinti: bool = False
+    onbellek: bool = False
+    model: bool = True
+
+
+def bayraklar(ayr: argparse.ArgumentParser) -> None:
+    """`once-var-mi` ayrıştırıcısına sınav bayrakları."""
+    ayr.add_argument("--sinav", type=Path, help="sınav dosyası: ilk 10/ilk 3, iki kip, geçmiş")
+    ayr.add_argument("--ayrinti", action="store_true", help="--sinav: sorgu ve depo adını da bas")
+    ayr.add_argument("--onbellek", action="store_true", help="--sinav: GitHub cevabı diskten")
+
+
+def altin(tara: Tara, model: bool = True) -> NoReturn:
+    """`--olc`: altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
+    (`olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
+    cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
+    önbelleği (≤ 1 gün taze) ve varsa yerel katalog (`katalog`, donmuş döküm). Model yolu
+    (`model`, `--modelsiz` kapatır) A-B için ayrı koşulur; model cevabı kullanıcı önbelleğindedir
+    (aynı cümleye ikinci koşu modeli çağırmaz)."""
+    veri = toml_oku(ALTIN)
+    if sorunlar := sema.denetleyici("altin_sorgular")(veri):
+        raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
+    ciftler = [(s, tara(s["metin"], model)) for s in veri["sorgu"]]
+    rapor, kod = olcum_raporu(ciftler)
+    print(f"{model_ozeti([r for _, r in ciftler], model)}\n\n{rapor}")
+    raise SystemExit(kod)
 
 
 def gecmis_yolu() -> Path:
@@ -32,65 +69,74 @@ def gecmis_yolu() -> Path:
     return Path(kok) / "lonca" / "sinav" / "gecmis.jsonl"
 
 
-def kos(yol: Path, tara: Tara, ayrinti: bool = False, onbellekli: bool = False) -> None:
+def kos(yol: Path, tara: Tara, ayar: Ayar | None = None) -> None:
     """Sınavı koşar, özeti basar, geçmişe ekler."""
-    if not yol.is_file():
-        raise SystemExit("once-var-mi --sinav: sınav dosyası yok")
-    ozet = hashlib.sha256(yol.read_bytes()).hexdigest()[:16]
-    try:
-        sorular = kural.sorular(toml_oku(yol))
-    except ValueError as hata:  # TOML ayrıştırma hatası da ValueError; ileti metin taşımaz
-        raise SystemExit(f"once-var-mi --sinav: dosya biçim dışı: {hata}") from hata
-    with onbellek.acik(kp.onbellek_dizini() / "github" if onbellekli else None) as sayac:
-        olcumler, model_sonuclari = olc(sorular, tara)
+    ayar = ayar or Ayar()
+    ozet, sorular = _oku(yol)
+    dizin = kp.onbellek_dizini() / "github" if ayar.onbellek else None
+    with onbellek.acik(dizin) as sayac:
+        olcumler, model_sonuclari = olc(sorular, tara, ayar.model)
+    kullanildi, dusen = model_durumu(model_sonuclari)
     kayit = {
         "tarih": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(),
         "sinav": ozet,
-        "kip": {"onbellek": onbellekli, "modelsiz_ortam": bool(os.environ.get("LONCA_MODELSIZ"))},
+        "kip": {
+            "onbellek": ayar.onbellek,
+            "modelsiz_ortam": bool(os.environ.get("LONCA_MODELSIZ")),
+        },
+        "model": {"acik": ayar.model, "kullanildi": kullanildi, "dustu": len(dusen)},
         "soru": len(sorular),
-        "sayilar": kural.sayilar(olcumler),
+        "sayilar": kural.sayilar(olcumler, kural.kipler(ayar.model)),
     }
-    onceki = son_kosu(gecmis_yolu(), ozet)
-    print(_rapor(kayit, onceki, model_ozeti(model_sonuclari, True), sayac if onbellekli else None))
+    once, notu = kural.karsilastirma(kayit, son_kosu(gecmis_yolu(), ozet))
+    print(f"Sınav {ozet}: {len(sorular)} soru · commit {kayit['commit']}")
+    print(model_ozeti(model_sonuclari, ayar.model))
+    print(_onbellek_notu(dict(sayac) if ayar.onbellek else None))
+    print(f"{notu}\n\n{kural.ozet_tablosu(kayit['sayilar'], once)}")
     print(f"\n{kural.soru_tablosu(sorular, olcumler)}")
-    if ayrinti:
+    if ayar.ayrinti:
         print(f"\n{BASLIK}\n|---|---|---|---|---|---|")
         print(
             "\n".join(f"| {o['no']} {o['kip']}: " + " | ".join(o["satir"]) + " |" for o in olcumler)
         )
-    ekle(gecmis_yolu(), kayit)
+    if hata := ekle(gecmis_yolu(), kayit):
+        print(f"\nNot: geçmişe yazılamadı ({hata}); sonuç yukarıda")
 
 
-def olc(sorular: list[kural.Soru], tara: Tara) -> tuple[list[kural.Olcum], list[dict[str, Any]]]:
+def _oku(yol: Path) -> tuple[str, list[kural.Soru]]:
+    """(içerik karması, sorular); dosya yoksa ya da biçim dışıysa ileti metin taşımadan çıkar."""
+    try:
+        ozet = hashlib.sha256(yol.read_bytes()).hexdigest()[:16]
+        return ozet, kural.sorular(toml_oku(yol))
+    except OSError as hata:
+        raise SystemExit("once-var-mi --sinav: sınav dosyası okunamadı") from hata
+    except ValueError as hata:  # TOML ayrıştırma hatası da ValueError; ileti metin taşımaz
+        raise SystemExit(f"once-var-mi --sinav: dosya biçim dışı: {hata}") from hata
+
+
+def olc(
+    sorular: list[kural.Soru], tara: Tara, model: bool = True
+) -> tuple[list[kural.Olcum], list[dict[str, Any]]]:
     """Her soru × kip; kısa sorgu (model görmez) iki kipte bir kez taranır. Model açık cümle
     sonuçları ayrıca döner (model yolu gerçekten kullanıldı mı)."""
     olcumler, bellek = [], {}
     for soru in sorular:
-        for tur, model in kural.KIPLER:
+        for tur, acik in kural.kipler(model):
             if not (metin := soru[tur]):
                 continue
-            anahtar = (metin, model and km.cumle_mi(metin))
+            anahtar = (metin, acik and km.cumle_mi(metin))
             if anahtar not in bellek:
-                bellek[anahtar] = tara(metin, model)
-            olcumler.append(kural.olcum(soru, tur, model, bellek[anahtar]))
-    return olcumler, [s for (_, model), s in bellek.items() if model]
+                bellek[anahtar] = tara(metin, acik)
+            olcumler.append(kural.olcum(soru, tur, acik, bellek[anahtar]))
+    return olcumler, [s for (_, acik), s in bellek.items() if acik]
 
 
-def _rapor(kayit: dict, onceki: dict | None, model: str, sayac: dict[str, int] | None) -> str:
-    satirlar = [
-        f"Sınav {kayit['sinav']}: {kayit['soru']} soru · commit {kayit['commit']}",
-        model,
-        f"GitHub önbelleği: açık ({sayac['disk']} diskten, {sayac['ag']} ağdan)"
-        if sayac is not None
-        else "GitHub önbelleği: kapalı",
-    ]
-    if onceki:
-        satirlar.append(f"Fark: önceki koşuya göre ({onceki['tarih']}, commit {onceki['commit']})")
-    else:
-        satirlar.append("Fark: bu sınavın önceki koşusu yok")
-    once = onceki.get("sayilar") if onceki else None
-    return "\n".join([*satirlar, "", kural.ozet_tablosu(kayit["sayilar"], once)])
+def _onbellek_notu(sayac: dict[str, int] | None) -> str:
+    if sayac is None:
+        return "GitHub önbelleği: kapalı"
+    yazilamadi = f", {sayac['yazilamadi']} diske yazılamadı" if sayac["yazilamadi"] else ""
+    return f"GitHub önbelleği: açık ({sayac['disk']} diskten, {sayac['ag']} ağdan{yazilamadi})"
 
 
 def _commit() -> str:
@@ -105,12 +151,15 @@ def _commit() -> str:
 
 
 def son_kosu(yol: Path, ozet: str) -> dict[str, Any] | None:
-    """Aynı sınavın (içerik karması) geçmişteki son kaydı; bozuk satır atlanır."""
-    son = None
+    """Aynı sınavın (içerik karması) geçmişteki son kaydı. Sembolik bağ, olağan olmayan, okunamayan
+    ya da UTF-8 olmayan dosya geçmiş yok sayılır; bozuk satır atlanır."""
     try:
-        satirlar = yol.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        tanitici = os.open(yol, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(tanitici, encoding="utf-8") as dosya:
+            satirlar = dosya.read().splitlines()
+    except (OSError, ValueError):
         return None
+    son = None
     for satir in satirlar:
         try:
             kayit = json_oku(satir)
@@ -121,8 +170,14 @@ def son_kosu(yol: Path, ozet: str) -> dict[str, Any] | None:
     return son
 
 
-def ekle(yol: Path, kayit: dict[str, Any]) -> None:
-    """Geçmiş dosyasına tek satır ekler (dizin yoksa açılır)."""
-    yol.parent.mkdir(parents=True, exist_ok=True)
-    with yol.open("a", encoding="utf-8") as dosya:
-        dosya.write(json.dumps(kayit, ensure_ascii=False, sort_keys=True) + "\n")
+def ekle(yol: Path, kayit: dict[str, Any]) -> str | None:
+    """Geçmiş dosyasına tek satır ekler (dizin yoksa açılır; hedef bağsa açılmaz). Hata ölümcül
+    değil: kısa neden döner."""
+    try:
+        yol.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        bayrak = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
+        with os.fdopen(os.open(yol, bayrak, 0o600), "a", encoding="utf-8") as dosya:
+            dosya.write(json.dumps(kayit, ensure_ascii=False, sort_keys=True) + "\n")
+    except OSError as hata:
+        return type(hata).__name__
+    return None

@@ -73,9 +73,14 @@ def olcum(soru: Soru, tur: str, model: bool, sonuc: dict[str, Any]) -> Olcum:
     }
 
 
-def sayilar(olcumler: Iterable[Olcum]) -> dict[str, dict[str, int]]:
+def kipler(model: bool) -> list[tuple[str, bool]]:
+    """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar düşer."""
+    return [k for k in KIPLER if model or not k[1]]
+
+
+def sayilar(olcumler: Iterable[Olcum], kipler_: Iterable[tuple[str, bool]]) -> dict[str, dict]:
     """Kip başına soru sayısı, ilk 10, ilk 3 ve ölçülemeyen."""
-    sonuc = {kip_adi(*k): {"n": 0, "ilk10": 0, "ilk3": 0, "olculemedi": 0} for k in KIPLER}
+    sonuc = {kip_adi(*k): {"n": 0, "ilk10": 0, "ilk3": 0, "olculemedi": 0} for k in kipler_}
     for o in olcumler:
         s = sonuc[o["kip"]]
         s["n"] += 1
@@ -103,17 +108,34 @@ def ozet_tablosu(simdi: dict[str, dict[str, int]], once: dict[str, dict[str, int
     return "\n".join(satirlar)
 
 
+def karsilastirma(kayit: dict[str, Any], onceki: dict[str, Any] | None) -> tuple[dict | None, str]:
+    """Önceki koşunun karşılaştırılabilir sayıları ve not. Model durumu (açık mı, kaç cümlede
+    kullanıldı, kaçında düştü) farklıysa model açık kolların farkı yazılmaz."""
+    if not onceki:
+        return None, "Fark: bu sınavın önceki koşusu yok"
+    once = onceki.get("sayilar")
+    once = dict(once) if isinstance(once, dict) else {}
+    tarih, commit = (str(onceki.get(a, "?"))[:40] for a in ("tarih", "commit"))
+    notu = f"Fark: önceki koşuya göre ({tarih}, commit {commit})"
+    if onceki.get("model") != kayit["model"]:
+        for tur in TURLER:
+            once.pop(kip_adi(tur, True), None)
+        notu += "; model durumu farklı, model açık kollar karşılaştırılamaz"
+    return once, notu
+
+
 def soru_tablosu(sorular_: list[Soru], olcumler: list[Olcum]) -> str:
     """Soru numarası, zorluk ve kip başına kabul edilen ilk cevabın sırası (`-` yok, `?` ölçülemedi,
     `*` en iyi cevap ilk 3'te); metin ve ad yok."""
-    kipler = [kip_adi(*k) for k in KIPLER]
+    var = {o["kip"] for o in olcumler}
+    kipler_ = [kip_adi(*k) for k in KIPLER if kip_adi(*k) in var]
     hucre = {(o["no"], o["kip"]): _sira_hucresi(o) for o in olcumler}
     satirlar = [
-        "| soru | zorluk | " + " | ".join(kipler) + " |",
-        "|---|---|" + "---|" * len(kipler),
+        "| soru | zorluk | " + " | ".join(kipler_) + " |",
+        "|---|---|" + "---|" * len(kipler_),
     ]
     for s in sorular_:
-        degerler = [hucre.get((s["no"], k), "") for k in kipler]
+        degerler = [hucre.get((s["no"], k), "") for k in kipler_]
         satirlar.append(f"| {s['no']} | {s['zorluk'] or ''} | " + " | ".join(degerler) + " |")
     return "\n".join(satirlar)
 
