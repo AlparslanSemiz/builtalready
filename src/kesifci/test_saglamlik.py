@@ -3,6 +3,7 @@ ya da tek öğenin hatası koşuyu düşürmez, eksik sonuç açıkça söylenir
 
 import json
 import socket
+import time
 
 import pytest
 
@@ -112,3 +113,26 @@ def test_hepsi_bozuk_sayfa_varyanti_taranamadi_yapar(monkeypatch):
     sahte_ag(monkeypatch, ogeler=[{}, {"full_name": 3}])
     with pytest.raises(Taranamadi, match="biçim dışı"):
         kk.github_ara(SORGU)
+
+
+def test_bayt_damlatan_sunucu_istek_suresinde_kesilir(monkeypatch):
+    """Soket zaman aşımı tek okumaya bakar; her 50 ms'de bir bayt gelen gövde toplam süreyle
+    kesilir (çalışma zamanı B2: 90 sn damlatma koşuyu 150 sn tutuyordu)."""
+
+    class Damla:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def read(self, _n):
+            time.sleep(0.05)
+            return b"x"
+
+    monkeypatch.setattr(ag, "ISTEK_SURESI", 0.3)
+    monkeypatch.setattr(ag.urllib.request, "urlopen", lambda *_a, **_k: Damla())
+    bas = time.monotonic()
+    with pytest.raises(Taranamadi, match="süre doldu"):
+        ag.getir("https://hn.algolia.com/api/v1/search", azami=1024)
+    assert time.monotonic() - bas < 2.5

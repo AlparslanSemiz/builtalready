@@ -15,6 +15,9 @@ from typing import Any
 from omurga.baglayicilar.github import gh, kurulu
 
 ZAMAN_ASIMI, GOVDE_AZAMI = 20, 2 * 1024 * 1024  # saniye; bayt (aşan cevap taranamadı)
+# saniye: istek başına toplam süre (gövde dahil; büyük gövdede her MB sınırı için +1 sn). Soket
+# zaman aşımı yalnız tek okuma içindir: bayt damlatan sunucu koşuyu böyle asılı tutamaz.
+ISTEK_SURESI, PARCA = 30, 64 * 1024
 ARAMA_ARALIGI = 2.1  # saniye: arama kotası okunamazsa çağrılar arası (30 çağrı/dk aşılmaz)
 KOTA_BEKLEME = 30  # saniye: kota aşımında tek yeniden deneme öncesi (dakikalık pencere)
 KOTA_TAVANI = 65  # saniye: kotanın sıfırlanmasını en çok bu kadar bekle (pencere 60 sn)
@@ -69,15 +72,27 @@ def getir_bayt(
         raise Taranamadi("yalnız https")
     basliklar = {"User-Agent": ISTEMCI, **(basliklar or {})}
     istek = urllib.request.Request(url, headers=basliklar)  # noqa: S310  # yalnız https (üstte)
+    son_tarih = time.monotonic() + ISTEK_SURESI + azami / (1 << 20)
     try:
         with ESZAMAN, urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI) as cevap:  # noqa: S310  # yalnız https
-            govde = cevap.read(azami + 1)
+            govde = _sureli_oku(cevap, azami, son_tarih)
     except (OSError, ValueError, http.client.HTTPException) as hata:  # IncompleteRead dahil
         tur = Uygulanamaz if str(hata).startswith(REDDEDILDI) else Taranamadi
         raise tur(str(hata)[:120] or type(hata).__name__) from hata
     if len(govde) > azami:
         raise Taranamadi(f"cevap {azami} baytı aşıyor")
     return govde
+
+
+def _sureli_oku(cevap: Any, azami: int, son_tarih: float) -> bytes:  # HTTP cevabı (okunabilir)
+    """Gövde parça parça, en çok `azami` + 1 bayt; `son_tarih` (monotonic) geçerse `Taranamadi`."""
+    parcalar, boyut = [], 0
+    while boyut <= azami and (parca := cevap.read(min(PARCA, azami + 1 - boyut))):
+        parcalar.append(parca)
+        boyut += len(parca)
+        if time.monotonic() > son_tarih:
+            raise Taranamadi("süre doldu (gövde okunurken)")
+    return b"".join(parcalar)
 
 
 def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
