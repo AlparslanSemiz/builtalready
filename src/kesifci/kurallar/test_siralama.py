@@ -200,3 +200,9 @@ def test_kaynastir_rrf_k10_esitlikte_ozgun_sira_model_katkisi_kaynakta():
     assert c["kaynak"] == ["hn", "model-sorgu"] and a["kaynak"] == ["hn"]
     assert sira[0] is ek[1] and ek[1]["kaynak"] == ["npm", "model-sorgu", "model-ad"]
     assert kesif_sira.kaynastir([b, a], [], []) == [b, a]  # model katkısı yoksa sıra aynen
+    dolgu = [{"ad": f"d/{i}", "kaynak": []} for i in range(11)]
+    y = {"ad": "o/y", "kaynak": []}
+    sira = kesif_sira.kaynastir([a, *dolgu, y], [[*dolgu[::-1], y]], [])
+    assert sira.index(a) < sira.index(
+        y
+    )  # k = 10: tek 1. (1/11) iki 13.'yü (2/23) geçer; k = 60'ta geçmezdi
