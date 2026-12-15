@@ -120,13 +120,25 @@ def test_sorgular_taramadan_adlar_yalniz_katalogdan_rrf_ile(modelli):
 
 
 def test_ad_cozumu_tam_ad_alt_cizgi_joker_degil_bicim_disi_atlanir(modelli):
-    bulunan = kc.ad_coz(["Baska/Caddy", "b_c", "a b", "caddy", "x;y"], modelli)
+    bulunan = kc.ad_coz(["Baska/Caddy", "b_c", "a b", "caddy", "x;y"], yol=modelli)
     assert [a["ad"] for a in bulunan] == [
         "baska/caddy",
         "a/b_c",
         "caddyserver/caddy",
     ]  # "a b" → a-b yok; b_c, a/bxc'yi (99999 yıldız) eşlemez; "caddy" iki kez eklenmez
     assert kc.ad_coz(["caddyserver/caddy", "caddy"]) and len(kc.ad_coz(["caddy", "caddy"])) == 1
+
+
+def test_ad_cakismasinda_ihtiyacla_ortusen_depo_ortusmezse_aday_yok(modelli):
+    """ "caddy" iki depoda: ihtiyaçla açıklaması örtüşen (az yıldızlı da olsa) seçilir; hiçbiri
+    örtüşmezse belirsiz, aday yok; "sahip/ad" ve tek eşleşme ihtiyaca bakılmadan."""
+    kopya = [{"kopya"}]
+    assert [a["ad"] for a in kc.ad_coz(["caddy"], kopya)] == ["baska/caddy"]
+    assert kc.ad_coz(["caddy"], [{"veritabani"}]) == []
+    assert [a["ad"] for a in kc.ad_coz(["caddyserver/caddy", "b_c"], [{"x"}])] == [
+        "caddyserver/caddy",
+        "a/b_c",
+    ]
 
 
 def test_kisa_sorgu_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypatch):

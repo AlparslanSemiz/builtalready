@@ -133,7 +133,9 @@ def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict
     kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
     ekler = [e.result() for e in kk.eszamanli([functools.partial(tara, q) for q in o["queries"]])]
     try:
-        adlar = kc.ad_coz(o["names"])
+        sozluk = kk.sozluk()  # ad çakışmasında cümle ve model sorgularıyla örtüşen depo
+        kumeler = [k for q in (sorgu, *o["queries"]) for k in siralama.kumeler(q, sozluk)]
+        adlar = kc.ad_coz(o["names"], kumeler)
     except Uygulanamaz as yok:
         adlar, sonuc["uygulanamaz"]["model-ad"] = [], str(yok)[:120]
     for ek in ekler:  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır

@@ -13,7 +13,7 @@ import os
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Uygulanamaz
@@ -169,27 +169,43 @@ def katalog_tara(sorgu: str) -> list:
     return katalog_ara(siralama.kumeler(sorgu, sozluk), siralama.terimler(sorgu, sozluk)[1])
 
 
-AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)
+AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (o adlı en yıldızlılar)
     "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, r.arsivli "
     "FROM repo r WHERE lower(r.ad) = ? OR (? AND lower(r.ad) LIKE ? ESCAPE '\\') "
-    "ORDER BY r.yildiz DESC LIMIT 1"
+    "ORDER BY r.yildiz DESC LIMIT 10"
 )
 AD = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
 
 
-def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
+def _ad_sec(satirlar: list, ad: str, kumeler: Sequence[set[str]]) -> list[tuple]:
+    """Ad tahmininin depo satırı: "sahip/ad" tam eşleşmesi; yalnız ad verilmişse ve o adda tek depo
+    varsa (ya da ihtiyaç terimi verilmediyse) en yıldızlısı; birden çoksa (ad çakışması: cog,
+    fabric) ihtiyaçla açıklama örtüşmesi (`ilgi`) tek başına en yüksek olan; hiçbiri örtüşmüyor
+    ya da en iyiler eşitse belirsiz: boş (aday yapılmaz; yıldız ad çakışmasını çözmez)."""
+    if "/" in ad or len(satirlar) <= 1 or not kumeler:
+        return satirlar[:1]
+    ilgi = [siralama.ilgi({"ad": r[0], "metin": " ".join(filter(None, r[:4]))}, kumeler)
+            for r in satirlar]  # fmt: skip
+    en_iyi = max(ilgi)
+    return [satirlar[ilgi.index(en_iyi)]] if en_iyi > 0 and ilgi.count(en_iyi) == 1 else []
+
+
+def ad_coz(
+    adlar: list[str], kumeler: Sequence[set[str]] = (), yol: pathlib.Path | None = None
+) -> list:
     """Model ad tahminlerinden yalnız katalogda bulunan depolar (aday uydurulmaz): "sahip/ad" tam
-    eşleşir; yalnız ad verilmişse o adlı en çok yıldızlı depo. Biçim dışı ad atlanır."""
+    eşleşir; yalnız ad verilmişse o adlı depo, ad çakışmasında ihtiyacın terim kümeleriyle
+    (`kumeler`) açıklaması örtüşenler (`_ad_sec`). Biçim dışı ad atlanır."""
     bulunan = []
     for ham in adlar:
         ad = "-".join(ham.strip().lower().split())
         if not AD.fullmatch(ad):
             continue
         desen = "%/" + re.sub(r"([\\%_])", r"\\\1", ad)
-        satir = _oku(yol, AD_SORGU, (ad, "/" not in ad, desen))
-        aday = katalog_adayi(satir[0], len(bulunan) + 1) if satir else None
-        if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
-            bulunan.append(aday)
+        for satir in _ad_sec(_oku(yol, AD_SORGU, (ad, "/" not in ad, desen)), ad, kumeler):
+            aday = katalog_adayi(satir, len(bulunan) + 1)
+            if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
+                bulunan.append(aday)
     return bulunan
 
 
