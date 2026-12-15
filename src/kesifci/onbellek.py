@@ -5,11 +5,13 @@ tarihli kayıt bayattır; disk hatası koşuyu düşürmez, not olur. GitHub cev
 disk önbelleği (`once-var-mi --sinav … --onbellek`): aynı sınavı kotayı yakmadan yeniden koşmak
 için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı `TAZELIK` içinde diskten gelir; hata ve
 JSON olmayan (ham dışı) cevap önbelleğe girmez; açılışta süresi dolan ve yarım kalan kayıtlar
-silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir. Kapalıyken (varsayılan) doğrudan
-`omurga.ag.github`; davranış aynıdır. Gövde ayrıştırılmış nesne değil metin olarak saklanır
-(güvenilmeyen veri olarak kalır, ayrıştırma yine çağıranda). Ayrıca koşu içi bellek (`kosu`,
-`bir_kez`): bir tarama boyunca aynı istek (alt sorgular aynı depoyu zenginleştirir) bir kez gider;
-eşzamanlı aynı istek ilkini bekler, hata belleğe girmez."""
+silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir; yazarken de bütçe tutulur (`BUTCE`:
+açılışta sayılır, her yazma ekler; aşılınca dizin bir kez taranıp `DUSUK` oranına budanır). Her
+önbellek dizininde (GitHub, model, Homebrew) yarım kalmış yazma süreçte bir kez silinir.
+Kapalıyken (varsayılan) doğrudan `omurga.ag.github`; davranış aynıdır. Gövde ayrıştırılmış
+nesne değil metin olarak saklanır (güvenilmeyen veri olarak kalır, ayrıştırma yine çağıranda).
+Ayrıca koşu içi bellek (`kosu`, `bir_kez`): bir tarama boyunca aynı istek (alt sorgular aynı depoyu
+zenginleştirir) bir kez gider; eşzamanlı aynı istek ilkini bekler, hata belleğe girmez."""
 
 import contextlib
 import dataclasses
@@ -29,6 +31,7 @@ from omurga.kesif import _dis
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
 DISK_AZAMI = 50 * 1024 * 1024  # bayt: GitHub disk önbelleğinin tavanı (aşınca en eskiden silinir)
 YARIM_YAS = 60  # saniye: bundan eski `.yaz-*.tmp` yarım kalmış yazmadır (açılışta silinir)
+DUSUK = 0.8  # tavan yazarken aşılınca bu orana dek budanır (her yazmada tarama olmasın)
 DURUM: dict[str, Path | None] = {"dizin": None}
 SAYAC = {"disk": 0, "ag": 0, "yazilamadi": 0}
 KILIT = threading.Lock()  # sayaç ve koşu belleği eşzamanlı iş parçacıklarından yazılır
@@ -43,6 +46,9 @@ class Kosu:
 
 
 KOSU = Kosu()
+BUTCE = {"toplam": 0}  # açık GitHub önbelleğinin bu süreçteki boyut tahmini (bayt)
+BUTCE_KILIDI = threading.Lock()  # bütçe ve dizin taraması (yazan iş parçacıkları sırayla)
+YARIMI_SILINEN: set[Path] = set()  # yarım yazması bu süreçte silinmiş dizinler
 
 
 @contextlib.contextmanager
@@ -107,6 +113,7 @@ def oku(
     """Kayıt metni ve yaşı (sn) ya da ıska (None). Sembolik bağ, olağan olmayan dosya, gelecekteki
     tarihli ya da `tazelik`ten eski kayıt ıskadır; okunamayan, UTF-8 olmayan ya da `gecerli`den
     geçmeyen kayıt silinir (sonraki okuma yeniden indirir)."""
+    yarimlari_sil(yol.parent)
     try:
         bilgi = yol.lstat()
     except OSError:
@@ -117,6 +124,8 @@ def oku(
     try:
         with os.fdopen(os.open(yol, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as f:
             metin = f.read()
+    except FileNotFoundError:  # okunurken silindi (budama, başka koşu): ıska; yerine geleni silme
+        return None
     except (OSError, ValueError):  # UnicodeDecodeError dahil
         metin = None
     if metin is None or (gecerli is not None and not gecerli(metin)):
@@ -131,6 +140,7 @@ def yaz(yol: Path, metin: str) -> str:
     gecici = None
     try:
         dizin_kur(yol.parent)
+        yarimlari_sil(yol.parent)
         tanitici, ad = tempfile.mkstemp(dir=yol.parent, prefix=".yaz-", suffix=".tmp")
         gecici = Path(ad)
         with os.fdopen(tanitici, "w", encoding="utf-8") as f:
@@ -152,13 +162,34 @@ def json_mu(metin: str) -> bool:
     return True
 
 
-def bakim(dizin: Path, tazelik: float, azami: int) -> None:
-    """Açılışta: süresi dolmuş ya da gelecekteki tarihli kayıt ve yarım kalmış geçici dosya
-    silinir; kalanların toplamı `azami` baytı aşarsa en eskiden silinir. Hata ölümcül değil."""
+def _eski_yarim(g: os.DirEntry[str]) -> bool:
+    try:
+        yas = time.time() - g.stat(follow_symlinks=False).st_mtime
+    except OSError:
+        return False
+    return g.name.startswith(".yaz-") and g.name.endswith(".tmp") and yas > YARIM_YAS
+
+
+def yarimlari_sil(dizin: Path) -> None:
+    """Dizinde `YARIM_YAS`'tan eski yarım yazmalar (`.yaz-*.tmp`) silinir; süreçte dizin başına
+    bir kez (okuma ve yazma çağırır)."""
+    with BUTCE_KILIDI:
+        if dizin in YARIMI_SILINEN:
+            return
+        YARIMI_SILINEN.add(dizin)
+    with contextlib.suppress(OSError):
+        for g in [g for g in os.scandir(dizin) if _eski_yarim(g)]:
+            _sil(Path(g.path))
+
+
+def bakim(dizin: Path, tazelik: float, azami: int) -> int:
+    """Süresi dolmuş ya da gelecekteki tarihli kayıt ve yarım kalmış geçici dosya silinir;
+    kalanların toplamı `azami` baytı aşarsa en eskiden silinir. Kalan toplamı döner (taranamazsa
+    0). Hata ölümcül değil."""
     try:
         girdiler = list(os.scandir(dizin))
     except OSError:
-        return
+        return 0
     simdi, kalan = time.time(), []
     for g in girdiler:
         with contextlib.suppress(OSError):
@@ -176,6 +207,17 @@ def bakim(dizin: Path, tazelik: float, azami: int) -> None:
             break
         _sil(yol)
         toplam -= boyut
+    return toplam
+
+
+def _yer_ayir(dizin: Path, boyut: int) -> None:
+    """Yazmadan önce bütçeden `boyut` ayırır; tavan aşılacaksa dizin bir kez taranır ve en eskiden
+    `DUSUK` oranına dek budanır (tarama yalnız aşımda; eşzamanlı yazanlar sırayla)."""
+    with BUTCE_KILIDI:
+        BUTCE["toplam"] += boyut
+        if BUTCE["toplam"] > DISK_AZAMI:
+            hedef = max(0, int(DISK_AZAMI * DUSUK) - boyut)
+            BUTCE["toplam"] = bakim(dizin, TAZELIK, hedef) + boyut
 
 
 @contextlib.contextmanager
@@ -183,7 +225,7 @@ def acik(dizin: Path | None) -> Iterator[dict[str, int]]:
     """`dizin` verilirse blok boyunca önbellek açık; diskten, ağdan gelen ve diske yazılamayan
     çağrı sayısını verir."""
     if dizin is not None:
-        bakim(dizin, TAZELIK, DISK_AZAMI)
+        BUTCE["toplam"] = bakim(dizin, TAZELIK, DISK_AZAMI)
     DURUM["dizin"] = dizin
     SAYAC.update(disk=0, ag=0, yazilamadi=0)
     try:
@@ -204,6 +246,8 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
         return kayit[0]
     metin = _dis.github(yol, parametre, ham)
     _say("ag")
-    if (ham or json_mu(metin)) and yaz(dosya, metin):
-        _say("yazilamadi")
+    if ham or json_mu(metin):
+        _yer_ayir(dizin, len(metin.encode()))
+        if yaz(dosya, metin):
+            _say("yazilamadi")
     return metin

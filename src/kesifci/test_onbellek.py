@@ -208,3 +208,50 @@ def test_kosu_bellegi_ic_ice_ve_eszamanli_cikista_kapanir():
     onbellek.bir_kez("k", getir)
     onbellek.bir_kez("k", getir)
     assert len(cagri) == 3 and onbellek.KOSU.bellek is None
+
+
+def test_tavan_yazarken_de_korunur_tarama_yalniz_asimda(tmp_path, monkeypatch):
+    """Açık önbelleğe yazılan cevaplar tavanı aşmaz (C13: eskiden yalnız açılışta budanıyordu);
+    dizin her yazmada değil yalnız bütçe aşılınca taranır."""
+    monkeypatch.setattr(
+        _dis, "github", lambda yol, parametre=None, ham=False: json.dumps("a" * 990)
+    )
+    monkeypatch.setattr(onbellek, "DISK_AZAMI", 10_000)
+    taranan, asil = [], onbellek.bakim
+    monkeypatch.setattr(onbellek, "bakim", lambda *a: taranan.append(1) or asil(*a))
+    with onbellek.acik(tmp_path / "gh"):
+        for i in range(60):
+            onbellek.github(f"repos/o/r{i}")
+            toplam = sum(p.stat().st_size for p in (tmp_path / "gh").iterdir())
+            assert toplam <= onbellek.DISK_AZAMI, i
+    assert 1 < len(taranan) <= 60 // 2
+
+
+def test_yarim_yazma_model_ve_kok_dizinde_de_silinir_okunurken_silinen_iska(tmp_path):
+    simdi = time.time()
+    for alt in ("model", "kok"):
+        (tmp_path / alt).mkdir()
+        for ad, yas in ((".yaz-eski.tmp", onbellek.YARIM_YAS + 10), (".yaz-suren.tmp", 0)):
+            (tmp_path / alt / ad).write_text("x", encoding="utf-8")
+            os.utime(tmp_path / alt / ad, (simdi - yas, simdi - yas))
+    onbellek.yaz(tmp_path / "model" / "k.json", "{}")  # yazma
+    assert onbellek.oku(tmp_path / "kok" / "yok.json", None) is None  # okuma
+    for alt in ("model", "kok"):
+        assert not (tmp_path / alt / ".yaz-eski.tmp").exists(), alt
+        assert (tmp_path / alt / ".yaz-suren.tmp").exists(), alt  # başka koşu yazıyor
+
+
+def test_okunurken_silinen_kayit_iska_yerine_geleni_silmez(tmp_path, monkeypatch):
+    """Budama ya da başka koşu kaydı `lstat` ile açma arasında silerse ıska; araya giren yeni
+    kayıt silinmez."""
+    yol = tmp_path / "k.json"
+    yol.write_text("{}", encoding="utf-8")
+    asil = os.open
+
+    def acarken_silinir(ad, *a, **k):
+        if ad == yol:
+            raise FileNotFoundError(ad)
+        return asil(ad, *a, **k)
+
+    monkeypatch.setattr(onbellek.os, "open", acarken_silinir)
+    assert onbellek.oku(yol, None) is None and yol.exists()
