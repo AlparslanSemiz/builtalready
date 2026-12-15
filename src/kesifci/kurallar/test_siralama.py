@@ -92,6 +92,29 @@ def test_kalite_notu_belirgin_ceza_eleme_degil():
     assert [a["ad"] for a in kesif_sira.sirala([zayif], kumeler, BUGUN)] == ["o/b"]  # elenmez
 
 
+def test_cumlede_ilgi_havuza_gore_yaygin_arac_ek_kaynagi_yener():
+    """Uzun cümlede kimse bütün terimleri taşımaz (ilgi 0,5): ilgisi eşit iki aday arasında 100 bin
+    yıldızlı yerleşik araç, 5 bin yıldızlı ama bir kaynakta daha görünen adayı geçer."""
+    kumeler = kesif_sira.kumeler("bundle frontend modules", SOZLUK)
+    unlu = depo("o/unlu", 100_000, "frontend tooling", pushed_at="2026-11-01")
+    az = depo("o/az", 5_000, "frontend kit", pushed_at="2026-11-01")
+    unlu["kaynak"], az["kaynak"] = ["github-arama"], ["github-arama", "npm"]
+    for a in (unlu, az):
+        a["lisans"] = "MIT"
+    assert kesif_sira.ilgi(unlu, kumeler) == kesif_sira.ilgi(az, kumeler) < 1
+    assert [a["ad"] for a in kesif_sira.sirala([az, unlu], kumeler, BUGUN)] == ["o/unlu", "o/az"]
+
+
+def test_uzun_cumlede_guclu_ikililer_once_kisa_sorguda_yok_sayilir():
+    uzun = "web server that sits in front of apps and gets tls certificates"
+    guclu = [("tls", "certificates"), ("web", "front"), ("a", "b"), ("c", "d"), ("e", "f")]
+    sorgular = [q for q, _ in kesif_sira.varyantlar(uzun, SOZLUK, guclu=guclu)]
+    assert sorgular[:4] == ["tls certificates", "web front", "a b", "c d"]  # en çok yarısı
+    assert "e f" not in sorgular and "web server" in sorgular  # komşu ikililer de kalır
+    kisa = [q for q, _ in kesif_sira.varyantlar("secret scanner", SOZLUK, guclu=guclu)]
+    assert "tls certificates" not in kisa
+
+
 def test_komsu_konular_ilgili_adaylardan_sorguda_ve_genelde_olmayan():
     kumeler = kesif_sira.kumeler("secret scanner", SOZLUK)
     adaylar = [

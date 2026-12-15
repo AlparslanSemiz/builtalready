@@ -1,0 +1,323 @@
+# Keşif geliştirme seti (4. tur, 15.12): AYARLI. Sıralama denemeleri bu sete bakarak seçildi; ezber dışı ölçü değildir.
+# Yazan: Keşif 4. tur oturumu (aracı düzelten oturum); kabul depoları `gh api` ile doğrulandı (15.12). Biçim altin_sorgular
+# şemasıyla aynı; `--olc` koşmaz (çekirdek ve haftalık sayıları ayrı tutulur).
+
+[[sorgu]]
+metin = "reverse proxy automatic https"
+kabul = ["caddyserver/caddy", "traefik/traefik"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
+kabul = ["caddyserver/caddy", "traefik/traefik"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "search engine api"
+kabul = ["meilisearch/meilisearch", "typesense/typesense"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Something I can self-host to add fast typo-tolerant search to my website"
+kabul = ["meilisearch/meilisearch", "typesense/typesense"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "time series database"
+kabul = ["influxdata/influxdb", "timescale/timescaledb"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Where should I store sensor metrics that arrive every second and query them by time range?"
+kabul = ["influxdata/influxdb", "timescale/timescaledb"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "s3 compatible object storage"
+kabul = ["seaweedfs/seaweedfs", "minio/minio"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Self-hosted server that speaks the Amazon S3 protocol for storing files"
+kabul = ["seaweedfs/seaweedfs", "minio/minio"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "fuzzy finder"
+kabul = ["junegunn/fzf"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Interactive filter for picking a file or command history entry in the terminal by typing a few letters"
+kabul = ["junegunn/fzf"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "javascript code formatter"
+kabul = ["prettier/prettier", "biomejs/biome"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there a tool that rewrites my JavaScript and TypeScript files into one consistent style automatically?"
+kabul = ["prettier/prettier", "biomejs/biome"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "python web api framework"
+kabul = ["fastapi/fastapi"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Which Python library should I use to build a REST backend with automatic OpenAPI docs and type hints?"
+kabul = ["fastapi/fastapi"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "browser automation testing"
+kabul = ["microsoft/playwright", "puppeteer/puppeteer"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "I want to write end-to-end tests that click through my web app in Chromium, Firefox and WebKit"
+kabul = ["microsoft/playwright", "puppeteer/puppeteer"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "dotfiles manager"
+kabul = ["twpayne/chezmoi"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Keep my shell and editor configuration in sync across several laptops"
+kabul = ["twpayne/chezmoi"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "network packet analyzer"
+kabul = ["wireshark/wireshark"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "A program that captures network traffic and lets me inspect each protocol layer"
+kabul = ["wireshark/wireshark"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "markdown documentation site"
+kabul = ["mkdocs/mkdocs", "squidfunk/mkdocs-material"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Turn a folder of Markdown files into a static documentation website for my project"
+kabul = ["mkdocs/mkdocs", "squidfunk/mkdocs-material"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "feature flag service"
+kabul = ["Unleash/unleash", "growthbook/growthbook"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Self-hosted service to toggle features on and off for some users without redeploying"
+kabul = ["Unleash/unleash", "growthbook/growthbook"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "workflow orchestration"
+kabul = ["apache/airflow", "PrefectHQ/prefect", "dagster-io/dagster"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Schedule and monitor dependent data pipeline tasks written in Python"
+kabul = ["apache/airflow", "PrefectHQ/prefect", "dagster-io/dagster"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "command line http client"
+kabul = ["httpie/cli", "curl/curl"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "A friendlier way to send HTTP requests to my API from the terminal"
+kabul = ["httpie/cli", "curl/curl"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "disk usage analyzer"
+kabul = ["bootandy/dust", "dundee/gdu"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Show me which folders are eating my disk space, from the console"
+kabul = ["bootandy/dust", "dundee/gdu"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "self hosted password manager"
+kabul = ["dani-garcia/vaultwarden"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Run my own server for a password vault that works with the Bitwarden apps"
+kabul = ["dani-garcia/vaultwarden"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "log aggregation"
+kabul = ["grafana/loki"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Collect logs from all my containers in one place and query them from my metrics dashboards"
+kabul = ["grafana/loki"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "http mock server"
+kabul = ["wiremock/wiremock"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Fake a third-party REST API in my integration tests by stubbing responses"
+kabul = ["wiremock/wiremock"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "javascript bundler"
+kabul = ["vitejs/vite", "webpack/webpack", "evanw/esbuild"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Combine many frontend modules into a few files for the browser, quickly"
+kabul = ["vitejs/vite", "webpack/webpack", "evanw/esbuild"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "expose local server"
+kabul = ["fatedier/frp"]
+tur = "kisa"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Make a service running on my laptop reachable from the internet even though I'm behind NAT"
+kabul = ["fatedier/frp"]
+tur = "cumle"
+cekirdek = false
+yazan = "kesif-tur4 (gelistirme)"
+tarih = "2026-12-15"

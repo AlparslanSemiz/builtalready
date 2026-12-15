@@ -59,7 +59,7 @@ def kayitta_ara(veri, sorgu):
 def kaynak_tara(k, sorgu, taranamadi):
     """Tek kaynağın adayları (`tarama` türüne göre); taranamayan varyant notu `taranamadi`'ye."""
     if k["tarama"] == "github-arama":
-        adaylar, hatalar = kk.github_ara(sorgu)
+        adaylar, hatalar = kk.github_ara(sorgu, kc.guclu_ikililer(sorgu))
         if hatalar:
             taranamadi[f"{k['ad']} ({len(hatalar)} varyant)"] = "; ".join(hatalar)[:300]
         return adaylar
@@ -125,17 +125,19 @@ def tara(sorgu, kol=None, yildizli=False):
 
 
 def komsu_tara(sorgu, adaylar, terim, durum):
-    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama;
+    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
+    yerel katalogda, yoksa GitHub'da: `kesif_katalog.konu_tara`);
     bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
     bakilan, taranamadi = durum
     ilk = sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
     konular = komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
     try:
         for konu in konular:
-            ekle(adaylar, kk.komsu_ara(sorgu, konu), f"komşu (topic:{konu})")
+            ekle(adaylar, kc.konu_tara(sorgu, konu), f"komşu (topic:{konu})")
     except (Taranamadi, *BICIM_HATASI) as hata:
         taranamadi["komşu"] = str(hata)[:200]
         return konular
+    kc.katalogdan_doldur(adaylar, taranamadi)  # katalogdan gelen komşuların bayat ölçüleri
     if konular:
         bakilan.append("komşu")
     return konular

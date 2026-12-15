@@ -156,3 +156,58 @@ def test_ad_metni_ve_brew_eslemesi():
 def test_uzun_aciklama_github_siniriyla_kesilir():
     aday = kc.katalog_adayi(("o/r", "a" * 5000, None, "b" * 5000, 1, "", "", "", 0), 1)
     assert aday and len(aday["metin"]) <= 3 * 350
+
+
+def test_komsu_konu_katalogda_tam_konu_yildiza_gore_yoksa_github(tmp_path, monkeypatch):
+    yol = katalog_kur(tmp_path)
+    assert adlar(kc.konu_ara("linux", None, yol)) == ["b/linux-notes", "a/sandbox-kit"]
+    assert adlar(kc.konu_ara("sandbox", "go", yol)) == ["a/sandbox-kit"]  # dil süzgeci
+    assert kc.konu_ara('linux" OR "x', None, yol) == []  # konu FTS5 işleci olamaz
+    monkeypatch.setenv("LONCA_KATALOG", str(yol))
+    monkeypatch.setattr(kc.kk, "komsu_ara", lambda s, k: pytest.fail("katalog varken GitHub"))
+    assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["a/sandbox-kit"]
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.setattr(kc.kk, "komsu_ara", lambda s, k: [{"ad": "gh/x"}])
+    assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["gh/x"]
+
+
+def test_tara_komsu_konuyu_katalogdan_alir_bayat_olcuyle(monkeypatch, tmp_path):
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
+    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    monkeypatch.setattr(ovm, "komsu_konular", lambda *a: ["sandbox"])
+    sonuc = ovm.tara("terminal multiplexer")
+    komsu = next(a for a in sonuc["adaylar"] if a["ad"] == "a/sandbox-kit")
+    assert komsu["kaynak"] == ["komşu (topic:sandbox)"] and komsu["yildiz"] == 900
+    assert "ölçüler katalogdan (bayat)" in komsu["kalite"]
+
+
+def test_cumle_ikilileri_birlikte_gecme_gucune_gore_katalog_yoksa_bos(tmp_path, monkeypatch):
+    yol = katalog_kur(tmp_path)
+    monkeypatch.setattr(kc, "IKILI_EN_AZ", 1)
+    ikililer = kc.cumle_ikilileri(["linux", "sandbox", "process", "notes"], yol)
+    assert ikililer[0] == ("sandbox", "process")  # ikisi de seyrek, hep birlikte: en güçlü
+    assert ("sandbox", "notes") not in ikililer  # hiç birlikte geçmeyen çift yok
+    assert kc.cumle_ikilileri(['x" OR "linux', "sandbox"], yol) == []  # terim işleç olamaz
+    assert kc.cumle_ikilileri(["linux", "sandbox"], tmp_path / "yok.db") == []
+
+
+def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
+    aranan = []
+
+    def github(yol: str, parametre: dict | None = None, **_: object) -> str:
+        if yol == "search/repositories":
+            aranan.append((parametre or {})["q"])
+        return '{"items": []}'
+
+    monkeypatch.setattr(ovm.kk, "github", github)
+    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    monkeypatch.setattr(kc, "cumle_ikilileri", lambda t: [("tls", "certificates")])
+    ovm.tara("web server that sits in front of apps and gets tls certificates")
+    assert aranan[0] == "tls certificates"
+    aranan.clear()
+    ovm.tara("terminal multiplexer")  # kısa sorguda güçlü çift aranmaz
+    assert "tls certificates" not in aranan
