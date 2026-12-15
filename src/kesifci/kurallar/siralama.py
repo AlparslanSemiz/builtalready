@@ -193,7 +193,8 @@ def _son_tarih(aday: Aday) -> date | None:
 
 def kalite_notlari(aday: Aday, bugun: date) -> list[str]:
     """Adayı geride bırakan kısa notlar (eleme değil): arşivli, 2 yıldır güncelleme yok, lisans
-    yok ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome yok)."""
+    algılanmadı ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome
+    yok)."""
     son = _son_tarih(aday)
     yildiz = aday["yildiz"] if isinstance(aday["yildiz"], int) else 0
     izi = any(
@@ -203,7 +204,7 @@ def kalite_notlari(aday: Aday, bugun: date) -> list[str]:
     notlar = [
         ("arşivli", bool(aday.get("arsiv"))),
         ("2 yıldır güncelleme yok", son is not None and (bugun - son).days > 2 * 365),
-        ("lisans yok", aday["lisans"] == "yok"),
+        ("lisans algılanmadı", aday["lisans"] == "yok"),  # GitHub algılamadı; yok demek değil
         ("lisans belirsiz", aday["lisans"] == "NOASSERTION"),
         ("kullanım izi yok", isinstance(aday["yildiz"], int) and yildiz < 20 and not izi),
     ]
