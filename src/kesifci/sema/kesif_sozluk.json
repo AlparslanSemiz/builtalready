@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "omurga/sema/kesif_sozluk.json",
+  "title": "once-var-mi sorgu genişletme sözlüğü (omurga/kesif_sozluk.toml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["dolgu", "diller", "genel_konular", "es_anlam"],
+  "properties": {
+    "dolgu": {"type": "array", "items": {"$ref": "#/$defs/soz"}},
+    "genel_konular": {"type": "array", "items": {"$ref": "#/$defs/soz"}},
+    "diller": {"type": "object", "additionalProperties": {"$ref": "#/$defs/soz"}},
+    "es_anlam": {
+      "type": "object",
+      "additionalProperties": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z0-9 -]+$"}}
+    }
+  },
+  "$defs": {"soz": {"type": "string", "pattern": "^[a-z0-9-]+$"}}
+}

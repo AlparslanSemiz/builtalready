@@ -1,0 +1,185 @@
+"""Keşif hattının saf kuralları (`omurga once-var-mi`): kaynak cevabından aday satırı (GitHub,
+awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
+`omurga/kesif_kaynaklari.py`, sıralama `kesif_sira.py`, ölçüm `kesif_olcum.py`."""
+
+import re
+from collections.abc import Iterable
+from typing import Any
+
+Aday = dict[str, Any]  # kaynaklara göre değişen alanlı aday satırı (JSON benzeri)
+LISTE_AZAMI = 6
+ACIKLAMA_AZAMI = (
+    350  # GitHub depo açıklamasının üst sınırı; başka kaynağın anlatımı da en çok bu kadar
+)
+REPO_ADI = re.compile(r"(?!.*\.\.)[\w.-]+/[\w.-]+")  # iki nokta yok: yol dışına çıkılmaz
+GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
+DEPO = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)")  # git+https, ssh
+LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
+OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
+    "yildiz",
+    "son_itme",
+    "son_surum",
+    "lisans",
+    "kullanim",
+    "acik_kayit",
+    "sahip",
+    "scorecard",
+)
+
+
+def aday_repodan(r: dict[str, Any]) -> Aday:
+    """GitHub repo nesnesinden aday satırı; olmayan alan "?" kalır."""
+    sahip = (r.get("owner") or {}).get("type")
+    return {
+        "ad": r["full_name"],
+        "link": r.get("html_url") or f"https://github.com/{r['full_name']}",
+        "yildiz": r.get("stargazers_count", "?"),
+        "son_itme": (r.get("pushed_at") or "?")[:10],
+        "lisans": ((r.get("license") or {}).get("spdx_id")) or "yok",
+        "acik_kayit": r.get("open_issues_count", "?"),
+        "sahip": {"Organization": "kurum", "User": "kişi"}.get(sahip or "", "?")
+        + (" · arşiv" if r.get("archived") else ""),
+        "scorecard": "?",
+        "son_surum": "?",
+        "kullanim": "?",
+        "kaynak": [],
+        "dil": r.get("language") or "",
+        "arsiv": bool(r.get("archived")),
+        "metin": " ".join([r["full_name"], r.get("description") or "", *r.get("topics", [])]),
+        "konular": list(r.get("topics") or []),
+    }
+
+
+def readme_girisi(metin: str, azami: int = 400) -> str:
+    """README'nin ilk düz metni (HTML, resim, rozet, kod bloğu ve bağlantı adresi atılır). Girdi
+    güvenilmez: önce kesilir, kalıplar sınırlı niceleyicilidir (kapanmayan dizi karesel olmaz)."""
+    metin = metin[: azami * 20]
+    resim = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
+    metin = re.sub(
+        rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{resim}", " ", metin
+    )
+    metin = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", metin)
+    return " ".join(re.sub(r"[#*_`>|!]", " ", metin).split())[:azami]
+
+
+def bos_aday(ad: str, link: str) -> Aday:
+    """Ölçüleri bilinmeyen (`?`) boş bir aday satırı kurar."""
+    return {"ad": ad, "link": link, **dict.fromkeys(OLCULER, "?"), "kaynak": []}
+
+
+def aday_linkten(baslik: str, link: str) -> Aday:
+    """Bağlantı GitHub reposuysa repo adayı, değilse başlıklı boş aday kurar."""
+    m = GITHUB_LINKI.fullmatch(link)
+    return bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(baslik, link)
+
+
+def kelimeler(sorgu: str) -> list[str]:
+    """Sorgunun üç harf ve üstü kelimeleri; yoksa sorgunun kendisi."""
+    return [k for k in re.findall(r"\w+", sorgu.lower()) if len(k) >= 3] or [sorgu.lower().strip()]
+
+
+EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities
+KOK_AZ = 4  # daha kısa kök yanlış eşler: string → str (streaming), water → wat (watch)
+
+
+def kok(soz: str) -> str:
+    """Sözcüğün kaba kökü: merges → merg. Kök en az `KOK_AZ` harf (y düşünce beş: proxy →
+    prox proximity'yi eşlerdi); ss, us, is sonu çoğul değildir (class → clas clash'i eşlerdi)."""
+    m = EK.search(soz)
+    if not m or soz.endswith(("ss", "us", "is")):
+        return soz
+    kalan = len(soz) - len(m.group())
+    return soz[: m.start()] if kalan >= KOK_AZ + (m.group() == "y") else soz
+
+
+def gecen(sozler: Iterable[str], metin: str) -> int:
+    """Metinde sözcük başında geçen sorgu sözcüğü (kökü) sayısı: hooks'ta hook, qr-code'da code,
+    vulnerabilities'te vulnerability geçer."""
+    return sum(bool(re.search(rf"\b{re.escape(kok(s))}", metin.lower())) for s in sozler)
+
+
+def liste_ara(metin: str, sorgu: str) -> list[Aday]:
+    """Awesome README'sinde başlığında sorgu sözcüğü geçen satırlar; en çok sözcük eşleşen önce."""
+    sozler, bulunan = kelimeler(sorgu), []
+    esik = (len(sozler) + 1) // 2  # sözcüklerin en az yarısı başlıkta ya da açıklamada
+    for satir in metin.splitlines():
+        m = LISTE_SATIRI.match(satir)
+        if not m or m.group(1).startswith("!"):
+            continue
+        baslik, link = m.group(1), m.group(2)
+        basliktaki, toplam = gecen(sozler, baslik), gecen(sozler, f"{baslik} {m.group(3)}")
+        if basliktaki and toplam >= esik:
+            bulunan.append((basliktaki * 2 + toplam, baslik, link))
+    bulunan.sort(key=lambda b: -b[0])
+    return [aday_linkten(baslik, link) for _, baslik, link in bulunan[:LISTE_AZAMI]]
+
+
+def paket_adayi(
+    ad: str, aciklama: str | None, depo: str | None, kayit_indirme: tuple[str, int | None]
+) -> Aday:
+    """Paket kaydından aday: GitHub deposu çözülürse depo adıyla (öteki kaynaklarla birleşir),
+    yoksa paket adı ve kayıt sayfasıyla; `kayit_indirme` (kayıt sayfası, aylık indirme)."""
+    kayit, indirme_ay = kayit_indirme
+    m = DEPO.search(depo or "")
+    aday = bos_aday(m.group(1), f"https://github.com/{m.group(1)}") if m else bos_aday(ad, kayit)
+    return aday | {"metin": f"{ad} {aciklama or ''}", "indirme_ay": indirme_ay}
+
+
+def npm_adayi(o: dict[str, Any]) -> Aday:
+    """npm arama nesnesinden aday (aylık indirme `downloads.monthly`)."""
+    p = o["package"]
+    kayit = f"https://www.npmjs.com/package/{p['name']}"
+    depo = (p.get("links") or {}).get("repository")
+    aylik = (o.get("downloads") or {}).get("monthly")
+    return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik)) | {"eko": "npm"}
+
+
+def crate_adayi(c: dict[str, Any]) -> Aday:
+    """crates.io arama nesnesinden aday (son 90 gün indirmesinin aylığı)."""
+    kayit = f"https://crates.io/crates/{c['name']}"
+    aylik = (c.get("recent_downloads") or 0) // 3
+    aday = paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    return aday | {"eko": "cargo"}
+
+
+def paket_ozeti(paketler: list[dict[str, Any]]) -> dict[str, Any]:
+    """ecosyste.ms paket kayıtlarından (aynı depo, bir ekosistem) son sürüm tarihi, en çok aylık
+    indirme ve bağımlı depo sayısı; boşsa boş sözlük."""
+    if not paketler:
+        return {}
+    tarihler = [p["latest_release_published_at"] or "" for p in paketler]
+    indirme = max((p.get("downloads") or 0) for p in paketler)
+    bagimli = max((p.get("dependent_repos_count") or 0) for p in paketler)
+    return {
+        "son_surum": max(tarihler)[:10] or "?",
+        "indirme_ay": indirme,
+        "bagimli": bagimli,
+        "kullanim": f"{indirme:,}/ay · {bagimli:,} bağımlı".replace(",", "."),
+    }
+
+
+def _birlestir(var: Aday, a: Aday) -> None:
+    """Başka kaynağın anlatımı metne eklenir (ilgi: "tmux source code" + "Terminal multiplexer"),
+    paket yöneticisi listeleri birleşir."""
+    if a.get("metin") and a["metin"] not in (var.get("metin") or ""):
+        var["metin"] = f"{var.get('metin') or ''} {a['metin']}".strip()
+    for paket in a.get("paketli", []):
+        if paket not in var.setdefault("paketli", []):
+            var["paketli"].append(paket)
+
+
+def ekle(adaylar: dict[str, Aday], yeni: Iterable[Aday], kaynak: str) -> None:
+    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır,
+    metin ve paket listesi birleşir."""
+    for a in yeni:
+        var = adaylar.setdefault(a["ad"].lower(), a)
+        if var is not a and "rrf" in a:
+            var["rrf"] = var.get("rrf", 0.0) + a["rrf"]  # kaynak sıraları toplanır
+        for alan, deger in a.items():
+            if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
+                var[alan] = deger
+        if var is not a:
+            _birlestir(var, a)
+        etiket = f"{kaynak} ({a['hn']})" if "hn" in a else kaynak
+        if etiket not in var["kaynak"]:
+            var["kaynak"].append(etiket)

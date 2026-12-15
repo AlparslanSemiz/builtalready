@@ -3,6 +3,7 @@
 kabul testleri (`kapi.BEKLEYEN_KABUL`, tabanda kırmızı) yalnız dosyası açıkça verilince koşar.
 Test türü işaretleri (D2 `TURLER`) hiçbir yerde kullanılmadığı için söküldü (Sprint 2.5 B 2.6)."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,9 @@ def pytest_ignore_collect(collection_path, config):
 
 
 def pytest_configure(config):
-    """`duman` işaretini tanıtır."""
+    """`duman` işaretini tanıtır. Yerel katalog (`kesif_katalog`) makinede olsa da sınama onu
+    görmez (yolu olmayan dosyaya çevrilir); isteyen kendi kurar."""
+    os.environ["LONCA_KATALOG"] = "/var/empty/lonca-katalog-yok.db"
     config.addinivalue_line("markers", "duman: gerçek model CLI çağrısı; yalnız `-m duman` ile")
 
 
@@ -39,15 +42,6 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "duman" in item.keywords:
             item.add_marker(atla)
-
-
-def pytest_terminal_summary(terminalreporter):
-    """`-q` koşuda (CI) da duman dışı her atlamanın nedeni yazılır: kapsam sessizce daralmasın (ör.
-    sığ klonda tuzak tabanı)."""
-    for rapor in terminalreporter.stats.get("skipped", []):
-        neden = rapor.longrepr[2].removeprefix("Skipped: ")
-        if neden != DUMAN_NEDENI:
-            terminalreporter.write_line(f"atlandı: {rapor.nodeid}: {neden}")
 
 
 @pytest.fixture(scope="session")
