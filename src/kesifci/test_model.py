@@ -2,8 +2,13 @@
 çağırmaz, şema dışı cevap reddedilir, model yoksa liste aynen kalır ve neden yazılır; sorgular
 tarama hattından, adlar yalnız katalogdan geçer (uydurma ad aday olmaz); kısa sorgu model görmez."""
 
+import collections
+import json
+import socket
+
 import pytest
 
+from omurga.kesif import _dis
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import model as km
@@ -284,3 +289,71 @@ def test_alt_sorgunun_404u_de_model_adini_dusurur(modelli):
     alt = {"adaylar": [], "taranamadi": {"repos/caddyserver/caddy": "HTTP Error 404: Not Found"}}
     genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
+
+
+# Kırmızı takım a08: kota tüketimi (ağ ve model sahte, katalog yok)
+KOTA_CUMLESI = (
+    "I need a tool that checks markdown documents for broken tables and prose style problems "
+    "in pull requests"
+)
+ARAMA_KOTASI = 30
+
+
+@pytest.fixture
+def katalogsuz(monkeypatch, tmp_path):
+    def yasak(*_a, **_k):
+        raise AssertionError("gerçek ağ")
+
+    monkeypatch.setattr(socket.socket, "connect", yasak)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.delenv("LONCA_MODELSIZ", raising=False)
+    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
+    sayac: collections.Counter = collections.Counter()
+
+    def gh(yol, p=None, ham=False):
+        sayac["search" if yol.startswith("search/") else "diger"] += 1
+        if yol.startswith("search/"):
+            n = abs(hash(p["q"])) % 997
+            items = [{"full_name": f"o{i}/r{n}", "description": "x", "stargazers_count": 9}
+                     for i in range(10)]  # fmt: skip
+            return json.dumps({"items": items})
+        return "# readme" if ham else json.dumps({"full_name": yol[6:], "stargazers_count": 5})
+
+    monkeypatch.setattr(_dis, "github", gh)
+    monkeypatch.setattr(ovm.kk, "getir", lambda *_a, **_k: "{}")
+    return sayac
+
+
+def _sayan_model(monkeypatch) -> list:
+    cagri: list = []
+
+    def sor(_istem):
+        cagri.append(1)
+        return {"queries": ["markdown table linter", "docs lint tool", "prose checker"],
+                "names": []}  # fmt: skip
+
+    asil = km.genislet
+    monkeypatch.setattr(km, "genislet", lambda s, t, sor_=sor: asil(s, t, sor_))
+    return cagri
+
+
+def test_a08_tek_cumle_arama_kotasini_asmaz(katalogsuz, monkeypatch):
+    _sayan_model(monkeypatch)
+    sonuc = ovm.tara(KOTA_CUMLESI)
+    assert "codex" in sonuc["model"], sonuc["model"]
+    assert katalogsuz["search"] <= ARAMA_KOTASI, dict(katalogsuz)
+
+
+def test_a08_ayni_cumle_codexe_ikinci_kez_gitmez(katalogsuz, monkeypatch):
+    cagri = _sayan_model(monkeypatch)
+    ovm.tara(KOTA_CUMLESI)
+    ovm.tara(KOTA_CUMLESI)
+    assert len(cagri) == 1, cagri
+
+
+def test_a08_kota_kontrol(katalogsuz):
+    """Negatif kontrol: sayaç gerçekten sayıyor (her varyant ayrı arama)."""
+    for i in range(ARAMA_KOTASI + 1):
+        _dis.github("search/repositories", {"q": f"q{i}"})
+    assert katalogsuz["search"] > ARAMA_KOTASI
