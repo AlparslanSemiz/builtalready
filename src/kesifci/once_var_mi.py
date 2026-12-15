@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from omurga import kaynaklar
+from omurga import kesif_gomme as kg
 from omurga import kesif_katalog as kc
 from omurga import kesif_kaynaklari as kk
 from omurga import kesif_paketler as kp
@@ -70,6 +71,7 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
     tarayici = {
         "hn": kk.hn_ara,
         "katalog": kc.katalog_tara,
+        "gomme": kg.gomme_tara,
         "yildizli": kk.yildizli_ara,
         "npm": lambda s: kk.paket_ara(s, "npm"),
         "crates": lambda s: kk.paket_ara(s, "crates"),

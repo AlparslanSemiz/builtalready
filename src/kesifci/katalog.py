@@ -8,6 +8,7 @@ tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen
 
 import contextlib
 import itertools
+import json
 import math
 import os
 import pathlib
@@ -163,6 +164,28 @@ def katalog_tara(sorgu: str) -> list:
     """Sorgunun terim kümeleri ve dil süzgeciyle katalog araması (`once_var_mi` kaynağı)."""
     sozluk = kk.sozluk()
     return katalog_ara(kesif_sira.kumeler(sorgu, sozluk), kesif_sira.terimler(sorgu, sozluk)[1])
+
+
+IDLER_SORGU = (  # gömme aramasının satır no'ları (JSON dizisi parametre; sıra Python'da korunur)
+    "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, "
+    "r.arsivli, r.id FROM repo r WHERE r.id IN (SELECT value FROM json_each(?))"
+)
+
+
+def satirlardan(idler: list[int], yol: pathlib.Path | None = None) -> list:
+    """Katalog satır no'larından adaylar, verilen sırayla (gömme araması)."""
+    satirlar = {s[-1]: s[:-1] for s in _oku(yol, IDLER_SORGU, (json.dumps(idler),))}
+    adaylar = (katalog_adayi(satirlar[i], n) for n, i in enumerate(idler, 1) if i in satirlar)
+    return [a for a in adaylar if a]
+
+
+def gomme_satirlari(esik: int, yol: pathlib.Path | None = None) -> list:
+    """Gömme indeksine girecek satırlar (id, ad, açıklama, konular, brew, yıldız), id sırasıyla."""
+    return _oku(
+        yol,
+        "SELECT id, ad, aciklama, konular, brew, yildiz FROM repo WHERE yildiz >= ? ORDER BY id",
+        (esik,),
+    )
 
 
 def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> None:

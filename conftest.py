@@ -28,9 +28,10 @@ def pytest_ignore_collect(collection_path, config):
 
 
 def pytest_configure(config):
-    """`duman` işaretini tanıtır. Yerel katalog (`kesif_katalog`) makinede olsa da sınama onu
-    görmez (yolu olmayan dosyaya çevrilir); isteyen kendi kurar."""
+    """`duman` işaretini tanıtır. Yerel katalog (`kesif_katalog`) ve gömme indeksi makinede olsa da
+    sınama onları görmez (yolu olmayan dosyaya çevrilir); isteyen kendi kurar."""
     os.environ["LONCA_KATALOG"] = "/var/empty/lonca-katalog-yok.db"
+    os.environ["LONCA_GOMME"] = "/var/empty/lonca-gomme-yok"
     config.addinivalue_line("markers", "duman: gerçek model CLI çağrısı; yalnız `-m duman` ile")
 
 
