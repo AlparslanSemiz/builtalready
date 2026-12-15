@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, gecen
+from omurga.kesif.kurallar.temel import Aday, doldur, gecen
 
 Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
@@ -142,7 +142,8 @@ def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> 
     """Model yolu (plan 2.6): özgün liste, her yeniden yazılmış sorgunun listesi ve katalogda
     çözülen ad tahminleri RRF (`rrf_sirasi`) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
     listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"); sonraki
-    listedeki tarif kaynakları (`tarif`, atıf) satıra eklenir, sırayı değiştirmez. Özgün cümle
+    listedeki tarif kaynakları (`tarif`, atıf) ve bilinen ölçüler ("?" ya da None hücrelere,
+    `temel.doldur`) satıra eklenir, sırayı değiştirmez. Özgün cümle
     listesi yarım oy (`OZGUN_AGIRLIGI`). Eşitlikte özgün sıra."""
     satir: dict[str, Aday] = {}
     etiketli = [("", ozgun), *(("model-sorgu", e) for e in ekler), ("model-ad", adlar)]
@@ -151,6 +152,8 @@ def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> 
             var = satir.setdefault(a["ad"].lower(), a)
             if etiket and etiket not in var["kaynak"]:
                 var["kaynak"].append(etiket)
+            if var is not a:
+                doldur(var, a)  # "?" hücre sonraki listenin bilinen değeriyle dolar
             if var is not a and a.get("tarif"):
                 var["tarif"] = list(dict.fromkeys([*var.get("tarif", []), *a["tarif"]]))
     sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli], [OZGUN_AGIRLIGI])

@@ -229,3 +229,21 @@ def test_rrf_sirasi_ad_listeleri_ve_kaynastirma_tarifi_birlestirir_sirayi_degist
     # özgün yarım oy: b 0,5/12 + 1/11 > a 0,5/11 + 1/12; satır ilk göründüğü (özgün) listeden
     assert [x["ad"] for x in sira] == ["o/b", "o/a"] and sira[0] is ozgun[1]
     assert sira[0]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[1]
+
+
+def test_kaynastir_soru_isaretli_hucreyi_sonraki_listeden_doldurur_sirayi_degistirmez():
+    """Model yolu: aday ilk özgün listede (brew'dan, ölçüsüz) gelir, ad tahmini katalogdan dolu
+    gelir; tablo '?' değil bilinen değeri gösterir. Sıra yalnız RRF'tendir (denetçi B3)."""
+    brew = temel.bos_aday("o/a", "https://github.com/o/a") | {"yildiz": "?", "lisans": "?"}
+    katalog = temel.bos_aday("o/a", "https://github.com/o/a") | {"yildiz": 900, "lisans": "MIT"}
+    katalog |= {"aciklama": "JSON Schema CLI", "son_itme": None}
+    oteki = [temel.bos_aday(f"o/b{i}", f"https://github.com/o/b{i}") for i in range(2)]
+    ozgun = [oteki[0], brew, oteki[1]]
+    sonuc = siralama.kaynastir(ozgun, [[oteki[1]]], [katalog])
+    sira = siralama.rrf_sirasi(
+        [["o/b0", "o/a", "o/b1"], ["o/b1"], ["o/a"]], [siralama.OZGUN_AGIRLIGI]
+    )
+    assert [a["ad"] for a in sonuc] == sira
+    dolan = next(a for a in sonuc if a["ad"] == "o/a")
+    assert dolan is brew and (dolan["yildiz"], dolan["lisans"]) == (900, "MIT")
+    assert dolan["aciklama"] == "JSON Schema CLI" and dolan["son_itme"] == "?"

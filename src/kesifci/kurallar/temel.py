@@ -233,6 +233,13 @@ def _birlestir(var: Aday, a: Aday) -> None:
             var["paketli"].append(paket)
 
 
+def doldur(var: Aday, a: Aday) -> None:
+    """Bilinen değer "?"nin ya da None'un yerini alır (aynı adayın başka kaynaktaki satırından)."""
+    for alan, deger in a.items():
+        if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
+            var[alan] = deger
+
+
 def ekle(adaylar: dict[str, Aday], yeni: Iterable[Aday], kaynak: str) -> None:
     """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır,
     metin ve paket listesi birleşir."""
@@ -240,9 +247,7 @@ def ekle(adaylar: dict[str, Aday], yeni: Iterable[Aday], kaynak: str) -> None:
         var = adaylar.setdefault(a["ad"].lower(), a)
         if var is not a and "rrf" in a:
             var["rrf"] = var.get("rrf", 0.0) + a["rrf"]  # kaynak sıraları toplanır
-        for alan, deger in a.items():
-            if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
-                var[alan] = deger
+        doldur(var, a)
         if var is not a:
             _birlestir(var, a)
         etiket = f"{kaynak} ({a['hn']})" if "hn" in a else kaynak
