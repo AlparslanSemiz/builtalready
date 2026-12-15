@@ -10,6 +10,8 @@ import ast
 import datetime as dt
 import json
 import re
+from collections.abc import Iterator
+from pathlib import Path
 
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.baglayicilar.sema import denetleyici
@@ -28,26 +30,26 @@ ATLANAN = ("arastirma", "__pycache__")  # tarihsel arşiv (ruff da dışlar), de
 GORUNUR = (".github", ".claude")  # taranan gizli dizinler (.git, .venv, önbellekler taranmaz)
 
 
-def yukle():
+def yukle() -> dict:
     """Kaynak veri tabanını (kaynaklar.toml) okur."""
     return toml_oku(YOL)
 
 
-def _referans_var(yol):
+def _referans_var(yol: str) -> bool:
     hedef = (KOK / yol).resolve()
     return not yol.startswith("/") and hedef.is_relative_to(KOK) and hedef.is_file()
 
 
-def _birimler(k):
+def _birimler(k: dict) -> list[str]:
     return k["alan"] if isinstance(k["alan"], list) else [k["alan"]]
 
 
-def _onek(tablo, kayit):
+def _onek(tablo: str, kayit: object) -> str:
     ad = kayit.get("ad", "?") if isinstance(kayit, dict) else "?"
     return ad if tablo == "kaynak" else f"{tablo} {ad}"
 
 
-def _sema_sorunlari(veri):
+def _sema_sorunlari(veri: dict) -> list[str]:
     """Şema hatası `kaynak/3/durum: ileti` → `<ad>: durum: ileti` (elenen ve yazılanda önekli)."""
     hatalar = []
     for hata in denetleyici("kaynaklar")(veri):
@@ -60,7 +62,7 @@ def _sema_sorunlari(veri):
     return hatalar
 
 
-def _gun_yok(metin):
+def _gun_yok(metin: object) -> bool:
     """Şema biçimi YYYY-AA-GG sınar; takvimde olmayan gün (2026-02-30) burada yakalanır."""
     if not (isinstance(metin, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", metin)):
         return False  # boş ya da biçim dışı: şema söyler
@@ -71,7 +73,7 @@ def _gun_yok(metin):
     return False
 
 
-def _kayit_sorunlari(onek, k):
+def _kayit_sorunlari(onek: str, k: dict) -> list[str]:
     """Tek kaydın şemanın söyleyemediği sorunları: dosya yolu, gerçek gün, awesome adresi."""
     s = [
         f"{onek}: {a} repo içinde bir dosya olmalı: {k[a]}"
@@ -84,9 +86,10 @@ def _kayit_sorunlari(onek, k):
     return s
 
 
-def _capraz_sorunlar(veri):
+def _capraz_sorunlar(veri: dict) -> list[str]:
     """Şemanın söyleyemediği: kayıt başına sorunlar ve ad ya da adres tekil."""
-    hatalar, gorulen = [], set()
+    hatalar: list[str] = []
+    gorulen: set[str] = set()
     kayitlar = [(t, k) for t in TABLOLAR for k in veri.get(t, []) if isinstance(k, dict)]
     for tablo, k in kayitlar:
         hatalar += _kayit_sorunlari(_onek(tablo, k), k)
@@ -96,19 +99,19 @@ def _capraz_sorunlar(veri):
     return hatalar
 
 
-def sorunlar(veri):
+def sorunlar(veri: dict) -> list[str]:
     """Bütün veri tabanının sorunları ("ad: sorun"); boşsa geçer."""
     return _sema_sorunlari(veri) + _capraz_sorunlar(veri)
 
 
-def _sinar_mi(d):
+def _sinar_mi(d: ast.AST) -> bool:
     """`assert` ya da `pytest.raises` (çağrı adı `raises`)."""
     if isinstance(d, ast.Call):
         return getattr(d.func, "attr", getattr(d.func, "id", None)) == "raises"
     return isinstance(d, ast.Assert)
 
 
-def _gercek_test_var(agac):
+def _gercek_test_var(agac: ast.AST) -> bool:
     """En az bir `test_` işlevi sınar: `def test_` geçen metin yetmez (dizgede, boş gövde)."""
     return any(
         isinstance(d, ast.FunctionDef | ast.AsyncFunctionDef)
@@ -118,7 +121,7 @@ def _gercek_test_var(agac):
     )
 
 
-def _muaf(yol, metin):
+def _muaf(yol: Path, metin: str) -> bool:
     """Kayıt istemeyen: gerçek test taşıyan `test_*.py` ve yalnız belgeli `__init__.py`
     (`conftest.py` ve gerçek test içermeyen `test_*.py` destek kodudur, kayıt ister)."""
     if yol.name == "__init__.py":
@@ -128,13 +131,13 @@ def _muaf(yol, metin):
     return test_adi and _gercek_test_var(ast.parse(metin))
 
 
-def _dosyalar(kok):
+def _dosyalar(kok: Path) -> Iterator[Path]:
     for dizin, altlar, adlar in kok.walk():
         altlar[:] = [a for a in altlar if a not in ATLANAN and (a in GORUNUR or a[0] != ".")]
         yield from ((dizin / a).relative_to(kok) for a in adlar)
 
 
-def uretim_modulleri(kok=KOK):
+def uretim_modulleri(kok: Path = KOK) -> set[str]:
     """Önce-var-mı kanıtı (`[[yazilan]]`; neden ve aranan şemada zorunlu) isteyen her kod dosyası
     (`KOD`), `_muaf` olanlar hariç."""
     return {
@@ -144,26 +147,26 @@ def uretim_modulleri(kok=KOK):
     }
 
 
-def kayitsiz_moduller(veri):
+def kayitsiz_moduller(veri: dict) -> list[str]:
     """`[[yazilan]]` kaydı olmayan üretim modülleri ("yol: sorun"); boşsa geçer."""
     yazilan = {k.get("yol") for k in veri.get("yazilan", []) if isinstance(k, dict)}
     return [f"{m}: [[yazilan]] kaydı yok" for m in sorted(uretim_modulleri() - yazilan)]
 
 
-def anahtar(url):
+def anahtar(url: str) -> str:
     """Eşleme ve yineleme anahtarı: GitHub reposu için `sahip/ad` (küçük harf, `.git` ve son `/`
     yok), öteki için url."""
     repo = repo_adi(url)
     return repo.lower() if repo else url.lower().rstrip("/")
 
 
-def repo_adi(url):
+def repo_adi(url: str) -> str | None:
     """GitHub repo adresinden `sahip/ad` adını verir; GitHub değilse None."""
     m = GITHUB_REPO.fullmatch(url)
     return m.group(1) if m else None
 
 
-def kayit_durumu(veri):
+def kayit_durumu(veri: dict) -> dict[str, str]:
     """{anahtar: "kayıtta: <durum>" | "elendi: <neden>"} (GitHub reposu ve öteki adresler);
     once-var-mi adayları buna göre işaretler."""
     durum = {anahtar(k["url"]): f"kayıtta: {k['durum']}" for k in veri.get("kaynak", [])}
@@ -174,7 +177,7 @@ def kayit_durumu(veri):
     return durum
 
 
-def vadesi_gelenler(veri, bugun, alan=None):
+def vadesi_gelenler(veri: dict, bugun: dt.date, alan: str | None = None) -> list[dict]:
     """Bakış sıklığı dolan (ya da hiç bakılmamış) kayıtlar; en eski önce. `alan` verilmişse yalnız
     birimlerinde o alan ya da "genel" olanlar kalır. Kendi yazdığımız parçalar (`yazilan`)
     omurganındır: `alan` boş ya da omurga iken eklenir."""
@@ -192,7 +195,7 @@ def vadesi_gelenler(veri, bugun, alan=None):
     return [k for _, k in sorted(gelen, key=lambda g: g[0])]
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     """Komut satırı girişi: `omurga kaynak`."""
     ayr = argparse.ArgumentParser(prog="omurga kaynak", description="Kaynak veri tabanı")
     ayr.add_argument("eylem", choices=["vade", "denetle"])
