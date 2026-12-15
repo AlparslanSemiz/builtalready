@@ -81,6 +81,11 @@ def sonuc(adaylar):
             "uygulanamaz": {}}  # fmt: skip
 
 
+def genislet(s, tara, sor):
+    """Özgün taraması hazır `s` olan model yolu (alt sorgular `tara`dan)."""
+    return km.genislet(s["aranan"], lambda q: s if q == s["aranan"] else tara(q), sor)
+
+
 def aday(ad, kaynak="hn"):
     return {"ad": ad, "link": f"https://github.com/{ad}", "yildiz": 1, "kaynak": [kaynak]}
 
@@ -88,7 +93,7 @@ def aday(ad, kaynak="hn"):
 def test_model_yoksa_liste_aynen_neden_yazilir(modelli):
     s = sonuc([aday("x/y")])
     sor, _ = sayan(km.ModelYok("codex koşmadı: [Errno 2] No such file or directory: 'codex'"))
-    km.genislet(s, lambda q: pytest.fail("model yokken ek tarama"), sor)
+    genislet(s, lambda q: pytest.fail("model yokken ek tarama"), sor)
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"] and "model" not in s["bakilan_kaynaklar"]
     assert s["model"].startswith("model yolu kullanılamadı: codex koşmadı")
 
@@ -101,7 +106,7 @@ def test_sorgular_taramadan_adlar_yalniz_katalogdan_rrf_ile(modelli):
         taranan.append(q)
         return {"adaylar": [aday("z/w", "github-arama")], "taranamadi": {"npm": "429"}}
 
-    km.genislet(s, tara, sayan(ONERI)[0])
+    genislet(s, tara, sayan(ONERI)[0])
     assert taranan == ONERI["queries"]
     adlar = [a["ad"] for a in s["adaylar"]]
     assert adlar == ["z/w", "x/y", "caddyserver/caddy"]  # 1/12+1/11 > 1/11 > 1/11 (eşitte özgün)
@@ -190,7 +195,7 @@ def test_onbellek_yazilamazsa_cevap_yine_kullanilir_not_duser(modelli, monkeypat
     orijinal = km.tempfile.mkstemp
     monkeypatch.setattr(km.tempfile, "mkstemp", yazamaz)
     s = sonuc([aday("x/y")])
-    km.genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert (
         "model" in s["bakilan_kaynaklar"] and "önbellek yazılamadı (PermissionError)" in s["model"]
     )
@@ -256,12 +261,12 @@ def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
 def test_canli_okumada_404_donen_depo_model_adiyla_geri_gelmez(modelli):
     s = sonuc([aday("x/y")])
     s["taranamadi"]["repos/caddyserver/caddy"] = "HTTP Error 404: Not Found"
-    km.genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
 
 
 def test_alt_sorgunun_404u_de_model_adini_dusurur(modelli):
     s = sonuc([aday("x/y")])
     alt = {"adaylar": [], "taranamadi": {"repos/caddyserver/caddy": "HTTP Error 404: Not Found"}}
-    km.genislet(s, lambda q: alt, sayan(ONERI)[0])
+    genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]

@@ -10,11 +10,13 @@ kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) ara
 nedeni yazar."""
 
 import contextlib
+import functools
 import hashlib
 import json
 import os
 import tempfile
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -115,15 +117,21 @@ def oneri(sorgu: str, sor: Callable[[str], dict] = _sor) -> tuple[dict, str]:
     return veri, _onbellek_yaz(yol, veri)
 
 
-def genislet(sonuc: Sonuc, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> None:
-    """Model yolu: önerinin sorguları `tara`dan, adları katalogdan geçer; aday listesi özgünle
-    RRF'le kaynaşır. Model kullanılamazsa liste aynen kalır, `sonuc["model"]` nedeni söyler."""
+def genislet(sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] = _sor) -> Sonuc:
+    """Model yolu: özgün tarama ile model önerisi eşzamanlı; önerinin sorguları `tara`dan
+    (eşzamanlı), adları katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model
+    kullanılamazsa özgün liste aynen döner, `sonuc["model"]` nedeni söyler."""
+    kk.ilerle("model önerisi isteniyor (Codex)")
+    with ThreadPoolExecutor(max_workers=2) as havuz:
+        ozgun, onerisi = havuz.submit(tara, sorgu), havuz.submit(oneri, sorgu, sor)
+    sonuc = ozgun.result()
     try:
-        o, not_ = oneri(sonuc["aranan"], sor)
+        o, not_ = onerisi.result()
     except ModelYok as yok:
         sonuc["model"] = f"model yolu kullanılamadı: {yok}"
-        return
-    ekler = [tara(q) for q in o["queries"]]
+        return sonuc
+    kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
+    ekler = [e.result() for e in kk.eszamanli([functools.partial(tara, q) for q in o["queries"]])]
     try:
         adlar = kc.ad_coz(o["names"])
     except Uygulanamaz as yok:
@@ -141,3 +149,4 @@ def genislet(sonuc: Sonuc, tara: Callable[[str], Sonuc], sor: Callable[[str], di
         f"model yolu (codex): sorgular {'; '.join(o['queries']) or '-'}; ad tahmini "
         f"{len(adlar)}/{len(o['names'])} katalogda bulundu" + (f"; {not_}" if not_ else "")
     )
+    return sonuc

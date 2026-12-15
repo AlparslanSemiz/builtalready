@@ -207,7 +207,7 @@ def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(kc, "cumle_ikilileri", lambda t: [("tls", "certificates")])
     ovm.tara("web server that sits in front of apps and gets tls certificates")
-    assert aranan[0] == "tls certificates"
+    assert "tls certificates" in aranan  # varyantlar eşzamanlı: sırası `test_siralama`'da
     aranan.clear()
     ovm.tara("terminal multiplexer")  # kısa sorguda güçlü çift aranmaz
     assert "tls certificates" not in aranan

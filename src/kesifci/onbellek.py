@@ -2,7 +2,9 @@
 kotayı yakmadan yeniden koşmak için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı
 `TAZELIK` içinde diskten gelir; hata önbelleğe girmez. Kapalıyken (varsayılan) doğrudan
 `omurga.ag.github`; davranış aynıdır. Cevap gövdesi ayrıştırılmadan saklanır (güvenilmeyen veri
-olarak kalır, ayrıştırma yine çağıranda)."""
+olarak kalır, ayrıştırma yine çağıranda). Ayrıca koşu içi bellek (`kosu`, `bir_kez`): bir tarama
+boyunca aynı istek (alt sorgular aynı depoyu zenginleştirir) bir kez gider; eşzamanlı aynı istek
+ilkini bekler, hata belleğe girmez."""
 
 import contextlib
 import hashlib
@@ -10,8 +12,10 @@ import json
 import os
 import stat
 import tempfile
+import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future
 from pathlib import Path
 
 from omurga.kesif import _dis
@@ -19,6 +23,47 @@ from omurga.kesif import _dis
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
 DURUM: dict[str, Path | None] = {"dizin": None}
 SAYAC = {"disk": 0, "ag": 0, "yazilamadi": 0}
+KILIT = threading.Lock()  # sayaç ve koşu belleği eşzamanlı iş parçacıklarından yazılır
+KOSU: dict[str, dict[str, Future[str]] | None] = {"bellek": None}
+
+
+@contextlib.contextmanager
+def kosu() -> Iterator[None]:
+    """Blok boyunca koşu içi bellek açık (iç içe açılırsa dıştaki sürer)."""
+    onceki = KOSU["bellek"]
+    KOSU["bellek"] = {} if onceki is None else onceki
+    try:
+        yield
+    finally:
+        KOSU["bellek"] = onceki
+
+
+def bir_kez(anahtar: str, getir: Callable[[], str]) -> str:
+    """Koşu belleği açıksa aynı `anahtar` için `getir` bir kez çağrılır; eşzamanlı ikinci çağrı
+    ilkinin sonucunu bekler. Hata belleğe girmez (sonraki çağrı yeniden dener)."""
+    bellek = KOSU["bellek"]
+    if bellek is None:
+        return getir()
+    with KILIT:
+        gelecek, sahip = bellek.get(anahtar), False
+        if gelecek is None:
+            gelecek, sahip = bellek.setdefault(anahtar, Future()), True
+    if not sahip:
+        return gelecek.result()
+    try:
+        sonuc = getir()
+    except BaseException as hata:
+        with KILIT:
+            bellek.pop(anahtar, None)
+        gelecek.set_exception(hata)
+        raise
+    gelecek.set_result(sonuc)
+    return sonuc
+
+
+def _say(ad: str) -> None:
+    with KILIT:
+        SAYAC[ad] += 1
 
 
 @contextlib.contextmanager
@@ -41,10 +86,10 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
     anahtar = json.dumps([yol, parametre or {}, ham], sort_keys=True, ensure_ascii=False)
     dosya = dizin / f"{hashlib.sha256(anahtar.encode()).hexdigest()}.txt"
     if (metin := _oku(dosya)) is not None:
-        SAYAC["disk"] += 1
+        _say("disk")
         return metin
     metin = _dis.github(yol, parametre, ham)
-    SAYAC["ag"] += 1
+    _say("ag")
     _yaz(dosya, metin)
     return metin
 
@@ -73,6 +118,6 @@ def _yaz(dosya: Path, metin: str) -> None:
             f.write(metin)
         gecici.replace(dosya)
     except OSError:
-        SAYAC["yazilamadi"] += 1
+        _say("yazilamadi")
         if gecici is not None:
             gecici.unlink(missing_ok=True)

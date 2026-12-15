@@ -9,6 +9,7 @@ import functools
 import json
 import os
 import pathlib
+import threading
 import time
 from collections.abc import Callable
 
@@ -71,10 +72,18 @@ def onbellekli(
     return kayitlar, None
 
 
+BREW_KILIDI = threading.Lock()  # eşzamanlı taramalar dizini bir kez okusun
+
+
 @functools.cache
+def _brew_dizini() -> tuple[list, str | None]:
+    return onbellekli("brew", brew_indir)
+
+
 def brew_dizini() -> tuple[list, str | None]:
     """Süreç içinde bir kez okunan Homebrew kayıtları ve bayatlık notu."""
-    return onbellekli("brew", brew_indir)
+    with BREW_KILIDI:
+        return _brew_dizini()
 
 
 def brew_ara(kumeler: list[set[str]]) -> tuple[list[dict], str | None]:

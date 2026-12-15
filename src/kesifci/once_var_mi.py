@@ -12,8 +12,10 @@ model verir: `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setind
 (`sinav.altin`, `olcum`); `--sinav`: kalıcı sınav (`sinav`)."""
 
 import argparse
+import functools
 import json
 import sys
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,7 +34,7 @@ from omurga.kesif._dis import (
 from omurga.kesif.kurallar.paket import paket_notu
 from omurga.kesif.kurallar.siralama import kalite_notlari, komsu_konular, kumeler, sirala
 from omurga.kesif.kurallar.temel import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
-from omurga.kesif.onbellek import github
+from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 KOMSU_AZAMI = 3
@@ -87,20 +89,25 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
         if bayat:  # anahtarda "/": ölçümde "taranamadı" değil, not (önbellekten geldi)
             taranamadi[f"{k['ad']}/önbellek"] = f"{bayat} (ağdan tazelenemedi)"
         return adaylar
-    readme = github(f"repos/{kaynaklar.repo_adi(k['url'])}/readme", ham=True)
-    return liste_ara(readme, sorgu)
+    yol = f"repos/{kaynaklar.repo_adi(k['url'])}/readme"
+    return liste_ara(bir_kez(repr(("liste", yol)), lambda: github(yol, ham=True)), sorgu)
 
 
 def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool = True) -> Sonuc:
     """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`, `model`
-    kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı, adaylar, model."""
+    kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı, adaylar, model. Koşu içinde
+    aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
     veri = kaynaklar.yukle()
-    sonuc = _tara(veri, sorgu, kol, yildizli)
-    if km.cumle_mi(sorgu):
-        if model:
-            km.genislet(sonuc, lambda q: _tara(veri, q, kol, yildizli))
+    with kosu():
+        if km.cumle_mi(sorgu) and model:
+            sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli))
         else:
-            sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
+            sonuc = _tara(veri, sorgu, kol, yildizli)
+            if km.cumle_mi(sorgu):
+                sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
+        kk.ilerle("deps.dev puanı")
+        if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
+            kk.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
     durum, bugun = kaynaklar.kayit_durumu(veri), datetime.now(UTC).date()
     for a in sonuc["adaylar"]:
         a["kalite"] = ", ".join(
@@ -112,13 +119,21 @@ def tara(sorgu: str, kol: str | None = None, yildizli: bool = False, model: bool
 
 
 def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
-    """Tek sorgunun modelsiz taraması (kalite notu ve "bizde" sütunu `tara`da)."""
+    """Tek sorgunun modelsiz taraması (kalite notu, "bizde" ve deps.dev puanı `tara`da). Kaynaklar
+    eşzamanlı taranır, sonuçları kaynak sırasıyla birleşir (çıktı sıralı koşuyla aynı)."""
+    kk.ilerle(f"taranıyor: {sorgu[:60]}")
     adaylar, bakilan, taranamadi, uygulanamaz = {}, [], {}, {}
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
-    for k in [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler:
+    taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
+    notlar: list[dict[str, str]] = [{} for _ in taranan]
+    sonuclar = kk.eszamanli(
+        [functools.partial(kaynak_tara, k, sorgu, n) for k, n in zip(taranan, notlar, strict=True)]
+    )
+    for k, sonuc, not_ in zip(taranan, sonuclar, notlar, strict=True):
+        taranamadi |= not_
         try:
-            ekle(adaylar, kaynak_tara(k, sorgu, taranamadi), k["ad"])
+            ekle(adaylar, sonuc.result(), k["ad"])
             bakilan.append(k["ad"])
         except Uygulanamaz as hata:  # kaynak bu sorguyu kabul etmedi: ölçümü bozmaz
             uygulanamaz[k["ad"]] = str(hata)[:120]
@@ -135,8 +150,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     if any(k["tarama"] == "ecosystems" for k in secilen):
         kk.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
-    if any(k["tarama"] == "depsdev" for k in secilen):
-        kk.puanla(sirali, bakilan, taranamadi)
+    kk.ilerle(f"bitti: {sorgu[:60]} ({len(sirali)} aday)")
     return {
         "aranan": sorgu,
         "kayitta": kayitta_ara(veri, sorgu),
@@ -262,6 +276,7 @@ def main(argv: list[str] | None = None) -> None:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)
     if bool(arg.yazilan) == bool(arg.sorgu and arg.sorgu.strip()):
         ayr.error("ya sorgu ya --yazilan ver (ikisi birden değil)")
+    kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
     ek = {"yildizli": True} if arg.yildizli else {}
     ek |= {"model": False} if arg.modelsiz else {}
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]

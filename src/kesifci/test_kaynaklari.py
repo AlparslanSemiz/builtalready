@@ -1,8 +1,13 @@
 """Keşif kaynak okumaları (ağsız; `getir` sahte): dil süzgeci ve ecosyste.ms 404 ayrımı."""
 
+import functools
 import json
+import time
+
+import pytest
 
 from omurga.kesif import kaynaklari as kk
+from omurga.kesif import onbellek
 from omurga.kesif._dis import Taranamadi, Uygulanamaz
 from omurga.kesif.kurallar import temel
 
@@ -54,3 +59,37 @@ def test_github_ara_reddedilen_varyanti_atlar_eksik_saymaz(monkeypatch):
     monkeypatch.setattr(kk, "github", github)
     adaylar, hatalar = kk.github_ara("terminal multiplexer")
     assert len(cagri) > 1 and hatalar == [] and [a["ad"] for a in adaylar] == ["o/r"]
+
+
+def test_kosu_icinde_ayni_istek_bir_kez_hata_bellege_girmez(monkeypatch):
+    """Koşu belleği: aynı GitHub isteği (eşzamanlı da olsa) bir kez gider; hata saklanmaz;
+    bellek kapalıyken her çağrı ağa gider."""
+    cagri = []
+
+    def github(yol, parametre=None, ham=False):
+        cagri.append(yol)
+        if cagri == ["repos/a/b", "repos/k/k"]:  # ilk deneme kopar
+            raise Taranamadi("HTTP 502")
+        return yol
+
+    monkeypatch.setattr(kk, "github", github)
+    with onbellek.kosu():
+        sonuclar = kk.eszamanli([lambda: kk.gh_oku("repos/a/b") for _ in range(6)])
+        assert [s.result() for s in sonuclar] == ["repos/a/b"] * 6 and cagri == ["repos/a/b"]
+        with pytest.raises(Taranamadi):
+            kk.gh_oku("repos/k/k")
+        assert kk.gh_oku("repos/k/k") == "repos/k/k" and cagri.count("repos/k/k") == 2
+    kk.gh_oku("repos/a/b")
+    assert cagri.count("repos/a/b") == 2  # koşu bitti: bellek kapalı
+
+
+def test_eszamanli_sirayi_korur_hata_yerinde_doner():
+    def bekle_ve_don(n):
+        time.sleep(0.01 * (3 - n))  # sonuncu önce biter
+        if n == 1:
+            raise Uygulanamaz("x")
+        return n
+
+    sonuclar = kk.eszamanli([functools.partial(bekle_ve_don, n) for n in range(3)])
+    assert sonuclar[0].result() == 0 and sonuclar[2].result() == 2
+    assert isinstance(sonuclar[1].exception(), Uygulanamaz)

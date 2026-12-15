@@ -2,14 +2,20 @@
 (sorgu varyantlarıyla), Hacker News, npm, crates.io, isteğe bağlı sahibin yıldızları; aday
 zenginleştirmesi: GitHub repo, ecosyste.ms (paket: son sürüm, indirme, bağımlı; awesome: kaç liste
 bölümünde), deps.dev Scorecard. Her çağrı `omurga.ag` üzerinden (paketin dış kapısı `_dis`;
-yalnız https, anahtarsız, `gh` liste argümanıyla); hata `Taranamadi`, değer uydurulmaz. Saf eşleme
-`omurga/kesif/kurallar/`."""
+yalnız https, anahtarsız, `gh` liste argümanıyla); hata `Taranamadi`, değer uydurulmaz. Bağımsız
+istekler eşzamanlı koşar (`eszamanli`; aynı anda kaç istek ve arama kotası `omurga.ag`'de), sonuçlar
+sırayla işlenir: çıktı sıralı koşuyla aynıdır. Koşu içi aynı istek bir kez gider
+(`onbellek.bir_kez`). Saf eşleme `omurga/kesif/kurallar/`."""
 
 import functools
+import sys
+import time
 import urllib.parse
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
+from omurga.kesif import onbellek
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
@@ -39,6 +45,35 @@ ECO_SIRA = (
 )
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 HATA = (Taranamadi, *BICIM_HATASI)
+ILERLEME: dict[str, float | None] = {"bas": None}  # komut açar: stderr'e aşama satırı
+
+
+def ilerle(asama: str) -> None:
+    """Uzun koşuda stderr'e kısa aşama satırı (yalnız komut açtıysa; stdout ve JSON temiz kalır)."""
+    if (bas := ILERLEME["bas"]) is not None:
+        print(f"once-var-mi: [{time.monotonic() - bas:3.0f} sn] {asama}", file=sys.stderr)
+
+
+def eszamanli[T](isler: Sequence[Callable[[], T]]) -> list[Future[T]]:
+    """Bağımsız işleri eşzamanlı koşar, hepsini bekler; sırası korunmuş, bitmiş `Future`'lar
+    (hata `result()`'ta yeniden çıkar: çağıran sıralı koşudaki gibi yakalar)."""
+    with ThreadPoolExecutor(max_workers=max(1, len(isler))) as havuz:
+        return [havuz.submit(i) for i in isler]
+
+
+def gh_oku(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
+    """GitHub okuması, koşu içinde aynı istek bir kez (`onbellek.bir_kez`)."""
+    anahtar = repr(("github", yol, sorted((parametre or {}).items()), ham))
+    if ham:  # çağrı biçimi eskisiyle aynı (sahte ağ ve önbellek anahtarı aynı imzayı görür)
+        return onbellek.bir_kez(anahtar, lambda: github(yol, parametre, ham=True))
+    if parametre is None:
+        return onbellek.bir_kez(anahtar, lambda: github(yol))
+    return onbellek.bir_kez(anahtar, lambda: github(yol, parametre))
+
+
+def _getir(adres: str) -> str:
+    """HTTPS okuması, koşu içinde aynı adres bir kez."""
+    return onbellek.bir_kez(repr(("https", adres)), lambda: getir(adres))
 
 
 @functools.cache
@@ -57,10 +92,15 @@ def github_ara(
     `rrf`'sine eklenir (`siralama.rrf`). (adaylar, taranamayan varyantlar); hiçbiri taranamazsa
     `Taranamadi`."""
     adaylar, hatalar = {}, []
-    for q, sira in siralama.varyantlar(sorgu, sozluk(), guclu=guclu):
-        parametre = {"q": q, "per_page": GITHUB_AZAMI} | ({"sort": sira} if sira else {})
+    varyant = siralama.varyantlar(sorgu, sozluk(), guclu=guclu)
+    ara = [
+        functools.partial(gh_oku, "search/repositories", {"q": q, "per_page": GITHUB_AZAMI} | sira)
+        for q, sira in ((q, {"sort": s} if s else {}) for q, s in varyant)
+    ]
+    cevaplar = eszamanli(ara)
+    for (q, _), cevap in zip(varyant, cevaplar, strict=True):
         try:
-            bulunan = json_oku(github("search/repositories", parametre)).get("items", [])
+            bulunan = json_oku(cevap.result()).get("items", [])
             for sira_no, r in enumerate(bulunan, 1):
                 a = adaylar.setdefault(r["full_name"].lower(), temel.aday_repodan(r) | {"rrf": 0.0})
                 a["rrf"] += siralama.rrf(sira_no)
@@ -79,7 +119,7 @@ def komsu_ara(sorgu: str, konu: str) -> list[temel.Aday]:
     _, dil = siralama.terimler(sorgu, sozluk())
     q = f"topic:{konu}" + (f" language:{dil}" if dil else "")
     bulunan = json_oku(
-        github("search/repositories", {"q": q, "per_page": GITHUB_AZAMI, "sort": "stars"})
+        gh_oku("search/repositories", {"q": q, "per_page": GITHUB_AZAMI, "sort": "stars"})
     )
     return [
         temel.aday_repodan(r) | {"rrf": siralama.rrf(n)}
@@ -94,7 +134,7 @@ def hn_ara(sorgu: str) -> list[temel.Aday]:
         {"query": " ".join(terimler) or sorgu, "tags": "story", "hitsPerPage": HN_AZAMI}
     )
     kumeler, adaylar = siralama.kumeler(sorgu, sozluk()), []
-    for h in json_oku(getir(adres)).get("hits", []):
+    for h in json_oku(_getir(adres)).get("hits", []):
         if siralama.hn_uygun(h.get("title") or "", h.get("url"), kumeler):
             aday = temel.aday_linkten(h["title"], h["url"])
             aday["hn"] = f"{h.get('points', '?')} puan"
@@ -110,12 +150,12 @@ def paket_ara(sorgu: str, kayit: str) -> list[temel.Aday]:
         if dil not in (None, "javascript", "typescript"):
             return []
         adres = f"https://registry.npmjs.org/-/v1/search?text={metin}&size={PAKET_AZAMI}"
-        adaylar = [temel.npm_adayi(o) for o in json_oku(getir(adres)).get("objects", [])]
+        adaylar = [temel.npm_adayi(o) for o in json_oku(_getir(adres)).get("objects", [])]
     elif dil not in (None, "rust"):
         return []
     else:
         adres = f"https://crates.io/api/v1/crates?q={metin}&per_page={PAKET_AZAMI}"
-        adaylar = [temel.crate_adayi(c) for c in json_oku(getir(adres)).get("crates", [])]
+        adaylar = [temel.crate_adayi(c) for c in json_oku(_getir(adres)).get("crates", [])]
     return [a | {"rrf": siralama.rrf(n)} for n, a in enumerate(adaylar, 1)]
 
 
@@ -144,9 +184,11 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
     eksik = [
         a for a in adaylar.values() if a["yildiz"] == "?" and temel.REPO_ADI.fullmatch(a["ad"])
     ]
-    for a in eksik[:ZENGIN_AZAMI]:
+    eksik = eksik[:ZENGIN_AZAMI]
+    cevaplar = eszamanli([functools.partial(gh_oku, f"repos/{a['ad']}") for a in eksik])
+    for a, cevap in zip(eksik, cevaplar, strict=True):
         try:
-            dolu = temel.aday_repodan(json_oku(github(f"repos/{a['ad']}")))
+            dolu = temel.aday_repodan(json_oku(cevap.result()))
             a.update({k: v for k, v in dolu.items() if k not in ("kaynak", "scorecard", "metin")})
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except HATA as hata:
@@ -161,9 +203,11 @@ def readme_oku(
     araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez."""
     eksik = [a for a in adaylar.values() if a.get("readme") and siralama.ilgi(a, kumeler) < 1]
     eksik.sort(key=lambda a: -a["yildiz"] if isinstance(a["yildiz"], int) else 0)
-    for a in eksik[:README_AZAMI]:
+    eksik = eksik[:README_AZAMI]
+    oku = [functools.partial(gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]
+    for a, cevap in zip(eksik, eszamanli(oku), strict=True):
         try:
-            a["readme_giris"] = temel.readme_girisi(github(f"repos/{a['ad']}/readme", ham=True))
+            a["readme_giris"] = temel.readme_girisi(cevap.result())
         except HATA as hata:
             taranamadi[f"repos/{a['ad']}/readme"] = str(hata)[:120]
 
@@ -171,7 +215,7 @@ def readme_oku(
 def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
     """ecosyste.ms okuması; 404 (kayıt yok) None'dır, başka hata `Taranamadi`."""
     try:
-        return json_oku(getir(adres), tur=tur)
+        return json_oku(_getir(adres), tur=tur)
     except Taranamadi as hata:
         if "404" in str(hata):
             return None
@@ -181,17 +225,24 @@ def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
 def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None:
     """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin en çok indirilen paketinden son
     sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur; üç
-    hatadan sonra durur (kaynak düşmüş sayılır)."""
-    hatalar = 0
-    for a in [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]:
+    hatadan sonra durur (kaynak düşmüş sayılır). İstekler eşzamanlı, sonuçlar sırayla işlenir."""
+    secilen = [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]
+    isler: list[Callable[[], Any]] = []
+    for a in secilen:
         depo = urllib.parse.urlencode({"repository_url": f"https://github.com/{a['ad']}"})
+        eko = EKOSISTEM.get(a.get("dil") or "")
+        paket = f"{ECO}{depo}&ecosystem={eko}&{ECO_SIRA}"
+        isler += [
+            functools.partial(_eco, paket, list) if eko else lambda: None,
+            functools.partial(_eco, AWESOME + urllib.parse.urlencode({"url": a["link"]})),
+        ]
+    cevaplar, hatalar = eszamanli(isler), 0
+    for a, paket_cevabi, awesome in zip(secilen, cevaplar[::2], cevaplar[1::2], strict=True):
         try:
-            if a.get("dil") in EKOSISTEM:
-                adres = f"{ECO}{depo}&ecosystem={EKOSISTEM[a['dil']]}&{ECO_SIRA}"
-                ozet = temel.paket_ozeti(_eco(adres, tur=list) or [])
-                a.update(ozet | ({"eko": EKOSISTEM[a["dil"]]} if ozet else {}))
-            proje = _eco(AWESOME + urllib.parse.urlencode({"url": a["link"]}))
-            if proje is not None:
+            if eko := EKOSISTEM.get(a.get("dil") or ""):
+                ozet = temel.paket_ozeti(paket_cevabi.result() or [])
+                a.update(ozet | ({"eko": eko} if ozet else {}))
+            if (proje := awesome.result()) is not None:
                 a["awesome"] = len(set(proje.get("categories") or []))
         except HATA as hata:
             taranamadi[f"ecosyste.ms/{a['ad']}"] = str(hata)[:120]
@@ -204,7 +255,7 @@ def scorecard(repo: str) -> str:
     """deps.dev proje kaydındaki OpenSSF Scorecard puanı; kayıt yoksa "yok"."""
     try:
         proje = urllib.parse.quote(f"github.com/{repo}", safe="")
-        veri = json_oku(getir(f"https://api.deps.dev/v3/projects/{proje}"))
+        veri = json_oku(_getir(f"https://api.deps.dev/v3/projects/{proje}"))
     except Taranamadi as hata:
         if "404" in str(hata):
             return "yok"
@@ -214,13 +265,14 @@ def scorecard(repo: str) -> str:
 
 
 def puanla(adaylar: Iterable[temel.Aday], bakilan: list[str], taranamadi: dict[str, str]) -> None:
-    """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı."""
-    repolar = [a for a in adaylar if isinstance(a["yildiz"], int)]
+    """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı (eşzamanlı; ilk hatada durur)."""
+    repolar = [a for a in adaylar if isinstance(a["yildiz"], int)][:SCORECARD_AZAMI]
     if not repolar:
         return  # bakılacak aday yok: deps.dev "bakıldı" sayılmaz
+    puanlar = eszamanli([functools.partial(scorecard, a["ad"]) for a in repolar])
     try:
-        for a in repolar[:SCORECARD_AZAMI]:
-            a["scorecard"] = scorecard(a["ad"])
+        for a, puan in zip(repolar, puanlar, strict=True):
+            a["scorecard"] = puan.result()
         bakilan.append("deps.dev")
     except HATA as hata:
         taranamadi["deps.dev"] = str(hata)
