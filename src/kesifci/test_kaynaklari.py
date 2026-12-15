@@ -8,9 +8,13 @@ import pytest
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import onbellek
+from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Taranamadi, Uygulanamaz
+from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar import temel
+
+SORGU = "markdown link checker"
 
 
 def test_paket_ara_baska_dilde_kayda_gitmez(monkeypatch):
@@ -94,3 +98,40 @@ def test_eszamanli_sirayi_korur_hata_yerinde_doner():
     sonuclar = kk.eszamanli([functools.partial(bekle_ve_don, n) for n in range(3)])
     assert sonuclar[0].result() == 0 and sonuclar[2].result() == 2
     assert isinstance(sonuclar[1].exception(), Uygulanamaz)
+
+
+@pytest.mark.parametrize(
+    ("sayfa", "not_"),
+    [
+        ({"items": [{"full_name": "o/r"}], "incomplete_results": True}, "incomplete_results"),
+        ({"items": [{"full_name": "o/r"}, None]}, "1 öğe biçim dışı"),
+    ],
+)
+def test_eksik_ya_da_kismen_bozuk_sayfa_adayi_korur_varyanti_eksik_isaretler(
+    monkeypatch, sayfa, not_
+):
+    """GitHub'ın açık eksiklik bildirimi ve tek bozuk öğe: aday kalır, her varyant not alır
+    (C11, C12; eskiden ikisi de sessizdi, sonuç tam sayılıyordu)."""
+    monkeypatch.setattr(kk, "gh_oku", lambda *_a, **_k: json.dumps(sayfa))
+    adaylar, hatalar = kk.github_ara("markdown link checker")
+    assert [a["ad"] for a in adaylar] == ["o/r"]
+    assert hatalar and all(not_ in h for h in hatalar)
+
+
+def test_kota_yuzunden_dusen_varyant_eksik_nedenidir(monkeypatch):
+    """Yeniden denemede de kota veren tek varyant: öteki varyantların adayları kalır, varyant
+    `github-arama (1 varyant)` notu alır ve sonuç eksiktir."""
+
+    def gh_oku(_yol, parametre=None, **_k):
+        if "in:name" in str((parametre or {}).get("q")):
+            raise Taranamadi("HTTP Error 403: You have exceeded a secondary rate limit")
+        return json.dumps({"items": [{"full_name": "o/r"}]})
+
+    monkeypatch.setattr(kk, "gh_oku", gh_oku)
+    taranamadi: dict[str, str] = {}
+    adaylar = ovm.kaynak_tara({"ad": "github-arama", "tarama": "github-arama"}, SORGU, taranamadi)
+    assert [a["ad"] for a in adaylar] == ["o/r"] and list(taranamadi) == [
+        "github-arama (1 varyant)"
+    ]
+    sonuc = {"taranamadi": taranamadi, "adaylar": adaylar, "model": ""}
+    assert kt.eksik_nedenleri(sonuc) == ["github-arama (1 varyant) taranamadı"]

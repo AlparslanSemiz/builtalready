@@ -106,8 +106,8 @@ def github_ara(
     sorgu: str, guclu: Sequence[tuple[str, str]] = ()
 ) -> tuple[list[temel.Aday], list[str]]:
     """GitHub repo araması varyantlarla (`siralama.varyantlar`); her varyanttaki sırası adayın
-    `rrf`'sine eklenir (`siralama.rrf`). (adaylar, taranamayan varyantlar); hiçbiri taranamazsa
-    `Taranamadi`."""
+    `rrf`'sine eklenir (`siralama.rrf`). (adaylar, taranamayan ya da eksik varyantlar: biçim dışı
+    öğe, `incomplete_results`; adaylar korunur); hiçbiri taranamazsa `Taranamadi`."""
     adaylar, hatalar = {}, []
     varyant = siralama.varyantlar(sorgu, sozluk(), guclu=guclu)
     ara = [
@@ -117,9 +117,12 @@ def github_ara(
     cevaplar = eszamanli(ara)
     for (q, _), cevap in zip(varyant, cevaplar, strict=True):
         try:
-            iyi, bozuk = temel.repo_listesi(json_oku(cevap.result()).get("items", []))
-            if bozuk and not iyi:
+            sayfa = json_oku(cevap.result())
+            iyi, bozuk = temel.repo_listesi(sayfa.get("items", []))
+            if bozuk:  # iyi öğeler kalır; sayfa eksik
                 hatalar.append(f"{q}: {bozuk} öğe biçim dışı")
+            if sayfa.get("incomplete_results") is True:  # GitHub aramayı bitiremedi
+                hatalar.append(f"{q}: GitHub sonucu eksik bildirdi (incomplete_results)")
             for sira_no, r in iyi:
                 a = adaylar.setdefault(r["ad"].lower(), r | {"rrf": 0.0})
                 a["rrf"] += siralama.rrf(sira_no)

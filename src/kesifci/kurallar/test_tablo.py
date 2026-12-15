@@ -63,3 +63,12 @@ def test_json_izdusumu_ic_alani_ve_guvenilmeyen_metni_tasimaz():
     cikti = kt.json_izdusumu({"aranan": "x", "adaylar": [aday]})
     assert "IGNORE" not in json.dumps(cikti) and cikti["aranan"] == "x"
     assert set(cikti["adaylar"][0]) == {"ad", "link", *OLCULER, "kaynak", "dil"}
+
+
+def test_model_alt_sorgusu_dusunce_aday_olsa_da_eksik_modelsiz_degil():
+    """İstenen model alt sorgusu taranamadı: aday bulunsa da eksik (C10); `--modelsiz` bilinçli
+    seçimdir, eksik değil."""
+    s = sonuc(3, {"model-sorgu (pdf table)": "HTTP Error 502"})
+    assert kt.eksik_nedenleri(s) == ["model-sorgu (pdf table) taranamadı"]
+    kapali = sonuc(3) | {"model": "model yolu kullanılamadı: kapalı (--modelsiz)"}
+    assert kt.eksik_nedenleri(kapali) == []

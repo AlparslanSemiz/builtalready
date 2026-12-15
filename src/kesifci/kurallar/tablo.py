@@ -13,6 +13,7 @@ GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
 SUTUNLAR += ("açık kayıt", "sahip", "scorecard", "kalite notu", "kaynak", "bizde")
 DEPO_YOLU = re.compile(r"repos/[^/]+/[^/]+")
+ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eksik
 # `--json` adayında yalnız bunlar (açık izdüşüm): iç alanlar (`metin`, `rrf`, `readme*`,
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
@@ -33,11 +34,12 @@ def hucre(metin: object) -> str:
 
 def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
-    taranamadı; cümlede model yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken
-    bir kaynak taranamadı (anahtarında "/" olan not sayılmaz). Çağıran "yok" ile "bakılamadı"yı
-    ayırsın: tablonun başına, JSON'a ve çıkış koduna gider."""
+    taranamadı ya da eksik döndü; model yolunun istenen bir alt sorgusu taranamadı; cümlede model
+    yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken bir kaynak taranamadı
+    (anahtarında "/" olan not sayılmaz). Aday bulunması tamlık ölçütü değildir. Çağıran "yok" ile
+    "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna gider."""
     taranamadi = sonuc["taranamadi"]
-    github = [ad for ad in taranamadi if ad.split(" (")[0] == "github-arama"]
+    github = [ad for ad in taranamadi if ad.split(" (")[0] in ZORUNLU]
     nedenler = [f"{ad} taranamadı" for ad in github]
     model = sonuc.get("model") or ""
     if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:

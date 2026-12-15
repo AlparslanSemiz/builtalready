@@ -101,7 +101,8 @@ def test_bozuk_tek_oge_yalniz_kendini_dusurur(monkeypatch):
     sahte_ag(monkeypatch, ogeler=ogeler)
     adaylar, hatalar = kk.github_ara(SORGU)
     ad = {a["ad"]: a for a in adaylar}
-    assert set(ad) == {"o/bir", "o/tuhaf", "o/iki"} and hatalar == []
+    assert set(ad) == {"o/bir", "o/tuhaf", "o/iki"}  # iyi öğeler korunur, sayfa eksik notlu
+    assert hatalar and all(h.endswith(": 2 öğe biçim dışı") for h in hatalar)
     tuhaf = ad["o/tuhaf"]
     assert (tuhaf["yildiz"], tuhaf["son_itme"], tuhaf["konular"], tuhaf["aciklama"]) == (
         "?",
