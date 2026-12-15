@@ -206,3 +206,13 @@ def test_kaynastir_rrf_k10_esitlikte_ozgun_sira_model_katkisi_kaynakta():
     assert sira.index(a) < sira.index(
         y
     )  # k = 10: tek 1. (1/11) iki 13.'yü (2/23) geçer; k = 60'ta geçmezdi
+
+
+def test_rrf_sirasi_ad_listeleri_ve_kaynastirma_tarifi_birlestirir_sirayi_degistirmez():
+    assert kesif_sira.rrf_sirasi([["a", "b", "c"], ["c", "d"], ["c"]]) == ["c", "a", "b", "d"]
+    assert kesif_sira.rrf_sirasi([["x", "y"], ["y", "x"]]) == ["x", "y"]  # eşitlikte ilk görünen
+    ozgun = [{"ad": "o/a", "kaynak": []}, {"ad": "o/b", "kaynak": [], "tarif": ["debian"]}]
+    alt = [{"ad": "O/B", "kaynak": [], "tarif": ["awesome", "debian"]}, {"ad": "o/a", "kaynak": []}]
+    sira = kesif_sira.kaynastir(ozgun, [alt], [])
+    assert [x["ad"] for x in sira] == ["o/a", "o/b"] and sira[1] is ozgun[1]  # eşit puan
+    assert sira[1]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[0]

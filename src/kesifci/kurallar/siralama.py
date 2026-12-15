@@ -120,22 +120,33 @@ def rrf(sira: int, k: int = 10) -> float:
     return 1 / (k + sira)
 
 
+def rrf_sirasi(listeler: Iterable[Sequence[str]]) -> list[str]:
+    """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları toplanır;
+    eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve ihtiyaç metni (`kesif_ihtiyac`)."""
+    puan: dict[str, float] = {}
+    for liste in listeler:
+        for sira, ad in enumerate(liste, 1):
+            puan[ad] = puan.get(ad, 0.0) + rrf(sira)
+    return sorted(puan, key=lambda ad: -puan[ad])
+
+
 def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> list[Aday]:
     """Model yolu (plan 2.6): özgün liste, her yeniden yazılmış sorgunun listesi ve katalogda
-    çözülen ad tahminleri RRF (`rrf`, k = 10) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
-    listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"). Eşitlikte özgün
-    sıra."""
-    puan: dict[str, float] = {}
+    çözülen ad tahminleri RRF (`rrf_sirasi`) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
+    listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"); sonraki
+    listedeki tarif kaynakları (`tarif`, atıf) satıra eklenir, sırayı değiştirmez. Eşitlikte
+    özgün sıra."""
     satir: dict[str, Aday] = {}
     etiketli = [("", ozgun), *(("model-sorgu", e) for e in ekler), ("model-ad", adlar)]
     for etiket, liste in etiketli:
-        for sira, a in enumerate(liste, 1):
-            anahtar = a["ad"].lower()
-            satir.setdefault(anahtar, a)
-            puan[anahtar] = puan.get(anahtar, 0.0) + rrf(sira)
-            if etiket and etiket not in satir[anahtar]["kaynak"]:
-                satir[anahtar]["kaynak"].append(etiket)
-    return [satir[k] for k in sorted(puan, key=lambda k: -puan[k])]
+        for a in liste:
+            var = satir.setdefault(a["ad"].lower(), a)
+            if etiket and etiket not in var["kaynak"]:
+                var["kaynak"].append(etiket)
+            if var is not a and a.get("tarif"):
+                var["tarif"] = list(dict.fromkeys([*var.get("tarif", []), *a["tarif"]]))
+    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli])
+    return [satir[k] for k in sira]
 
 
 def _log(deger: object) -> float:

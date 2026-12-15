@@ -63,8 +63,9 @@ def _baglan(yol: pathlib.Path, katalog: pathlib.Path) -> Iterator[sqlite3.Connec
             b.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
             yield b
     except sqlite3.Error as hata:
+        neden = type(hata).__name__  # SQLite iletisi dosyadaki metni taşıyabilir: yalnız sınıf adı
         raise Uygulanamaz(
-            f"ihtiyaç metni bozuk: yeniden üret (kesif_ihtiyac_kur; {hata})"[:160]
+            f"ihtiyaç metni bozuk: yeniden üret (kesif_ihtiyac_kur; {neden})"
         ) from hata
 
 
@@ -115,9 +116,7 @@ def ihtiyac_ara(
             return []
         satirlar, listeler = _listeler(b, ifade, dil)
         adaylar = []
-        yer_tutucu = [[{"ad": ad, "kaynak": []} for ad in liste] for liste in listeler]
-        sira_adlari = [a["ad"] for a in kesif_sira.kaynastir(yer_tutucu[0], yer_tutucu[1:], [])]
-        for sira, ad in enumerate(sira_adlari, 1):
+        for sira, ad in enumerate(kesif_sira.rrf_sirasi(listeler), 1):
             tarif = [k for k, liste in zip(KAYNAKLAR, listeler[1:], strict=True) if ad in liste]
             if aday := _aday(b, satirlar[ad], sira, tarif):
                 adaylar.append(aday)
