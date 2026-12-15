@@ -8,6 +8,7 @@ import subprocess
 import time
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from omurga.baglayicilar.github import gh, kurulu
 
@@ -31,7 +32,7 @@ REDDEDILDI = ("HTTP Error 400", "HTTP Error 422", "HTTP 400", "HTTP 422")
 BICIM_HATASI = (KeyError, TypeError, AttributeError, ValueError)
 
 
-def getir(url, basliklar=None, azami=GOVDE_AZAMI):
+def getir(url: str, basliklar: dict[str, str] | None = None, azami: int = GOVDE_AZAMI) -> str:
     """Anahtarsız HTTPS GET; gövdeyi metin döndürür. Her hata ve `azami` baytı aşan gövde
     `Taranamadi` (büyük dizin indirmesi sınırı açıkça büyütür, ör. Homebrew dizini)."""
     if not url.startswith("https://"):
@@ -52,7 +53,7 @@ def getir(url, basliklar=None, azami=GOVDE_AZAMI):
         raise Taranamadi("cevap UTF-8 değil") from hata
 
 
-def github(yol, parametre=None, ham=False):
+def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
     """GitHub REST GET. `gh` varsa onunla (girişli, oran sınırı yüksek); yoksa anahtarsız. Arama
     çağrıları arasında `ARAMA_ARALIGI` beklenir (kota baştan önlenir); kota yine aşılırsa (aynı
     kimliği başka süreç de kullanır) `KOTA_BEKLEME` bekleyip bir kez yeniden denenir."""
@@ -65,7 +66,7 @@ def github(yol, parametre=None, ham=False):
     return _github(yol, parametre or {}, ham)
 
 
-def _github(yol, parametre, ham):
+def _github(yol: str, parametre: dict[str, str | int], ham: bool) -> str:
     if yol.startswith("search/"):
         time.sleep(max(0.0, ARAMA["son"] + ARAMA_ARALIGI - time.monotonic()))
         ARAMA["son"] = time.monotonic()
@@ -84,7 +85,7 @@ def _github(yol, parametre, ham):
     return getir(f"https://api.github.com/{yol}{sorgu}", {"Accept": kabul})
 
 
-def json_oku(metin, tur: type = dict):
+def json_oku(metin: str, tur: type = dict) -> Any:  # JSON gövdesi: şekli çağıran doğrular
     """`tur` (nesne ya da liste) beklenen JSON cevabı; ayrıştırılamayan ya da başka türde cevap
     `Taranamadi`."""
     try:

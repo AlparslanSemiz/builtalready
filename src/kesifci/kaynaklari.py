@@ -8,6 +8,8 @@ ag bir katmana taşınınca (sinirlar.toml, kilitli) bu da taşınır."""
 
 import functools
 import urllib.parse
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, github, json_oku
 from omurga.baglayicilar import sema
@@ -34,7 +36,7 @@ HATA = (Taranamadi, *BICIM_HATASI)
 
 
 @functools.cache
-def sozluk():
+def sozluk() -> kesif_sira.Sozluk:
     """Sorgu genişletme sözlüğü (`SOZLUK`; repo içi, şemalı)."""
     veri = toml_oku(SOZLUK)
     if sorunlar := sema.denetleyici("kesif_sozluk")(veri):
@@ -42,7 +44,9 @@ def sozluk():
     return veri
 
 
-def github_ara(sorgu, guclu=()):
+def github_ara(
+    sorgu: str, guclu: Sequence[tuple[str, str]] = ()
+) -> tuple[list[kesif.Aday], list[str]]:
     """GitHub repo araması varyantlarla (`kesif_sira.varyantlar`); her varyanttaki sırası adayın
     `rrf`'sine eklenir (`kesif_sira.rrf`). (adaylar, taranamayan varyantlar); hiçbiri taranamazsa
     `Taranamadi`."""
@@ -64,7 +68,7 @@ def github_ara(sorgu, guclu=()):
     return list(adaylar.values()), hatalar
 
 
-def komsu_ara(sorgu, konu):
+def komsu_ara(sorgu: str, konu: str) -> list[kesif.Aday]:
     """Komşu konuyla ikinci tur (`topic:<konu>`, yıldıza göre, sorgunun dil süzgeciyle; I-397)."""
     _, dil = kesif_sira.terimler(sorgu, sozluk())
     q = f"topic:{konu}" + (f" language:{dil}" if dil else "")
@@ -77,7 +81,7 @@ def komsu_ara(sorgu, konu):
     ]
 
 
-def hn_ara(sorgu):
+def hn_ara(sorgu: str) -> list[kesif.Aday]:
     """Hacker News (Algolia): yalnız GitHub deposuna bağlanan, başlığında sorgu terimi geçenler."""
     terimler, _ = kesif_sira.terimler(sorgu, sozluk())
     adres = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
@@ -92,7 +96,7 @@ def hn_ara(sorgu):
     return adaylar
 
 
-def paket_ara(sorgu, kayit):
+def paket_ara(sorgu: str, kayit: str) -> list[kesif.Aday]:
     """npm ya da crates.io araması (dil süzgeci başka dilse bakılmaz: boş)."""
     terimler, dil = kesif_sira.terimler(sorgu, sozluk())
     metin = urllib.parse.quote(kesif_sira.sigdir(terimler or [sorgu], PAKET_METNI))
@@ -110,7 +114,7 @@ def paket_ara(sorgu, kayit):
 
 
 @functools.cache
-def yildizlar():
+def yildizlar() -> tuple[kesif.Aday, ...]:
     """Sahibin GitHub yıldızları (`gh` kimliğiyle; sayfalı, en çok `YILDIZ_SAYFA` × 100)."""
     hepsi = []
     for sayfa in range(1, YILDIZ_SAYFA + 1):
@@ -121,7 +125,7 @@ def yildizlar():
     return tuple(hepsi)
 
 
-def yildizli_ara(sorgu):
+def yildizli_ara(sorgu: str) -> list[kesif.Aday]:
     """Yıldızlı depolardan terimlerin en az üçte ikisi adında/açıklamasında/konusunda geçenler."""
     kumeler = kesif_sira.kumeler(sorgu, sozluk())
     uyan = [a for a in yildizlar() if kesif_sira.ilgi(a, kumeler) >= 2 / 3]
@@ -129,7 +133,7 @@ def yildizli_ara(sorgu):
     return [dict(a, kaynak=[]) for a in uyan[:YILDIZ_AZAMI]]
 
 
-def zenginlestir(adaylar, taranamadi):
+def zenginlestir(adaylar: dict[str, kesif.Aday], taranamadi: dict[str, str]) -> None:
     """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından."""
     eksik = [
         a for a in adaylar.values() if a["yildiz"] == "?" and kesif.REPO_ADI.fullmatch(a["ad"])
@@ -143,7 +147,9 @@ def zenginlestir(adaylar, taranamadi):
             taranamadi[f"repos/{a['ad']}"] = str(hata)
 
 
-def readme_oku(adaylar, kumeler, taranamadi):
+def readme_oku(
+    adaylar: dict[str, kesif.Aday], kumeler: Sequence[set[str]], taranamadi: dict[str, str]
+) -> None:
     """README'de eşleşip adında, açıklamasında, konusunda terimin hepsi geçmeyen adayların (en
     yıldızlı `README_AZAMI`) README girişini `readme_giris`'e yazar: kendini README'de anlatan
     araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez."""
@@ -156,7 +162,7 @@ def readme_oku(adaylar, kumeler, taranamadi):
             taranamadi[f"repos/{a['ad']}/readme"] = str(hata)[:120]
 
 
-def _eco(adres, tur: type = dict):
+def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
     """ecosyste.ms okuması; 404 (kayıt yok) None'dır, başka hata `Taranamadi`."""
     try:
         return json_oku(getir(adres), tur=tur)
@@ -166,7 +172,7 @@ def _eco(adres, tur: type = dict):
         raise
 
 
-def ekosistem(adaylar, taranamadi):
+def ekosistem(adaylar: Iterable[kesif.Aday], taranamadi: dict[str, str]) -> None:
     """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin en çok indirilen paketinden son
     sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur; üç
     hatadan sonra durur (kaynak düşmüş sayılır)."""
@@ -188,7 +194,7 @@ def ekosistem(adaylar, taranamadi):
                 return
 
 
-def scorecard(repo):
+def scorecard(repo: str) -> str:
     """deps.dev proje kaydındaki OpenSSF Scorecard puanı; kayıt yoksa "yok"."""
     try:
         proje = urllib.parse.quote(f"github.com/{repo}", safe="")
@@ -201,7 +207,7 @@ def scorecard(repo):
     return "yok" if puan is None else str(puan)
 
 
-def puanla(adaylar, bakilan, taranamadi):
+def puanla(adaylar: Iterable[kesif.Aday], bakilan: list[str], taranamadi: dict[str, str]) -> None:
     """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı."""
     repolar = [a for a in adaylar if isinstance(a["yildiz"], int)]
     if not repolar:

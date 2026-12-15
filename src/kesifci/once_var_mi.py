@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 from datetime import UTC, datetime
+from typing import Any, NoReturn
 
 from omurga import kaynaklar
 from omurga import kesif_katalog as kc
@@ -22,7 +23,7 @@ from omurga import kesif_paketler as kp
 from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
-from omurga.kurallar.kesif import OLCULER, REPO_ADI, ekle, gecen, kelimeler, liste_ara
+from omurga.kurallar.kesif import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
 from omurga.kurallar.kesif_olcum import olcum_raporu
 from omurga.kurallar.kesif_paket import paket_notu
 from omurga.kurallar.kesif_sira import kalite_notlari, komsu_konular, kumeler, sirala
@@ -31,9 +32,12 @@ __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alı
 ALTIN, KOMSU_AZAMI = "omurga/altin_sorgular.toml", 3
 SUTUNLAR = ("aday", "yıldız", "son itme", "son sürüm", "lisans", "kullanım", "açık kayıt", "sahip")
 SUTUNLAR += ("scorecard", "kalite notu", "kaynak", "bizde")
+Sonuc = dict[
+    str, Any
+]  # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
 
 
-def kaynaklari_sec(veri, kol=None):
+def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[str, Any]]:
     """Yoklanacaklar (`tarama` alanı olanlar): genel olanlar + `--kol` verilirse onunkiler."""
     secilen = []
     for k in veri["kaynak"]:
@@ -43,7 +47,7 @@ def kaynaklari_sec(veri, kol=None):
     return secilen
 
 
-def kayitta_ara(veri, sorgu):
+def kayitta_ara(veri: dict[str, Any], sorgu: str) -> list[tuple[str, str, str, str]]:
     """Önce kendi veri tabanımız: adı, url'si ya da ne_icin'i sorguya uyan kayıt ve elenenler."""
     sozler = kelimeler(sorgu)
     esik = (len(sozler) + 1) // 2
@@ -56,7 +60,7 @@ def kayitta_ara(veri, sorgu):
     return bulunan
 
 
-def kaynak_tara(k, sorgu, taranamadi):
+def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> list[Aday]:
     """Tek kaynağın adayları (`tarama` türüne göre); taranamayan varyant notu `taranamadi`'ye."""
     if k["tarama"] == "github-arama":
         adaylar, hatalar = kk.github_ara(sorgu, kc.guclu_ikililer(sorgu))
@@ -81,7 +85,7 @@ def kaynak_tara(k, sorgu, taranamadi):
     return liste_ara(readme, sorgu)
 
 
-def tara(sorgu, kol=None, yildizli=False):
+def tara(sorgu: str, kol: str | None = None, yildizli: bool = False) -> Sonuc:
     """Önce veri tabanı, sonra dış kaynaklar; aranan, kayitta, bakılan, taranamadı, adaylar."""
     veri = kaynaklar.yukle()
     adaylar, bakilan, taranamadi, uygulanamaz = {}, [], {}, {}
@@ -124,7 +128,12 @@ def tara(sorgu, kol=None, yildizli=False):
     }
 
 
-def komsu_tara(sorgu, adaylar, terim, durum):
+def komsu_tara(
+    sorgu: str,
+    adaylar: dict[str, Aday],
+    terim: list[set[str]],
+    durum: tuple[list[str], dict[str, str]],
+) -> list[str]:
     """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
     yerel katalogda, yoksa GitHub'da: `kesif_katalog.konu_tara`);
     bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
@@ -143,12 +152,12 @@ def komsu_tara(sorgu, adaylar, terim, durum):
     return konular
 
 
-def hucre(metin):
+def hucre(metin: object) -> str:
     """Metni Markdown tablo hücresine güvenli biçime çevirir."""
     return str(metin).replace("|", "\\|").replace("\n", " ")
 
 
-def tablo(sonuc):
+def tablo(sonuc: Sonuc) -> str:
     """Markdown tablosu ve altında bakılan ve taranamayan kaynaklar."""
     satirlar = [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
     satirlar += [f"- {d}: [{ad}]({url}) {hucre(n)}" for d, ad, url, n in sonuc["kayitta"]] or [
@@ -187,7 +196,7 @@ def tablo(sonuc):
     return "\n".join(satirlar)
 
 
-def yazilan_sorgulari(ad):
+def yazilan_sorgulari(ad: str) -> list[str]:
     """Kendi yazdığımız parçanın saklı sorguları (`kaynaklar.toml` `[[yazilan]]`; I-366)."""
     for y in kaynaklar.yukle().get("yazilan", []):
         if y["ad"] == ad:
@@ -195,7 +204,7 @@ def yazilan_sorgulari(ad):
     raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {ad}")
 
 
-def olc():
+def olc() -> NoReturn:
     """Altın sette (`ALTIN`) ilk 10 isabeti; çıkış: 0 GEÇER, 1 KALDI, 2 ÖLÇÜLEMEDİ
     (`kesif_olcum.olcum_raporu`). Canlı koşudur, ağ ister; CI'da koşmaz (kota). Yıldızlar ve ağ
     cevabı önbelleği kullanılmaz (ölçüm kişiye bağlı olmasın); yerel dizinler kullanılır: Homebrew
@@ -208,7 +217,7 @@ def olc():
     sys.exit(kod)
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     """Komut satırı girişi: `omurga once-var-mi`."""
     ayr = argparse.ArgumentParser(
         prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara (modelsiz)."
