@@ -1,6 +1,6 @@
 """Paket yöneticisi kaynak ailesi (I-399; ağ ve yerel önbellek): Homebrew formül ve cask dizini
 günde bir indirilir, depo dışında kullanıcı önbelleğinde sade kayıt olarak durur (≤ 30 gün);
-arama yereldir (`omurga/kurallar/kesif_paket.py`). Ağ yoksa ve önbellek ≤ 30 günse önbellekten
+arama yereldir (`omurga/kesif/kurallar/paket.py`). Ağ yoksa ve önbellek ≤ 30 günse önbellekten
 "bayat" işaretiyle okunur; ikisi de yoksa `Taranamadi`. Okumalar `omurga.ag` üzerinden (yalnız
 https, gövde sınırı açık); önbellek dosyası da güvenilmeyen veri sayılır (`json_oku`)."""
 
@@ -12,13 +12,13 @@ import pathlib
 import time
 from collections.abc import Callable
 
-from omurga.ag import BICIM_HATASI, Taranamadi, getir, json_oku
-from omurga.kurallar import kesif_paket
+from omurga.kesif._dis import BICIM_HATASI, Taranamadi, getir, json_oku
+from omurga.kesif.kurallar import paket
 
 GUN = 86_400
 TAZELEME, OMUR = GUN, 30 * GUN  # günde bir tazelenir; 30 günden eski önbellek kullanılmaz
 DIZIN_AZAMI = 64 * 1024 * 1024  # formula.json ≈ 33 MB, cask.json ≈ 20 MB (15.12)
-BREW_API = f"{kesif_paket.BREW}/api"
+BREW_API = f"{paket.BREW}/api"
 BREW_DOSYALARI = {
     "formula": "formula.json",
     "cask": "cask.json",
@@ -42,7 +42,7 @@ def brew_indir() -> list[list]:
     }
     kurulum = {"formula": veri["formula_kurulum"], "cask": veri["cask_kurulum"]}
     try:
-        return kesif_paket.brew_kayitlari(veri["formula"], veri["cask"], kurulum)
+        return paket.brew_kayitlari(veri["formula"], veri["cask"], kurulum)
     except BICIM_HATASI as hata:
         raise Taranamadi(f"Homebrew dizini biçim dışı ({type(hata).__name__})") from hata
 
@@ -80,5 +80,5 @@ def brew_dizini() -> tuple[list, str | None]:
 def brew_ara(kumeler: list[set[str]]) -> tuple[list[dict], str | None]:
     """Homebrew'da yerel arama: (adaylar, bayatlık notu)."""
     kayitlar, bayat = brew_dizini()
-    bulunan = kesif_paket.yerel_ara(kayitlar, kumeler)
-    return [kesif_paket.brew_adayi(k, n) for n, (_, k) in enumerate(bulunan, 1)], bayat
+    bulunan = paket.yerel_ara(kayitlar, kumeler)
+    return [paket.brew_adayi(k, n) for n, (_, k) in enumerate(bulunan, 1)], bayat

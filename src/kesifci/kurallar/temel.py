@@ -1,6 +1,6 @@
 """Keşif hattının saf kuralları (`omurga once-var-mi`): kaynak cevabından aday satırı (GitHub,
 awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
-`omurga/kesif_kaynaklari.py`, sıralama `kesif_sira.py`, ölçüm `kesif_olcum.py`."""
+`omurga/kesif/kaynaklari.py`, sıralama `siralama.py`, ölçüm `olcum.py`."""
 
 import re
 from collections.abc import Iterable

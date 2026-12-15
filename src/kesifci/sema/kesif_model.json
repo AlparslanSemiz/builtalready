@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "omurga/sema/kesif_model.json",
+  "title": "Keşifçi'nin model yolu: uzun ihtiyaç cümlesinden kısa sorgular ve araç adı tahminleri (güvenilmeyen veri)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["queries", "names"],
+  "properties": {
+    "queries": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "≤ 3 kısa sorgu; her biri Keşifçi'nin kendi tarama hattından geçer",
+      "items": {"type": "string", "maxLength": 80}
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "≤ 8 araç adı tahmini; yalnız yerel katalogda bulunan depo aday olur",
+      "items": {"type": "string", "maxLength": 100}
+    }
+  }
+}

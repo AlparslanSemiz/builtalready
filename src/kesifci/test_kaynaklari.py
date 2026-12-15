@@ -2,9 +2,9 @@
 
 import json
 
-from omurga import kesif_kaynaklari as kk
-from omurga.ag import Taranamadi, Uygulanamaz
-from omurga.kurallar import kesif
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif._dis import Taranamadi, Uygulanamaz
+from omurga.kesif.kurallar import temel
 
 
 def test_paket_ara_baska_dilde_kayda_gitmez(monkeypatch):
@@ -21,7 +21,7 @@ def test_paket_ara_baska_dilde_kayda_gitmez(monkeypatch):
 
 def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
     r = {"full_name": "o/a", "stargazers_count": 3, "language": "Python"}
-    aday = kesif.aday_repodan(r)
+    aday = temel.aday_repodan(r)
 
     def getir(url):
         if "awesome" in url:
@@ -37,7 +37,7 @@ def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
         raise Taranamadi("HTTP Error 503: Service Unavailable")
 
     monkeypatch.setattr(kk, "getir", kopuk)
-    kk.ekosistem([kesif.aday_repodan(r)], taranamadi)
+    kk.ekosistem([temel.aday_repodan(r)], taranamadi)
     assert "ecosyste.ms/o/a" in taranamadi  # aday başına not; ölçümde kaynak düşmüş sayılmaz
 
 

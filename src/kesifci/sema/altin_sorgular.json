@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "omurga/sema/altin_sorgular.json",
   "title": "once-var-mi altın sorgu seti: cevabı bilinen sorgular (`omurga once-var-mi --olc`)",
-  "description": "Veri omurga/altin_sorgular.toml'dadır. Çekirdek tam 20 sorgudur (test sınar); geçer = 20/20. İsabet: kabul edilen cevaplardan biri ilk 10 adayda. Cevabın adı sorguda geçmez; set kolaylaştırılmaz, kabul listesi şişirilmez.",
+  "description": "Veri omurga/kesif/altin_sorgular.toml'dadır. Çekirdek tam 20 sorgudur (test sınar); geçer = 20/20. İsabet: kabul edilen cevaplardan biri ilk 10 adayda. Cevabın adı sorguda geçmez; set kolaylaştırılmaz, kabul listesi şişirilmez.",
   "type": "object",
   "additionalProperties": false,
   "required": ["sorgu"],
