@@ -1,19 +1,21 @@
-"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc [--kol <ad>] [--json]
-[--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra dönemsel olarak hazır
-aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve yalnız anahtarsız uçları okur
-(kaynaklar `omurga/kaynaklar.toml`; okumalar `omurga/kesif/kaynaklari.py`): GitHub arama (sorgu
-varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker News, yerel katalog;
-zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`model`: abonelikteki Codex
-CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır). `--yildizli` sahibin
-GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama yalnız yıldız değildir
-(`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak "taranamadı" olur; değer
-uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz) model verir:
-`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`olcum`)."""
+"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
+[--kol <ad>] [--json] [--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra
+dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve
+yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar `kaynaklari.py`):
+GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker
+News, yerel katalog; zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`model`:
+abonelikteki Codex CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır).
+`--yildizli` sahibin GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama
+yalnız yıldız değildir (`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak
+"taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz)
+model verir: `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet (`olcum`);
+`--sinav`: kalıcı sınav (`sinav`)."""
 
 import argparse
 import json
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, NoReturn
 
 from omurga.kesif import ihtiyac as ki
@@ -21,11 +23,11 @@ from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
+from omurga.kesif import sinav
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
     Uygulanamaz,
-    github,
     kaynaklar,
     sema,
     toml_oku,
@@ -34,6 +36,7 @@ from omurga.kesif.kurallar.olcum import model_ozeti, olcum_raporu
 from omurga.kesif.kurallar.paket import paket_notu
 from omurga.kesif.kurallar.siralama import kalite_notlari, komsu_konular, kumeler, sirala
 from omurga.kesif.kurallar.temel import OLCULER, REPO_ADI, Aday, ekle, gecen, kelimeler, liste_ara
+from omurga.kesif.onbellek import github
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 ALTIN, KOMSU_AZAMI = "omurga/kesif/altin_sorgular.toml", 3
@@ -264,7 +267,13 @@ def main(argv: list[str] | None = None) -> None:
     ayr.add_argument(
         "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
     )
+    ayr.add_argument("--sinav", type=Path, help="sınav dosyası: ilk 10/ilk 3, iki kip, geçmiş")
+    ayr.add_argument("--ayrinti", action="store_true", help="--sinav: sorgu ve depo adını da bas")
+    ayr.add_argument("--onbellek", action="store_true", help="--sinav: GitHub cevabı diskten")
     arg = ayr.parse_args(argv)
+    if arg.sinav:
+        sinav.kos(arg.sinav, lambda s, m: tara(s, arg.kol, model=m), arg.ayrinti, arg.onbellek)
+        return
     if arg.olc:
         olc(model=not arg.modelsiz)
         return

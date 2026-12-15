@@ -15,12 +15,12 @@ from omurga.kesif._dis import (
     Taranamadi,
     Uygulanamaz,
     getir,
-    github,
     json_oku,
     sema,
     toml_oku,
 )
 from omurga.kesif.kurallar import siralama, temel
+from omurga.kesif.onbellek import github
 
 SOZLUK = "omurga/kesif/sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI, ZENGIN_AZAMI, SCORECARD_AZAMI = 10, 10, 10, 15, 5
