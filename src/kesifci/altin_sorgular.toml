@@ -156,3 +156,165 @@ metin = "record terminal sessions and share them"
 kabul = ["asciinema/asciinema"]
 tur = "cumle"
 cekirdek = false
+
+# Haftalık sorular 2026-12-15 (plan 2.3; ayarsız ölçüm kayit/2026-12-15-kesif-2.md). Kısa ve doğal hâli ayrı satır.
+
+[[sorgu]]
+metin = "test assertion effectiveness"
+kabul = ["boxed/mutmut", "sixty-north/cosmic-ray"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that deliberately changes Python code and checks whether my tests catch the resulting bugs?"
+kabul = ["boxed/mutmut", "sixty-north/cosmic-ray"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "committed credential detection"
+kabul = ["trufflesecurity/trufflehog", "gitleaks/gitleaks"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that searches my repository history for accidentally committed passwords and API keys?"
+kabul = ["trufflesecurity/trufflehog", "gitleaks/gitleaks"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "container vulnerability scanning"
+kabul = ["aquasecurity/trivy", "anchore/grype"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that identifies known vulnerabilities in operating-system and application packages inside a container image?"
+kabul = ["aquasecurity/trivy", "anchore/grype"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "kubernetes development loop"
+kabul = ["GoogleContainerTools/skaffold", "tilt-dev/tilt"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that watches source changes and automatically rebuilds and redeploys my application during Kubernetes development?"
+kabul = ["GoogleContainerTools/skaffold", "tilt-dev/tilt"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "pdf layout extraction"
+kabul = ["docling-project/docling", "Unstructured-IO/unstructured"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that converts PDFs into machine-readable document elements while recognizing tables and reading order?"
+kabul = ["docling-project/docling", "Unstructured-IO/unstructured"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "circular import detection"
+kabul = ["pahen/madge", "sverweij/dependency-cruiser"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that finds circular imports across my TypeScript modules and shows the dependency paths involved?"
+kabul = ["pahen/madge", "sverweij/dependency-cruiser"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "terminal demo recording"
+kabul = ["asciinema/asciinema", "charmbracelet/vhs"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that records a terminal demonstration so I can share how my command-line application works?"
+kabul = ["asciinema/asciinema", "charmbracelet/vhs"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "distributed signal routing"
+kabul = ["open-telemetry/opentelemetry-collector", "grafana/alloy"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that receives application traces and metrics, batches them, and forwards them to configurable monitoring backends?"
+kabul = ["open-telemetry/opentelemetry-collector", "grafana/alloy"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "encrypted incremental backups"
+kabul = ["restic/restic", "kopia/kopia"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that backs up a directory to object storage using client-side encryption and deduplication?"
+kabul = ["restic/restic", "kopia/kopia"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "batched model inference"
+kabul = ["vllm-project/vllm", "sgl-project/sglang"]
+tur = "kisa"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
+
+[[sorgu]]
+metin = "Is there an existing open-source tool that serves a supported language model on my GPU and dynamically batches concurrent generation requests?"
+kabul = ["vllm-project/vllm", "sgl-project/sglang"]
+tur = "cumle"
+cekirdek = false
+yazan = "Codex CLI 0.173.0 (aracın çıktısını ve altın seti görmeden; kabul depoları gh api ile doğrulandı)"
+tarih = "2026-12-15"
