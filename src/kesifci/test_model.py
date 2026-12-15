@@ -314,7 +314,7 @@ def katalogsuz(monkeypatch, tmp_path):
     def gh(yol, p=None, ham=False):
         sayac["search" if yol.startswith("search/") else "diger"] += 1
         if yol.startswith("search/"):
-            n = abs(hash(p["q"])) % 997
+            n = abs(hash((p or {})["q"])) % 997
             items = [{"full_name": f"o{i}/r{n}", "description": "x", "stargazers_count": 9}
                      for i in range(10)]  # fmt: skip
             return json.dumps({"items": items})

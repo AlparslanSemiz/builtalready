@@ -121,8 +121,7 @@ def test_merkez_dizin_sonu_olmayan_arsiv_taranamadi(kirpik):
 
 def test_a05_yol_gecisi_ve_bag_uyesi_acilmaz(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    bag = zipfile.ZipInfo("pages.en/common/bag.md")
-    bag.external_attr = (stat.S_IFLNK | 0o777) << 16
+    bag = "pages.en/common/bag.md"
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
         for ad, govde in [
@@ -133,7 +132,11 @@ def test_a05_yol_gecisi_ve_bag_uyesi_acilmaz(tmp_path, monkeypatch):
             ("pages.en/common/iyi.md", b"> iyi"),
         ]:
             z.writestr(ad, govde)
-    sayfalar = dict(arsiv.tldr_sayfalari(tampon.getvalue()))
+    veri = bytearray(tampon.getvalue())
+    cd = veri.find(bag.encode(), veri.find(b"PK\x01\x02")) - 46  # bağ üyesinin merkez başlığı
+    assert veri[cd : cd + 4] == b"PK\x01\x02"
+    struct.pack_into("<I", veri, cd + 38, (stat.S_IFLNK | 0o777) << 16)  # dış öznitelik: bağ
+    sayfalar = dict(arsiv.tldr_sayfalari(bytes(veri)))
     assert set(sayfalar) <= {"iyi", "bag"}
     assert "root:" not in sayfalar.get("bag", "")  # bağ izlenmedi, yalnız metin
     assert list(tmp_path.iterdir()) == []  # diske hiçbir şey açılmadı
