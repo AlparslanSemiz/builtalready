@@ -1,5 +1,6 @@
-"""Keşifçi testleri ağa çıkamaz: gerçek HTTPS (`urlopen`, soket), `gh` ve Codex çağrısı testi
-`pytest.fail` ile kırar; ağ isteyen test kendi sahtesini verir (sahte bu fikstürün üstüne yazar).
+"""Keşifçi testleri ağa çıkamaz: gerçek HTTPS (`urlopen`, soket, DNS çözümü), `gh` ve Codex
+çağrısı testi `pytest.fail` ile kırar; ağ isteyen test kendi sahtesini verir (sahte bu fikstürün
+üstüne yazar).
 Tarama testleri gerçek `kaynaklar.toml`'a değil küçük sabit kaynak listesine bağlanır."""
 
 import copy
@@ -49,6 +50,7 @@ def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(urllib.request, "urlopen", _yasak("https"))
     monkeypatch.setattr(ag.ACICI, "open", _yasak("https"))
     monkeypatch.setattr(socket.socket, "connect", _yasak("soket"))
+    monkeypatch.setattr(socket, "getaddrinfo", _yasak("dns"))  # bağlantıdan önce ad çözümü de
     monkeypatch.setattr(ag, "kurulu", lambda: False)  # GitHub çağrısı `gh` yerine HTTPS'e
     monkeypatch.setattr(codex_cli, "kos", _yasak("codex"))
 

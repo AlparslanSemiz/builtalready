@@ -17,6 +17,7 @@ def test_ag_github_ve_codex_cagrisi_testi_kirar(agsiz):
     cagrilar = (
         lambda: urllib.request.urlopen("https://example.com"),
         lambda: socket.create_connection(("example.com", 443), timeout=1),
+        lambda: socket.getaddrinfo("example.com", 443),
         lambda: ag.github("search/repositories", {"q": "x"}),
         lambda: kos(["codex", "exec"]),
     )

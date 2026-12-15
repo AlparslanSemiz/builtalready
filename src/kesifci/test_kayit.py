@@ -88,3 +88,16 @@ def test_lisans_notu_algilanmadi_der():
     assert aday["lisans"] == "yok"
     notlar = kayit.kalite_notlari(aday, datetime.date(2026, 12, 15))
     assert "lisans algılanmadı" in notlar and "lisans yok" not in notlar
+
+
+def test_tasinma_denetimi_yalniz_gosterilen_katalog_adaylarinda(monkeypatch):
+    """Taşınma okuması (GitHub isteği) yalnız tabloda gösterilen ilk adaylardaki katalog adayına
+    gider (M29: 16. sıradaki katalog adayı okunmaz)."""
+    okunan = []
+    monkeypatch.setattr(zg, "tasinanlar", lambda adaylar: okunan.extend(adaylar) or [])
+    adaylar = [temel.bos_aday(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(20)]
+    for i in (2, 16):
+        adaylar[i]["katalog_bayat"] = True
+    sonuc = {"adaylar": adaylar, "kayitta": [], "bakilan_kaynaklar": [], "taranamadi": {}}
+    kayit.isaretle({"kaynak": [], "elenen": []}, sonuc)
+    assert [a["ad"] for a in okunan] == ["o/a2"]

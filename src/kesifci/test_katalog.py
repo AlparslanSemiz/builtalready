@@ -233,3 +233,16 @@ def test_other_lisansi_belirsiz_bicim_disi_ad_katalogu_sorgulamaz(monkeypatch):
     assert (kc.katalog_adayi(satir, 1) or {})["katalog"]["lisans"] == "NOASSERTION"
     monkeypatch.setattr(kc, "_oku", lambda *a: pytest.fail("biçim dışı ad sorguya gitti"))
     assert kc.ad_coz(["x;y", "a/b/c", "x'y"]) == []
+
+
+def test_ad_cakismasinda_esit_ilgi_belirsizdir_aday_yapilmaz():
+    """Aynı adlı iki depo ihtiyaçla eşit örtüşürse aday yok (yıldız ad çakışmasını çözmez; M23);
+    örtüşmesi tek başına en yüksek olan seçilir."""
+    kumeler = [{"template"}, {"generator"}]
+    esit = [
+        ("a/cog", "template generator", None, None),
+        ("b/cog", "template generator", None, None),
+    ]
+    assert kc._ad_sec(esit, "cog", kumeler) == []
+    ayrik = [esit[0], ("b/cog", "gear wheel", None, None)]
+    assert kc._ad_sec(ayrik, "cog", kumeler) == [esit[0]]
