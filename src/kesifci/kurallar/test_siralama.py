@@ -32,7 +32,7 @@ def test_varyantlar_dil_suzgeci_es_anlam_konu_ve_tavan():
     uzun = kesif_sira.varyantlar("record terminal sessions share", SOZLUK)
     assert ("record terminal sessions share", None) in uzun  # tam terimler olduğu gibi
     assert ("record terminal session share", None) in uzun  # eşi yoksa tekil
-    assert ("record share", "stars") in uzun  # dört terimde komşu olmayan ikili de
+    assert ("terminal session", "stars") in uzun  # ikilide tekil biçim de
     assert kesif_sira.varyantlar("a tool to", SOZLUK) == []
 
 
@@ -110,3 +110,59 @@ def test_ilgi_cogul_ve_ek_farkini_tolere_eder():
         '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
     )
     assert kesif.readme_girisi(readme) == "T T is a fast tool."
+
+
+def test_uzun_cumle_dolgu_atar_komsu_ikililer_once():
+    """Doğal cümle: dolgu (tekil biçimiyle de: checks → check) düşer; beşten çok terimde bütün
+    terimler birlikte aranmaz (VE eşleşmesi boş döner), cümlede komşu ikililer önce gelir."""
+    sozluk = SOZLUK | {
+        "dolgu": ["is", "there", "an", "existing", "tool", "that", "check", "in", "a", "my"]
+    }
+    cumle = "Is there an existing tool that checks known vulnerabilities in a container image?"
+    assert kesif_sira.terimler(cumle, sozluk)[0] == [
+        "known",
+        "vulnerabilities",
+        "container",
+        "image",
+    ]
+    uzun = kesif_sira.varyantlar(cumle.replace("image", "image layers my searches"), sozluk)
+    assert [q for q, _ in uzun[:4]] == [  # uzun cümlede önce bütün komşu ikililerin özgünü
+        "known vulnerabilities",
+        "vulnerabilities container",
+        "container image",
+        "image layers",
+    ]
+    assert len(uzun) == 8 and all(" " in q and "in:" not in q for q, _ in uzun)  # yalnız ikili
+
+
+def test_ikililer_adin_ozgun_bicimini_arar():
+    """s ile biten ad (kubernetes, postgres, jenkins) tekilleşip bozulsa da özgün biçimi aranır."""
+    for sorgu, ikili in [
+        ("kubernetes development loop", "kubernetes development"),
+        ("postgres backup", "postgres backup"),
+        ("jenkins pipeline linter", "jenkins pipeline"),
+    ]:
+        assert (ikili, "stars") in kesif_sira.varyantlar(sorgu, SOZLUK), sorgu
+    assert kesif_sira.tekil("searches") == "search" and kesif_sira.tekil("process") == "process"
+
+
+def test_kullanim_ekosistem_icinde_olceklenir_bilinmeyen_cezasiz():
+    """npm indirmesi şişkin diye yalnız yıldızı ya da Homebrew kurulumu olan araç geride kalmaz;
+    kanıtı olmayan ölçü ceza değildir (en güçlü kanıt sayılır)."""
+    npm = {"yildiz": 300, "indirme_ay": 5_000_000, "eko": "npm"}  # eski toplamda öndeydi
+    go = {"yildiz": 20_000, "brew_kurulum": 20_000}
+    assert kesif_sira.kullanim(go) > kesif_sira.kullanim(npm)
+    assert kesif_sira.kullanim({"yildiz": 20_000}) == kesif_sira.kullanim(go | {"bagimli": "?"})
+    assert kesif_sira.kullanim({"yildiz": 10**7}) == 1.0
+
+
+def test_kaba_kok_kisa_koke_inmez():
+    """Kök en az dört harf (y düşünce beş), ss sonu çoğul değil: yanlış eşleşme olmaz."""
+    for soz, metin in [
+        ("string", "streaming api"),
+        ("water", "watch files"),
+        ("class", "clash royale"),
+        ("proxy", "proximity sensor"),
+    ]:
+        assert kesif.gecen([soz], metin) == 0, soz
+    assert kesif.gecen(["merges"], "merge github prs") == 1

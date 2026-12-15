@@ -17,11 +17,13 @@ from datetime import UTC, datetime
 
 from omurga import kaynaklar
 from omurga import kesif_kaynaklari as kk
-from omurga.ag import BICIM_HATASI, Taranamadi, github
+from omurga import kesif_paketler as kp
+from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, github
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.kurallar.kesif import OLCULER, REPO_ADI, ekle, gecen, kelimeler, liste_ara
 from omurga.kurallar.kesif_olcum import olcum_raporu
+from omurga.kurallar.kesif_paket import paket_notu
 from omurga.kurallar.kesif_sira import kalite_notlari, komsu_konular, kumeler, sirala
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
@@ -62,6 +64,11 @@ def kaynak_tara(k, sorgu, taranamadi):
         return adaylar
     if k["tarama"] == "hn":
         return kk.hn_ara(sorgu)
+    if k["tarama"] == "brew":
+        adaylar, bayat = kp.brew_ara(kumeler(sorgu, kk.sozluk()))
+        if bayat:  # anahtarda "/": ölçümde "taranamadı" değil, not (önbellekten geldi)
+            taranamadi[f"{k['ad']}/önbellek"] = f"{bayat} (ağdan tazelenemedi)"
+        return adaylar
     if k["tarama"] in ("npm", "crates"):
         return kk.paket_ara(sorgu, k["tarama"])
     if k["tarama"] == "yildizli":
@@ -73,13 +80,15 @@ def kaynak_tara(k, sorgu, taranamadi):
 def tara(sorgu, kol=None, yildizli=False):
     """Önce veri tabanı, sonra dış kaynaklar; aranan, kayitta, bakılan, taranamadı, adaylar."""
     veri = kaynaklar.yukle()
-    adaylar, bakilan, taranamadi = {}, [], {}
+    adaylar, bakilan, taranamadi, uygulanamaz = {}, [], {}, {}
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
     for k in [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler:
         try:
             ekle(adaylar, kaynak_tara(k, sorgu, taranamadi), k["ad"])
             bakilan.append(k["ad"])
+        except Uygulanamaz as hata:  # kaynak bu sorguyu kabul etmedi: ölçümü bozmaz
+            uygulanamaz[k["ad"]] = str(hata)[:120]
         except Taranamadi as hata:
             taranamadi[k["ad"]] = str(hata)
         except BICIM_HATASI as hata:
@@ -96,13 +105,15 @@ def tara(sorgu, kol=None, yildizli=False):
         kk.puanla(sirali, bakilan, taranamadi)
     durum = kaynaklar.kayit_durumu(veri)
     for a in sirali:
-        a["kalite"] = ", ".join(kalite_notlari(a, bugun))
+        a["kalite"] = ", ".join(kalite_notlari(a, bugun) + paket_notu(a))
         a["bizde"] = durum.get(a["ad"].lower()) or durum.get(kaynaklar.anahtar(a["link"]), "")
+        a.pop("readme_giris", None)  # güvenilmeyen README metni yalnız sıralamada; çıktıya girmez
     return {
         "aranan": sorgu,
         "kayitta": kayitta_ara(veri, sorgu),
         "bakilan_kaynaklar": bakilan,
         "taranamadi": taranamadi,
+        "uygulanamaz": uygulanamaz,
         "komsu": komsu,
         "adaylar": sirali,
     }
@@ -142,6 +153,7 @@ def tablo(sonuc):
         degerler = (
             f"[{a['ad']}]({a['link']})",
             *olculer,
+            a.get("kalite", ""),
             ", ".join(a["kaynak"]),
             a.get("bizde", ""),
         )
@@ -156,6 +168,10 @@ def tablo(sonuc):
         + (", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [f"Taranamadı: {ad} ({hucre(neden)})" for ad, neden in sonuc["taranamadi"].items()]
+    satirlar += [
+        f"Uygulanamadı (kaynak sorguyu kabul etmedi): {ad} ({hucre(neden)})"
+        for ad, neden in sonuc.get("uygulanamaz", {}).items()
+    ]
     return "\n".join(satirlar)
 
 

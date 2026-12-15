@@ -73,11 +73,17 @@ def kelimeler(sorgu):
 
 
 EK = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # kaba kök: vulnerability ~ vulnerabilities
+KOK_AZ = 4  # daha kısa kök yanlış eşler: string → str (streaming), water → wat (watch)
 
 
 def kok(soz):
-    """Sözcüğün kaba kökü (beş harften kısa sözcük olduğu gibi kalır): merges → merg."""
-    return EK.sub("", soz) if len(soz) > 4 else soz
+    """Sözcüğün kaba kökü: merges → merg. Kök en az `KOK_AZ` harf (y düşünce beş: proxy →
+    prox proximity'yi eşlerdi); ss, us, is sonu çoğul değildir (class → clas clash'i eşlerdi)."""
+    m = EK.search(soz)
+    if not m or soz.endswith(("ss", "us", "is")):
+        return soz
+    kalan = len(soz) - len(m.group())
+    return soz[: m.start()] if kalan >= KOK_AZ + (m.group() == "y") else soz
 
 
 def gecen(sozler, metin):
@@ -117,14 +123,15 @@ def npm_adayi(o):
     kayit = f"https://www.npmjs.com/package/{p['name']}"
     depo = (p.get("links") or {}).get("repository")
     aylik = (o.get("downloads") or {}).get("monthly")
-    return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik))
+    return paket_adayi(p["name"], p.get("description"), depo, (kayit, aylik)) | {"eko": "npm"}
 
 
 def crate_adayi(c):
     """crates.io arama nesnesinden aday (son 90 gün indirmesinin aylığı)."""
     kayit = f"https://crates.io/crates/{c['name']}"
     aylik = (c.get("recent_downloads") or 0) // 3
-    return paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    aday = paket_adayi(c["name"], c.get("description"), c.get("repository"), (kayit, aylik))
+    return aday | {"eko": "cargo"}
 
 
 def paket_ozeti(paketler):
@@ -143,8 +150,19 @@ def paket_ozeti(paketler):
     }
 
 
+def _birlestir(var, a):
+    """Başka kaynağın anlatımı metne eklenir (ilgi: "tmux source code" + "Terminal multiplexer"),
+    paket yöneticisi listeleri birleşir."""
+    if a.get("metin") and a["metin"] not in (var.get("metin") or ""):
+        var["metin"] = f"{var.get('metin') or ''} {a['metin']}".strip()
+    for paket in a.get("paketli", []):
+        if paket not in var.setdefault("paketli", []):
+            var["paketli"].append(paket)
+
+
 def ekle(adaylar, yeni, kaynak):
-    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır."""
+    """Aynı repo (harf duyarsız) tek satır; kaynaklar birleşir, bilinen değer "?"nin yerini alır,
+    metin ve paket listesi birleşir."""
     for a in yeni:
         var = adaylar.setdefault(a["ad"].lower(), a)
         if var is not a and "rrf" in a:
@@ -152,6 +170,8 @@ def ekle(adaylar, yeni, kaynak):
         for alan, deger in a.items():
             if var.get(alan, "?") in ("?", None) and deger not in ("?", None):
                 var[alan] = deger
+        if var is not a:
+            _birlestir(var, a)
         etiket = f"{kaynak} ({a['hn']})" if "hn" in a else kaynak
         if etiket not in var["kaynak"]:
             var["kaynak"].append(etiket)
