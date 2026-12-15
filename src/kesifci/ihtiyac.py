@@ -65,7 +65,7 @@ def _baglan(yol: pathlib.Path, katalog: pathlib.Path) -> Iterator[sqlite3.Connec
     except sqlite3.Error as hata:
         neden = type(hata).__name__  # SQLite iletisi dosyadaki metni taşıyabilir: yalnız sınıf adı
         raise Uygulanamaz(
-            f"ihtiyaç metni bozuk: yeniden üret (kesif_ihtiyac_kur; {neden})"
+            f"ihtiyaç metni bozuk: yeniden üret (python -m omurga.kesif.ihtiyac_kur; {neden})"
         ) from hata
 
 

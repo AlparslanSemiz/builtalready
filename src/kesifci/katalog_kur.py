@@ -146,7 +146,9 @@ def _oku(baglanti: Any, ara: pathlib.Path) -> Iterator[tuple]:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: süz, birleştir, yaz."""
-    ayr = argparse.ArgumentParser(prog="kesif_katalog_kur", description="Yerel katalogu üretir.")
+    ayr = argparse.ArgumentParser(
+        prog="python -m omurga.kesif.katalog_kur", description="Yerel katalogu üretir."
+    )
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)
