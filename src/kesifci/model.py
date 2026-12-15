@@ -124,7 +124,9 @@ def genislet(sonuc: Sonuc, tara: Callable[[str], Sonuc], sor: Callable[[str], di
         adlar = kc.ad_coz(o["names"])
     except Uygulanamaz as yok:
         adlar, sonuc["uygulanamaz"]["model-ad"] = [], str(yok)[:120]
-    kc.katalogdan_doldur({a["ad"].lower(): a for a in adlar}, sonuc["taranamadi"])
+    bulunan = {a["ad"].lower(): a for a in adlar}
+    kc.katalogdan_doldur(bulunan, sonuc["taranamadi"])  # canlı okumada 404 dönen depo düşer
+    adlar = list(bulunan.values())
     for ek in ekler:
         for ad, neden in ek["taranamadi"].items():
             sonuc["taranamadi"].setdefault(ad, neden)

@@ -248,3 +248,10 @@ def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
     monkeypatch.setattr(km, "oneri", oneri)
     ovm.tara(CUMLE)
     assert sorulan == [CUMLE]  # model sorguları modelsiz taranır (özyineleme yok)
+
+
+def test_canli_okumada_404_donen_depo_model_adiyla_geri_gelmez(modelli):
+    s = sonuc([aday("x/y")])
+    s["taranamadi"]["repos/caddyserver/caddy"] = "HTTP Error 404: Not Found"
+    km.genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
