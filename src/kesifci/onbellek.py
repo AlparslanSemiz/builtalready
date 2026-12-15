@@ -12,6 +12,7 @@ silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir. Kapalıyken (varsay
 eşzamanlı aynı istek ilkini bekler, hata belleğe girmez."""
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import os
@@ -31,24 +32,40 @@ YARIM_YAS = 60  # saniye: bundan eski `.yaz-*.tmp` yarım kalmış yazmadır (a�
 DURUM: dict[str, Path | None] = {"dizin": None}
 SAYAC = {"disk": 0, "ag": 0, "yazilamadi": 0}
 KILIT = threading.Lock()  # sayaç ve koşu belleği eşzamanlı iş parçacıklarından yazılır
-KOSU: dict[str, dict[str, Future[str]] | None] = {"bellek": None}
+
+
+@dataclasses.dataclass
+class Kosu:
+    """Koşu içi bellek ve onu açık tutan blok sayısı (`kosu`)."""
+
+    bellek: dict[str, Future[str]] | None = None
+    acik: int = 0
+
+
+KOSU = Kosu()
 
 
 @contextlib.contextmanager
 def kosu() -> Iterator[None]:
-    """Blok boyunca koşu içi bellek açık (iç içe açılırsa dıştaki sürer)."""
-    onceki = KOSU["bellek"]
-    KOSU["bellek"] = {} if onceki is None else onceki
+    """Blok boyunca koşu içi bellek açık. İç içe ya da eşzamanlı bloklar aynı belleği paylaşır;
+    sayaçlıdır: açık son blok çıkınca bellek kapanır (çıkış sırası ne olursa olsun)."""
+    with KILIT:
+        KOSU.acik += 1
+        if KOSU.acik == 1:
+            KOSU.bellek = {}
     try:
         yield
     finally:
-        KOSU["bellek"] = onceki
+        with KILIT:
+            KOSU.acik -= 1
+            if not KOSU.acik:
+                KOSU.bellek = None
 
 
 def bir_kez(anahtar: str, getir: Callable[[], str]) -> str:
     """Koşu belleği açıksa aynı `anahtar` için `getir` bir kez çağrılır; eşzamanlı ikinci çağrı
     ilkinin sonucunu bekler. Hata belleğe girmez (sonraki çağrı yeniden dener)."""
-    bellek = KOSU["bellek"]
+    bellek = KOSU.bellek
     if bellek is None:
         return getir()
     with KILIT:

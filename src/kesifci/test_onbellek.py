@@ -185,3 +185,26 @@ def test_github_onbellegi_parametreye_gore_ayri_bayat_kayit_agdan(tmp_path, monk
             for q in (1, 2):  # biri eskitilen kayıt
                 onbellek.github("ara", {"q": q})
             assert sayac[kaynak] > once, kaynak
+
+
+def test_kosu_bellegi_ic_ice_ve_eszamanli_cikista_kapanir():
+    """A gir, B gir, A çık (bellek B için açık), B çık (kapalı); iç içe blok da aynı belleği
+    paylaşır (C4: eskiden B çıkınca bellek süresiz açık kalıyordu)."""
+    cagri = []
+
+    def getir():
+        cagri.append(1)
+        return "x"
+
+    a, b = onbellek.kosu(), onbellek.kosu()
+    a.__enter__()
+    b.__enter__()
+    with onbellek.kosu():
+        onbellek.bir_kez("k", getir)
+    a.__exit__(None, None, None)
+    onbellek.bir_kez("k", getir)
+    assert len(cagri) == 1  # B açık: bellek sürüyor
+    b.__exit__(None, None, None)
+    onbellek.bir_kez("k", getir)
+    onbellek.bir_kez("k", getir)
+    assert len(cagri) == 3 and onbellek.KOSU.bellek is None
