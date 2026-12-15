@@ -24,6 +24,10 @@ def aday(ad):
     return bos_aday(ad, f"https://github.com/{ad}") | {"yildiz": 10, "kaynak": ["hn"]}
 
 
+def kopuk(*_, **__):
+    raise ovm.Taranamadi("<urlopen error [Errno 8] nodename nor servname provided>")
+
+
 def brew_yok(monkeypatch):
     """Homebrew dizini önbellekten ya da ağdan okunmaz (sınama makineye bağlı olmasın)."""
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
@@ -99,9 +103,6 @@ def test_kol_listesi_yalniz_kol_verilince(kayitli_ag):
 
 @pytest.mark.usefixtures("sabit_kaynaklar")
 def test_ag_yoksa_taranamadi_ve_cikis_kodu(monkeypatch, capsys):
-    def kopuk(*_, **__):
-        raise ovm.Taranamadi("<urlopen error [Errno 8] nodename nor servname provided>")
-
     for modul in (ovm, ovm.kk):
         monkeypatch.setattr(modul, "github", kopuk)
     monkeypatch.setattr(ovm.kk, "getir", kopuk)
@@ -338,3 +339,44 @@ def test_isaretleme_baslik_tabloyla_tutarli_tasinan_depo_lisans_paketten(monkeyp
     )
     assert [ad for _, ad, _, _ in sonuc["kayitta"]] == ["import-linter"]  # bir kez
     assert "eşleşen kayıt yok" not in ovm.tablo(sonuc | {"aranan": "x", "model": ""})
+
+
+def test_ekosistem_verisi_sirayi_yeniden_belirler(bos_ag, monkeypatch):
+    depolar = [{"full_name": ad, "stargazers_count": y, "description": "secret scanner"}
+               for ad, y in (("o/unlu", 1000), ("o/indirilen", 10))]  # fmt: skip
+    for modul in (ovm, ovm.kk):
+        monkeypatch.setattr(modul, "github", lambda *_, **__: json.dumps({"items": depolar}))
+
+    def ekosistem(adaylar, taranamadi):
+        next(a for a in adaylar if a["ad"] == "o/indirilen").update(indirme_ay=10**10, eko="npm")
+
+    monkeypatch.setattr(ovm.kk, "ekosistem", ekosistem)
+    assert [a["ad"] for a in ovm.tara("secret scanner")["adaylar"]] == ["o/indirilen", "o/unlu"]
+
+
+def test_kayit_eslesmesi_terimlerin_yarisini_ister_komsu_hatasi_konulari_korur(monkeypatch):
+    veri = {"kaynak": [{"ad": "k", "url": "https://k.dev", "ne_icin": "alpha bravo"}],
+            "elenen": []}  # fmt: skip
+    assert ovm.kayitta_ara(veri, "alpha charlie delta") == []  # üç terimde tek terim yetmez
+    assert [ad for _, ad, _, _ in ovm.kayitta_ara(veri, "alpha bravo delta")] == ["k"]
+    monkeypatch.setattr(ovm, "komsu_konular", lambda *_: ["sandbox"])
+    monkeypatch.setattr(ovm.kc, "konu_tara", kopuk)
+    taranamadi: dict = {}
+    assert ovm.komsu_tara("q", {}, [{"q"}], ([], taranamadi)) == ["sandbox"]
+    assert "komşu" in taranamadi
+
+
+def test_olagan_komutta_modelsiz_bayragi_taraya_gecer(monkeypatch):
+    """`once-var-mi "<cümle>" --modelsiz` (ortamda LONCA_MODELSIZ yokken) modelsiz tarar."""
+    monkeypatch.delenv("LONCA_MODELSIZ")
+    alinan = []
+
+    def tara(sorgu, kol=None, **ek):
+        alinan.append(ek.get("model", True))
+        return {"bakilan_kaynaklar": ["hn"]}
+
+    monkeypatch.setattr(ovm, "tara", tara)
+    monkeypatch.setattr(ovm, "tablo", lambda *_: "")
+    ovm.main([SORGU, "--modelsiz"])
+    ovm.main([SORGU])
+    assert alinan == [False, True]

@@ -1,0 +1,33 @@
+"""Aday satırı kuralları (saf): awesome listesinde başlık araması, aday birleştirme, paket özeti."""
+
+from omurga.kesif.kurallar import temel
+
+
+def _satir(baslik, aciklama="", link="https://x.dev"):
+    return f"- [{baslik}]({link}) - {aciklama}"
+
+
+def test_liste_ara_basliksiz_rozetli_esigi_gecmeyen_satiri_almaz_tavanda_durur():
+    yedi = "\n".join(_satir(f"secret scanner {i}") for i in range(7))
+    assert len(temel.liste_ara(yedi, "secret scanner")) == 6
+    readme = "\n".join([
+        _satir("Other tool", "a secret scanner"),  # terim yalnız açıklamada
+        _satir("!secret scanner badge"),  # rozet
+        _satir("secret helper"),  # üç terimde tek terim: eşik iki
+        _satir("secret scanner tool"),
+    ])  # fmt: skip
+    adlar = [a["ad"] for a in temel.liste_ara(readme, "secret scanner rotation")]
+    assert adlar == ["secret scanner tool"]
+
+
+def test_ekle_bilinmeyen_none_degeri_yeni_degerle_dolar():
+    adaylar = {}
+    temel.ekle(adaylar, [temel.bos_aday("o/a", "") | {"indirme_ay": None}], "npm")
+    temel.ekle(adaylar, [temel.bos_aday("o/a", "") | {"indirme_ay": 900}], "crates")
+    assert adaylar["o/a"]["indirme_ay"] == 900 and adaylar["o/a"]["kaynak"] == ["npm", "crates"]
+
+
+def test_paket_ozeti_en_yeni_surum_crate_aylik_indirme():
+    paketler = [{"latest_release_published_at": t} for t in ("2026-01-05T00", "2026-11-02T00")]
+    assert temel.paket_ozeti(paketler)["son_surum"] == "2026-11-02"
+    assert temel.crate_adayi({"name": "x", "recent_downloads": 30})["indirme_ay"] == 10

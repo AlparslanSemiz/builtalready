@@ -206,3 +206,29 @@ def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
     aranan.clear()
     ovm.tara("terminal multiplexer")  # kısa sorguda güçlü çift aranmaz
     assert "tls certificates" not in aranan
+
+
+def _ikili_katalog(dizin, birlikte):
+    """`birlikte` depoda "alpha beta" birlikte, 20 depoda ayrı ayrı geçen katalog."""
+    satirlar = [(i, f"o/b{i}", "alpha beta", None, 10, "mit", "Go", "2026", 0)
+                for i in range(birlikte)]  # fmt: skip
+    satirlar += [(100 + i, f"o/t{i}", ("alpha", "beta")[i % 2], None, 10, "mit", "Go", "2026", 0)
+                 for i in range(20)]  # fmt: skip
+    yol = dizin / f"k{birlikte}.db"
+    kur.yaz(yol, satirlar, {}, {"kaynak": kc.ATIF})
+    return yol
+
+
+def test_seyrek_birlikte_gecen_cift_guclu_sayilmaz(tmp_path):
+    """En az 10 depoda birlikte geçen çift güçlüdür; 9'da geçen seyrek (gürültü)."""
+    assert kc.cumle_ikilileri(["alpha", "beta"], _ikili_katalog(tmp_path, 9)) == []
+    assert kc.cumle_ikilileri(["alpha", "beta"], _ikili_katalog(tmp_path, 10)) == [
+        ("alpha", "beta")
+    ]
+
+
+def test_other_lisansi_belirsiz_bicim_disi_ad_katalogu_sorgulamaz(monkeypatch):
+    satir = ("o/a", "x", None, None, 10, "other", "Go", "2026-01-01", False)
+    assert kc.katalog_adayi(satir, 1)["katalog"]["lisans"] == "NOASSERTION"
+    monkeypatch.setattr(kc, "_oku", lambda *a: pytest.fail("biçim dışı ad sorguya gitti"))
+    assert kc.ad_coz(["x;y", "a/b/c", "x'y"]) == []

@@ -5,6 +5,8 @@ geçmiş sonucu engellemez; GitHub önbelleği bağı izlemez, hatayı saklamaz.
 
 import hashlib
 import json
+import os
+import time
 
 import pytest
 
@@ -194,3 +196,33 @@ def test_olc_cikis_kodu_gecer_kaldi_olculemedi(capsys, durum):
         sinav.altin(tara, model=False)
     assert cikis.value.code == kod
     assert f"Karar: {('GEÇER', 'KALDI', 'ÖLÇÜLEMEDİ')[kod]}" in capsys.readouterr().out
+
+
+def test_github_onbellegi_parametreye_gore_ayri_bayat_kayit_agdan(tmp_path, monkeypatch):
+    """Aynı yol, farklı sorgu iki ayrı kayıt; `TAZELIK`'ten eski kayıt ağdan tazelenir, daha
+    yenisi diskten gelir."""
+    monkeypatch.setattr(_dis, "github", lambda yol, parametre=None, ham=False: f"{parametre}")
+    with onbellek.acik(tmp_path / "gh") as sayac:
+        assert onbellek.github("ara", {"q": 1}) != onbellek.github("ara", {"q": 2})
+        assert sayac["ag"] == 2 and len(list((tmp_path / "gh").iterdir())) == 2
+        kayit = next((tmp_path / "gh").iterdir())
+        for yas, kaynak in ((onbellek.TAZELIK - 86400, "disk"), (onbellek.TAZELIK + 86400, "ag")):
+            zaman = time.time() - yas
+            os.utime(kayit, (zaman, zaman))
+            once = sayac[kaynak]
+            for q in (1, 2):  # biri eskitilen kayıt
+                onbellek.github("ara", {"q": q})
+            assert sayac[kaynak] > once, kaynak
+
+
+def test_bag_olan_gecmis_okunmaz_varsayilan_yol_xdg_altinda(ortam, monkeypatch, capsys):
+    sinav.kos(ortam / "s.toml", sahte_tara())
+    (ortam / "gercek.jsonl").write_bytes((ortam / "gecmis.jsonl").read_bytes())
+    (ortam / "gecmis.jsonl").unlink()
+    (ortam / "gecmis.jsonl").symlink_to(ortam / "gercek.jsonl")
+    capsys.readouterr()
+    sinav.kos(ortam / "s.toml", sahte_tara())
+    assert "önceki koşusu yok" in capsys.readouterr().out
+    monkeypatch.delenv("LONCA_SINAV_GECMIS")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(ortam / "xdg"))
+    assert sinav.gecmis_yolu() == ortam / "xdg" / "lonca" / "sinav" / "gecmis.jsonl"

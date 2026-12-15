@@ -282,3 +282,15 @@ def test_alt_sorgunun_404u_de_model_adini_dusurur(modelli):
     alt = {"adaylar": [], "taranamadi": {"repos/caddyserver/caddy": "HTTP Error 404: Not Found"}}
     genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
+
+
+def test_cumle_siniri_dort_terim_kisa_bes_terim_cumle():
+    assert not km.cumle_mi("terminal multiplexer session recorder")
+    assert km.cumle_mi("terminal multiplexer session recorder sharing")
+
+
+def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_path):
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    s = sonuc([aday("x/y")])
+    genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
+    assert "katalog" in s["uygulanamaz"]["model-ad"] and "model-ad" not in str(s["adaylar"])

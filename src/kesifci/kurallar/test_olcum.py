@@ -61,3 +61,15 @@ def test_en_iyi_cevap_harf_duyarsiz_zenginlestirme_hatasi_olculemedi_degil():
         olcum.degerlendir({"metin": "q", "kabul": ["o/b"]}, yok | {"taranamadi": {"hn": "x"}})[0]
         == "olculemedi"
     )
+
+
+def test_en_iyi_cevap_kabulun_ilki_ilk_onda_baska_kabul_yeter():
+    """İlk 3 yalnız en iyi cevaba (kabulün ilki) bakar (I-398); ilk 10 herhangi bir kabule."""
+    sonuc = _sonuc(["o/diger", "x/a", "x/b", "o/en-iyi"])
+    durum, ilk3, _ = olcum.degerlendir({"metin": "q", "kabul": ["o/en-iyi", "o/diger"]}, sonuc)
+    assert (durum, ilk3) == ("gecti", False)
+
+
+def test_cekirdek_bos_kaldi():
+    deneme = {"metin": "d", "kabul": ["o/a"], "cekirdek": False}
+    assert olcum.olcum_raporu([(deneme, _sonuc(["o/a"]))])[1] == 1
