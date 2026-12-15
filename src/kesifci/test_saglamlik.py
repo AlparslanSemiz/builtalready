@@ -370,3 +370,38 @@ def test_gh_hata_iletisinde_once_neden(monkeypatch):
     with pytest.raises(Taranamadi) as hata:
         ag.github("repos/o/r")
     assert str(hata.value).startswith(f"zaman aşımı ({ag.ZAMAN_ASIMI} sn) (gh api repos/o/r)")
+
+
+def _repolar(n):
+    return [temel.aday_repodan(_depo(f"o/r{i}", language="Python")) for i in range(n)]
+
+
+def test_ekosistem_ilk_hatalarda_durmaz_sonraki_adayin_verisi_gelir(monkeypatch):
+    def getir(url, *_a, **_k):
+        if any(f"o%2Fr{i}" in url for i in range(3)):
+            raise Taranamadi("HTTP Error 503")
+        if "awesome" in url:
+            return json.dumps({"categories": ["a", "b"]})
+        return json.dumps([{"latest_release_published_at": "2026-12-01", "downloads": 7}])
+
+    monkeypatch.setattr(kk, "getir", getir)
+    adaylar, taranamadi = _repolar(4), {}
+    zg.ekosistem(adaylar, taranamadi)
+    assert len(taranamadi) == 3 and adaylar[3]["awesome"] == 2 and adaylar[3]["indirme_ay"] == 7
+
+
+def test_puanla_hata_aday_basina_en_az_bir_puanla_bakildi(monkeypatch):
+    def getir(url, *_a, **_k):
+        if "o%2Fr0" in url:
+            raise Taranamadi("HTTP Error 503")
+        return json.dumps({"scorecard": {"overallScore": 7.5}})
+
+    monkeypatch.setattr(kk, "getir", getir)
+    adaylar, bakilan, taranamadi = _repolar(2), [], {}
+    zg.puanla(adaylar, bakilan, taranamadi)
+    assert adaylar[1]["scorecard"] == "7.5" and bakilan == ["deps.dev"]
+    assert list(taranamadi) == ["deps.dev/o/r0"]  # not ("/"): kaynak düşmüş sayılmaz
+    monkeypatch.setattr(kk, "getir", lambda *_a, **_k: (_ for _ in ()).throw(Taranamadi("503")))
+    bakilan, taranamadi = [], {}
+    zg.puanla(_repolar(2), bakilan, taranamadi)
+    assert bakilan == [] and taranamadi == {"deps.dev": "503"}

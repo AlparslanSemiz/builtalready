@@ -92,8 +92,8 @@ def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
 
 def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None:
     """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin en çok indirilen paketinden son
-    sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur; üç
-    hatadan sonra durur (kaynak düşmüş sayılır). İstekler eşzamanlı, sonuçlar sırayla işlenir."""
+    sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur, öteki
+    adayların gelmiş verisi atılmaz (istekler zaten eşzamanlı gitti); sonuçlar sırayla işlenir."""
     secilen = [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]
     isler: list[Callable[[], Any]] = []
     for a in secilen:
@@ -104,7 +104,7 @@ def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None
             functools.partial(_eco, paket, list) if eko else lambda: None,
             functools.partial(_eco, AWESOME + urllib.parse.urlencode({"url": a["link"]})),
         ]
-    cevaplar, hatalar = kk.eszamanli(isler), 0
+    cevaplar = kk.eszamanli(isler)
     for a, paket_cevabi, awesome in zip(secilen, cevaplar[::2], cevaplar[1::2], strict=True):
         try:
             if eko := EKOSISTEM.get(a.get("dil") or ""):
@@ -114,9 +114,6 @@ def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None
                 a["awesome"] = len(set(proje.get("categories") or []))
         except kk.HATA as hata:
             taranamadi[f"ecosyste.ms/{a['ad']}"] = kk.neden(hata)[:120]
-            hatalar += 1
-            if hatalar == 3:
-                return
 
 
 def scorecard(repo: str) -> str:
@@ -133,14 +130,21 @@ def scorecard(repo: str) -> str:
 
 
 def puanla(adaylar: Iterable[temel.Aday], bakilan: list[str], taranamadi: dict[str, str]) -> None:
-    """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı (eşzamanlı; ilk hatada durur)."""
+    """Sıradaki ilk GitHub adaylarına deps.dev Scorecard puanı (eşzamanlı). Hata aday başına not
+    ("deps.dev/sahip/ad"); en az bir puan geldiyse deps.dev bakıldı, hiçbiri gelmediyse kaynak
+    taranamadı."""
     repolar = [a for a in adaylar if isinstance(a["yildiz"], int)][:SCORECARD_AZAMI]
     if not repolar:
         return  # bakılacak aday yok: deps.dev "bakıldı" sayılmaz
     puanlar = kk.eszamanli([functools.partial(scorecard, a["ad"]) for a in repolar])
-    try:
-        for a, puan in zip(repolar, puanlar, strict=True):
+    hatalar = {}
+    for a, puan in zip(repolar, puanlar, strict=True):
+        try:
             a["scorecard"] = puan.result()
+        except kk.HATA as hata:
+            hatalar[f"deps.dev/{a['ad']}"] = kk.neden(hata)
+    if len(hatalar) == len(repolar):
+        taranamadi["deps.dev"] = next(iter(hatalar.values()))
+    else:
         bakilan.append("deps.dev")
-    except kk.HATA as hata:
-        taranamadi["deps.dev"] = kk.neden(hata)
+        taranamadi |= hatalar
