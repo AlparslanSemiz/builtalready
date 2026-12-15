@@ -9,6 +9,7 @@ import json
 import pytest
 
 from omurga.kesif import _dis, onbellek, sinav
+from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi
 from omurga.kesif.kurallar import temel
 
@@ -156,3 +157,40 @@ def test_github_onbellegi_bagi_izlemez_hatayi_saklamaz(tmp_path, monkeypatch):
         assert onbellek.github("b") == "b:None:False" and sayac["yazilamadi"] == 1
     onbellek.github("a", {"q": 1})  # blok dışında önbellek kapalı: yine ağa gider
     assert cagri[-1] == "a" and len(cagri) == 6
+
+
+def test_komut_katmani_modelsiz_bayragi_ayara_ve_taraya_gecer(monkeypatch):
+    """`once-var-mi --sinav <dosya> [--modelsiz]`: bayrak `Ayar.model`'e, kipin model durumu
+    `tara`ya gider (sahte `kos` ve `tara`)."""
+    alinan, taranan = [], []
+    monkeypatch.setattr(ovm.sinav, "kos", lambda yol, tara, ayar: alinan.append((tara, ayar)))
+    monkeypatch.setattr(ovm, "tara", lambda s, kol=None, model=True: taranan.append(model))
+    for argv, beklenen in ((["--modelsiz"], False), ([], True)):
+        ovm.main(["--sinav", "s.toml", "--onbellek", *argv])
+        tara, ayar = alinan.pop()
+        assert ayar == sinav.Ayar(ayrinti=False, onbellek=True, model=beklenen)
+        tara("q", False)
+        assert taranan.pop() is False
+
+
+@pytest.mark.parametrize(
+    "durum",
+    [(True, {}, 0), (False, {}, 1), (False, {"github-arama": "HTTP 502"}, 2),
+     (False, {"repos/a/b": "HTTP 404"}, 1)],
+)  # fmt: skip
+def test_olc_cikis_kodu_gecer_kaldi_olculemedi(capsys, durum):
+    """`--olc` (`sinav.altin`, gerçek altın set, sahte `tara`): çekirdek hepsi geçti 0, kaçan var
+    1, kaçan yok ölçülemeyen var 2; aday zenginleştirmesinin ("/" anahtarlı) hatası ölçülemedi
+    saymaz."""
+    bulunan, taranamadi, kod = durum
+    kabul = {s["metin"]: s["kabul"][0] for s in _dis.toml_oku(sinav.ALTIN)["sorgu"]}
+
+    def tara(metin, model):
+        adaylar = [temel.bos_aday(kabul[metin] if bulunan else "x/y", "")]
+        return {"adaylar": adaylar, "bakilan_kaynaklar": ["hn"], "taranamadi": taranamadi,
+                "model": ""}  # fmt: skip
+
+    with pytest.raises(SystemExit) as cikis:
+        sinav.altin(tara, model=False)
+    assert cikis.value.code == kod
+    assert f"Karar: {('GEÇER', 'KALDI', 'ÖLÇÜLEMEDİ')[kod]}" in capsys.readouterr().out
