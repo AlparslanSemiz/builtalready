@@ -37,7 +37,7 @@ from omurga.kesif._dis import (
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.siralama import komsu_konular, kumeler, sirala
-from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara
+from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara, temizle
 from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
@@ -202,7 +202,7 @@ def yazilan_sorgulari(ad: str) -> list[str]:
     for y in kaynaklar.yukle().get("yazilan", []):
         if y["ad"] == ad:
             return y["aranan"]
-    raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {ad}")
+    raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {temizle(ad)}")
 
 
 def _ayristirici() -> argparse.ArgumentParser:
@@ -242,7 +242,7 @@ def _dogrula(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
         ayr.error("sorgu arama terimi taşımıyor (yalnız noktalama ya da dolgu sözcüğü)")
     kollar = {a for k in kaynaklar.yukle()["kaynak"] for a in _alanlar(k)} - {"genel"}
     if arg.kol is not None and arg.kol not in kollar:
-        ayr.error(f"bilinmeyen kol: {arg.kol} (bilinenler: {', '.join(sorted(kollar))})")
+        ayr.error(f"bilinmeyen kol: {temizle(arg.kol)} (bilinenler: {', '.join(sorted(kollar))})")
 
 
 def _alanlar(k: dict[str, Any]) -> list[str]:

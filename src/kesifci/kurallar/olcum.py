@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday
+from omurga.kesif.kurallar.temel import Aday, hucre, temizle
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:
@@ -68,7 +68,7 @@ def olcum_raporu(sonuclar: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> t
             f"{ilk3}/{len(grup)}" + (f" ({ozet})" if ozet else "")
         ]
         metin += ["", BASLIK, "|---|---|---|---|---|---|"]
-        metin += ["| " + " | ".join(h.replace("|", "\\|") for h in g[2]) + " |" for g in grup]
+        metin += ["| " + " | ".join(hucre(h) for h in g[2]) + " |" for g in grup]
         metin.append("")
         if cekirdek:
             kacan = [g[2][0] for g in grup if g[0] != "gecti"]
@@ -76,7 +76,7 @@ def olcum_raporu(sonuclar: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> t
                 karar = ("KALDI", 1)
             elif sayi["olculemedi"]:
                 karar = ("ÖLÇÜLEMEDİ", 2)
-            ek = f" (geçmeyen: {'; '.join(kacan)})" if kacan else ""
+            ek = f" (geçmeyen: {temizle('; '.join(kacan))})" if kacan else ""
             metin.insert(0, f"Karar: {karar[0]}{ek}\n")
     return "\n".join(metin).rstrip(), karar[1]
 
@@ -101,7 +101,7 @@ def model_ozeti(sonuclar: Iterable[dict[str, Any]], acik: bool) -> str:
     if not acik:
         return "Model yolu: kapalı (--modelsiz)"
     kullanildi, dusen = model_durumu(sonuclar)
-    nedenler = f" ({'; '.join(sorted(set(dusen)))[:200]})" if dusen else ""
+    nedenler = f" ({temizle('; '.join(sorted(set(dusen))))[:200]})" if dusen else ""
     if dusen and not kullanildi:
         return f"Model yolu: açık AMA HİÇ KULLANILAMADI, {len(dusen)} cümlede düştü{nedenler}"
     return (

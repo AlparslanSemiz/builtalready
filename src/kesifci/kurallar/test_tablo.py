@@ -4,7 +4,7 @@ bağlantısı yalnız sayıyla."""
 import json
 
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.temel import OLCULER, bos_aday, paket_ozeti
+from omurga.kesif.kurallar.temel import KONTROL, OLCULER, bos_aday, paket_ozeti
 
 
 def sonuc(n, taranamadi=None):
@@ -72,3 +72,11 @@ def test_model_alt_sorgusu_dusunce_aday_olsa_da_eksik_modelsiz_degil():
     assert kt.eksik_nedenleri(s) == ["model-sorgu (pdf table) taranamadı"]
     kapali = sonuc(3) | {"model": "model yolu kullanılamadı: kapalı (--modelsiz)"}
     assert kt.eksik_nedenleri(kapali) == []
+
+
+def test_json_izdusumu_metinleri_temizler():
+    """`--json` (ensure_ascii=False) C1 ve biçim karakterini ham basmaz (C14)."""
+    aday = bos_aday("o/a", "https://github.com/o/a") | {"aciklama": "\u009b2J\u200b"}
+    s = sonuc(1) | {"aranan": "q\u202e", "model": "m\x9b", "adaylar": [aday]}
+    metin = json.dumps(kt.json_izdusumu(s), ensure_ascii=False)
+    assert not KONTROL.search(metin) and '"aciklama": "2J"' in metin

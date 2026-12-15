@@ -6,6 +6,7 @@ from typing import Any
 
 from omurga.kesif.kurallar import sinav
 from omurga.kesif.kurallar.istatistik import mcnemar, wilson
+from omurga.kesif.kurallar.temel import hucre as temiz
 
 Sayilar = dict[str, dict[str, Any]]
 
@@ -69,7 +70,7 @@ def katman_tablosu(sorular: list[sinav.Soru], olcumler: list[sinav.Olcum]) -> st
         alt = sinav.sayilar([o for o in olcumler if o["no"] in nolar], kipler_)
         for kip, s in alt.items():
             hucre = [_oran(s[a], s["n"], s["olculemedi"]) for a in ("ilk10", "ilk3")]
-            satirlar.append(f"| {katman} | {kip} | " + " | ".join(hucre) + " |")
+            satirlar.append(f"| {temiz(katman)} | {kip} | " + " | ".join(hucre) + " |")
     return "\n".join(satirlar)
 
 
@@ -98,7 +99,7 @@ def soru_tablosu(sorular: list[sinav.Soru], olcumler: list[sinav.Olcum]) -> str:
     ]
     for s in sorular:
         degerler = [hucre.get((s["no"], k), "") for k in kipler_]
-        ek = " | ".join(str(s[a]) if s[a] is not None else "" for a in ("zorluk", "katman"))
+        ek = " | ".join(temiz(s[a]) if s[a] is not None else "" for a in ("zorluk", "katman"))
         satirlar.append(f"| {s['no']} | {ek} | " + " | ".join(degerler) + " |")
     return "\n".join(satirlar)
 

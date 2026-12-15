@@ -205,12 +205,17 @@ def test_aday_yokken_taranamayan_kaynak_eksiktir(monkeypatch):
         ([], "yalnız biri"),
         (["   "], "yalnız biri"),
         ([SORGU, "--kol", "yokkol"], "bilinmeyen kol"),
+        ([SORGU, "--kol", "\x1b]52;c;eA==\x07\u202ekol"], "bilinmeyen kol: ]52;c;eA==kol "),
     ],
 )
 def test_komut_satiri_reddeder(argv, ileti, capsys):
+    """Hata iletisi kullanıcı metnini temizleyerek yansıtır (denetim ve biçim karakteri yok)."""
     with pytest.raises(SystemExit) as cikis:
         ovm.main(argv)
-    assert cikis.value.code == 2 and ileti in capsys.readouterr().err
+    hata = capsys.readouterr().err
+    assert (
+        cikis.value.code == 2 and ileti in hata and not temel.KONTROL.search(hata.replace("\n", ""))
+    )
 
 
 def test_kelimeler_tekil_ve_sirali():

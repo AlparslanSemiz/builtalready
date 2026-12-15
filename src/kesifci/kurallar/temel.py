@@ -16,7 +16,9 @@ ACIKLAMA_AZAMI = (
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-KONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # C0 ve C1 denetim karakterleri (ESC, CSI, OSC)
+# C0 ve C1 denetim karakterleri (ESC, CSI, OSC) ve Unicode biçim karakterleri (Cf: sıfır genişlik,
+# yön değiştirme ve yalıtma, BOM): görünmez metin ve yön oyunu çıktıya geçmez
+KONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
     "yildiz",
     "son_itme",
@@ -109,9 +111,26 @@ def aday_linkten(baslik: str, link: str) -> Aday:
 
 
 def temizle(metin: object) -> str:
-    """Dış metin çıktıya gitmeden: satır sonu ve sekme boşluk olur, öteki C0/C1 denetim
-    karakterleri atılır (terminal kaçış dizisi, ör. OSC 52 pano yazması, basılamaz)."""
+    """Dış metin çıktıya gitmeden (tek ortak süzgeç: tablo, JSON, sınav raporu, hata ve stderr
+    satırı): satır sonu ve sekme boşluk olur, öteki `KONTROL` karakterleri atılır (terminal kaçış
+    dizisi, ör. OSC 52 pano yazması, ve görünmez biçim karakteri basılamaz)."""
     return KONTROL.sub("", re.sub(r"[\t\n\r]", " ", str(metin)))
+
+
+def hucre(metin: object) -> str:
+    """Markdown tablo hücresi ya da satırı: `temizle`, `|` kaçışlı."""
+    return temizle(metin).replace("|", "\\|")
+
+
+def temiz_veri(veri: Any) -> Any:  # JSON benzeri veri (sözlük, liste, sayı, metin)
+    """JSON çıktısı: iç içe her metin (anahtar dahil) `temizle`'den geçer; öteki değer aynen."""
+    if isinstance(veri, str):
+        return temizle(veri)
+    if isinstance(veri, dict):
+        return {temizle(k): temiz_veri(v) for k, v in veri.items()}
+    if isinstance(veri, list | tuple):
+        return [temiz_veri(v) for v in veri]
+    return veri
 
 
 def kucuk(metin: str) -> str:

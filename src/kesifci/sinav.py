@@ -29,6 +29,7 @@ from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, t
 from omurga.kesif.kurallar import sinav as kural
 from omurga.kesif.kurallar import sinav_rapor as rapor
 from omurga.kesif.kurallar.olcum import BASLIK, model_durumu, model_ozeti, olcum_raporu
+from omurga.kesif.kurallar.temel import hucre, temizle
 from omurga.kesif.sinav_kol import Olcer, Tara
 
 ALTIN = "omurga/kesif/altin_sorgular.toml"
@@ -140,7 +141,10 @@ def _bas(
     if ayrinti:
         print(f"\n{BASLIK}\n|---|---|---|---|---|---|")
         print(
-            "\n".join(f"| {o['no']} {o['kip']}: " + " | ".join(o["satir"]) + " |" for o in olcumler)
+            "\n".join(
+                f"| {o['no']} {o['kip']}: " + " | ".join(map(hucre, o["satir"])) + " |"
+                for o in olcumler
+            )
         )
 
 
@@ -156,7 +160,7 @@ def _oku(yol: Path) -> tuple[str, list[kural.Soru]]:
     try:  # TOML ve UTF-8 hatası da ValueError; ileti metin taşımaz
         return hashlib.sha256(bayt).hexdigest()[:16], kural.sorular(toml_coz(bayt))
     except ValueError as hata:
-        raise SystemExit(f"once-var-mi --sinav: dosya biçim dışı: {hata}") from hata
+        raise SystemExit(f"once-var-mi --sinav: dosya biçim dışı: {temizle(hata)}") from hata
 
 
 def olc(sorular: list[kural.Soru], olcer: Olcer, kipler: list[str]) -> tuple[list, int]:

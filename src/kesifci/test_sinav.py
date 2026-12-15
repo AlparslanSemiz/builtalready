@@ -261,3 +261,19 @@ def test_olc_cikis_kodu_gecer_kaldi_olculemedi(capsys, durum):
         sinav.altin(tara, model=False)
     assert cikis.value.code == kod
     assert f"Karar: {('GEÇER', 'KALDI', 'ÖLÇÜLEMEDİ')[kod]}" in capsys.readouterr().out
+
+
+def test_rapor_ve_ayrinti_sinav_dosyasindaki_kacis_dizisini_basmaz(ortam, capsys):
+    """Sınav dosyasından gelen katman, zorluk ve metin (OSC 52, CSI, yön değiştirme) varsayılan
+    raporda ve `--ayrinti`'da temizlenir (C14)."""
+    kotu = SINAV.replace(
+        'zorluk = "zor"', 'zorluk = "z\\u202e"\nkatman = "\\u001b]52;c;eA==\\u0007"'
+    )
+    (ortam / "k.toml").write_text(kotu.replace("gizli kisa", "gizli\\u009b kisa"), encoding="utf-8")
+    sinav.kos(ortam / "k.toml", sahte_tara(), sinav.Ayar(ayrinti=True, model=False))
+    cikti = capsys.readouterr().out
+    assert (
+        "]52;c;eA==" in cikti
+        and "gizli kisa" in cikti
+        and not temel.KONTROL.search(cikti.replace("\n", ""))
+    )

@@ -32,3 +32,12 @@ def test_paket_ozeti_en_yeni_surum_crate_aylik_indirme():
     assert temel.paket_ozeti(paketler)["son_surum"] == "2026-11-02"
     crate = temel.crate_adayi({"name": "x", "recent_downloads": 30}, lambda _adres: None)
     assert crate["indirme_ay"] == 10
+
+
+def test_temizle_denetim_ve_bicim_karakterini_atar_veri_icinde_de():
+    """C0, C1 (CSI U+009B) ve Unicode biçim karakterleri (sıfır genişlik, yön değiştirme, yalıtma,
+    BOM) atılır; satır sonu boşluk olur; JSON verisinde anahtar ve iç içe metin de temizlenir."""
+    kotu = "a\x1b[2J\x9b2J\u200bb\u202ec\u2066d\ufeff\ne"
+    assert temel.temizle(kotu) == "a[2J2Jbcd e"
+    veri = temel.temiz_veri({"k\u200f": [kotu, 3, None, ("x\x9b",)], "n": True})
+    assert veri == {"k": ["a[2J2Jbcd e", 3, None, ["x"]], "n": True}

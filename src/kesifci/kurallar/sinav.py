@@ -9,6 +9,7 @@ from typing import Any
 
 from omurga.kesif.kurallar.istatistik import mrr
 from omurga.kesif.kurallar.olcum import degerlendir, eksik_kaynaklar, isabet
+from omurga.kesif.kurallar.temel import temizle
 
 Soru = dict[str, Any]  # no, kabul, zorluk, katman, yok, kisa, cumle
 Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, yok, gosterilen, satir
@@ -144,7 +145,7 @@ def karsilastirma(kayit: dict[str, Any], onceki: dict[str, Any] | None) -> tuple
     kaçında düştü) farklıysa model açık kollar ve tabanlar düşer."""
     if not onceki:
         return None, "Fark: bu sınavın önceki koşusu yok"
-    tarih, commit = (str(onceki.get(a, "?"))[:40] for a in ("tarih", "commit"))
+    tarih, commit = (temizle(onceki.get(a, "?"))[:40] for a in ("tarih", "commit"))
     simdi, once_kosul = kayit["kosullar"], onceki.get("kosullar")
     once_kosul = once_kosul if isinstance(once_kosul, dict) else {}
     if farkli := [a for a in KOSUL if once_kosul.get(a) != simdi.get(a)]:

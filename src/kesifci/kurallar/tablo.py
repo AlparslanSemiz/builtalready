@@ -7,7 +7,7 @@ hata satır olarak kalır. Sıra ve aday kümesi `once_var_mi.tara`'nındır, bu
 import re
 from typing import Any
 
-from omurga.kesif.kurallar.temel import OLCULER, Aday, temizle
+from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -21,15 +21,10 @@ JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasin
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
-    """`--json` çıktısı: sonuç olduğu gibi, adaylar yalnız `JSON_ALANLARI` ile."""
+    """`--json` çıktısı: sonuç olduğu gibi, adaylar yalnız `JSON_ALANLARI` ile; her metin
+    `temel.temizle`'den geçer (`temiz_veri`)."""
     adaylar = [{k: a[k] for k in JSON_ALANLARI if k in a} for a in sonuc["adaylar"]]
-    return sonuc | {"adaylar": adaylar}
-
-
-def hucre(metin: object) -> str:
-    """Dış metni Markdown tablo hücresine ya da satırına güvenli biçime çevirir (denetim karakteri
-    yok, `temel.temizle`; `|` kaçışlı)."""
-    return temizle(metin).replace("|", "\\|")
+    return temiz_veri(sonuc | {"adaylar": adaylar})
 
 
 def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
