@@ -7,6 +7,7 @@ Varsayılan çıktı sorgu metni ve depo adı taşımaz: yalnız sayı ve soru n
 from collections.abc import Iterable
 from typing import Any
 
+from omurga.kesif.kurallar import sinav_kosul
 from omurga.kesif.kurallar.istatistik import mrr
 from omurga.kesif.kurallar.olcum import DUSTU, degerlendir, eksik_kaynaklar, isabet
 from omurga.kesif.kurallar.temel import temizle
@@ -15,9 +16,10 @@ Soru = dict[str, Any]  # no, kabul, zorluk, katman, yok, kisa, cumle
 Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, yok, gosterilen, satir
 TURLER = ("kisa", "cumle")
 TABAN = ("cumle-ad", "cumle-sorgu")  # model açıkken: yalnız ad tahmini, yalnız model sorguları
-KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN)
-KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac")  # eşleşmeli
-DEPO = r"^[\w.-]+/[\w.-]+$"
+KAHIN = "cumle-kahin"  # tavan: insan yazımı amaç (`amac`) çağıranın amacı yolundan (T6)
+KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN)
+KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac", "deney")  # eşleşmeli
+EK_ALANLAR = ("ihlal", "yakin", "not", "kosul", "tip", "amac")  # isteğe bağlı (`sinav_kosul`)
 
 
 def tur(kip: str) -> str:
@@ -25,9 +27,15 @@ def tur(kip: str) -> str:
     return kip.split("-", 1)[0]
 
 
-def kipler(model: bool) -> list[str]:
-    """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar ve tabanlar düşer."""
-    return [k for k in KIPLER if model or k.endswith("-kapali")]
+def kipler(model: bool, kahin: bool = False) -> list[str]:
+    """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar ve tabanlar düşer;
+    kâhin kolu yalnız `amac` taşıyan soru varsa (`kahin`)."""
+    return [k for k in KIPLER if (model or k.endswith("-kapali")) and (kahin or k != KAHIN)]
+
+
+def uygun(soru: Soru, kip: str) -> bool:
+    """Soru bu kipte ölçülür mü: kipin metni var; kâhin kolunda soru `amac` taşıyor."""
+    return bool(soru[tur(kip)]) and (kip != KAHIN or soru.get("amac") is not None)
 
 
 def sorular(veri: dict[str, Any]) -> list[Soru]:
@@ -56,9 +64,10 @@ def _altin_bicimi(satirlar: list[dict[str, Any]]) -> list[Soru]:
             raise ValueError(f"satır {i}: tur kisa ya da cumle değil")
         son = sorular_[-1] if sorular_ else None
         if not son or son["kabul"] != s.get("kabul") or tur_ in son:
-            son = {a: s.get(a) for a in ("kabul", "zorluk", "katman", "beklenen")}
+            son = {a: s.get(a) for a in ("kabul", "zorluk", "katman", "beklenen", *EK_ALANLAR)}
             sorular_.append(son)
         son[str(tur_)] = s.get("metin")
+        son |= {a: s[a] for a in EK_ALANLAR if s.get(a) is not None}  # iki satırdan birinde
     return [_dogrula(i, s) for i, s in enumerate(sorular_, 1)]
 
 
@@ -78,13 +87,13 @@ def _dogrula(no: int, soru: dict[str, Any]) -> Soru:
     for alan in ("zorluk", "katman"):
         if (deger := soru.get(alan)) is not None and not isinstance(deger, str | int):
             raise ValueError(f"soru {no}: {alan} dize ya da sayı değil")
-    ek = {a: soru.get(a) for a in ("zorluk", "katman")}
+    ek = {a: soru.get(a) for a in ("zorluk", "katman")} | sinav_kosul.alanlar(no, soru)
     return {"no": no, "kabul": kabul, **ek, "yok": yok, **metinler}
 
 
 def model_acik(kip: str) -> bool:
-    """Kip model yolunu açar mı (ürünün `-acik` kolları ve tabanlar)."""
-    return kip.endswith("-acik") or kip in TABAN
+    """Kip model yolunu açar mı (ürünün `-acik` kolları, tabanlar ve kâhin)."""
+    return kip.endswith("-acik") or kip in (*TABAN, KAHIN)
 
 
 def olcum(soru: Soru, kip: str, sonuc: dict[str, Any]) -> Olcum:
@@ -97,6 +106,7 @@ def olcum(soru: Soru, kip: str, sonuc: dict[str, Any]) -> Olcum:
     dustu = model_acik(kip) and str(sonuc.get("model") or "").startswith(DUSTU)
     eksik = dustu or bool(eksik_kaynaklar(sonuc))
     ortak = {"no": soru["no"], "kip": kip, "gosterilen": gosterilen, "model_dustu": dustu}
+    ortak |= sinav_kosul.olcum_ekleri(soru, sonuc, eksik)
     if soru["yok"]:
         satir = [metin, f"yok: ilk 3'te {gosterilen} aday", "-", "-", "-", "-"]
         return ortak | {"durum": "olculemedi" if eksik else "yok", "ilk3": False, "sira": None,
@@ -133,6 +143,7 @@ def _kip_sayilari(grup: list[Olcum]) -> dict[str, Any]:
             "gosterilen": sum(o["gosterilen"] for o in yok if o["durum"] == "yok"),
             "olculemedi": sum(o["durum"] == "olculemedi" for o in yok),
         },
+        "kosul": sinav_kosul.sayilar(grup),
     }
 
 
@@ -166,7 +177,7 @@ def karsilastirma(kayit: dict[str, Any], onceki: dict[str, Any] | None) -> tuple
     }
     notu = f"Fark: önceki koşuya göre ({tarih}, commit {commit})"
     if onceki.get("model") != kayit["model"]:
-        for kip in [k for k in KIPLER if k.endswith("-acik") or k in TABAN]:
+        for kip in [k for k in KIPLER if model_acik(k)]:
             for bolum in parca.values():
                 bolum.pop(kip, None)
         notu += "; model durumu farklı, model açık kollar karşılaştırılamaz"

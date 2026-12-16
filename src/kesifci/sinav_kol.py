@@ -21,10 +21,10 @@ from omurga.kesif import model as km
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.sinav import TABAN, model_acik
+from omurga.kesif.kurallar.sinav import KAHIN, TABAN, model_acik
 
-# (sorgu, model: açık mı ya da önceden alınmış öneri) → `once_var_mi.tara` sonucu
-Tara = Callable[[str, bool | dict[str, Any]], dict[str, Any]]
+# (sorgu, model: açık mı, önceden alınmış öneri ya da çağıranın amacı) → `once_var_mi.tara` sonucu
+Tara = Callable[[str, km.Model], dict[str, Any]]
 KILIT = threading.Lock()
 DURUM: dict[str, Any] = {"sayac": None, "kanca": False}  # açık sayaç; kanca bir kez kurulur
 
@@ -70,11 +70,15 @@ class Olcer:
         self.modelli: dict[str, dict[str, Any]] = {}  # cümlenin son model açık sonucu (unutulmaz)
         self.oneriler: dict[str, dict[str, Any] | str] = {}  # öneri ya da düşme nedeni
         self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
+        self.kahin: dict[tuple[str, str], dict[str, Any]] = {}  # kâhin kolu (unutulmaz)
 
-    def sonuc(self, kip: str, metin: str) -> dict[str, Any]:
+    def sonuc(self, kip: str, metin: str, amac: dict[str, Any] | None = None) -> dict[str, Any]:
         """Kipin sonucu (`once_var_mi.tara` biçimi). Model açık kollar (ürün ve tabanlar) yalnız
         model yolunun açıldığı cümlede ayrıdır ve aynı öneriyi kullanır (soru başına bir çağrı;
-        düştüyse kol `model` notuyla boş döner); kısa metinde ürün de modele sormaz."""
+        düştüyse kol `model` notuyla boş döner); kısa metinde ürün de modele sormaz. Kâhin kolu
+        sorunun insan yazımı amacını çağıranın amacı yolundan verir (kendi model çağrısıyla)."""
+        if kip == KAHIN and amac is not None:
+            return self._kahin(metin, amac)
         if not (km.cumle_mi(metin) and model_acik(kip)):
             return self._tara(metin, False)
         o = self._oneri(metin)
@@ -106,6 +110,12 @@ class Olcer:
             if acik:
                 self.modelli[metin] = self.bellek[(metin, acik)]
         return self.bellek[(metin, acik)]
+
+    def _kahin(self, metin: str, amac: dict[str, Any]) -> dict[str, Any]:
+        anahtar = (metin, repr(sorted(amac.items())))
+        if anahtar not in self.kahin:
+            self.kahin[anahtar] = self.tara(metin, km.Hazir(None, amac, False))
+        return self.kahin[anahtar]
 
     def _oneri(self, metin: str) -> dict[str, Any] | str:
         if metin not in self.oneriler:
