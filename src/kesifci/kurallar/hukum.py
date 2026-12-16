@@ -14,6 +14,7 @@
 from typing import Any, NamedTuple
 
 from omurga.kesif.kurallar import hakem as kh
+from omurga.kesif.kurallar import kanit
 from omurga.kesif.kurallar.amac import Kosul
 from omurga.kesif.kurallar.olcum import eksik_kaynaklar
 from omurga.kesif.kurallar.temel import Aday, hucre
@@ -52,12 +53,19 @@ def yargila(havuz: list[tuple[int, Aday]], kosul: list[Kosul], veri: dict) -> Ya
 def ayrinti(ad: str, kosul: list[Kosul], durum: dict[int, str]) -> dict[str, Any]:
     """Önde gelen adayın koşulları ayrı ayrı: kanıtlı, bilinmiyor, çiğnenen; doğrulanacaklar
     (bilinmeyen "girdi" zorunluları)."""
-    grup = {"met": "kanitli", "unknown": "bilinmiyor", "violated": "cignenen"}
+    grup = {
+        "met": "kanitli",
+        "unknown": "bilinmiyor",
+        "violated": "cignenen",
+        kanit.SUPHELI: "bilinmiyor",
+    }
     sonuc: dict[str, Any] = {"aday": ad, "kanitli": [], "bilinmiyor": [], "cignenen": []}
     for i, s in durum.items():
         sonuc[grup[s]].append(kosul[i - 1]["metin"])
     sonuc["dogrula"] = [kosul[i - 1]["metin"] for i in kh.girdi_zorunlu(kosul)
                         if durum[i] == "unknown"]  # fmt: skip
+    sonuc["dogrula"] += [f"{kosul[i - 1]['metin']} (GitHub dili öyle diyor; istenmiyordu)"
+                         for i in kh.girdi_haric(kosul) if durum[i] == kanit.SUPHELI]  # fmt: skip
     sonuc["haric_bilinmiyor"] = [kosul[i - 1]["metin"] for i in kh.girdi_haric(kosul)
                                  if durum[i] == "unknown"]  # fmt: skip
     return sonuc

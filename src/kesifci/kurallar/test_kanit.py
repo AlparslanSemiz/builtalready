@@ -6,7 +6,7 @@ import pytest
 
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import kanit
+from omurga.kesif.kurallar import hukum, kanit
 
 README = (
     "No Docker required. It doesn't need Node at all. Sends alerts to Matrix rooms and "
@@ -198,23 +198,23 @@ def test_lisans_kosulu_hakemin_sozunu_ezer_ve_eler():
 
 
 @pytest.mark.parametrize(
-    ("metin", "dil", "konular", "ihlal"),
+    ("metin", "dil", "konular", "durum"),
     [
-        ("built with Electron", "TypeScript", ["electron", "macos"], True),
-        ("built with Electron", "Rust", ["tauri", "macos"], False),
-        ("written in Python", "Python", ["typing"], True),
-        ("written in Python", "Rust", ["python", "typechecker"], False),  # Python'un aracı
-        ("built with Node.js", "JavaScript", [], True),
-        ("written in C++", "C", [], False),
-        ("requires Docker", "Go", ["docker"], False),  # konu gerektirme demek değil
-        ("based on the Electron framework.", "JavaScript", ["electron"], True),
-        ("cloud only", "Go", ["cloud"], False),
+        ("built with Electron", "TypeScript", ["electron", "macos"], "violated"),
+        ("based on the Electron framework.", "JavaScript", ["electron"], "violated"),
+        ("built with Electron", "Rust", ["tauri", "macos"], "unknown"),
+        ("written in Python", "Python", ["typing"], "suspect"),  # pyright, ty: dil alanı yanıltır
+        ("written in Python", "Rust", ["python", "typechecker"], "unknown"),  # Python'un aracı
+        ("built with Node.js", "JavaScript", [], "suspect"),
+        ("written in C++", "C", [], "unknown"),
+        ("requires Docker", "Go", ["docker"], "unknown"),  # konu gerektirme demek değil
+        ("cloud only", "Go", ["cloud"], "unknown"),
     ],
 )
-def test_yapim_dislamasi_github_dil_ve_konusundan(metin, dil, konular, ihlal):
+def test_yapim_dislamasi_github_konusu_eler_dili_suphelendirir(metin, dil, konular, durum):
     """Gerçek koşu (16.12): "Electron kullanmayan" aranırken Electron'lu uygulama birinciydi;
-    README'si söylemiyor, konusu söylüyor."""
-    assert kanit.yapim_ihlali(metin, dil, konular) is ihlal
+    README'si söylemiyor, konusu söylüyor. Dil alanı ise doğru araçları (pyright, ty) elerdi."""
+    assert kanit.yapim_durumu(metin, dil, konular) == durum
 
 
 def test_yapim_ihlali_adayi_eler():
@@ -224,3 +224,17 @@ def test_yapim_ihlali_adayi_eler():
             "konular": ["electron"], "readme_hakem": ""}  # fmt: skip
     durum = kh.dogrulanan(aday, kosul, [{"c": 1, "s": "met", "q": "open source screen recorder"}])
     assert kh.etiket(kosul, durum)[0] == "elendi"
+
+
+def test_supheli_dil_kullani_engeller_elemez_readme_kaniti_onceliklidir():
+    kosul = [{"tur": "is", "metin": "type checker", "kaynak": "girdi"},
+             {"tur": "must_not", "metin": "written in Python", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/tip", "aciklama": "A fast type checker.", "dil": "Python", "konular": [],
+            "readme_hakem": "It is implemented in Rust, not written in Python."}  # fmt: skip
+    is_ = {"c": 1, "s": "met", "q": "a fast type checker"}
+    durum = kh.dogrulanan(aday, kosul, [is_])
+    assert durum[2] == kanit.SUPHELI and kh.etiket(kosul, durum)[0] == "is_kanitli"
+    ay = hukum.ayrinti("o/tip", kosul, durum)
+    assert ay["dogrula"] == ["written in Python (GitHub dili öyle diyor; istenmiyordu)"]
+    durum = kh.dogrulanan(aday, kosul, [is_, {"c": 2, "s": "met", "q": "not written in Python"}])
+    assert durum[2] == "met" and kh.etiket(kosul, durum)[0] == "uygun"

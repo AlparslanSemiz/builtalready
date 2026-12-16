@@ -22,10 +22,11 @@ from omurga.kesif import model_cagri as mc
 from omurga.kesif import zengin as zg
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import hukum
+from omurga.kesif.kurallar import hukum, kanit
 from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 
 SURUM, SURE, IKINCI_SURE = "2", 90, 120
+ACIK = {"unknown", kanit.SUPHELI}  # ikinci bakışta sorulacak durumlar
 PARCA = 12  # tek çağrıda aday: havuz bölünür, parçalar aynı anda (46 aday tek çağrıda 58 sn)
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
@@ -145,8 +146,8 @@ def ikinci_bakis(
     girdi = [*kh.girdi_zorunlu(kosul), *kh.girdi_haric(kosul)]
     secilen = [a for a in sonuc["adaylar"]
                if etiketler.get(a["ad"], ("",))[0] in ("uygun", "is_kanitli")
-               and "unknown" in {durumlar[a["ad"]][i] for i in girdi}][:IKINCI_ADAY]  # fmt: skip
-    sorulan = sorted({i for a in secilen for i in girdi if durumlar[a["ad"]][i] == "unknown"})
+               and ACIK & {durumlar[a["ad"]][i] for i in girdi}][:IKINCI_ADAY]  # fmt: skip
+    sorulan = sorted({i for a in secilen for i in girdi if durumlar[a["ad"]][i] in ACIK})
     if not sorulan:
         return yargi, "ikinci bakış: doğrulanacak aday yok"
     alt = [kosul[i - 1] for i in sorulan]
@@ -165,7 +166,7 @@ def ikinci_bakis(
         if (a := dict(alt_havuz).get(oge["id"])) is None:
             continue
         for j, s in kh.dogrulanan(a, alt, oge["checks"]).items():
-            if s != "unknown" and durumlar[a["ad"]][sorulan[j - 1]] == "unknown":
+            if s not in ACIK and durumlar[a["ad"]][sorulan[j - 1]] in ACIK:
                 durumlar[a["ad"]][sorulan[j - 1]], kanitlanan = s, kanitlanan + 1
         etiketler[a["ad"]] = kh.etiket(kosul, durumlar[a["ad"]])
         asil = next(x for x in secilen if x["ad"] == a["ad"])  # tablo notu ilk bakışta kalmasın

@@ -144,6 +144,7 @@ def dil_durumu(istenen: str, dil: object) -> str:
 
 # Yapım dışlaması ("built with Electron", "written in Python"): README çoğu kez söylemez, GitHub'ın
 # dil ve konu alanları söyler. "requires Docker" bunun dışında: docker konusu gerektirme değildir.
+SUPHELI = "suspect"  # ihlal olabilir: "kullan"ı engeller, elemez
 YAPIM = re.compile(
     r"\b(?:written|implemented|coded|built|based|made|developed)\s+(?:in|with|on|using)\b", re.I
 )
@@ -154,16 +155,18 @@ DILLER = frozenset(
 )  # fmt: skip
 
 
-def yapim_ihlali(metin: str, dil: object, konular: Sequence[str]) -> bool:
-    """İstenmeyen yapım şekli adayda var mı: andığı dil GitHub dilidir ya da andığı çatı (dil
-    olmayan sözcük) GitHub konularındadır. Dil adı konuda aranmaz: Rust'la yazılmış Python
-    denetleyicisinin konusu "python"dur. Bulunmaması kanıt değildir (False)."""
+def yapim_durumu(metin: str, dil: object, konular: Sequence[str]) -> str:
+    """İstenmeyen yapım şekli: andığı çatı (dil olmayan sözcük) GitHub konularındaysa "violated";
+    andığı dil GitHub dilinin aynısıysa yalnız `SUPHELI` (pyright ve ty'nin GitHub dili Python'dur,
+    ikisi de Python'la yazılmamıştır: elemez, doğrulatır); değilse "unknown" (bulunmaması kanıt
+    değil). Dil adı konuda aranmaz: Rust'la yazılmış Python denetleyicisinin konusu "python"dur."""
     if not (m := YAPIM.search(metin)):
-        return False
+        return "unknown"
     sozler = {s.strip(".,;") for s in metin[m.end() :].casefold().split()}
-    konu = {k.casefold() for k in konular}
-    ayni_dil = any(_dil(s) == _dil(str(dil or "")) for s in sozler & DILLER)
-    return ayni_dil or bool({s for s in sozler - DILLER if len(s) >= ANLAMLI_EN_AZ} & konu)
+    if {s for s in sozler - DILLER if len(s) >= ANLAMLI_EN_AZ} & {k.casefold() for k in konular}:
+        return "violated"
+    ayni = any(_dil(s) == _dil(str(dil or "")) for s in sozler & DILLER)
+    return SUPHELI if ayni else "unknown"
 
 
 # Lisans koşulu da metinden değil, GitHub'ın lisans alanından (SPDX) belirlenir: kesin bilgidir.

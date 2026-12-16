@@ -126,8 +126,8 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
             durum[i] = kanit.dil_durumu(k["deger"], v["language"])
         elif k["tur"] != "is" and (s := kanit.lisans_durumu(k["metin"], k["tur"], a.get("lisans"))):
             durum[i] = s
-        elif k["tur"] == "must_not" and kanit.yapim_ihlali(k["metin"], v["language"], v["topics"]):
-            durum[i] = "violated"
+        elif k["tur"] == "must_not" and durum[i] == "unknown":  # README kanıtı önceliklidir
+            durum[i] = kanit.yapim_durumu(k["metin"], v["language"], v["topics"])
     return durum
 
 
@@ -144,7 +144,7 @@ def girdi_haric(kosul: list[Kosul]) -> list[int]:
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     """(etiket, kanıtla karşılanan zorunlu sayısı; iş dahil). Etiket: `elendi` (kaynağı "girdi"
     olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.YON`), `uygun` (iş ve bütün "girdi"
-    zorunluları kanıtlı), `is_kanitli` (iş kanıtlı, bir "girdi" zorunlusu bilinmiyor),
+    zorunluları kanıtlı, şüpheli istenmeyen yok), `is_kanitli` (iş kanıtlı, ötekiler eksik),
     `varsayim_ihlal` (iş kanıtsız; varsayım ya da iş çiğnenmiş: geriletir), `kismen` (iş kanıtsız,
     bir zorunlu kanıtlı), `bilinmiyor` (kanıt yok).
     Varsayımın çiğnenmesi işi kanıtlı adayı geriletmez; varsayım zorunlusu kullanmayı engellemez."""
@@ -156,7 +156,9 @@ def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     if eleyen:
         return "elendi", karsilanan
     if is_met:
-        tam = all(durum[i] == "met" for i in girdi_zorunlu(kosul))
+        tam = all(durum[i] == "met" for i in girdi_zorunlu(kosul)) and not any(
+            durum[i] == kanit.SUPHELI for i in girdi_haric(kosul)
+        )
         return ("uygun" if tam else "is_kanitli"), karsilanan
     if cignenen:
         return "varsayim_ihlal", karsilanan
