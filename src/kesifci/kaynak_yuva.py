@@ -147,7 +147,7 @@ def komsu_ekle(sonuc: dict[str, Any]) -> None:
     try:
         for onde in sonuc["adaylar"][:KOMSU_ONDE]:
             arac = onde["ad"] if depo_mu(onde["ad"]) else onde["link"]
-            depolar = [k["depo"] for k in kd.komsular(arac) if k["depo"] and k["depo"] not in var]
+            depolar = [d for d in kd.komsular(arac) if d not in var]
             for depo in depolar[:KOMSU_BASI]:
                 var.add(depo)
                 eklenen.append(bos_aday(depo, f"https://github.com/{depo}")

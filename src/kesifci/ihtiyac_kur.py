@@ -7,8 +7,9 @@ lisans hub başına `hublar.toml`): her depo satırının adı, açıklaması ve
 `Sources` (açıklama lisansı paketin lisansı); ikisi resmî yollarından (`omurga.ag`; sade istemci
 adı, kimlik ya da e-posta yok). İndirilen her şey güvenilmeyen veridir: yalnız ayrıştırılır,
 arşiv üyesi diske açılmaz (yol kalıbı ve boyut sınırı), sıkıştırılmış ve açılmış boyut sınırlı.
-Yalnız katalogdaki depolar yazılır (ad, yıldız, dil katalogdan); FTS5 geçici dosyaya yazılır,
-bitince yerine konur."""
+Yalnız katalogdaki depolar yazılır (ad, yıldız, dil katalogdan). Ham parçalar geçici dosyada
+toplanır (koşu sonunda silinir; yarım iş sürdürülmez: her koşu baştan), FTS5 geçici dosyaya
+yazılır, bitince yerine konur. Dizinlenmemiş (yarım) kaynak dizininden türetilmez."""
 
 import argparse
 import bz2
@@ -33,8 +34,8 @@ DEBIAN = "https://deb.debian.org/debian/dists/sid/main"
 CEVIRI, KAYNAK = f"{DEBIAN}/i18n/Translation-en.bz2", f"{DEBIAN}/source/Sources.xz"
 BASLIK = {"User-Agent": "need-index/1", "Accept": "application/json"}  # tarayıcı UA'sı 402 döner
 ARSIV_AZAMI = 64 << 20  # bayt
-YARIM = """
-CREATE TABLE IF NOT EXISTS ham(depo TEXT, kaynak TEXT, parca TEXT, UNIQUE(depo, kaynak, parca));
+HAM = """
+CREATE TABLE ham(depo TEXT, kaynak TEXT, parca TEXT, UNIQUE(depo, kaynak, parca));
 """
 DIZIN_SATIRLARI = (
     "SELECT s.depo, s.ad, s.aciklama, b.yol FROM satir s JOIN bolum b ON b.id = s.bolum "
@@ -64,10 +65,14 @@ INSERT INTO tarif(tarif) VALUES('optimize');
 
 def dizinden_topla(y: sqlite3.Connection, dizin: pathlib.Path) -> None:
     """Kaynak dizininin GitHub deposu satırlarından `awesome` tarif parçaları: madde adı, açıklama,
-    bölüm yolunun her basamağı (parça başına `tarif.PARCA_AZAMI`). Dizin yoksa `SystemExit`."""
+    bölüm yolunun her basamağı (parça başına `tarif.PARCA_AZAMI`). Dizin yoksa ya da dizinlenmemişse
+    (FTS yok: kurulumu bitmemiş) `SystemExit`."""
     if not dizin.is_file():
         raise SystemExit(f"kaynak dizini yok ({dizin}); önce: python -m omurga kaynak-kur")
     with contextlib.closing(sqlite3.connect(f"{dizin.resolve().as_uri()}?mode=ro", uri=True)) as d:
+        if not d.execute("SELECT 1 FROM sqlite_master WHERE name = 'ara'").fetchone():
+            raise SystemExit(f"kaynak dizini yarım: dizinlenmemiş ({dizin}); önce: python -m "
+                             "omurga kaynak-kur (bitince yerine konan dizini ver)")  # fmt: skip
         y.executemany("INSERT OR IGNORE INTO ham VALUES (?, 'awesome', ?)", (
             (depo, p.strip()[: kt.PARCA_AZAMI])
             for depo, ad, aciklama, yol in d.execute(DIZIN_SATIRLARI)
@@ -110,17 +115,15 @@ def brew_adlari(katalog: pathlib.Path) -> dict[str, str]:
     return {f: d for f, d in harita.items() if d}
 
 
-def yaz(cikis: pathlib.Path, yarim: pathlib.Path, katalog: pathlib.Path, meta: dict) -> int:
-    """Yarım dosyadaki parçaları katalogla birleştirip FTS5 dosyasına yazar: dışlayıcı yeni geçici
+def yaz(cikis: pathlib.Path, ham: pathlib.Path, katalog: pathlib.Path, meta: dict) -> int:
+    """Ham dosyadaki parçaları katalogla birleştirip FTS5 dosyasına yazar: dışlayıcı yeni geçici
     dosya (aynı dizinde), bitince `Path.replace` (rename: bağ izlenmez; `cikis` bağsa bağın yerine
     geçer, hedefi ezilmez). Yazılan (depo, kaynak) satırı sayısı."""
-    tanitici, ad = tempfile.mkstemp(dir=cikis.parent, prefix=f".{cikis.name}.", suffix=".tmp")
-    os.close(tanitici)
-    gecici = pathlib.Path(ad)
+    gecici = _gecici(cikis, ".tmp")
     try:
         with contextlib.closing(sqlite3.connect(gecici.resolve().as_uri(), uri=True)) as s:
             s.executescript(SEMA)
-            s.execute("ATTACH DATABASE ? AS y", (f"{yarim.resolve().as_uri()}?mode=ro",))
+            s.execute("ATTACH DATABASE ? AS y", (f"{ham.resolve().as_uri()}?mode=ro",))
             s.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
             s.executescript(BIRLESTIR)
             s.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))
@@ -132,39 +135,30 @@ def yaz(cikis: pathlib.Path, yarim: pathlib.Path, katalog: pathlib.Path, meta: d
     return sayi
 
 
-def yarim_ac(yarim: pathlib.Path) -> sqlite3.Connection:
-    """İlerleme dosyası: bağ ya da olağan dışı dosyaysa ret (başka dosyaya yazılmaz); bozuk ya da
-    yanlış şemalıysa (kendi önbelleğimiz) silinip baştan açılır."""
-    if yarim.is_symlink() or (yarim.exists() and not yarim.is_file()):
-        raise SystemExit(f"ilerleme dosyası olağan dosya değil ({yarim}); elle bak")
-    y = sqlite3.connect(yarim)
-    try:
-        y.executescript(YARIM)
-        y.execute("SELECT depo, kaynak, parca FROM ham LIMIT 0")
-    except sqlite3.DatabaseError:
-        y.close()
-        print(f"ilerleme dosyası bozuktu, baştan: {yarim}", file=sys.stderr)
-        yarim.unlink()
-        y = sqlite3.connect(yarim)
-        y.executescript(YARIM)
-    return y
+def _gecici(cikis: pathlib.Path, ek: str) -> pathlib.Path:
+    """Çıkışın yanında dışlayıcı yeni geçici dosya (`.<ad>.<rastgele><ek>`)."""
+    tanitici, ad = tempfile.mkstemp(dir=cikis.parent, prefix=f".{cikis.name}.", suffix=ek)
+    os.close(tanitici)
+    return pathlib.Path(ad)
 
 
 def kur(cikis: pathlib.Path, katalog: pathlib.Path, dizin: pathlib.Path) -> str:
-    """Toplar, birleştirir, yazar; özet satırı döner."""
+    """Toplar (geçici ham dosyada), birleştirir, yazar; özet satırı döner."""
     if not katalog.is_file():
         raise SystemExit(f"katalog yok ({katalog}); önce: python -m omurga katalog-kur")
-    yarim = cikis.with_suffix(".yarim")
     cikis.parent.mkdir(parents=True, exist_ok=True)
-    with contextlib.closing(yarim_ac(yarim)) as y:
-        y.execute("DELETE FROM ham")
-        dizinden_topla(y, dizin)
-        ikili = debian_topla(y)
-        tldr_topla(y, [ikili, brew_adlari(katalog)], getir_bayt(TLDR, BASLIK, ARSIV_AZAMI))
-        y.commit()
-    tarih = datetime.now(UTC).date().isoformat()
-    sayi = yaz(cikis, yarim, katalog, {"atif": ki.ATIF, "tarih": tarih})
-    yarim.unlink()
+    ham = _gecici(cikis, ".ham")
+    try:
+        with contextlib.closing(sqlite3.connect(ham)) as y:
+            y.executescript(HAM)
+            dizinden_topla(y, dizin)
+            ikili = debian_topla(y)
+            tldr_topla(y, [ikili, brew_adlari(katalog)], getir_bayt(TLDR, BASLIK, ARSIV_AZAMI))
+            y.commit()
+        tarih = datetime.now(UTC).date().isoformat()
+        sayi = yaz(cikis, ham, katalog, {"atif": ki.ATIF, "tarih": tarih})
+    finally:
+        ham.unlink(missing_ok=True)
     return f"{cikis}: {sayi} (depo, kaynak) satırı"
 
 

@@ -69,8 +69,8 @@ ARACLAR = (
 )
 HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm
     # bastırmaz); kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle
-    # başlayan adres
-    "SELECT b.hub, b.yol, b.adres, h.lisans, count(*), s.ad, min(e.p) FROM e "
+    # başlayan adres; `min`: grubun adresi en iyi eşleşen satırınki
+    "SELECT b.adres, min(e.p) FROM e "
     "JOIN satir s ON s.id = e.id JOIN bolum b ON b.id = s.bolum JOIN hub h ON h.ad = b.hub "
     "LEFT JOIN hub_kume k ON k.hub = b.hub WHERE b.adres LIKE 'https://%' "
     "AND substr(b.adres, 1, length(h.adres)) = h.adres GROUP BY coalesce(k.kume, b.hub), b.yol "
@@ -80,7 +80,7 @@ KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikle
     "WITH b AS (SELECT DISTINCT bolum FROM tam WHERE anahtar = ? AND adres != bolum_adres), "
     "u AS (SELECT s.* FROM tam s WHERE s.bolum IN b AND s.adres != s.bolum_adres), "
     "d AS (SELECT bolum FROM u GROUP BY bolum HAVING count(DISTINCT anahtar) BETWEEN ? AND ?) "
-    "SELECT u.anahtar, min(u.ad), min(u.adres), min(u.depo), "
+    "SELECT min(u.depo), "
     "count(DISTINCT coalesce(k.kume, u.hub) || char(31) || u.bolum_yolu) AS c FROM u "
     "LEFT JOIN hub_kume k ON k.hub = u.hub WHERE u.bolum IN d AND u.anahtar != ? "
     "GROUP BY u.anahtar ORDER BY c DESC, u.anahtar LIMIT ?"
@@ -203,31 +203,21 @@ def aday_listesi(sorgu: str, derin: int = DERIN, yol: pathlib.Path | None = None
     return adaylar
 
 
-def maden_haritasi(
-    sorgu: str, ilk: int = HARITA_ILK, yol: pathlib.Path | None = None
-) -> list[dict[str, Any]]:
-    """İhtiyaca en ilgili hub ve bölümler (en çok `ilk`): ad ("hub › bölüm"), adres, eşleşen satır
-    sayısı, bir eşleşen satırın adı, lisans (atıf için). Yalnız https ve hub'ın kayıtlı adresiyle
-    başlayan bölüm adresi (dizin kendi kurduğu adresi verir). Dosya yoksa ya da bozuksa
-    `Uygulanamaz`."""
-    return [
-        {"ad": f"{hub} › {bolum}" if bolum else hub, "adres": adres, "eslesen": sayi,
-         "ornek": ornek, "lisans": lisans or ""}
-        for hub, bolum, adres, lisans, sayi, ornek, _ in _sorgula(PUAN + HARITA, sorgu, ilk, yol)
-    ]  # fmt: skip
+def maden_haritasi(sorgu: str, ilk: int = HARITA_ILK, yol: pathlib.Path | None = None) -> list[str]:
+    """İhtiyaca en ilgili hub bölümlerinin adresleri (en çok `ilk`; web üreticisine "önce şu
+    sayfalara bak"). Yalnız https ve hub'ın kayıtlı adresiyle başlayan bölüm adresi (dizin kendi
+    kurduğu adresi verir). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    return [adres for adres, _ in _sorgula(PUAN + HARITA, sorgu, ilk, yol)]
 
 
-def komsular(
-    arac: str, ilk: int = KOMSU_ILK, yol: pathlib.Path | None = None
-) -> list[dict[str, Any]]:
-    """Aracın (`sahip/ad` ya da adres) aynı hub'ın dar bölümlerindeki (`DAR` araçlı) komşuları,
-    birlikte geçtikleri bağımsız bölüm sayısına göre (kopya liste kümesi tek sayılır; I-397).
-    Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+def komsular(arac: str, ilk: int = KOMSU_ILK, yol: pathlib.Path | None = None) -> list[str]:
+    """Aracın (`sahip/ad` ya da adres) aynı hub'ın dar bölümlerindeki (`DAR` araçlı) ilk `ilk`
+    komşusundan GitHub depoları (`sahip/ad`), birlikte geçtikleri bağımsız bölüm sayısına göre
+    (kopya liste kümesi tek sayılır; I-397). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
     anahtar_ = _anahtar(arac)
     with _baglan(yol) as b:
         satirlar = b.execute(KOMSULAR, (anahtar_, *DAR, anahtar_, ilk)).fetchall()
-    return [{"ad": depo or ad, "adres": adres, "bolum_sayisi": c, "depo": depo}
-            for _, ad, adres, depo, c in satirlar]  # fmt: skip
+    return [depo for depo, _ in satirlar if depo]
 
 
 def _anahtar(arac: str) -> str:

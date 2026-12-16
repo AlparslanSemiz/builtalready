@@ -40,27 +40,20 @@ def test_aday_listesi_katalog_disi_github_disi_ve_bagimsiz_hub(dizin):
 
 
 def test_maden_haritasi_yogun_bolum_once_kopya_bir_kez(dizin):
+    """Harita yalnız kullanılan alanı döner: bölüm adresleri."""
     harita = kd.maden_haritasi("backup", ilk=3, yol=dizin)
-    adlar = [h["ad"] for h in harita]
-    assert len(harita) == 3 and "buyuk › Her sey" not in adlar  # 4/100 eşleşen dev bölüm geride
-    assert sum(a.endswith("› Backup") for a in adlar) == 1  # liste-a ve kopyası bir kez
-    b = next(h for h in harita if h["ad"] == "liste-b › Backup tools")
-    assert b["adres"] == "https://h.example#Backup tools" and b["eslesen"] == 3
-    hepsi = {h["ad"] for h in kd.maden_haritasi("backup", ilk=10, yol=dizin)}
-    assert {"soru › Need backup", "buyuk › Her sey"} <= hepsi
-    assert "sahte › Backup" not in hepsi  # bölüm adresi hub'ın adresiyle başlamıyor
+    assert len(harita) == 3 and "https://h.example#Her sey" not in harita  # 4/100 eşleşen geride
+    assert harita.count("https://h.example#Backup") == 1  # liste-a ve kopyası bir kez
+    assert "https://h.example#Backup tools" in harita
+    hepsi = kd.maden_haritasi("backup", ilk=10, yol=dizin)
+    assert {"https://q.example/1", "https://h.example#Her sey"} <= set(hepsi)
+    assert "https://baska.example/#b" not in hepsi  # bölüm adresi hub'ın adresiyle başlamıyor
 
 
-def test_komsular_dar_bolumden_birlikte_gecis_sayisiyla(dizin):
-    komsu = kd.komsular("https://github.com/restic/restic", yol=dizin)
-    assert komsu[0] == {
-        "ad": "borg",
-        "adres": "https://borgbackup.org",
-        "bolum_sayisi": 2,
-        "depo": None,
-    }
-    assert {k["ad"] for k in komsu} == {"borg", "kopia/kopia"}  # 45 araçlı Misc dar değil
-    assert kd.komsular("o/t1", yol=dizin) == []  # yalnız geniş bölümde
+def test_komsular_dar_bolumden_yalniz_github_deposu(dizin):
+    """Komşular yalnız kullanılan alanı döner: GitHub deposu adı (borg GitHub dışı)."""
+    assert kd.komsular("https://github.com/restic/restic", yol=dizin) == ["kopia/kopia"]
+    assert kd.komsular("o/t1", yol=dizin) == []  # yalnız geniş bölümde (45 araçlı Misc dar değil)
 
 
 def test_dosya_yoksa_ya_da_kuruluyorsa_uygulanamaz(tmp_path, dizin):

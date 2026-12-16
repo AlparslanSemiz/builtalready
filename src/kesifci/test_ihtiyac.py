@@ -14,7 +14,7 @@ import pytest
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import ihtiyac_arsiv as arsiv
 from omurga.kesif import ihtiyac_kur as kur
-from omurga.kesif import katalog_kur, kaynak_kur
+from omurga.kesif import katalog_kur, kaynak_dizinle, kaynak_kur
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi, Uygulanamaz
@@ -43,7 +43,7 @@ def dosyalar(tmp_path):
     katalog_kur.yaz(katalog, KATALOG, {}, {})
     yarim = tmp_path / "ihtiyac.yarim"
     with contextlib.closing(sqlite3.connect(yarim)) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         y.executemany("INSERT INTO ham VALUES (?, ?, ?)", HAM)
         y.commit()
     ihtiyac = tmp_path / "ihtiyac.db"
@@ -136,7 +136,7 @@ def _dizin(yol):
                 Satir("Apps", "https://h#a", "yok", "https://github.com/yok/yok", "x"),
             ]
             kd.yaz(b, hub, kd.Hub(hub, "https://h", "k", ""), satirlar)
-        b.commit()
+        kaynak_dizinle.dizinle(b, yol.with_name("katalog-yok.db"))
     return yol
 
 
@@ -154,7 +154,7 @@ def test_kurucu_awesome_dizinden_tldr_ve_debian_agdan(dosyalar, monkeypatch):
     _, katalog = dosyalar
     cikis = katalog.with_name("yeni.db")
     assert "3 (depo, kaynak)" in _kur(monkeypatch, katalog, cikis)
-    assert not cikis.with_suffix(".yarim").exists()
+    assert not list(katalog.parent.glob(".*.ham"))  # geçici ham dosya kalmadı
     satirlar = _metin(cikis)  # kötü yollu ve büyük tldr sayfası yok, katalog dışı depo yok
     assert [s[:2] for s in satirlar] == [
         ("b/notes", "awesome"),
@@ -223,23 +223,15 @@ def test_bozuk_kesik_ya_da_yanlis_semali_dosya_aramayi_dusurmez(dosyalar, monkey
     assert (ki.NOT_ANAHTARI in notlar) == (bozma != "tur")
 
 
-def test_ilerleme_dosyasi_bozuksa_bastan_bagsa_ret_cikis_bagsa_hedef_ezilmez(dosyalar, monkeypatch):
+def test_cikis_bagsa_hedef_ezilmez_gecici_dosya_kalmaz(dosyalar, monkeypatch):
     _, katalog = dosyalar
     cikis = katalog.with_name("yeni.db")
-    cikis.with_suffix(".yarim").write_bytes(b"bozuk ilerleme")
-    _kur(monkeypatch, katalog, cikis)  # bozuk ilerleme silinip baştan kuruldu
-    assert _metin(cikis) and not cikis.with_suffix(".yarim").exists()
     hedef = katalog.with_name("baska.txt")
     hedef.write_text("dokunma")
-    cikis.unlink()
     cikis.symlink_to(hedef)
     _kur(monkeypatch, katalog, cikis)
     assert hedef.read_text() == "dokunma" and not cikis.is_symlink() and _metin(cikis)
-    cikis.with_suffix(".yarim").symlink_to(hedef)
-    with pytest.raises(SystemExit, match="olağan dosya değil"):
-        _kur(monkeypatch, katalog, cikis)
-    assert hedef.read_text() == "dokunma"
-    assert not list(katalog.parent.glob(".*.tmp"))  # geçici dosya kalmadı
+    assert not list(katalog.parent.glob(".*.tmp")) and not list(katalog.parent.glob(".*.ham"))
 
 
 def test_hata_iletisine_dis_metin_sizmaz():
@@ -292,7 +284,7 @@ def test_xz_bellek_siniri_kurucuda_verilir(monkeypatch):
     monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
     monkeypatch.setattr(arsiv, "XZ_BELLEK", 1 << 20)
     with contextlib.closing(sqlite3.connect(":memory:")) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         with pytest.raises(Taranamadi, match="açılamadı"):
             kur.debian_topla(y)
 
@@ -304,7 +296,7 @@ def test_birlestirme_parcalari_once_sinirlar_cikti_ayni(dosyalar, monkeypatch):
     yarim, cikis = katalog.with_name("p.yarim"), katalog.with_name("p.db")
     parcalar = [f"{i:02d}" + "x" * 1998 for i in range(60)]
     with contextlib.closing(sqlite3.connect(yarim)) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         ters = [(p,) for p in reversed(parcalar)]  # ekleme sırası değil, parça sırası
         y.executemany("INSERT INTO ham VALUES ('b/notes', 'awesome', ?)", ters)
         y.commit()
@@ -344,3 +336,18 @@ def test_bozuk_indeks_metni_nota_sizmaz(dosyalar, monkeypatch):
     notlar: dict[str, str] = {}
     assert ki.katalog_tara("fuzzy finder", notlar)
     assert "bozuk" in notlar[ki.NOT_ANAHTARI] and "GIZLI" not in notlar[ki.NOT_ANAHTARI]
+
+
+def test_yarim_dizinden_turetilmez(dosyalar, monkeypatch):
+    """Dizinlenmemiş (kurulumu bitmemiş, ör. `.kur` kopyası) kaynak dizininden ihtiyaç metni
+    türetilmez: açık iletiyle durur; ilerleme dosyası bırakılmaz."""
+    _, katalog = dosyalar
+    yarim = katalog.with_name("yarim.db")
+    with contextlib.closing(kaynak_kur.ac(yarim)) as b:
+        kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), [])
+        b.commit()
+    monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
+    once = set(katalog.parent.iterdir())
+    with pytest.raises(SystemExit, match="yarım"):
+        kur.kur(katalog.with_name("yeni.db"), katalog, yarim)
+    assert set(katalog.parent.iterdir()) == once

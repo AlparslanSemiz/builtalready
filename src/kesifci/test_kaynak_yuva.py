@@ -251,7 +251,7 @@ def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkey
     assert [a["ad"] for a in sonuc["adaylar"]] == ["11ty/buildawesome", "W"]
     assert sonuc["adaylar"][0]["listede"] == 2 and "dizin_dogrulanmadi" not in sonuc
     sonuc["adaylar"] = [{"ad": "o/onde", "link": "https://github.com/o/onde"}, *sonuc["adaylar"]]
-    monkeypatch.setattr(ky.kd, "komsular", lambda *_: [{"depo": "11ty/eleventy"}])
+    monkeypatch.setattr(ky.kd, "komsular", lambda *_: ["11ty/eleventy"])
     ky.komsu_ekle(sonuc)
     assert sonuc["dizin_komsu"] == [] and len(sonuc["adaylar"]) == 3
 
