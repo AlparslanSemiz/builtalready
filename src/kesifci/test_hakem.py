@@ -257,7 +257,7 @@ def test_ikinci_bakis_yalniz_derinde_tam_readme_ile_bilinmeyeni_sorar(modelli, m
     hakem.degerlendir(s, _ikinci_sahte(sorulan), derin=True)
     assert "It can lint markdown deeply." in sorulan[-1]  # ilk bakış önbellekten
     assert s["hakem"]["hukum"] == "kullan" and s["adaylar"][0]["ad"] == "o/iyi"
-    assert "ikinci bakış: 2 aday, 1 koşul kanıtlandı" in s["hakem"]["notlar"]
+    assert any(n.startswith("ikinci bakış: 2 aday, 1 koşul") for n in s["hakem"]["notlar"])
     assert s["adaylar"][0]["hakem"].startswith("uygun:")  # not ikinci bakışla güncellenir
     assert s["hakem"]["ayrinti"]["tam_readme"] is True
     monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun + " v2")  # önbellek ıskası
@@ -304,7 +304,7 @@ def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modell
                  for c in (1, 2)]  # fmt: skip
         return {"items": [{"id": v["id"], "checks": bozan, "why": "w"} for v in veri]}
 
-    (etiketler, durumlar), _ = hakem.ikinci_bakis(s, kosul, yargi, ("claude\nsonnet", sor))
+    (etiketler, durumlar), _ = hakem.ikinci_bakis(s, kosul, yargi, sor)
     veri = json.loads(sorulan[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
     beklenen = kh.havuz([{"ad": a} for a in ("o/z", "o/b", "o/a")])
     assert [(v["id"], v["name"]) for v in veri] == [(i, a["ad"]) for i, a in beklenen]
@@ -424,4 +424,4 @@ def test_ikinci_bakis_kisa_readmeli_tanidik_araci_geri_getirir_parcali(modelli, 
     etiketler = s["hakem"]["etiketler"]
     uygun = {ad for ad, e in etiketler.items() if e == "uygun"}
     assert uygun == next(p for p in ikinciler if "o/d0" in p)
-    assert any("düşen parça 1" in n for n in s["hakem"]["notlar"])
+    assert any("cevapsız 5" in n for n in s["hakem"]["notlar"])

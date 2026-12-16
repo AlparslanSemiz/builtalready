@@ -65,13 +65,14 @@ def _canli(ad: str) -> temel.Aday | None:
         return None
 
 
-def tazele(sonuc: dict[str, Any]) -> None:
-    """İlk `TAZELENEN` adayın ve web adaylarının bugünkü adı ve ölçüsü tek toplu GraphQL okumasından
-    (açıksa; tek tek REST'e düşmez): taşınan depo önceki satırıyla birleşir (aynı depo iki yer
-    harcamaz), katalogdan gelen bayat ölçü ve arşiv işareti yenilenir. Okunamayan aday olduğu gibi
-    kalır."""
+def tazele(sonuc: dict[str, Any], ek_adlar: Sequence[str] = ()) -> None:
+    """İlk `TAZELENEN` adayın, web adaylarının ve `ek_adlar`ın (hakem havuzu) bugünkü adı ve ölçüsü
+    tek toplu GraphQL okumasından (açıksa; tek tek REST'e düşmez): taşınan depo önceki satırıyla
+    birleşir (aynı depo iki yer harcamaz), katalogdan gelen bayat ölçü ve arşiv işareti yenilenir.
+    Okunamayan aday olduğu gibi kalır."""
     web = (sonuc.get("web") or {}).get("adaylar", [])
-    adlar = [a["ad"] for a in [*sonuc["adaylar"][:TAZELENEN], *web] if temel.depo_mu(a["ad"])]
+    adlar = [a["ad"] for a in [*sonuc["adaylar"][:TAZELENEN], *web]] + list(ek_adlar)
+    adlar = [ad for ad in adlar if temel.depo_mu(ad)]
     toplu.onoku(adlar)
     istenen, satirlar = {ad.lower() for ad in adlar}, {}
     for a in sonuc["adaylar"]:
@@ -84,8 +85,10 @@ def tazele(sonuc: dict[str, Any]) -> None:
     sonuc["adaylar"] = list(satirlar.values())
     for w in web:
         w["ad"] = canli["ad"] if (canli := _canli(w["ad"])) else w["ad"]
-    if tahmin := sonuc.get("ad_tahmini"):
-        tahmin["bulunan"] = [(_canli(ad) or {"ad": ad})["ad"] for ad in tahmin["bulunan"]]
+    for tasiyan, alan in ((sonuc.get("ad_tahmini"), "bulunan"), (sonuc, "dizin_komsu"),
+                          (sonuc, "kanal_havuz")):  # fmt: skip
+        if tasiyan and tasiyan.get(alan):
+            tasiyan[alan] = [(_canli(ad) or {"ad": ad})["ad"] for ad in tasiyan[alan]]
 
 
 def bulunamadi(hata: BaseException) -> bool:

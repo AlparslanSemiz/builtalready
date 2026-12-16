@@ -33,6 +33,7 @@ def test_tasinan_depo_tek_satir_bayat_olcu_yenilenir(tmp_path, monkeypatch, rest
         ],
         "web": {"adaylar": [{"ad": "facebook/pyrefly"}]},
         "ad_tahmini": {"verilen": [], "bulunan": ["facebook/pyrefly", "o/yok"]},
+        "kanal_havuz": ["facebook/pyrefly"],
     }
     with onbellek.kosu():
         zg.tazele(sonuc)
@@ -42,6 +43,7 @@ def test_tasinan_depo_tek_satir_bayat_olcu_yenilenir(tmp_path, monkeypatch, rest
     assert "katalog_bayat" not in ilk and yok["ad"] == "o/yok" and yok["yildiz"] == 7
     assert sonuc["web"]["adaylar"][0]["ad"] == "pyrefly-org/pyrefly"
     assert sonuc["ad_tahmini"]["bulunan"] == ["pyrefly-org/pyrefly", "o/yok"]
+    assert sonuc["kanal_havuz"] == ["pyrefly-org/pyrefly"]
 
 
 def test_toplu_okuma_kapaliyken_liste_aynen_kalir(rest_yok):

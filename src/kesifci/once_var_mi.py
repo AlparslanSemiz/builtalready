@@ -113,6 +113,7 @@ def tara(
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
         ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
+            zg.tazele(sonuc, havuz_adlari(sonuc))  # sonradan eklenen kanal adayları da tekil
             toplu.readme_onoku(havuz_adlari(sonuc))  # hakemin README'leri tek tek değil, toplu
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

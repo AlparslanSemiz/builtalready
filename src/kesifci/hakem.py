@@ -58,7 +58,9 @@ def _model(aile_: str, model: str) -> str:
     return model if aile_ == "claude" else "-"
 
 
-def _yargic(istemler: list[str], arayan: set[str], sor: Sorucu | None) -> tuple[mc.Cevap, str, str]:
+def _yargic(
+    istemler: list[str], arayan: set[str], sor: Sorucu | None, sure: float | None = None
+) -> tuple[mc.Cevap, str, str]:
     """Hakemin cevabı (parçalar aynı anda, her biri `model_cagri.ailece`; verilen `sor` yalnız ilk
     aile), modeli ve notu. Düşen parçanın adayları yargılanmamış kalır (`hukum.kapsam` görür);
     hepsi düşerse `ModelYok`."""
@@ -68,7 +70,7 @@ def _yargic(istemler: list[str], arayan: set[str], sor: Sorucu | None) -> tuple[
         return mc.ailece(
             aileler[:1] if sor else aileler,
             lambda a: _soru(istem, a, _model(a, model)),
-            lambda a: sor or sorucu(a, _model(a, model)),
+            lambda a: sor or sorucu(a, _model(a, model), sure),
         )
 
     cevaplar, dusen = [], []
@@ -117,8 +119,7 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     bozuk = hukum.kapsam(sonuc, len(yargi[0]), len(havuz), cevap)
     notlar = [not_] if not_ else []
     if derin:
-        ikinci = sor or sorucu(aile_, model, IKINCI_SURE)
-        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile_}\n{model}", ikinci))
+        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, sor)
         notlar.append(notu)
     sonuc["hakem"] = hukum.sonucla(sonuc, (havuz, kosul), yargi, bozuk)
     sonuc["hakem"] |= {"bagdastirici": f"{aile_}/{model}", "butce_disi": butce.atlanan_sayisi(),
@@ -130,14 +131,14 @@ def _soru(istem: str, aile: str, model: str) -> mc.Soru:
 
 
 def ikinci_bakis(
-    sonuc: dict[str, Any], kosul: list[kam.Kosul], yargi: hukum.Yargi, sorucu_: tuple[str, Sorucu]
+    sonuc: dict[str, Any], kosul: list[kam.Kosul], yargi: hukum.Yargi, sor: Sorucu | None = None
 ) -> tuple[hukum.Yargi, str]:
     """İkinci bakış (yalnız `--derin`, I-406): listede önde gelen (`IKINCI_ADAY`; hakemden önceki
     sıra) ve işi ya da "girdi" koşulu bilinmeyen adaylar tam README'yle (`kh.odakli_readme`, en çok
     `kh.TAM_README` harf) yeniden sorulur: README'si kısa başlayan tanınmış araç geride kalmasın,
-    README'nin sonundaki ihlal görülsün. `IKINCI_PARCA`'lık çağrılar aynı anda (süre kutusu
-    `IKINCI_SURE`), ad karmasıyla karışık; aynı alıntı kuralı, kanıtlı durum ezilmez. Düşen
-    parçanın adayları ilk yargıda kalır; (yargı, not)."""
+    README'nin sonundaki ihlal görülsün. `IKINCI_PARCA`'lık çağrılar aynı anda (`_yargic`: süre
+    kutusu `IKINCI_SURE`, düşen aileden sonra öteki), ad karmasıyla karışık; aynı alıntı kuralı,
+    kanıtlı durum ezilmez. Cevapsız aday ilk yargıda kalır; (yargı, not)."""
     etiketler, durumlar = yargi
     sorulacak = [1, *kh.girdi_zorunlu(kosul), *kh.girdi_haric(kosul)]  # 1: işin kendisi
     secilen = [a for a in sonuc["adaylar"] if etiketler.get(a["ad"], ("",))[0] in IKINCI_ETIKET
@@ -150,7 +151,15 @@ def ikinci_bakis(
     tam = [a | {"readme_hakem": readme_girisi(kh.odakli_readme(_tam_readme(a), terim),
                                               kh.TAM_README),
                 "readme_azami": kh.TAM_README} for a in secilen]  # fmt: skip
-    ogeler, dusen = _ikinci_sor(sonuc, alt, kh.havuz(tam), sorucu_)
+    havuz = kh.havuz(tam)
+    istemler = [kh.istem(sonuc["amac"], alt, havuz[b : b + IKINCI_PARCA], sonuc["aranan"])
+                for b in range(0, len(havuz), IKINCI_PARCA)]  # fmt: skip
+    try:
+        cevap, _, _ = _yargic(istemler, arayanlar(sonuc), sor, IKINCI_SURE)
+    except mc.ModelYok as yok:
+        return yargi, f"ikinci bakış düştü ({yok}); ilk hüküm geçerli"
+    kimlik = dict(havuz)
+    ogeler = [(kimlik[o["id"]], o) for o in cevap.veri["items"] if o["id"] in kimlik]
     kanitlanan = 0
     for a, oge in ogeler:
         for j, s in kh.dogrulanan(a, alt, oge["checks"]).items():
@@ -160,36 +169,9 @@ def ikinci_bakis(
         asil = next(x for x in secilen if x["ad"] == a["ad"])  # tablo notu ilk bakışta kalmasın
         asil["hakem"] = f"{etiketler[a['ad']][0]}: {' '.join(oge['why'].split())[:100]}"
         asil["tam_readme"] = True
-    if not ogeler and dusen:
-        return yargi, f"ikinci bakış düştü ({dusen[0]}); ilk hüküm geçerli"
     not_ = f"ikinci bakış: {len(tam)} aday, {kanitlanan} koşul kanıtlandı"
-    return (etiketler, durumlar), not_ + (f"; düşen parça {len(dusen)}" if dusen else "")
-
-
-def _ikinci_sor(
-    sonuc: dict[str, Any], alt: list[kam.Kosul], havuz: list[tuple[int, Any]],
-    sorucu_: tuple[str, Sorucu],
-) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], list[str]]:  # fmt: skip
-    """İkinci bakışın parçaları aynı anda: (aday, hakem öğesi) çiftleri ve düşen parça nedenleri."""
-    parcalar = [havuz[b : b + IKINCI_PARCA] for b in range(0, len(havuz), IKINCI_PARCA)]
-    isler = [
-        functools.partial(
-            mc.onbellekli,
-            _soru(kh.istem(sonuc["amac"], alt, p, sonuc["aranan"]), *sorucu_[0].split("\n")),
-            sorucu_[1],
-        )
-        for p in parcalar
-    ]
-    ogeler, dusen = [], []
-    for p, gelecek in zip(parcalar, kk.eszamanli(isler), strict=True):
-        try:
-            veri, _ = gelecek.result()
-        except mc.ModelYok as yok:
-            dusen.append(str(yok))
-            continue
-        kimlik = dict(p)
-        ogeler += [(kimlik[o["id"]], o) for o in veri["items"] if o["id"] in kimlik]
-    return ogeler, dusen
+    eksik = len(tam) - len(ogeler)
+    return (etiketler, durumlar), not_ + (f"; cevapsız {eksik}" if eksik else "")
 
 
 def _tam_readme(a: dict[str, Any]) -> str:

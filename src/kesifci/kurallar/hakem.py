@@ -131,6 +131,10 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
             durum[i] = kanit.yapim_durumu(k["metin"], v["language"], v["topics"])
         elif k["tur"] == "must" and durum[i] == "unknown":
             durum[i] = "met" if kanit.konu_karsilar(k["metin"], v["topics"]) else "unknown"
+        elif (
+            k["tur"] == "is" and durum[i] == "unknown" and kanit.is_konusu(k["metin"], v["topics"])
+        ):
+            durum[i] = "met"
     return durum
 
 
@@ -146,7 +150,7 @@ def girdi_haric(kosul: list[Kosul]) -> list[int]:
 
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     """(etiket, kanıtla karşılanan zorunlu sayısı; iş dahil). Etiket: `elendi` (kaynağı "girdi"
-    olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.YON`), `uygun` (iş ve bütün "girdi"
+    olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.eler`), `uygun` (iş ve bütün "girdi"
     zorunluları kanıtlı, şüpheli istenmeyen yok), `is_kanitli` (iş kanıtlı, ötekiler eksik),
     `varsayim_ihlal` (iş kanıtsız; varsayım ya da iş çiğnenmiş: geriletir), `kismen` (iş kanıtsız,
     bir zorunlu kanıtlı), `bilinmiyor` (kanıt yok).
