@@ -279,21 +279,21 @@ def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
 
 def test_canli_okumada_404_donen_depo_model_adiyla_geri_gelmez(modelli):
     s = sonuc([aday("x/y")])
-    s["taranamadi"]["repos/caddyserver/caddy"] = "HTTP Error 404: Not Found"
+    s["bulunamayan"] = ["caddyserver/caddy"]
     genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
 
 
 def test_alt_sorgunun_404u_de_model_adini_dusurur(modelli):
     s = sonuc([aday("x/y")])
-    alt = {"adaylar": [], "taranamadi": {"repos/caddyserver/caddy": "HTTP Error 404: Not Found"}}
+    alt = {"adaylar": [], "taranamadi": {}, "bulunamayan": ["caddyserver/caddy"]}
     genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"]
 
 
 def test_ozgundeki_aday_alt_sorguda_404_donerse_listeden_cikar(modelli):
     s = sonuc([aday("x/y"), aday("o/olu")])
-    alt = {"adaylar": [], "taranamadi": {"repos/o/olu": "HTTP Error 404: Not Found"}}
+    alt = {"adaylar": [], "taranamadi": {"repos/o/olu": "404"}, "bulunamayan": ["o/olu"]}
     genislet(s, lambda q: alt, sayan(ONERI)[0])
     assert [a["ad"] for a in s["adaylar"]] == ["caddyserver/caddy", "x/y"]
 

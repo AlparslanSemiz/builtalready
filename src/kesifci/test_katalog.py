@@ -93,7 +93,7 @@ def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():
     bayat["katalog"] = {"yildiz": 9, "son_itme": "2025-01-01", "lisans": "MIT", "arsiv": True}
     silinmis = {"ad": "s/z", "yildiz": "?", "katalog": bayat["katalog"]}
     adaylar = {"x/y": canli, "a/b": bayat, "s/z": silinmis}
-    kc.katalogdan_doldur(adaylar, {"repos/s/z": "gh: Not Found (HTTP 404)"})
+    kc.katalogdan_doldur(adaylar, ["s/z"])
     assert list(adaylar) == ["x/y", "a/b"]
     assert (canli["yildiz"], canli["lisans"], kc.katalog_notu(canli)) == (5, "MIT", [])
     assert (bayat["yildiz"], bayat["lisans"], bayat["arsiv"]) == (9, "MIT", True)

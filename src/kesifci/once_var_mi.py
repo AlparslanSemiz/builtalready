@@ -142,11 +142,11 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
     taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
     adaylar, bakilan, taranamadi, uygulanamaz = _kaynaklardan(taranan, sorgu)
-    zg.zenginlestir(adaylar, taranamadi)
-    kc.katalogdan_doldur(adaylar, taranamadi)
+    yok = zg.zenginlestir(adaylar, taranamadi)
+    kc.katalogdan_doldur(adaylar, yok)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
     zg.readme_oku(adaylar, terim, taranamadi)
-    komsu = kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
+    komsu = kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)
     if any(k["tarama"] == "ecosystems" for k in secilen):
         zg.ekosistem(sirali, taranamadi)
@@ -157,6 +157,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
         "kayitta": kayit.kayitta_ara(veri, sorgu),
         "bakilan_kaynaklar": bakilan,
         "taranamadi": taranamadi,
+        "bulunamayan": yok,
         "uygulanamaz": uygulanamaz,
         "komsu": komsu,
         "adaylar": sirali,

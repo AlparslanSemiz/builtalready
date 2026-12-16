@@ -13,7 +13,7 @@ import os
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from datetime import UTC, datetime
 
 from omurga.kesif import kaynaklari as kk
@@ -212,15 +212,16 @@ def ad_coz(
     return bulunan
 
 
-def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> None:
+def katalogdan_doldur(adaylar: dict[str, dict], yok: Collection[str]) -> None:
     """Canlı verisi gelmeyen katalog adayının boş ("?") yıldız, itme ve lisans hücresini katalogdaki
     bayat değerle doldurur (not: `katalog_notu`); canlı değer hep önce gelir. Canlı okuma depoyu
-    bulamadıysa (404: silinmiş ya da adı başkasına geçmiş) aday düşer."""
+    bulamadıysa (`yok`: HTTP 404 ile doğrulanmış; silinmiş ya da adı başkasına geçmiş) aday
+    düşer."""
     for anahtar, a in list(adaylar.items()):
         bayat = a.pop("katalog", None)
         if not bayat or a["yildiz"] != "?":
             continue
-        if "404" in taranamadi.get(f"repos/{a['ad']}", ""):
+        if a["ad"].lower() in yok:
             del adaylar[anahtar]
             continue
         for alan in ("yildiz", "son_itme", "lisans"):
@@ -239,12 +240,12 @@ def komsu_tara(
     sorgu: str,
     adaylar: dict[str, temel.Aday],
     terim: list[set[str]],
-    durum: tuple[list[str], dict[str, str]],
+    durum: tuple[list[str], dict[str, str], list[str]],
 ) -> list[str]:
     """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
     yerel katalogda, yoksa GitHub'da: `konu_tara`);
     bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
-    bakilan, taranamadi = durum
+    bakilan, taranamadi, yok = durum
     ilk = siralama.sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
     konular = siralama.komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
     try:
@@ -253,7 +254,7 @@ def komsu_tara(
     except kk.HATA as hata:
         taranamadi["komşu"] = kk.neden(hata)[:200]
         return konular
-    katalogdan_doldur(adaylar, taranamadi)  # katalogdan gelen komşuların bayat ölçüleri
+    katalogdan_doldur(adaylar, yok)  # katalogdan gelen komşuların bayat ölçüleri
     if konular:
         bakilan.append("komşu")
     return konular

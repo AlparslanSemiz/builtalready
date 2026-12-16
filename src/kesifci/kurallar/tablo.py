@@ -3,9 +3,10 @@
 anlatımı; yeni istek yok). GitHub'da bulunamayan depolar (404: paketin, HN'in ya da listenin
 gösterdiği, var olmayan depo) aday listesinden çıkarılır (`zengin.zenginlestir`,
 `bulunamayani_cikar`); tek tek "taranamadı" satırı olmaz, yalnız çıkarılan sayısı yazılır; başka
-hata satır olarak kalır. Sıra ve aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
+hata satır olarak kalır. Karar yapılandırılmış HTTP durumundandır: doğrulanmış-yok kümesi
+`sonuc["bulunamayan"]` teşhis notlarından (`taranamadi`, serbest metin) ayrı taşınır. Sıra ve
+aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
-import re
 from typing import Any
 
 from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
@@ -13,7 +14,6 @@ from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
 SUTUNLAR += ("açık kayıt", "sahip", "scorecard", "kalite notu", "kaynak", "bizde")
-DEPO_YOLU = re.compile(r"repos/[^/]+/[^/]+")
 ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eksik
 # `--json` adayında yalnız bunlar (açık izdüşüm): iç alanlar (`metin`, `rrf`, `readme*`,
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
@@ -53,20 +53,25 @@ def kisa_aciklama(aday: Aday) -> str:
     return metin if len(metin) <= ACIKLAMA_SINIRI else metin[: ACIKLAMA_SINIRI - 1] + "…"
 
 
-def bulunamaz(neden: str) -> bool:
-    """Depo okumasının notu GitHub'da bulunamadı (404) diyor mu."""
-    return "404" in neden
+def bulunamayan(sonuc: dict[str, Any]) -> list[str]:
+    """GitHub'da olmadığı HTTP 404 ile doğrulanmış depolar (`sahip/ad`, küçük harf;
+    `zengin.zenginlestir`); bu depolar aday listesinden çıkarılmıştır."""
+    return sonuc.get("bulunamayan", [])
 
 
-def bulunamayan(taranamadi: dict[str, str]) -> list[str]:
-    """GitHub'da olmayan (404) depo bağlantılarının anahtarları (`repos/sahip/ad`); bu depolar
-    aday listesinden çıkarılmıştır."""
-    return [k for k, neden in taranamadi.items() if DEPO_YOLU.fullmatch(k) and bulunamaz(neden)]
+def birlestir(sonuc: dict[str, Any], ekler: list[dict[str, Any]]) -> None:
+    """Alt sorgu sonuçlarının notları (önce gelen kalır) ve doğrulanmış-yok kümesi `sonuc`a
+    katılır (ürün ve sınav tabanı aynı birleşmeyi kullanır)."""
+    for ek in ekler:
+        for ad, neden in ek["taranamadi"].items():
+            sonuc["taranamadi"].setdefault(ad, neden)
+    yok = {*bulunamayan(sonuc), *(y for e in ekler for y in bulunamayan(e))}
+    sonuc["bulunamayan"] = sorted(yok)
 
 
 def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
-    """Notlarında 404 olan depolar `sonuc["adaylar"]`dan çıkar (birleşen alt sorgu notları da)."""
-    yok = {k.removeprefix("repos/").lower() for k in bulunamayan(sonuc["taranamadi"])}
+    """Doğrulanmış-yok depolar `sonuc["adaylar"]`dan çıkar (birleşen alt sorgularınki de)."""
+    yok = set(bulunamayan(sonuc))
     sonuc["adaylar"] = [a for a in sonuc["adaylar"] if str(a["ad"]).lower() not in yok]
 
 
@@ -83,7 +88,7 @@ def _satir(a: Aday) -> str:
 
 
 def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
-    yok = bulunamayan(sonuc["taranamadi"])
+    yok = bulunamayan(sonuc)
     satirlar = [
         "",
         "`?`: bakılmadı ya da kaynak vermedi; `yok`: kaynak boş döndü.",
@@ -96,7 +101,7 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
     satirlar += [
         f"Taranamadı: {hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc["taranamadi"].items()
-        if ad not in yok
+        if ad.removeprefix("repos/").lower() not in yok
     ]
     satirlar += [f"GitHub'da bulunamayan (404), listeden çıkarılan aday: {len(yok)}"] if yok else []
     return satirlar + [

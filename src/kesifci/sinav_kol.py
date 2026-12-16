@@ -21,6 +21,7 @@ from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.sinav import TABAN, model_acik
 
 # (sorgu, model: açık mı ya da önceden alınmış öneri) → `once_var_mi.tara` sonucu
@@ -133,9 +134,7 @@ class Olcer:
         isler = [functools.partial(self._tara, q, False) for q in o["queries"]]
         ekler = [copy.deepcopy(e.result()) for e in kk.eszamanli(isler)]
         sonuc = copy.deepcopy(self._tara(metin, False))
-        for ek in ekler:
-            for ad, neden in ek["taranamadi"].items():
-                sonuc["taranamadi"].setdefault(ad, neden)
+        kt.birlestir(sonuc, ekler)
         sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], [e["adaylar"] for e in ekler], [])
         return sonuc
 

@@ -11,7 +11,7 @@ from typing import Any
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Taranamadi, json_oku
-from omurga.kesif.kurallar import siralama, tablo, temel
+from omurga.kesif.kurallar import siralama, temel
 
 ZENGIN_AZAMI, SCORECARD_AZAMI, README_AZAMI, EKOSISTEM_AZAMI = 15, 5, 10, 20
 EKOSISTEM = {
@@ -28,10 +28,11 @@ ECO_SIRA = (
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 
 
-def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> None:
+def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> list[str]:
     """Listeden, HN'den ya da paketten gelen GitHub reposunun ölçülerini repo uç noktasından.
-    GitHub'da bulunamayan (404) depo, hangi kaynaktan gelirse gelsin adaylardan çıkar (not
-    `repos/sahip/ad` kalır; tabloda yalnız sayısı, `tablo.bulunamayan`)."""
+    GitHub'da bulunamayan depo (HTTP durumu 404; hata metni değil), hangi kaynaktan gelirse gelsin
+    adaylardan çıkar ve döner (`sahip/ad`, küçük harf; not `repos/sahip/ad` kalır)."""
+    yok = []
     eksik = [(k, a) for k, a in adaylar.items() if a["yildiz"] == "?" and temel.depo_mu(a["ad"])]
     eksik = eksik[:ZENGIN_AZAMI]
     okuma = [functools.partial(kk.gh_oku, f"repos/{a['ad']}") for _, a in eksik]
@@ -43,8 +44,15 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
             a["metin"] = f"{dolu['metin']} {a.get('metin') or ''}"
         except kk.HATA as hata:
             taranamadi[f"repos/{a['ad']}"] = kk.neden(hata)
-            if tablo.bulunamaz(taranamadi[f"repos/{a['ad']}"]):
+            if bulunamadi(hata):
+                yok.append(a["ad"].lower())
                 del adaylar[anahtar]
+    return yok
+
+
+def bulunamadi(hata: BaseException) -> bool:
+    """Hata sunucunun HTTP 404 cevabı mı (yapılandırılmış durum; iletideki metne bakılmaz)."""
+    return isinstance(hata, Taranamadi) and hata.http.durum == 404
 
 
 def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
@@ -89,7 +97,7 @@ def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
     try:
         return json_oku(kk.https_oku(adres), tur=tur)
     except Taranamadi as hata:
-        if "404" in str(hata):
+        if bulunamadi(hata):
             return None
         raise
 
@@ -126,7 +134,7 @@ def scorecard(repo: str) -> str:
         proje = urllib.parse.quote(f"github.com/{repo}", safe="")
         veri = json_oku(kk.https_oku(f"https://api.deps.dev/v3/projects/{proje}"))
     except Taranamadi as hata:
-        if "404" in str(hata):
+        if bulunamadi(hata):
             return "yok"
         raise
     puan = (veri.get("scorecard") or {}).get("overallScore")

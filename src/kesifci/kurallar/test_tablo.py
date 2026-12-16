@@ -37,11 +37,12 @@ def test_github_da_olmayan_depo_yalniz_sayi_baska_hata_satir():
         "repos/c/var": "gh: Server Error (HTTP 502)",
         "repos/d/var/readme": "HTTP Error 404: Not Found",  # README yok: depo var
         "npm": "HTTP Error 404",
+        "repos/e/http404": "zaman aşımı (20 sn) (gh api repos/e/http404)",  # ad 404, hata değil
     }
-    metin = kt.tablo(sonuc(1, taranamadi), [])
+    metin = kt.tablo(sonuc(1, taranamadi) | {"bulunamayan": ["a/yok", "b/yok"]}, [])
     assert "repos/a/yok" not in metin and "repos/b/yok" not in metin
     assert "GitHub'da bulunamayan (404), listeden çıkarılan aday: 2" in metin
-    for kalan in ("repos/c/var", "repos/d/var/readme", "Taranamadı: npm"):
+    for kalan in ("repos/c/var", "repos/d/var/readme", "Taranamadı: npm", "repos/e/http404"):
         assert kalan in metin
 
 

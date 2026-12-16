@@ -190,11 +190,9 @@ def genislet(
         adlar = kc.ad_coz(o["names"], kumeler)
     except Uygulanamaz as yok:
         adlar, sonuc["uygulanamaz"]["model-ad"] = [], str(yok)[:120]
-    for ek in ekler:  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır
-        for ad, neden in ek["taranamadi"].items():
-            sonuc["taranamadi"].setdefault(ad, neden)
+    kt.birlestir(sonuc, ekler)  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır
     bulunan = {a["ad"].lower(): a for a in adlar}
-    kc.katalogdan_doldur(bulunan, sonuc["taranamadi"])  # canlı okumada 404 dönen depo düşer
+    kc.katalogdan_doldur(bulunan, kt.bulunamayan(sonuc))  # canlı okumada 404 dönen depo düşer
     adlar = list(bulunan.values())
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)

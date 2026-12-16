@@ -10,7 +10,7 @@ from omurga.kesif import kaynaklari as kk
 from omurga.kesif import onbellek
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi, Uygulanamaz
+from omurga.kesif._dis import Taranamadi, Uygulanamaz, ag
 from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar import temel
 
@@ -35,7 +35,7 @@ def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
 
     def getir(url):
         if "awesome" in url:
-            raise Taranamadi("HTTP Error 404: Not Found")
+            raise Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404))
         return json.dumps([{"latest_release_published_at": "2026-12-01T00:00:00Z", "downloads": 7}])
 
     monkeypatch.setattr(kk, "getir", getir)
@@ -44,11 +44,15 @@ def test_ekosistem_404_yok_demektir_baska_hata_taranamadi(monkeypatch):
     assert taranamadi == {} and aday["son_surum"] == "2026-12-01" and "awesome" not in aday
 
     def kopuk(url):
-        raise Taranamadi("HTTP Error 503: Service Unavailable")
+        raise Taranamadi("HTTP Error 503: 404 upstream", None, ag.Http(503))
 
     monkeypatch.setattr(kk, "getir", kopuk)
     zg.ekosistem([temel.aday_repodan(r)], taranamadi)
     assert "ecosyste.ms/o/a" in taranamadi  # aday başına not; ölçümde kaynak düşmüş sayılmaz
+    with pytest.raises(Taranamadi):  # deps.dev de: iletideki "404" kayıt yok demek değil
+        zg.scorecard("o/a")
+    monkeypatch.setattr(kk, "getir", lambda url: getir("awesome"))
+    assert zg.scorecard("o/a") == "yok"
 
 
 def test_github_ara_reddedilen_varyanti_atlar_eksik_saymaz(monkeypatch):
@@ -138,19 +142,24 @@ def test_kota_yuzunden_dusen_varyant_eksik_nedenidir(monkeypatch):
 
 
 def test_zenginlestirmede_404_donen_depo_hangi_kaynaktan_olsa_cikar(monkeypatch):
-    """HN, paket ya da liste adayı: 404 dönen depo adaylardan çıkar, not kalır; başka hata
-    (502) adayı düşürmez (Codex-eski 5)."""
+    """HN, paket ya da liste adayı: HTTP durumu 404 dönen depo adaylardan çıkar, not kalır; başka
+    hata (502, zaman aşımı) adayı düşürmez, iletide ya da adda "404" geçse de (Codex-eski 5, X7)."""
+    hatalar = {
+        "repos/o/olu": Taranamadi("gh: Not Found", None, ag.Http(404)),
+        "repos/o/kopuk": Taranamadi("HTTP Error 502: Bad Gateway", None, ag.Http(502)),
+        "repos/o/http404": Taranamadi("zaman aşımı (20 sn) (gh api repos/o/http404)"),
+        "repos/o/c404": Taranamadi("HTTP Error 502: 404 upstream", None, ag.Http(502)),
+    }
 
     def gh_oku(yol, *_a, **_k):
-        if yol == "repos/o/olu":
-            raise Taranamadi("HTTP Error 404: Not Found")
-        if yol == "repos/o/kopuk":
-            raise Taranamadi("HTTP Error 502: Bad Gateway")
+        if yol in hatalar:
+            raise hatalar[yol]
         return json.dumps({"full_name": "o/var", "stargazers_count": 7})
 
     monkeypatch.setattr(kk, "gh_oku", gh_oku)
-    adaylar = {ad: temel.bos_aday(ad, "") for ad in ("o/olu", "o/kopuk", "o/var")}
+    adaylar = {ad: temel.bos_aday(ad, "") for ad in ("o/olu", "o/kopuk", "o/http404", "o/c404")}
+    adaylar["o/var"] = temel.bos_aday("o/var", "")
     taranamadi: dict[str, str] = {}
-    zg.zenginlestir(adaylar, taranamadi)
-    assert sorted(adaylar) == ["o/kopuk", "o/var"] and adaylar["o/var"]["yildiz"] == 7
-    assert kt.bulunamayan(taranamadi) == ["repos/o/olu"]
+    assert zg.zenginlestir(adaylar, taranamadi) == ["o/olu"]
+    assert sorted(adaylar) == ["o/c404", "o/http404", "o/kopuk", "o/var"]
+    assert adaylar["o/var"]["yildiz"] == 7 and "repos/o/olu" in taranamadi

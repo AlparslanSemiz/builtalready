@@ -40,10 +40,10 @@ def sahte_ag(monkeypatch, getir=None, ogeler=None):
     def github(yol, parametre=None, ham=False):
         if yol.startswith("search/"):
             return json.dumps({"items": ogeler if ogeler is not None else [_depo("o/iyi")]})
-        raise Taranamadi("HTTP Error 404: Not Found")
+        raise Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404))
 
     def yok(url, *_a, **_k):
-        raise Taranamadi("HTTP Error 404: Not Found")
+        raise Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404))
 
     for modul in (ovm, kk):
         monkeypatch.setattr(modul, "github", github)
@@ -57,7 +57,7 @@ def test_derin_json_tek_kaynagi_dusurur_kosuyu_degil(monkeypatch):
     def getir(url, *_a, **_k):
         if url.startswith("https://hn.algolia.com/"):
             return "[" * 100_000
-        raise Taranamadi("HTTP Error 404: Not Found")
+        raise Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404))
 
     sahte_ag(monkeypatch, getir)
     sonuc = ovm.tara(SORGU, model=False)
@@ -146,7 +146,7 @@ def _hn_getir(url, *_a, **_k):
     if url.startswith("https://hn.algolia.com/"):
         hit = {"title": "markdown link checker", "url": "https://github.com/o/hn", "points": 3}
         return json.dumps({"hits": [hit]})
-    raise Taranamadi("HTTP Error 404: Not Found")
+    raise Taranamadi("HTTP Error 404: Not Found", None, ag.Http(404))
 
 
 def test_github_dusunce_sonuc_eksik_ustte_json_ve_cikis_3(monkeypatch, capsys):
