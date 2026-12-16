@@ -89,6 +89,14 @@ def guvenli_adres(adres: object) -> bool:
             and bool(UST_ALAN.search(host)) and not host.endswith(".localhost"))  # fmt: skip
 
 
+def gorunen_ad(adres: str) -> str:
+    """GitHub dışı aracın görünen adı: host (www. düşer) ve yol, en çok 80 harf; yol varsa sonu
+    "/" (`sahip/ad` biçimine benzeyip GitHub deposu sanılmasın)."""
+    parca = urllib.parse.urlsplit(adres.strip())
+    yol = parca.path.strip("/")
+    return f"{(parca.hostname or '').removeprefix('www.')}{f'/{yol}/' if yol else ''}"[:80]
+
+
 def anahtar(adres: str) -> str:
     """Aracın kimliği: GitHub deposuysa `sahip/ad`, değilse host (www. düşer), yol ve sorgu
     (`?id=` farklı sayfadır), küçük harf."""

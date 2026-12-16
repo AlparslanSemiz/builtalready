@@ -21,6 +21,8 @@ LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\
 # değiştirme ve yalıtma, BOM, yumuşak tire, Arap harf işareti): görünmez metin ve yön oyunu çıktıya
 # geçmez (`temizle`). ZWNJ ve ZWJ yalnız iki yanı `YAN_KATEGORI` iken kalır
 SILINEN_KATEGORI, BIRLESTIRICI = frozenset({"Cc", "Cf"}), frozenset({"\u200c", "\u200d"})
+SERBEST = re.compile(r"[\\|\[\]()<>`]")  # serbest metinde Markdown ve HTML işareti
+ADRES_KODU = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
 YAN_KATEGORI = ("L", "M", "So", "Sk")  # harf, işaret (VS16 dahil), emoji ve ten rengi (önek)
 OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
     "yildiz",
@@ -137,6 +139,18 @@ def temizle(metin: object) -> str:
 def hucre(metin: object) -> str:
     """Markdown tablo hücresi ya da satırı: `temizle`, `|` kaçışlı."""
     return temizle(metin).replace("|", "\\|")
+
+
+def serbest(metin: object) -> str:
+    """Serbest metin hücresi (dış kaynağın adı, açıklaması, bölüm adı): `temizle`; `|`, ters bölü,
+    `[ ] ( ) < >` ve ters tırnak kaçışlı: hücre bağlantı, görsel, HTML ya da kod olamaz (`hucre`
+    yapılı metinde, ör. hüküm satırı, ayraçları olduğu gibi bırakır)."""
+    return SERBEST.sub(r"\\\g<0>", temizle(metin))
+
+
+def adres_hucresi(adres: object) -> str:
+    """Markdown bağlantısının hedefi: `temizle`; bağlantıyı kıran karakterler yüzde kodlu."""
+    return temizle(adres).translate(ADRES_KODU)
 
 
 def temiz_veri(veri: Any) -> Any:  # JSON benzeri veri (sözlük, liste, sayı, metin)

@@ -12,7 +12,14 @@ from typing import Any
 from omurga.kesif.kurallar.amac import varsayim_satiri
 from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
-from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
+from omurga.kesif.kurallar.temel import (
+    OLCULER,
+    Aday,
+    adres_hucresi,
+    hucre,
+    serbest,
+    temiz_veri,
+)
 from omurga.kesif.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
@@ -90,21 +97,23 @@ def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
 
 
 def _satir(a: Aday, hakemli: bool) -> str:
+    """Aday satırı: ad, açıklama ve kaynak etiketi dış kaynağın serbest metni (`serbest`), öteki
+    hücreler `hucre`."""
     degerler = (
-        f"[{a['ad']}]({a['link']})",
-        kisa_aciklama(a),
-        *(_olcu(a, k) for k in OLCULER),
-        a.get("kalite", ""),
-        ", ".join(a["kaynak"]),
-        a.get("bizde", ""),
-        *([a.get("hakem", "")] if hakemli else []),
+        _bag(a["ad"], a["link"]),
+        serbest(kisa_aciklama(a)),
+        *(hucre(_olcu(a, k)) for k in OLCULER),
+        hucre(a.get("kalite", "")),
+        serbest(", ".join(a["kaynak"])),
+        hucre(a.get("bizde", "")),
+        *([hucre(a.get("hakem", ""))] if hakemli else []),
     )
-    return "| " + " | ".join(hucre(d) for d in degerler) + " |"
+    return "| " + " | ".join(degerler) + " |"
 
 
 def _bag(ad: str, link: str) -> str:
-    """Bağlantılı ad (bağlantı yoksa düz ad)."""
-    return f"[{hucre(ad)}]({hucre(link)})" if link else hucre(ad)
+    """Bağlantılı ad (bağlantı yoksa düz ad); ad serbest metindir."""
+    return f"[{serbest(ad)}]({adres_hucresi(link)})" if link else serbest(ad)
 
 
 def _olcu(a: Aday, alan: str) -> object:

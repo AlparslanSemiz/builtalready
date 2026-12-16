@@ -71,7 +71,7 @@ def test_yuvaya_yalniz_dogrulanan_girer_ilk_uc_yerinde(monkeypatch, tmp_path, uz
     assert cagri == ["o/d0", "o/d1", "o/d2"]  # yuvaya girecek kadar, en çok 3
     d0 = sonuc["adaylar"][yer]
     assert d0["arsiv"] and d0["yildiz"] == 10 and d0["dizinden"]
-    assert sonuc["dizin_dogrulanmadi"] == [{"ad": "w", "link": "https://w.example/x"}]
+    assert sonuc["dizin_dogrulanmadi"] == [{"ad": "w.example/x/", "link": "https://w.example/x"}]
     assert sonuc["bulunamayan"] == ["o/d1"] and "kaynak-dizini" in sonuc["bakilan_kaynaklar"]
 
 
@@ -84,14 +84,14 @@ def test_dogrulanamayan_aday_yuvaya_girmez_listeyi_itmez(monkeypatch, tmp_path):
     assert [a["ad"] for a in sonuc["adaylar"]][8:11] == ["o/d1", "o/d2", "o/a8"]
     assert sonuc["dizin_dogrulanmadi"] == [
         {"ad": "o/d0", "link": ""},  # bağlantı yalnız doğrulamanın döndürdüğü adresten
-        {"ad": "w", "link": "https://w.example/x"},
+        {"ad": "w.example/x/", "link": "https://w.example/x"},
     ]
     _github(monkeypatch, hata={"o/d0", "o/d1", "o/d2", "o/d3"})
     sonuc = _sonuc(12)
     ky.yuvala(sonuc, "backup")
     assert sonuc["adaylar"] == _sonuc(12)["adaylar"] and len(sonuc["dizin_dogrulanmadi"]) == 3
     tablo = ovm.kt.tablo(sonuc | {"aranan": "backup", "kayitta": [], "model": ""}, [])
-    assert "listeye girmedi): o/d0, o/d1, [w](https://w.example/x)\n" in tablo
+    assert "listeye girmedi): o/d0, o/d1, [w.example/x/](https://w.example/x)\n" in tablo
 
 
 def test_yuva_kapali_ya_da_dosya_yoksa_hicbir_sey_yapmaz(monkeypatch, dizin, tmp_path):
@@ -146,7 +146,9 @@ def test_tara_dizini_yuvayla_katar_ilk_uc_ayni(monkeypatch, bos_ag, dizin, tmp_p
     acik = ovm.tara("backup")
     assert "kaynak-dizini" in acik["bakilan_kaynaklar"]
     assert [a["ad"] for a in acik["adaylar"]] == ["restic/restic", "kopia/kopia"]
-    assert acik["dizin_dogrulanmadi"] == [{"ad": "borg", "link": "https://borgbackup.org"}]
+    assert acik["dizin_dogrulanmadi"] == [
+        {"ad": "borgbackup.org", "link": "https://borgbackup.org"}
+    ]
     monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "0")
     assert "kaynak-dizini" not in ovm.tara("backup")["bakilan_kaynaklar"]
 

@@ -172,12 +172,17 @@ def _etiket(hub: str, bolum: str, yildiz: object, ek: list[str]) -> str:
 
 def aday_listesi(sorgu: str, derin: int = DERIN, yol: pathlib.Path | None = None) -> list[Aday]:
     """Sorguyla eşleşen araçlar (en çok `derin`), sıralı aday satırları; GitHub deposu `sahip/ad`
-    adıyla, değilse sayfasının adıyla. Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    adıyla, değilse adresinin host ve yoluyla (listedeki ad serbest metindir: yalnız arama
+    metninde kalır). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
     adaylar = []
     for depo, ad, adres, aciklama, yildiz, hub, bolum, lisans, _, sayi in _sorgula(
         PUAN + ARACLAR, sorgu, derin, yol
     ):
-        aday = bos_aday(depo, f"https://github.com/{depo}") if depo else bos_aday(ad, adres)
+        aday = (
+            bos_aday(depo, f"https://github.com/{depo}")
+            if depo
+            else bos_aday(ko.gorunen_ad(adres), adres)
+        )
         atif = [lisans] if str(lisans).startswith("CC-BY") else []
         adaylar.append(aday | {
             "metin": f"{ad} {aciklama} {bolum}", "aciklama": aciklama or "?",
