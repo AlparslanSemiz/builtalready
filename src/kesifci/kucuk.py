@@ -13,14 +13,14 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
-from omurga.kesif import gomme
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import kucuk_puan, siralama
-from omurga.kesif.kurallar.temel import Aday
+from kesifci import gomme
+from kesifci import katalog as kc
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynaklari as kk
+from kesifci._dis import Uygulanamaz
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import kucuk_puan, siralama
+from kesifci.kurallar.temel import Aday
 
 KOTA = {"katalog": 0, "taze": 1, "dizin": 2}  # kanal başına yuva (ölçüldü); sıra eşitlikte öncelik
 ILK, HAVUZ_BASI, HAVUZ_AZAMI = 10, 5, 20  # ölçülen pencere; hakem havuzuna kanal başına, toplam
@@ -122,5 +122,5 @@ def taze_notu(bugun: date | None = None) -> list[str]:
     except ValueError:
         return []
     yas = ((bugun or datetime.now(UTC).date()) - tarih).days
-    uyari = f"; {TAZE_YAS} günden eski, yenile: omurga taze-kur" if yas > TAZE_YAS else ""
+    uyari = f"; {TAZE_YAS} günden eski, yenile: kesifci taze-kur" if yas > TAZE_YAS else ""
     return [f"Taze katalog: {tarih} ({yas} gün{uyari}); veri: {kc.TAZE_ATIF}"]

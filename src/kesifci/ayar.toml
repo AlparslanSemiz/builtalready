@@ -1,0 +1,6 @@
+[model]
+claude = ["opus", "sonnet", "haiku"]                     # izinli küme; Fable yok (I-337)
+codex = []                                               # sabit model kurulumda yazılır (teşkilat §5)
+sinif = { kalfa = "sonnet", usta = "opus" }              # model sınıfı → Claude modeli (teşkilat §5, MVP iş 1.4)
+codex_sarmalayici = "/usr/local/lib/lonca/codex_goz"     # ocak'ta Codex gözü bu sarmalayıcıyla (sudo, mufettis-codex); yoksa doğrudan
+goz_aileleri = ["claude", "codex", "agy"]                # izinli göz aileleri (teşkilat §4b, I-352); aile buradan, modelden değil

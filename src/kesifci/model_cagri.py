@@ -4,7 +4,7 @@ abonelikteki resmî Codex CLI'a (göz bağdaştırıcısı `CodexGoz.sor`: boş 
 (`claude_sor`) ya da verilen sorucuya gider; aile sırası ve düşünce ötekine geçiş `aile.py`'de
 (`ailece`). Cevap güvenilmeyen veridir: kalıp dışı öğe düşer (`suz`), şemayla doğrulanır,
 kullanıcı önbelleğinde tutulur (depo dışı; anahtar aileyi taşır, Codex'inki eski biçimde;
-`TAZELIK`'ten eskisi yeniden sorulur, `taze` önbelleği atlar). `LONCA_MODELSIZ` kapatır."""
+`TAZELIK`'ten eskisi yeniden sorulur, `taze` önbelleği atlar). `KESIF_MODELSIZ` kapatır."""
 
 import dataclasses
 import functools
@@ -17,9 +17,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from omurga.kesif import aile, onbellek
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import (
+from kesifci import aile, onbellek
+from kesifci import paketler as kp
+from kesifci._dis import (
     ClaudeKosucu,
     CodexGoz,
     Taranamadi,
@@ -73,7 +73,7 @@ def codex_goz(sema_adi: str, sure: float = ZAMAN_ASIMI, ust: tuple[str, ...] = (
     (`bilesim.codex_sarmalayici`; `ocak`ta ayrı kimlik) ya da doğrudan `codex exec`; ölçüm
     `olcum` listesinde. `ust` (`exec`'ten önceki bayraklar, web için `--search`) sarmalayıcıdan
     geçmez: sarmalayıcı varken bu bayrakla kurulum `ModelYok`."""
-    sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
+    sarmalayici = bilesim.codex_sarmalayici(toml_oku("ayar.toml"))
     if sarmalayici and ust:
         raise ModelYok(f"sarmalayıcı {' '.join(ust)} bayrağını taşımaz")
     return CodexGoz("codex", sema.oku(sema_adi), _denetleyici(sema_adi), en_kucuk_ortam(), [],
@@ -85,7 +85,7 @@ def claude_kosucu(dizin: Path, araclar: str, model: str, sure: float) -> ClaudeK
     (`bilesim.claude_kosucu`: kalfa ayarı, en küçük ortam, sır yolu yasakları, dış yalıtım;
     yalıtım kapalıyken yalnız okuyan araç, aksi `YalitimHatasi`); model ve süre kutusu çağıranın.
     Araçlı tek koşu web'dir (hakem araçsız): Mac'te o Seatbelt'le sarılır (`web`)."""
-    ayar = toml_oku("omurga/ayar.toml")
+    ayar = toml_oku("ayar.toml")
     kosucu = bilesim.claude_kosucu(ayar, dizin, [], web=bool(araclar), araclar=araclar)
     ortam = dataclasses.replace(kosucu.ortam, zaman_asimi=sure)
     return dataclasses.replace(kosucu, model=model, ortam=ortam)
@@ -178,9 +178,9 @@ def onbellekli(
 ) -> tuple[dict, str]:
     """Şemalı tek model cevabı ve tanı notu (boş ya da "önbellek yazılamadı"): önce önbellek
     (`taze` atlar, cevap yine yazılır), yoksa tek çağrı (`sor`; verilmezse Codex, sorunun
-    şemasıyla). `LONCA_MODELSIZ` kapatır."""
-    if os.environ.get("LONCA_MODELSIZ"):
-        raise ModelYok("kapalı (LONCA_MODELSIZ)")
+    şemasıyla). `KESIF_MODELSIZ` kapatır."""
+    if os.environ.get("KESIF_MODELSIZ"):
+        raise ModelYok("kapalı (KESIF_MODELSIZ)")
     if not taze and (veri := onbellekten(soru)) is not None:
         return veri, ""
     sor = functools.partial(codex_sor, sema_adi=soru.sema) if sor in (None, codex_sor) else sor
@@ -198,8 +198,8 @@ def ailece(
     taşır, ör. `aile_sorusu`): önce her ailenin önbelleği (birinin taze cevabı varsa hiçbir aile
     çağrılmaz; `taze` atlar), sonra `aile.dene` (dolu aile atlanır; düşen aileden sonra aynı istem
     bir kez ötekine). Hepsi düşerse `ModelYok`."""
-    if os.environ.get("LONCA_MODELSIZ"):
-        raise ModelYok("kapalı (LONCA_MODELSIZ)")
+    if os.environ.get("KESIF_MODELSIZ"):
+        raise ModelYok("kapalı (KESIF_MODELSIZ)")
     for a in () if taze else aileler:
         if (veri := onbellekten(soru(a))) is not None:
             return Cevap(veri, "", a, [])

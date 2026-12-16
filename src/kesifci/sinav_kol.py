@@ -16,12 +16,12 @@ from collections.abc import Callable, Iterator
 from pathlib import PurePath
 from typing import Any
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model as km
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.sinav import KAHIN, TABAN, WEB, model_acik
+from kesifci import kaynaklari as kk
+from kesifci import model as km
+from kesifci._dis import Uygulanamaz
+from kesifci.kurallar import siralama
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar.sinav import KAHIN, TABAN, WEB, model_acik
 
 # (sorgu, model: açık mı, önceden alınmış öneri ya da çağıranın amacı) → `once_var_mi.tara` sonucu
 Tara = Callable[[str, km.Model], dict[str, Any]]
@@ -89,7 +89,7 @@ class Olcer:
             if kip not in TABAN:  # ürün kolu: model durumu sayılır
                 self.modelli[metin] = bos
             return bos
-        if kip == WEB:  # tam ürün + web, aynı öneriyle (aile `LONCA_WEB`, yoksa oto)
+        if kip == WEB:  # tam ürün + web, aynı öneriyle (aile `KESIF_WEB`, yoksa oto)
             if (metin, WEB) not in self.bellek:
                 self.bellek[(metin, WEB)] = self.tara(metin, km.Hazir(o, None, False, "oto"))
             return self.bellek[(metin, WEB)]

@@ -1,7 +1,7 @@
 """Web adaylarının saf süzgeci: kaynaksız ve biçim dışı aday düşer, gerekçe kısa, tek satır, kod ve
 bağlantı karakterleri atılmış "modelin sözü"dür, denetim karakteri geçmez, aynı ad birleşir."""
 
-from omurga.kesif.kurallar import web_suz as ws
+from kesifci.kurallar import web_suz as ws
 
 
 def _aday(ad, kayit="github", urller=("https://news.ycombinator.com/item?id=1",), neden="iyi"):

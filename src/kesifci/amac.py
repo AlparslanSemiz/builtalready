@@ -1,6 +1,6 @@
 """Amaç belirtimi (tur 10 T1, T2; kurallar `kurallar/amac.py`, şema `kesif_amac`): modelin tek
 çağrısına giden istem ve çağıranın amacı. Hakemle birlikte açılır
-(`acik`; `LONCA_HAKEMLI=1`, 0 kapatır) ya da çağıran amaç verince (`--amac`,
+(`acik`; `KESIF_HAKEMLI=1`, 0 kapatır) ya da çağıran amaç verince (`--amac`,
 `--kisit`, `--haric`, `--bicim`, `--ihtiyac-json <dosya|->`; sınavın kâhin kolu aynı yoldan).
 Kapalıyken model eski istemle sorulur. Çağıranın amacı şemayla denetlenir; biçim dışıysa komut
 satırı hatası (çıkış 2). Araç soru sorup beklemez."""
@@ -14,10 +14,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from omurga.kesif import katalog as kc
-from omurga.kesif._dis import Taranamadi, json_oku, sema
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import kosul
+from kesifci import katalog as kc
+from kesifci._dis import Taranamadi, json_oku, sema
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import kosul
 
 SURUM = "3"  # istem değişince artar (model önbelleği anahtarı)
 ISTEM = (
@@ -42,7 +42,7 @@ ISTEM = (
     '"varsayim" if you inferred it. Do not ask questions; infer and mark as varsayim. Do not '
     "use tools; answer from knowledge.\n\n"
 )
-ANAHTAR = "LONCA_HAKEMLI"  # 1 açar, 0 kapatır; yoksa `DERINDE`
+ANAHTAR = "KESIF_HAKEMLI"  # 1 açar, 0 kapatır; yoksa `DERINDE`
 DERINDE = False
 JSON_AZAMI = 64 * 1024  # bayt: `--ihtiyac-json` tavanı
 

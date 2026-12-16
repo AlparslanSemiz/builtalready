@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from omurga.kesif import kaynak_indir as ki
-from omurga.kesif import kaynak_kur as kur
-from omurga.kesif._dis import Taranamadi
+from kesifci import kaynak_indir as ki
+from kesifci import kaynak_kur as kur
+from kesifci._dis import Taranamadi
 
 
 def _beklemesiz(monkeypatch):

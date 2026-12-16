@@ -1,8 +1,8 @@
 """Paket yöneticisi kaynak ailesi (I-399; ağ ve yerel önbellek): Homebrew formül ve cask dizini
 günde bir indirilir, depo dışında kullanıcı önbelleğinde sade kayıt olarak durur (≤ 30 gün;
 okuma ve atomik yazma `onbellek.oku`/`yaz`);
-arama yereldir (`omurga/kesif/kurallar/paket.py`). Ağ yoksa ve önbellek ≤ 30 günse önbellekten
-"bayat" işaretiyle okunur; ikisi de yoksa `Taranamadi`. Okumalar `omurga.ag` üzerinden (yalnız
+arama yereldir (`src/kesifci/kurallar/paket.py`). Ağ yoksa ve önbellek ≤ 30 günse önbellekten
+"bayat" işaretiyle okunur; ikisi de yoksa `Taranamadi`. Okumalar `kesifci.dis.ag` üzerinden (yalnız
 https, gövde sınırı açık); önbellek dosyası da güvenilmeyen veri sayılır (`json_oku`)."""
 
 import functools
@@ -12,9 +12,9 @@ import pathlib
 import threading
 from collections.abc import Callable
 
-from omurga.kesif import onbellek
-from omurga.kesif._dis import BICIM_HATASI, Taranamadi, getir, json_oku, kaynaklar
-from omurga.kesif.kurallar import paket
+from kesifci import onbellek
+from kesifci._dis import BICIM_HATASI, Taranamadi, getir, json_oku, kaynaklar
+from kesifci.kurallar import paket
 
 GUN = 86_400
 TAZELEME, OMUR = GUN, 30 * GUN  # günde bir tazelenir; 30 günden eski önbellek kullanılmaz
@@ -29,10 +29,12 @@ BREW_DOSYALARI = {
 
 
 def onbellek_dizini() -> pathlib.Path:
-    """Kullanıcı önbellek dizini (depo dışı): `$XDG_CACHE_HOME` ya da `~/.cache`, altında
-    `lonca-kesifci`."""
+    """Kullanıcı önbellek dizini (depo dışı): `KESIF_ONBELLEK` ya da `$XDG_CACHE_HOME`/`~/.cache`
+    altında `kesifci/onbellek` (eski yer `kesifci durum`da görünür, `yollar.py`)."""
+    if yol := os.environ.get("KESIF_ONBELLEK"):
+        return pathlib.Path(yol)
     kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
-    return pathlib.Path(kok) / "lonca-kesifci"
+    return pathlib.Path(kok) / "kesifci/onbellek"
 
 
 def brew_indir() -> list[list]:

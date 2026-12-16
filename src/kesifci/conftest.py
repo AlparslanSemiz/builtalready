@@ -16,13 +16,13 @@ from typing import Any, NoReturn
 
 import pytest
 
-from omurga.kesif import aile, kaynak_dizinle, kaynak_kur, kaynaklari, komut, kucuk
-from omurga.kesif import katalog as kc
-from omurga.kesif import katalog_kur as kur
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi, ag, claude_cli, codex_cli, kaynaklar
-from omurga.kesif.kaynak_okur import Satir
+from kesifci import aile, kaynak_dizinle, kaynak_kur, kaynaklari, komut, kucuk
+from kesifci import katalog as kc
+from kesifci import katalog_kur as kur
+from kesifci import kaynak_dizini as kd
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Taranamadi, ag, claude_cli, codex_cli, kaynaklar
+from kesifci.kaynak_okur import Satir
 
 
 def _kaynak(ad: str, tarama: str, alan: str = "genel") -> dict[str, Any]:
@@ -67,7 +67,7 @@ def agsiz(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(ag, "kurulu", lambda: False)  # GitHub çağrısı `gh` yerine HTTPS'e
     monkeypatch.setattr(codex_cli, "kos", _yasak("codex"))
     monkeypatch.setattr(claude_cli, "kos", _yasak("claude"))  # hakemin ve web'in Claude yolu
-    for ad in ("LONCA_WEB", "LONCA_HAKEM", "LONCA_SINAV_WEB"):  # varsayılan kapalı
+    for ad in ("KESIF_WEB", "KESIF_HAKEM", "KESIF_SINAV_WEB"):  # varsayılan kapalı
         monkeypatch.delenv(ad, raising=False)
     monkeypatch.setattr(
         komut, "hiz_ac", lambda: None
@@ -104,11 +104,11 @@ SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
 @pytest.fixture
 def modelli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Model yolu açık (conftest kapatır), önbellek ve katalog geçici dizinde."""
-    monkeypatch.delenv("LONCA_MODELSIZ")
+    monkeypatch.delenv("KESIF_MODELSIZ")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "onbellek"))
     katalog = tmp_path / "katalog.db"
     kur.yaz(katalog, SATIRLAR, {}, {"kaynak": kc.ATIF})
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
     return katalog
 
 
@@ -188,5 +188,5 @@ def taze(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Taze katalog dosyası (`TAZE`); "split pdf" sorgusunda kanalın sırası (küçük araç puanı)."""
     yol = tmp_path / "taze.db"
     kur.yaz(yol, TAZE, {}, {"tarih": "2026-12-01"})
-    monkeypatch.setenv("LONCA_TAZE", str(yol))
+    monkeypatch.setenv("KESIF_TAZE", str(yol))
     return [a["ad"] for a in kucuk.kanallar("split pdf", {})["taze"]]

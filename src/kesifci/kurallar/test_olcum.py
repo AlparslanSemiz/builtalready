@@ -1,6 +1,6 @@
 """Altın sette ölçüm kuralları (ağsız)."""
 
-from omurga.kesif.kurallar import olcum, temel
+from kesifci.kurallar import olcum, temel
 
 
 def test_isabet_ilk_onda_harf_duyarsiz():

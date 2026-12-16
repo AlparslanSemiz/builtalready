@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from omurga.kesif import kaynak_okur as ko
-from omurga.kesif.tarif import github_adi
+from kesifci import kaynak_okur as ko
+from kesifci.tarif import github_adi
 
 MD = """# Awesome X
 ## Contents

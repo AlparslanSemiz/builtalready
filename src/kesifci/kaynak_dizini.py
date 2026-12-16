@@ -4,10 +4,10 @@ satırları yerel SQLite FTS5 dosyasında. Ortak şema: hub, bölüm yolu ve adr
 açıklama; GitHub deposuysa `depo`, katalogdaysa `yildiz` (yoksa "katalogda yok"). Katalog dışı ve
 GitHub dışı araç da kalır. Aracın kaç bağımsız hub'da geçtiği `arac` tablosunda ("N listede":
 kalite sinyali, hakeme gitmez). Adresi bölüm adresiyle aynı satır (konu sayfası, soru) araç
-değil maden adresidir. Ürüne varsayılan açık, hiçbir şeyi bozmadan (`acik`; `LONCA_KAYNAK_DIZINI=0`
+değil maden adresidir. Ürüne varsayılan açık, hiçbir şeyi bozmadan (`acik`; `KESIF_KAYNAK_DIZINI=0`
 kapatır, dosya yoksa davranış dizinsizle aynı): yuva ve komşular (`kaynak_yuva`),
 `maden_haritasi` (web üreticisine "önce şu sayfalara bak", `web.py`). Graf yok: FTS5 ve düz
-SQL. Dosya depo dışında: `LONCA_KAYNAK_DOSYA` ya da `~/.cache/lonca/kaynak-dizini/dizin.db`;
+SQL. Dosya depo dışında: `KESIF_KAYNAK_DOSYA` ya da `~/.cache/kesifci/kaynak-dizini/dizin.db`;
 üretimi `kaynak_kur`. Salt okur, sorgu parametreli, terimler tırnaklı FTS5 dizgesi
 (`katalog.fts_ifadesi`)."""
 
@@ -20,13 +20,13 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
-from omurga.kesif import kaynak_okur as ko
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.katalog import fts_ifadesi
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
-from omurga.kesif.tarif import github_adi
+from kesifci import kaynak_okur as ko
+from kesifci import kaynaklari as kk
+from kesifci._dis import Uygulanamaz
+from kesifci.katalog import fts_ifadesi
+from kesifci.kurallar import siralama
+from kesifci.kurallar.temel import Aday, bos_aday, depo_mu
+from kesifci.tarif import github_adi
 
 DERIN, HARITA_ILK, KOMSU_ILK = 50, 5, 10
 # Satırların bu payından çoğunda geçen terim ayırt etmez (bm25 ağırlığı < 1,7; dizinde rozetli bölüm
@@ -108,11 +108,11 @@ class Hub(NamedTuple):
 
 
 def dizin_yolu() -> pathlib.Path:
-    """Dizin dosyası: `LONCA_KAYNAK_DOSYA` ya da `~/.cache/lonca/kaynak-dizini/dizin.db`."""
-    if yol := os.environ.get("LONCA_KAYNAK_DOSYA"):
+    """Dizin dosyası: `KESIF_KAYNAK_DOSYA` ya da `~/.cache/kesifci/kaynak-dizini/dizin.db`."""
+    if yol := os.environ.get("KESIF_KAYNAK_DOSYA"):
         return pathlib.Path(yol)
     kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
-    return pathlib.Path(kok) / "lonca" / "kaynak-dizini" / "dizin.db"
+    return pathlib.Path(kok) / "kesifci" / "kaynak-dizini" / "dizin.db"
 
 
 def yaz(b: sqlite3.Connection, parca: str, hub: Hub, satirlar: list[ko.Satir]) -> None:
@@ -150,7 +150,7 @@ def parca_sil(b: sqlite3.Connection, parca: str) -> None:
 def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
     yol = yol or dizin_yolu()
     if not yol.is_file():
-        raise Uygulanamaz(f"kaynak dizini yok ({yol}; kur: python -m omurga kaynak-kur)")
+        raise Uygulanamaz(f"kaynak dizini yok ({yol}; kur: kesifci kaynak-kur)")
     try:
         with contextlib.closing(
             sqlite3.connect(f"{yol.resolve().as_uri()}?mode=ro", uri=True)
@@ -230,9 +230,9 @@ def _anahtar(arac: str) -> str:
 
 
 def acik() -> bool:
-    """Dizin ürüne katılır mı: varsayılan açık, `LONCA_KAYNAK_DIZINI=0` kapatır; dosya yoksa
+    """Dizin ürüne katılır mı: varsayılan açık, `KESIF_KAYNAK_DIZINI=0` kapatır; dosya yoksa
     kapalı (hata yok, davranış dizinsizle aynı)."""
-    return os.environ.get("LONCA_KAYNAK_DIZINI") != "0" and dizin_yolu().is_file()
+    return os.environ.get("KESIF_KAYNAK_DIZINI") != "0" and dizin_yolu().is_file()
 
 
 def liste_sayilari(

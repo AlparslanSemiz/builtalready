@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from omurga.kesif.kurallar.temel import hucre
+from kesifci.kurallar.temel import hucre
 
 DEPOLU = re.compile(r"^([\w.-]+/[\w.-]+): \S")  # "owner/name: neden"
 LISTELER = ("ihlal", "yakin")

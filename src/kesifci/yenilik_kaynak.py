@@ -16,10 +16,10 @@ from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import NamedTuple
 
-from omurga.kesif import katalog as kc
-from omurga.kesif._dis import Taranamadi, Uygulanamaz, getir, json_oku
-from omurga.kesif.kaynak_okur import guvenli_adres
-from omurga.kesif.kurallar.temel import depo_mu
+from kesifci import katalog as kc
+from kesifci._dis import Taranamadi, Uygulanamaz, getir, json_oku
+from kesifci.kaynak_okur import guvenli_adres
+from kesifci.kurallar.temel import depo_mu
 
 AZAMI, MADDE_AZAMI, PARCA_AZAMI, DEPO_AZAMI = 4 << 20, 100, 200_000, 150  # bayt, adet, harf, adet
 TREND = "https://mshibanami.github.io/GitHubTrendingRSS/{donem}/{dil}.xml"
@@ -177,12 +177,12 @@ def twir(gun: int, simdi: datetime) -> Okunan:
 
 
 def taze(gun: int, simdi: datetime) -> Okunan:
-    """Taze katalog (`omurga taze-kur`): son görüntüden önceki `gun` günde itilmiş, arşivsiz en
+    """Taze katalog (`kesifci taze-kur`): son görüntüden önceki `gun` günde itilmiş, arşivsiz en
     yıldızlı `TAZE_AZAMI` depo (katalog dışı: yeni doğan ya da büyüyen); dosya yoksa uygulanamaz."""
     yol = kc.taze_yolu()
     son = kc.meta(yol).get("son_goruntu", "")[:10]
     if not yol.is_file() or not son:
-        raise Uygulanamaz("taze katalog yok (omurga taze-kur)")
+        raise Uygulanamaz("taze katalog yok (kesifci taze-kur)")
     sinir = (date.fromisoformat(son) - timedelta(days=gun)).isoformat()
     sql = "SELECT ad FROM repo WHERE pushed_at >= ? AND NOT arsivli ORDER BY yildiz DESC LIMIT ?"
     with contextlib.closing(sqlite3.connect(f"{yol.as_uri()}?mode=ro", uri=True)) as b:

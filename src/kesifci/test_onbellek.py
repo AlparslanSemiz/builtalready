@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from omurga.kesif import _dis, onbellek
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import Taranamadi
+from kesifci import _dis, onbellek
+from kesifci import paketler as kp
+from kesifci._dis import Taranamadi
 
 KAYIT = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
 
@@ -25,7 +25,7 @@ def ag_yok():
 @pytest.fixture(name="dizin")
 def _dizin(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    return tmp_path / "cache" / "lonca-kesifci"
+    return tmp_path / "cache" / "kesifci/onbellek"
 
 
 def test_yazilamayan_dizin_kosuyu_dusurmez_not_doner(dizin):

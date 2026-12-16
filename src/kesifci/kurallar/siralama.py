@@ -4,7 +4,7 @@ Puan yalnız yıldız değildir: ilgi, kaynakların kendi sıralaması (RRF), ka
 kullanım (indirme, bağımlı, awesome), bakım tazeliği, lisans ve arşiv. Ağırlıklar ve seçenekler
 altın sette (çekirdek, doğal) ve 15.12 haftalık setinde ölçülerek seçildi: ikisi de artık ayarlı
 (görülmüş) settir, ezber dışı isabeti yalnız görülmemiş yeni haftalık sorular ölçer. 4. turun
-kullanım ağırlığı ve havuza göre ilgi `omurga/kesif/gelistirme.toml`'a (ayarlı) bakılarak
+kullanım ağırlığı ve havuza göre ilgi `src/kesifci/gelistirme.toml`'a (ayarlı) bakılarak
 seçildi. Aşırı uydurmamak için ağırlıklar az ve yuvarlak tutuldu."""
 
 import itertools
@@ -14,9 +14,9 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, doldur, gecen, kucuk
+from kesifci.kurallar.temel import Aday, doldur, gecen, kucuk
 
-Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
+Sozluk = dict[str, Any]  # `src/kesifci/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
 
 def terimler(sorgu: str, sozluk: Sozluk) -> tuple[list[str], str | None]:

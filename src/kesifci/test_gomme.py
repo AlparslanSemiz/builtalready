@@ -9,11 +9,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from omurga.kesif import gomme, gomme_ara, gomme_kur, kucuk
-from omurga.kesif import katalog as kc
-from omurga.kesif import katalog_kur as kur
-from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif._dis import Hata, Uygulanamaz, ZamanAsimi, calistir
+from kesifci import gomme, gomme_ara, gomme_kur, kucuk
+from kesifci import katalog as kc
+from kesifci import katalog_kur as kur
+from kesifci import kaynak_yuva as ky
+from kesifci._dis import Hata, Uygulanamaz, ZamanAsimi, calistir
 
 SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "a/pdfkes", "split pdf pages", None, 60, "mit", "Go", "2026-01-01", 0),
@@ -33,7 +33,7 @@ def _kodla(metinler):
 
 def _surec(komut, zaman_asimi):
     """Ayrı sürecin yerine aynı süreçte `gomme_ara`; hatası süreç hatası gibi (stderr) döner."""
-    assert komut[1:4] == ["-m", "omurga", "gomme-ara"]
+    assert komut[1:4] == ["-m", "kesifci", "gomme-ara"]
     assert zaman_asimi == gomme.SURE
     try:
         return json.dumps(gomme_ara.ara(komut[-1], int(komut[4].removeprefix("--azami="))))
@@ -45,7 +45,7 @@ def _surec(komut, zaman_asimi):
 def ortam(tmp_path, monkeypatch):
     yol = tmp_path / "katalog.db"
     kur.yaz(yol, SATIRLAR, {}, {"kaynak": kc.ATIF})
-    monkeypatch.setenv("LONCA_KATALOG", str(yol))
+    monkeypatch.setenv("KESIF_KATALOG", str(yol))
     monkeypatch.setattr(gomme_ara, "kodlayici", lambda: _kodla)
     monkeypatch.setattr(gomme, "calistir", _surec)
     gomme_ara.dizin.cache_clear()
@@ -77,7 +77,7 @@ def test_paket_yoksa_kanal_notla_duser_derin_kosu_surer(ortam, monkeypatch):
     """fastembed isteğe bağlı grupta: yoksa gömme kanalı nedeniyle düşer, öteki kanallar sürer."""
     gomme_kur.main([])
     monkeypatch.undo()
-    monkeypatch.setenv("LONCA_KATALOG", str(ortam.parent / "katalog.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(ortam.parent / "katalog.db"))
     monkeypatch.setattr(gomme, "calistir", _surec)
     monkeypatch.setattr(gomme_ara, "fastembed", None)
     gomme_ara.kodlayici.cache_clear()
@@ -99,7 +99,7 @@ def test_sure_dolarsa_ya_da_cevap_bozuksa_uygulanamaz(ortam, monkeypatch):
 
 def test_gercek_surec_dizin_yoksa_nedeni_doner(monkeypatch, tmp_path):
     """Sahtesiz: alt süreç koşar, dizin yokluğu son stderr satırından okunur."""
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "katalog.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "katalog.db"))
     with pytest.raises(Uygulanamaz, match="gömme dizini bu makinede yok"):
         gomme.ara("pdf", 2)
 
@@ -107,7 +107,7 @@ def test_gercek_surec_dizin_yoksa_nedeni_doner(monkeypatch, tmp_path):
 def test_hizli_kip_gomme_paketlerini_yuklemez():
     """Komut içe alınınca numpy ve fastembed yüklenmez: paket kuruluyken de arama yavaşlamaz."""
     kod = (
-        "import sys, omurga.kesif.once_var_mi; "
+        "import sys, kesifci.once_var_mi; "
         "print([m for m in ('numpy', 'fastembed') if m in sys.modules])"
     )
     assert calistir([sys.executable, "-c", kod], zaman_asimi=60).strip() == "[]"

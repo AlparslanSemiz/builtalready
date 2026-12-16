@@ -1,4 +1,4 @@
-"""Kalıcı sınav (`omurga once-var-mi --sinav <dosya> [--ayrinti] [--onbellek] [--modelsiz]
+"""Kalıcı sınav (`kesifci --sinav <dosya> [--ayrinti] [--onbellek] [--modelsiz]
 [--taze-model]`): sınav dosyasını (depo dışında; biçim `kurallar/sinav.sorular`, göreli yol çalışma
 dizinine göre) kısa ve cümle sorgusu için, model kapalı ve açık ayrı koşar; model açıkken cümlede
 iki taban da (`sinav_kol`: yalnız ad tahmini, yalnız model sorguları). Ölçülemeyen ölçüm bir kez
@@ -21,24 +21,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from omurga.kesif import amac as kamac
-from omurga.kesif import ihtiyac as ki
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import onbellek, sinav_kol
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_coz, toml_oku
-from omurga.kesif.kurallar import sinav as kural
-from omurga.kesif.kurallar import sinav_kosul
-from omurga.kesif.kurallar import sinav_rapor as rapor
-from omurga.kesif.kurallar.olcum import BASLIK, model_durumu, model_ozeti, olcum_raporu
-from omurga.kesif.kurallar.temel import hucre, temizle
-from omurga.kesif.sinav_kol import Olcer, Tara
+from kesifci import amac as kamac
+from kesifci import ihtiyac as ki
+from kesifci import katalog as kc
+from kesifci import kaynak_dizini as kd
+from kesifci import onbellek, sinav_kol
+from kesifci import paketler as kp
+from kesifci._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_coz, toml_oku
+from kesifci.kurallar import sinav as kural
+from kesifci.kurallar import sinav_kosul
+from kesifci.kurallar import sinav_rapor as rapor
+from kesifci.kurallar.olcum import BASLIK, model_durumu, model_ozeti, olcum_raporu
+from kesifci.kurallar.temel import hucre, temizle
+from kesifci.sinav_kol import Olcer, Tara
 
-ALTIN = "omurga/kesif/altin_sorgular.toml"
+ALTIN = "altin_sorgular.toml"
 # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
-DENEY = ("LONCA_HAKEMLI", "LONCA_HAKEM", "LONCA_HAKEM_MODEL",
-         "LONCA_WEB", "LONCA_WEB_HARITA")  # fmt: skip
+DENEY = ("KESIF_HAKEMLI", "KESIF_HAKEM", "KESIF_HAKEM_MODEL",
+         "KESIF_WEB", "KESIF_WEB_HARITA")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ def altin(tara: Tara, model: bool = True) -> NoReturn:
     (aynı cümleye ikinci koşu modeli çağırmaz)."""
     veri = toml_oku(ALTIN)
     if sorunlar := sema.denetleyici("altin_sorgular")(veri):
-        raise SystemExit(f"once-var-mi: {ALTIN} şemaya uymuyor: {sorunlar}")
+        raise SystemExit(f"kesifci: {ALTIN} şemaya uymuyor: {sorunlar}")
     ciftler = [(s, tara(s["metin"], model)) for s in veri["sorgu"]]
     rapor_, kod = olcum_raporu(ciftler)
     print(f"{model_ozeti([r for _, r in ciftler], model)}\n\n{rapor_}")
@@ -87,12 +87,12 @@ def altin(tara: Tara, model: bool = True) -> NoReturn:
 
 
 def gecmis_yolu() -> Path:
-    """Geçmiş dosyası (depo dışı): `LONCA_SINAV_GECMIS` ya da `~/.cache/lonca/sinav/` altında
+    """Geçmiş dosyası (depo dışı): `KESIF_SINAV_GECMIS` ya da `~/.cache/kesifci/sinav/` altında
     `gecmis.jsonl`."""
-    if yol := os.environ.get("LONCA_SINAV_GECMIS"):
+    if yol := os.environ.get("KESIF_SINAV_GECMIS"):
         return Path(yol)
     kok = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(kok) / "lonca" / "sinav" / "gecmis.jsonl"
+    return Path(kok) / "kesifci" / "sinav" / "gecmis.jsonl"
 
 
 def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
@@ -195,7 +195,7 @@ def _amaclar(sorular: list[kural.Soru]) -> list[kural.Soru]:
 
 def _kipler(sorular: list[kural.Soru], ayar_: Ayar) -> list[str]:
     kahin = any(s.get("amac") is not None for s in sorular)
-    return kural.kipler(ayar_.model, kahin, os.environ.get("LONCA_SINAV_WEB") == "1")
+    return kural.kipler(ayar_.model, kahin, os.environ.get("KESIF_SINAV_WEB") == "1")
 
 
 def olc(sorular: list[kural.Soru], olcer: Olcer, kipler: list[str]) -> tuple[list, int]:
@@ -220,7 +220,7 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
     return {
         "model": ayar_.model,
         "onbellek": ayar_.onbellek,
-        "modelsiz_ortam": bool(os.environ.get("LONCA_MODELSIZ")),
+        "modelsiz_ortam": bool(os.environ.get("KESIF_MODELSIZ")),
         "kol": ayar_.kol,
         "katalog": dosya_imzasi(kc.katalog_yolu()),
         "taze": dosya_imzasi(kc.taze_yolu()),  # küçük araç kanalının taze katalogu (t12)

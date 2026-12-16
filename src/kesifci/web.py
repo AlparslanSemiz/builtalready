@@ -1,5 +1,5 @@
 """Keşifçi'nin web aramalı aday üreticisi (tur 10 T7; kapalıyken araç değişmez). Açma:
-`LONCA_WEB=codex|claude|oto|ikisi` ya da `--derin` (anahtarsızsa `ikisi`). `oto` (sınavın web
+`KESIF_WEB=codex|claude|oto|ikisi` ya da `--derin` (anahtarsızsa `ikisi`). `oto` (sınavın web
 kolu): önce Codex; `WebYok` verirse (ör. kullanım sınırı) aynı çağrı bir kez Claude'la (`aile`).
 `ikisi`: iki aile AYNI ANDA arar (az bilinen 40 araçta ilk 10: Claude 30, Codex 25, ikisinden
 biri 33), adaylar birleşir (iki ailenin de bulduğu öne, `web_suz.birlestir`), doğrulama birleşik
@@ -12,7 +12,7 @@ WebSearch,WebFetch` (kabuk ve dosya araçları yok), boş geçici dizin; Codex: 
 `-s read-only`, kabuk aracı kapalı, boş dizin. Çıktı şemayla (`kesif_web`) bakılır, kodla
 süzülür (`kurallar/web_suz`), GitHub ya da paket kaydıyla doğrulanır (`web_dogrula`): model aday
 uyduramaz, adayın bağlantısı yalnız doğrulanmış kayıttan. Cevap istem karmasıyla disk
-önbelleğinde (`LONCA_WEB_ONBELLEK`). Deney `LONCA_WEB_HARITA=1` (varsayılan kapalı): istem kaynak
+önbelleğinde (`KESIF_WEB_ONBELLEK`). Deney `KESIF_WEB_HARITA=1` (varsayılan kapalı): istem kaynak
 dizininin maden haritasından ihtiyaca en ilgili en çok `HARITA_AZAMI` bölüm adresini "önce
 bunlara bakabilirsin" diye taşır (`kaynak_dizini.maden_haritasi`; yalnız dizinin https adresi)."""
 
@@ -27,14 +27,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from omurga.kesif import aile, onbellek, web_dogrula
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import model_cagri as mc
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import ModelHatasi, Taranamadi, Uygulanamaz, YalitimHatasi, json_oku, sema
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar import web_suz as ws
-from omurga.kesif.kurallar.amac import BICIM_METNI
+from kesifci import aile, onbellek, web_dogrula
+from kesifci import kaynak_dizini as kd
+from kesifci import model_cagri as mc
+from kesifci import paketler as kp
+from kesifci._dis import ModelHatasi, Taranamadi, Uygulanamaz, YalitimHatasi, json_oku, sema
+from kesifci.kurallar import siralama
+from kesifci.kurallar import web_suz as ws
+from kesifci.kurallar.amac import BICIM_METNI
 
 ISTEM = """Search the web for existing, maintained open-source tools, libraries or services that
 do the job described below. Look beyond the famous ones: Reddit, Hacker News, Stack Overflow,
@@ -50,8 +50,8 @@ SURUM, CLAUDE_MODEL, TUR = "1", "opus", 40
 CAGRI_SURESI = 420  # saniye
 TAZELIK = 30 * 24 * 3600
 WEB_ARACLARI = ("WebSearch", "WebFetch")
-ANAHTAR, OTO, IKISI = "LONCA_WEB", aile.sirali("web"), "ikisi"
-HARITA, HARITA_AZAMI = "LONCA_WEB_HARITA", 5
+ANAHTAR, OTO, IKISI = "KESIF_WEB", aile.sirali("web"), "ikisi"
+HARITA, HARITA_AZAMI = "KESIF_WEB_HARITA", 5
 HARITA_METNI = "\n\nYou may start with these pages; do not limit yourself to them:\n"
 
 
@@ -60,7 +60,7 @@ class WebYok(Exception):
 
 
 def secim(istenen: str | None = None) -> str:
-    """`LONCA_WEB` (claude, codex, oto, ikisi) ya da çağıranın istediği (`--derin`: ikisi)."""
+    """`KESIF_WEB` (claude, codex, oto, ikisi) ya da çağıranın istediği (`--derin`: ikisi)."""
     return os.environ.get(ANAHTAR, "").strip().lower() or (istenen or "")
 
 
@@ -142,8 +142,8 @@ SORUCULAR: dict[str, Callable[[str, float], dict]] = {"claude": _claude, "codex"
 
 
 def onbellek_dizini() -> Path:
-    """Model cevaplarının dizini: `LONCA_WEB_ONBELLEK` ya da kullanıcı önbelleğinde `web`."""
-    return Path(os.environ.get("LONCA_WEB_ONBELLEK") or kp.onbellek_dizini() / "web")
+    """Model cevaplarının dizini: `KESIF_WEB_ONBELLEK` ya da kullanıcı önbelleğinde `web`."""
+    return Path(os.environ.get("KESIF_WEB_ONBELLEK") or kp.onbellek_dizini() / "web")
 
 
 def sor(aile_: str, istem_: str, sure: float) -> tuple[dict, dict[str, Any]]:

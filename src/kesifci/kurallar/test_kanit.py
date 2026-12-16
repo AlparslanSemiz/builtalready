@@ -4,9 +4,9 @@ koşulu GitHub dilinden."""
 
 import pytest
 
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import hukum, kanit
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import hukum, kanit
 
 README = (
     "No Docker required. It doesn't need Node at all. Sends alerts to Matrix rooms and "

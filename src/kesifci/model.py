@@ -9,24 +9,24 @@ tahmini yalnız yerel katalogda bulunan depoya çözülürse aday olur (model ad
 RRF (k = 10) ile kaynaşır (`siralama.kaynastir`). İsteme yalnız ihtiyaç cümlesi girer. Cevap sorgu
 metnine göre kullanıcı önbelleğinde tutulur (depo dışı; `TAZELIK`'ten eskisi yeniden sorulur;
 sınavda `--taze-model` önbelleği atlar). Model yolu kullanılamazsa (CLI yok, hata, süre doldu,
-`--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve nedeni yazar."""
+`--modelsiz`, `KESIF_MODELSIZ`) araç modelsiz sürer ve nedeni yazar."""
 
 import functools
 from collections.abc import Callable
 from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
 
-from omurga.kesif import aile, amac, butce
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model_cagri as mc
-from omurga.kesif._dis import (
+from kesifci import aile, amac, butce
+from kesifci import katalog as kc
+from kesifci import kaynaklari as kk
+from kesifci import model_cagri as mc
+from kesifci._dis import (
     Uygulanamaz,
 )
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import kosul, siralama
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.model_cagri import ZAMAN_ASIMI, Cevap, ModelYok, Soru
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import kosul, siralama
+from kesifci.kurallar import tablo as kt
+from kesifci.model_cagri import ZAMAN_ASIMI, Cevap, ModelYok, Soru
 
 ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişince SURUM artar
     "For the software need below, return ONLY a JSON object (no prose, no code fence): "

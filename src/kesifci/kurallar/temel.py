@@ -1,6 +1,6 @@
-"""Keşif hattının saf kuralları (`omurga once-var-mi`): kaynak cevabından aday satırı (GitHub,
+"""Keşif hattının saf kuralları (`kesifci`): kaynak cevabından aday satırı (GitHub,
 awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
-`omurga/kesif/kaynaklari.py`, sıralama `siralama.py`, ölçüm `olcum.py`."""
+`src/kesifci/kaynaklari.py`, sıralama `siralama.py`, ölçüm `olcum.py`."""
 
 import re
 import unicodedata

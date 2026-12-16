@@ -1,4 +1,4 @@
-"""Gömme araması (`omurga gomme-ara`; derin kipte `gomme.tara` ayrı süreçte koşar): dizin ve model
+"""Gömme araması (`kesifci gomme-ara`; derin kipte `gomme.tara` ayrı süreçte koşar): dizin ve model
 yalnız bu süreçte yüklenir (≈ 0,9 GB), iş bitince bellek geri verilir; `once-var-mi` numpy ya da
 fastembed yüklemez. Sorgu kaba taramadır: kosinüs + `BETA`·log10(yıldız + 10). Çıktı katalog satır
 numaraları (JSON). Paket isteğe bağlı gruptadır (`uv sync --group gomme`); paket ya da dizin yoksa
@@ -14,8 +14,8 @@ from typing import Any
 
 import numpy as np
 
-from omurga.kesif import gomme
-from omurga.kesif._dis import Uygulanamaz
+from kesifci import gomme
+from kesifci._dis import Uygulanamaz
 
 try:  # isteğe bağlı grup
     import fastembed
@@ -47,7 +47,7 @@ def dizin(yol: pathlib.Path) -> tuple[list[Any], Any, Any]:
     """(vektör parçaları, katalog satır no, log10(yıldız + 10)); parça yoksa `Uygulanamaz`."""
     parcalar = sorted(yol.glob("p-[0-9]*.npz"))
     if not parcalar:
-        raise Uygulanamaz(f"gömme dizini bu makinede yok ({yol}; kur: omurga gomme-kur)")
+        raise Uygulanamaz(f"gömme dizini bu makinede yok ({yol}; kur: kesifci gomme-kur)")
     yuklu = [np.load(p) for p in parcalar]
     idler = np.concatenate([z["id"] for z in yuklu])
     yildiz = np.concatenate([z["yildiz"] for z in yuklu]).astype(np.float32)
@@ -66,7 +66,7 @@ def ara(sorgu: str, azami: int, kodla: Kodla | None = None) -> list[int]:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: sorgunun en yakın katalog satırları."""
-    ayr = argparse.ArgumentParser(prog="omurga gomme-ara", description="Gömme araması (iç komut).")
+    ayr = argparse.ArgumentParser(prog="kesifci gomme-ara", description="Gömme araması (iç komut).")
     ayr.add_argument("sorgu")
     ayr.add_argument("--azami", type=int, default=35)
     arg = ayr.parse_args(argv)

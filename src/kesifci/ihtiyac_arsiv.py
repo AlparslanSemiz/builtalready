@@ -12,8 +12,8 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 
-from omurga.kesif import tarif as kt
-from omurga.kesif._dis import Taranamadi
+from kesifci import tarif as kt
+from kesifci._dis import Taranamadi
 
 ACIK_AZAMI = 256 << 20  # açılmış Debian dosyası (bayt; Sources ≈ 60 MB)
 XZ_BELLEK = (

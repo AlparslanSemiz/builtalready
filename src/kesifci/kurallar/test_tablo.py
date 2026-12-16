@@ -4,8 +4,8 @@ bağlantısı yalnız sayıyla."""
 import json
 import unicodedata
 
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.temel import OLCULER, bos_aday, paket_ozeti
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar.temel import OLCULER, bos_aday, paket_ozeti
 
 
 def sonuc(n, taranamadi=None):

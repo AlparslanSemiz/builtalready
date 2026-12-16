@@ -1,8 +1,8 @@
-"""Gömme dizini kurucusu (`uv run --group gomme python -m omurga gomme-kur`): katalogun
+"""Gömme dizini kurucusu (`kesifci gomme-kur`): katalogun
 yıldızı ≥ eşik olup dizinde olmayan satırlarını (`gomme`) `PARCA`'lık parçalarla gömer; her parça
 geçici dosyaya yazılıp yerine konur, yarıda kalan koşu kaldığı yerden sürer (sürdürülebilir).
 Belge: ad, açıklama, konular, Homebrew anlatımı (en çok `HARF`). M1'de ≈ 50 sn/parça, ≈ 500 MB
-bellek; model ilk kullanımda fastembed'in kendi istemcisiyle Hugging Face'ten iner (`omurga.ag`
+bellek; model ilk kullanımda fastembed'in kendi istemcisiyle Hugging Face'ten iner (`kesifci.dis.ag`
 dışında, yalnız bu el komutunda ve dizin kurulmuş makinede)."""
 
 import argparse
@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from omurga.kesif import gomme, gomme_ara
+from kesifci import gomme, gomme_ara
 
 PARCA, HARF = 8192, 256
 BELGELER = "SELECT id, ad, aciklama, konular, brew, yildiz FROM repo WHERE yildiz >= ? ORDER BY id"
@@ -32,7 +32,7 @@ def eksikler(esik: int, var: set[int]) -> list[tuple]:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: eksik satırları parça parça gömer."""
-    ayr = argparse.ArgumentParser(prog="omurga gomme-kur", description="Gömme dizinini kurar.")
+    ayr = argparse.ArgumentParser(prog="kesifci gomme-kur", description="Gömme dizinini kurar.")
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
     arg = ayr.parse_args(argv)
     dizin, bas = gomme.gomme_yolu(), time.monotonic()

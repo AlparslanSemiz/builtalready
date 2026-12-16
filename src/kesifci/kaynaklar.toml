@@ -1,0 +1,269 @@
+# Keşifçi'nin taradığı kaynaklar (Lonca `omurga/kaynaklar.toml`'dan, taşımada üretildi).
+# Projenin kendi kaydı varsa `KESIF_KAYIT=<dosya>` bunun yerine geçer (kayıt eşleşmesi, `--kol`,
+# `--yazilan` onunla çalışır); biçim aynı.
+
+[[kaynak]]
+ad = "github-arama"
+url = "https://api.github.com/search/repositories"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Anahtar sözcükle repo arama; trending'in API'si yok"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "yok"
+lisans = ""
+dogrulandi = true
+tarama = "github-arama"
+
+[[kaynak]]
+ad = "hn"
+url = "https://hn.algolia.com/api"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Hacker News'te araç ve tartışma arama (Algolia, anahtarsız JSON)"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "haftalik"
+lisans = ""
+dogrulandi = true
+tarama = "hn"
+
+[[kaynak]]
+ad = "npm"
+url = "https://registry.npmjs.org/-/v1/search"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "npm paket araması (anahtarsız JSON; aylık indirme, depo bağlantısı); JS/TS araçlarını GitHub aramasının kaçırdığı yerde bulur"
+referans = "omurga/kesif/kaynaklari.py"
+son_bakis = "2026-12-14"
+bakis_sikligi = "yok"
+lisans = ""
+dogrulandi = true
+tarama = "npm"
+
+[[kaynak]]
+ad = "crates.io"
+url = "https://crates.io/api/v1/crates"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Rust crate araması (anahtarsız JSON, User-Agent zorunlu; son 90 gün indirme, depo bağlantısı); Rust ile yazılmış CLI araçları"
+referans = "omurga/kesif/kaynaklari.py"
+son_bakis = "2026-12-14"
+bakis_sikligi = "yok"
+lisans = ""
+dogrulandi = true
+tarama = "crates"
+
+[[kaynak]]
+ad = "homebrew"
+url = "https://formulae.brew.sh/api/formula.json"
+tur = "veri-seti"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Paket yöneticisi ailesi (I-399): Homebrew formül ve cask dizini (ad, insan yazımı kısa açıklama, depo adresi) ve 30 günlük kurulum analitiği; günde bir indirilir, kullanıcı önbelleğinde (~/.cache/lonca-kesifci, ≤ 30 gün, ağsızken 'bayat') yerel IDF ağırlıklı arama. Açıklaması zayıf yerleşik aracı (tmux 'source code', bubblewrap) anlatımıyla bulur; paketli olmak ve kurulum sayısı kalite sinyali"
+referans = "omurga/kesif/paketler.py"
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+lisans = "BSD-2-Clause"
+dogrulandi = true
+tarama = "brew"
+
+[[kaynak]]
+ad = "ossinsight-katalog"
+url = "https://huggingface.co/datasets/ossinsight/github-repos"
+tur = "veri-seti"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Yerel katalog: OSSInsight (PingCAP) GitHub depo dökümü (ODC-BY; atıf zorunlu: 'OSSInsight (PingCAP)'; 2026-10-22'de dondu, güncellenmez) yıldız ≥ 50 ve fork değil süzülüp konular ve Homebrew anlatımıyla SQLite FTS5'e (787.554 depo, 430 MB) indekslenir; dosya depo dışında (~/.cache/lonca/katalog/katalog.db), üretimi `uv run --with 'duckdb==2.0.1' python -m omurga katalog-kur` (HF anonim sınırına uyarak ≈ 30 dk; bu el komutunun ağ erişimi `omurga.ag` dışındadır: DuckDB `INSTALL httpfs` uzantısını ağdan indirir, HF'yi kendi istemcisiyle okur). Ağsız, kotasız, bm25 × log yıldız; açıklaması zayıf yerleşik aracı konusu ya da Homebrew anlatımıyla bulur. Yıldız ve itme bayat: canlı veri önce gelir"
+referans = "omurga/kesif/katalog.py"
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+lisans = "ODC-By-1.0"
+dogrulandi = true
+tarama = "katalog"
+
+[[kaynak]]
+ad = "ecosyste.ms"
+url = "https://ecosyste.ms/api"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Aday zenginleştirme (anahtarsız, 5000 istek/saat): paket kaydından son sürüm, aylık indirme, bağımlı depo; awesome listelerinde kaç bölümde. Serbest metin araması yok (keywords uç noktası gürültülü, 14.12 denendi). 15.12 gece üç ana makinede 429 'blocked for excessive use' (başka ajanların isteği; dolanılmadı), aynı gece tek istekle yeniden ölçüldü: 200. Araç ilk 20 adayla sınırlı; hata aday başına 'taranamadı' notu (15.12 9. tur: üç hatada durmaz, gelmiş veri atılmaz), sıralama yıldız ve Homebrew kanıtıyla sürer"
+referans = "omurga/kesif/zengin.py"
+son_bakis = "2026-12-14"
+bakis_sikligi = "yok"
+lisans = "CC-BY-SA-4.0"
+dogrulandi = true
+tarama = "ecosystems"
+
+[[kaynak]]
+ad = "deps.dev"
+url = "https://deps.dev"
+tur = "arac"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Paket ve proje sağlığı, OpenSSF Scorecard puanı (anahtarsız API)"
+referans = "omurga/kesif/zengin.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "yok"
+lisans = ""
+dogrulandi = true
+tarama = "depsdev"
+
+[[kaynak]]
+ad = "awesome"
+url = "https://github.com/sindresorhus/awesome"
+tur = "liste"
+alan = "genel"
+durum = "kullaniliyor"
+ne_icin = "Bütün awesome alt listelerinin kökü"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "CC0-1.0"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-claude-code"
+url = "https://github.com/hesreallyhim/awesome-claude-code"
+tur = "liste"
+alan = "omurga"
+durum = "kullaniliyor"
+ne_icin = "Claude Code araçları, kancalar, beceriler"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "haftalik"
+lisans = "NOASSERTION"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-python"
+url = "https://github.com/vinta/awesome-python"
+tur = "liste"
+alan = "omurga"
+durum = "kullaniliyor"
+ne_icin = "Python kütüphaneleri"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "NOASSERTION"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-selfhosted"
+url = "https://github.com/awesome-selfhosted/awesome-selfhosted"
+tur = "liste"
+alan = ["tezgahhane", "hane"]
+durum = "kullaniliyor"
+ne_icin = "Kendi sunucumuzda koşan servisler"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "NOASSERTION"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-godot"
+url = "https://github.com/Calinou/awesome-godot"
+tur = "liste"
+alan = "oyun"
+durum = "kullaniliyor"
+ne_icin = "Godot eklenti ve örnekleri"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "CC-BY-4.0"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "magictools"
+url = "https://github.com/ellisonleao/magictools"
+tur = "liste"
+alan = "oyun"
+durum = "kullaniliyor"
+ne_icin = "Oyun geliştirme araçları"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "MIT"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "gamedev-skills"
+url = "https://github.com/gamedev-skills/awesome-gamedev-agent-skills"
+tur = "liste"
+alan = "oyun"
+durum = "kullaniliyor"
+ne_icin = "Oyun geliştirme ajan becerileri"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "Apache-2.0"
+dogrulandi = false
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-video"
+url = "https://github.com/krzemienski/awesome-video"
+tur = "liste"
+alan = "video"
+durum = "kullaniliyor"
+ne_icin = "Video araçları"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "aylik"
+lisans = "CC0-1.0"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "ossu"
+url = "https://github.com/ossu/computer-science"
+tur = "liste"
+alan = "ogrenim"
+durum = "kullaniliyor"
+ne_icin = "Bilgisayar bilimi müfredatı ve kaynakları"
+referans = "omurga/kesif/once_var_mi.py"
+son_bakis = "2026-12-13"
+bakis_sikligi = "ceyreklik"
+lisans = "MIT"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-jailbreak"
+url = "https://github.com/yueliu1999/Awesome-Jailbreak-on-LLMs"
+tur = "liste"
+alan = "teftis"
+durum = "izle"
+ne_icin = "Sohbet modeli jailbreak makale ve kod listesi (2k yıldız, MIT, son itme 11.2026); ajan ve araç kullanımı saldırıları az, bu yüzden bizim için doğrudan parça yok; ajan odaklı jailbreak sonuçları çıkınca bakılır"
+referans = "alanlar/yetenekler.md"
+son_bakis = "2026-12-13"
+bakis_sikligi = "ceyreklik"
+lisans = "MIT"
+dogrulandi = true
+tarama = "awesome"
+
+[[kaynak]]
+ad = "awesome-mllm-guardrails"
+url = "https://github.com/ant-research/awesome-mllm-guardrails"
+tur = "liste"
+alan = "teftis"
+durum = "parcasini-al"
+ne_icin = "LLM/MLLM/ajan koruma listesi (Apache-2.0, 12.2026'da itildi); alınacak parça: yalnız 'Agent Safety' (AgentHarm, ASB, Pre-Exec Bench), 'Agent Guards' ve 'Red Teaming Tools' tabloları, tuzak seti ve kanca adayı aramak için; çok modlu bölümler gereksiz"
+referans = "alanlar/yetenekler.md"
+son_bakis = "2026-12-13"
+bakis_sikligi = "ceyreklik"
+lisans = "Apache-2.0"
+dogrulandi = true
+tarama = "awesome"

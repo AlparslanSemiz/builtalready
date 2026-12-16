@@ -1,15 +1,15 @@
-"""İhtiyaç metni dosyasını üretir (`omurga/kesif/ihtiyac.py` okur). Tek komut; yerel katalog
+"""İhtiyaç metni dosyasını üretir (`src/kesifci/ihtiyac.py` okur). Tek komut; yerel katalog
 (`katalog_kur`) ve kaynak dizini (`kaynak_kur`) önceden kurulu olmalı: `uv run python -m omurga
 ihtiyac-kur`. Kaynaklar: (1) kaynak dizini (awesome listeleri, best-of, fmhy, CNCF, Stack Exchange;
 lisans hub başına `hublar.toml`): her depo satırının adı, açıklaması ve bölüm yolunun basamakları
 (`awesome` kaynağı; I-409: aynı derleme bir kez indirilir, ağsız A-B'de sıralamayı bozmadı).
 (2) tldr-pages sürüm arşivi (CC BY 4.0), İngilizce sayfalar. (3) Debian sid `Translation-en` ve
-`Sources` (açıklama lisansı paketin lisansı); ikisi resmî yollarından (`omurga.ag`; sade istemci
-adı, kimlik ya da e-posta yok). İndirilen her şey güvenilmeyen veridir: yalnız ayrıştırılır,
+`Sources` (açıklama lisansı paketin lisansı); ikisi resmî yollarından (`kesifci.dis.ag`; sade
+istemci adı, kimlik ya da e-posta yok). İndirilen her şey güvenilmeyen veridir: yalnız ayrıştırılır,
 arşiv üyesi diske açılmaz (yol kalıbı ve boyut sınırı), sıkıştırılmış ve açılmış boyut sınırlı.
 Yalnız katalogdaki depolar yazılır (ad, yıldız, dil katalogdan). Ham parçalar geçici dosyada
-toplanır (koşu sonunda silinir; yarım iş sürdürülmez: her koşu baştan), FTS5 geçici dosyaya
-yazılır, bitince yerine konur. Dizinlenmemiş (yarım) kaynak dizininden türetilmez."""
+toplanır (koşu sonunda silinir; yarım iş sürdürülmez: her koşu baştan), FTS5 geçici dosyaya yazılır,
+bitince yerine konur. Dizinlenmemiş (yarım) kaynak dizininden türetilmez."""
 
 import argparse
 import bz2
@@ -22,12 +22,12 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 
-from omurga.kesif import ihtiyac as ki
-from omurga.kesif import ihtiyac_arsiv as arsiv
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import tarif as kt
-from omurga.kesif._dis import Taranamadi, getir_bayt
+from kesifci import ihtiyac as ki
+from kesifci import ihtiyac_arsiv as arsiv
+from kesifci import katalog as kc
+from kesifci import kaynak_dizini as kd
+from kesifci import tarif as kt
+from kesifci._dis import Taranamadi, getir_bayt
 
 TLDR = "https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip"
 DEBIAN = "https://deb.debian.org/debian/dists/sid/main"
@@ -68,11 +68,11 @@ def dizinden_topla(y: sqlite3.Connection, dizin: pathlib.Path) -> None:
     bölüm yolunun her basamağı (parça başına `tarif.PARCA_AZAMI`). Dizin yoksa ya da dizinlenmemişse
     (FTS yok: kurulumu bitmemiş) `SystemExit`."""
     if not dizin.is_file():
-        raise SystemExit(f"kaynak dizini yok ({dizin}); önce: python -m omurga kaynak-kur")
+        raise SystemExit(f"kaynak dizini yok ({dizin}); önce: kesifci kaynak-kur")
     with contextlib.closing(sqlite3.connect(f"{dizin.resolve().as_uri()}?mode=ro", uri=True)) as d:
         if not d.execute("SELECT 1 FROM sqlite_master WHERE name = 'ara'").fetchone():
             raise SystemExit(f"kaynak dizini yarım: dizinlenmemiş ({dizin}); önce: python -m "
-                             "omurga kaynak-kur (bitince yerine konan dizini ver)")  # fmt: skip
+                             "kesifci kaynak-kur (bitince yerine konan dizini ver)")  # fmt: skip
         y.executemany("INSERT OR IGNORE INTO ham VALUES (?, 'awesome', ?)", (
             (depo, p.strip()[: kt.PARCA_AZAMI])
             for depo, ad, aciklama, yol in d.execute(DIZIN_SATIRLARI)
@@ -145,7 +145,7 @@ def _gecici(cikis: pathlib.Path, ek: str) -> pathlib.Path:
 def kur(cikis: pathlib.Path, katalog: pathlib.Path, dizin: pathlib.Path) -> str:
     """Toplar (geçici ham dosyada), birleştirir, yazar; özet satırı döner."""
     if not katalog.is_file():
-        raise SystemExit(f"katalog yok ({katalog}); önce: python -m omurga katalog-kur")
+        raise SystemExit(f"katalog yok ({katalog}); önce: kesifci katalog-kur")
     cikis.parent.mkdir(parents=True, exist_ok=True)
     ham = _gecici(cikis, ".ham")
     try:
@@ -164,7 +164,7 @@ def kur(cikis: pathlib.Path, katalog: pathlib.Path, dizin: pathlib.Path) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: topla, birleştir, yaz; atıf ve lisans notu basılır."""
-    ayr = argparse.ArgumentParser(prog="omurga ihtiyac-kur", description="İhtiyaç metnini üretir.")
+    ayr = argparse.ArgumentParser(prog="kesifci ihtiyac-kur", description="İhtiyaç metnini üretir.")
     ayr.add_argument("--cikis", type=pathlib.Path, default=ki.ihtiyac_yolu())
     ayr.add_argument("--katalog", type=pathlib.Path, default=kc.katalog_yolu())
     ayr.add_argument("--dizin", type=pathlib.Path, default=kd.dizin_yolu())

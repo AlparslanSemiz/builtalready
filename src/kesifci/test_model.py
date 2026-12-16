@@ -10,12 +10,12 @@ import time
 
 import pytest
 
-from omurga.kesif import _dis
-from omurga.kesif import katalog as kc
-from omurga.kesif import model as km
-from omurga.kesif import model_cagri as mc
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import claude_cli, codex_cli
+from kesifci import _dis
+from kesifci import katalog as kc
+from kesifci import model as km
+from kesifci import model_cagri as mc
+from kesifci import once_var_mi as ovm
+from kesifci._dis import claude_cli, codex_cli
 
 CUMLE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 ONERI = {"queries": ["reverse proxy automatic https"], "names": ["caddy", "uydurma-arac", "../x"]}
@@ -42,7 +42,7 @@ def test_oneri_onbellekte_ikinci_kez_sormaz_kapaliysa_sormaz(modelli, monkeypatc
     monkeypatch.setattr(km, "SURUM", "2")  # istem sürümü önbellek anahtarında
     km.oneri(CUMLE, sor)
     assert len(sorulan) == 3
-    monkeypatch.setenv("LONCA_MODELSIZ", "1")
+    monkeypatch.setenv("KESIF_MODELSIZ", "1")
     with pytest.raises(km.ModelYok, match="kapalı"):
         km.oneri("yeni cümle", sor)
 
@@ -306,8 +306,8 @@ def katalogsuz(monkeypatch, tmp_path):
 
     monkeypatch.setattr(socket.socket, "connect", yasak)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
-    monkeypatch.delenv("LONCA_MODELSIZ", raising=False)
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.delenv("KESIF_MODELSIZ", raising=False)
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     sayac: collections.Counter = collections.Counter()
 
@@ -365,7 +365,7 @@ def test_cumle_siniri_dort_terim_kisa_bes_terim_cumle():
 
 
 def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_path):
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "yok.db"))
     s = sonuc([aday("x/y")])
     genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert "katalog" in s["uygulanamaz"]["model-ad"] and "model-ad" not in str(s["adaylar"])

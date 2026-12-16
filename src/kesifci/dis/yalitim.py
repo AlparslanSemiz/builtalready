@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from omurga.baglayicilar.surec import Hata, ZamanAsimi, calistir
+from kesifci.dis.surec import Hata, ZamanAsimi, calistir
 
 Sarici = Callable[[list[str], Path], list[str]]
 SURUM = re.compile(r"bubblewrap (\d+)\.(\d+)\.(\d+)\s*")

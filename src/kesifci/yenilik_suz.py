@@ -9,8 +9,8 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar.temel import Aday, depo_mu
+from kesifci.kurallar import siralama
+from kesifci.kurallar.temel import Aday, depo_mu
 
 GOVDE = (  # GraphQL depo alanları (`toplu.sorgu` gövdesi)
     "nameWithOwner description stargazerCount pushedAt createdAt isArchived isFork "

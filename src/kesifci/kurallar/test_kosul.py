@@ -1,6 +1,6 @@
 """İhtiyaç koşulları (saf): dışlanan sözcük ve olumsuz işaret aramadan çıkar."""
 
-from omurga.kesif.kurallar import kosul
+from kesifci.kurallar import kosul
 
 
 def test_dislanan_ve_olumsuz_isaret_metinden_cikar():

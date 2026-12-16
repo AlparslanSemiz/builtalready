@@ -3,8 +3,8 @@ tldr-pages tanım ve örnek cümleleri, Debian uzun paket açıklamaları) yerel
 katalog adaylarıyla kaynaştırılır. Model yok, sorgu anında ağ yok. Kaynak başına ayrı liste
 (bm25 × log10(yıldız + 10), ilk `DERIN`) ve katalogun kendi listesi RRF (k = 10) ile birleşir; ilk
 `KATALOG_AZAMI` aday döner (deney 15.12: tek tabloda birleştirmek uzun belgeye yaslanıyor, ayrı
-listeler iyi; `kayit/2026-12-15-kesif-2.md` "6. tur"). Dosya depo dışında: `LONCA_IHTIYAC` ya da
-katalogun yanında `ihtiyac.db`; üretimi `omurga/kesif/ihtiyac_kur.py`. Dosya yoksa ya da bozuksa
+listeler iyi; `kayit/2026-12-15-kesif-2.md` "6. tur"). Dosya depo dışında: `KESIF_IHTIYAC` ya da
+katalogun yanında `ihtiyac.db`; üretimi `src/kesifci/ihtiyac_kur.py`. Dosya yoksa ya da bozuksa
 katalog tek başına koşar ve not düşer (soru ölçülemez olmaz). Salt okur, sorgu parametreli,
 terimler tırnaklı FTS5 dizgesi (`katalog.fts_ifadesi`)."""
 
@@ -14,17 +14,17 @@ import pathlib
 import sqlite3
 from collections.abc import Iterator
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.katalog import (
+from kesifci import kaynaklari as kk
+from kesifci._dis import Uygulanamaz
+from kesifci.katalog import (
     KATALOG_AZAMI,
     SORGU,
     fts_ifadesi,
     katalog_adayi,
     katalog_yolu,
 )
-from omurga.kesif.katalog import katalog_tara as yalniz_katalog
-from omurga.kesif.kurallar import siralama, temel
+from kesifci.katalog import katalog_tara as yalniz_katalog
+from kesifci.kurallar import siralama, temel
 
 ATIF = (
     "awesome listeleri ve kaynak dizini (lisans liste başına, hublar.toml; awesome.ecosyste.ms ve "
@@ -44,8 +44,8 @@ METINLER = "SELECT kaynak, metin FROM metin WHERE ad = ? ORDER BY kaynak"
 
 
 def ihtiyac_yolu() -> pathlib.Path:
-    """İhtiyaç dosyası: `LONCA_IHTIYAC` ya da katalogun yanında `ihtiyac.db`."""
-    if yol := os.environ.get("LONCA_IHTIYAC"):
+    """İhtiyaç dosyası: `KESIF_IHTIYAC` ya da katalogun yanında `ihtiyac.db`."""
+    if yol := os.environ.get("KESIF_IHTIYAC"):
         return pathlib.Path(yol)
     return katalog_yolu().with_name("ihtiyac.db")
 
@@ -66,7 +66,7 @@ def _baglan(yol: pathlib.Path, katalog: pathlib.Path) -> Iterator[sqlite3.Connec
     except sqlite3.Error as hata:
         neden = type(hata).__name__  # SQLite iletisi dosyadaki metni taşıyabilir: yalnız sınıf adı
         raise Uygulanamaz(
-            f"ihtiyaç metni bozuk: yeniden üret (python -m omurga ihtiyac-kur; {neden})"
+            f"ihtiyaç metni bozuk: yeniden üret (kesifci ihtiyac-kur; {neden})"
         ) from hata
 
 

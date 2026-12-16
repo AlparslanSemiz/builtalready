@@ -10,18 +10,18 @@ from typing import Any
 
 import pytest
 
-from omurga.kesif import hakem, kucuk
-from omurga.kesif import katalog as kc
-from omurga.kesif import katalog_kur as kur
-from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi
-from omurga.kesif.conftest import sahte_github
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.temel import bos_aday
+from kesifci import hakem, kucuk
+from kesifci import katalog as kc
+from kesifci import katalog_kur as kur
+from kesifci import kaynak_yuva as ky
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Taranamadi
+from kesifci.conftest import sahte_github
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import siralama
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar.temel import bos_aday
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "dev/buyuk", "office suite: split and merge pdf files, mail, calendar and other things",
@@ -48,7 +48,7 @@ def _sonuc(n):
 def test_yildizsiz_sira_kucuk_ilgili_araci_one_alir(tmp_path, monkeypatch):
     yol = tmp_path / "katalog.db"
     kur.yaz(yol, KATALOG, {}, {"kaynak": kc.ATIF})
-    monkeypatch.setenv("LONCA_KATALOG", str(yol))
+    monkeypatch.setenv("KESIF_KATALOG", str(yol))
     assert _adlar(kc.katalog_ara([{"split"}, {"pdf"}], None, yol)) == ["dev/buyuk", "kisi/pdfkes"]
     cagri = sahte_github(monkeypatch)
     sonuc = _sonuc(12)
@@ -175,7 +175,7 @@ def test_taze_notu_yasi_gosterir_90_gunde_uyarir(tmp_path, monkeypatch):
     assert kucuk.taze_notu() == []  # dosya yok: satır yok
     yol = tmp_path / "taze.db"
     kur.yaz(yol, [], {}, {"tarih": "2026-12-01"})
-    monkeypatch.setenv("LONCA_TAZE", str(yol))
+    monkeypatch.setenv("KESIF_TAZE", str(yol))
     assert "(15 gün)" in kucuk.taze_notu(date(2026, 12, 16))[0]
     assert "90 günden eski" in kucuk.taze_notu(date(2027, 3, 2))[0]
 

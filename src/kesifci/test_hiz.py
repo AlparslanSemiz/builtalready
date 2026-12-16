@@ -11,11 +11,11 @@ import time
 
 import pytest
 
-from omurga.kesif import hak, komut, onbellek, toplu
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi, ag
+from kesifci import hak, komut, onbellek, toplu
+from kesifci import kaynaklari as kk
+from kesifci import once_var_mi as ovm
+from kesifci import zengin as zg
+from kesifci._dis import Taranamadi, ag
 
 HIZ_AC = komut.hiz_ac  # conftest bunu boşa çıkarır; kendi testi asıl işlevi çağırır
 GUN = 24 * 3600
@@ -183,7 +183,7 @@ def test_hiz_ac_hak_okur_kisikken_tek_satir(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(hak, "github", oran)
     HIZ_AC()
-    assert toplu.KALICI["dizin"] == tmp_path / "lonca-kesifci" / "github-depo"
+    assert toplu.KALICI["dizin"] == tmp_path / "kesifci/onbellek" / "github-depo"
     assert not hak.kisik() and not capsys.readouterr().err
     kalan["kalan"] = 499
     HIZ_AC()
@@ -277,7 +277,7 @@ def test_sigterm_stdouta_kesildi_sifirdan_farkli(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         ovm.main(["markdown link checker"])
     assert cikis == [143] and olduruldu == [1]
-    assert capsys.readouterr().out.startswith("once-var-mi: KESİLDİ, sonuç yok")
+    assert capsys.readouterr().out.startswith("kesifci: KESİLDİ, sonuç yok")
     assert signal.getsignal(signal.SIGTERM) == onceki  # işleyici geri kondu
 
 

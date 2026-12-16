@@ -1,5 +1,5 @@
 """Kaynak dizinini (`kaynak_dizini`) üretir ve tazeler (I-408). Tek komut, sürdürülebilir:
-`uv run python -m omurga kaynak-kur [--hub AD ...] [--istek 1500] [--yigin 280] [--tazele]`.
+`kesifci kaynak-kur [--hub AD ...] [--istek 1500] [--yigin 280] [--tazele]`.
 Hub kaydı `hublar.toml`; yalnız `durum = "alindi"` olanlar okunur (`kaynak_indir`; Stack Exchange
 `yigin_dokum`). Kurulum kopya dosyada (`<dizin>.kur`) yapılır, bitince yerine konur (rename):
 ürün kurulum boyunca eski dizini okur; Ctrl-C, beklenmeyen hata ya da disk dolması eldeki dizini
@@ -20,12 +20,12 @@ import shutil
 import sqlite3
 import sys
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_dizinle as dz
-from omurga.kesif import kaynak_indir as ki
-from omurga.kesif import yigin_dokum as yd
-from omurga.kesif._dis import Taranamadi, toml_oku
-from omurga.kesif.katalog import katalog_yolu
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_dizinle as dz
+from kesifci import kaynak_indir as ki
+from kesifci import yigin_dokum as yd
+from kesifci._dis import Taranamadi, toml_oku
+from kesifci.katalog import katalog_yolu
 
 KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
 ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), son dosya baytı
@@ -197,7 +197,7 @@ def kur(arg: argparse.Namespace) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: indir (sürdürülebilir), dizinle; atıf notu basılır."""
-    ayr = argparse.ArgumentParser(prog="omurga kaynak-kur", description="Kaynak dizinini kurar.")
+    ayr = argparse.ArgumentParser(prog="kesifci kaynak-kur", description="Kaynak dizinini kurar.")
     ayr.add_argument("--hub", action="append", help="yalnız bu hub (tekrarlanabilir)")
     ayr.add_argument("--istek", type=int, default=ISTEK, help="awesome.ecosyste.ms istek sınırı")
     ayr.add_argument("--yigin", type=int, default=yd.GUNLUK_AZAMI, help="Stack Exchange isteği")

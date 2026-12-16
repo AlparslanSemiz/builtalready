@@ -8,8 +8,8 @@ yoksa yalnız tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaşt�
 import re
 from collections.abc import Iterator, Sequence
 
-from omurga.kesif._dis import kaynaklar
-from omurga.kesif.kurallar.temel import REPO_ADI
+from kesifci._dis import kaynaklar
+from kesifci.kurallar.temel import REPO_ADI
 
 SINIR = re.compile(r"[\s<>()\[\]\"']+")  # adres parçalarını ayırır (bölme doğrusal; ReDoS yok)
 SAHTE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})

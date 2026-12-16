@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import ag, codex_cli
+from kesifci import once_var_mi as ovm
+from kesifci._dis import ag, codex_cli
 
 
 def test_ag_github_ve_codex_cagrisi_testi_kirar(agsiz):

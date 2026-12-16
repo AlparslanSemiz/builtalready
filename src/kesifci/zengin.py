@@ -1,18 +1,18 @@
-"""once-var-mi'nin aday zenginleştirmesi (ağ; `omurga/kesif/once_var_mi.py` çağırır): GitHub repo
+"""once-var-mi'nin aday zenginleştirmesi (ağ; `src/kesifci/once_var_mi.py` çağırır): GitHub repo
 uç noktasından ölçüler, taşınan depo, README girişi, ecosyste.ms (paket: son sürüm, indirme,
 bağımlı; awesome: kaç liste bölümünde), deps.dev Scorecard. Okumalar `kaynaklari`'nın koşu içi
 tekil okumasından (`gh_oku`, `https_oku`) ve eşzamanlı havuzundan geçer; hata aday başına not olur,
-değer uydurulmaz. Saf eşleme `omurga/kesif/kurallar/`."""
+değer uydurulmaz. Saf eşleme `src/kesifci/kurallar/`."""
 
 import functools
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from omurga.kesif import hak, onbellek, toplu
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif._dis import Taranamadi, json_oku
-from omurga.kesif.kurallar import siralama, temel
+from kesifci import hak, onbellek, toplu
+from kesifci import kaynaklari as kk
+from kesifci._dis import Taranamadi, json_oku
+from kesifci.kurallar import siralama, temel
 
 TAZELENEN = 40  # ilk adaylar: canlı ad ve ölçü (tek GraphQL isteği)
 TAZE_ALANLAR = ("ad", "link", "yildiz", "son_itme", "lisans", "acik_kayit", "sahip", "arsiv",

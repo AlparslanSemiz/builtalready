@@ -1,4 +1,4 @@
-"""Web adaylarının doğrulaması (ağ; `omurga/kesif/web.py` çağırır): `sahip/ad` GitHub'ın `repos/`
+"""Web adaylarının doğrulaması (ağ; `src/kesifci/web.py` çağırır): `sahip/ad` GitHub'ın `repos/`
 uç noktasıyla okunur (arama kotası harcamaz); 404 düşer (uydurma), arşivli, çatal ve taşınmış depo
 işaretlenir. Paket adı ecosyste.ms kayıt uç noktasıyla doğrulanır; bulunmayan düşer, deposu
 GitHub'daysa depo da okunur. Okunamayan (kota, ağ) aday düşer ve ayrı sayılır: uydurma sayılmaz."""
@@ -7,12 +7,12 @@ import functools
 import urllib.parse
 from typing import Any
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import json_oku
-from omurga.kesif.kurallar import temel
-from omurga.kesif.kurallar.temel import temizle
-from omurga.kesif.kurallar.web_suz import URL, WebAday
+from kesifci import kaynaklari as kk
+from kesifci import zengin as zg
+from kesifci._dis import json_oku
+from kesifci.kurallar import temel
+from kesifci.kurallar.temel import temizle
+from kesifci.kurallar.web_suz import URL, WebAday
 
 ECO_KAYIT = {"pypi": "pypi.org", "npm": "npmjs.org", "crates": "crates.io",
              "go": "proxy.golang.org"}  # fmt: skip

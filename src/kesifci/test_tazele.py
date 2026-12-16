@@ -3,12 +3,12 @@ bayat ölçü ve arşiv işareti yenilenir, REST'e gidilmez, kapalıyken liste a
 
 import pytest
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import onbellek, toplu
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import zengin as zg
-from omurga.kesif.kurallar import temel
-from omurga.kesif.test_hiz import dugum, sahte_gh
+from kesifci import kaynaklari as kk
+from kesifci import onbellek, toplu
+from kesifci import once_var_mi as ovm
+from kesifci import zengin as zg
+from kesifci.kurallar import temel
+from kesifci.test_hiz import dugum, sahte_gh
 
 
 def _aday(ad, *kaynak, **ek):

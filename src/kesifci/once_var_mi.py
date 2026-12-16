@@ -1,4 +1,4 @@
-"""`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
+"""`kesifci "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
 [--kol <ad>] [--json] [--yildizli] [--modelsiz] [--derin] [--amac … --kisit … --haric … --bicim …
 --ihtiyac-json <dosya|->]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
 Tarama modelsiz, anahtarsız uçlar (`omurga/kaynaklar.toml`, `kaynaklari.py`, `zengin.py`). Tek
@@ -16,31 +16,31 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import butce, hak, hakem, kayit, komut, kucuk, sinav, toplu, web
-from omurga.kesif import ihtiyac as ki
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model as km
-from omurga.kesif import paketler as kp
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import (
+from kesifci import butce, hak, hakem, kayit, komut, kucuk, sinav, toplu, web
+from kesifci import ihtiyac as ki
+from kesifci import katalog as kc
+from kesifci import kaynak_yuva as ky
+from kesifci import kaynaklari as kk
+from kesifci import model as km
+from kesifci import paketler as kp
+from kesifci import zengin as zg
+from kesifci._dis import (
     BICIM_HATASI,
     Taranamadi,
     Uygulanamaz,
     cocuklari_oldur,
     kaynaklar,
 )
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import kosul
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.siralama import kumeler, olu_geriye, sirala
-from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara, temizle
-from omurga.kesif.onbellek import bir_kez, github, kosu
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import kosul
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar.siralama import kumeler, olu_geriye, sirala
+from kesifci.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara, temizle
+from kesifci.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
 KESINTI_CIKIS, SONLANDIRMA_CIKIS = 130, 143  # Ctrl-C (128 + SIGINT); süre kutusu (128 + SIGTERM)
-KESILDI = "once-var-mi: KESİLDİ, sonuç yok (tarama bitmedi; bu 'araç yok' demek değil)"
+KESILDI = "kesifci: KESİLDİ, sonuç yok (tarama bitmedi; bu 'araç yok' demek değil)"
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
 TURKCE_UYARI = "Türkçe sorgu modelsiz zayıf, İngilizce sor (model yolu kapalı ya da kullanılamadı)"
 # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
@@ -103,7 +103,7 @@ def tara(
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.modele_sorulur(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
-        web.ekle(sonuc, sorgu, on.web)  # `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        web.ekle(sonuc, sorgu, on.web)  # `KESIF_WEB` ya da `--derin`; kapalıyken boş
         zg.tazele(sonuc)  # bugünkü ad ve ölçü: aynı depo iki kez çıkmaz, arşivli belli olur
         sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())
         hakemli = not on.kapali and km.amac.acik(on.derin)  # düşerse hüküm yok, sonuç tam
@@ -213,11 +213,11 @@ def yazilan_sorgulari(ad: str) -> list[str]:
     for y in kaynaklar.yukle().get("yazilan", []):
         if y["ad"] == ad:
             return y["aranan"]
-    raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {temizle(ad)}")
+    raise SystemExit(f"kesifci: kaynaklar.toml'da böyle yazılan parça yok: {temizle(ad)}")
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı girişi: `omurga once-var-mi`. Ctrl-C ya da süre kutusunun SIGTERM'ü: alt süreç
+    """Komut satırı girişi: `kesifci`. Ctrl-C ya da süre kutusunun SIGTERM'ü: alt süreç
     grupları (gh, Codex) kapanır, traceback basılmaz, stdout'a `KESILDI` (boş çıktı "aday yok"
     sanılmasın), çıkış 130 ya da 143; koşan ağ okumaları beklenmez."""
     onceki = signal.signal(signal.SIGTERM, lambda *_: _kes(SONLANDIRMA_CIKIS))
@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> None:
 def _kes(kod: int) -> None:
     cocuklari_oldur()
     print(KESILDI, flush=True)
-    print("once-var-mi: kesildi", file=sys.stderr)
+    print("kesifci: kesildi", file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(kod)  # iş parçacığı havuzlarının koşan okumasını beklemeden
@@ -264,9 +264,9 @@ def _calistir(argv: list[str] | None) -> None:
     else:
         print("\n\n".join(tablo(s, arg.hepsi) for s in sonuclar))
     if not all(s["bakilan_kaynaklar"] for s in sonuclar):
-        sys.exit("once-var-mi: hiçbir kaynak taranamadı; sonuç yok sayılır")
+        sys.exit("kesifci: hiçbir kaynak taranamadı; sonuç yok sayılır")
     if any(kt.eksik_nedenleri(s) for s in sonuclar):  # "yok" değil "bakılamadı"
-        print("once-var-mi: SONUÇ EKSİK (çıkış 3); nedenler tablonun başında", file=sys.stderr)
+        print("kesifci: SONUÇ EKSİK (çıkış 3); nedenler tablonun başında", file=sys.stderr)
         sys.exit(EKSIK_CIKIS)
 
 

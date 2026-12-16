@@ -6,9 +6,9 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from omurga.kesif import yenilik as yn
-from omurga.kesif import yenilik_kaynak as yk
-from omurga.kesif import yenilik_suz as ys
+from kesifci import yenilik as yn
+from kesifci import yenilik_kaynak as yk
+from kesifci import yenilik_suz as ys
 
 BUGUN = date(2026, 12, 16)
 

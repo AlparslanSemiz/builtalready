@@ -5,16 +5,16 @@ import argparse
 import sys
 from typing import Any, NoReturn
 
-from omurga.kesif import hak, sinav, toplu
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model as km
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import kaynaklar
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar.temel import temizle
+from kesifci import hak, sinav, toplu
+from kesifci import kaynaklari as kk
+from kesifci import model as km
+from kesifci import paketler as kp
+from kesifci._dis import kaynaklar
+from kesifci.kurallar import siralama
+from kesifci.kurallar.temel import temizle
 
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
-EPILOG = """örnek: omurga once-var-mi "markdown link checker" --json
+EPILOG = """örnek: kesifci "markdown link checker" --json
 tek sözcük ad aramasıdır; iki ve daha çok terimde model de sorulur (Codex, düşerse Claude)
 Türkçe için model gerekir (sözlük İngilizce)
 çıkış kodları: 0 tam, 1 hiçbir kaynak taranamadı (--olc: KALDI), 2 komut satırı hatası ya da
@@ -35,7 +35,7 @@ class Ayristirici(argparse.ArgumentParser):
 def ayristirici() -> argparse.ArgumentParser:
     """`once-var-mi` ayrıştırıcısı (sınav ve amaç bayrakları dahil)."""
     ayr = Ayristirici(
-        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara.", epilog=EPILOG,
+        prog="kesifci", description="Yazmadan önce hazır araç ara.", epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )  # fmt: skip
     ayr.add_argument("sorgu", nargs="?")
@@ -52,7 +52,7 @@ def ayristirici() -> argparse.ArgumentParser:
         "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
     )
     ayr.add_argument("--modelsiz", action="store_true", help="model yolunu (Codex, Claude) kapat")
-    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; ikisi)")
+    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (KESIF_WEB; ikisi)")
     sinav.bayraklar(ayr)
     km.amac.bayraklar(ayr)
     return ayr

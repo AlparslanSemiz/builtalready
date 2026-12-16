@@ -11,14 +11,14 @@ import zipfile
 
 import pytest
 
-from omurga.kesif import ihtiyac as ki
-from omurga.kesif import ihtiyac_arsiv as arsiv
-from omurga.kesif import ihtiyac_kur as kur
-from omurga.kesif import katalog_kur, kaynak_dizinle, kaynak_kur
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi, Uygulanamaz
-from omurga.kesif.kaynak_okur import Satir
+from kesifci import ihtiyac as ki
+from kesifci import ihtiyac_arsiv as arsiv
+from kesifci import ihtiyac_kur as kur
+from kesifci import katalog_kur, kaynak_dizinle, kaynak_kur
+from kesifci import kaynak_dizini as kd
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Taranamadi, Uygulanamaz
+from kesifci.kaynak_okur import Satir
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "junegunn/fzf", "A command-line tool", None, 70000, "mit", "Go", "2026-10-01", False),
@@ -75,17 +75,17 @@ def test_kullanici_terimi_fts5_islecine_donusmez(dosyalar, terim):
 
 def test_dosya_yoksa_yalniz_katalog_ve_not_katalog_yoksa_uygulanamaz(dosyalar, monkeypatch):
     ihtiyac, katalog = dosyalar
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("yok.db")))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac.with_name("yok.db")))
     notlar: dict[str, str] = {}
     adaylar = ki.katalog_tara("fuzzy finder", notlar)
     assert [a["ad"] for a in adaylar] == ["a/finder-kit"] and "yok" in notlar[ki.NOT_ANAHTARI]
     ihtiyac.with_name("bozuk.db").write_bytes(b"sqlite degil")
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("bozuk.db")))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac.with_name("bozuk.db")))
     assert ki.katalog_tara("fuzzy finder", notlar) and "bozuk" in notlar[ki.NOT_ANAHTARI]
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac))
     assert ki.katalog_tara("fuzzy finder", {})[0]["ad"] == "junegunn/fzf"
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog.with_name("yok.db")))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog.with_name("yok.db")))
     notlar = {}
     with pytest.raises(Uygulanamaz):  # katalog yoksa kaynak uygulanamaz; ek not düşmez
         ki.katalog_tara("fuzzy finder", notlar)
@@ -183,8 +183,8 @@ def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch
     """`once_var_mi` bağlantısı: katalog kaynağı tarifle kaynaşır, tabloda tarif notu ve atfı;
     ihtiyaç dosyası yoksa katalog yine bakılır, not ölçümü bozmaz."""
     ihtiyac, katalog = dosyalar
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac))
     monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
     monkeypatch.setattr(ovm, "github", _agsiz)
     monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
@@ -193,7 +193,7 @@ def test_tara_katalog_kaynagi_ihtiyac_metniyle_atif_ve_not(dosyalar, monkeypatch
     fzf = next(a for a in sonuc["adaylar"] if a["ad"] == "junegunn/fzf")
     assert "tarif: awesome, tldr" in fzf["kalite"]
     assert f"Tarif verisi: {ki.ATIF}" in ovm.tablo(sonuc)
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("yok.db")))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac.with_name("yok.db")))
     sonuc = ovm.tara("fuzzy finder")
     assert (
         "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
@@ -215,8 +215,8 @@ def test_bozuk_kesik_ya_da_yanlis_semali_dosya_aramayi_dusurmez(dosyalar, monkey
             else:  # ad sayı, kimlik metin: yanlış türlü satır düşer, çökme yok
                 s.execute("UPDATE metin SET ad = 7, katalog_id = 'x' WHERE kaynak = 'awesome'")
             s.commit()
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac))
     notlar: dict[str, str] = {}
     adaylar = ki.katalog_tara("fuzzy finder", notlar)
     assert adaylar and "a/finder-kit" in [a["ad"] for a in adaylar]
@@ -251,8 +251,8 @@ def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, mo
     """Model açık: alt sorgu katalog kaynağından (ihtiyaç metniyle) geçer, modele dönmez; aday tek
     satır. İhtiyaç yokken ve `--modelsiz` (model=False) iken de tarama sürer."""
     ihtiyac, katalog = dosyalar
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac))
     monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
     monkeypatch.setattr(ovm, "github", _agsiz)
     monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
@@ -270,7 +270,7 @@ def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, mo
     adlar = [a["ad"] for a in sonuc["adaylar"]]
     assert sorulan == [cumle] and adlar.count("junegunn/fzf") == 1 and "model" in sonuc["model"]
     assert "model" in sonuc["bakilan_kaynaklar"]
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac.with_name("yok.db")))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac.with_name("yok.db")))
     sorulan.clear()
     sonuc = ovm.tara(cumle)  # ihtiyaç yok: alt sorgunun notu da üst sonuca geçer
     assert ki.NOT_ANAHTARI in sonuc["taranamadi"] and "junegunn/fzf" in [
@@ -331,8 +331,8 @@ def test_bozuk_indeks_metni_nota_sizmaz(dosyalar, monkeypatch):
     ihtiyac, katalog = dosyalar
     with contextlib.closing(sqlite3.connect(ihtiyac)) as s:
         s.executescript('DROP TABLE metin; CREATE VIEW metin AS SELECT * FROM "DIS-METIN-GIZLI";')
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    monkeypatch.setenv("LONCA_IHTIYAC", str(ihtiyac))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog))
+    monkeypatch.setenv("KESIF_IHTIYAC", str(ihtiyac))
     notlar: dict[str, str] = {}
     assert ki.katalog_tara("fuzzy finder", notlar)
     assert "bozuk" in notlar[ki.NOT_ANAHTARI] and "GIZLI" not in notlar[ki.NOT_ANAHTARI]

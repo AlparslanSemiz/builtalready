@@ -18,9 +18,9 @@ import urllib.parse
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_okur as ko
-from omurga.kesif._dis import getir, json_oku
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_okur as ko
+from kesifci._dis import getir, json_oku
 
 KOK = "https://api.stackexchange.com/2.3/questions"
 SITE, HUB = "softwarerecs", "softwarerecs.stackexchange.com"

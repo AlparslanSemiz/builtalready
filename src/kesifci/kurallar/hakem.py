@@ -14,9 +14,9 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from omurga.kesif.kurallar import kanit
-from omurga.kesif.kurallar.amac import Amac, Kosul
-from omurga.kesif.kurallar.temel import Aday
+from kesifci.kurallar import kanit
+from kesifci.kurallar.amac import Amac, Kosul
+from kesifci.kurallar.temel import Aday
 
 HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
 SINIR_AZAMI, ALINTI_SATIRI = 400, 20  # harf: sınırlama cümleleri toplamı; en kısa satır

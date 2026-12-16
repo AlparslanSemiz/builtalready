@@ -1,4 +1,4 @@
-"""Keşifçi'nin Markdown tablosu (saf; `omurga once-var-mi`): varsayılan ilk `GOSTERILEN` aday
+"""Keşifçi'nin Markdown tablosu (saf; `kesifci`): varsayılan ilk `GOSTERILEN` aday
 (tamamı `--hepsi` ya da `--json`), her adaya tek satırlık kısaltılmış açıklama (kaynağın kendi
 anlatımı; yeni istek yok). GitHub'da bulunamayan depolar (404: paketin, HN'in ya da listenin
 gösterdiği, var olmayan depo) aday listesinden çıkarılır (`zengin.zenginlestir`,
@@ -10,11 +10,11 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 import re
 from typing import Any
 
-from omurga.kesif.kurallar.amac import varsayim_satiri
-from omurga.kesif.kurallar.hukum import ozet_satiri
-from omurga.kesif.kurallar.olcum import kaynak_notu
-from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri, temizle
-from omurga.kesif.kurallar.web_suz import tablo_bolumu
+from kesifci.kurallar.amac import varsayim_satiri
+from kesifci.kurallar.hukum import ozet_satiri
+from kesifci.kurallar.olcum import kaynak_notu
+from kesifci.kurallar.temel import OLCULER, Aday, hucre, temiz_veri, temizle
+from kesifci.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -179,7 +179,7 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
     kaynaklar; `atiflar` veri kaynağı atıf satırları. Sonuç eksikse en üstte "SONUÇ EKSİK: …"."""
     eksik = eksik_nedenleri(sonuc)
     satirlar = [f"SONUÇ EKSİK: {hucre('; '.join(eksik))}", ""] if eksik else []
-    satirlar += [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (omurga/kaynaklar.toml):"]
+    satirlar += [f"Aranan: {hucre(sonuc['aranan'])}", "", "Kayıtta (kaynak kaydı):"]
     kayit = [
         f"- {hucre(d)}: [{hucre(a)}]({hucre(u)}) {hucre(n)}" for d, a, u, n in sonuc["kayitta"]
     ]

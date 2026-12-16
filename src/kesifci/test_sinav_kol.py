@@ -7,10 +7,10 @@ import sys
 
 import pytest
 
-from omurga.kesif import katalog as kc
-from omurga.kesif import model as km
-from omurga.kesif import sinav_kol
-from omurga.kesif.kurallar import temel
+from kesifci import katalog as kc
+from kesifci import model as km
+from kesifci import sinav_kol
+from kesifci.kurallar import temel
 
 CUMLE = "I need a secret tool that does many different useful things for me"
 

@@ -9,14 +9,14 @@ from typing import Any
 
 import pytest
 
-from omurga.kesif import amac, butce, hakem, kucuk
-from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif import model as km
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import ag, claude_cli, sema
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import tablo as kt
+from kesifci import amac, butce, hakem, kucuk
+from kesifci import kaynak_yuva as ky
+from kesifci import model as km
+from kesifci import once_var_mi as ovm
+from kesifci._dis import ag, claude_cli, sema
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import tablo as kt
 
 AMAC = kam.birlestir(
     {"is": "Lint markdown.", "must": [{"metin": "lint markdown", "kaynak": "girdi"}],

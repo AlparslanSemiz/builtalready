@@ -7,17 +7,17 @@ Varsayılan çıktı sorgu metni ve depo adı taşımaz: yalnız sayı ve soru n
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar import sinav_kosul
-from omurga.kesif.kurallar.istatistik import mrr
-from omurga.kesif.kurallar.olcum import DUSTU, degerlendir, eksik_kaynaklar, isabet
-from omurga.kesif.kurallar.temel import temizle
+from kesifci.kurallar import sinav_kosul
+from kesifci.kurallar.istatistik import mrr
+from kesifci.kurallar.olcum import DUSTU, degerlendir, eksik_kaynaklar, isabet
+from kesifci.kurallar.temel import temizle
 
 Soru = dict[str, Any]  # no, kabul, zorluk, katman, yok, kisa, cumle
 Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, yok, gosterilen, satir
 TURLER = ("kisa", "cumle")
 TABAN = ("cumle-ad", "cumle-sorgu")  # model açıkken: yalnız ad tahmini, yalnız model sorguları
 KAHIN = "cumle-kahin"  # tavan: insan yazımı amaç (`amac`) çağıranın amacı yolundan (T6)
-WEB = "cumle-web"  # tam ürün + web üreticisi (T7; `LONCA_SINAV_WEB=1` açar)
+WEB = "cumle-web"  # tam ürün + web üreticisi (T7; `KESIF_SINAV_WEB=1` açar)
 KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN, WEB)
 KOSUL = (
     "model",

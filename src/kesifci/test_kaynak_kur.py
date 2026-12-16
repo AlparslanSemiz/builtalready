@@ -10,11 +10,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_dizinle as dz
-from omurga.kesif import kaynak_kur as kur
-from omurga.kesif.conftest import kaynak_satiri as _s
-from omurga.kesif.kaynak_okur import Satir
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_dizinle as dz
+from kesifci import kaynak_kur as kur
+from kesifci.conftest import kaynak_satiri as _s
+from kesifci.kaynak_okur import Satir
 
 
 def _hublar(*adlar):

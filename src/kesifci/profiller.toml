@@ -1,0 +1,40 @@
+[ortak]
+izin_kipi = "dontAsk"
+yasak_okuma = [
+  "Read(//proc/**)", "Read(//sys/**)", "Read(~/.ssh/**)", "Read(~/.config/gh/**)", "Read(~/.git-credentials)",
+  "Read(//etc/lonca/**)", "Read(//run/lonca/**)", "Read(~/.codex/**)", "Read(//**/.env)",
+]
+sandbox = { enabled = true, allowUnsandboxedCommands = false, failIfUnavailable = true }
+ag = ["pypi.org", "files.pythonhosted.org"]   # github yok: işçinin itecek token'ı yoktur
+web_araci = false
+mcp = false
+
+# Bütün `claude` sürecinin dış katmanı (iş 3.1, `baglayicilar/yalitim.py`): Read, Edit, Write Bash sandbox'ının
+# dışındadır. `ocak`ta kanıtlanana dek kapalı; kapalıyken koşu değişmez. Yazılmayan yol içeride yoktur: ev, /etc/lonca,
+# /run, /var ve koşucu dizini listeye girmez. Yol ekleme, sürüm düşürme ve açıkken kapatma gevşetmedir.
+[yalitim]
+acik = false
+arac = "/usr/bin/bwrap"
+en_az_surum = "0.12.0"                        # CVE-2026-87766 burada düzeldi (Ubuntu 24.04'ün 0.9.0'ı yamasız: ret)
+okunur = [
+  "/usr", "/opt/lonca-araclar", "/etc/claude-code",
+  "/etc/ssl", "/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/hosts", "/etc/passwd", "/etc/group",
+  "/etc/alternatives", "/etc/ld.so.cache", "/etc/localtime",
+]
+
+# Mac'te yalnız Keşifçi'nin Claude web koşusunun dış katmanı (Seatbelt, `yalitim.mac_profili`; seçim tek yer
+# `giris/bilesim.sarici_sec`). Her şey yasak, yalnız bu liste ve koşu dizini açılır: ev yok (CLI'ın evi koşu dizini,
+# gerçek evden yalnız kendi girişinin anahtarlığı), kabuk yok. Kanıt: `arastirma/yalitim-ve-kosucu.md` "Mac".
+# Yol, yardımcı, mach hizmeti, soket ya da port ekleme ve açıkken kapatma gevşetmedir.
+[yalitim_mac]
+acik = true
+arac = "/usr/bin/sandbox-exec"
+okunur = [
+  "/System", "/usr/lib", "/usr/share", "/private/var/db/timezone", "/private/etc/localtime",
+  "/private/etc/ssl", "/private/etc/hosts", "/private/etc/resolv.conf", "/private/var/run/resolv.conf",
+  "/dev/null", "/dev/urandom", "/dev/random", "/dev/zero",
+]
+calisir = ["/usr/bin/security"]               # CLI girişini anahtarlıktan bununla okur (resmî yol)
+mach = ["com.apple.SecurityServer"]          # anahtarlığın okunması ve yenilenen girişin yazılması
+soket = ["/private/var/run/mDNSResponder"]  # ad çözümü
+port = 443

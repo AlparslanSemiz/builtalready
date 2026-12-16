@@ -1,8 +1,8 @@
 """Yerel katalog kaynağı: OSSInsight (PingCAP) GitHub depo dökümünden (ODC-BY; 2026-10-22'de dondu)
 süzülmüş SQLite FTS5 dosyası (yıldız ≥ 50, fork değil; ad, açıklama, konular, Homebrew anlatımı).
 Ağsız ve kotasızdır; açıklaması zayıf yerleşik aracı konusu ya da Homebrew anlatımıyla bulur. Dosya
-depoya girmez: yolu `LONCA_KATALOG` ya da `$XDG_CACHE_HOME`/`~/.cache` altında `lonca/katalog/
-katalog.db`; üretimi `omurga/kesif/katalog_kur.py`. Dosya yoksa kaynak bu makinede uygulanamaz
+depoya girmez: yolu `KESIF_KATALOG` ya da `$XDG_CACHE_HOME`/`~/.cache` altında `kesifci/katalog/
+katalog.db`; üretimi `src/kesifci/katalog_kur.py`. Dosya yoksa kaynak bu makinede uygulanamaz
 (soru ölçülemez olmaz). Salt okur açılır; sorgu parametrelidir, terimler FTS5 dizgesi olarak
 tırnaklanır. Yıldız ve itme tarihi bayattır: yalnız canlı verisi gelmeyen adayın boş hücresine."""
 
@@ -16,9 +16,9 @@ import sqlite3
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from datetime import UTC, datetime
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.kurallar import siralama, temel
+from kesifci import kaynaklari as kk
+from kesifci._dis import Uygulanamaz
+from kesifci.kurallar import siralama, temel
 
 KOMSU_AZAMI = 3  # komşu konu araması en çok
 
@@ -40,16 +40,17 @@ DONMA = "2026-10-22"  # dökümün donduğu gün (güncellik buna göre; `kurall
 
 
 def katalog_yolu() -> pathlib.Path:
-    """Katalog dosyası: `LONCA_KATALOG` ya da kullanıcı önbelleğinde `lonca/katalog/katalog.db`."""
-    if yol := os.environ.get("LONCA_KATALOG"):
+    """Katalog dosyası: `KESIF_KATALOG` ya da kullanıcı önbelleğinde
+    `kesifci/katalog/katalog.db`."""
+    if yol := os.environ.get("KESIF_KATALOG"):
         return pathlib.Path(yol)
     kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
-    return pathlib.Path(kok) / "lonca" / "katalog" / "katalog.db"
+    return pathlib.Path(kok) / "kesifci" / "katalog" / "katalog.db"
 
 
 def taze_yolu() -> pathlib.Path:
-    """Taze katalog (`katalog_kur.taze`, aynı şema): `LONCA_TAZE` ya da katalog yanında taze.db."""
-    if yol := os.environ.get("LONCA_TAZE"):
+    """Taze katalog (`katalog_kur.taze`, aynı şema): `KESIF_TAZE` ya da katalog yanında taze.db."""
+    if yol := os.environ.get("KESIF_TAZE"):
         return pathlib.Path(yol)
     return katalog_yolu().with_name("taze.db")
 
@@ -107,16 +108,14 @@ def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
     neden ve "yeniden üret"; soru ölçülemez olmaz)."""
     yol = yol or katalog_yolu()
     if not yol.is_file():
-        raise Uygulanamaz(
-            f"katalog dosyası bu makinede yok ({yol}; kur: python -m omurga katalog-kur)"
-        )
+        raise Uygulanamaz(f"katalog dosyası bu makinede yok ({yol}; kur: kesifci katalog-kur)")
     try:
         adres = f"{yol.resolve().as_uri()}?mode=ro"
         with contextlib.closing(sqlite3.connect(adres, uri=True)) as baglanti:
             yield baglanti
     except sqlite3.Error as hata:
         raise Uygulanamaz(
-            f"katalog bozuk: yeniden üret (python -m omurga katalog-kur; {hata})"[:160]
+            f"katalog bozuk: yeniden üret (kesifci katalog-kur; {hata})"[:160]
         ) from hata
 
 

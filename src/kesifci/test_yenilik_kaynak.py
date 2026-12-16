@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from omurga.kesif import katalog_kur as kur
-from omurga.kesif import yenilik_kaynak as yk
-from omurga.kesif._dis import Taranamadi, Uygulanamaz
+from kesifci import katalog_kur as kur
+from kesifci import yenilik_kaynak as yk
+from kesifci._dis import Taranamadi, Uygulanamaz
 
 SIMDI = datetime(2026, 12, 16, 21, tzinfo=UTC)
 
@@ -142,9 +142,9 @@ def test_taze_katalog_son_haftanin_arsivsiz_depolari(monkeypatch, tmp_path):
         (3, "c/eski", "x", "", 99, "mit", "Go", "2026-10-01", 0),
     ]
     kur.yaz(yol, satirlar, {}, {"son_goruntu": "2026-11-19 09:00:00"})
-    monkeypatch.setenv("LONCA_TAZE", str(yol))
+    monkeypatch.setenv("KESIF_TAZE", str(yol))
     o = yk.taze(7, SIMDI)
     assert (o.depolar, o.not_) == (["a/yeni"], "son görüntü 2026-11-19 (bayat)")
-    monkeypatch.setenv("LONCA_TAZE", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_TAZE", str(tmp_path / "yok.db"))
     with pytest.raises(Uygulanamaz):
         yk.taze(7, SIMDI)

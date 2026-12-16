@@ -8,16 +8,16 @@ import threading
 
 import pytest
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_dizinle as dz
-from omurga.kesif import kaynak_kur as kur
-from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif import kucuk
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi, ag
-from omurga.kesif.conftest import ORTAK, sahte_github
-from omurga.kesif.conftest import kaynak_satiri as _s
-from omurga.kesif.kaynak_okur import Satir
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_dizinle as dz
+from kesifci import kaynak_kur as kur
+from kesifci import kaynak_yuva as ky
+from kesifci import kucuk
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Taranamadi, ag
+from kesifci.conftest import ORTAK, sahte_github
+from kesifci.conftest import kaynak_satiri as _s
+from kesifci.kaynak_okur import Satir
 
 
 def _kucuk_dizin(tmp_path, satirlar):
@@ -46,7 +46,7 @@ SIRALI = [  # "backup" sorgusunda bu sırayla gelir (terim sıklığı)
 
 @pytest.mark.parametrize("uzunluk", [12, 5, 0])
 def test_yuvaya_yalniz_dogrulanan_girer_ilk_uc_yerinde(monkeypatch, tmp_path, uzunluk):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
     cagri = sahte_github(monkeypatch, arsivli={"o/d0"}, yok={"o/d1"})
     sonuc = _sonuc(uzunluk)
     once = [a["ad"] for a in sonuc["adaylar"]]
@@ -64,7 +64,7 @@ def test_yuvaya_yalniz_dogrulanan_girer_ilk_uc_yerinde(monkeypatch, tmp_path, uz
 
 def test_dogrulanamayan_aday_yuvaya_girmez_listeyi_itmez(monkeypatch, tmp_path):
     satirlar = [*SIRALI, _s("B", "acik", "http://acik.example", "backup " * 6)]  # en önde, http
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
     sahte_github(monkeypatch, hata={"o/d0"})  # kota ya da ağ: 502
     sonuc = _sonuc(12)
     ky.ekle(sonuc, "backup")
@@ -85,8 +85,8 @@ def test_dogrulanamayan_aday_yuvaya_girmez_listeyi_itmez(monkeypatch, tmp_path):
 def test_yuva_kapali_ya_da_dosya_yoksa_hicbir_sey_yapmaz(monkeypatch, dizin, tmp_path):
     sahte_github(monkeypatch)
     for anahtar, dosya in (("0", dizin), ("", tmp_path / "yok.db")):
-        monkeypatch.setenv("LONCA_KAYNAK_DIZINI", anahtar)
-        monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dosya))
+        monkeypatch.setenv("KESIF_KAYNAK_DIZINI", anahtar)
+        monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dosya))
         sonuc = _sonuc(3)
         ky.ekle(sonuc, "backup")
         ky.komsu_ekle(sonuc)
@@ -94,7 +94,7 @@ def test_yuva_kapali_ya_da_dosya_yoksa_hicbir_sey_yapmaz(monkeypatch, dizin, tmp
 
 
 def test_yuva_dosya_bozuksa_not_duser_liste_ayni(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     kur.ac(dizin).close()  # FTS düştü: "kuruluyor"
     sonuc = _sonuc(3)
     ky.ekle(sonuc, "backup")
@@ -112,7 +112,7 @@ def test_liste_sayisi_her_adaya(dizin):
 
 
 def test_komsu_ekle_yalniz_dogrulanan_github_komsusu_havuza(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
     sonuc = _sonuc(0)
     sonuc["adaylar"] = [{"ad": "restic/restic", "link": "https://github.com/restic/restic"}]
@@ -128,14 +128,14 @@ def test_komsu_ekle_yalniz_dogrulanan_github_komsusu_havuza(monkeypatch, dizin):
 
 
 def test_tara_dizini_yuvayla_katar_ilk_uc_ayni(monkeypatch, bos_ag, dizin, tmp_path):
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "katalog-yok.db"))
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "katalog-yok.db"))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
     acik = ovm.tara("backup")
     assert "kaynak-dizini" in acik["bakilan_kaynaklar"]
     assert [a["ad"] for a in acik["adaylar"]] == ["restic/restic", "kopia/kopia"]
     assert acik["dogrulanmadi"] == [{"ad": "borgbackup.org", "link": "https://borgbackup.org"}]
-    monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "0")
+    monkeypatch.setenv("KESIF_KAYNAK_DIZINI", "0")
     assert "kaynak-dizini" not in ovm.tara("backup")["bakilan_kaynaklar"]
 
 
@@ -150,7 +150,7 @@ def test_tara_komsulari_yalniz_hakemli_ya_da_derin_kosuda_ekler(monkeypatch, bos
 
 
 def test_yuva_listedeki_adaya_liste_sayisi_yazar(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
     sonuc = _sonuc(0)
     sonuc["adaylar"] = [{"ad": "restic/restic", "link": "https://github.com/restic/restic"}]
@@ -159,7 +159,7 @@ def test_yuva_listedeki_adaya_liste_sayisi_yazar(monkeypatch, dizin):
 
 
 def test_yuva_dolunca_baska_aday_dogrulanmaz(monkeypatch, tmp_path):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
     cagri = sahte_github(monkeypatch)
     sonuc = _sonuc(3)
     ky.ekle(sonuc, "backup")
@@ -169,7 +169,7 @@ def test_yuva_dolunca_baska_aday_dogrulanmaz(monkeypatch, tmp_path):
 
 def test_dizin_isi_urunun_oteki_zenginlestirmesiyle_eszamanli(monkeypatch, dizin):
     """Dizinin doğrulaması ile `yaninda` (deps.dev puanı) aynı anda koşar: biri ötekini bekler."""
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     dizin_basladi, yan_basladi = threading.Event(), threading.Event()
     goruldu = []
 
@@ -192,8 +192,8 @@ def test_dizin_isi_urunun_oteki_zenginlestirmesiyle_eszamanli(monkeypatch, dizin
 def test_dizin_adayi_eksik_sonucu_tam_gostermez(monkeypatch, dizin, tmp_path, capsys):
     """Ürün aday bulamadı ve bir kaynak taranamadı: dizinin adayları listeyi doldursa da sonuç
     eksiktir (çıkış 3); karar dizinden önceki listeye göre."""
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "katalog-yok.db"))
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "katalog-yok.db"))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
 
     def kapali(*_):
@@ -225,7 +225,7 @@ def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkey
         maden = Satir("SSG", eski, "e", eski, "static site generator")
         kd.yaz(b, "h4", kd.Hub("h4", "https://h", "k", ""), [maden])
         dz.dizinle(b, tmp_path / "katalog-yok.db")
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(yol))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(yol))
     sahte_github(monkeypatch, yeni_ad={"11ty/eleventy": "11ty/buildawesome"})
     sonuc = _sonuc(0)
     sonuc["adaylar"] = [{"ad": "11ty/buildawesome", "link": yeni, "kaynak": []},
@@ -242,7 +242,7 @@ def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkey
 def test_iki_dizin_adayi_ayni_yeni_ada_donerse_bir_kez(monkeypatch, tmp_path):
     satirlar = [_s("B", "a", "https://github.com/o/eski", "backup backup"),
                 _s("B", "b", "https://github.com/o/yeni", "backup")]  # fmt: skip
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
     sahte_github(monkeypatch, yeni_ad={"o/eski": "o/yeni"})
     sonuc = _sonuc(0)
     ky.ekle(sonuc, "backup")
@@ -250,7 +250,7 @@ def test_iki_dizin_adayi_ayni_yeni_ada_donerse_bir_kez(monkeypatch, tmp_path):
 
 
 def test_yuva_ayiklamasi_buyuk_kucuk_harf_duyarsiz(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
     sonuc = _sonuc(0)
     sonuc["adaylar"] = [{"ad": "Restic/Restic", "link": "https://github.com/Restic/Restic"}]
@@ -259,7 +259,7 @@ def test_yuva_ayiklamasi_buyuk_kucuk_harf_duyarsiz(monkeypatch, dizin):
 
 
 def test_komsu_ondeki_iki_adayin_en_cok_uc_komsusu(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
     monkeypatch.setattr(
         ky.kd, "komsular", lambda arac: [f"{arac.split('/')[1]}/k{i}" for i in range(5)]
@@ -270,7 +270,7 @@ def test_komsu_ondeki_iki_adayin_en_cok_uc_komsusu(monkeypatch, dizin):
 
 
 def test_yanindaki_isin_hatasi_cagirana_gider(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     sahte_github(monkeypatch)
 
     def bozuk():
@@ -281,8 +281,8 @@ def test_yanindaki_isin_hatasi_cagirana_gider(monkeypatch, dizin):
 
 
 def test_dizin_kapaliyken_yanindaki_is_yine_kosar(monkeypatch, dizin):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
-    monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "0")
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DIZINI", "0")
     kosan = []
     ky.ekle(_sonuc(3), "backup", kip="havuz", yaninda=lambda: kosan.append(1))
     assert kosan == [1]
@@ -292,7 +292,7 @@ def test_canli_dogrulama_sorgu_basina_en_cok_dort_ilk_tur_eszamanli(monkeypatch,
     """Taze katalog (yuva 1) ve dizin (yuva 2) adayları hep okunamaz: ilk tur üç adayı aynı anda
     okur (biri ötekini bekler), toplam okuma `DOGRULANACAK`; liste itilmez."""
     pdf = [_s("P", f"d{i}", f"https://github.com/o/d{i}", "pdf " * (5 - i)) for i in range(4)]
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, [*ORTAK, *pdf])))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, [*ORTAK, *pdf])))
     engel, cagri = threading.Barrier(3, timeout=5), []
 
     def oku(yol, *_, **__):

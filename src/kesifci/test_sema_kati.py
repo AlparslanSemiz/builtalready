@@ -2,7 +2,7 @@
 
 import pytest
 
-from omurga.kesif._dis import sema
+from kesifci._dis import sema
 
 
 @pytest.mark.parametrize("ad", ["kesif_model", "kesif_amac", "kesif_hakem", "kesif_web"])

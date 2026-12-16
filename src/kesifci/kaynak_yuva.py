@@ -14,14 +14,14 @@ import functools
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple, cast
 
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_okur as ko
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import kucuk
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Uygulanamaz
-from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
+from kesifci import katalog as kc
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_okur as ko
+from kesifci import kaynaklari as kk
+from kesifci import kucuk
+from kesifci import zengin as zg
+from kesifci._dis import Uygulanamaz
+from kesifci.kurallar.temel import Aday, bos_aday, depo_mu
 
 DOGRULANACAK = 4  # sorgu başına yuva adayına canlı okuma (komşular ayrı: yalnız hakem havuzunda)
 GORULMEYEN = 3  # tablonun altındaki "doğrulanmadı" satırında en çok

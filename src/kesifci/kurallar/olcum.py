@@ -1,10 +1,10 @@
-"""Altın sorgu setinde ölçüm (saf; `omurga once-var-mi --olc`): ilk 10 isabeti, soru durumu
+"""Altın sorgu setinde ölçüm (saf; `kesifci --olc`): ilk 10 isabeti, soru durumu
 (geçti, kaçtı, ölçülemedi), bulan ve kaçıran kaynak, koşu kararı (yalnız çekirdek)."""
 
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, hucre, temizle
+from kesifci.kurallar.temel import Aday, hucre, temizle
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:

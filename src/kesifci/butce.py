@@ -14,7 +14,7 @@ import contextlib
 import threading
 from collections.abc import Iterator, Sequence
 
-from omurga.kesif.kurallar import siralama
+from kesifci.kurallar import siralama
 
 VARSAYILAN, ALT_AZAMI = 8, 3  # özgün varyant tavanı; model en çok 3 sorgu verir (şema)
 BUTCE = 8  # bir ihtiyacın GitHub araması tavanı (T10: 19 aramada ilk 10 29/45, 8'de 30/45)

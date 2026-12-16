@@ -1,4 +1,4 @@
-"""`omurga yenilik [--gun 7] [--json] [--cikis <dosya>]`: haftalık "yeni ne çıktı" taraması
+"""`kesifci yenilik [--gun 7] [--json] [--cikis <dosya>]`: haftalık "yeni ne çıktı" taraması
 (I-394, kesif.md §3 iş 2.4 ve 2.2). Beslemeler (`yenilik_kaynak`) eşzamanlı okunur, depolar
 birleşir (kaç bağımsız kaynakta), canlı ölçüler GraphQL'le toplu (`toplu.sorgu`; `PARCA` depo bir
 istek, REST çekirdek hakkı yenmez), çöp elenir (nedeni sayılır, `yenilik_suz`), daha önce
@@ -16,14 +16,14 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import onbellek, toplu
-from omurga.kesif import paketler as kp
-from omurga.kesif import yenilik_kaynak as yk
-from omurga.kesif import yenilik_suz as ys
-from omurga.kesif._dis import Taranamadi, ag, json_oku, kaynaklar
-from omurga.kesif.kurallar.tablo import adres_hucresi, serbest
-from omurga.kesif.kurallar.temel import Aday, temiz_veri, temizle
+from kesifci import kaynaklari as kk
+from kesifci import onbellek, toplu
+from kesifci import paketler as kp
+from kesifci import yenilik_kaynak as yk
+from kesifci import yenilik_suz as ys
+from kesifci._dis import Taranamadi, ag, json_oku, kaynaklar
+from kesifci.kurallar.tablo import adres_hucresi, serbest
+from kesifci.kurallar.temel import Aday, temiz_veri, temizle
 
 ILK, GORULEN_GUN, DISARIDA_AZAMI = 15, 365, 6
 PARCA = 20  # depo: bir GraphQL isteği (50'lik istek GitHub'da 502 verdi, 16.12)
@@ -171,7 +171,9 @@ def markdown(s: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı; çıktı stdout'a ya da `--cikis` dosyasına."""
-    ayr = argparse.ArgumentParser(prog="omurga yenilik", description="Haftalık yeni araç taraması.")
+    ayr = argparse.ArgumentParser(
+        prog="kesifci yenilik", description="Haftalık yeni araç taraması."
+    )
     ayr.add_argument("--gun", type=int, default=7, choices=range(1, 31), metavar="1-30",
                      help="pencere: son kaç gün (varsayılan 7)")  # fmt: skip
     ayr.add_argument("--json", action="store_true", help="ajanlar için JSON")

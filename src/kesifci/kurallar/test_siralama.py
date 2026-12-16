@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from omurga.kesif.kurallar import siralama, temel
+from kesifci.kurallar import siralama, temel
 
 SOZLUK = {
     "dolgu": ["to", "a", "tool"],

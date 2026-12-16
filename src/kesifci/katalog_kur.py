@@ -1,20 +1,20 @@
-"""Yerel katalogu üretir (`omurga/kesif/katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
+"""Yerel katalogu üretir (`src/kesifci/katalog.py` okur). Kaynak: OSSInsight (PingCAP) GitHub depo
 dökümü, Hugging Face `ossinsight/github-repos` (ODC-BY, atıf: "OSSInsight (PingCAP)"; 2026-10-22'de
 dondu, bir kez üretilir). Tek komut (DuckDB yalnız bu komutta; kilitli bağımlılığa girmez):
-`uv run --with 'duckdb==2.0.1' python -m omurga katalog-kur [--esik 50]`. Ağ erişimi
-`omurga.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve HF'yi
-kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1) 29
-Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
+`kesifci katalog-kur [--esik 50]`. Ağ erişimi
+`kesifci.dis.ag` dışındadır: DuckDB `INSTALL httpfs` ile uzantısını kendi deposundan indirir ve
+HF'yi kendi istemcisiyle okur (yalnız bu el komutunda; Keşifçi'nin aramasında ağ yok). Adımlar: (1)
+29 Parquet dosyası uzaktan süzülür (yıldız ≥ eşik, fork ve silinmiş değil; yalnız gereken sütunlar),
 ara dizinde dosya başına sonuç; var olan atlanır (yarıda kalan koşu sürer). HF anonim hız sınırına
 uyulur: dosya başına `BEKLEME` sn, 429'da `GERI_CEKILME` sn (≈ 30 dk); (2) konular tek dosyadan
-birleşir; (3) Homebrew anlatımı önbellekteki dizinden (`paketler`) depo adıyla bağlanır; (4)
-SQLite FTS5 (porter) geçici dosyaya yazılır, bitince yerine konur.
-Taze katalog (`taze`, `omurga taze-kur`; deney t12): donmuş katalogda olmayan, yıldızı ≥ 10 depolar
-(2026-10-22'den sonra doğan ya da büyüyen küçük araçlar) aynı şemada `katalog.taze_yolu`'na. Kaynak
-ClickHouse'un herkese açık salt okur oyun alanı (`play`, anahtarsız) `github_repos_history`
-tablosu: GitHub depo üst verisinin zamanlı görüntüleri (2024-06'dan); her deponun son görüntüsü.
-`omurga.ag` üzerinden, ad karmasıyla `TAZE_PARCA` parça gzip TSV (≈ 1 dk, ≈ 110 MB); haftalık tam
-yeniden üretim (artımlı değil; `meta.son_goruntu` kaynağın tazeliğini söyler)."""
+birleşir; (3) Homebrew anlatımı önbellekteki dizinden (`paketler`) depo adıyla bağlanır; (4) SQLite
+FTS5 (porter) geçici dosyaya yazılır, bitince yerine konur. Taze katalog (`taze`, `kesifci
+taze-kur`; deney t12): donmuş katalogda olmayan, yıldızı ≥ 10 depolar (2026-10-22'den sonra doğan ya
+da büyüyen küçük araçlar) aynı şemada `katalog.taze_yolu`'na. Kaynak ClickHouse'un herkese açık salt
+okur oyun alanı (`play`, anahtarsız) `github_repos_history` tablosu: GitHub depo üst verisinin
+zamanlı görüntüleri (2024-06'dan); her deponun son görüntüsü. `kesifci.dis.ag` üzerinden, ad
+karmasıyla `TAZE_PARCA` parça gzip TSV (≈ 1 dk, ≈ 110 MB); haftalık tam yeniden üretim (artımlı
+değil; `meta.son_goruntu` kaynağın tazeliğini söyler)."""
 
 import argparse
 import contextlib
@@ -28,9 +28,9 @@ from collections.abc import Collection, Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import katalog as kc
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import Taranamadi, getir_bayt
+from kesifci import katalog as kc
+from kesifci import paketler as kp
+from kesifci._dis import Taranamadi, getir_bayt
 
 DOKUM = "hf://datasets/ossinsight/github-repos"
 DOSYA_SAYISI, BEKLEME, GERI_CEKILME, DENEME = 29, 45, 120, 4
@@ -155,7 +155,7 @@ def _oku(baglanti: Any, ara: pathlib.Path) -> Iterator[tuple]:
 
 def main(argv: list[str] | None = None) -> None:
     """Komut satırı: süz, birleştir, yaz."""
-    ayr = argparse.ArgumentParser(prog="omurga katalog-kur", description="Yerel katalogu üretir.")
+    ayr = argparse.ArgumentParser(prog="kesifci katalog-kur", description="Yerel katalogu üretir.")
     ayr.add_argument("--esik", type=int, default=50, help="en az yıldız")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kc.katalog_yolu())
     arg = ayr.parse_args(argv)
@@ -211,8 +211,8 @@ def _taze_parca(parca: int, esik: int) -> str:
 
 
 def taze(argv: list[str] | None = None) -> None:
-    """Komut satırı (`omurga taze-kur`): parçaları indirir, katalogda olmayanları yazar."""
-    ayr = argparse.ArgumentParser(prog="omurga taze-kur", description="Taze katalogu üretir.")
+    """Komut satırı (`kesifci taze-kur`): parçaları indirir, katalogda olmayanları yazar."""
+    ayr = argparse.ArgumentParser(prog="kesifci taze-kur", description="Taze katalogu üretir.")
     ayr.add_argument("--esik", type=int, default=TAZE_ESIK, help="en az yıldız")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kc.taze_yolu())
     arg = ayr.parse_args(argv)

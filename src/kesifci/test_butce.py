@@ -5,10 +5,10 @@ import json
 
 import pytest
 
-from omurga.kesif import butce
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif.kurallar import siralama
+from kesifci import butce
+from kesifci import kaynaklari as kk
+from kesifci import once_var_mi as ovm
+from kesifci.kurallar import siralama
 
 CUMLE = "I need a tool that watches my disk space and warns me on slack when it fills up"
 

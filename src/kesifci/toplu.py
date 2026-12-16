@@ -14,9 +14,9 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from omurga.kesif import onbellek
-from omurga.kesif._dis import BICIM_HATASI, Taranamadi, ag, gh_baglayici, json_oku
-from omurga.kesif.kurallar import temel
+from kesifci import onbellek
+from kesifci._dis import BICIM_HATASI, Taranamadi, ag, gh_baglayici, json_oku
+from kesifci.kurallar import temel
 
 GUN = 24 * 3600
 OLCU_TAZELIK, README_TAZELIK, YOK_TAZELIK = 7 * GUN, 30 * GUN, GUN  # saniye

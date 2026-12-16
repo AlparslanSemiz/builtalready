@@ -1,14 +1,21 @@
 """Keşifçi'nin omurgaya tek kapısı: paketin omurgadan aldığı her ad buradan geçer (ayrı depoya
 çıkarmada değişecek tek yer; sınır `test_paket_siniri.py`). Yalnız yeniden dışa verir, iş yapmaz."""
 
-from omurga import ag, kaynaklar
-from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, getir_bayt, github, json_oku
-from omurga.baglayicilar import claude_cli, codex_cli, sema
-from omurga.baglayicilar import github as gh_baglayici
-from omurga.baglayicilar.claude_cli import ClaudeKosucu, ModelHatasi
-from omurga.baglayicilar.codex_cli import CodexGoz
-from omurga.baglayicilar.dosya import toml_coz, toml_oku
-from omurga.baglayicilar.surec import (
+from kesifci.dis import ag, bilesim, claude_cli, codex_cli, kaynaklar, sema
+from kesifci.dis import github as gh_baglayici
+from kesifci.dis.ag import (
+    BICIM_HATASI,
+    Taranamadi,
+    Uygulanamaz,
+    getir,
+    getir_bayt,
+    github,
+    json_oku,
+)
+from kesifci.dis.claude_cli import ClaudeKosucu, ModelHatasi
+from kesifci.dis.codex_cli import CodexGoz
+from kesifci.dis.dosya import toml_coz, toml_oku
+from kesifci.dis.surec import (
     KOK,
     Hata,
     ZamanAsimi,
@@ -18,8 +25,7 @@ from omurga.baglayicilar.surec import (
     vazgec,
     vazgecilebilir,
 )
-from omurga.baglayicilar.yalitim import YalitimHatasi
-from omurga.giris import bilesim
+from kesifci.dis.yalitim import YalitimHatasi
 
 __all__ = [
     "BICIM_HATASI", "KOK", "ClaudeKosucu", "CodexGoz", "Hata", "ModelHatasi", "Taranamadi",

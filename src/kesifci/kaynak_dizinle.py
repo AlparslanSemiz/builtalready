@@ -7,7 +7,7 @@ import pathlib
 import sqlite3
 from collections import Counter, defaultdict
 
-from omurga.kesif import kaynak_okur as ko
+from kesifci import kaynak_okur as ko
 
 # `sira`: araç satırının dar kopyası (araç no, log yıldız × log bağımsız hub): aday sırası geniş
 # satırı okumadan bulunur (`kaynak_dizini.ARACLAR`)

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-KOK = Path(__file__).resolve().parents[2]
+KOK = Path(__file__).resolve().parents[1]  # paket kökü (şema ve ayar dosyaları)
 Hata = subprocess.CalledProcessError  # çağıranlar subprocess içe almadan yakalar
 ZamanAsimi = subprocess.TimeoutExpired
 ORTAM_ADLARI = ("PATH", "HOME", "LANG", "USER")  # model CLI'ına geçen tek değişkenler (kimlik yok)

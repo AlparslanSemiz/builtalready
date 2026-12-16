@@ -1,11 +1,11 @@
-"""once-var-mi'nin dış kaynak okumaları (ağ; `omurga/kesif/once_var_mi.py` çağırır): GitHub
+"""once-var-mi'nin dış kaynak okumaları (ağ; `src/kesifci/once_var_mi.py` çağırır): GitHub
 araması (sorgu varyantlarıyla), Hacker News, npm, crates.io, isteğe bağlı sahibin yıldızları; aday
 zenginleştirmesi `zengin.py`'de, aynı tekil okumalarla (`gh_oku`, `https_oku`). Her çağrı
-`omurga.ag` üzerinden (paketin dış kapısı `_dis`; yalnız https, anahtarsız, `gh` liste
+`kesifci.dis.ag` üzerinden (paketin dış kapısı `_dis`; yalnız https, anahtarsız, `gh` liste
 argümanıyla); hata `Taranamadi`, değer uydurulmaz. Bağımsız istekler eşzamanlı koşar
-(`eszamanli`; aynı anda kaç istek ve arama kotası `omurga.ag`'de), sonuçlar sırayla işlenir:
+(`eszamanli`; aynı anda kaç istek ve arama kotası `kesifci.dis.ag`'de), sonuçlar sırayla işlenir:
 çıktı sıralı koşuyla aynıdır. Koşu içi aynı istek bir kez gider (`onbellek.bir_kez`). Saf eşleme
-`omurga/kesif/kurallar/`."""
+`src/kesifci/kurallar/`."""
 
 import contextlib
 import functools
@@ -17,8 +17,8 @@ import urllib.parse
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
-from omurga.kesif import butce, onbellek, toplu
-from omurga.kesif._dis import (
+from kesifci import butce, onbellek, toplu
+from kesifci._dis import (
     BICIM_HATASI,
     Taranamadi,
     Uygulanamaz,
@@ -28,10 +28,10 @@ from omurga.kesif._dis import (
     sema,
     toml_oku,
 )
-from omurga.kesif.kurallar import siralama, temel
-from omurga.kesif.onbellek import github
+from kesifci.kurallar import siralama, temel
+from kesifci.onbellek import github
 
-SOZLUK = "omurga/kesif/sozluk.toml"
+SOZLUK = "sozluk.toml"
 GITHUB_AZAMI, HN_AZAMI, PAKET_AZAMI = 10, 10, 10
 PAKET_METNI = 64  # npm arama metni en çok 64 karakter (400 ERR_TEXT_LENGTH)
 YILDIZ_SAYFA, YILDIZ_AZAMI = 30, 5
@@ -64,7 +64,7 @@ def ilerle(asama: str, tekrar: bool = False) -> None:
         if not tekrar and ILERLEME["son"] == ad:
             return
         ILERLEME["son"] = None if tekrar else ad
-        satir = f"once-var-mi: [{time.monotonic() - bas:3.0f} sn] {temel.temizle(asama)}"
+        satir = f"kesifci: [{time.monotonic() - bas:3.0f} sn] {temel.temizle(asama)}"
         print(satir, file=sys.stderr, flush=True)
 
 
@@ -110,7 +110,7 @@ def sozluk() -> siralama.Sozluk:
     """Sorgu genişletme sözlüğü (`SOZLUK`; repo içi, şemalı)."""
     veri = toml_oku(SOZLUK)
     if sorunlar := sema.denetleyici("kesif_sozluk")(veri):
-        raise SystemExit(f"once-var-mi: {SOZLUK} şemaya uymuyor: {sorunlar}")
+        raise SystemExit(f"kesifci: {SOZLUK} şemaya uymuyor: {sorunlar}")
     return veri
 
 
@@ -162,8 +162,8 @@ def hak_doldu(hata: BaseException | None) -> bool:
 
 
 def _hakla_yeniden[T](isler: Sequence[Callable[[], T]], ilk: list[Future[T]]) -> list[Future[T]]:
-    """Hakkı dolduğu için düşen işler sırayla bir kez daha (`omurga.ag` hakkın açılmasını en çok
-    `KOTA_TAVANI` bekler); öteki sonuçlar olduğu gibi."""
+    """Hakkı dolduğu için düşen işler sırayla bir kez daha (`kesifci.dis.ag` hakkın açılmasını en
+    çok `KOTA_TAVANI` bekler); öteki sonuçlar olduğu gibi."""
     sonuc = list(ilk)
     for i, gelecek in enumerate(ilk):
         if hak_doldu(gelecek.exception()):

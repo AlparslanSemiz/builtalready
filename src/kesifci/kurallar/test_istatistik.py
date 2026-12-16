@@ -2,7 +2,7 @@
 
 import pytest
 
-from omurga.kesif.kurallar import istatistik
+from kesifci.kurallar import istatistik
 
 
 @pytest.mark.parametrize(

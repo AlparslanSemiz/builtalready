@@ -8,9 +8,9 @@ import time
 
 import pytest
 
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import ag, sema, toml_oku
-from omurga.kesif.kurallar.temel import bos_aday
+from kesifci import once_var_mi as ovm
+from kesifci._dis import ag, sema, toml_oku
+from kesifci.kurallar.temel import bos_aday
 
 ORNEK = pathlib.Path(__file__).parent / "ornek" / "once_var_mi"
 SORGU = "claude code hook guard"
@@ -372,8 +372,8 @@ def test_kayit_eslesmesi_terimlerin_yarisini_ister_komsu_hatasi_konulari_korur(m
 
 
 def test_olagan_komutta_modelsiz_bayragi_taraya_gecer(monkeypatch):
-    """`once-var-mi "<cümle>" --modelsiz` (ortamda LONCA_MODELSIZ yokken) modelsiz tarar."""
-    monkeypatch.delenv("LONCA_MODELSIZ")
+    """`once-var-mi "<cümle>" --modelsiz` (ortamda KESIF_MODELSIZ yokken) modelsiz tarar."""
+    monkeypatch.delenv("KESIF_MODELSIZ")
     alinan = []
 
     def tara(sorgu, kol=None, **ek):

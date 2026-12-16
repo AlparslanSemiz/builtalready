@@ -10,10 +10,10 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from omurga.kesif import aile, web
-from omurga.kesif import model as km
-from omurga.kesif._dis import calistir, claude_cli, codex_cli
-from omurga.kesif.kurallar import tablo as kt
+from kesifci import aile, web
+from kesifci import model as km
+from kesifci._dis import calistir, claude_cli, codex_cli
+from kesifci.kurallar import tablo as kt
 
 YEREL = timezone(timedelta(hours=3))
 SIMDI = datetime(2026, 12, 16, 15, 0, tzinfo=YEREL)

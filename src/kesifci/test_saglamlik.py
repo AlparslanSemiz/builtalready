@@ -11,12 +11,12 @@ import urllib.error
 
 import pytest
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model as km
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi, ag
-from omurga.kesif.kurallar import temel
+from kesifci import kaynaklari as kk
+from kesifci import model as km
+from kesifci import once_var_mi as ovm
+from kesifci import zengin as zg
+from kesifci._dis import Taranamadi, ag
+from kesifci.kurallar import temel
 
 SORGU = "markdown link checker"
 
@@ -28,7 +28,7 @@ def _agsiz(monkeypatch, tmp_path):
 
     monkeypatch.setattr(socket.socket, "connect", yasak)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "yok.db"))
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
 
 
@@ -337,9 +337,6 @@ def test_yardim_ornek_cumle_siniri_ve_cikis_kodlarini_soyler(capsys):
     with pytest.raises(SystemExit):
         ovm.main(["--help"])
     yardim = capsys.readouterr().out
-    assert (
-        'once-var-mi "markdown link checker"' in yardim
-        and "iki ve daha çok terimde model" in yardim
-    )
+    assert 'kesifci "markdown link checker"' in yardim and "iki ve daha çok terimde model" in yardim
     assert "Türkçe için model gerekir" in yardim and "130 kesildi" in yardim
     assert km.MODEL_EN_AZ == 2  # yardımdaki sınırla aynı

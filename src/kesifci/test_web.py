@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from omurga.kesif import _dis, web, web_dogrula
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Taranamadi, ag, claude_cli, codex_cli
+from kesifci import _dis, web, web_dogrula
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Taranamadi, ag, claude_cli, codex_cli
 
 ADAY = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycombinator.com/x"],
         "why": "iyi"}  # fmt: skip
@@ -24,7 +24,7 @@ def _repo(ad, **ek):
 def web_agi(monkeypatch, tmp_path):
     """Sahte GitHub (`o/a`, arşivli `o/b`, `p/q`) ve ecosyste.ms (`pypi q` → `p/q`; `npm
     disarida`, `kotu-kayit` deposuz; `kota` → 429; öteki 404); model önbelleği geçici dizinde."""
-    monkeypatch.setenv("LONCA_WEB_ONBELLEK", str(tmp_path))
+    monkeypatch.setenv("KESIF_WEB_ONBELLEK", str(tmp_path))
     depolar = {"o/a": _repo("o/a"), "o/b": _repo("o/b", archived=True), "p/q": _repo("p/q")}
 
     def gh(yol, *_, **__):
@@ -180,7 +180,7 @@ def test_ekle_kapaliyken_degistirmez_aciksa_web_kaynagiyla_kaynastirir(monkeypat
              "bakilan_kaynaklar": ["github-arama"]}  # fmt: skip
     web.ekle(sonuc, "ihtiyaç")
     assert "web" not in sonuc and len(sonuc["adaylar"]) == 1  # kapalı: hiçbir şey değişmez
-    monkeypatch.setenv("LONCA_WEB", "claude")
+    monkeypatch.setenv("KESIF_WEB", "claude")
     monkeypatch.setitem(web.SORUCULAR, "claude", lambda *_: {"candidates": [ADAY]})
     web.ekle(sonuc, "ihtiyaç")
     assert [a["ad"] for a in sonuc["adaylar"]] == ["x/y", "o/a"]
@@ -208,7 +208,7 @@ def test_aday_baglantisi_yalniz_dogrulanmis_kayittan_modelin_adresinden_degil():
 def test_tara_web_ailesini_hakemden_once_iletir(bos_ag, monkeypatch):
     sira = []
     monkeypatch.setattr(ovm.web, "ekle", lambda s, q, istenen=None: sira.append(("web", istenen)))
-    monkeypatch.setenv("LONCA_HAKEMLI", "1")
+    monkeypatch.setenv("KESIF_HAKEMLI", "1")
     monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: sira.append(("hakem", None)))
     ovm.tara("disk usage", model=ovm.km.Hazir(None, None, False, "oto"))
     assert sira == [("web", "oto"), ("hakem", None)]

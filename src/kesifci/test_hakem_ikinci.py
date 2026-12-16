@@ -4,13 +4,13 @@
 import json
 import re
 
-from omurga.kesif import hakem
-from omurga.kesif import model as km
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import claude_cli
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.test_hakem import CEVAP, hakemli, sonuc
+from kesifci import hakem
+from kesifci import model as km
+from kesifci import once_var_mi as ovm
+from kesifci._dis import claude_cli
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.test_hakem import CEVAP, hakemli, sonuc
 
 __all__ = ["hakemli"]  # fikstür
 
@@ -58,7 +58,7 @@ def test_ikinci_bakis_yalniz_derinde_tam_readme_ile_bilinmeyeni_sorar(modelli, m
 
 
 def test_odakli_readme_bas_ve_kosul_paragraflari():
-    from omurga.kesif.kurallar import hakem as kh
+    from kesifci.kurallar import hakem as kh
 
     kisa = "kısa metin"
     assert kh.odakli_readme(kisa, {"matrix"}) == kisa
@@ -71,7 +71,7 @@ def test_odakli_readme_bas_ve_kosul_paragraflari():
 def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modelli, monkeypatch):
     """İkinci bakış yalnız işi kanıtlı (doğrula) adayları sorar, adaylar ilk bakıştaki gibi ad
     karmasıyla ve sıra bilgisi olmadan gider; kanıtlı durum ikinci bakışta ezilmez."""
-    from omurga.kesif.kurallar import hakem as kh
+    from kesifci.kurallar import hakem as kh
 
     amac = kam.birlestir({"is": "Lint markdown.", "must": [
         {"metin": "lint markdown", "kaynak": "girdi"}, {"metin": "fix files", "kaynak": "girdi"}]},

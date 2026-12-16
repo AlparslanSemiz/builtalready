@@ -10,8 +10,8 @@ yalnız eşitlik bozar. Sabitler tek tabloda (`AGIRLIK`)."""
 from collections.abc import Sequence
 from datetime import date
 
-from omurga.kesif.kurallar import siralama
-from omurga.kesif.kurallar.temel import Aday
+from kesifci.kurallar import siralama
+from kesifci.kurallar.temel import Aday
 
 AGIRLIK = {"sira": 0.5, "kalite": 0.3, "guncellik": 1.0}  # içerik = sira·sıra + (1−sira)·kapsam
 ESKI, YIL = 0.5, 365.25  # 3+ yıl itilmemiş ya da arşivli adayın çarpanı

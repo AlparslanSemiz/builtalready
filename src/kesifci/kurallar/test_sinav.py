@@ -4,7 +4,7 @@ koşulları eşleşmeyen koşu karşılaştırılmaz."""
 
 import pytest
 
-from omurga.kesif.kurallar import sinav, tablo, temel
+from kesifci.kurallar import sinav, tablo, temel
 
 
 def test_ihtiyac_ve_altin_bicimi_ayni_sorulara_iner():

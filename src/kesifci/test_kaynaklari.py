@@ -6,13 +6,13 @@ import time
 
 import pytest
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import onbellek
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi, Uygulanamaz, ag
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar import temel
+from kesifci import kaynaklari as kk
+from kesifci import onbellek
+from kesifci import once_var_mi as ovm
+from kesifci import zengin as zg
+from kesifci._dis import Taranamadi, Uygulanamaz, ag
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar import temel
 
 SORGU = "markdown link checker"
 

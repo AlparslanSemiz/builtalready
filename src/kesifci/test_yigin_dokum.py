@@ -7,10 +7,10 @@ import urllib.parse
 
 import pytest
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_kur as kur
-from omurga.kesif import yigin_dokum as yd
-from omurga.kesif._dis import Taranamadi
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_kur as kur
+from kesifci import yigin_dokum as yd
+from kesifci._dis import Taranamadi
 
 HUB = kd.Hub(yd.HUB, "https://softwarerecs.stackexchange.com", "k", "CC-BY-SA-4.0")
 

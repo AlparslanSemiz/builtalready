@@ -1,0 +1,230 @@
+# Keşifçi'nin Lonca'dan `kesifci` reposuna taşınma tarifi (`tasi.py` okur). Lonca değişince önce bu
+# dosya güncellenir; betik beklenen eşleşme bulamazsa durur (sessiz yarım taşıma yok).
+
+[kaynak]
+ref = "refs/remotes/origin/main"   # Lonca'nın taşınan ucu
+yazar = "Alparslan Semiz"
+eposta = "AlparslanSemiz@users.noreply.github.com"
+
+# Lonca yolu → hedef yol; önek eşleşmesi, ilk eşleşen kazanır. Geçmiş bu yolların (ve `git log
+# --follow` ile bulunan eski adlarının) commit'leriyle korunur; listede olmayan her şey düşer.
+[yollar]
+"omurga/kesif/" = "src/kesifci/"
+"omurga/ag_acici.py" = "src/kesifci/dis/ag_acici.py"
+"omurga/ag.py" = "src/kesifci/dis/ag.py"
+"omurga/kaynaklar.py" = "src/kesifci/dis/kaynaklar.py"
+"omurga/baglayicilar/surec.py" = "src/kesifci/dis/surec.py"
+"omurga/baglayicilar/claude_cli.py" = "src/kesifci/dis/claude_cli.py"
+"omurga/baglayicilar/codex_cli.py" = "src/kesifci/dis/codex_cli.py"
+"omurga/baglayicilar/sema.py" = "src/kesifci/dis/sema.py"
+"omurga/baglayicilar/dosya.py" = "src/kesifci/dis/dosya.py"
+"omurga/baglayicilar/yalitim.py" = "src/kesifci/dis/yalitim.py"
+"omurga/baglayicilar/github.py" = "src/kesifci/dis/github.py"
+"omurga/giris/bilesim.py" = "src/kesifci/dis/bilesim.py"
+"omurga/cekirdek/turler.py" = "src/kesifci/dis/turler.py"
+"ortak/goz_sozlesme.py" = "src/kesifci/dis/goz_sozlesme.py"
+"omurga/conftest.py" = "conftest.py"
+".github/actions/uv/" = ".github/actions/uv/"  # uv ikilisi, sürüm + sha256
+"typings/fastembed/" = "typings/fastembed/"  # isteğe bağlı gömme paketinin tip taslağı
+"omurga/sema/altin_sorgular.json" = "src/kesifci/sema/altin_sorgular.json"
+"omurga/sema/kesif_" = "src/kesifci/sema/kesif_"
+
+# Lonca'daki TOML dosyalarından paketle gelen ayar: yalnız adı geçen tablolar (yorumlarıyla).
+[[uret]]
+kaynak = "omurga/profiller.toml"
+hedef = "src/kesifci/profiller.toml"
+tablolar = ["ortak", "yalitim", "yalitim_mac"]
+
+[[uret]]
+kaynak = "omurga/ayar.toml"
+hedef = "src/kesifci/ayar.toml"
+tablolar = ["model"]
+
+[[uret]]
+kaynak = "omurga/kaynaklar.toml"
+hedef = "src/kesifci/kaynaklar.toml"
+dizi = "kaynak"          # yalnız `[[kaynak]]` kayıtları…
+desen = '^tarama\s*='    # …ve yalnız Keşifçi'nin taradıkları
+baslik = """# Keşifçi'nin taradığı kaynaklar (Lonca `omurga/kaynaklar.toml`'dan, taşımada üretildi).
+# Projenin kendi kaydı varsa `KESIF_KAYIT=<dosya>` bunun yerine geçer (kayıt eşleşmesi, `--kol`,
+# `--yazilan` onunla çalışır); biçim aynı."""
+
+# Lonca'daki "önce var mı" kanıtları ([[yazilan]]: neden elle yazıldı, saklı sorgular) kodla gelir.
+[[uret]]
+kaynak = "omurga/kaynaklar.toml"
+hedef = "kayit/yazilan.toml"
+dizi = "yazilan"
+desen = '^yol = "omurga/kesif/'
+baslik = """# Keşifçi modüllerinin "önce var mı" kanıtları (Lonca `omurga/kaynaklar.toml` `[[yazilan]]`,
+# taşımada üretildi; `yol` Lonca'daki eski yerdir, bugünkü yer `src/kesifci/`). Hazırı çıkarsa kayıt
+# silinir, araç kullanılır; dönemsel bakışta `aranan` sorguları yeniden koşulur."""
+
+# Metin dönüşümleri (sıra önemli): bütün `.py` dosyalarına. `en_az`: eşleşme bundan azsa betik durur.
+[[degistir]]
+desen = 'omurga\.kesif\._dis'
+yeni = "kesifci._dis"
+en_az = 20
+[[degistir]]
+desen = 'omurga\.kesif'
+yeni = "kesifci"
+en_az = 100
+[[degistir]]
+desen = '"omurga/kesif/'
+yeni = '"'
+en_az = 2
+[[degistir]]
+desen = 'omurga/kesif/'
+yeni = "src/kesifci/"
+[[degistir]]
+desen = 'from (omurga\.baglayicilar|omurga\.giris|omurga|ortak) import'
+yeni = "from kesifci.dis import"
+en_az = 3
+[[degistir]]
+desen = 'omurga\.(baglayicilar|giris|cekirdek)\.'
+yeni = "kesifci.dis."
+en_az = 10
+[[degistir]]
+desen = 'omurga\.(ag_acici|ag|kaynaklar)\b'
+yeni = 'kesifci.dis.\1'
+en_az = 3
+[[degistir]]
+desen = '"omurga/(ayar|profiller|kaynaklar)\.toml"'
+yeni = '"\1.toml"'
+en_az = 3
+[[degistir]]
+desen = 'KOK / "omurga" / "sema"'
+yeni = 'KOK / "sema"'
+en_az = 1
+[[degistir]]
+desen = 'KOK = Path\(__file__\)\.resolve\(\)\.parents\[2\]'
+yeni = "KOK = Path(__file__).resolve().parents[1]  # paket kökü (şema ve ayar dosyaları)"
+en_az = 1
+[[degistir]]
+desen = '\bLONCA_'
+yeni = "KESIF_"
+en_az = 30
+[[degistir]]
+desen = '"lonca-kesifci"'
+yeni = '"kesifci/onbellek"'
+en_az = 2
+[[degistir]]
+desen = '/ "lonca" /'
+yeni = '/ "kesifci" /'
+en_az = 3
+[[degistir]]
+desen = '(~/\.cache/|`)lonca/(katalog|kaynak-dizini|sinav)'
+yeni = '\1kesifci/\2'
+[[degistir]]
+desen = '"-m", "omurga", "gomme-ara"'
+yeni = '"-m", "kesifci", "gomme-ara"'
+en_az = 2
+[[degistir]]
+desen = '(uv run (--\S+ \S+ )*)?python -m omurga (once-var-mi )?'
+yeni = "kesifci "
+[[degistir]]
+desen = 'omurga once-var-mi'
+yeni = "kesifci"
+en_az = 2
+[[degistir]]
+desen = 'prog="omurga '
+yeni = 'prog="kesifci '
+en_az = 4
+[[degistir]]
+desen = 'omurga (yenilik|taze-kur|kaynak-kur|gomme-kur|gomme-ara|katalog-kur|ihtiyac-kur)'
+yeni = 'kesifci \1'
+en_az = 3
+[[degistir]]
+desen = 'Kayıtta \(omurga/kaynaklar\.toml\)'
+yeni = "Kayıtta (kaynak kaydı)"
+en_az = 1
+[[degistir]]
+desen = '"once-var-mi: '
+yeni = '"kesifci: '
+[[degistir]]
+dosya = "src/kesifci/test_paket_siniri.py"
+desen = '(PAKET, KAPI = "kesifci", "kesifci._dis")'
+yeni = '''\1
+DIS = "kesifci.dis"'''
+en_az = 1
+[[degistir]]
+dosya = "src/kesifci/test_saglamlik.py"
+desen = """'once-var-mi "markdown link checker"'"""
+yeni = """'kesifci "markdown link checker"'"""
+en_az = 1
+[[degistir]]
+dosya = "src/kesifci/test_paket_siniri.py"
+desen = 'build_graph\("omurga"\)'
+yeni = 'build_graph("kesifci")'
+en_az = 1
+
+# Budama (`budama.py`): `kok` verilirse yalnız o adlar ve bağımlılıkları kalır; `sil` adları siler;
+# `yontem_sil` sınıftan yöntem siler. Lonca'ya özgü (kart, brif, kol, kapı, `[[yazilan]]` denetimi) düşer.
+[budama."src/kesifci/dis/github.py"]
+kok = ["gh", "kurulu"]
+[budama."src/kesifci/dis/claude_cli.py"]
+kok = ["ClaudeKosucu", "ModelHatasi", "akis_coz", "izin_ayari"]
+[budama."src/kesifci/dis/codex_cli.py"]
+kok = ["CodexGoz", "akis_hatasi", "kos"]
+yontem_sil = { CodexGoz = ["hukum"] }
+[budama."src/kesifci/dis/dosya.py"]
+kok = ["toml_oku", "toml_coz"]
+[budama."src/kesifci/dis/bilesim.py"]
+kok = ["claude_kosucu", "codex_sarmalayici"]
+[budama."src/kesifci/dis/turler.py"]
+kok = ["HATA_TAVANI"]
+[budama."src/kesifci/dis/kaynaklar.py"]
+kok = ["yukle", "anahtar", "repo_adi", "github_deposu", "kayit_durumu"]
+[budama."conftest.py"]
+kok = ["pytest_configure", "pytest_collection_modifyitems"]
+
+# İşlev yamaları: üst düzey adın tanımı (bezeyicileriyle) bu metinle değişir; ad yoksa betik durur.
+[[yama]]
+dosya = "src/kesifci/dis/kaynaklar.py"
+ad = "yukle"
+ice_al = "import os"
+metin = '''
+def yukle() -> dict:
+    """Kaynak kaydı: `KESIF_KAYIT` (projenin kendi kaydı; Lonca'da `omurga/kaynaklar.toml`) ya
+    da paketle gelen `kaynaklar.toml` (yalnız Keşifçi'nin taradığı kaynaklar)."""
+    return toml_oku(os.environ.get("KESIF_KAYIT") or YOL)
+'''
+
+[[yama]]
+dosya = "src/kesifci/paketler.py"
+ad = "onbellek_dizini"
+metin = '''
+def onbellek_dizini() -> pathlib.Path:
+    """Kullanıcı önbellek dizini (depo dışı): `KESIF_ONBELLEK` ya da `$XDG_CACHE_HOME`/`~/.cache`
+    altında `kesifci/onbellek` (eski yer `kesifci durum`da görünür, `yollar.py`)."""
+    if yol := os.environ.get("KESIF_ONBELLEK"):
+        return pathlib.Path(yol)
+    kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
+    return pathlib.Path(kok) / "kesifci/onbellek"
+'''
+
+[[yama]]
+dosya = "src/kesifci/test_paket_siniri.py"
+ad = "sinir_ihlalleri"
+metin = '''
+def sinir_ihlalleri(cizge: grimp.ImportGraph) -> set[tuple[str, str]]:
+    """Kapı dışından dış parçalara (`kesifci.dis`) giden içe almalar: (paket modülü, içe aldığı)."""
+
+    def dis_mi(m: str) -> bool:
+        return m == DIS or m.startswith(f"{DIS}.")
+
+    return {
+        (m, h)
+        for m in cizge.modules
+        if m.startswith(f"{PAKET}.") and m != KAPI and not dis_mi(m)
+        for h in cizge.find_modules_directly_imported_by(m)
+        if dis_mi(h)
+    }
+'''
+
+# Lonca'ya özgü test parçaları (Lonca'nın kaynak kaydı denetimi; o kod Lonca'da kalır).
+[budama."src/kesifci/test_guvenlik.py"]
+sil = ["test_a03_gelecek_tarihli_sahte_kayit_reddedilir", "test_a03_ileri_tarihli_kayit_vadeye_duser"]
+
+# Taşınmayan dosyalar (hedef yolu; geçmişte kalır, son ağaçta yok).
+[atla]
+dosyalar = []

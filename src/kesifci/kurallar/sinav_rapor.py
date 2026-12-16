@@ -4,9 +4,9 @@ dökümü, "hazır araç yok" soruları ve soru tablosu. Metin ve depo adı taş
 
 from typing import Any
 
-from omurga.kesif.kurallar import sinav
-from omurga.kesif.kurallar.istatistik import mcnemar, wilson
-from omurga.kesif.kurallar.temel import hucre as temiz
+from kesifci.kurallar import sinav
+from kesifci.kurallar.istatistik import mcnemar, wilson
+from kesifci.kurallar.temel import hucre as temiz
 
 Sayilar = dict[str, dict[str, Any]]
 

@@ -12,8 +12,8 @@ import urllib.parse
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
-from omurga.kesif.kurallar.temel import REPO_ADI
-from omurga.kesif.tarif import github_adi
+from kesifci.kurallar.temel import REPO_ADI
+from kesifci.tarif import github_adi
 
 METIN_AZAMI, SATIR_AZAMI, BAYT_AZAMI = 400, 50_000, 4 << 20  # tek alan, tek belge
 SATIR_BOYU = 4096  # satır başına harf: kalıplar doğrusal, bu sınır ayrıca işi satır başına sınırlar

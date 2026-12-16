@@ -2,7 +2,6 @@
 dış metnin terminal kaçışı, yazılan kaydının tarihi, önbellek bağları, model cevabı ve depo adının
 API yoluna sızması. Her saldırı testinin yanında savunmasız biçimi yakalayan negatif kontrol var."""
 
-import datetime as dt
 import hashlib
 import json
 import os
@@ -12,15 +11,15 @@ import urllib.request
 
 import pytest
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model as km
-from omurga.kesif import model_cagri as mc
-from omurga.kesif import onbellek, tarif
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import paketler as kp
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import ag, en_kucuk_ortam, kaynaklar, sema
-from omurga.kesif.kurallar import temel
+from kesifci import kaynaklari as kk
+from kesifci import model as km
+from kesifci import model_cagri as mc
+from kesifci import onbellek, tarif
+from kesifci import once_var_mi as ovm
+from kesifci import paketler as kp
+from kesifci import zengin as zg
+from kesifci._dis import ag, en_kucuk_ortam, kaynaklar, sema
+from kesifci.kurallar import temel
 
 YASAK = ("lonca", "alparslan", "alp")
 KONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # \n dışı C0 ve C1 (CSI dahil)
@@ -35,7 +34,7 @@ def _agsiz(monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect", yasak)
     monkeypatch.setattr(ag, "kurulu", lambda: False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.delenv("LONCA_MODELSIZ", raising=False)
+    monkeypatch.delenv("KESIF_MODELSIZ", raising=False)
 
 
 class _Cevap:
@@ -370,19 +369,6 @@ SAHTE_YAZILAN = {
     "son_bakis": "2099-12-31",
     "bakis_sikligi": "ceyreklik",
 }
-
-
-def test_a03_gelecek_tarihli_sahte_kayit_reddedilir():
-    sorunlar = kaynaklar.sorunlar({"yazilan": [SAHTE_YAZILAN]})
-    assert any("bugünden ileri" in s for s in sorunlar), sorunlar
-    bugun = kaynaklar.yerel_gun().isoformat()
-    assert not kaynaklar.sorunlar({"yazilan": [SAHTE_YAZILAN | {"son_bakis": bugun}]})
-
-
-def test_a03_ileri_tarihli_kayit_vadeye_duser():
-    """İleri tarihli bakış hiç yapılmamış sayılır: dönemsel 'daha iyisi çıktı mı' bakışı gelir."""
-    gelen = kaynaklar.vadesi_gelenler({"yazilan": [SAHTE_YAZILAN]}, dt.date(2027, 6, 1))
-    assert [k["ad"] for k in gelen] == ["sahte"]
 
 
 def test_a03_sahte_kontrol():

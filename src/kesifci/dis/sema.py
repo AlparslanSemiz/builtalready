@@ -6,12 +6,12 @@ from collections.abc import Callable
 
 from jsonschema import Draft202012Validator
 
-from omurga.baglayicilar.surec import KOK
+from kesifci.dis.surec import KOK
 
 
 def oku(ad: str) -> dict:
     """`omurga/sema/<ad>.json` şeması (model CLI'larına `--json-schema` olarak da gider)."""
-    return json.loads((KOK / "omurga" / "sema" / f"{ad}.json").read_text(encoding="utf-8"))
+    return json.loads((KOK / "sema" / f"{ad}.json").read_text(encoding="utf-8"))
 
 
 def denetleyici(ad: str) -> Callable[[dict], list[str]]:

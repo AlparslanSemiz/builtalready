@@ -10,11 +10,11 @@ import unicodedata
 
 import pytest
 
-from omurga.kesif import _dis, sinav
-from omurga.kesif import katalog as kc
-from omurga.kesif import model as km
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif.kurallar import temel
+from kesifci import _dis, sinav
+from kesifci import katalog as kc
+from kesifci import model as km
+from kesifci import once_var_mi as ovm
+from kesifci.kurallar import temel
 
 CUMLE = "I need a secret tool that does many different useful things for me"
 SINAV = f"""
@@ -46,7 +46,7 @@ def sahte_tara(bulunan=(), model="", cagrilar=None, kopuk=()):
 def ortam(tmp_path, monkeypatch):
     """Geçmiş geçici dizinde, commit sabit; model önerisi ve katalog çözümü sahte; sınav dosyası
     yazılmış."""
-    monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
+    monkeypatch.setenv("KESIF_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
     monkeypatch.setattr(
         km, "oneri", lambda metin, sor=None, taze=False: km.Cevap(ONERI, "", "codex", [])
@@ -209,7 +209,7 @@ def test_gecmis_bagi_izlenmez_yazilamayan_gecmis_not_olur(ortam, monkeypatch, ca
     sinav.kos(ortam / "s.toml", sahte_tara())
     assert "geçmişe yazılamadı" in capsys.readouterr().out
     assert hedef.read_text(encoding="utf-8") == "dokunulmaz\n"
-    monkeypatch.setenv("LONCA_SINAV_GECMIS", str(ortam))  # dizin
+    monkeypatch.setenv("KESIF_SINAV_GECMIS", str(ortam))  # dizin
     sinav.kos(ortam / "s.toml", sahte_tara())
     cikti = capsys.readouterr().out
     assert satir(cikti, "kisa-kapali")[0] == "0/1 [0.00-0.79]" and "geçmişe yazılamadı" in cikti
@@ -223,9 +223,9 @@ def test_bag_olan_gecmis_okunmaz_varsayilan_yol_xdg_altinda(ortam, monkeypatch, 
     capsys.readouterr()
     sinav.kos(ortam / "s.toml", sahte_tara())
     assert "önceki koşusu yok" in capsys.readouterr().out
-    monkeypatch.delenv("LONCA_SINAV_GECMIS")
+    monkeypatch.delenv("KESIF_SINAV_GECMIS")
     monkeypatch.setenv("XDG_CACHE_HOME", str(ortam / "xdg"))
-    assert sinav.gecmis_yolu() == ortam / "xdg" / "lonca" / "sinav" / "gecmis.jsonl"
+    assert sinav.gecmis_yolu() == ortam / "xdg" / "kesifci" / "sinav" / "gecmis.jsonl"
 
 
 def test_commit_kirli_eki(monkeypatch):

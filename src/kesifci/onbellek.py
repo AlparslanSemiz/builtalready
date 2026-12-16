@@ -9,7 +9,7 @@ süresi dolan ve yarım kalan kayıtlar silinir, toplam `DISK_AZAMI`'yı aşarsa
 yazarken de bütçe tutulur (`BUTCE`: açılışta sayılır, her yazma ekler; aşılınca dizin bir kez
 taranıp `DUSUK` oranına budanır). Her önbellek dizininde (GitHub, model, Homebrew) yarım kalmış
 yazma süreçte bir kez silinir.
-Kapalıyken (varsayılan) doğrudan `omurga.ag.github`; davranış aynıdır. Gövde ayrıştırılmış
+Kapalıyken (varsayılan) doğrudan `kesifci.dis.ag.github`; davranış aynıdır. Gövde ayrıştırılmış
 nesne değil metin olarak saklanır (güvenilmeyen veri olarak kalır, ayrıştırma yine çağıranda).
 Ayrıca koşu içi bellek (`kosu`, `bir_kez`): bir tarama boyunca aynı istek (alt sorgular aynı depoyu
 zenginleştirir) bir kez gider; eşzamanlı aynı istek ilkini bekler, hata belleğe girmez."""
@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from pathlib import Path
 
-from omurga.kesif import _dis
+from kesifci import _dis
 
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
 DISK_AZAMI = 50 * 1024 * 1024  # bayt: GitHub disk önbelleğinin tavanı (aşınca en eskiden silinir)
@@ -260,7 +260,7 @@ def acik(dizin: Path | None) -> Iterator[dict[str, int]]:
 
 
 def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
-    """`omurga.ag.github` ile aynı imza; önbellek açıksa önce diske bakar."""
+    """`kesifci.dis.ag.github` ile aynı imza; önbellek açıksa önce diske bakar."""
     dizin = DURUM["dizin"]
     if dizin is None:
         return _dis.github(yol, parametre, ham)

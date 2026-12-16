@@ -1,0 +1,133 @@
+[project]
+name = "kesifci"
+version = "0.1.0"
+description = "Yazmadan önce hazır araç arar: GitHub, paket dizinleri, yerel katalog, awesome listeleri; isteğe bağlı model ve web."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["jsonschema==4.26.0"]
+# Lisans: özel repo, şimdilik yok (sahip kararı; README "Lisans").
+
+[project.optional-dependencies]
+kur = ["duckdb==2.0.1"]        # `kesifci kur`: yerel katalogun üretimi (HF'den, ≈ 30 dk)
+gomme = ["fastembed==0.10.0"]  # `--derin`in gömme kanalı ve `kesifci kur --gomme`
+
+[project.scripts]
+kesifci = "kesifci.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "kesifci"
+wheel-exclude = ["**/test_*.py", "**/conftest.py", "kesifci/ornek"]
+
+[dependency-groups]
+dev = [
+    "basedpyright==1.40.2",
+    "grimp==3.21",
+    "import-linter==2.17",
+    "numpy==2.5.5",
+    "pylint==4.2.0",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+python_files = ["test_*.py"]
+addopts = ["-rs", "--import-mode=importlib"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["tasima"]  # taşıma kaydı (Lonca'dan bir kez üretim), yaşayan kod değil
+
+[tool.ruff.lint]
+# Lonca şirket standardıyla aynı (standart/ruff.toml): aileler, eşikler, istisnalar.
+preview = true
+explicit-preview-rules = true
+select = [
+    "E", "F", "W", "I", "B", "UP", "SIM", "C4", "RET", "PTH", "PL", "C90", "N", "ERA", "ARG", "RUF", "S",
+    "BLE", "TRY", "FIX", "PGH", "DTZ", "PLR0904", "PLR0916", "PLR1702",
+    "D100", "D101", "D102", "D103", "D104", "ANN0", "ANN2",
+]
+ignore = ["S603", "S607", "N818", "PLR2004", "RUF001", "RUF002", "RUF003", "TRY003", "TRY300"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-statements = 30
+max-args = 4
+max-positional-args = 4
+max-branches = 12
+max-returns = 6
+max-nested-blocks = 3
+max-public-methods = 25
+max-bool-expr = 5
+
+[tool.ruff.lint.per-file-ignores]
+"**/test_*.py" = ["S101", "S108", "PLR0913", "PLR0915", "ARG001", "ARG002", "ARG005", "PLC0415", "D1", "ANN"]
+"**/conftest.py" = ["ANN"]
+"conftest.py" = ["D1"]
+"src/kesifci/dis/goz_sozlesme.py" = ["D103"]  # Lonca `ortak/`tan aynen (orada belgeleme kuralı yok)
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+include = ["src", "conftest.py"]
+
+[tool.pylint.main]
+disable = ["all"]
+enable = ["duplicate-code", "too-many-lines"]
+
+[tool.pylint.format]
+max-module-lines = 300
+
+[tool.pylint.similarities]
+min-similarity-lines = 6
+
+# Bağımlılık yönü (`lint-imports`). Dış parçalar (`kesifci.dis`: ağ, süreç, model CLI'ları, yalıtım,
+# şema, kaynak kaydı) yalnız tek kapıdan (`kesifci._dis`) görülür.
+[tool.importlinter]
+root_packages = ["kesifci"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "kesifci.dis yalnız kapıdan (kesifci._dis) içe alınır"
+type = "protected"
+protected_modules = ["kesifci.dis"]
+allowed_importers = ["kesifci._dis", "kesifci.dis"]
+
+[[tool.importlinter.contracts]]
+name = "saf kurallar: süreç, ağ, dosya sistemi, saat ve rastgelelik yok"
+type = "forbidden"
+source_modules = ["kesifci.kurallar"]
+forbidden_modules = [
+    "subprocess", "os", "pathlib", "urllib", "socket", "tempfile",
+    "time", "random", "shutil", "http", "jsonschema",
+]
+
+[[tool.importlinter.contracts]]
+name = "kesifci iç sırası (Lonca'dan aynen): komutlar > sınav > model … > saf kurallar > kapı > dış parçalar"
+type = "layers"
+containers = ["kesifci"]
+layers = [
+    "once_var_mi | katalog_kur | ihtiyac_kur | gomme_kur | kaynak_kur | yenilik",
+    "gomme_ara | komut",
+    "sinav | kayit | hakem",
+    "sinav_kol",
+    "model | ihtiyac | web | kaynak_indir | yigin_dokum | kaynak_yuva | kaynak_dizinle",
+    "amac | web_dogrula | kucuk | yenilik_kaynak | yenilik_suz",
+    "kaynak_dizini | gomme",
+    "katalog | ihtiyac_arsiv | zengin | model_cagri | kaynak_okur",
+    "aile",
+    "kaynaklari | paketler | tarif",
+    "toplu | hak",
+    "onbellek",
+    "butce",
+    "kurallar",
+    "_dis",
+    "dis"
+]

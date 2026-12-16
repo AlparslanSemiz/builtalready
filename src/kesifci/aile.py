@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import onbellek
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import Taranamadi, json_oku, vazgec, vazgecilebilir
+from kesifci import kaynaklari as kk
+from kesifci import onbellek
+from kesifci import paketler as kp
+from kesifci._dis import Taranamadi, json_oku, vazgec, vazgecilebilir
 
 AILELER = ("codex", "claude")  # öneri ve web'in hızlı kipi bu sırayla
 TERS = {"codex": "claude", "claude": "codex"}

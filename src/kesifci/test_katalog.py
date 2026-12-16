@@ -7,10 +7,10 @@ import sqlite3
 
 import pytest
 
-from omurga.kesif import katalog as kc
-from omurga.kesif import katalog_kur as kur
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import Uygulanamaz
+from kesifci import katalog as kc
+from kesifci import katalog_kur as kur
+from kesifci import once_var_mi as ovm
+from kesifci._dis import Uygulanamaz
 
 SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "tmux/tmux", "tmux source code", None, 40000, "isc", "C", "2026-10-18 06:54:56", False),
@@ -103,12 +103,12 @@ def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():
 
 @pytest.mark.usefixtures("bos_ag")
 def test_tara_katalogu_kaynak_sayar_yoksa_olcumu_bozmaz(monkeypatch, tmp_path):
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog_kur(tmp_path)))
     sonuc = ovm.tara("terminal multiplexer")
     assert "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
     assert sonuc["adaylar"][0]["ad"] == "tmux/tmux"
     assert f"Katalog verisi: {kc.ATIF}" in ovm.tablo(sonuc)  # ODC-BY atfı
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "yok.db"))
     sonuc = ovm.tara("terminal multiplexer")
     assert "ossinsight-katalog" in sonuc["uygulanamaz"]
     assert not [k for k in sonuc["taranamadi"] if "/" not in k and "katalog" in k]
@@ -162,17 +162,17 @@ def test_komsu_konu_katalogda_tam_konu_yildiza_gore_yoksa_github(tmp_path, monke
     assert adlar(kc.konu_ara("linux", None, yol)) == ["b/linux-notes", "a/sandbox-kit"]
     assert adlar(kc.konu_ara("sandbox", "go", yol)) == ["a/sandbox-kit"]  # dil süzgeci
     assert kc.konu_ara('linux" OR "x', None, yol) == []  # konu FTS5 işleci olamaz
-    monkeypatch.setenv("LONCA_KATALOG", str(yol))
+    monkeypatch.setenv("KESIF_KATALOG", str(yol))
     monkeypatch.setattr(kc.kk, "komsu_ara", lambda s, k: pytest.fail("katalog varken GitHub"))
     assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["a/sandbox-kit"]
-    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KATALOG", str(tmp_path / "yok.db"))
     monkeypatch.setattr(kc.kk, "komsu_ara", lambda s, k: [{"ad": "gh/x"}])
     assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["gh/x"]
 
 
 @pytest.mark.usefixtures("bos_ag")
 def test_tara_komsu_konuyu_katalogdan_alir_bayat_olcuyle(monkeypatch, tmp_path):
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog_kur(tmp_path)))
     monkeypatch.setattr(ovm.kc.siralama, "komsu_konular", lambda *a: ["sandbox"])
     sonuc = ovm.tara("terminal multiplexer")
     komsu = next(a for a in sonuc["adaylar"] if a["ad"] == "a/sandbox-kit")
@@ -192,7 +192,7 @@ def test_cumle_ikilileri_birlikte_gecme_gucune_gore_katalog_yoksa_bos(tmp_path, 
 
 @pytest.mark.usefixtures("bos_ag")
 def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
+    monkeypatch.setenv("KESIF_KATALOG", str(katalog_kur(tmp_path)))
     aranan = []
 
     def github(yol: str, parametre: dict | None = None, **_: object) -> str:

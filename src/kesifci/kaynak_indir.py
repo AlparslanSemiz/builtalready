@@ -20,9 +20,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from omurga.kesif import kaynak_okur as ko
-from omurga.kesif._dis import Taranamadi, getir, github, json_oku
-from omurga.kesif.kurallar.temel import REPO_ADI
+from kesifci import kaynak_okur as ko
+from kesifci._dis import Taranamadi, getir, github, json_oku
+from kesifci.kurallar.temel import REPO_ADI
 
 ECO = "https://awesome.ecosyste.ms/api/v1"
 RAW = "https://raw.githubusercontent.com"

@@ -1,0 +1,28 @@
+# Tek `kontrol` işi (Actions dakikası tek yuvarlamada): lint, biçim, tip, bağımlılık yönü, modül boyu, testler.
+# Ağsız: testler ağa çıkamaz (src/kesifci/conftest.py), veri dosyası ve model CLI'ı yok. Üçüncü taraf eylem yok;
+# uv resmî ikili, sürüm + sha256 (`.github/actions/uv`).
+name: kontrol
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: kontrol-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  kontrol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/uv  # zizmor: ignore[self-repository]
+      - run: '"$RUNNER_TEMP/uv" run --frozen ruff check .'
+      - run: '"$RUNNER_TEMP/uv" run --frozen ruff format --check .'
+      - run: '"$RUNNER_TEMP/uv" run --frozen basedpyright'
+      - run: '"$RUNNER_TEMP/uv" run --frozen lint-imports'
+      - run: |
+          "$RUNNER_TEMP/uv" run --frozen pylint --rcfile pyproject.toml $(git ls-files 'src/*.py' conftest.py | grep -v '/test_')
+          "$RUNNER_TEMP/uv" run --frozen pylint --rcfile pyproject.toml --max-module-lines 400 $(git ls-files 'src/**/test_*.py')
+      - run: '"$RUNNER_TEMP/uv" run --frozen pytest -q'

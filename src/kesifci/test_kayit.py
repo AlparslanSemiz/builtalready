@@ -5,11 +5,11 @@ eşleşmez, lisans notu "algılanmadı" der."""
 import datetime
 import json
 
-from omurga.kesif import kayit
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import Taranamadi
-from omurga.kesif.kurallar import temel
+from kesifci import kayit
+from kesifci import kaynaklari as kk
+from kesifci import zengin as zg
+from kesifci._dis import Taranamadi
+from kesifci.kurallar import temel
 
 
 def _depo(ad, **ek):

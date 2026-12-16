@@ -1,7 +1,7 @@
 """Amaç belirtimi (saf): çağıranın amacı "girdi", birleşimde çağıran ezer, koşullar kesilmez ve
 belirtim yokken cümle koşul yapılmaz, varsayım satırı yalnız modelin varsaydıkları."""
 
-from omurga.kesif.kurallar import amac as kam
+from kesifci.kurallar import amac as kam
 
 MODEL = {
     "is": "Lint markdown files.",
@@ -59,7 +59,7 @@ def test_varsayim_yalniz_modelin_varsaydigi_satir_tek():
 
 
 def test_dil_ortam_varsayimi_varsayim_kalir_elemez():
-    from omurga.kesif.kurallar import hakem as kh
+    from kesifci.kurallar import hakem as kh
 
     m = dict(MODEL, dil={"deger": "Rust", "kaynak": "varsayim"})
     k = kam.kosullar(m)

@@ -2,7 +2,7 @@
 
 import re
 
-from omurga.kesif.kurallar import paket, siralama, temel
+from kesifci.kurallar import paket, siralama, temel
 
 SOZLUK = {"dolgu": ["a", "for"], "diller": {}, "es_anlam": {}}
 FORMULLER = [

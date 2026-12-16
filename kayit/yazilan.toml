@@ -1,0 +1,467 @@
+# Keşifçi modüllerinin "önce var mı" kanıtları (Lonca `omurga/kaynaklar.toml` `[[yazilan]]`,
+# taşımada üretildi; `yol` Lonca'daki eski yerdir, bugünkü yer `src/kesifci/`). Hazırı çıkarsa kayıt
+# silinir, araç kullanılır; dönemsel bakışta `aranan` sorguları yeniden koşulur.
+
+# HÜKÜM: KALSIN · KAYIT ZAYIF (neden 'olgun araç yok' diyordu; kanıt yoktu. Saklı sorgular 'build vs buy', 'already been built' gürültü döndürüyor)
+[[yazilan]]
+ad = "once_var_mi"
+yol = "omurga/kesif/once_var_mi.py"
+neden = "Modelsiz hazır araç taraması: komut, kaynak seçimi, birleştirme, tablo ve --olc (okumalar omurga/kesif/kaynaklari.py, saf kurallar omurga/kesif/kurallar/). 'prior art search' ve benzeri sorgular patent araçları ya da gürültü döndürdü; olgun bir 'araç önce var mı' aracı bulunmadı (14.12 araştırması: context-awesome barındırmalı ve zayıf, OSS Insight kapandı, libraries.io anahtar ister). 14.12'de altın sette (omurga/kesif/altin_sorgular.toml) ölçüldü: çekirdek 12/20'den yükseldi, kaçanlar kayit/2026-12-14-mvp-sprint-3.md 'Keşif hattı'nda."
+aranan = ["prior art search", "prior art search agent skill", "build vs buy skill"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_kaynaklari"
+yol = "omurga/kesif/kaynaklari.py"
+neden = "once-var-mi'nin ağ okumaları: GitHub araması (sorgu varyantlarıyla), HN, npm, crates.io, isteğe bağlı sahibin yıldızları (zenginleştirme 15.12'den beri `zengin.py`). Bütün okumalar omurga.ag (yalnız https, Taranamadi, uydurmasız) üzerinden; çok kaynaklı hazır istemci yok. 14.12 'package registry search' sorgusu pathintegral-institute/mcpm.sh (MIT, 1032 yıldız; MCP sunucusu kayıt defteri, paket araması değil) ve ilgisiz depolar döndürdü; daha önce rakeshmenon/packagelens-mcp (MIT, 1 yıldız; npm/PyPI/crates araması MCP sunucusu olarak, Python'dan çağrılamaz, zenginleştirme yok) görüldü. Adaylar açılmadı (doğrulanmadı). 15.12: README varyantının bulduğu, metni terimi taşımayan adayın README girişi okunur (`readme_oku`). 15.12 2. tur: npm arama metni 64 karakterle sınırlı (uzun cümlede 400 ERR_TEXT_LENGTH). README girişi ayrı alana (`readme_giris`) yazılır, yalnız ilgide kullanılır, çıktıya girmez (güvenilmeyen metin; 1. tur denetimi)."
+aranan = ["package registry search", "package search multiple registries", "text embedding"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_zengin"
+yol = "omurga/kesif/zengin.py"
+neden = "once-var-mi'nin aday zenginleştirmesi (kaynaklari.py'den 15.12 9. turda bölündü, tavan 300): GitHub repo uç noktasından ölçüler, taşınan depo, README girişi, ecosyste.ms (paket ve awesome) ve deps.dev Scorecard; hata aday başına not. 15.12 'github repository metadata enrichment' (--modelsiz, canlı) npm/hosted-git-info (depo adresi dönüştürme), mona-actions/gh-repo-stats (GH CLI eklentisi, örgüt istatistiği), docker/metadata-action (Actions etiket üretimi) ve ilgisiz depolar döndürdü: birden çok kaynaktan aday zenginleştiren çağrılabilir bir kütüphane yok. Adaylar açılmadı (doğrulanmadı)."
+aranan = ["github repository metadata enrichment"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_kayit"
+yol = "omurga/kesif/kayit.py"
+neden = "once-var-mi'nin kendi kayıtlarımızla (`omurga/kaynaklar.toml`) eşleştirmesi (once_var_mi.py'den 15.12 9. turda bölündü, tavan 300): 'Kayıtta' başlığı, adayların 'bizde' işareti, kalite notu ve gösterim lisansı; kayıt biçimi bizim şemamız. 15.12 'internal tool registry match' (--modelsiz, canlı) NRules (kural motoru), openshift/cluster-image-registry-operator, goharbor/harbor ve verdaccio (konteyner ve paket kayıt sunucuları) ile eşleştirme kütüphaneleri (bcp-47-match, fuzzy_match) döndürdü: kendi karar kaydına karşı aday işaretleyen bir araç yok. Adaylar açılmadı (doğrulanmadı)."
+aranan = ["internal tool registry match"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_sira"
+yol = "omurga/kesif/kurallar/siralama.py"
+neden = "Sorgu genişletme (dolgu, dil süzgeci, eş anlam, ikililer, topic:), komşu konular (I-397: ilk adayların sık GitHub konularıyla ikinci tur, sözde ilgi geri beslemesi) ve çok sinyalli sıralama (ilgi, RRF, kaynak sayısı, indirme/bağımlı, awesome, tazelik, kalite notu I-398); saf. 14.12 'query expansion synonyms' sorgusu querqy/querqy (Apache-2.0, 201 yıldız; Solr/Elasticsearch sorgu yeniden yazımı, Java) döndürdü; 'pseudo relevance feedback' ucasir/NPRF (Apache-2.0, 31 yıldız; sinirsel PRF araştırma kodu) ve ilgisiz depolar döndürdü. RM3 gibi PRF uygulamaları (PyTerrier, Pyserini) kendi dizinleri üzerinde koşar, GitHub aramasına uygulanamaz. Adaylar açılmadı (doğrulanmadı). 15.12: tekil biçim (`tekil`), dört ve fazla terimde bütün ikililer, iki terimde README varyantı eklendi; anlamsal yeniden sıralama (model2vec, fastembed) denendi, söküldü (kayit/2026-12-15-kesif-2.md). 15.12 2. tur: dolgu Snowball durak listesiyle (BSD-3, veri olarak), uzun cümlede tam terim varyantı düşer ve komşu ikililer önce (RAKE fikri; yake LGPL ve beş bağımlılık, rake-nltk nltk ister: [[elenen]]); kullanım ekosistem içi log ölçekte en güçlü kanıt (`kullanim`). 'rake keyword extraction' koşusu csurfer/rake-nltk (MIT, 2022'den beri itme yok) ve dillere çeviriler döndürdü. İkililerde özgün biçim önce, tekili sonra (kubernetes, postgres, jenkins addır); README varyantının ayrı 'iki terim' eşiği söküldü (ölçümde fark yoktu), tam terim varyantlarıyla aynı sınır."
+aranan = ["query expansion synonyms", "pseudo relevance feedback", "english stemmer", "rake keyword extraction"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_olcum"
+yol = "omurga/kesif/kurallar/olcum.py"
+neden = "Altın sorgu setinde ilk 10 isabeti, soru durumu (geçti, kaçtı, ölçülemedi) ve koşu kararı (çekirdek 20/20 GEÇER); saf. Genel IR değerlendirme araçları (ör. trec_eval, ir-measures) sıralı liste metriği verir ama bizim 'kaynak taranamadıysa ölçülemedi' kuralımızı ve kaynak başına bulan/kaçıran dökümünü vermez. 14.12 'search relevance golden queries' sorgusu yalnız JS bulanık arama kütüphaneleri (krisk/Fuse, lucaong/minisearch) döndürdü. trec_eval ve ir-measures açılmadı (doğrulanmadı)."
+aranan = ["search relevance golden queries", "search relevance evaluation"]
+son_bakis = "2026-12-14"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif"
+yol = "omurga/kesif/kurallar/temel.py"
+neden = "once-var-mi'nin saf aday kuralları: GitHub, awesome, npm, crates.io ve ecosyste.ms cevabından aday satırı, paket deposunu çözme, tekilleştirme, kaba kök eşleşmesi (`kok`) ve README girişi (`readme_girisi`). 15.12 'english stemmer' fredwu/stemmer (152 yıldız, lisanssız) ve küçük JS kökleyicileri döndürdü; snowballstemmer bilinen hazırdır ama kilitli pyproject'e bağımlılık ekler ve tek satırlık ek atmayı karşılar; 'markdown to plain text' not uygulamaları ve rich döndürdü, README girişi için üç düzenli ifade yetti. Girdi bizim aday sözlüğümüz ve altın setimiz. 14.12'de 'search relevance evaluation' sorgusu yalnız küçük IR ödev depoları (mitre/quaerite 75 yıldız, 2022'den beri itme yok) ve blog yazıları döndürdü; 'package search multiple registries' rakeshmenon/packagelens-mcp (MIT, 1 yıldız; MCP sunucusu, ölçüm/sıralama yok) ve ilgisiz depolar döndürdü. Adaylar açılmadı (doğrulanmadı). 15.12 2. tur: birleşmede başka kaynağın anlatımı metne eklenir, paket yöneticisi listesi birleşir; npm/crates adayına ekosistem etiketi. Kaba kök en az dört harf (y düşünce beş), ss/us/is sonu çoğul sayılmaz (string~streaming, class~clash yanlış eşleşmeleri; 1. tur denetimi)."
+aranan = ["search relevance evaluation", "package search multiple registries", "english stemmer", "markdown to plain text"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_tablo"
+yol = "omurga/kesif/kurallar/tablo.py"
+neden = "once-var-mi'nin Markdown tablosu (saf, ≈ 100 satır): ilk 15 aday (--hepsi tamamı), kısaltılmış açıklama sütunu, GitHub'da olmayan depo bağlantısının yalnız sayısı; 8. turda once_var_mi.py'den ayrıldı. 15.12 'markdown table output cli' koşusu Textualize/rich-cli, charmbracelet/glow ve glamour (terminalde Markdown gösterir, üretmez) döndürdü; 'truncate long cell text table' Textualize/rich (MIT; terminal tablosu, bağımlılığımız değil), cli-table3 (npm) ve pterm (Go) döndürdü. Çıktı düz Markdown dizgesi; birkaç f-string için kilitli pyproject'e bağımlılık eklenmez."
+aranan = ["markdown table output cli", "truncate long cell text table"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_paket"
+yol = "omurga/kesif/kurallar/paket.py"
+neden = "Paket yöneticisi dizininde (Homebrew formül + cask) yerel arama: IDF ağırlıklı ilgi, uzun cümlede düşük eşik + en az iki terim, formülden GitHub deposu eşlemesi (head, homepage, kaynak adresi), aday ve olumlu kalite notu; saf. 15.12 'homebrew formula search' koşusu xleak, neul-labs/stout (Rust brew istemcisi), matt-riley/newbrew ve Homebrew/formulae.brew.sh (sitenin kendisi) döndürdü: hiçbiri kütüphane olarak dizinde arama vermez; 'search multiple package managers' nvm, uncover gibi ilgisizler döndürdü. Aynı işi SQLite FTS5 (stdlib, bm25) de görür; 16 bin kısa satırda 0,2 sn/sorgu yeterli ve FTS5 yerel katalog denemesi başka yazarda (çakışmasın diye girilmedi)."
+aranan = ["homebrew formula search", "search multiple package managers"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_paketler"
+yol = "omurga/kesif/paketler.py"
+neden = "Paket yöneticisi ailesinin ağ ve yerel önbellek katmanı: Homebrew dizini günde bir indirilir (64 MB açık okuma sınırı), ~/.cache/lonca-kesifci altında sade kayıt (≤ 30 gün; ağsızken 'bayat' notu, yoksa taranamadı). 15.12 'http cache file expiry python' koşusu requests-cache (BSD-2, 1515 yıldız) ve hishel (BSD-3) döndürdü: ikisi de HTTP istemcisine bağlı önbellek, kendi `omurga.ag` sınırımızın (yalnız https, gövde sınırı, Taranamadi) dışına çıkar ve yeni bağımlılıktır; burada tek dosya + mtime yetiyor (≈ 20 satır). 'user cache directory python' koşusu tox-dev/platformdirs'i (MIT, 1. sıra) buldu: bağımlılığımız değil, tek satırlık XDG kuralı için kilitli pyproject'e eklenmedi (ileride başka yerde gerekirse geçilir)."
+aranan = ["http cache file expiry python", "user cache directory python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_katalog"
+yol = "omurga/kesif/katalog.py"
+neden = "Keşifçi'nin yerel katalog kaynağı: SQLite FTS5 (stdlib, porter, bm25 × log yıldız) salt okur, parametreli sorgu, terimler tırnaklı; bayat yıldız yalnız canlı verisi gelmeyen adayda, 404 dönen aday düşer (≈ 110 satır). 15.12 'sqlite fts5 repository search' koşusu getsploit, asg017/sqlite-vec (vektör eklentisi), superlinear-ai/raglite (RAG çatısı), context-mode döndürdü; 'offline github repository catalog' Skill_Seekers, deepwiki-open, stackedit döndürdü: GitHub depolarını yerelde arayan hazır katalog ya da kütüphane yok. Arama motoru (FTS5) zaten stdlib'de; yazılan yalnız bağlayıcı."
+aranan = ["sqlite fts5 repository search", "offline github repository catalog"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_katalog_kur"
+yol = "omurga/kesif/katalog_kur.py"
+neden = "Yerel katalog üreticisi: OSSInsight dökümünü DuckDB httpfs ile uzaktan süzer (HF anonim sınırına uyan bekleme, 429'da geri çekilme, yarıda kalanı sürdürür), konuları ve Homebrew anlatımını bağlar, FTS5'e yazar (≈ 150 satır). Parquet okuma DuckDB'nin (hazır araç, `uv run --with 'duckdb==2.0.1'`, kilitli bağımlılığa girmez; ağ erişimi `omurga.ag` dışında: `INSTALL httpfs` uzantıyı ağdan indirir). 15.12 'github repository metadata dataset' koşusu badges/shields, mona-actions/gh-repo-stats (canlı API'den kurum istatistiği), public-apis döndürdü; 'parquet to sqlite full text index' manticoresearch (GPL sunucu), blevesearch/bleve (Go), RediSearch döndürdü: hepsi sunucu ya da başka dilde arama motoru; dökümü yerel FTS dosyasına çeviren hazır araç yok."
+aranan = ["github repository metadata dataset", "parquet to sqlite full text index"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_model"
+yol = "omurga/kesif/model.py"
+neden = "Keşifçi'nin model yolu (≈ 100 satır): istem, cevap önbelleği, göz bağdaştırıcısıyla (CodexGoz.sor; yeni CLI sarmalayıcısı yok) tek çağrı, şema denetimi, ad tahmininin katalogda çözülmesi, RRF kaynaştırması (`kesif_sira.kaynastir`). 15.12 'llm query expansion search' koşusu Graphify-Labs/graphify, tobi/qmd (MIT; yerel Markdown arama motorunda sorgu genişletme), crawl4ai, haystack, gpt-researcher döndürdü: hepsi kendi dizinini ya da web'i arayan uygulama; GitHub depo aramasına model önerisi bağlayan, aday uydurmayı engelleyen hazır parça yok. Model çağrısı abonelikteki resmî CLI ile (API anahtarı yok)."
+aranan = ["llm query expansion search", "llm query rewriting retrieval"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_tarif"
+yol = "omurga/kesif/tarif.py"
+neden = "İhtiyaç metninin saf ayrıştırması: GitHub bağlantısından depo adı, Debian denetim paragrafı (doğrusal), tldr sayfası, awesome.ecosyste.ms maddesi (≈ 100 satır; RRF `kesif_sira.rrf_sirasi`'nda). Yalnız `python -m` ile koşan kurucu kullandığından `kurallar/` dışında: katman modülü bir `omurga` komutundan erişilebilir olmalı (test_baglanti). Debian için python-debian (deb822) var ama yeni bağımlılık ve GPL; gereken yalnız 10 satırlık paragraf bölme. 15.12 'debian control file parser python' koşusu crawlee-python, megaparse, open-parse döndürdü; 'reciprocal rank fusion python' rag-fusion, haiku.rag gibi RAG çatıları döndürdü: kütüphane olarak alınacak küçük parça yok."
+aranan = ["debian control file parser python", "reciprocal rank fusion python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_ihtiyac"
+yol = "omurga/kesif/ihtiyac.py"
+neden = "Keşifçi'nin ihtiyaç metni araması: FTS5 (stdlib) salt okur, katalog eklenir, kaynak başına bm25 × log yıldız listesi, katalogla RRF, dosya yoksa yalnız katalog ve not (≈ 130 satır). 15.12 'package description search index offline' koşusu sonic, manticoresearch (sunucu), getsploit, riot döndürdü; 'tldr pages index search' tldr istemcileri ve wikiman döndürdü: tarif metniyle depo bulan hazır yerel dizin yok; arama motoru stdlib'de."
+aranan = ["package description search index offline", "tldr pages index search"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_ihtiyac_arsiv"
+yol = "omurga/kesif/ihtiyac_arsiv.py"
+neden = "İhtiyaç metni kurucusunun arşiv açıcısı (≈ 80 satır; 6. tur denetimi sonrası kurucudan ayrıldı): stdlib zipfile, lzma, bz2 üstünde yalnız sınırlar (açılmış boyut, xz çözücü belleği, zip üye sayısı ve toplam açılım, şifreli/desteklenmeyen üye reddi, dış metinsiz hata iletisi). Açıcıların kendisi stdlib; yazılan yalnız güvenilmeyen veri sınırı. 15.12 'safe archive extraction zip bomb limit python' koşusu exarch ve safe_unzip (Rust, 4-5 yıldız, diske çıkarma), unblob (firmware çıkarıcı, ağır), py7zr (7z), extractcode (lisanssız) döndürdü: bellekte akışla okuyup toplam açılımı sınırlayan, bakımı süren Python kitaplığı yok; stdlib üstünde ince sınır katmanı kaldı."
+aranan = ["safe archive extraction zip bomb limit python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_ihtiyac_kur"
+yol = "omurga/kesif/ihtiyac_kur.py"
+neden = "İhtiyaç metni kurucusu: awesome parçalarını kaynak dizininden türetir (I-409, 16.12: aynı derleme bir kez indirilir; önce awesome.ecosyste.ms API'sini istek bütçesiyle okuyordu), tldr zip ve Debian arşivlerini sınırlı boyutla açar, katalogla birleştirip FTS5'e yazar (≈ 190 satır). 15.12 'awesome lists dataset api' koşusu public-apis, awesome-public-datasets döndürdü: awesome maddelerini depo tarifine çeviren hazır döküm ya da araç yok (ecosyste.ms API'si zaten hazır kaynak; yazılan yalnız bağlayıcı)."
+aranan = ["awesome lists dataset api"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_dis"
+yol = "omurga/kesif/_dis.py"
+neden = "Keşifçi paketinin omurgaya tek kapısı (15.12, K-332): paketin omurgadan aldığı adları (ag, kaynaklar, sema, dosya, surec, codex_cli, giris.bilesim) yalnız yeniden dışa verir; ayrı depoya çıkarmada değişecek tek yer. Zorlama hazır araçla: import-linter (`protected` ve iç `layers` sözleşmesi) ve grimp (kapı dışı içe alma testi, omurga/kesif/test_paket_siniri.py). 15.12 'python import boundary enforcement' sorgusu isort, autoflake ve küçük depolar (Thillel/tears 16 yıldız) döndürdü; kayıtta import-linter ve grimp zaten kullanılıyor. Not: Keşifçi bu kısa sorguda import-linter'ı aday olarak bulamadı (yalnız kayıttan); kaçan soru olarak kaydedildi."
+aranan = ["python import boundary enforcement"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_sinav"
+yol = "omurga/kesif/sinav.py"
+neden = "Kalıcı sınav komutu (15.12, K-332, I-403; `once-var-mi --sinav`): depo dışındaki sınav dosyasını kısa ve cümle sorgusu için, model kapalı ve açık ayrı koşar, ilk 10 ve ilk 3 özetini basar (sorgu metni ve depo adı yalnız `--ayrinti` ile), her koşuyu depo dışı geçmişe (JSONL; tarih, commit, sınav karması, kip, sayılar) ekler ve aynı sınavın önceki koşusuyla farkı gösterir. Var olan `--olc` ve `kurallar/olcum.py` üstüne kurulu (isabet ve durum oradan). 15.12 'information retrieval evaluation recall at k python' sorgusu beir-cellar/beir (Apache-2.0, 2.343 yıldız) ve embeddings-benchmark/mteb (Apache-2.0, 3.542 yıldız; ikisi kendi veri kümesi ve gömme modeliyle koşan çerçeve), mir-evaluation/mir_eval (MIT; müzik bilgi erişimi) ve relari-ai/continuous-eval (RAG değerlendirmesi) döndürdü; hiçbiri bizim tarayıcıyı soru dosyası üzerinde koşup geçmiş tutmuyor, recall@k hesabı zaten `olcum.isabet`'te tek satır. Adaylar açılmadı (doğrulanmadı)."
+aranan = ["information retrieval evaluation recall at k python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_sinav_kurallari"
+yol = "omurga/kesif/kurallar/sinav.py"
+neden = "Kalıcı sınavın saf kuralları (15.12, K-332): sınav dosyasının iki biçimini (ihtiyaç başına kisa/cumle/kabul/zorluk ya da altın set [[sorgu]]) sorulara indirir, kip başına sayar, metin taşımayan özet ve soru tablosu, önceki koşuyla fark. Ölçüm `olcum.degerlendir`'den; aynı 'information retrieval evaluation recall at k python' araması (bkz. kesif_sinav) hazır karşılık vermedi."
+aranan = ["information retrieval evaluation recall at k python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_sinav_kol"
+yol = "omurga/kesif/sinav_kol.py"
+neden = "Kalıcı sınavın ölçüm kolları ve sayaçları (15.12, 9. tur ölçüm dürüstlüğü): model açıkken cümlede iki taban (yalnız ad tahmini: arama hattı yok, katalogda çözülen sıra; yalnız model sorguları: ad tahmini kapalı RRF), soru başına tek model önerisi (`--taze-model`), ölçülemeyeni unutup yeniden ölçme ve `sys.addaudithook` ile HTTPS, Codex ve öteki süreç sayımı. Ürünün kendi `model.oneri`, `katalog.ad_coz`, `siralama.kaynastir` parçalarını bağlar. 15.12 'ranking evaluation mrr significance test' sorgusu AmenRa/ranx (MIT, 713 yıldız; sıralama değerlendirme ve karşılaştırma kütüphanesi) ve Kaleidophon/deep-significance (GPL-3.0) döndürdü: ikisi de hazır koşu çıktısını puanlar, bizim tarayıcıyı kol kol koşmaz; ranx numba/numpy ister (yeni bağımlılık yasak). Adaylar açılmadı (doğrulanmadı)."
+aranan = ["ranking evaluation mrr significance test"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_sinav_rapor"
+yol = "omurga/kesif/kurallar/sinav_rapor.py"
+neden = "Kalıcı sınavın tabloları (15.12, saf; kurallar/sinav.py tavanı aşmasın diye ayrıldı): payda n−ö, Wilson aralığı, MRR@10, fark (ölçülemeyen varsa karşılaştırılamaz), eşli karşılaştırma, yıldız katmanı, 'hazır araç yok' satırı, soru tablosu. Aynı 'ranking evaluation mrr significance test' araması (bkz. kesif_sinav_kol): ranx gibi kütüphaneler rapor tablosu değil metrik verir; bizim metin taşımayan Markdown biçimimize hazır karşılık yok."
+aranan = ["ranking evaluation mrr significance test"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif_istatistik"
+yol = "omurga/kesif/kurallar/istatistik.py"
+neden = "Wilson %95 aralığı, MRR@10 ve kesin McNemar (≈ 30 satır, yalnız standart kütüphane; 15.12). 15.12 'wilson score interval mcnemar exact test' sorgusu yalnız JS paketleri (erikfox/wilson-interval MIT 8 yıldız, msn0/wilson-score-interval MIT 32 yıldız) döndürdü. Bilinen Python karşılıkları statsmodels (proportion_confint method='wilson', mcnemar exact) ve scipy.stats.binomtest bu aramada çıkmadı (künye bilgisi, doğrulanmadı); ikisi de kilitli pyproject'e ağır bağımlılık ekler, üç formül için değmez."
+aranan = ["wilson score interval mcnemar exact test"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_test_agsiz"
+yol = "omurga/kesif/conftest.py"
+neden = "Keşifçi testleri ağa çıkamasın (15.12, 9. tur test kalitesi B1): autouse fikstür urlopen, soket ve Codex sürecini pytest.fail'e bağlar, GitHub çağrısını CLI yerine (kapalı) HTTPS'e yönlendirir; tarama testleri gerçek kaynaklar.toml yerine küçük sabit kaynak listesine bağlanır. 15.12 'pytest block network access' sorgusu ağ düzeyi DNS engelleyicileri (AdguardTeam/AdGuardHome, 0xERR0R/blocky) döndürdü, pytest eklentisi çıkmadı. Bilinen miketheman/pytest-socket (künye, doğrulanmadı) yalnız soketi kapatır: `gh` ve `codex` alt süreçlerini yakalamaz ve kilitli pyproject'e bağımlılık ekler."
+aranan = ["pytest block network access"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_onbellek"
+yol = "omurga/kesif/onbellek.py"
+neden = "GitHub cevaplarının isteğe bağlı disk önbelleği (15.12, K-332; ≈ 30 satır): sınavı kotayı yakmadan yeniden koşmak için, yalnız `--sinav --onbellek` ile açılır, 7 gün tazelik, hata saklanmaz, gövde ayrıştırılmadan saklanır. 15.12 'http response disk cache python' sorgusu requests-cache/requests-cache (BSD-2, 1.515 yıldız) ve karpetrosyan/hishel (BSD-3, 424 yıldız) döndürdü: ikisi de requests/httpx istemcisine takılır, bizim GitHub çağrımız `gh api` süreci ya da urllib; kilitli pyproject'e bağımlılık ekler ([[elenen]])."
+aranan = ["http response disk cache python"]
+son_bakis = "2026-12-15"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_butce"
+yol = "omurga/kesif/butce.py"
+neden = "Keşifçi arama bütçesi (T10 A1 ve A1b ölçüldü, 16.12'den beri varsayılan 8 arama, ≈ 80 satır): bir ihtiyacın GitHub arama varyantlarını özgün cümle ve model alt sorguları arasında eşit paylaştırır (liste sonu düşer), yapılan ve atlanan aramayı sayar; tek zenginleştirmede alt sorgu yalnız aday toplar. Kendi varyant listemiz üstünde kural; 15.12 'search query budget rate limiter' (--modelsiz) yalnız istek hızı sınırlayıcıları döndürdü (animir/node-rate-limiter-flexible, express-rate-limit, didip/tollbooth): hız sınırlar, hangi sorgunun düşeceğine karar vermez."
+aranan = ["search query budget rate limiter"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kosul"
+yol = "omurga/kesif/kurallar/kosul.py"
+neden = "Deney T10 (P1, P2; amaç belirtimi): dışlanan sözcüğün ve olumsuz işaretin aramadan ayıklanması, Türkçe ve koşullu sorgunun model kapısı (≈ 70 satır, saf; genel işlev sözcükleri, araç adı yok). 15.12 'negation aware search query rewriting' koşusu (--modelsiz) ast-grep, comby (kod yeniden yazma), RediSearch, algolia/autocomplete, pgbouncer sorgu yönlendirme döndürdü: hiçbiri arama sorgusundan olumsuz koşulu ayıklamıyor; dil algılama kütüphaneleri (lingua, langdetect) yeni bağımlılık ve kısa sorguda zayıf, gereken yalnız Türkçe/değil kapısı."
+aranan = ["negation aware search query rewriting"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_amac"
+yol = "omurga/kesif/amac.py"
+neden = "Keşifçi amaç belirtimi (tur 10 T1, T2; ≈ 140 satır; `--amac`, `--kisit`, `--haric`, `--bicim`, `--ihtiyac-json`): tek model çağrısının istemi, çağıranın amacının şemayla (`kesif_amac`) denetimi, istenmeyenin aramadan ayıklanması, belirtimin sonuca yazılması. 16.12 'llm requirement spec extraction structured json' (--modelsiz) dottxt-ai/outlines (yerel modelde kısıtlı çözümleme), google/langextract (Gemini API ile belgeden alan çıkarma), Zipstack/unstract, github/spec-kit (kayıtta parcasini-al: clarify/specify yöntemi) döndürdü: abonelikteki CLI'ın kendi şemalı çıktısı zaten var; girdi/varsayım işaretli ihtiyaç belirtimini aramaya ve hakeme bağlayan parça yok."
+aranan = ["llm requirement spec extraction structured json"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_amac_kural"
+yol = "omurga/kesif/kurallar/amac.py"
+neden = "Amaç belirtiminin saf kuralları (tur 10 T1-T3, ≈ 140 satır): çağıranın amacını şema biçimine getirme (her koşul girdi), model belirtimiyle birleşim, hakemin kaynaklı koşul listesi (kesilmez; belirtim yokken cümle koşul yapılmaz), varsayım listesi ve tablo satırı. Arama kesif_amac kaydında (aynı koşu)."
+aranan = ["llm requirement spec extraction structured json"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_model_cagri"
+yol = "omurga/kesif/model_cagri.py"
+neden = "Keşifçi model çağrısı ve cevap önbelleği (≈ 110 satır; `model.py`'den bölündü, tavan 300 satır): şemalı tek soru (CodexGoz.sor ya da verilen sorucu), kalıp dışı öğe süzgeci, şema denetimi, depo dışı önbellek; model yolu ve hakem aynı katmanı kullanır. Hazır parça araması kesif_model kaydında ('llm query expansion search'): GitHub depo aramasına model önerisi bağlayan hazır parça yok; çağrı resmî CLI ile."
+aranan = ["llm query expansion search"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_hakem"
+yol = "omurga/kesif/hakem.py"
+neden = "Keşifçi hakeminin bağdaştırıcısı (tur 10 T4, ≈ 100 satır; `LONCA_HAKEMLI`, `LONCA_HAKEM=codex|claude`, `LONCA_HAKEM_MODEL`): havuzun README girişini okur, tek şemalı çağrı (Codex göz kipi ya da araçsız, ayarsız, oturumsuz, 45 sn kutulu `claude -p`), model önbelleği; hakem düşerse hüküm yok, sonuç tam. 15.12 'llm relevance judge with evidence quotes' (--modelsiz, deneme/t10-hakem) JudgmentLabs/judgeval, Awesome-LLM-as-a-judge, 2akouwu/reverify döndürdü: arama adayına alıntı doğrulamalı koşul hükmü veren kütüphane yok."
+aranan = ["llm relevance judge with evidence quotes"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_hakem_kural"
+yol = "omurga/kesif/kurallar/hakem.py"
+neden = "Hakemin saf kuralları (tur 10 T4, ≈ 150 satır): kör ve karışık aday havuzu (ad tahminleri dahil), çitli istem, alıntının aday metninde geçtiğinin yazım farkına dayanıklı denetimi, kanıttan etiket (yalnız girdi koşulunun kanıtlı ihlali eler, varsayım geriletir, unknown elemez), yeniden sıralama. Arama kesif_hakem kaydında; LLM-as-judge çatıları (judgeval, deepeval) puan üretir, alıntı doğrulamalı koşul hükmü vermez."
+aranan = ["llm relevance judge with evidence quotes"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_hukum"
+yol = "omurga/kesif/kurallar/hukum.py"
+neden = "Hakemin genel hükmü (tur 10 T4, ≈ 110 satır, saf): kullan / catalla-ya-da-parca / hicbiri / belirsiz koddan çıkar; hicbiri yalnız kapsam tam, ad tahminleri yargılanmış, her aday kanıtla çiğniyorsa; kapsam satırı. Arama kesif_hakem kaydında (aynı koşu)."
+aranan = ["llm relevance judge with evidence quotes"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_sinav_kosul"
+yol = "omurga/kesif/kurallar/sinav_kosul.py"
+neden = "Kalıcı sınavın koşul ve hüküm ölçüsü (tur 10 T5, ≈ 110 satır, saf; kurallar/sinav.py tavanı aşmasın diye ayrı): soru dosyasındaki ihlal/yakin/not/kosul/tip/amac alanlarının denetimi, kip başına ihlal ve yakın deponun ilk 3'te sayımı, hakem hükmü dağılımı, metin taşımayan tablo. Aynı 'information retrieval evaluation recall at k python' araması (bkz. kesif_sinav): IR değerlendirme kütüphaneleri (ranx, pytrec_eval) koşul ihlali ve hüküm dağılımı saymaz."
+aranan = ["information retrieval evaluation recall at k python"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+# Tur 10 T7 (deneme/t11-web'den taşındı, 2026-12-16): web aramalı aday üreticisi. Önce var mı (o dalda,
+# `once-var-mi --modelsiz`): "llm web search candidate tool discovery", "verify github repository exists api",
+# "agentic search alternatives finder", "llm output url validation filter": gpt-researcher, khoj (genel araştırma
+# ajanı; aday doğrulama yok, API anahtarı ister), firecrawl, crawl4ai (site kazıma), PyGithub (yalnız REST istemcisi).
+[[yazilan]]
+ad = "kesif-web"
+yol = "omurga/kesif/web.py"
+neden = "Abonelik CLI'larının (Codex --search, Claude WebSearch/WebFetch) web aramasıyla aday üretimi: oto (önce Codex, düşerse bir kez Claude), amaç belirtimli istem (istenmeyen yalnız eleme koşulu), önbellek, isteğe bağlı iz; hazır araştırma ajanları (gpt-researcher, khoj) aday doğrulamaz ve API anahtarı ister"
+aranan = ["llm web search candidate tool discovery", "agentic search alternatives finder"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "aylik"
+
+[[yazilan]]
+ad = "kesif-web-dogrula"
+yol = "omurga/kesif/web_dogrula.py"
+neden = "Web adayını GitHub repos/ ve ecosyste.ms kayıt uç noktasıyla doğrulayan ince yapıştırıcı (mevcut `gh_oku`, `https_oku`); bağlantı yalnız doğrulanmış kayıttan; PyGithub yalnız istemci"
+aranan = ["verify github repository exists api"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif-web-suz"
+yol = "omurga/kesif/kurallar/web_suz.py"
+neden = "Model çıktısının saf süzgeci (kaynaksız, biçim dışı, talimat benzeri metin) ve tablo bölümü; bize özgü şema ve `temizle` üstüne"
+aranan = ["llm output url validation filter"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kanit"
+yol = "omurga/kesif/kurallar/kanit.py"
+neden = "Hakem alıntısının saf denetimi (tur 10 denetim 4, ≈ 70 satır): yalnız açıklama ve README, sözcük sınırı, en az 3 sözcük ya da 15 harf, sıralı üç nokta parçaları, olumsuzlanmış geçişin reddi, dil koşulunun GitHub dilinden. Arama kesif_hakem kaydında ('llm relevance judge with evidence quotes'): LLM-as-judge çatıları alıntıyı kaynak metinde sınamaz; olumsuzluk algılama kütüphaneleri (negspaCy) yeni bağımlılık ve tıbbi metne özgü."
+aranan = ["llm relevance judge with evidence quotes"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+# Deney t12 (16.12, küçük ve yeni araç): az bilinen doğrulama setinde (D: katalogda 50-199 yıldız, E: katalog dışı
+# Show HN aracı; 20'şer soru, kısa + cümle) ölçüldü; karar kuralı: tek başına D ya da E'de ≥ 3 yeni ilk 10 isabeti ve
+# ilk 3 bozulmaz. Alınanlar: yıldızsız katalog listesi ve taze katalog (`kucuk.py`, `taze-kur`).
+[[yazilan]]
+ad = "kesif-kucuk-puan"
+yol = "omurga/kesif/kurallar/kucuk_puan.py"
+neden = "Küçük araç puanı (saf, ≈ 70 satır; sahip 16.12): yıldız yerine içerik (bm25 sırası, karşılanan terim), dosyadaki alanlardan kalite (açıklama, lisans, konu, arşiv) ve donma tarihine göre yumuşak güncellik; yıldız yalnız eşitlik bozar. Geliştirme setinde yıldızsız katalog listesi ilk 3/ilk 10: 2/7 (yalnız bm25) → 7/11; az bilinen D 3/11 → 6/11, taze E 3/3 → 4/5. Hazırı yok: bu alanlarla ve donma tarihiyle tanımlı sıralama bize özgü, öğrenen sıralayıcı (LightGBM LTR) eğitim verisi ister"
+aranan = ["repository ranking freshness quality score"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif-gomme"
+yol = "omurga/kesif/gomme.py"
+neden = "Derin kipin gömme kanalı (≈ 90 satır; yalnız hakem havuzu): fastembed (bge-small-en) parça dizininde kaba tarama, kosinüs + 0,03·log yıldız. Hazırı: fastembed kodlayıcı, numpy tarama; vektör veritabanı (sqlite-vec, qdrant) bu boyutta kaba taramaya üstün değil ve yeni bağımlılık. Az bilinen sette havuza D 7 → 11/40, doğrulama C 11 → 13/30. Paket isteğe bağlı (`uv run --with fastembed==0.10.0`); kilitli bağımlılığa ekleme izin sisteminde reddedildi, sahip kararı"
+aranan = ["fastembed sqlite vector search local"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif-gomme-ara"
+yol = "omurga/kesif/gomme_ara.py"
+neden = "Gömme aramasının ayrı süreci (≈ 75 satır): numpy ve fastembed yalnız burada yüklenir, ≈ 0,9 GB iş bitince geri verilir; hızlı arama hiç yüklemez. Hazırı: fastembed kodlayıcı, numpy tarama"
+aranan = ["fastembed sqlite vector search local"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif-gomme-kur"
+yol = "omurga/kesif/gomme_kur.py"
+neden = "Gömme dizini kurucusu (≈ 60 satır): katalogda olup dizinde olmayan satırları parça parça gömer, yarıda kalan koşu sürer; t10 ve t12 dizinleri bu biçime taşındı (787.554 belge, 647 MB)"
+aranan = ["fastembed sqlite vector search local"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif-kucuk"
+yol = "omurga/kesif/kucuk.py"
+neden = "Ek kanallar ve tek yuva kuralı (I-409, ≈ 150 satır): yıldızsız katalog, taze katalog, kaynak dizini (ve derin kipte gömme) tek kota tablosuyla ilk 10'un son yerlerine (ilk 3 değişmez; ölçülen kota taze 1, dizin 2), hakemli ya da derin koşuda kanal başına ilk 5 hakem havuzuna; taze katalogun yaşı tabloda. Hazırı yok: yerel katalogda 'search result diversification' pyversity (gömme ister, MMR), 'rank fusion interleaving' ranx, rag-fusion (puanlı RRF; yuva kotası değil) döndürdü. GitHub araması bu deneyde kapalıydı (kota), arama yerel katalogda yapıldı"
+aranan = ["search result diversification", "rank fusion interleaving"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_dizini"
+yol = "omurga/kesif/kaynak_dizini.py"
+neden = "Kaynak dizininin şeması, yazımı ve sorguları: aday listesi (araç başına en iyi satırın bm25'i × log yıldız × log bağımsız hub), maden haritası (bölüm başına), komşular (dar bölümde birlikte geçiş), 'N listede', sınavın yalnız-dizin kanalı (FTS5 ve düz SQL; ürün kapısı kesif_kaynak_yuva). 16.12 'search engine over all awesome lists' koşusu yalnız listelerin kendisini döndürdü (sindresorhus/awesome, awesome-mac); indeksleyici ya da sorgu katmanı çıkmadı. Hazır parça: awesome.ecosyste.ms (liste seçimi), SQLite FTS5 (stdlib)"
+aranan = ["search engine over all awesome lists"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_okur"
+yol = "omurga/kesif/kaynak_okur.py"
+neden = "Derleme biçimlerinin saf okuyucuları (Markdown liste, CNCF JSON, düz YAML ön bilgi, CSV, Stack Exchange sorusu) ortak satıra (≈ 200 satır). 16.12 'awesome list markdown parser to json' ve 'extract links and headings from markdown files python' koşuları ayrıştırıcı döndürmedi (docling, markitdown: belge çevirici). pyyaml yalnız dev geçişli (pymupdf): eklenmedi, gereken yalnız 'anahtar: değer' ve '- madde'"
+aranan = ["awesome list markdown parser to json", "extract links and headings from markdown files python"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_indir"
+yol = "omurga/kesif/kaynak_indir.py"
+neden = "Hub kaydını parçalara bölen ve resmî uçlardan (awesome.ecosyste.ms liste dizini, GitHub README ve ağaç, raw, CNCF veri dosyası) indiren bağlayıcı (≈ 180 satır; istek bütçesi, 429'da durur). Bizim kaydımıza özgü yapıştırıcı; hazırı olamaz"
+aranan = ["awesome list markdown parser to json"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_yuva"
+yol = "omurga/kesif/kaynak_yuva.py"
+neden = "Kaynak dizininin ürün kapısı: yuva (listede olmayan doğrulanmış aday ilk 10'un son yerlerine), canlı doğrulama, komşular hakem havuzuna; Keşifçi'nin kendi sıralama ve doğrulama kuralına bağlı, hazırı olamaz (bkz. kesif_kaynak_dizini koşusu)"
+aranan = ["search engine over all awesome lists"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_dizinle"
+yol = "omurga/kesif/kaynak_dizinle.py"
+neden = "Kaynak dizininin dizinlenmesi: katalog yıldızı, kopya liste kümesi (örtüşme kuralı, birleşim-bul), kişisel yıldız dökümü kuralı, bağımsız hub sayısı, aday sırası tablosu, FTS5 (düz SQL). Hazırı yok (bkz. kesif_kaynak_dizini koşusu)"
+aranan = ["search engine over all awesome lists"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_kaynak_kur"
+yol = "omurga/kesif/kaynak_kur.py"
+neden = "Kaynak dizini kurucusu: sürdürülebilir indirme kopyada (bitince rename), bayat parçanın silinmesi, disk ve boyut sınırı. Hazırı yok (bkz. kesif_kaynak_dizini koşusu)"
+aranan = ["search engine over all awesome lists"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_yigin_dokum"
+yol = "omurga/kesif/yigin_dokum.py"
+neden = "Stack Exchange softwarerecs'in API 2.3 ile sürdürülebilir indirilmesi (≈ 90 satır): günlük sayaç, backoff, kota payı, kullanıcı alanı süzgeçle dışarıda. t11'in 'stack exchange api client' koşusu yalnız 1 yıldızlı sarmalayıcı döndürmüştü; tek uç için kütüphane gerekmez"
+aranan = ["stack exchange api client"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_aile"
+yol = "omurga/kesif/aile.py"
+neden = "Keşifçi'nin model ailesi seçimi (sahip 16.12: Codex'in yanına Claude): adım başına sıralı aile, düşen aileden ötekine bir kez geçiş, sınırı dolanın bitiş saatine dek işaretlenmesi, web'de iki ailenin eşzamanlı koşusu ve geç kalanın süreç grubunun kapanması. Hazır yönlendiriciler (LiteLLM Router, OpenRouter fallbacks) API anahtarıyla HTTP çağırır; abonelik girişi yalnız resmî CLI'da kalır, proxy yasak (genel kural): CLI süreçlerini ve kendi önbelleğimizi saran ince yapıştırıcı"
+aranan = ["llm provider fallback cooldown"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_toplu"
+yol = "omurga/kesif/toplu.py"
+neden = "Keşifçi'nin depo ölçüsü GraphQL toplu okuması ve kalıcı ölçü/README önbelleği (16.12, ≈ 150 satır): `gh api graphql` ile 50 depo bir istek, cevap REST repo biçimine çevrilir, gelmeyen REST'e düşer; ölçü 7, README 30, 404 1 gün diskte (`onbellek.oku`/`yaz` üstüne). Bilinen seçenekler (PyGithub yalnız REST; githubkit ve gql GraphQL istemcisi) kilitli pyproject'e bağımlılık ekler ve `gh` girişini kullanmaz; toplu sorgu tek bir dizedir, istemci gerekmez."
+aranan = ["github graphql batch repository metadata"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_hak"
+yol = "omurga/kesif/hak.py"
+neden = "Keşifçi'nin GitHub çekirdek hakkı koruması (16.12, ≈ 60 satır): koşu başında `rate_limit` bir kez okunur, kalan 500'ün altındaysa kısık kip; hak koşuda biterse aday aday notlar tek eksik nedenine iner. Oran sınırlayıcı kütüphaneler (ör. ratelimit, limits) istek hızını sınırlar, paylaşılan hesabın kalan hakkına göre işi kısmaz."
+aranan = ["github api rate limit guard"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_komut"
+yol = "omurga/kesif/komut.py"
+neden = "`once-var-mi` komut satırı ayrıştırıcısı ve koşu açılışı (16.12, `once_var_mi.py`'den bölündü, ≈ 90 satır): argparse üstüne, yeni iş yok."
+aranan = ["argparse subcommand validation"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_yenilik"
+yol = "omurga/kesif/yenilik.py"
+neden = "Haftalık 'yeni ne çıktı' komutu (I-394; 16.12): beslemeleri eşzamanlı okur, depoları birleştirir, canlı ölçüyü GraphQL'le toplu okur (`toplu.sorgu`), eler, daha önce gösterileni atlar, `[[yazilan]]` sorgularıyla eşleşeni ve en iyi 15'i yazar. Hazır besleme okuyucular (Miniflux, FreshRSS) okumayı verir ama depo birleştirme, GitHub ölçüsü, çöp eleme ve kendi kayıtlarımızla eşleşme yok; GitHub Trending izleyicileri (bonfy/github-trending) yalnız arşivler"
+aranan = ["github trending digest", "new open source tools weekly digest"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_yenilik_kaynak"
+yol = "omurga/kesif/yenilik_kaynak.py"
+neden = "Yenilik taramasının besleme okumaları (16.12): RSS/Atom'dan yalnız başlık, bağlantı, tarih ve depo kök adresi, sınırlı düzenli ifadeyle (XML ayrıştırıcısı yok: DTD ve varlık genişletme riski sıfır, kilitli `sinirlar.toml` genişlemez). feedparser kilitli pyproject'e bağımlılık ekler ve tam ayrıştırma (HTML temizleme, varlık) bu iş için gerekmez"
+aranan = ["rss feed parser", "extract github links from newsletter"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"
+
+[[yazilan]]
+ad = "kesif_yenilik_suz"
+yol = "omurga/kesif/yenilik_suz.py"
+neden = "Yenilik taramasının saf kuralları (16.12): çöp eleme (çatal, arşivli, açıklamasız, lisanssız, liste/ders, şişirilmiş yıldız: genç depoda günde 100+ yıldız ve çatal, sürüm, konu izlerinden ikisi yok), yıldızsız sıralama ve `[[yazilan]]` eşleşmesi. Sahte yıldız araçları (ör. StarScout) tam olay geçmişi ister; bizim tek GraphQL okumamızla çalışan genel kural yok"
+aranan = ["fake github stars detection", "github repository quality score"]
+son_bakis = "2026-12-16"
+bakis_sikligi = "ceyreklik"

@@ -7,7 +7,7 @@ eksik."""
 
 import time
 
-from omurga.kesif._dis import BICIM_HATASI, Taranamadi, github, json_oku
+from kesifci._dis import BICIM_HATASI, Taranamadi, github, json_oku
 
 HAK_TAVANI = 500  # kalan çekirdek hak bunun altındaysa kısık kip
 DURUM: dict[str, float | None] = {"kalan": None, "sifir": None}  # bilinmiyorsa None
@@ -31,14 +31,14 @@ def kisik() -> bool:
 def kisik_satiri() -> str:
     """Kısık kipin stderr satırı."""
     return (
-        f"once-var-mi: GitHub hakkı az (kalan {DURUM['kalan']:.0f} < {HAK_TAVANI}): kısık kip, "
+        f"kesifci: GitHub hakkı az (kalan {DURUM['kalan']:.0f} < {HAK_TAVANI}): kısık kip, "
         "README okunmuyor, alt sorgular zenginleşmiyor"
     )
 
 
 def bitti_mi(not_: str) -> bool:
     """Not GitHub'ın birincil kota iletisi mi ("API rate limit exceeded"; ikincil sınırın iletisi
-    "exceeded a secondary rate limit" sayılmaz: o kısa bekler, `omurga.ag` yeniden dener)."""
+    "exceeded a secondary rate limit" sayılmaz: o kısa bekler, `kesifci.dis.ag` yeniden dener)."""
     return "rate limit exceeded" in not_.lower()
 
 

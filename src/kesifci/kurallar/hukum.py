@@ -13,11 +13,11 @@
 
 from typing import Any, NamedTuple
 
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import kanit
-from omurga.kesif.kurallar.amac import Kosul
-from omurga.kesif.kurallar.olcum import eksik_kaynaklar
-from omurga.kesif.kurallar.temel import Aday, hucre
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import kanit
+from kesifci.kurallar.amac import Kosul
+from kesifci.kurallar.olcum import eksik_kaynaklar
+from kesifci.kurallar.temel import Aday, hucre
 
 Etiketler = dict[str, tuple[str, int]]  # ad → (etiket, karşılanan zorunlu)
 Yargi = tuple[Etiketler, dict[str, dict[int, str]]]  # etiketler ve koşul durumları

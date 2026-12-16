@@ -3,9 +3,9 @@ sınanır; yalnız girdi koşulunu kanıtla çiğneyen elenir, varsayım yalnız
 elemez; "kullan" için iş ve bütün girdi zorunluları kanıtlı; işi kanıtlı ama girdisi bilinmeyen
 "dogrula"; kapsam sağlamsa kanıtsızlık "guclu-aday-yok", bozuksa "belirsiz"."""
 
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import hukum
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import hukum
 
 AMAC = kam.birlestir(
     {"is": "Lint markdown.", "bicim": {"deger": "cli", "kaynak": "varsayim"},

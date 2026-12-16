@@ -18,8 +18,8 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from omurga.ag_acici import ACICI, SON_TARIH
-from omurga.baglayicilar.github import gh, kurulu
+from kesifci.dis.ag_acici import ACICI, SON_TARIH
+from kesifci.dis.github import gh, kurulu
 
 ZAMAN_ASIMI, GOVDE_AZAMI = 20, 2 * 1024 * 1024  # saniye; bayt (aşan cevap taranamadı)
 # saniye: istek başına toplam süre (bağlantı, başlık ve gövde; büyük gövdede her MB sınırı için

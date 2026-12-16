@@ -11,8 +11,8 @@ import pathlib
 import sqlite3
 import sys
 
-from omurga.kesif import katalog as kc
-from omurga.kesif._dis import Hata, Taranamadi, Uygulanamaz, ZamanAsimi, calistir, json_oku
+from kesifci import katalog as kc
+from kesifci._dis import Hata, Taranamadi, Uygulanamaz, ZamanAsimi, calistir, json_oku
 
 SURE = 60  # arama süreci (sn): dizin ve model yükleme ≈ 3-5 sn
 
@@ -30,7 +30,7 @@ def acik() -> bool:
 
 def ara(sorgu: str, azami: int) -> list[int]:
     """`gomme_ara`'nın ayrı süreçteki cevabı: katalog satır numaraları, puan sırasıyla."""
-    komut = [sys.executable, "-m", "omurga", "gomme-ara", f"--azami={azami}", "--", sorgu]
+    komut = [sys.executable, "-m", "kesifci", "gomme-ara", f"--azami={azami}", "--", sorgu]
     try:
         return [int(i) for i in json_oku(calistir(komut, zaman_asimi=SURE), tur=list)]
     except (Hata, ZamanAsimi, Taranamadi) as hata:

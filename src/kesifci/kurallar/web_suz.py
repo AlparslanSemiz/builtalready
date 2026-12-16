@@ -1,4 +1,4 @@
-"""Web aramalı aday üreticisinin saf süzgeci (`omurga/kesif/web.py`): modelin şemaya uymuş çıktısı
+"""Web aramalı aday üreticisinin saf süzgeci (`src/kesifci/web.py`): modelin şemaya uymuş çıktısı
 güvenilmeyen veridir. Kaynağı (https adresi) olmayan aday alınmaz; ad biçimi kayda göre sınanır
 (GitHub `sahip/ad`, paket adı); metin `temizle`'den geçer; gerekçe kısa, tek satır, bağlantı ve
 kod karakterleri atılmış "modelin sözü"dür (hiçbir bağlantı izlenmez, hiçbir metin çalıştırılmaz).
@@ -8,8 +8,8 @@ import re
 from collections import Counter
 from typing import Any
 
-from omurga.kesif.kurallar.siralama import rrf_sirasi
-from omurga.kesif.kurallar.temel import REPO_ADI, hucre, temizle
+from kesifci.kurallar.siralama import rrf_sirasi
+from kesifci.kurallar.temel import REPO_ADI, hucre, temizle
 
 WebAday = dict[str, Any]  # ad, kayit, urller, gerekce (+ doğrulamadan sonra: bayrak, aday)
 PAKET_ADI = re.compile(r"@?[a-z0-9][\w.-]*(?:/[\w.-]+)*", re.IGNORECASE)

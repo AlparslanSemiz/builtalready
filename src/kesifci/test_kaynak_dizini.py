@@ -11,15 +11,15 @@ import sqlite3
 
 import pytest
 
-from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_dizinle as dz
-from omurga.kesif import kaynak_kur as kur
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import web
-from omurga.kesif._dis import Taranamadi, Uygulanamaz
-from omurga.kesif.conftest import kaynak_satiri as _s
-from omurga.kesif.kaynak_okur import Satir
-from omurga.kesif.kurallar.temel import depo_mu
+from kesifci import kaynak_dizini as kd
+from kesifci import kaynak_dizinle as dz
+from kesifci import kaynak_kur as kur
+from kesifci import once_var_mi as ovm
+from kesifci import web
+from kesifci._dis import Taranamadi, Uygulanamaz
+from kesifci.conftest import kaynak_satiri as _s
+from kesifci.kaynak_okur import Satir
+from kesifci.kurallar.temel import depo_mu
 
 
 def test_aday_listesi_katalog_disi_github_disi_ve_bagimsiz_hub(dizin):
@@ -135,7 +135,7 @@ def test_bolum_adi_aracin_kendi_sozunden_hafif(tmp_path):
 
 
 def test_web_istemine_maden_haritasi_yalniz_anahtarla(monkeypatch, dizin, tmp_path):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     duz = web.ISTEM.format(ihtiyac="backup")
     assert web.istem("backup") == duz  # varsayılan kapalı: ölçülen istem
     monkeypatch.setenv(web.HARITA, "1")
@@ -147,13 +147,13 @@ def test_web_istemine_maden_haritasi_yalniz_anahtarla(monkeypatch, dizin, tmp_pa
     assert all(a.startswith(("https://h.example#", "https://q.example")) for a in adresler)
     assert web.HARITA_METNI in web.istem("backup", {"is": "Back up files."})
     assert web.istem("zzzyok") == web.ISTEM.format(ihtiyac="zzzyok")  # eşleşme yok
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
     assert web.istem("backup") == duz
 
 
 def test_sinav_yalniz_dizin_kanali_modelsiz_ve_kosulu_ayri(monkeypatch, dizin, tmp_path, capsys):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
-    monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(ovm.sinav, "_commit", lambda: "x")
     sinav = tmp_path / "s.toml"
     sinav.write_text('[[ihtiyac]]\nkisa = "backup"\ncumle = "I need a backup tool"\n'
@@ -163,9 +163,9 @@ def test_sinav_yalniz_dizin_kanali_modelsiz_ve_kosulu_ayri(monkeypatch, dizin, t
     assert "| kisa-kapali | 1/1" in cikti and "cumle-acik" not in cikti and "backup" not in cikti
     kayit = json.loads((tmp_path / "gecmis.jsonl").read_text())
     assert kayit["kosullar"]["kanal"] == "yalnız dizin" and kayit["model"]["acik"] is False
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
     assert "kaynak-dizini" in kd.sinav_tara("backup")["taranamadi"]
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("KESIF_KAYNAK_DOSYA", str(dizin))
     assert kd.sinav_tara("backup")["bakilan_kaynaklar"] == ["kaynak-dizini"]
 
 

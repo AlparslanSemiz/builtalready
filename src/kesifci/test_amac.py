@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from omurga.kesif import amac
-from omurga.kesif import model as km
-from omurga.kesif import once_var_mi as ovm
-from omurga.kesif.test_model import CUMLE, aday, sayan, sonuc
+from kesifci import amac
+from kesifci import model as km
+from kesifci import once_var_mi as ovm
+from kesifci.test_model import CUMLE, aday, sayan, sonuc
 
 CEVAP = {
     "is": "Serve apps behind a reverse proxy with automatic TLS.",

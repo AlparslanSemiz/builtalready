@@ -4,7 +4,7 @@ aday ağırlıklar sıfırken de geride; yıldız yalnız eşitlik bozar."""
 
 from datetime import date
 
-from omurga.kesif.kurallar import kucuk_puan as kp
+from kesifci.kurallar import kucuk_puan as kp
 
 DONMA = date(2026, 10, 22)
 

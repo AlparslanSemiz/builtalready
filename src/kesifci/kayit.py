@@ -5,15 +5,15 @@ gösterim lisansı. Sıra ve aday kümesi değişmez."""
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import ihtiyac as ki
-from omurga.kesif import katalog as kc
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import zengin as zg
-from omurga.kesif._dis import kaynaklar
-from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.paket import paket_notu
-from omurga.kesif.kurallar.siralama import kalite_notlari, tekil
-from omurga.kesif.kurallar.temel import Aday, gecen, kelimeler
+from kesifci import ihtiyac as ki
+from kesifci import katalog as kc
+from kesifci import kaynaklari as kk
+from kesifci import zengin as zg
+from kesifci._dis import kaynaklar
+from kesifci.kurallar import tablo as kt
+from kesifci.kurallar.paket import paket_notu
+from kesifci.kurallar.siralama import kalite_notlari, tekil
+from kesifci.kurallar.temel import Aday, gecen, kelimeler
 
 Sonuc = dict[str, Any]  # `once_var_mi.tara` çıktısı
 

@@ -1,4 +1,4 @@
-"""Paket yöneticisi dizinlerinde yerel arama (saf; ağ ve önbellek `omurga/kesif/paketler.py`).
+"""Paket yöneticisi dizinlerinde yerel arama (saf; ağ ve önbellek `src/kesifci/paketler.py`).
 Homebrew formül ve cask dizini önbellekte durur; sorgu terimleri ad ve açıklamada aranır, terimler
 dizindeki seyrekliğiyle (IDF) ağırlanır: uzun cümlede "container" gibi seçici terim "application"
 gibi genel terimden ağır basar. Formülün GitHub deposu (head, homepage, kaynak adresi) çözülürse
@@ -8,7 +8,7 @@ sayısı kullanım kanıtıdır (kalite sinyali)."""
 import math
 import re
 
-from omurga.kesif.kurallar import siralama, temel
+from kesifci.kurallar import siralama, temel
 
 ESIK, UZUN_ESIK, AZAMI = 0.5, 0.3, 10  # ağırlıklı ilgi eşiği (üçten çok terimde düşük); aday
 BREW = "https://formulae.brew.sh"

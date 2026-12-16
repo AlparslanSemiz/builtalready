@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-from omurga.kesif import paketler as kp
-from omurga.kesif._dis import Taranamadi
-from omurga.kesif.kurallar import paket, temel
+from kesifci import paketler as kp
+from kesifci._dis import Taranamadi
+from kesifci.kurallar import paket, temel
 
 KAYIT = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
 
@@ -18,7 +18,7 @@ def ag_yok():
 @pytest.fixture(name="dizin")
 def _dizin(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
-    return tmp_path / "lonca-kesifci"
+    return tmp_path / "kesifci/onbellek"
 
 
 def test_onbellek_tazeyse_indirmez_ag_yoksa_bayat_cok_eskiyse_taranamadi(dizin):

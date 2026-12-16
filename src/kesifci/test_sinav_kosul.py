@@ -4,10 +4,10 @@ kâhin kolu yalnız `amac` taşıyan soruda ve amaç şemayla denetlenip çağı
 
 import pytest
 
-from omurga.kesif import model as km
-from omurga.kesif import sinav
-from omurga.kesif.kurallar import sinav as kural
-from omurga.kesif.kurallar import temel
+from kesifci import model as km
+from kesifci import sinav
+from kesifci.kurallar import sinav as kural
+from kesifci.kurallar import temel
 
 C1 = "I need a markdown linter that never needs any Node.js runtime at all"
 C2 = "I need a tool that turns my thoughts into finished tax forms automatically"
@@ -51,7 +51,7 @@ def sahte_tara(cagrilar):
 
 @pytest.fixture
 def ortam(tmp_path, monkeypatch):
-    monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
+    monkeypatch.setenv("KESIF_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
     oneri = {"queries": [], "names": []}
     monkeypatch.setattr(
@@ -143,7 +143,7 @@ def test_web_kolu_yalniz_anahtarla_ayni_oneriyle_web_ister(ortam, capsys, monkey
     sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
     assert "cumle-web" not in capsys.readouterr().out  # kapalı: kol listesi aynı
     assert kural.kipler(True, True) == kural.kipler(True, True, False)
-    monkeypatch.setenv("LONCA_SINAV_WEB", "1")
+    monkeypatch.setenv("KESIF_SINAV_WEB", "1")
     cagrilar.clear()
     sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
     assert "| cumle-web |" in capsys.readouterr().out

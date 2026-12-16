@@ -4,7 +4,7 @@
 import sys
 import unicodedata
 
-from omurga.kesif.kurallar import temel
+from kesifci.kurallar import temel
 
 
 def _satir(baslik, aciklama="", link="https://x.dev"):

@@ -7,39 +7,40 @@ from pathlib import Path
 
 import grimp
 
-PAKET, KAPI = "omurga.kesif", "omurga.kesif._dis"
+PAKET, KAPI = "kesifci", "kesifci._dis"
+DIS = "kesifci.dis"
 DIZIN = Path(__file__).parent
 
 
 def sinir_ihlalleri(cizge: grimp.ImportGraph) -> set[tuple[str, str]]:
-    """Kapı dışından omurgaya giden içe almalar: (paket modülü, içe aldığı omurga modülü)."""
+    """Kapı dışından dış parçalara (`kesifci.dis`) giden içe almalar: (paket modülü, içe aldığı)."""
 
-    def icinde(m: str) -> bool:
-        return m == PAKET or m.startswith(f"{PAKET}.")
+    def dis_mi(m: str) -> bool:
+        return m == DIS or m.startswith(f"{DIS}.")
 
     return {
         (m, h)
         for m in cizge.modules
-        if icinde(m) and m != KAPI
+        if m.startswith(f"{PAKET}.") and m != KAPI and not dis_mi(m)
         for h in cizge.find_modules_directly_imported_by(m)
-        if h.split(".")[0] == "omurga" and not icinde(h)
+        if dis_mi(h)
     }
 
 
 def test_paket_omurgaya_yalniz_dis_kapidan_baglanir():
-    assert sinir_ihlalleri(grimp.build_graph("omurga")) == set()
+    assert sinir_ihlalleri(grimp.build_graph("kesifci")) == set()
 
 
 def test_kapidan_gecmeyen_ice_alma_kirmizi():
     """Bilerek-yanlış: kapıyı atlayan içe alma yakalanır; kapının kendisi ve paket içi serbest."""
     cizge = grimp.ImportGraph()
-    cizge.add_import(importer="omurga.kesif.katalog", imported="omurga.ag")
-    cizge.add_import(importer="omurga.kesif.test_katalog", imported="omurga.baglayicilar.sema")
-    cizge.add_import(importer=KAPI, imported="omurga.ag")
-    cizge.add_import(importer="omurga.kesif.katalog", imported=KAPI)
+    cizge.add_import(importer="kesifci.katalog", imported="kesifci.dis.ag")
+    cizge.add_import(importer="kesifci.test_katalog", imported="kesifci.dis.sema")
+    cizge.add_import(importer=KAPI, imported="kesifci.dis.ag")
+    cizge.add_import(importer="kesifci.katalog", imported=KAPI)
     assert sinir_ihlalleri(cizge) == {
-        ("omurga.kesif.katalog", "omurga.ag"),
-        ("omurga.kesif.test_katalog", "omurga.baglayicilar.sema"),
+        ("kesifci.katalog", "kesifci.dis.ag"),
+        ("kesifci.test_katalog", "kesifci.dis.sema"),
     }
 
 

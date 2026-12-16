@@ -1,9 +1,9 @@
-"""Süre sınırlı HTTPS açıcısı (`omurga.ag.getir_bayt` kullanır): urllib'in varsayılan işleyicileri
-(vekil, TLS doğrulaması: `ssl.create_default_context`), yalnız isteğin kalan mutlak süresi
-(`SON_TARIH`) her adımda yeniden hesaplanır: DNS çözümü, her adres denemesi, TLS el sıkışması,
-gönderim ve her soket okuması (durum satırı, başlık, gövde). Bayt damlatan sunucu ya da takılan
-DNS isteği böyle asılı tutamaz. Yönlendirme yalnız HTTPS'e: http, ftp reddedilir (süre sınırı ve
-TLS yalnız HTTPS yolunda; açıcıda başka şemanın işleyicisi yok). Bilinçli seçim:
+"""Süre sınırlı HTTPS açıcısı (`kesifci.dis.ag.getir_bayt` kullanır): urllib'in varsayılan
+işleyicileri (vekil, TLS doğrulaması: `ssl.create_default_context`), yalnız isteğin kalan mutlak
+süresi (`SON_TARIH`) her adımda yeniden hesaplanır: DNS çözümü, her adres denemesi, TLS el
+sıkışması, gönderim ve her soket okuması (durum satırı, başlık, gövde). Bayt damlatan sunucu ya da
+takılan DNS isteği böyle asılı tutamaz. Yönlendirme yalnız HTTPS'e: http, ftp reddedilir (süre
+sınırı ve TLS yalnız HTTPS yolunda; açıcıda başka şemanın işleyicisi yok). Bilinçli seçim:
 `urllib.request.install_opener` ile kurulmuş açıcı kullanılmaz; vekil yalnız
 `urllib.request.getproxies`'ten (ortam değişkenleri, macOS'ta sistem ayarı)."""
 

@@ -1,13 +1,13 @@
-"""Keşifçi hakemi (deneysel; `LONCA_HAKEMLI=1`, seçim `amac.acik`, amaç belirtimiyle birlikte): amaç
+"""Keşifçi hakemi (deneysel; `KESIF_HAKEMLI=1`, seçim `amac.acik`, amaç belirtimiyle birlikte): amaç
 belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
 çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
-Bağdaştırıcı `LONCA_HAKEM=codex|claude` (yalnız o); verilmezse arayanın tersi (`aile.sirali`:
+Bağdaştırıcı `KESIF_HAKEM=codex|claude` (yalnız o); verilmezse arayanın tersi (`aile.sirali`:
 web'i cevaplayan aile, web yoksa öneriyi veren aile); iki aile de aradıysa ya da ters aile
 düşerse (ör. sınır dolu) kalan aile yargılar, notta "arayan ve yargılayan aynı aile". Hakeme
 adayı kimin, hangi kaynağın bulduğu gitmez (`kurallar/hakem.aday_verisi`). Havuz web adaylarını
 da içerir (`WEB_HAVUZ`). Claude yolu tek kurulumdan (`model_cagri.claude_sor`: bileşim
 koruyucusu) `claude -p` ARAÇSIZ (göz kipi), ayar kaynağı ve oturum kalıcılığı kapalı, boş geçici
-dizinde, model `LONCA_HAKEM_MODEL` (varsayılan sonnet), süre kutusu `SURE` sn. Cevap model
+dizinde, model `KESIF_HAKEM_MODEL` (varsayılan sonnet), süre kutusu `SURE` sn. Cevap model
 önbelleğinde (istem, bağdaştırıcı ve model karması). Hakem düşerse sıra değişmez, hüküm yok ve
 nedeni yazılır; sonucun tamlığı ve çıkış kodu etkilenmez."""
 
@@ -16,19 +16,19 @@ import os
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from omurga.kesif import aile, butce, web_dogrula
-from omurga.kesif import kaynaklari as kk
-from omurga.kesif import model_cagri as mc
-from omurga.kesif import zengin as zg
-from omurga.kesif.kurallar import amac as kam
-from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import hukum, kanit
-from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
+from kesifci import aile, butce, web_dogrula
+from kesifci import kaynaklari as kk
+from kesifci import model_cagri as mc
+from kesifci import zengin as zg
+from kesifci.kurallar import amac as kam
+from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import hukum, kanit
+from kesifci.kurallar.temel import depo_mu, readme_girisi
 
 SURUM, SURE, IKINCI_SURE = "2", 90, 120
 ACIK = {"unknown", kanit.SUPHELI}  # ikinci bakışta sorulacak durumlar
 PARCA = 12  # tek çağrıda aday: havuz bölünür, parçalar aynı anda (46 aday tek çağrıda 58 sn)
-BAGDASTIRICI, MODEL = "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
+BAGDASTIRICI, MODEL = "KESIF_HAKEM", "KESIF_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
 TERS = aile.TERS
 ARAYAN = "codex"  # öneri adımının ilk ailesi (aile bilinmezse arayan sayılır)
@@ -38,9 +38,9 @@ WEB_HAVUZ = 12  # web sırasının ilk bu kadarı havuzda (kaynaşmış listede 
 
 
 def bagdastirici(arayan: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
-    """(sıralı aileler, Claude modeli): açıkça verilen `LONCA_HAKEM` (codex | claude) yalnız o;
+    """(sıralı aileler, Claude modeli): açıkça verilen `KESIF_HAKEM` (codex | claude) yalnız o;
     yoksa `aile.sirali("hakem", arayan)`: arayanın tersi önce (I-407), sonra kalan aile. Arayan
-    verilmezse `ARAYAN`. Claude modeli `LONCA_HAKEM_MODEL` (varsayılan sonnet)."""
+    verilmezse `ARAYAN`. Claude modeli `KESIF_HAKEM_MODEL` (varsayılan sonnet)."""
     secim = os.environ.get(BAGDASTIRICI)
     aileler = (secim,) if secim in TERS else aile.sirali("hakem", set(arayan) or {ARAYAN})
     return aileler, os.environ.get(MODEL) or "sonnet"
