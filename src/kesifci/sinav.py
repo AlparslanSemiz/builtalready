@@ -35,17 +35,10 @@ from omurga.kesif.kurallar.temel import hucre, temizle
 from omurga.kesif.sinav_kol import Olcer, Tara
 
 ALTIN = "omurga/kesif/altin_sorgular.toml"
-DENEY = (
-    "LONCA_DENEY_AMAC",
-    "LONCA_DENEY_HAKEM",
-    "LONCA_HAKEM",
-    "LONCA_HAKEM_MODEL",
-    "LONCA_DENEY_DIL",
-    "LONCA_DENEY_ARAMA_BUTCESI",
-    "LONCA_DENEY_TEK_ZENGIN",
-    "LONCA_DENEY_ORTAK_KOTA",
-    "LONCA_DENEY_SURE",
-)  # koşu koşulu (karşılaştırılabilirlik)
+DENEY = ("LONCA_DENEY_AMAC", "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL",
+         "LONCA_DENEY_DIL", "LONCA_DENEY_ARAMA_BUTCESI", "LONCA_DENEY_TEK_ZENGIN",
+         "LONCA_DENEY_ORTAK_KOTA", "LONCA_DENEY_SURE", "LONCA_WEB",
+         "LONCA_WEB_IZ")  # fmt: skip  # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
 
 
 @dataclass(frozen=True)
@@ -194,7 +187,8 @@ def _amaclar(sorular: list[kural.Soru]) -> list[kural.Soru]:
 
 
 def _kipler(sorular: list[kural.Soru], ayar_: Ayar) -> list[str]:
-    return kural.kipler(ayar_.model, any(s.get("amac") is not None for s in sorular))
+    kahin = any(s.get("amac") is not None for s in sorular)
+    return kural.kipler(ayar_.model, kahin, os.environ.get("LONCA_SINAV_WEB") == "1")
 
 
 def olc(sorular: list[kural.Soru], olcer: Olcer, kipler: list[str]) -> tuple[list, int]:

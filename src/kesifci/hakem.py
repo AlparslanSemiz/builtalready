@@ -1,7 +1,8 @@
 """Keşifçi hakemi (tur 10 T4; açma `LONCA_DENEY_HAKEM=1`, amaç belirtimini de açar): amaç
 belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
 çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
-Bağdaştırıcı `LONCA_HAKEM=codex|claude` (varsayılan codex: arayanla aynı aile). Claude yolu
+Bağdaştırıcı `LONCA_HAKEM=codex|claude`; verilmezse web'i cevaplayan ailenin tersi, web yoksa
+codex. Havuz web adaylarını da içerir (`WEB_HAVUZ`). Claude yolu
 `claude -p` ARAÇSIZ (`--tools ""`, göz kipi), ayar kaynağı ve oturum kalıcılığı kapalı, boş
 geçici dizinde, en küçük ortamda, istem stdin'den yazılıp kapanır, model `LONCA_HAKEM_MODEL`
 (varsayılan sonnet), süre kutusu `SURE` sn. Cevap model önbelleğinde (istem, bağdaştırıcı ve
@@ -28,6 +29,8 @@ from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 SURUM, SURE = "1", 45
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
+TERS = {"codex": "claude", "claude": "codex"}
+WEB_HAVUZ = 12  # web sırasının ilk bu kadarı havuzda (kaynaşmış listede gerilerde kalsa da)
 
 
 def acik() -> bool:
@@ -35,9 +38,12 @@ def acik() -> bool:
     return os.environ.get(ANAHTAR) == "1"
 
 
-def bagdastirici() -> tuple[str, str]:
-    """(aile, model): `LONCA_HAKEM` (codex | claude; başka değer codex) ve Claude modeli."""
-    aile = "claude" if os.environ.get(BAGDASTIRICI) == "claude" else "codex"
+def bagdastirici(web_aile: str | None = None) -> tuple[str, str]:
+    """(aile, model): açıkça verilen `LONCA_HAKEM` (codex | claude); yoksa web'i cevaplayan
+    ailenin tersi (arayan ve yargılayan ayrı model, I-407); o da yoksa codex. Claude modeli
+    `LONCA_HAKEM_MODEL` (varsayılan sonnet). Ters aile düşerse aynı aileye dönülmez."""
+    secim = os.environ.get(BAGDASTIRICI)
+    aile = secim if secim in TERS else TERS.get(web_aile or "", "codex")
     return aile, (os.environ.get(MODEL) or "sonnet") if aile == "claude" else "-"
 
 
@@ -49,10 +55,14 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
     is_varsayim = any(v["alan"] == "is" for v in sonuc.get("varsayimlar") or [])
     kosul = [kh.is_kosulu(sonuc["amac"], sonuc["aranan"], is_varsayim)]
     kosul += kam.kosullar(sonuc["amac"])
-    havuz = kh.havuz(sonuc["adaylar"], (sonuc.get("ad_tahmini") or {}).get("bulunan", []))
+    web = sonuc.get("web") or {}
+    adlar = (sonuc.get("ad_tahmini") or {}).get("bulunan", [])
+    havuz = kh.havuz(
+        sonuc["adaylar"], [*adlar, *(w["ad"] for w in web.get("adaylar", [])[:WEB_HAVUZ])]
+    )
     okunamadi = readme_oku([a for _, a in havuz])
     istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
-    aile, model = bagdastirici()
+    aile, model = bagdastirici(web.get("aile"))
     soru = mc.Soru(f"hakem{SURUM}\n{aile}\n{model}\n{istem}", istem, "kesif_hakem")
     try:
         veri, _ = mc.onbellekli(soru, sor or sorucu(aile, model))

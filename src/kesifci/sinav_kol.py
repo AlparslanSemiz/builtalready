@@ -21,7 +21,7 @@ from omurga.kesif import model as km
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.sinav import KAHIN, TABAN, model_acik
+from omurga.kesif.kurallar.sinav import KAHIN, TABAN, WEB, model_acik
 
 # (sorgu, model: açık mı, önceden alınmış öneri ya da çağıranın amacı) → `once_var_mi.tara` sonucu
 Tara = Callable[[str, km.Model], dict[str, Any]]
@@ -66,7 +66,7 @@ class Olcer:
 
     def __init__(self, tara: Tara, sayac: dict[str, int], taze: bool = False) -> None:
         self.tara, self.sayac, self.taze = tara, sayac, taze
-        self.bellek: dict[tuple[str, bool], dict[str, Any]] = {}
+        self.bellek: dict[tuple[str, bool | str], dict[str, Any]] = {}
         self.modelli: dict[str, dict[str, Any]] = {}  # cümlenin son model açık sonucu (unutulmaz)
         self.oneriler: dict[str, dict[str, Any] | str] = {}  # öneri ya da düşme nedeni
         self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
@@ -87,6 +87,10 @@ class Olcer:
             if kip not in TABAN:  # ürün kolu: model durumu sayılır
                 self.modelli[metin] = bos
             return bos
+        if kip == WEB:  # tam ürün + web, aynı öneriyle (aile `LONCA_WEB`, yoksa oto)
+            if (metin, WEB) not in self.bellek:
+                self.bellek[(metin, WEB)] = self.tara(metin, km.Hazir(o, None, False, "oto"))
+            return self.bellek[(metin, WEB)]
         if kip not in TABAN:
             return self._tara(metin, True, o)
         return self._yalniz_ad(metin, o) if kip == "cumle-ad" else self._yalniz_sorgu(metin, o)

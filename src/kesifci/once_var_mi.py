@@ -1,13 +1,11 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
-[--kol <ad>] [--json] [--yildizli] [--modelsiz] [--amac … --kisit … --haric … --bicim …
+[--kol <ad>] [--json] [--yildizli] [--modelsiz] [--derin] [--amac … --kisit … --haric … --bicim …
 --ihtiyac-json <dosya|->]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
-Tarama modelsiz, yalnız anahtarsız uçlar (kaynaklar `omurga/kaynaklar.toml`, okumalar
-`kaynaklari.py`; zenginleştirme `zengin.py`). Uzun cümlede model yolu (`model.py`: Codex kısa
-sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır); çağıranın amacı `amac.py`,
-deney anahtarları (`LONCA_DENEY_*`: bütçe, kota, amaç, dil, hakem) kapalıyken davranış aynı.
-Sıralama yalnız yıldız değildir (`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren
-kaynak "taranamadı" olur; değer uydurulmaz. Kararı model verir:
-`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın set; `--sinav`: kalıcı sınav (`sinav`)."""
+Tarama modelsiz, anahtarsız uçlar (`omurga/kaynaklar.toml`, `kaynaklari.py`, `zengin.py`). Uzun
+cümlede model yolu (`model.py`; `--modelsiz` kapatır); çağıranın amacı `amac.py`, web `web.py`;
+deney anahtarları (`LONCA_DENEY_*`, `LONCA_WEB`) kapalıyken davranış aynı. Sıralama yalnız yıldız
+değildir. Depoya yazmaz, kabuk açmaz; hata veren kaynak "taranamadı" olur, değer uydurulmaz.
+Kararı model verir (`.claude/skills/once-var-mi/SKILL.md`). `--olc`, `--sinav`: `sinav`."""
 
 import argparse
 import functools
@@ -18,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga.kesif import butce, hakem, kayit, kota, sinav
+from omurga.kesif import butce, hakem, kayit, kota, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
@@ -42,9 +40,8 @@ __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alı
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
 KESINTI_CIKIS = 130  # Ctrl-C (128 + SIGINT)
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
-Sonuc = dict[
-    str, Any
-]  # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
+# `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
+Sonuc = dict[str, Any]
 
 
 def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[str, Any]]:
@@ -100,6 +97,7 @@ def tara(
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
+        web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
@@ -226,6 +224,7 @@ def _ayristirici() -> argparse.ArgumentParser:
     ayr.add_argument(
         "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
     )
+    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; oto)")
     sinav.bayraklar(ayr)
     km.amac.bayraklar(ayr)
     return ayr
@@ -278,8 +277,10 @@ def _calistir(argv: list[str] | None) -> None:
     _dogrula(ayr, arg)
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
     ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
-    if girdi or arg.modelsiz:
-        ek["model"] = km.Hazir(None, girdi, arg.modelsiz) if girdi else False
+    if girdi or arg.derin:  # `--derin`: web açık (anahtarsızsa oto)
+        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, "oto" if arg.derin else None)
+    elif arg.modelsiz:
+        ek["model"] = False
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
     sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:

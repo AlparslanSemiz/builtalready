@@ -144,11 +144,12 @@ class ClaudeKosucu:
     olcum: list[dict]
     araclar: str = OKUMA  # `--tools`; göz araçsız koşar (""), brif yazarı yalnız `Read`
     sar: Callable[[list[str], Path], list[str]] | None = None  # dış yalıtım (`yalitim.sarici`)
+    tur: int = TUR_TAVANI  # `--max-turns`; Keşifçi'nin web araması daha çok tur ister
 
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
         """Salt okur koşu; yapılı çıktıyı döner. Ölçüm hata olsa da havuza girer."""
         komut = ["claude", "-p", "--model", self.model, *BAYRAKLAR, "--tools", self.araclar,
-                 "--max-turns", str(TUR_TAVANI), "--json-schema", json.dumps(cli_semasi(sema)),
+                 "--max-turns", str(self.tur), "--json-schema", json.dumps(cli_semasi(sema)),
                  "--settings", json.dumps(self.ayar)]  # fmt: skip
         if sistem:
             komut += ["--append-system-prompt", sistem]

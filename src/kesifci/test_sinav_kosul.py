@@ -112,3 +112,17 @@ def test_altin_bicimi_ek_alanlari_tasir():
         {"tur": "kisa", "metin": "md lint", "kabul": ["o/a"], "ihlal": ["O/K: neden"]},
         {"tur": "cumle", "metin": C1, "kabul": ["o/a"], "not": "belirsiz"}]})  # fmt: skip
     assert len(s) == 1 and s[0]["ihlal"] == ["o/k"] and s[0]["belirsiz"]
+
+
+def test_web_kolu_yalniz_anahtarla_ayni_oneriyle_web_ister(ortam, capsys, monkeypatch):
+    cagrilar = []
+    sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
+    assert "cumle-web" not in capsys.readouterr().out  # kapalı: kol listesi aynı
+    assert kural.kipler(True, True) == kural.kipler(True, True, False)
+    monkeypatch.setenv("LONCA_SINAV_WEB", "1")
+    cagrilar.clear()
+    sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
+    assert "| cumle-web |" in capsys.readouterr().out
+    webli = [m for _, m in cagrilar if isinstance(m, km.Hazir) and m.web]
+    assert len(webli) == 3 and {m.web for m in webli} == {"oto"}
+    assert all(m.oneri == {"queries": [], "names": []} and not m.kapali for m in webli)

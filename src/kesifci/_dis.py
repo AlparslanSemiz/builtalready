@@ -4,13 +4,15 @@
 from omurga import ag, kaynaklar
 from omurga.ag import BICIM_HATASI, Taranamadi, Uygulanamaz, getir, getir_bayt, github, json_oku
 from omurga.baglayicilar import claude_cli, codex_cli, sema
+from omurga.baglayicilar.claude_cli import ClaudeKosucu, ModelHatasi
 from omurga.baglayicilar.codex_cli import CodexGoz
 from omurga.baglayicilar.dosya import toml_coz, toml_oku
-from omurga.baglayicilar.surec import KOK, Hata, calistir, cocuklari_oldur, en_kucuk_ortam
+from omurga.baglayicilar.surec import KOK, Hata, Ortam, calistir, cocuklari_oldur, en_kucuk_ortam
 from omurga.giris import bilesim
 
 __all__ = [
-    "BICIM_HATASI", "KOK", "CodexGoz", "Hata", "Taranamadi", "Uygulanamaz", "ag", "bilesim",
+    "BICIM_HATASI", "KOK", "ClaudeKosucu", "CodexGoz", "Hata", "ModelHatasi", "Ortam",
+    "Taranamadi", "Uygulanamaz", "ag", "bilesim",
     "calistir", "claude_cli", "cocuklari_oldur", "codex_cli", "en_kucuk_ortam", "getir",
     "getir_bayt", "github", "json_oku", "kaynaklar", "sema", "toml_coz", "toml_oku",
 ]  # fmt: skip

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "omurga/sema/kesif_web.json",
+  "title": "Keşifçi'nin web aramalı aday üreticisi: modelin web'de gördüğü adaylar ve gördüğü yer (güvenilmeyen veri)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "maxItems": 30,
+      "description": "≤ 30 aday; her biri kodla süzülür (kaynaksız, biçim dışı ad düşer) ve GitHub ya da paket kaydıyla doğrulanır",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "registry", "seen_at", "why"],
+        "properties": {
+          "name": {"type": "string", "maxLength": 140, "description": "GitHub owner/name ya da paket adı"},
+          "registry": {"type": "string", "enum": ["github", "pypi", "npm", "crates", "go", "other"]},
+          "seen_at": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "adayın gerçekten görüldüğü sayfaların adresi (https)",
+            "items": {"type": "string", "maxLength": 400}
+          },
+          "why": {"type": "string", "maxLength": 400}
+        }
+      }
+    }
+  }
+}

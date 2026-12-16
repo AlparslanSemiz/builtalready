@@ -13,6 +13,7 @@ from omurga.kesif.kurallar.amac import varsayim_satiri
 from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
 from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
+from omurga.kesif.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -44,9 +45,13 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     model = sonuc.get("model") or ""
     if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:
         nedenler.append(model)
+    if (web := sonuc.get("web")) and web.get("eksik"):
+        nedenler.append(f"web araması eksik: {web['not']}")
     if not sonuc["adaylar"]:
         nedenler += [
-            f"{ad} taranamadı" for ad in taranamadi if kaynak_notu(ad) and ad not in github
+            f"{ad} taranamadı"
+            for ad in taranamadi
+            if kaynak_notu(ad) and ad not in [*github, "web"]  # web yukarıda
         ]
     return nedenler
 
@@ -143,4 +148,5 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
         satirlar.append(
             f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"
         )
-    return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar))
+    web = [f"\n{tablo_bolumu(sonuc['web'])}"] if "web" in sonuc else []  # T7: web'den gelenler
+    return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar) + web)

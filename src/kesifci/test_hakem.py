@@ -120,3 +120,23 @@ def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypat
     assert cagri == []
     ovm.tara("disk usage")
     assert cagri == ["disk usage"]
+
+
+def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
+    hakemli, monkeypatch
+):
+    assert hakem.bagdastirici("codex")[0] == "claude" and hakem.bagdastirici("claude")[0] == "codex"
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "codex")
+    assert hakem.bagdastirici("codex")[0] == "codex"  # açıkça verilen geçerli
+    monkeypatch.delenv(hakem.BAGDASTIRICI)
+    s = sonuc()
+    uzak = [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]} for i in range(30)]
+    s["adaylar"] += [*uzak, {"ad": "o/web", "link": "", "aciklama": "x", "kaynak": ["web"]}]
+    s["web"] = {"aile": "codex", "adaylar": [{"ad": "o/web"}]}
+    sorulan = []
+    hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
+    assert '"name": "o/web"' in sorulan[0]  # kaynaşmış listede 33. sırada, havuzda
+    monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kota"))
+    s = sonuc() | {"web": {"aile": "codex", "adaylar": []}}
+    hakem.degerlendir(s)  # Claude düşer; Codex'e dönseydi conftest yasağı patlardı
+    assert s["hakem"]["hukum"] is None and "(claude)" in s["hakem"]["neden"]

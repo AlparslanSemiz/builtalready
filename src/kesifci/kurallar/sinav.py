@@ -17,7 +17,8 @@ Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, yok, gosterilen, satir
 TURLER = ("kisa", "cumle")
 TABAN = ("cumle-ad", "cumle-sorgu")  # model açıkken: yalnız ad tahmini, yalnız model sorguları
 KAHIN = "cumle-kahin"  # tavan: insan yazımı amaç (`amac`) çağıranın amacı yolundan (T6)
-KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN)
+WEB = "cumle-web"  # tam ürün + web üreticisi (T7; `LONCA_SINAV_WEB=1` açar)
+KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN, WEB)
 KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac", "deney")  # eşleşmeli
 EK_ALANLAR = ("ihlal", "yakin", "not", "kosul", "tip", "amac")  # isteğe bağlı (`sinav_kosul`)
 
@@ -27,10 +28,11 @@ def tur(kip: str) -> str:
     return kip.split("-", 1)[0]
 
 
-def kipler(model: bool, kahin: bool = False) -> list[str]:
+def kipler(model: bool, kahin: bool = False, web: bool = False) -> list[str]:
     """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar ve tabanlar düşer;
-    kâhin kolu yalnız `amac` taşıyan soru varsa (`kahin`)."""
-    return [k for k in KIPLER if (model or k.endswith("-kapali")) and (kahin or k != KAHIN)]
+    kâhin kolu yalnız `amac` taşıyan soru varsa (`kahin`), web kolu yalnız istenirse (`web`)."""
+    istenen = {KAHIN: kahin, WEB: web}
+    return [k for k in KIPLER if (model or k.endswith("-kapali")) and istenen.get(k, True)]
 
 
 def uygun(soru: Soru, kip: str) -> bool:
@@ -93,7 +95,7 @@ def _dogrula(no: int, soru: dict[str, Any]) -> Soru:
 
 def model_acik(kip: str) -> bool:
     """Kip model yolunu açar mı (ürünün `-acik` kolları, tabanlar ve kâhin)."""
-    return kip.endswith("-acik") or kip in (*TABAN, KAHIN)
+    return kip.endswith("-acik") or kip in (*TABAN, KAHIN, WEB)
 
 
 def olcum(soru: Soru, kip: str, sonuc: dict[str, Any]) -> Olcum:
