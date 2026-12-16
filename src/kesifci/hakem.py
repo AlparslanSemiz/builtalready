@@ -25,7 +25,8 @@ from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import hukum
 from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 
-SURUM, SURE, IKINCI_SURE = "1", 45, 120
+SURUM, SURE, IKINCI_SURE = "1", 90, 120
+PARCA = 12  # tek çağrıda aday: havuz bölünür, parçalar aynı anda (46 aday tek çağrıda 58 sn)
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
 TERS = aile.TERS
@@ -60,19 +61,33 @@ def _model(aile_: str, model: str) -> str:
     return model if aile_ == "claude" else "-"
 
 
-def _yargic(istem: str, arayan: set[str], sor: Sorucu | None) -> tuple[mc.Cevap, str, str]:
-    """Hakemin cevabı (`model_cagri.ailece`; verilen `sor` yalnız ilk aile), modeli ve notu."""
+def _yargic(istemler: list[str], arayan: set[str], sor: Sorucu | None) -> tuple[mc.Cevap, str, str]:
+    """Hakemin cevabı (parçalar aynı anda, her biri `model_cagri.ailece`; verilen `sor` yalnız ilk
+    aile), modeli ve notu. Düşen parçanın adayları yargılanmamış kalır (`hukum.kapsam` görür);
+    hepsi düşerse `ModelYok`."""
     aileler, model = bagdastirici(arayan)
 
-    def soru(a: str) -> mc.Soru:
-        return _soru(istem, a, _model(a, model))
+    def parca(istem: str) -> mc.Cevap:
+        return mc.ailece(
+            aileler[:1] if sor else aileler,
+            lambda a: _soru(istem, a, _model(a, model)),
+            lambda a: sor or sorucu(a, _model(a, model)),
+        )
 
-    def sorucu_(a: str) -> Sorucu:
-        return sor or sorucu(a, _model(a, model))
-
-    cevap = mc.ailece(aileler[:1] if sor else aileler, soru, sorucu_)
-    not_ = f"arayan ve yargılayan aynı aile ({cevap.aile})" if cevap.aile in arayan else ""
-    return cevap, _model(cevap.aile, model), not_
+    cevaplar, dusen = [], []
+    for gelecek in kk.eszamanli([functools.partial(parca, i) for i in istemler]):
+        try:
+            cevaplar.append(gelecek.result())
+        except mc.ModelYok as yok:
+            dusen.append(str(yok))
+    if not cevaplar:
+        raise mc.ModelYok("; ".join(dict.fromkeys(dusen)))
+    aile_ = cevaplar[0].aile
+    ayni = arayan & {c.aile for c in cevaplar}
+    not_ = f"arayan ve yargılayan aynı aile ({', '.join(sorted(ayni))})" if ayni else ""
+    dusen += [n for c in cevaplar for n in c.dusen]
+    veri = {"items": [oge for c in cevaplar for oge in c.veri["items"]]}
+    return mc.Cevap(veri, "", aile_, list(dict.fromkeys(dusen))), _model(aile_, model), not_
 
 
 def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = False) -> None:
@@ -90,9 +105,10 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     ekler = [*sonuc.get("dizin_komsu", []), *sonuc.get("kanal_havuz", [])]  # `kucuk.havuza`
     havuz = kh.havuz(sonuc["adaylar"], [*adlar, *web_adlari, *ekler])
     okunamadi = readme_oku([a for _, a in havuz])
-    istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
+    istemler = [kh.istem(sonuc["amac"], kosul, havuz[b : b + PARCA], sonuc["aranan"])
+                for b in range(0, len(havuz), PARCA)]  # fmt: skip
     try:
-        yargic, model, not_ = _yargic(istem, arayanlar(sonuc), sor)
+        yargic, model, not_ = _yargic(istemler, arayanlar(sonuc), sor)
     except mc.ModelYok as yok:
         aile.kaydet(sonuc, "hakem", "-", [str(yok)])
         sonuc["hakem"] = {"hukum": None, "neden": f"hakem kullanılamadı: {yok}"}
@@ -133,7 +149,8 @@ def ikinci_bakis(
         return yargi, "ikinci bakış: doğrulanacak aday yok"
     alt = [kosul[i - 1] for i in sorulan]
     terim = {s for k in alt for s in k["metin"].casefold().split() if len(s) > 3}
-    tam = [a | {"readme_hakem": kh.odakli_readme(_tam_readme(a), terim),
+    tam = [a | {"readme_hakem": readme_girisi(kh.odakli_readme(_tam_readme(a), terim),
+                                              kh.TAM_README),
                 "readme_azami": kh.TAM_README} for a in secilen]  # fmt: skip
     alt_havuz = kh.havuz(tam)  # ilk bakıştaki gibi ad karmasıyla, sıra bilgisi olmadan
     istem = kh.istem(sonuc["amac"], alt, alt_havuz, sonuc["aranan"])
@@ -196,5 +213,5 @@ def readme_oku(adaylar: list[dict[str, Any]]) -> int:
 
 def sorucu(aile_: str, model: str, sure: float | None = None) -> Sorucu:
     """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`; `model_cagri.sorucu`); süre kutusu
-    `sure`, verilmezse ailenin olağanı (Claude `SURE`; ikinci bakış `IKINCI_SURE`)."""
-    return mc.sorucu(aile_, "kesif_hakem", sure or (SURE if aile_ == "claude" else None), model)
+    `sure`, verilmezse `SURE` (ikinci bakış `IKINCI_SURE`)."""
+    return mc.sorucu(aile_, "kesif_hakem", sure or SURE, model)

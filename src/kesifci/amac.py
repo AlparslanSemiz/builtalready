@@ -19,15 +19,18 @@ from omurga.kesif._dis import Taranamadi, json_oku, sema
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import kosul
 
-SURUM = "1"  # istem değişince artar (model önbelleği anahtarı)
+SURUM = "2"  # istem değişince artar (model önbelleği anahtarı)
 ISTEM = (
     "For the software need below (it may be Turkish or English; write every field in English), "
     "return ONLY a JSON object (no prose, no code fence) with: "
-    '"is": the job to be done in one sentence; '
+    '"is": only the core job as a short phrase (what kind of tool it is, e.g. "uptime '
+    'monitoring"), WITHOUT the conditions: every condition goes to must or must_not, never here; '
     '"bicim": {"deger": one of cli, kutuphane (library), servis (service/server), eylem (CI '
     'action), uygulama (end-user app), fark_etmez (not stated), "kaynak"}; '
     '"dil" and "ortam": {"deger": required programming language / runtime or platform, empty if '
-    'none, "kaynak"}; "must": [up to 5 {"metin": a required capability, short phrase, "kaynak"}]; '
+    'none, "kaynak"}; "must": [up to 5 {"metin": a required capability beyond the core job, short '
+    'phrase, "kaynak"}]; state each requirement once (an exclusion only in must_not, not also as '
+    '"without X" in must); '
     '"must_not": [up to 5 {"metin": something the user explicitly excludes, e.g. a runtime, '
     'language or dependency, "kaynak"}]; "anchors": [tools the user wants an alternative to, '
     'GitHub "owner/repo" or name; empty if none]; "queries": [up to 3 short search queries, 2-4 '

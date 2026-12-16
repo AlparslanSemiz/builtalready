@@ -3,15 +3,19 @@ ikinci kez sorulmaz, hakem düşerse sıra aynı ve hüküm yok (sonuç eksik sa
 araçsız, ayarsız, oturumsuz, süre kutulu ve modeli ortamdan; tabloda hüküm satırı ve sütun."""
 
 import json
+import re
+import threading
 from typing import Any
 
 import pytest
 
-from omurga.kesif import butce, hakem
+from omurga.kesif import butce, hakem, kucuk
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import ag, claude_cli
+from omurga.kesif._dis import ag, claude_cli, sema
 from omurga.kesif.kurallar import amac as kam
+from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import tablo as kt
 
 AMAC = kam.birlestir(
@@ -101,7 +105,7 @@ def test_claude_yolu_aracsiz_ayarsiz_sure_kutulu_model_ortamdan(monkeypatch):
     komut, ortam = kosulan[0]
     assert komut[komut.index("--tools") + 1] == "" and komut[komut.index("--model") + 1] == "sonnet"
     assert komut[komut.index("--setting-sources") + 1] == "" and "--no-session-persistence" in komut
-    assert ortam.girdi == "istem" and ortam.zaman_asimi == hakem.SURE == 45
+    assert ortam.girdi == "istem" and ortam.zaman_asimi == hakem.SURE == 90
     assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
     monkeypatch.setenv(hakem.MODEL, "opus")
     assert hakem.bagdastirici() == (("claude",), "opus")
@@ -148,12 +152,14 @@ def test_hakem_arayanin_tersi_havuzda_web_adaylari_ters_duserse_kalan_aile_notla
     s["web"] = {"aile": "codex", "adaylar": [{"ad": "o/web"}]}
     sorulan = []
     hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
-    assert '"name": "o/web"' in sorulan[0]  # kaynaşmış listede 33. sırada, havuzda
+    assert '"name": "o/web"' in "".join(sorulan)  # kaynaşmış listede 33. sırada, havuzda
     s = sonuc() | {"dizin_komsu": ["o/d29"]}
     s["adaylar"] += uzak
     sorulan.clear()
     hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
-    assert '"name": "o/d29"' in sorulan[0] and '"name": "o/d28"' not in sorulan[0]  # dizin komşusu
+    assert '"name": "o/d29"' in "".join(sorulan) and '"name": "o/d28"' not in "".join(
+        sorulan
+    )  # dizin komşusu
     monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kota"))
     monkeypatch.setattr(km.mc, "codex_sor", lambda istem, sema_adi, sure: CEVAP)
     s = sonuc() | {"web": {"aile": "codex", "adaylar": []}}
@@ -187,7 +193,7 @@ def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, mo
         arama["atlanan"].append("q · bütçe")
         hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
     assert s["hakem"]["butce_disi"] == 1
-    assert '"name": "o/var"' in sorulan[0] and "o/uydurma" not in sorulan[0]
+    assert '"name": "o/var"' in "".join(sorulan) and "o/uydurma" not in "".join(sorulan)
     assert next(a for a in s["adaylar"] if a["ad"] == "o/var")["kaynak"] == ["model"]
     assert not any("okunamadı" in n for n in s["hakem"]["eksik"])  # 404 boşluk değil
     s = sonuc() | {"ad_tahmini": {"verilen": ["o/kota"], "bulunan": []}}
@@ -322,3 +328,46 @@ def test_ikinci_bakisin_sure_kutusu_120(hakemli, monkeypatch):
     )
     asil("claude", "sonnet", hakem.IKINCI_SURE)("istem")
     assert kosulan[-1].zaman_asimi == 120
+
+
+def test_havuz_parcalari_ayni_anda_her_aday_bir_kez_dusen_parca_yargilanmamis(hakemli, monkeypatch):
+    """Havuz `PARCA`'lık isteklere bölünüp aynı anda sorulur (büyük havuz süre kutusunu aşmasın);
+    kimlikler parçalar arasında tektir, cevaplar birleşir. Bir parça düşerse ötekilerin hükmü
+    kalır, düşenin adayları yargılanmamış sayılır; hepsi düşerse hüküm yok."""
+    monkeypatch.setattr(hakem, "readme_oku", lambda _: 0)
+    ayni_anda = threading.Barrier(3, timeout=5)
+    sorulan: list[list[dict]] = []
+
+    def veriler(istem):
+        return json.loads(re.search(r"<<<DATA \w+>>>\n(.*)\n<<<END", istem, re.S)[1])
+
+    def sor(istem):
+        sorulan.append(p := veriler(istem))
+        ayni_anda.wait()  # sırayla sorulsaydı burada takılırdı
+        return {"items": [{"id": v["id"], "checks": [], "why": "x"} for v in p]}
+
+    s = sonuc()
+    s["adaylar"] = [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]}
+                    for i in range(25)]  # fmt: skip
+    hakem.degerlendir(s, sor)
+    kimlikler = [v["id"] for p in sorulan for v in p]
+    assert sorted(map(len, sorulan)) == [1, hakem.PARCA, hakem.PARCA]
+    assert sorted(kimlikler) == list(range(1, 26)) and s["hakem"]["kapsam"]["yargilanan"] == 25
+
+    def biri_duser(istem):
+        if len(p := veriler(istem)) == 1:
+            raise km.ModelYok("süre doldu")
+        return {"items": [{"id": v["id"], "checks": [], "why": "x"} for v in p]}
+
+    s["adaylar"] = [a | {"hakem": None, "aciklama": "y"} for a in s["adaylar"]]
+    hakem.degerlendir(s, biri_duser)
+    assert s["hakem"]["kapsam"]["yargilanan"] == 24
+    assert s["modeller"]["dusen"]["hakem"] == "claude: süre doldu"
+
+
+def test_havuzun_en_buyugunde_her_kimlik_semaya_uyar():
+    """Havuz tavanı (ana liste, ad tahminleri, web, komşu, ek kanallar) şemadaki kimlik sınırını
+    aşmaz: aşsaydı o parçanın bütün cevabı şemadan dönerdi."""
+    azami = kh.HAVUZ + 8 + hakem.WEB_HAVUZ + ky.KOMSU_ONDE * ky.KOMSU_BASI + kucuk.HAVUZ_AZAMI
+    denetle = sema.denetleyici("kesif_hakem")
+    assert not denetle({"items": [{"id": azami, "checks": [], "why": "x"}]})

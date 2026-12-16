@@ -26,7 +26,7 @@ from omurga.kesif._dis import Taranamadi, json_oku, vazgec, vazgecilebilir
 AILELER = ("codex", "claude")  # öneri ve web'in hızlı kipi bu sırayla
 TERS = {"codex": "claude", "claude": "codex"}
 HAKEM = ("claude", "codex")  # iki aile de aradıysa yargılayan bu sırayla
-VARSAYILAN_SN, AZAMI_SN, GEC_KALMA = 15 * 60, 7 * 24 * 3600, 90
+VARSAYILAN_SN, AZAMI_SN, GEC_KALMA = 15 * 60, 7 * 24 * 3600, 150
 DOLU: dict[str, float] = {}  # aile → bitiş (epoch sn), süreç içi
 KILIT = threading.Lock()
 SINIR = re.compile(
