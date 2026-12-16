@@ -238,3 +238,42 @@ def test_supheli_dil_kullani_engeller_elemez_readme_kaniti_onceliklidir():
     assert ay["dogrula"] == ["written in Python (GitHub dili öyle diyor; istenmiyordu)"]
     durum = kh.dogrulanan(aday, kosul, [is_, {"c": 2, "s": "met", "q": "not written in Python"}])
     assert durum[2] == "met" and kh.etiket(kosul, durum)[0] == "uygun"
+
+
+@pytest.mark.parametrize(
+    ("metin", "tur", "lisans", "durum"),
+    [
+        ("open source", "must", "MIT", "met"),  # README demese de (umami, gerçek koşu 16.12)
+        ("open-source", "must", "AGPL-3.0", "met"),
+        ("open source", "must", "NOASSERTION", None),
+        ("open source", "must", "yok", None),
+        ("proprietary software", "must_not", "Apache-2.0", "met"),
+        ("closed-source", "must_not", "yok", None),
+    ],
+)
+def test_acik_kaynak_kosulu_bilinen_lisansla_karsilanir(metin, tur, lisans, durum):
+    assert kanit.lisans_durumu(metin, tur, lisans) == durum
+
+
+@pytest.mark.parametrize(
+    ("metin", "konular", "karsilar"),
+    [
+        ("runs on Linux", ["launcher", "linux", "qt"], True),
+        ("Matrix notifications", ["matrix", "notification"], True),
+        ("Matrix notifications", ["matrix"], False),  # yarısı yetmez
+        ("single binary", ["golang"], False),
+        ("uses it", ["uses"], False),  # anlamlı sözcük yok
+    ],
+)
+def test_zorunlu_kosul_github_konusundan_karsilanir(metin, konular, karsilar):
+    assert kanit.konu_karsilar(metin, konular) is karsilar
+
+
+def test_konu_kaniti_is_icin_gecmez_ihlali_ezmez():
+    kosul = [{"tur": "is", "metin": "linux launcher", "kaynak": "girdi"},
+             {"tur": "must", "metin": "runs on Linux", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/x", "aciklama": "Not available on Linux.", "dil": "C++",
+            "konular": ["linux", "launcher"], "readme_hakem": ""}  # fmt: skip
+    assert kh.dogrulanan(aday, kosul, []) == {1: "unknown", 2: "met"}
+    ihlal = [{"c": 2, "s": "violated", "q": "not available on linux"}]
+    assert kh.dogrulanan(aday, kosul, ihlal)[2] == "violated"

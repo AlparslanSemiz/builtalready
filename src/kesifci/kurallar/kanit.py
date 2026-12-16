@@ -100,6 +100,14 @@ def gecerli(alinti: str, dizi: list[str], ad: str = "") -> bool:
     return True
 
 
+def konu_karsilar(kosul_metni: str, konular: Sequence[str]) -> bool:
+    """Zorunlu koşulun bütün anlamlı sözcükleri GitHub konularında mı ("runs on Linux" → linux):
+    konuyu deponun sahibi yazar, README'si kısa araç için kanıttır. İş koşulunda kullanılmaz."""
+    sozler = [s for s in sozcukler(kosul_metni) if len(s) >= ANLAMLI_EN_AZ and s not in DOLGU]
+    konu = {s for k in konular for s in sozcukler(k)}
+    return bool(sozler) and all(any(_ayni_kok(s, k) for k in konu) for s in sozler)
+
+
 def _ayni_kok(a: str, b: str) -> bool:
     """Ortak önek en az `ANLAMLI_EN_AZ` ve kısa sözcüğün iki harf eksiği (çoğul, çekim ekleri)."""
     n = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
@@ -175,6 +183,8 @@ LISANS_AILESI = re.compile(
 )
 SERBEST = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
 KOPYALEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
+ACIK_KAYNAK = re.compile(r"\b(?:open[- ]source|foss|libre)\b", re.I)
+KAPALI_KAYNAK = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
 KESIN_AD = frozenset({"agpl", "gpl", "lgpl"})  # "license" sözü olmadan da lisans demektir
 
 
@@ -195,8 +205,10 @@ def lisans_durumu(metin: str, tur: str, lisans: object) -> str | None:
     """Lisans koşulunun durumu GitHub lisansından: `must` uyuyorsa met, uymuyorsa violated;
     `must_not` tersi; olumsuz yazılmış koşul ("not GPL") tersine okunur. Koşul lisansla ilgili
     değilse ya da lisans bilinmiyorsa (NOASSERTION, yok, ?) None: alıntı kuralı geçerli kalır."""
-    istenen = _istenen_aileler(metin)
     aile = LISANS_AILESI.match(str(lisans or "").casefold())
+    if aile and (ACIK_KAYNAK if tur == "must" else KAPALI_KAYNAK).search(metin):
+        return "met"  # bilinen açık lisans: README "open source" demese de
+    istenen = _istenen_aileler(metin)
     if not istenen or aile is None:
         return None
     ters = (tur == "must_not") != bool(OLUMSUZ & set(sozcukler(metin)))

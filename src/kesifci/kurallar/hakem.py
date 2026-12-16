@@ -114,7 +114,8 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
 def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) -> dict[int, str]:
     """Koşul başına kanıtlı durum: alıntısı adayın açıklama ya da README'sinde kurala ve yön
     tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil, lisans ve yapım dışlaması
-    ("built with Electron") GitHub alanlarından; öteki her şey "unknown"."""
+    ("built with Electron") GitHub alanlarından, README'de kanıtı olmayan zorunlu GitHub
+    konularından (`kanit.konu_karsilar`); öteki her şey "unknown"."""
     v = aday_verisi(a)
     dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
@@ -128,6 +129,8 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
             durum[i] = s
         elif k["tur"] == "must_not" and durum[i] == "unknown":  # README kanıtı önceliklidir
             durum[i] = kanit.yapim_durumu(k["metin"], v["language"], v["topics"])
+        elif k["tur"] == "must" and durum[i] == "unknown":
+            durum[i] = "met" if kanit.konu_karsilar(k["metin"], v["topics"]) else "unknown"
     return durum
 
 

@@ -103,7 +103,8 @@ def tara(
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.modele_sorulur(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
-        web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        web.ekle(sonuc, sorgu, on.web)  # `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        zg.tazele(sonuc)  # bugünkü ad ve ölçü: aynı depo iki kez çıkmaz, arşivli belli olur
         sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())
         hakemli = not on.kapali and km.amac.acik(on.derin)  # düşerse hüküm yok, sonuç tam
         kk.ilerle("puanlıyor: deps.dev, kalite")

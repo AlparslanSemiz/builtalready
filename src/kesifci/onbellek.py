@@ -104,6 +104,14 @@ def koy(anahtar: str, metin: str) -> None:
             gelecek.set_result(metin)
 
 
+def bak(anahtar: str) -> str | None:
+    """Koşu belleğinde bitmiş cevap; yoksa, sürüyorsa ya da hatalıysa None (ağa çıkmaz)."""
+    gelecek = (KOSU.bellek or {}).get(anahtar)
+    if gelecek is None or not gelecek.done() or gelecek.exception():
+        return None
+    return gelecek.result()
+
+
 def _say(ad: str) -> None:
     with KILIT:
         SAYAC[ad] += 1

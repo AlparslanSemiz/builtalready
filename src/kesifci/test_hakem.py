@@ -395,3 +395,33 @@ def test_ikinci_bakis_uygun_adayin_bilinmeyen_istenmeyenini_de_sorar(modelli, mo
     hakem.degerlendir(s, sor, derin=True)
     etiketler = s["hakem"]["etiketler"]
     assert etiketler == {"o/node": "elendi", "o/iyi": "uygun"} and s["adaylar"][0]["ad"] == "o/iyi"
+
+
+def test_ikinci_bakis_kisa_readmeli_tanidik_araci_geri_getirir_parcali(modelli, monkeypatch):
+    """Gerçek koşu (kilitli L1, 16.12): README'si kısa başlayan tanınmış araç "kısmen" kalıp az
+    bilinenlerin ardına düşüyordu. Hakemden önceki sırayla ilk adaylar tam README'yle sorulur; on
+    aday iki parçadır, düşen parça ötekini düşürmez."""
+    son = "# x\nWelcome.\n\n" + "dolgu metni. " * 300 + "\n\nIt is a markdown linter for everyone."
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: son)
+    s = sonuc()
+    s["adaylar"] = [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"], "yildiz": 1}
+                    for i in range(12)]  # fmt: skip
+    ikinciler = []
+
+    def sor(istem):
+        veri = json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", istem)[1])
+        if len(veri[0]["readme"]) <= kh.README_AZAMI:  # ilk bakış: giriş hiçbir şey söylemiyor
+            return {"items": [{"id": v["id"], "checks": [], "why": "ilk"} for v in veri]}
+        ikinciler.append({v["name"] for v in veri})
+        if "o/d0" not in ikinciler[-1]:
+            raise km.ModelYok("claude 1")
+        d = [{"c": c, "s": "met", "q": "it is a markdown linter"} for c in (1, 2)]
+        return {"items": [{"id": v["id"], "checks": d, "why": "son"} for v in veri]}
+
+    hakem.degerlendir(s, sor, derin=True)
+    assert sorted(map(len, ikinciler)) == [hakem.IKINCI_PARCA] * 2
+    assert set().union(*ikinciler) == {f"o/d{i}" for i in range(hakem.IKINCI_ADAY)}
+    etiketler = s["hakem"]["etiketler"]
+    uygun = {ad for ad, e in etiketler.items() if e == "uygun"}
+    assert uygun == next(p for p in ikinciler if "o/d0" in p)
+    assert any("düşen parça 1" in n for n in s["hakem"]["notlar"])
