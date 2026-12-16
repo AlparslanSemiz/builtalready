@@ -80,6 +80,7 @@ def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> Clau
     profil, ortam = toml_oku("omurga/profiller.toml"), en_kucuk_ortam()
     model = ayar["model"]["sinif"]["kalfa"]
     izin, sar = izin_ayari(profil["ortak"]), sarici(profil["yalitim"], ortam.get("HOME", ""))
-    if sar is None and not set(ek.get("araclar", "").split(",")) <= OKUYAN_ARACLAR:
-        raise YalitimHatasi(f"yalıtım kapalıyken yalnız okuyan araç: {ek['araclar']!r}")
-    return ClaudeKosucu(model, Ortam(dizin, ortam), izin, olcum, sar=sar, **ek)
+    kosucu = ClaudeKosucu(model, Ortam(dizin, ortam), izin, olcum, sar=sar, **ek)
+    if sar is None and not set(kosucu.araclar.split(",")) <= OKUYAN_ARACLAR:
+        raise YalitimHatasi(f"yalıtım kapalıyken yalnız okuyan araç: {kosucu.araclar!r}")
+    return kosucu
