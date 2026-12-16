@@ -54,6 +54,8 @@ def aday_repodan(r: dict[str, Any]) -> Aday:
         "link": link if str(link).startswith("https://github.com/") else f"https://github.com/{ad}",
         "yildiz": yildiz if isinstance(yildiz, int) and not isinstance(yildiz, bool) else "?",
         "son_itme": (_tip(r.get("pushed_at"), str, "") or "?")[:10],
+        "dogum": (_tip(r.get("created_at"), str, "") or "?")[:10],
+        "ana_sayfa": _tip(r.get("homepage"), str, "") or "?",
         "lisans": _tip(_tip(r.get("license"), dict, {}).get("spdx_id"), str, "") or "yok",
         "acik_kayit": _tip(r.get("open_issues_count"), int, "?"),
         "sahip": {"Organization": "kurum", "User": "kişi"}.get(str(sahip), "?")

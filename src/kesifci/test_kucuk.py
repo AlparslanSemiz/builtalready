@@ -161,7 +161,7 @@ def test_hakem_havuzu_kanal_basina_bes_tavanda_ek_kanal_kesilir(monkeypatch):
 
 
 def test_hakem_istemi_kanal_havuzunu_tasir(modelli, monkeypatch):
-    monkeypatch.setattr(hakem, "readme_oku", lambda _: 0)
+    monkeypatch.setattr(hakem, "readme_oku", lambda *_: 0)
     sonuc = {"aranan": "split pdf", "amac": kam.birlestir({"is": "Split pdf."}, None),
              "adaylar": [_aday(f"s/{i}") for i in range(30)], "kanal_havuz": ["s/29"],
              "taranamadi": {}, "bakilan_kaynaklar": [], "uygulanamaz": {}}  # fmt: skip

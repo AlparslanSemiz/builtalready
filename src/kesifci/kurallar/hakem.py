@@ -19,6 +19,8 @@ from kesifci.kurallar.amac import Amac, Kosul
 from kesifci.kurallar.temel import Aday
 
 HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
+EK_AZAMI = 3500  # harf: kısa README'ye ek kanıt (`ek_kanit`: liste açıklaması, ana sayfa)
+METIN_ALANLARI = ("description", "readme", "homepage_and_lists")  # alıntı yalnız bunlardan
 SINIR_AZAMI, ALINTI_SATIRI = 400, 20  # harf: sınırlama cümleleri toplamı; en kısa satır
 SINIRLAMA = re.compile(
     r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
@@ -62,16 +64,19 @@ def is_kosulu(amac: Amac, ihtiyac: str, is_varsayim: bool) -> Kosul:
 
 
 def aday_verisi(a: Aday) -> dict[str, Any]:
-    """Hakemin gördüğü tek şey: ad, açıklama, konular, dil, README girişi (ölçü ve sıra yok)."""
+    """Hakemin gördüğü tek şey: ad, açıklama, konular, dil, README girişi ve (README'si kısaysa) ek
+    kanıt (ölçü ve sıra yok)."""
     aciklama = str(a.get("aciklama") or "")
     readme = a.get("readme_hakem") or a.get("readme_giris") or ""
     azami = int(a.get("readme_azami") or README_AZAMI)  # ikinci bakışta tam README
+    ek = str(a.get("ek_kanit") or "")[:EK_AZAMI]
     return {
         "name": a["ad"],
         "description": "" if aciklama == "?" else aciklama[:300],
         "topics": list(a.get("konular") or [])[:15],
         "language": str(a.get("dil") or ""),
         "readme": str(readme)[: azami + SINIR_AZAMI],
+        **({"homepage_and_lists": ek} if ek else {}),
     }
 
 
@@ -138,7 +143,7 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
     ("built with Electron") GitHub alanlarından, README'de kanıtı olmayan zorunlu GitHub
     konularından (`kanit.konu_karsilar`); öteki her şey "unknown"."""
     v = aday_verisi(a)
-    dizi = kanit.metin(v["description"], v["readme"])
+    dizi = kanit.metin(*(v.get(k, "") for k in METIN_ALANLARI))
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
     for d in denetimler:
         if d["c"] not in durum:
@@ -177,7 +182,8 @@ def girdi_haric(kosul: list[Kosul]) -> list[int]:
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     """(etiket, kanıtla karşılanan zorunlu sayısı; iş dahil). Etiket: `elendi` (kaynağı "girdi"
     olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.eler`), `uygun` (iş ve bütün "girdi"
-    zorunluları kanıtlı, şüpheli istenmeyen yok), `is_kanitli` (iş kanıtlı, ötekiler eksik),
+    zorunluları kanıtlı, şüpheli ya da çelişkili istenmeyen yok), `is_kanitli` (iş kanıtlı, ötekiler
+    eksik),
     `varsayim_ihlal` (iş kanıtsız; varsayım ya da iş çiğnenmiş: geriletir), `kismen` (iş kanıtsız,
     bir zorunlu kanıtlı), `bilinmiyor` (kanıt yok).
     Varsayımın çiğnenmesi işi kanıtlı adayı geriletmez; varsayım zorunlusu kullanmayı engellemez."""
@@ -190,7 +196,7 @@ def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
         return "elendi", karsilanan
     if is_met:
         tam = all(durum[i] == "met" for i in girdi_zorunlu(kosul)) and not any(
-            durum[i] == kanit.SUPHELI for i in girdi_haric(kosul)
+            durum[i] in (kanit.SUPHELI, kanit.CELISKI) for i in girdi_haric(kosul)
         )
         return ("uygun" if tam else "is_kanitli"), karsilanan
     if cignenen:

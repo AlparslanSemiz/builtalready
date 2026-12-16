@@ -10,9 +10,14 @@ from kesifci import once_var_mi as ovm
 from kesifci._dis import claude_cli
 from kesifci.kurallar import amac as kam
 from kesifci.kurallar import hakem as kh
+from kesifci.kurallar import hukum, kanit
 from kesifci.test_hakem import CEVAP, hakemli, sonuc
 
 __all__ = ["hakemli"]  # fikstür
+
+
+def kosullar(istem):
+    return json.loads(istem.split("Conditions: ", 1)[1].split("\n<<<DATA", 1)[0])
 
 
 def _ikinci_sahte(sorulan, ikinci_dusur=False):
@@ -69,8 +74,9 @@ def test_odakli_readme_bas_ve_kosul_paragraflari():
 
 
 def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modelli, monkeypatch):
-    """İkinci bakış yalnız işi kanıtlı (doğrula) adayları sorar, adaylar ilk bakıştaki gibi ad
-    karmasıyla ve sıra bilgisi olmadan gider; kanıtlı durum ikinci bakışta ezilmez."""
+    """İkinci bakış doğrulanacak ve "uygun" adayları sorar, adaylar ilk bakıştaki gibi ad
+    karmasıyla ve sıra bilgisi olmadan gider; kanıtlı iş ezilmez, kanıtlı şartın tersi çelişkidir
+    (kilitli L2: "kanunlar kapsam dışı" notu README'nin sonundaydı)."""
     from kesifci.kurallar import hakem as kh
 
     amac = kam.birlestir({"is": "Lint markdown.", "must": [
@@ -96,10 +102,14 @@ def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modell
 
     (etiketler, durumlar), _ = hakem.ikinci_bakis(s, kosul, yargi, sor)
     veri = json.loads(sorulan[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
-    beklenen = kh.havuz([{"ad": a} for a in ("o/z", "o/b", "o/a")])
+    beklenen = kh.havuz([{"ad": a} for a in ("o/z", "o/b", "o/uygun", "o/a")])
     assert [(v["id"], v["name"]) for v in veri] == [(i, a["ad"]) for i, a in beklenen]
-    assert durumlar["o/z"][2] == "met" and durumlar["o/b"][3] == "met"  # kanıtlı ezilmez
-    assert durumlar["o/z"][3] == "violated" and etiketler["o/z"][0] == "elendi"
+    assert durumlar["o/b"][2] == "violated" and etiketler["o/b"][0] == "elendi"  # açık olan
+    assert durumlar["o/z"][1] == "met"  # kanıtlı iş ezilmez
+    assert durumlar["o/uygun"][2] == kanit.CELISKI  # kanıtlı şart: "kullan" olmaz, elenmez de
+    assert etiketler["o/uygun"][0] == "is_kanitli"
+    ay = hukum.ayrinti("o/uygun", kosul, durumlar["o/uygun"])
+    assert ay["dogrula"] == ["lint markdown (README'nin devamı tersini söylüyor)"]
 
 
 def test_ikinci_bakisin_sure_kutusu_120(hakemli, monkeypatch):
@@ -130,11 +140,11 @@ def test_ikinci_bakis_uygun_adayin_bilinmeyen_istenmeyenini_de_sorar(modelli, mo
 
     def sor(istem):
         veri = json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", istem)[1])
-        if '"text": "Lint markdown."' in istem:
+        if "It uses Node.js runtime." not in istem:  # ilk bakış: README'nin başı
             d = [{"c": c, "s": "met", "q": "a markdown linter"} for c in (1, 2)]
             return {"items": [{"id": v["id"], "checks": d, "why": "ilk"} for v in veri]}
-        assert '"text": "Node.js"' in istem and '"text": "lint markdown"' not in istem
-        d = [{"c": 1, "s": "violated", "q": "it uses node.js runtime"}]
+        no = next(k["id"] for k in kosullar(istem) if k["text"] == "Node.js")
+        d = [{"c": int(no[1:]), "s": "violated", "q": "it uses node.js runtime"}]
         return {"items": [{"id": v["id"], "checks": d, "why": "node"}
                           for v in veri if v["name"] == "o/node"]}  # fmt: skip
 

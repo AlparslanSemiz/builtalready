@@ -119,7 +119,7 @@ layers = [
     "sinav | kayit | hakem",
     "sinav_kol",
     "model | ihtiyac | web | kaynak_indir | yigin_dokum | kaynak_yuva | kaynak_dizinle",
-    "amac | web_dogrula | kucuk | yenilik_kaynak | yenilik_suz",
+    "amac | web_dogrula | kucuk | ek_kanit | yenilik_kaynak | yenilik_suz",
     "kaynak_dizini | gomme",
     "katalog | ihtiyac_arsiv | zengin | model_cagri | kaynak_okur",
     "aile",
