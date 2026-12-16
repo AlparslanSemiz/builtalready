@@ -5,8 +5,8 @@
   ve doğrulanacak koşullar);
 - `parca`: işi kanıtlı aday yok, bir zorunluyu kanıtla karşılayan (elenmemiş) var;
 - `guclu-aday-yok`: yargılananların hiçbirinde iş kanıtlı değil ve kapsam sağlam (arama yokluğu
-  kanıtlayamaz; dürüst karşılık budur); yargılanan, kanıtsız (en çok 5 adıyla) ve yargılanmayan
-  sayısı yazılır;
+  kanıtlayamaz; dürüst karşılık budur); yargılanan, kanıtsız (`bilinmiyor` etiketli, en çok 5
+  adıyla), elenen ve yargılanmayan sayısı yazılır;
 - `belirsiz`: yalnız kapsam bozuksa (`kapsam`): arama kaynağı düştü (puanlama kaynakları sayılmaz),
   model yolu yok, hakem adayların bir kısmını atladı ya da okunamayan README ve ad tahmini oranı
   ≥ `OKUNAMADI_ORANI`. Tek okunamayan README ya da tek kanıtsız aday kapsamı bozmaz."""
@@ -102,7 +102,7 @@ def sonucla(
     sonuc["adaylar"] = kh.sirala(sonuc["adaylar"], duz, {a["ad"] for _, a in havuz})
     karar = hukum(etiketler, bozuk)
     onde = next((a["ad"] for a in sonuc["adaylar"] if a["ad"] in durumlar), None)
-    kanitsiz = [ad for ad, e in duz.items() if e not in kh.KULLANILIR]
+    kanitsiz = [ad for ad, e in duz.items() if e == "bilinmiyor"]
     kapsam_ = {"kaynak": len(sonuc["bakilan_kaynaklar"]), "aday": len(sonuc["adaylar"]),
                "havuz": len(havuz), "yargilanan": len(etiketler), "kosul": len(kosul),
                "kanitsiz": len(kanitsiz), "kanitsiz_ad": kanitsiz[:KANITSIZ_AD],
@@ -124,8 +124,8 @@ def ozet_satiri(h: dict[str, Any]) -> str:
         "parca": "PARÇASINI AL YA DA ÇATALLA (işi kanıtlı aday yok, kısmen uyan var)",
         "guclu-aday-yok": (
             f"GÜÇLÜ ADAY YOK (yargılanan {k['yargilanan']}, kanıtsız "
-            f"{k['kanitsiz']}: {', '.join(k['kanitsiz_ad']) or '-'}; yargılanmayan "
-            f"{k['yargilanmayan']})"
+            f"{k['kanitsiz']}: {', '.join(k['kanitsiz_ad']) or '-'}; elenen "
+            f"{say.get('elendi', 0)}; yargılanmayan {k['yargilanmayan']})"
         ),
         "belirsiz": f"BELİRSİZ ({'; '.join(h['neden'])})",
     }[h["hukum"]]

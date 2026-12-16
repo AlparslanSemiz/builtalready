@@ -134,6 +134,16 @@ def test_guclu_aday_yok_kapsam_saglamsa_yararli_bilgiyle():
     assert "GÜÇLÜ ADAY YOK (yargılanan 25, kanıtsız 25: " in hukum.ozet_satiri(h)
 
 
+def test_guclu_aday_yok_kanitsiz_yalniz_bilinmiyor_elenen_ayri():
+    node = "markdown linter for Node.js"
+    s = _sonuc([aday("o/e1", node), aday("o/e2", node), aday("o/b", "image resizer tool")])
+    ihlal = [denetim(4, "violated", "linter for node.js")]
+    h = _uygula(s, [("o/e1", ihlal), ("o/e2", ihlal), ("o/b", [])])
+    assert h["hukum"] == "guclu-aday-yok"
+    assert (h["kapsam"]["kanitsiz"], h["kapsam"]["kanitsiz_ad"]) == (1, ["o/b"])
+    assert "(yargılanan 3, kanıtsız 1: o/b; elenen 2; yargılanmayan 0)" in hukum.ozet_satiri(h)
+
+
 def test_belirsiz_yalniz_kapsam_bozuksa_tek_eksik_bozmaz():
     tek = [("o/a", [denetim(1, "violated", "a markdown linter")])]
     for s, okunamadi in ((_sonuc([aday("o/a", METIN)], taranamadi={"npm": "429"}), (0, 0, 0)),

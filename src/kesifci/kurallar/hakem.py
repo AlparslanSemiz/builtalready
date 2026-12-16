@@ -20,7 +20,6 @@ from omurga.kesif.kurallar.temel import Aday
 HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
-KULLANILIR = ("uygun", "is_kanitli")  # işi kanıtlı, girdi koşulu çiğnenmemiş (kanıtlı aday)
 ISTEM = """You review whether existing open-source tools satisfy a software need.
 Conditions are numbered C1..Cn. For EVERY candidate return one check per condition:
 - type "is" (the job itself): s="met" if the candidate's text states it does this job; "violated"
