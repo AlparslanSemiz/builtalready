@@ -3,6 +3,7 @@ awesome, npm, crates.io, ecosyste.ms) ve tekilleştirme. G/Ç yok; ağ
 `omurga/kesif/kaynaklari.py`, sıralama `siralama.py`, ölçüm `olcum.py`."""
 
 import re
+import unicodedata
 from collections.abc import Callable, Iterable
 from typing import Any, TypeGuard
 
@@ -16,9 +17,11 @@ ACIKLAMA_AZAMI = (
 REPO_ADI = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
 GITHUB_LINKI = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LISTE_SATIRI = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-# C0 ve C1 denetim karakterleri (ESC, CSI, OSC) ve Unicode biçim karakterleri (Cf: sıfır genişlik,
-# yön değiştirme ve yalıtma, BOM): görünmez metin ve yön oyunu çıktıya geçmez
-KONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+# Unicode kategorisi: denetim (Cc: C0, C1; ESC, CSI, OSC) ve biçim (Cf: sıfır genişlik, yön
+# değiştirme ve yalıtma, BOM, yumuşak tire, Arap harf işareti): görünmez metin ve yön oyunu çıktıya
+# geçmez (`temizle`). ZWNJ ve ZWJ yalnız iki yanı `YAN_KATEGORI` iken kalır
+SILINEN_KATEGORI, BIRLESTIRICI = frozenset({"Cc", "Cf"}), frozenset({"\u200c", "\u200d"})
+YAN_KATEGORI = ("L", "M", "So", "Sk")  # harf, işaret (VS16 dahil), emoji ve ten rengi (önek)
 OLCULER = (  # tablo sütunları; bilinmezse "?" (kalite notu boş olabilir)
     "yildiz",
     "son_itme",
@@ -118,11 +121,25 @@ def kaynak_notu(ad: str) -> bool:
     return "/" not in ad.split(" (", 1)[0]
 
 
+def _yan_uygun(metin: str, sira: int) -> bool:
+    return 0 <= sira < len(metin) and unicodedata.category(metin[sira]).startswith(YAN_KATEGORI)
+
+
 def temizle(metin: object) -> str:
     """Dış metin çıktıya gitmeden (tek ortak süzgeç: tablo, JSON, sınav raporu, hata ve stderr
-    satırı): satır sonu ve sekme boşluk olur, öteki `KONTROL` karakterleri atılır (terminal kaçış
-    dizisi, ör. OSC 52 pano yazması, ve görünmez biçim karakteri basılamaz)."""
-    return KONTROL.sub("", re.sub(r"[\t\n\r]", " ", str(metin)))
+    satırı): satır sonu ve sekme boşluk olur, kategorisi `SILINEN_KATEGORI` olan öteki karakterler
+    atılır (terminal kaçış dizisi, ör. OSC 52 pano yazması, ve görünmez biçim karakteri
+    basılamaz). İstisna yalnız ZWNJ ve ZWJ: iki yanı (özgün metinde) harf, işaret ya da emoji ise
+    kalır (aile emojisi, Farsça yazım); başka her yerde atılır (güvenlik önce)."""
+    duz = re.sub(r"[\t\n\r]", " ", str(metin))
+    if duz.isascii() and duz.isprintable():
+        return duz
+    return "".join(
+        k
+        for i, k in enumerate(duz)
+        if unicodedata.category(k) not in SILINEN_KATEGORI
+        or (k in BIRLESTIRICI and _yan_uygun(duz, i - 1) and _yan_uygun(duz, i + 1))
+    )
 
 
 def hucre(metin: object) -> str:

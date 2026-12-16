@@ -6,6 +6,7 @@ import json
 import socket
 import subprocess
 import time
+import unicodedata
 import urllib.error
 
 import pytest
@@ -218,7 +219,9 @@ def test_komut_satiri_reddeder(argv, ileti, capsys):
         ovm.main(argv)
     hata = capsys.readouterr().err
     assert (
-        cikis.value.code == 2 and ileti in hata and not temel.KONTROL.search(hata.replace("\n", ""))
+        cikis.value.code == 2
+        and ileti in hata
+        and not any(unicodedata.category(k) in {"Cc", "Cf"} for k in hata.replace("\n", ""))
     )
 
 

@@ -6,6 +6,7 @@ engellemez; göreli yol çalışma dizinine göre."""
 
 import hashlib
 import json
+import unicodedata
 
 import pytest
 
@@ -284,5 +285,5 @@ def test_rapor_ve_ayrinti_sinav_dosyasindaki_kacis_dizisini_basmaz(ortam, capsys
     assert (
         "]52;c;eA==" in cikti
         and "gizli kisa" in cikti
-        and not temel.KONTROL.search(cikti.replace("\n", ""))
+        and not any(unicodedata.category(k) in {"Cc", "Cf"} for k in cikti.replace("\n", ""))
     )
