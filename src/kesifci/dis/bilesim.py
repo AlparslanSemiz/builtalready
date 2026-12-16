@@ -9,6 +9,7 @@ from omurga.baglayicilar.claude_cli import ClaudeKosucu, izin_ayari
 from omurga.baglayicilar.codex_cli import CodexGoz
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.baglayicilar.surec import Ortam, en_kucuk_ortam
+from omurga.baglayicilar.yalitim import sarici
 from omurga.cekirdek.turler import GuvenAyari, KapiAyari, KotaAyari
 from omurga.kurallar.guven import DURUM_DEVIR
 from omurga.portlar import AkisAyari
@@ -72,7 +73,9 @@ def codex_sarmalayici(ayar: dict) -> str:
 
 
 def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
-    """Kalfa modeliyle (sonnet; Fable yok, I-337) boş dizinde, en küçük ortamda Claude koşucusu."""
-    profil = toml_oku("omurga/profiller.toml")["ortak"]
+    """Kalfa modeliyle (sonnet; Fable yok, I-337) boş dizinde, en küçük ortamda Claude koşucusu;
+    `[yalitim]` açıksa bütün süreç sarılı (kurulamazsa hata, model çağrılmaz)."""
+    profil, ortam = toml_oku("omurga/profiller.toml"), en_kucuk_ortam()
     model = ayar["model"]["sinif"]["kalfa"]
-    return ClaudeKosucu(model, Ortam(dizin, en_kucuk_ortam()), izin_ayari(profil), olcum, **ek)
+    izin, sar = izin_ayari(profil["ortak"]), sarici(profil["yalitim"], ortam.get("HOME", ""))
+    return ClaudeKosucu(model, Ortam(dizin, ortam), izin, olcum, sar=sar, **ek)
