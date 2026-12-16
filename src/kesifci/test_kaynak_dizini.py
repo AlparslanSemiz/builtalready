@@ -136,3 +136,15 @@ def test_bir_hubun_durmasi_otekileri_durdurmaz(monkeypatch, tmp_path):
         sqlite3.connect(":memory:"), {"ad": "h", "bicim": "x"}, kur.ki.Butce(0), arg
     )
     assert notlar[0].startswith("h: durdu")
+
+
+def test_tara_kanali_yalniz_anahtarla_katar(monkeypatch, bos_ag, dizin, tmp_path):
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "katalog-yok.db"))
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.delenv("LONCA_KAYNAK_DIZINI", raising=False)
+    kapali = ovm.tara("backup")
+    assert "kaynak-dizini" not in kapali["bakilan_kaynaklar"]
+    monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "1")
+    acik = ovm.tara("backup")
+    assert "kaynak-dizini" in acik["bakilan_kaynaklar"]
+    assert "restic/restic" in [a["ad"] for a in acik["adaylar"]]
