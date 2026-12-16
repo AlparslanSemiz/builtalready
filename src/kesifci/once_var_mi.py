@@ -23,6 +23,7 @@ from typing import Any, NoReturn
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kayit, sinav
+from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -70,6 +71,7 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
         "hn": kk.hn_ara,
         "katalog": lambda s: ki.katalog_tara(s, taranamadi),  # + ihtiyaç metni (RRF)
         "yildizli": kk.yildizli_ara,
+        "kaynak-dizini": kd.kanal_ara,  # yalnız LONCA_KAYNAK_DIZINI=1 iken seçilir (`kd.kanal`)
         "npm": lambda s: kk.paket_ara(s, "npm"),
         "crates": lambda s: kk.paket_ara(s, "crates"),
     }.get(k["tarama"])
@@ -141,6 +143,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
     taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
+    taranan += kd.kanal()
     adaylar, bakilan, taranamadi, uygulanamaz = _kaynaklardan(taranan, sorgu)
     yok = zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
