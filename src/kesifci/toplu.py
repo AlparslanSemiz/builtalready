@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from omurga.kesif import onbellek
-from omurga.kesif._dis import BICIM_HATASI, Taranamadi, ag, gh, json_oku
+from omurga.kesif._dis import BICIM_HATASI, Taranamadi, ag, gh_baglayici, json_oku
 from omurga.kesif.kurallar import temel
 
 GUN = 24 * 3600
@@ -107,7 +107,9 @@ def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
     """Tek GraphQL isteği: ad → REST biçimli JSON metni (düğümü gelmeyen ya da bozuk ad yok)."""
     with ag.sirayla():
         try:
-            metin = gh("api", "graphql", "-f", f"query={sorgu(adlar)}", zaman_asimi=ag.ZAMAN_ASIMI)
+            metin = gh_baglayici.gh(
+                "api", "graphql", "-f", f"query={sorgu(adlar)}", zaman_asimi=ag.ZAMAN_ASIMI
+            )
         except (OSError, subprocess.SubprocessError) as hata:  # kısmi hatada `data` yine gelir
             metin = str(getattr(hata, "output", "") or "")
     SAYAC["graphql"] += 1

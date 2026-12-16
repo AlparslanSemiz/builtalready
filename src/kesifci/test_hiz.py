@@ -21,6 +21,10 @@ HIZ_AC = komut.hiz_ac  # conftest bunu boşa çıkarır; kendi testi asıl işle
 GUN = 24 * 3600
 
 
+def _iki(t: float) -> tuple[float, float]:
+    return t, t
+
+
 def dugum(ad: str, **ek: object) -> dict:
     return {
         "nameWithOwner": ad, "url": f"https://github.com/{ad}", "description": "md link checker",
@@ -32,8 +36,8 @@ def dugum(ad: str, **ek: object) -> dict:
     } | ek  # fmt: skip
 
 
-@pytest.fixture(name="kalici")
-def _kalici(tmp_path, monkeypatch):
+@pytest.fixture
+def kalici(tmp_path, monkeypatch):
     monkeypatch.setitem(toplu.KALICI, "dizin", tmp_path / "depo")
     (tmp_path / "depo").mkdir()
     return tmp_path / "depo"
@@ -53,7 +57,7 @@ def sahte_gh(monkeypatch, dugumler: dict[str, dict | None], cagri: list) -> None
             raise subprocess.CalledProcessError(1, ["gh"], output=cikti, stderr="NOT_FOUND")
         return cikti
 
-    monkeypatch.setattr(toplu, "gh", gh)
+    monkeypatch.setattr(toplu.gh_baglayici, "gh", gh)
 
 
 def test_graphql_dugumu_rest_bicimine_aday_ayni():
@@ -107,7 +111,7 @@ def test_graphql_dusunce_ya_da_gh_yokken_tek_tek_rest(kalici, monkeypatch):
         zg.zenginlestir({"o/a": {"ad": "o/a", "yildiz": "?"}}, {})
     assert okunan == ["repos/o/a"]
     monkeypatch.setattr(ag, "kurulu", lambda: True)
-    monkeypatch.setattr(toplu, "gh", lambda *a, **k: "bozuk")
+    monkeypatch.setattr(toplu.gh_baglayici, "gh", lambda *a, **k: "bozuk")
     with onbellek.kosu():
         zg.zenginlestir({"o/b": {"ad": "o/b", "yildiz": "?"}}, {})
     assert okunan == ["repos/o/a", "repos/o/b"]
@@ -126,10 +130,10 @@ def test_kalici_tazelik_ve_yok_bir_gun(kalici, yol, ham, tazelik):
 
     assert toplu.kalici(yol, ham, getir) == toplu.kalici(yol, ham, getir) == "{}"
     dosya = next(kalici.glob("*.txt"))
-    os.utime(dosya, (time.time() - tazelik + 60,) * 2)
+    os.utime(dosya, _iki(time.time() - tazelik + 60))
     toplu.kalici(yol, ham, getir)
     assert len(sayac) == 1
-    os.utime(dosya, (time.time() - tazelik - 60,) * 2)
+    os.utime(dosya, _iki(time.time() - tazelik - 60))
     toplu.kalici(yol, ham, getir)
     assert len(sayac) == 2
 
@@ -142,7 +146,7 @@ def test_kalici_tazelik_ve_yok_bir_gun(kalici, yol, ham, tazelik):
             toplu.kalici("repos/o/yok", False, yok)
         assert hata.value.http.durum == 404
     assert len(sayac) == 3  # "yok" diskten
-    os.utime(next(kalici.glob("*.yok")), (time.time() - GUN - 60,) * 2)
+    os.utime(next(kalici.glob("*.yok")), _iki(time.time() - GUN - 60))
     with pytest.raises(Taranamadi):
         toplu.kalici("repos/o/yok", False, yok)
     assert len(sayac) == 4
@@ -163,7 +167,7 @@ def test_kalici_hata_ve_arama_saklanmaz_sinav_onbellegi_acikken_kapali(
 
 
 def test_kapaliyken_kalici_ve_toplu_yok(monkeypatch):
-    monkeypatch.setattr(toplu, "gh", lambda *a, **k: pytest.fail("gh çağrıldı"))
+    monkeypatch.setattr(toplu.gh_baglayici, "gh", lambda *a, **k: pytest.fail("gh çağrıldı"))
     toplu.onoku(["o/a"])
     assert toplu.kalici("repos/o/a", False, lambda: "ag") == "ag"
 
