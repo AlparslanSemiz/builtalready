@@ -6,6 +6,7 @@ ya da anahtar kapalıysa sonuç dizinsizle aynı."""
 import argparse
 import contextlib
 import json
+import re
 import sqlite3
 
 import pytest
@@ -127,6 +128,9 @@ def test_hub_kaydi_gecerli():
         assert all(f"\n{alan} = " in h for alan in ("ad", "adres", "bicim", "lisans", "durum"))
     with pytest.raises(SystemExit):
         kur.hublar(["yok-boyle-hub"])
+    fmhy = re.compile(next(h for h in hublar if h["ad"] == "fmhy")["dislanan"])
+    assert fmhy.search("AI Tools › AI Prompts / Jailbreaking")
+    assert not fmhy.search("AI Tools › AI Chatbots")
 
 
 def test_bir_hubun_durmasi_otekileri_durdurmaz(monkeypatch, tmp_path):
@@ -134,7 +138,7 @@ def test_bir_hubun_durmasi_otekileri_durdurmaz(monkeypatch, tmp_path):
         raise kur.ki.Durdu("429")
 
     monkeypatch.setattr(kur, "topla", dur)
-    arg = argparse.Namespace(cikis=tmp_path / "d.db", yigin=0)
+    arg = argparse.Namespace(cikis=tmp_path / "d.db", yigin=0, tazele=False)
     notlar = kur._hub_topla(
         sqlite3.connect(":memory:"), {"ad": "h", "bicim": "x"}, kur.ki.Butce(0), arg
     )

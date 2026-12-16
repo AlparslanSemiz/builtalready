@@ -149,11 +149,11 @@ ad = "fmhy"
 adres = "https://fmhy.net/"
 bicim = "markdown"
 lisans = ""
-konu = "fmhy'nin yalnız yazılım ve geliştirici araçları sayfaları (indirme, akış, korsan bölümler alınmaz)"
+konu = "fmhy'nin yalnız yazılım ve geliştirici araçları sayfaları (indirme, akış, korsan ve 'AI Prompts / Jailbreaking' bölümleri alınmaz)"
 okuma = "raw fmhy/edit docs/<sayfa>.md"
 depo = "fmhy/edit"
 dosyalar = ["ai", "developer-tools", "file-tools", "image-tools", "internet-tools", "linux-macos", "privacy", "system-tools", "text-tools"]
-dislanan = "(?i)download|torrent|pira|crack|keygen|warez|\\brom|emulat|stream|movie|film|\\btv\\b|music|anime|manga|\\be?books?\\b|game|activat|mod(ded)? apk|paywall|bypass"
+dislanan = "(?i)download|torrent|pira|crack|keygen|warez|\\brom|emulat|stream|movie|film|\\btv\\b|music|anime|manga|\\be?books?\\b|game|activat|mod(ded)? apk|paywall|bypass|jailbreak"
 durum = "alindi"
 son_bakis = "2026-12-16"
 
