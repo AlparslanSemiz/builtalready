@@ -19,7 +19,7 @@ from typing import Any, NoReturn
 from omurga.kesif import butce, hakem, kayit, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
-from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -100,7 +100,7 @@ def tara(
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
-        kd.ekle(sonuc, sorgu, komsu=hakemli or on.derin)  # I-408; `LONCA_KAYNAK_DIZINI=0` kapatır
+        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin)  # I-408; `LONCA_KAYNAK_DIZINI=0` kapatır
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
