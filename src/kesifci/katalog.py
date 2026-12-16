@@ -24,6 +24,9 @@ KOMSU_AZAMI = 3  # komşu konu araması en çok
 
 KATALOG_AZAMI = 10
 ATIF = "OSSInsight (PingCAP), ODC-BY"
+TAZE_ATIF = (
+    "ClickHouse play github_repos_history (GitHub üst verisi; lisans belirsiz, demo hizmeti)"
+)
 SUTUNLAR = "r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at"
 SORGU = (  # bm25 × log yıldız: denemenin S2 sıralaması (alanlar eşit ağırlıkta)
     f"SELECT {SUTUNLAR}, r.arsivli FROM ara JOIN repo r ON r.id = ara.rowid "  # noqa: S608  # sabit
@@ -54,6 +57,14 @@ def adlar(yol: pathlib.Path | None = None) -> set[str]:
         return {ad.lower() for (ad,) in _oku(yol, "SELECT ad FROM repo", ())}
     except Uygulanamaz:
         return set()
+
+
+def meta(yol: pathlib.Path | None = None) -> dict[str, str]:
+    """Dosyanın `meta` tablosu (üretim tarihi, kaynak); dosya yoksa ya da bozuksa boş."""
+    try:
+        return {str(a): str(d) for a, d in _oku(yol, "SELECT anahtar, deger FROM meta", ())}
+    except Uygulanamaz:
+        return {}
 
 
 def fts_ifadesi(kumeler: Iterable[set[str]]) -> str:

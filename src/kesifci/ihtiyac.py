@@ -1,4 +1,4 @@
-"""İhtiyaç metni kaynağı: başka ellerin yazdığı tarifler (awesome.ecosyste.ms madde ve kategorileri,
+"""İhtiyaç metni kaynağı: başka ellerin yazdığı tarifler (kaynak dizininin madde ve bölümleri,
 tldr-pages tanım ve örnek cümleleri, Debian uzun paket açıklamaları) yerel SQLite FTS5 dosyasında,
 katalog adaylarıyla kaynaştırılır. Model yok, sorgu anında ağ yok. Kaynak başına ayrı liste
 (bm25 × log10(yıldız + 10), ilk `DERIN`) ve katalogun kendi listesi RRF (k = 10) ile birleşir; ilk
@@ -27,8 +27,9 @@ from omurga.kesif.katalog import katalog_tara as yalniz_katalog
 from omurga.kesif.kurallar import siralama, temel
 
 ATIF = (
-    "awesome.ecosyste.ms (CC BY-SA 4.0), tldr-pages (CC BY 4.0), "
-    "Debian paket açıklamaları (paket lisansları)"
+    "awesome listeleri ve kaynak dizini (lisans liste başına, hublar.toml; awesome.ecosyste.ms ve "
+    "Stack Exchange CC BY-SA 4.0), tldr-pages (CC BY 4.0), Debian paket açıklamaları (paket "
+    "lisansları)"
 )
 KAYNAKLAR = ("awesome", "tldr", "debian")
 DERIN = 50  # kaynak başına liste derinliği (katalog listesi de); deneydeki değer

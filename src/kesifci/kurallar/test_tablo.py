@@ -83,3 +83,12 @@ def test_json_izdusumu_metinleri_temizler():
     metin = json.dumps(kt.json_izdusumu(s), ensure_ascii=False)
     assert '"aciklama": "2J"' in metin
     assert not any(unicodedata.category(k) in {"Cc", "Cf"} for k in metin.replace("\n", ""))
+
+
+def test_liste_sayisi_kullanim_hucresinde_ve_jsonda():
+    s = sonuc(2)
+    s["adaylar"][0]["listede"] = 7
+    satirlar = kt.tablo(s, []).splitlines()
+    assert "| ? · 7 listede |" in next(x for x in satirlar if "[o/a0]" in x)
+    assert "listede" not in next(x for x in satirlar if "[o/a1]" in x)
+    assert kt.json_izdusumu(s)["adaylar"][0]["listede"] == 7

@@ -170,7 +170,6 @@ def main(argv: list[str] | None = None) -> None:
 
 
 TAZE_ADRES = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
-TAZE_ATIF = "ClickHouse play: github_repos_history (GitHub depo üst verisi)"
 TAZE_ESIK, TAZE_PARCA, TAZE_AZAMI = 10, 8, 64 << 20
 TAZE_SORGU = (  # eşik ve parça koddan (int); TSVRaw kaçışsız: sekme ve satır sonu metinden atılır
     "SELECT full_name, substring(replaceRegexpAll(d, '[\t\n\r]', ' '), 1, 300), "
@@ -213,7 +212,7 @@ def taze(argv: list[str] | None = None) -> None:
     ayr.add_argument("--cikis", type=pathlib.Path, default=kc.taze_yolu())
     arg = ayr.parse_args(argv)
     katalogda = kc.adlar()
-    meta = {"kaynak": TAZE_ATIF, "adres": TAZE_ADRES, "esik": str(arg.esik)}
+    meta = {"kaynak": kc.TAZE_ATIF, "adres": TAZE_ADRES, "esik": str(arg.esik)}
     meta["tarih"] = datetime.now(UTC).date().isoformat()
     satirlar = (
         s

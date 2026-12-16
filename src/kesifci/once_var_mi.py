@@ -98,10 +98,12 @@ def tara(
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
+        kucuk.ekle(sonuc, sorgu, hakemli or on.derin, on.derin)  # ek kanallar, yuvalar (I-409)
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+        if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
     if butce.butce() is not None or arama["atlanan"]:
@@ -164,20 +166,17 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
         "bulunamayan": yok,
         "uygulanamaz": uygulanamaz,
         "komsu": komsu,
-        "adaylar": kucuk.yuvala(sirali, kucuk.tara(sorgu)),  # küçük araç kanalı (t12)
+        "adaylar": sirali,
         "model": "",
     }
 
 
 def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
     """Markdown tablosu (`kurallar.tablo`) ve veri kaynağı atıfları."""
-    atiflar = (
-        ["Katalog verisi: " + kc.ATIF]
-        if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
-        else []
-    )
+    katalogdan = any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+    atiflar = ["Katalog verisi: " + kc.ATIF] if katalogdan else []
     atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
-    return kt.tablo(sonuc, atiflar, hepsi)
+    return kt.tablo(sonuc, atiflar + kucuk.taze_notu(), hepsi)
 
 
 def yazilan_sorgulari(ad: str) -> list[str]:
