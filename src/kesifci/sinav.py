@@ -21,18 +21,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
+from omurga.kesif import amac as kamac
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import onbellek, sinav_kol
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_coz, toml_oku
 from omurga.kesif.kurallar import sinav as kural
+from omurga.kesif.kurallar import sinav_kosul
 from omurga.kesif.kurallar import sinav_rapor as rapor
 from omurga.kesif.kurallar.olcum import BASLIK, model_durumu, model_ozeti, olcum_raporu
 from omurga.kesif.kurallar.temel import hucre, temizle
 from omurga.kesif.sinav_kol import Olcer, Tara
 
 ALTIN = "omurga/kesif/altin_sorgular.toml"
+DENEY = ("LONCA_DENEY_AMAC", "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL",
+         "LONCA_DENEY_DIL", "LONCA_DENEY_ARAMA_BUTCESI", "LONCA_DENEY_TEK_ZENGIN",
+         "LONCA_WEB")  # fmt: skip  # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
 
 
 @dataclass(frozen=True)
@@ -92,7 +97,7 @@ def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
     dizin = kp.onbellek_dizini() / "github" if ayar_.onbellek else None
     with onbellek.acik(dizin) as gh, sinav_kol.cagri_sayaci() as sayac:
         olcer = Olcer(tara, sayac, ayar_.taze_model)
-        olcumler, yeniden = olc(sorular, olcer, kural.kipler(ayar_.model))
+        olcumler, yeniden = olc(sorular, olcer, kipler_ := _kipler(sorular, ayar_))
     cagri = sayac | ({"github_onbellek": dict(gh)} if ayar_.onbellek else {})
     kullanildi, dusen = model_durumu(olcer.model_sonuclari())
     kayit = {
@@ -111,7 +116,7 @@ def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
         "sure_sn": round(time.monotonic() - bas, 1),
         "cagri": cagri,
         "yeniden_denenen": yeniden,
-        "sayilar": kural.sayilar(olcumler, kural.kipler(ayar_.model)),
+        "sayilar": kural.sayilar(olcumler, kipler_),
         "isabet": kural.isabetler(olcumler),
     }
     print(f"Sınav {ozet}: {len(sorular)} soru · commit {kayit['commit']} · {kayit['sure_sn']} sn")
@@ -139,6 +144,7 @@ def _bas(
     ekler = (
         rapor.esli_tablosu(kayit["isabet"], once.get("isabet")),
         rapor.yok_satiri(kayit["sayilar"]),
+        sinav_kosul.tablo(kayit["sayilar"]),
         rapor.katman_tablosu(sorular, olcumler),
         rapor.soru_tablosu(sorular, olcumler),
     )
@@ -163,9 +169,26 @@ def _oku(yol: Path) -> tuple[str, list[kural.Soru]]:
     except OSError as hata:
         raise SystemExit("once-var-mi --sinav: sınav dosyası okunamadı") from hata
     try:  # TOML ve UTF-8 hatası da ValueError; ileti metin taşımaz
-        return hashlib.sha256(bayt).hexdigest()[:16], kural.sorular(toml_coz(bayt))
+        return hashlib.sha256(bayt).hexdigest()[:16], _amaclar(kural.sorular(toml_coz(bayt)))
     except ValueError as hata:
         raise SystemExit(f"once-var-mi --sinav: dosya biçim dışı: {temizle(hata)}") from hata
+
+
+def _amaclar(sorular: list[kural.Soru]) -> list[kural.Soru]:
+    """Kâhin kolunun insan yazımı amacı (`amac`) çağıranın amacı gibi şemayla denetlenir; biçim
+    dışıysa yerine kısa neden yazılır: o soru kâhin kolunda ölçülemez, sınav sürer."""
+    for s in sorular:
+        if s.get("amac") is not None:
+            try:
+                s["amac"] = kamac.girdi_coz(s["amac"])
+            except (TypeError, ValueError) as hata:
+                s["amac"] = f"amaç biçim dışı ({type(hata).__name__})"
+    return sorular
+
+
+def _kipler(sorular: list[kural.Soru], ayar_: Ayar) -> list[str]:
+    kahin = any(s.get("amac") is not None for s in sorular)
+    return kural.kipler(ayar_.model, kahin, os.environ.get("LONCA_SINAV_WEB") == "1")
 
 
 def olc(sorular: list[kural.Soru], olcer: Olcer, kipler: list[str]) -> tuple[list, int]:
@@ -173,9 +196,9 @@ def olc(sorular: list[kural.Soru], olcer: Olcer, kipler: list[str]) -> tuple[lis
     (`Olcer.unut`) bir kez yeniden ölçülür."""
 
     def olc1(s: kural.Soru, k: str) -> kural.Olcum:
-        return kural.olcum(s, k, olcer.sonuc(k, s[kural.tur(k)]))
+        return kural.olcum(s, k, olcer.sonuc(k, s[kural.tur(k)], s.get("amac")))
 
-    olcumler = [olc1(s, k) for s in sorular for k in kipler if s[kural.tur(k)]]
+    olcumler = [olc1(s, k) for s in sorular for k in kipler if kural.uygun(s, k)]
     soru = {s["no"]: s for s in sorular}
     eksik = [i for i, o in enumerate(olcumler) if o["durum"] == "olculemedi"]
     for i in eksik:
@@ -194,6 +217,7 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
         "kol": ayar_.kol,
         "katalog": dosya_imzasi(kc.katalog_yolu()),
         "ihtiyac": dosya_imzasi(ki.ihtiyac_yolu()),
+        "deney": {a: d for a, d in sorted(os.environ.items()) if a in DENEY} or None,
     }
 
 

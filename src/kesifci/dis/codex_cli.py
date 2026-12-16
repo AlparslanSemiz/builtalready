@@ -96,6 +96,7 @@ class CodexGoz:
     zaman_asimi: float = 600
     calistir: Callable[[str], tuple[dict | None, dict]] | None = None
     sarmalayici: str = ""  # `ocak`: root sahipli sarmalayıcı (ayar `model.codex_sarmalayici`)
+    ust_bayraklar: tuple[str, ...] = ()  # `exec`'ten önceki bayraklar (Keşifçi web: `--search`)
 
     def hukum(self, paket: KanitPaketi) -> Hukum:
         """Kanıt paketine hüküm; her yolda ölçüm havuza girer."""
@@ -178,6 +179,7 @@ class CodexGoz:
             # istem stdin'den (`-`): tek argv dizgesinin tavanı (Linux 128 KB, E2BIG) yok; stdin
             # yazılıp kapanır, `codex exec` beklemez (< /dev/null'un karşılığı)
             komut = goz_sozlesme.codex_argv("codex", bos, str(sema), str(cikis))
+            komut[1:1] = self.ust_bayraklar
             kod, jsonl, hata = kos(
                 komut, Ortam(Path(bos), self.degiskenler, istem, self.zaman_asimi)
             )

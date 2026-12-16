@@ -9,8 +9,11 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
 from typing import Any
 
+from omurga.kesif.kurallar.amac import varsayim_satiri
+from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
 from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
+from omurga.kesif.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -19,7 +22,7 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 # `--json` adayında yalnız bunlar (açık izdüşüm): iç alanlar (`metin`, `rrf`, `readme*`,
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
-JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi")
+JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
@@ -42,9 +45,13 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     model = sonuc.get("model") or ""
     if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:
         nedenler.append(model)
+    if (web := sonuc.get("web")) and web.get("eksik"):
+        nedenler.append(f"web araması eksik: {web['not']}")
     if not sonuc["adaylar"]:
         nedenler += [
-            f"{ad} taranamadı" for ad in taranamadi if kaynak_notu(ad) and ad not in github
+            f"{ad} taranamadı"
+            for ad in taranamadi
+            if kaynak_notu(ad) and ad not in [*github, "web"]  # web yukarıda
         ]
     return nedenler
 
@@ -79,7 +86,7 @@ def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
     sonuc["adaylar"] = [a for a in sonuc["adaylar"] if str(a["ad"]).lower() not in yok]
 
 
-def _satir(a: Aday) -> str:
+def _satir(a: Aday, hakemli: bool) -> str:
     degerler = (
         f"[{a['ad']}]({a['link']})",
         kisa_aciklama(a),
@@ -87,6 +94,7 @@ def _satir(a: Aday) -> str:
         a.get("kalite", ""),
         ", ".join(a["kaynak"]),
         a.get("bizde", ""),
+        *([a.get("hakem", "")] if hakemli else []),
     )
     return "| " + " | ".join(hucre(d) for d in degerler) + " |"
 
@@ -102,6 +110,7 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
         + hucre(", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
+    satirlar += [hucre(sonuc["arama"]["ozet"])] if sonuc.get("arama") else []
     satirlar += [
         f"Taranamadı: {hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc["taranamadi"].items()
@@ -126,10 +135,18 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
     ]
     satirlar += kayit or ["- eşleşen kayıt yok"]
     adaylar = sonuc["adaylar"] if hepsi else sonuc["adaylar"][:GOSTERILEN]
-    satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
-    satirlar += [_satir(a) for a in adaylar] or ["| (aday yok) |" + " |" * (len(SUTUNLAR) - 1)]
+    if varsayim := varsayim_satiri(sonuc.get("varsayimlar") or []):  # araç sormaz, yazar
+        satirlar += ["", hucre(varsayim)]
+    hakemli = "hakem" in sonuc  # deney T4: hüküm satırı ve hakem sütunu
+    satirlar += ["", ozet_satiri(sonuc["hakem"])] if hakemli else []
+    sutun = (*SUTUNLAR, "hakem") if hakemli else SUTUNLAR
+    satirlar += ["", "| " + " | ".join(sutun) + " |", "|" + "---|" * len(sutun)]
+    satirlar += [_satir(a, hakemli) for a in adaylar] or [
+        "| (aday yok) |" + " |" * (len(sutun) - 1)
+    ]
     if len(adaylar) < len(sonuc["adaylar"]):
         satirlar.append(
             f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"
         )
-    return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar))
+    web = [f"\n{tablo_bolumu(sonuc['web'])}"] if "web" in sonuc else []  # T7: web'den gelenler
+    return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar) + web)

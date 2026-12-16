@@ -1,15 +1,11 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
-[--kol <ad>] [--json] [--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra
-dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve
-yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar `kaynaklari.py`):
-GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker
-News, yerel katalog; zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`model`:
-abonelikteki Codex CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır).
-`--yildizli` sahibin GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama
-yalnız yıldız değildir (`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak
-"taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz)
-model verir: `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet
-(`sinav.altin`, `olcum`); `--sinav`: kalıcı sınav (`sinav`)."""
+[--kol <ad>] [--json] [--yildizli] [--modelsiz] [--derin] [--amac … --kisit … --haric … --bicim …
+--ihtiyac-json <dosya|->]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
+Tarama modelsiz, anahtarsız uçlar (`omurga/kaynaklar.toml`, `kaynaklari.py`, `zengin.py`). Uzun
+cümlede model yolu (`model.py`; `--modelsiz` kapatır); çağıranın amacı `amac.py`, web `web.py`;
+deney anahtarları (`LONCA_DENEY_*`, `LONCA_WEB`) kapalıyken davranış aynı. Sıralama yalnız yıldız
+değildir. Depoya yazmaz, kabuk açmaz; hata veren kaynak "taranamadı" olur, değer uydurulmaz.
+Kararı model verir (`.claude/skills/once-var-mi/SKILL.md`). `--olc`, `--sinav`: `sinav`."""
 
 import argparse
 import functools
@@ -20,9 +16,9 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
+from omurga.kesif import butce, hakem, kayit, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
-from omurga.kesif import kayit, sinav
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -44,9 +40,8 @@ __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alı
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
 KESINTI_CIKIS = 130  # Ctrl-C (128 + SIGINT)
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
-Sonuc = dict[
-    str, Any
-]  # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
+# `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
+Sonuc = dict[str, Any]
 
 
 def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[str, Any]]:
@@ -87,22 +82,30 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
 def tara(
     sorgu: str, kol: str | None = None, yildizli: bool = False, model: km.Model = True
 ) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı ya da
-    önceden alınmış öneri; kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı,
-    adaylar, model. Koşu içinde aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
-    veri = kaynaklar.yukle()
-    with kosu():
-        if km.cumle_mi(sorgu) and model:
-            verilen = model if isinstance(model, dict) else None
-            sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli), verilen=verilen)
+    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı,
+    önceden alınmış öneri ya da `km.Hazir`: çağıranın amacıyla; kapalıysa nedeni yazılır); aranan,
+    kayitta, bakılan, taranamadı, adaylar, model. Koşu içinde aynı ağ isteği bir kez gider."""
+    veri, on = kaynaklar.yukle(), km.Hazir.kur(model)
+
+    def tek(q: str) -> Sonuc:
+        return _tara(veri, q, kol, yildizli)
+
+    with kosu(), butce.kayit() as arama:
+        if not on.kapali and (on.girdi is not None or km.cumle_mi(sorgu)):
+            sonuc = km.genislet(sorgu, tek, on=on)
         else:
-            sonuc = _tara(veri, sorgu, kol, yildizli)
+            sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
+        web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+            hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
+    if butce.butce() is not None or arama["atlanan"]:
+        sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
     sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
     sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
     return sonuc
@@ -145,10 +148,11 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     yok = zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
-    zg.readme_oku(adaylar, terim, taranamadi)
-    komsu = kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
+    hafif = butce.hafif(sorgu)  # deney A1b: model alt sorgusu yalnız aday toplar
+    zg.readme_oku({} if hafif else adaylar, terim, taranamadi)
+    komsu = [] if hafif else kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)
-    if any(k["tarama"] == "ecosystems" for k in secilen):
+    if not hafif and any(k["tarama"] == "ecosystems" for k in secilen):
         zg.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
     kk.ilerle(f"bitti: {sorgu[:60]} ({len(sirali)} aday)")
@@ -220,7 +224,9 @@ def _ayristirici() -> argparse.ArgumentParser:
     ayr.add_argument(
         "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
     )
+    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; oto)")
     sinav.bayraklar(ayr)
+    km.amac.bayraklar(ayr)
     return ayr
 
 
@@ -267,10 +273,14 @@ def _calistir(argv: list[str] | None) -> None:
         return
     if arg.olc:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)
+    girdi = km.amac.arguman(ayr, arg)  # çağıranın amacı (sorgu verilmediyse iş sorgu olur)
     _dogrula(ayr, arg)
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
-    ek = {"yildizli": True} if arg.yildizli else {}
-    ek |= {"model": False} if arg.modelsiz else {}
+    ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
+    if girdi or arg.derin:  # `--derin`: web açık (anahtarsızsa oto)
+        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, "oto" if arg.derin else None, arg.derin)
+    elif arg.modelsiz:
+        ek["model"] = False
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
     sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:

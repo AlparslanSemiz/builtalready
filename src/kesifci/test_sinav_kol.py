@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from omurga.kesif import katalog as kc
 from omurga.kesif import model as km
 from omurga.kesif import sinav_kol
 from omurga.kesif.kurallar import temel
@@ -54,10 +55,10 @@ def olcer(oneri, cagrilar, taze=False):
 def test_yalniz_ad_aramasiz_katalog_sirasiyla_katalog_yoksa_olculemez(oneri, monkeypatch):
     cagrilar = []
     o = olcer(oneri, cagrilar)
-    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda adlar, kumeler: [aday("o/" + adlar[1])])
+    monkeypatch.setattr(kc, "ad_coz", lambda adlar, kumeler: [aday("o/" + adlar[1])])
     assert [a["ad"] for a in o.sonuc("cumle-ad", CUMLE)["adaylar"]] == ["o/ad2"]
     assert cagrilar == []  # arama hattı yok
-    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda *_: (_ for _ in ()).throw(
+    monkeypatch.setattr(kc, "ad_coz", lambda *_: (_ for _ in ()).throw(
         sinav_kol.Uygulanamaz("katalog dosyası bu makinede yok")))  # fmt: skip
     assert "katalog" in o.sonuc("cumle-ad", CUMLE)["taranamadi"]
     assert o.sonuc("cumle-ad", "kisa iki") == o.sonuc("kisa-kapali", "kisa iki")  # model görmez
@@ -81,7 +82,7 @@ def test_yalniz_sorgu_alt_sorguda_404_donen_depoyu_urun_gibi_suzer(oneri, monkey
         return asil(metin, acik) | ({"bulunamayan": ["o/ozgun"]} if metin == "q1" else {})
 
     o = sinav_kol.Olcer(tara, {"https": 0, "gh": 0, "model": 0})
-    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda *_: [])
+    monkeypatch.setattr(kc, "ad_coz", lambda *_: [])
     assert [a["ad"] for a in o.sonuc("cumle-sorgu", CUMLE)["adaylar"]] == ["o/sorgu"]
 
 
