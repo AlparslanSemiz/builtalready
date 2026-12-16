@@ -127,6 +127,8 @@ def getir_bayt(
 def _istek_hatasi(hata: BaseException) -> Taranamadi:
     """İstek hatası `Taranamadi` (HTTP 400, 422 `Uygulanamaz`); HTTP hatası durumunu, kota
     başlıklarını ve gövdenin ilk `HATA_GOVDESI` baytını (`Http`) taşır."""
+    if isinstance(getattr(hata, "reason", None), TimeoutError):  # DNS/bağlantı süresi (URLError)
+        return Taranamadi("süre doldu")
     ileti = str(hata)[:120] or type(hata).__name__
     if not isinstance(hata, urllib.error.HTTPError):
         return Taranamadi(ileti)
@@ -266,7 +268,7 @@ def _gh_api(arg: list[str], izin: Callable[[], None] | None) -> str:
             return gh(*arg, zaman_asimi=ZAMAN_ASIMI)
     except (OSError, subprocess.SubprocessError) as hata:
         neden = _gh_nedeni(hata)
-        durum = int(m.group(1)) if (m := re.search(r"\bHTTP (\d{3})\b", neden)) else None
+        durum = int(e[-1]) if (e := re.findall(r"\bHTTP (\d{3})\b", neden)) else None  # gh sonda yazar
         tur = Uygulanamaz if durum in REDDEDILEN else Taranamadi
         ozu = Http(durum, {}, neden[:HATA_GOVDESI])
         raise tur(f"{neden} (gh api {arg[3]})"[:160], None, ozu) from hata  # önce neden

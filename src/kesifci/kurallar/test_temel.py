@@ -67,5 +67,7 @@ def test_birlestirici_yalniz_harf_ve_emoji_arasinda_kalir():
     aile, farsca = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\u0645\u06cc\u200c\u062e\u0648"
     assert temel.temizle(aile) == aile and temel.temizle(farsca) == farsca
     assert temel.temizle("\u2764\ufe0f\u200d\U0001f525") == "\u2764\ufe0f\u200d\U0001f525"
+    tenli = "\U0001f469\U0001f3fd\u200d\U0001f4bb"  # ten rengi (Sk) + ZWJ
+    assert temel.temizle(tenli) == tenli
     for kotu in ("\u200da", "a\u200d", "a\u200d\u202eb", "1\u200c2", "a\u200d\u200db"):
         assert "\u200c" not in temel.temizle(kotu) and "\u200d" not in temel.temizle(kotu)
