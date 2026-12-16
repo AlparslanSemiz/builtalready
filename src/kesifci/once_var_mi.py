@@ -18,7 +18,7 @@ import os
 import sys
 import time
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NoReturn
 
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
@@ -190,8 +190,17 @@ cümle = 5+ terim (model yolu açılır); Türkçe için model gerekir (sözlük
 ölçülemedi, 3 sonuç eksik, 130 kesildi (Ctrl-C)"""
 
 
+class _Ayristirici(argparse.ArgumentParser):
+    """argparse'ın kendi hata iletisi de (bilinmeyen seçenek, fazladan argüman) terminale
+    temizlenmiş gider (`temizle`: ham ESC ve biçim karakteri yok)."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {temizle(message)}\n")
+
+
 def _ayristirici() -> argparse.ArgumentParser:
-    ayr = argparse.ArgumentParser(
+    ayr = _Ayristirici(
         prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara.", epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )  # fmt: skip

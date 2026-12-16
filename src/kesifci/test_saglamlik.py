@@ -207,10 +207,13 @@ def test_aday_yokken_taranamayan_kaynak_eksiktir(monkeypatch):
         ([SORGU, "--kol", "yokkol"], "bilinmeyen kol"),
         (["--json yok gibi"], "'--' ile başlayamaz"),
         ([SORGU, "--kol", "\x1b]52;c;eA==\x07\u202ekol"], "bilinmeyen kol: ]52;c;eA==kol "),
+        ([SORGU, "--bad\x1b]52;c;eA==\x07"], "unrecognized arguments: --bad]52;c;eA=="),  # X11
+        ([SORGU, "fazla\x1b[31m"], "unrecognized arguments: fazla[31m"),
     ],
 )
 def test_komut_satiri_reddeder(argv, ileti, capsys):
-    """Hata iletisi kullanıcı metnini temizleyerek yansıtır (denetim ve biçim karakteri yok)."""
+    """Hata iletisi kullanıcı metnini temizleyerek yansıtır (denetim ve biçim karakteri yok);
+    argparse'ın kendi iletisi (bilinmeyen seçenek, fazladan argüman) de."""
     with pytest.raises(SystemExit) as cikis:
         ovm.main(argv)
     hata = capsys.readouterr().err
