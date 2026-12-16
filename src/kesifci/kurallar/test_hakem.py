@@ -112,7 +112,9 @@ def test_dogrula_isi_kanitli_girdisi_bilinmeyen_aday_ve_kosullar_baslikta():
     assert h["hukum"] == "dogrula"
     assert h["ayrinti"] == {"aday": "o/a", "kanitli": ["Lint markdown."], "cignenen": [],
                             "bilinmiyor": ["lint markdown", "is a command-line tool", "Node.js",
-                                           "GUI"], "dogrula": ["lint markdown"]}  # fmt: skip
+                                           "GUI"],
+                                           "dogrula": ["lint markdown"],
+                                           "tam_readme": False}  # fmt: skip
     assert "ADAY VAR, ŞUNU DOĞRULA: o/a: lint markdown" in hukum.ozet_satiri(h)
     ihlal = [IS, LINT, denetim(4, "violated", "linter cli for Node.js")]  # girdi çiğnenmiş
     node = aday("o/a", METIN + " for Node.js")
@@ -198,3 +200,16 @@ def test_alinti_yazim_farkina_dayanir_ayni_kimlik_iki_kez_sayilmaz():
         sonuc["etiketler"] == {"o/a": "bilinmiyor"}
         and s["adaylar"][0]["hakem"] == "bilinmiyor: ilk"
     )
+
+
+def test_dogrula_satiri_tam_readmede_de_kanit_olmadigini_soyler():
+    """İkinci bakış tam README'yi okuyup bulamadıysa kullanıcı bunu bilir: "yazmıyor" ile
+    "bakılmadı" farklıdır."""
+    h = {"hukum": "dogrula", "sayilar": {}, "notlar": [], "neden": [],
+         "kapsam": {"kaynak": 1, "aday": 1, "havuz": 1, "yargilanan": 1, "kosul": 2,
+                    "kanitsiz": 0, "kanitsiz_ad": [], "yargilanmayan": 0},
+         "ayrinti": {"aday": "o/x", "kanitli": [], "bilinmiyor": ["Matrix"], "cignenen": [],
+                     "dogrula": ["Matrix"], "tam_readme": False}}  # fmt: skip
+    assert "README'nin tamamında" not in hukum.ozet_satiri(h)
+    h["ayrinti"]["tam_readme"] = True
+    assert "o/x: Matrix (README'nin tamamında kanıtı yok)" in hukum.ozet_satiri(h)

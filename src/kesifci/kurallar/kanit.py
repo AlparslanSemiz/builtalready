@@ -6,7 +6,7 @@ olmalı; yalnız aracın adı (README başlığı) kanıt değil; üç noktayla 
 `OLUMSUZ_PENCERE` sözcükte olumsuzluk varsa o geçiş kanıt sayılmaz ("No Docker required" içinde
 "Docker required" ihlal kanıtı değildir). Alıntının yönü koşul türüne ve hakemin durumuna göre
 `YON` tablosundan. Dil koşulu alıntıyla değil, GitHub'ın `language` alanıyla belirlenir (yalnız
-karşılandı kanıtı)."""
+karşılandı kanıtı); lisans koşulu da GitHub lisansıyla (`lisans_durumu`)."""
 
 import re
 from typing import NamedTuple
@@ -139,3 +139,37 @@ def dil_durumu(istenen: str, dil: object) -> str:
     """Dil koşulu GitHub'ın `language` alanından: yalnız "met" kanıtı olabilir (aynı dil ya da
     takma adı); başka ya da bilinmeyen dil "unknown" (Rust'la yazılmış Python aracı elenmez)."""
     return "met" if _dil(str(dil or "")) == _dil(istenen) else "unknown"
+
+
+# Lisans koşulu da metinden değil, GitHub'ın lisans alanından (SPDX) belirlenir: kesin bilgidir.
+LISANS_AILESI = re.compile(
+    r"(agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl)(?=v?\d|[^a-z]|$)"
+)
+SERBEST = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
+KOPYALEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
+KESIN_AD = frozenset({"agpl", "gpl", "lgpl"})  # "license" sözü olmadan da lisans demektir
+
+
+def _istenen_aileler(metin: str) -> set[str]:
+    """Koşul metninin andığı lisans aileleri; lisans koşulu değilse boş ("works with Apache")."""
+    kucuk = metin.casefold()
+    aileler = {m[1] for m in re.finditer(r"(?<![a-z0-9])" + LISANS_AILESI.pattern, kucuk)}
+    if "licen" not in kucuk and "copyleft" not in kucuk:
+        aileler &= KESIN_AD
+    elif re.search(r"permissive|liberal", kucuk):
+        aileler |= SERBEST
+    if "copyleft" in kucuk:
+        aileler |= KOPYALEFT
+    return aileler | ({"agpl"} if "gpl" in aileler else set())  # GPL istemeyen AGPL de istemez
+
+
+def lisans_durumu(metin: str, tur: str, lisans: object) -> str | None:
+    """Lisans koşulunun durumu GitHub lisansından: `must` uyuyorsa met, uymuyorsa violated;
+    `must_not` tersi; olumsuz yazılmış koşul ("not GPL") tersine okunur. Koşul lisansla ilgili
+    değilse ya da lisans bilinmiyorsa (NOASSERTION, yok, ?) None: alıntı kuralı geçerli kalır."""
+    istenen = _istenen_aileler(metin)
+    aile = LISANS_AILESI.match(str(lisans or "").casefold())
+    if not istenen or aile is None:
+        return None
+    ters = (tur == "must_not") != bool(OLUMSUZ & set(sozcukler(metin)))
+    return "met" if (aile[1] in istenen) != ters else "violated"
