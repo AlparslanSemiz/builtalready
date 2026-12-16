@@ -70,7 +70,7 @@ def test_etiket_girdi_zorunlusu_kullanmayi_belirler_varsayim_belirlemez():
     assert kh.etiket(KOSUL, _d(u, m, u, u, v)) == ("varsayim_ihlal", 1)
     assert kh.etiket(KOSUL, _d(u, m, u, m, m)) == ("kismen", 1)
     assert kh.etiket(KOSUL, _d(u, u, u, u, u)) == ("bilinmiyor", 0)
-    assert kh.etiket(KOSUL, _d(v, u, u, u, u))[0] == "elendi"  # iş (girdi) başka tür araç
+    assert kh.etiket(KOSUL, _d(v, u, u, u, u))[0] == "varsayim_ihlal"  # iş: başka tür, geriletir
     adlar = ["e", "v", "b", "u", "d", "k", "i"]
     sirali = kh.sirala([aday(a) for a in adlar],
                        {"e": "elendi", "v": "varsayim_ihlal", "b": "bilinmiyor", "u": "uygun",
@@ -114,8 +114,9 @@ def test_dogrula_isi_kanitli_girdisi_bilinmeyen_aday_ve_kosullar_baslikta():
                             "bilinmiyor": ["lint markdown", "is a command-line tool", "Node.js",
                                            "GUI"], "dogrula": ["lint markdown"]}  # fmt: skip
     assert "ADAY VAR, ŞUNU DOĞRULA: o/a: lint markdown" in hukum.ozet_satiri(h)
-    ihlal = [IS, LINT, denetim(4, "violated", "markdown linter cli")]  # girdi çiğnenmiş
-    assert _uygula(_sonuc([aday("o/a", METIN)]), [("o/a", ihlal)])["hukum"] != "kullan"
+    ihlal = [IS, LINT, denetim(4, "violated", "linter cli for Node.js")]  # girdi çiğnenmiş
+    node = aday("o/a", METIN + " for Node.js")
+    assert _uygula(_sonuc([node]), [("o/a", ihlal)])["hukum"] != "kullan"
     assert _uygula(_sonuc([aday("o/a", METIN)]), [("o/a", [LINT])])["hukum"] == "parca"
 
 

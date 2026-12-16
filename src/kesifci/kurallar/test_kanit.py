@@ -20,7 +20,9 @@ def test_uzunluk_ve_sozcuk_siniri():
     assert kanit.gecerli("Sends alerts to", DIZI)
     assert not kanit.gecerli("Matrix rooms", DIZI)  # 2 sözcük, 11 harf
     assert not kanit.gecerli("trix rooms and", DIZI)  # sözcük ortasından başlıyor
-    assert kanit.gecerli("notificationsystem", kanit.metin("", "a notificationsystem"))  # 18 harf
+    tek = kanit.metin("", "a notificationsystem, notification system")
+    assert not kanit.gecerli("notificationsystem", tek)  # tek sözcük, uzunluğu ne olursa olsun
+    assert kanit.gecerli("notification system", tek)  # iki sözcük, 18 harf
 
 
 def test_uc_nokta_parcalari_sirayla_ve_en_az_iki_sozcuk():
@@ -36,6 +38,85 @@ def test_olumsuzlanmis_gecis_kanit_degil_olumsuzlugu_iceren_alinti_kanit():
     assert kanit.gecerli("No Docker required", DIZI)
     assert not kanit.gecerli("need Node at all", DIZI)  # doesn't → not
     assert kanit.gecerli("doesn't need Node", DIZI)
+
+
+AMAC = kam.bos() | {"is": "Monitor uptime of HTTP endpoints",
+                    "must": [{"metin": "sends notifications to Matrix", "kaynak": "girdi"}],
+                    "must_not": [{"metin": "requires Docker", "kaynak": "girdi"}]}  # fmt: skip
+KOSUL = [kh.is_kosulu(AMAC, "x", is_varsayim=False), *kam.kosullar(AMAC)]  # C1 iş, C2 must, C3 yok
+
+
+def _yon(readme, c, s, q, *, ad="o/x"):
+    aday = {"ad": ad, "aciklama": "", "readme_hakem": readme}
+    return kh.dogrulanan(aday, KOSUL, [{"c": c, "s": s, "q": q}])[c]
+
+
+def test_alintinin_yonu_tablodan():
+    """Denetim bulgusu: "Docker is not required" ihlal, "Does not support Matrix" karşılandı
+    sayılıyordu; yön kuralı `kanit.YON`."""
+    yok = "Docker is not required. It does not support Matrix rooms."
+    assert _yon(yok, 3, "violated", "Docker is not required") == "unknown"
+    assert _yon(yok, 3, "met", "Docker is not required") == "met"
+    assert _yon(yok, 2, "met", "does not support Matrix") == "unknown"
+    assert _yon(yok, 2, "violated", "does not support Matrix") == "violated"
+    var = "Sends notifications to Matrix rooms. The server requires Docker to run."
+    assert _yon(var, 2, "met", "Sends notifications to Matrix") == "met"
+    assert _yon(var, 3, "violated", "server requires Docker") == "violated"
+    assert _yon(var, 3, "met", "server requires Docker") == "unknown"  # olumsuzluk yok
+    assert _yon(var, 2, "violated", "Sends notifications to Matrix") == "unknown"
+
+
+def test_ilgisiz_alinti_rakibi_eletemez():
+    """Kötü niyetli README hakeme rakibin metninden ilgisiz sözcüklerle "violated" dedirtse de
+    koşulun anlamlı sözcüğü (≥ 4 harf, kök toleranslı) alıntıda yoksa bilinmiyor kalır."""
+    rakip = "Fast and portable uptime monitor. Not tested on Windows."
+    assert _yon(rakip, 3, "violated", "Fast and portable") == "unknown"
+    assert _yon(rakip, 2, "violated", "Not tested on Windows") == "unknown"
+    assert _yon("Needs a Docker host.", 3, "violated", "Needs a Docker host") == "violated"
+    assert _yon("Notification to Matrix is not possible.", 2, "violated",
+                "Notification to Matrix is not possible") == "violated"  # fmt: skip
+    kok = "A container runtime is required."  # requires ~ required (kök toleransı)
+    assert _yon(kok, 3, "violated", "container runtime is required") == "violated"
+    dolgu = {"tur": "must_not", "metin": "integration with Slack"}  # "with" anlamlı değil
+    dizi = kanit.metin("", "It plays well with others.")
+    assert not kanit.yonlu(dolgu, {"s": "violated", "q": "plays well with others"}, dizi, "o/x")
+
+
+def test_is_ihlali_elemez_yalniz_geriletir():
+    durum = {1: "violated", 2: "unknown", 3: "unknown"}
+    assert kh.etiket(KOSUL, durum)[0] == "varsayim_ihlal"
+    assert kanit.YON[("is", "violated")].eler is False
+    assert _yon("It is a static site generator.", 1, "violated", "a static site generator") == (
+        "violated")  # fmt: skip
+
+
+def test_olumsuzluk_listesi_ve_penceresi():
+    assert _yon("It never really requires Docker at all.", 3, "violated",
+                "requires Docker at all") == "unknown"  # olumsuzluk 2 sözcük önde  # fmt: skip
+    assert _yon("Runs without the Docker daemon.", 3, "violated", "the Docker daemon") == "unknown"
+    assert _yon("No longer requires Docker.", 3, "violated", "requires Docker") == "unknown"
+    assert _yon("A Docker-free single binary.", 3, "met", "Docker-free single binary") == "met"
+    assert _yon("A Docker-free single binary.", 3, "violated", "Docker-free single binary") == (
+        "unknown")  # fmt: skip
+    assert _yon("Free of any Docker daemon.", 3, "met", "Free of any Docker") == "met"
+    for olumsuz in ("Neither Docker nor Podman required", "None of Docker is required"):
+        assert _yon(olumsuz + ".", 3, "met", olumsuz) == "met"
+    ikisi = "Not only Slack but also Matrix rooms get notifications."
+    assert _yon(ikisi, 2, "met", "Not only Slack but also Matrix rooms") == "met"
+    assert _yon("Docker kurulumu gerektirmez.", 3, "met", "Docker kurulumu gerektirmez") == "met"
+    assert _yon("Matrix bildirimi desteklemez.", 2, "violated", "Matrix bildirimi desteklemez") == (
+        "violated")  # fmt: skip
+    assert _yon("Docker olmadan çalışır.", 3, "met", "Docker olmadan çalışır") == "met"
+
+
+def test_yalniz_ad_basligi_ve_cjk():
+    baslik = "uptime kuma monitor. A tool that sends alerts."
+    assert _yon(baslik, 1, "met", "uptime kuma monitor", ad="louislam/uptime-kuma-monitor") == (
+        "unknown")  # fmt: skip
+    cjk = "本工具支持Matrix通知和邮件。"
+    assert _yon(cjk, 2, "met", "支持Matrix通知") == "met"  # kelime sınırı aranmaz
+    assert _yon(cjk, 2, "met", "支持M") == "unknown"  # 6 harften kısa
+    assert _yon(cjk, 2, "met", "支持Slack通知") == "unknown"
 
 
 def test_ad_ve_konu_kanit_degil_aciklama_readme_sinirini_asamaz():
