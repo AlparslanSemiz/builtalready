@@ -143,6 +143,7 @@ class ClaudeKosucu:
     ayar: dict
     olcum: list[dict]
     araclar: str = OKUMA  # `--tools`; göz araçsız koşar (""), brif yazarı yalnız `Read`
+    sar: Callable[[list[str], Path], list[str]] | None = None  # dış yalıtım (`yalitim.sarici`)
 
     def kos(self, istem: str, sema: dict, sistem: str = "") -> dict:
         """Salt okur koşu; yapılı çıktıyı döner. Ölçüm hata olsa da havuza girer."""
@@ -177,6 +178,8 @@ class ClaudeKosucu:
 
     def _calistir(self, komut: list[str], istem: str) -> tuple[int, dict]:
         """(çıkış kodu, ölçüm); süre kutusu ve okunamayan akış ölçümde `hata` olur."""
+        if self.sar:
+            komut = self.sar(komut, self.ortam.dizin)
         try:
             kod, dokum, hata = kos(komut, replace(self.ortam, girdi=istem))
         except ZamanAsimi:

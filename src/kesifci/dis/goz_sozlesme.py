@@ -16,6 +16,17 @@ CIKTI = ("kod", "jsonl", "hukum", "hata")
 GIRDI_TAVANI = 2_000_000  # bayt
 
 
+def codex_argv(codex: str, bos: str, sema: str, cikis: str) -> list[str]:
+    """Gözün tek çağrısı (sarmalayıcı ve Mac): salt okur, boş dizinde, istem stdin'den (`-`);
+    MCP, kabuk ve görüntü aracı kapalı."""
+    return [
+        codex, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
+        "-c", "mcp_servers={}", "-c", "features.shell_tool=false",
+        "-c", "features.view_image=false", "-C", bos, "--output-schema", sema,
+        "-o", cikis, "--json", "-",
+    ]  # fmt: skip
+
+
 def girdi_yaz(istem: str, sema: dict) -> str:
     return json.dumps({"istem": istem, "sema": sema}, ensure_ascii=False)
 
