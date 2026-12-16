@@ -11,18 +11,21 @@
   model yolu yok, hakem adayların bir kısmını atladı ya da okunamayan README ve ad tahmini oranı
   ≥ `OKUNAMADI_ORANI`. Tek okunamayan README ya da tek kanıtsız aday kapsamı bozmaz."""
 
+from datetime import date
 from typing import Any, NamedTuple
 
 from kesifci.kurallar import hakem as kh
 from kesifci.kurallar import kanit
 from kesifci.kurallar.amac import Kosul
 from kesifci.kurallar.olcum import eksik_kaynaklar
+from kesifci.kurallar.siralama import kalite_notlari
 from kesifci.kurallar.temel import Aday, hucre
 
 Etiketler = dict[str, tuple[str, int]]  # ad → (etiket, karşılanan zorunlu)
 Yargi = tuple[Etiketler, dict[str, dict[int, str]]]  # etiketler ve koşul durumları
 Baglam = tuple[list[tuple[int, Aday]], list[Kosul]]  # havuz ve koşullar
 OKUNAMADI_ORANI, KANITSIZ_AD = 0.2, 5
+YENI = 30  # gün: bundan genç depo uyarıyla gösterilir
 PUANLAMA = ("deps.dev", "ecosyste.ms")  # aday bulmaz, puanlar: düşmesi kapsamı bozmaz
 
 
@@ -58,6 +61,7 @@ def ayrinti(ad: str, kosul: list[Kosul], durum: dict[int, str]) -> dict[str, Any
         "unknown": "bilinmiyor",
         "violated": "cignenen",
         kanit.SUPHELI: "bilinmiyor",
+        kanit.CELISKI: "bilinmiyor",
     }
     sonuc: dict[str, Any] = {"aday": ad, "kanitli": [], "bilinmiyor": [], "cignenen": []}
     for i, s in durum.items():
@@ -66,6 +70,8 @@ def ayrinti(ad: str, kosul: list[Kosul], durum: dict[int, str]) -> dict[str, Any
                         if durum[i] == "unknown"]  # fmt: skip
     sonuc["dogrula"] += [f"{kosul[i - 1]['metin']} (GitHub dili öyle diyor; istenmiyordu)"
                          for i in kh.girdi_haric(kosul) if durum[i] == kanit.SUPHELI]  # fmt: skip
+    sonuc["dogrula"] += [f"{kosul[i - 1]['metin']} (README'nin devamı tersini söylüyor)"
+                         for i, s in durum.items() if s == kanit.CELISKI]  # fmt: skip
     sonuc["haric_bilinmiyor"] = [kosul[i - 1]["metin"] for i in kh.girdi_haric(kosul)
                                  if durum[i] == "unknown"]  # fmt: skip
     return sonuc
@@ -126,6 +132,15 @@ def sonucla(
     return ozet | {"ayrinti": ay | {"tam_readme": bool(onde.get("tam_readme"))}}
 
 
+def riskler(aday: Aday, bugun: date) -> list[str]:
+    """Öndeki adayın şart dışı riskleri (eleme ya da sıra değil, uyarı): kalite notları ve `YENI`
+    günden genç depo (denenmemiş)."""
+    dogum = str(aday.get("dogum") or "?")
+    yas = (bugun - date.fromisoformat(dogum)).days if dogum != "?" else YENI
+    tam = {"lisans": "?", "yildiz": "?"} | aday
+    return kalite_notlari(tam, bugun) + ([f"{yas} günlük depo"] if yas < YENI else [])
+
+
 def ozet_satiri(h: dict[str, Any]) -> str:
     """Tablonun üstündeki hüküm satırı ve kapsam (tek satır)."""
     if not h.get("hukum"):
@@ -157,4 +172,5 @@ def _ayrinti_metni(ay: dict[str, Any]) -> str:
         return ""
     adlar = (("kanitli", "kanıtlı"), ("bilinmiyor", "bilinmiyor"), ("cignenen", "çiğnenen"))
     parca = [f"{ad}: {', '.join(ay[k]) or '-'}" for k, ad in adlar]
+    parca += [f"dikkat: {', '.join(ay['risk'])}"] if ay.get("risk") else []
     return f" · önde {ay['aday']}: " + "; ".join(parca)

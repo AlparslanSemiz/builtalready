@@ -29,6 +29,7 @@ from kesifci.kurallar.temel import Aday, bos_aday, depo_mu
 from kesifci.tarif import github_adi
 
 DERIN, HARITA_ILK, KOMSU_ILK = 50, 5, 10
+LISTE_SOZU, LISTE_HARF = 2, 300  # araç başına liste açıklaması (hakemin ek kanıtı)
 # Satırların bu payından çoğunda geçen terim ayırt etmez (bm25 ağırlığı < 1,7; dizinde rozetli bölüm
 # yolundan https, github, awesome) ama eşleşmeyi 3-5 kat büyütür: sorgudan atılır
 SIK_ORAN = 0.15
@@ -95,6 +96,12 @@ BIRLESIK = (  # birkaç adın (yeniden adlandırılan depo) bağımsız hub say�
     "SELECT count(DISTINCT CASE WHEN s.hub NOT IN (SELECT hub FROM cop_hub) "
     "THEN coalesce(k.kume, s.hub) END) FROM tam s LEFT JOIN hub_kume k ON k.hub = s.hub "
     "WHERE s.anahtar IN (SELECT value FROM json_each(?)) AND s.adres != s.bolum_adres"
+)
+
+ACIKLAMALAR = (  # aracın liste açıklamaları (çöp listeler hariç), uzundan kısaya
+    "SELECT DISTINCT s.anahtar, s.aciklama FROM tam s WHERE s.anahtar IN (SELECT value FROM "
+    "json_each(?)) AND s.adres != s.bolum_adres AND s.hub NOT IN (SELECT hub FROM cop_hub) "
+    "ORDER BY length(s.aciklama) DESC"
 )
 
 
@@ -250,6 +257,19 @@ def liste_sayilari(
             if yeni in anahtarlar:
                 adlar = json.dumps([yeni, *eskiler])
                 anahtarlar[yeni]["listede"] = b.execute(BIRLESIK, (adlar,)).fetchone()[0]
+
+
+def aciklamalar(adlar: list[str], yol: pathlib.Path | None = None) -> dict[str, str]:
+    """Aracın adı (küçük harf) → bağımsız listelerdeki en uzun `LISTE_SOZU` açıklaması (hakemin ek
+    kanıtı, `ek_kanit`); listede olmayan araç dönmez."""
+    sonuc: dict[str, list[str]] = {}
+    with _baglan(yol) as b:
+        for anahtar_, metin in b.execute(ACIKLAMALAR, (json.dumps([a.lower() for a in adlar]),)):
+            sozler = sonuc.setdefault(anahtar_, [])
+            duz = " ".join(str(metin or "").split())[:LISTE_HARF]
+            if duz and len(sozler) < LISTE_SOZU and not any(duz in s for s in sozler):
+                sozler.append(duz)
+    return {a: "\n".join(s) for a, s in sonuc.items() if s}
 
 
 def sinav_tara(sorgu: str, _model: object = None) -> dict[str, Any]:

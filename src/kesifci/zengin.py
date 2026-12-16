@@ -16,7 +16,7 @@ from kesifci.kurallar import siralama, temel
 
 TAZELENEN = 40  # ilk adaylar: canlı ad ve ölçü (tek GraphQL isteği)
 TAZE_ALANLAR = ("ad", "link", "yildiz", "son_itme", "lisans", "acik_kayit", "sahip", "arsiv",
-                "aciklama")  # fmt: skip
+                "aciklama", "dogum", "ana_sayfa")  # fmt: skip
 ZENGIN_AZAMI, SCORECARD_AZAMI, README_AZAMI, EKOSISTEM_AZAMI = 15, 5, 10, 20
 EKOSISTEM = {
     "Python": "pypi",

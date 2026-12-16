@@ -229,7 +229,7 @@ def test_havuz_parcalari_ayni_anda_her_aday_bir_kez_dusen_parca_yargilanmamis(ha
     """Havuz `PARCA`'lık isteklere bölünüp aynı anda sorulur (büyük havuz süre kutusunu aşmasın);
     kimlikler parçalar arasında tektir, cevaplar birleşir. Bir parça düşerse ötekilerin hükmü
     kalır, düşenin adayları yargılanmamış sayılır; hepsi düşerse hüküm yok."""
-    monkeypatch.setattr(hakem, "readme_oku", lambda _: 0)
+    monkeypatch.setattr(hakem, "readme_oku", lambda *_: 0)
     ayni_anda = threading.Barrier(3, timeout=5)
     sorulan: list[list[dict]] = []
 

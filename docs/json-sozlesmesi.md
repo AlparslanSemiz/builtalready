@@ -20,7 +20,7 @@ ya da türünü değiştirmek sözleşme sürümünü artırır ve `CHANGELOG.md
 | `eksik` | mantıksal | sonuç eksik mi (çıkış kodu 3) |
 | `eksik_nedenleri` | dizgi dizisi | eksikliğin nedenleri |
 | `arama`, `web`, `amac`, `modeller` | nesne | yalnız ilgili kip açıkken; `modeller` adım başına cevap veren aile ve düşenler |
-| `hakem` | nesne | derin kipte: `hukum` (`kullan`, `dogrula`, `parca`, `guclu-aday-yok`, `belirsiz`; hakem çalışmadıysa null), `neden`, `sayilar`, `kapsam`, `etiketler`, `notlar`, `ayrinti` (öndeki adayın `kanitli`, `bilinmiyor`, `cignenen`, `dogrula`, `haric_bilinmiyor`, `tam_readme` alanları) |
+| `hakem` | nesne | derin kipte: `hukum` (`kullan`, `dogrula`, `parca`, `guclu-aday-yok`, `belirsiz`; hakem çalışmadıysa null), `neden`, `sayilar`, `kapsam`, `etiketler`, `notlar`, `ayrinti` (öndeki adayın `kanitli`, `bilinmiyor`, `cignenen`, `dogrula`, `haric_bilinmiyor`, `tam_readme`, `risk` alanları) |
 
 ## Aday alanları
 `ad` (`sahip/ad` ya da paket adı), `link`, `aciklama`, `yildiz`, `son_itme`, `son_surum`, `lisans`,

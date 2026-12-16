@@ -24,7 +24,8 @@ TOPLU = 50  # depo: bir GraphQL isteği (≈ 1 puan)
 DISK_AZAMI = 50 * 1024 * 1024  # bayt: açılışta budanır (en eskiden)
 DEPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
 ALANLAR = (
-    "nameWithOwner url description stargazerCount pushedAt isArchived owner { __typename } "
+    "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
+    "owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
 )
@@ -84,6 +85,8 @@ def rest_bicimi(r: dict) -> dict:
         "description": r.get("description"),
         "stargazers_count": r.get("stargazerCount"),
         "pushed_at": r.get("pushedAt"),
+        "created_at": r.get("createdAt"),
+        "homepage": r.get("homepageUrl"),
         "archived": r.get("isArchived"),
         "owner": {"type": (r.get("owner") or {}).get("__typename")},
         "license": {"spdx_id": lisans.get("spdxId")} if isinstance(lisans, dict) else None,

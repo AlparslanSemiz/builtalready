@@ -68,11 +68,15 @@ def dizi(metin: str) -> Dizi:
     return Dizi(sozler, bas)
 
 
-def metin(aciklama: str, readme: str) -> Dizi:
-    """Kanıt aranan dizi: yalnız açıklama ve README (ad, konu, dil değil), arada `AYRAC`."""
-    a, r = dizi(aciklama), dizi(readme)
-    n = len(a.sozler)
-    return Dizi([*a.sozler, AYRAC, *r.sozler], [*a.bas, n, *(b + n + 1 for b in r.bas)])
+def metin(*parcalar: str) -> Dizi:
+    """Kanıt aranan dizi: yalnız açıklama, README ve ek kanıt (ad, konu, dil değil), aralarında
+    `AYRAC` (alıntı iki parçaya yayılamaz)."""
+    sonuc = Dizi([], [])
+    for p in parcalar:
+        n, d = len(sonuc.sozler), dizi(p)
+        sonuc.sozler.extend([*d.sozler, AYRAC])
+        sonuc.bas.extend([*(b + n for b in d.bas), n + len(d.sozler)])
+    return sonuc
 
 
 def _olumsuz(d: Dizi, i: int) -> bool:
@@ -229,6 +233,7 @@ def dil_durumu(istenen: str, dil: object) -> str:
 # Yapım dışlaması ("built with Electron", "written in Python"): README çoğu kez söylemez, GitHub'ın
 # dil ve konu alanları söyler. "requires Docker" bunun dışında: docker konusu gerektirme değildir.
 SUPHELI = "suspect"  # ihlal olabilir: "kullan"ı engeller, elemez
+CELISKI = "conflict"  # ilk bakış kanıtlı, tam README ihlal diyor: "kullan"ı engeller, elemez
 YAPIM = re.compile(
     r"\b(?:written|implemented|coded|built|based|made|developed)\s+(?:in|with|on|using)\b", re.I
 )
