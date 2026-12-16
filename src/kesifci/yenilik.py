@@ -67,7 +67,7 @@ def olc(adlar: list[str]) -> dict[str, dict | None]:
     olcu: dict[str, dict | None] = {}
     for i in range(0, len(adlar), PARCA) if ag.kurulu() else ():
         parca = adlar[i : i + PARCA]
-        veri = toplu._graphql(toplu.sorgu(parca, ys.GOVDE))  # toplu okumanın tek kapısı
+        veri = toplu.graphql(toplu.sorgu(parca, ys.GOVDE))
         olcu |= {ad.lower(): veri[f"r{j}"] for j, ad in enumerate(parca) if f"r{j}" in veri}
     return olcu
 

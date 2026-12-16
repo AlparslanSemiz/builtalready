@@ -236,7 +236,7 @@ def test_olc_parca_parca_dusen_istek_olculemedi_null_yok(monkeypatch):
         istekler.append(sorgu)
         return {} if len(istekler) == 2 else {"r0": {"nameWithOwner": "a/0"}, "r1": None}
 
-    monkeypatch.setattr(yn.toplu, "_graphql", graphql)
+    monkeypatch.setattr(yn.toplu, "graphql", graphql)
     monkeypatch.setattr(yn.ag, "kurulu", lambda: True)
     adlar = [f"A/{i}" for i in range(yn.PARCA + 1)]
     olcu = yn.olc(adlar)
