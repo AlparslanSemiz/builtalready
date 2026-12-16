@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, gecen
+from omurga.kesif.kurallar.temel import Aday, doldur, gecen, kucuk
 
 Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller, es_anlam, ...
 
@@ -22,7 +22,7 @@ Sozluk = dict[str, Any]  # `omurga/kesif/sozluk.toml` (şemalı): dolgu, diller,
 def terimler(sorgu: str, sozluk: Sozluk) -> tuple[list[str], str | None]:
     """Aramaya girecek sözcükler ve dil süzgeci: dolgu ve -ly zarfı düşer, dil adı süzgece döner."""
     sozler, dil, dolgu = [], None, set(sozluk["dolgu"])
-    for s in re.findall(r"[\w-]+", sorgu.lower()):
+    for s in re.findall(r"[\w-]+", kucuk(sorgu)):
         if s in sozluk["diller"] and dil is None:
             dil = sozluk["diller"][s]
         elif {s, tekil(s)} & dolgu or (s.endswith("ly") and len(s) > 4) or s in sozler:
@@ -120,22 +120,31 @@ def rrf(sira: int, k: int = 10) -> float:
     return 1 / (k + sira)
 
 
-def rrf_sirasi(listeler: Iterable[Sequence[str]]) -> list[str]:
-    """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları toplanır;
-    eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve ihtiyaç metni (`ihtiyac`)."""
+def rrf_sirasi(listeler: Iterable[Sequence[str]], agirliklar: Sequence[float] = ()) -> list[str]:
+    """Sıralı ad listelerinin RRF (`rrf`, k = 10) kaynaşması: ad başına sıra katkıları (liste
+    ağırlığıyla; verilmeyen 1) toplanır; eşitlikte ilk görünen önce. Model yolu (`kaynastir`) ve
+    ihtiyaç metni (`ihtiyac`)."""
     puan: dict[str, float] = {}
-    for liste in listeler:
+    for i, liste in enumerate(listeler):
+        agirlik = agirliklar[i] if i < len(agirliklar) else 1.0
         for sira, ad in enumerate(liste, 1):
-            puan[ad] = puan.get(ad, 0.0) + rrf(sira)
+            puan[ad] = puan.get(ad, 0.0) + agirlik * rrf(sira)
     return sorted(puan, key=lambda ad: -puan[ad])
+
+
+# Uzun cümlenin kendi listesi kaynaşmada yarım oy (8. tur): modelsiz cümle listesi ölçülen en zayıf
+# listedir (geliştirme setinde modelsiz cümle ilk 10: 16/20, kısa 18/20; Türkçe cümlede ilk 5'i
+# alakasız, kullanım sınaması 15.12), eşit oyla kısa sorgunun tek listede bulduğunu bastırır.
+OZGUN_AGIRLIGI = 0.5
 
 
 def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> list[Aday]:
     """Model yolu (plan 2.6): özgün liste, her yeniden yazılmış sorgunun listesi ve katalogda
     çözülen ad tahminleri RRF (`rrf_sirasi`) ile tek sıraya kaynaşır; aday satırı ilk göründüğü
     listeden gelir, modelin katkısı `kaynak`ta görünür ("model-sorgu", "model-ad"); sonraki
-    listedeki tarif kaynakları (`tarif`, atıf) satıra eklenir, sırayı değiştirmez. Eşitlikte
-    özgün sıra."""
+    listedeki tarif kaynakları (`tarif`, atıf) ve bilinen ölçüler ("?" ya da None hücrelere,
+    `temel.doldur`) satıra eklenir, sırayı değiştirmez. Özgün cümle
+    listesi yarım oy (`OZGUN_AGIRLIGI`). Eşitlikte özgün sıra."""
     satir: dict[str, Aday] = {}
     etiketli = [("", ozgun), *(("model-sorgu", e) for e in ekler), ("model-ad", adlar)]
     for etiket, liste in etiketli:
@@ -143,9 +152,11 @@ def kaynastir(ozgun: list[Aday], ekler: list[list[Aday]], adlar: list[Aday]) -> 
             var = satir.setdefault(a["ad"].lower(), a)
             if etiket and etiket not in var["kaynak"]:
                 var["kaynak"].append(etiket)
+            if var is not a:
+                doldur(var, a)  # "?" hücre sonraki listenin bilinen değeriyle dolar
             if var is not a and a.get("tarif"):
                 var["tarif"] = list(dict.fromkeys([*var.get("tarif", []), *a["tarif"]]))
-    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli])
+    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for _, liste in etiketli], [OZGUN_AGIRLIGI])
     return [satir[k] for k in sira]
 
 
@@ -182,7 +193,8 @@ def _son_tarih(aday: Aday) -> date | None:
 
 def kalite_notlari(aday: Aday, bugun: date) -> list[str]:
     """Adayı geride bırakan kısa notlar (eleme değil): arşivli, 2 yıldır güncelleme yok, lisans
-    yok ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome yok)."""
+    algılanmadı ya da belirsiz, kullanım izi yok (20 yıldızdan az; indirme, bağımlı, awesome
+    yok)."""
     son = _son_tarih(aday)
     yildiz = aday["yildiz"] if isinstance(aday["yildiz"], int) else 0
     izi = any(
@@ -192,7 +204,7 @@ def kalite_notlari(aday: Aday, bugun: date) -> list[str]:
     notlar = [
         ("arşivli", bool(aday.get("arsiv"))),
         ("2 yıldır güncelleme yok", son is not None and (bugun - son).days > 2 * 365),
-        ("lisans yok", aday["lisans"] == "yok"),
+        ("lisans algılanmadı", aday["lisans"] == "yok"),  # GitHub algılamadı; yok demek değil
         ("lisans belirsiz", aday["lisans"] == "NOASSERTION"),
         ("kullanım izi yok", isinstance(aday["yildiz"], int) and yildiz < 20 and not izi),
     ]

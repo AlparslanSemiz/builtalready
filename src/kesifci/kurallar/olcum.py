@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday
+from omurga.kesif.kurallar.temel import Aday, hucre, temizle
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:
@@ -14,6 +14,20 @@ def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[in
         if a["ad"].lower() in kabuller:
             return sira, a
     return None
+
+
+def kaynak_notu(ad: str) -> bool:
+    """`taranamadi` anahtarı kaynak düzeyinde mi (sonucu eksik kılabilir; tablo ve sınav aynı
+    kural): parantezli ayrıntıdan önceki ad "/" taşımaz. Aday ve yan notların adı "/" taşır
+    (`repos/…`, `ecosyste.ms/…`, `deps.dev/…`, `…/önbellek`, `ihtiyaç-metni/dosya`); parantezdeki
+    serbest metin (model sorgusu) türü değiştirmez."""
+    return "/" not in ad.split(" (", 1)[0]
+
+
+def eksik_kaynaklar(sonuc: dict[str, Any]) -> list[str]:
+    """Taranamayan kaynaklar (`kaynak_notu`; "repos/x" gibi aday notu değil): varsa
+    ölçülemez."""
+    return [k for k in sonuc["taranamadi"] if kaynak_notu(k)]
 
 
 def _kaynak_adi(etiket: str) -> str:
@@ -30,10 +44,7 @@ def degerlendir(sorgu: dict[str, Any], sonuc: dict[str, Any]) -> tuple[str, bool
         _kaynak_adi(e) for a in sonuc["adaylar"] if a["ad"].lower() in kabuller for e in a["kaynak"]
     }
     tutan = isabet(sonuc["adaylar"], sorgu["kabul"])
-    eksik = [
-        k for k in sonuc["taranamadi"] if "/" not in k
-    ]  # "repos/x" gibi aday zenginleştirmesi değil
-    durum = "gecti" if tutan else ("olculemedi" if eksik else "kacti")
+    durum = "gecti" if tutan else ("olculemedi" if eksik_kaynaklar(sonuc) else "kacti")
     adlar = [a["ad"].lower() for a in sonuc["adaylar"]]
     en_iyi = sorgu["kabul"][0].lower()
     sira = adlar.index(en_iyi) + 1 if en_iyi in adlar else None
@@ -66,7 +77,7 @@ def olcum_raporu(sonuclar: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> t
             f"{ilk3}/{len(grup)}" + (f" ({ozet})" if ozet else "")
         ]
         metin += ["", BASLIK, "|---|---|---|---|---|---|"]
-        metin += ["| " + " | ".join(h.replace("|", "\\|") for h in g[2]) + " |" for g in grup]
+        metin += ["| " + " | ".join(hucre(h) for h in g[2]) + " |" for g in grup]
         metin.append("")
         if cekirdek:
             kacan = [g[2][0] for g in grup if g[0] != "gecti"]
@@ -74,7 +85,7 @@ def olcum_raporu(sonuclar: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> t
                 karar = ("KALDI", 1)
             elif sayi["olculemedi"]:
                 karar = ("ÖLÇÜLEMEDİ", 2)
-            ek = f" (geçmeyen: {'; '.join(kacan)})" if kacan else ""
+            ek = f" (geçmeyen: {temizle('; '.join(kacan))})" if kacan else ""
             metin.insert(0, f"Karar: {karar[0]}{ek}\n")
     return "\n".join(metin).rstrip(), karar[1]
 
@@ -99,7 +110,7 @@ def model_ozeti(sonuclar: Iterable[dict[str, Any]], acik: bool) -> str:
     if not acik:
         return "Model yolu: kapalı (--modelsiz)"
     kullanildi, dusen = model_durumu(sonuclar)
-    nedenler = f" ({'; '.join(sorted(set(dusen)))[:200]})" if dusen else ""
+    nedenler = f" ({temizle('; '.join(sorted(set(dusen))))[:200]})" if dusen else ""
     if dusen and not kullanildi:
         return f"Model yolu: açık AMA HİÇ KULLANILAMADI, {len(dusen)} cümlede düştü{nedenler}"
     return (

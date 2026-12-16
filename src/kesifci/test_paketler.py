@@ -29,9 +29,12 @@ def test_onbellek_tazeyse_indirmez_ag_yoksa_bayat_cok_eskiyse_taranamadi(dizin):
     assert kp.onbellekli("brew", ag_yok) == (KAYIT, None)  # bir günden taze: indirilmez
     dosya = dizin / "brew.json"
     simdi = dosya.stat().st_mtime
-    assert kp.onbellekli("brew", ag_yok, simdi + 3 * kp.GUN) == (KAYIT, "bayat: 3 gün")
+    os.utime(dosya, (simdi - 3 * kp.GUN, simdi - 3 * kp.GUN))
+    bayat = (KAYIT, "bayat: 3 gün (ağdan tazelenemedi)")
+    assert kp.onbellekli("brew", ag_yok) == bayat
+    os.utime(dosya, (simdi - 31 * kp.GUN, simdi - 31 * kp.GUN))
     with pytest.raises(Taranamadi):
-        kp.onbellekli("brew", ag_yok, simdi + 31 * kp.GUN)
+        kp.onbellekli("brew", ag_yok)
 
 
 def test_bozuk_onbellek_taranamadi(dizin):

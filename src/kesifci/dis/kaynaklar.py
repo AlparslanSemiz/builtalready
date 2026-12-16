@@ -10,6 +10,7 @@ import ast
 import datetime as dt
 import json
 import re
+import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -23,6 +24,8 @@ BIRIMLER = SEMA["$defs"]["birim"]["enum"]
 SIKLIK = {"haftalik": 7, "aylik": 30, "ceyreklik": 91, "yok": None}
 TABLOLAR = ("kaynak", "elenen", "yazilan")
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
+DEPO_ADI = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")  # `..` ve tek `.` kesimi yok
+GITHUB_HOSTLARI = frozenset({"github.com", "www.github.com"})
 SEMA_YOLU = re.compile(r"(kaynak|elenen|yazilan)/(\d+)/?(.*)")
 # kayıt isteyen kod: her Python ve PowerShell dosyası, iş akışı ve eylem, launchd işi
 KOD = re.compile(r".*\.(pyw?|ps1)|\.github/.*\.ya?ml|host/.*\.plist")
@@ -62,6 +65,29 @@ def _sema_sorunlari(veri: dict) -> list[str]:
     return hatalar
 
 
+def yerel_gun() -> dt.date:
+    """Yerel gün (saat dilimi açık)."""
+    return dt.datetime.now().astimezone().date()
+
+
+def _simdi() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def en_ileri_gun() -> dt.date:
+    """Dünyanın herhangi bir yerinde bugün olan en ileri gün (UTC+14): saat dilimi farkı yüzünden
+    başka yerde yazılmış bugünkü kayıt reddedilmesin."""
+    return _simdi().astimezone(dt.timezone(dt.timedelta(hours=14))).date()
+
+
+def _ileride(metin: object) -> bool:
+    """Geçerli bir gün ve her yerde bugünden ileri (`en_ileri_gun`): bakış gelecekte yapılmış
+    olamaz (dönemsel bakıştan kaçış: `son_bakis = 2099-12-31` kaydı hiç vadeye düşmezdi)."""
+    if not isinstance(metin, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", metin) or _gun_yok(metin):
+        return False
+    return dt.date.fromisoformat(metin) > en_ileri_gun()
+
+
 def _gun_yok(metin: object) -> bool:
     """Şema biçimi YYYY-AA-GG sınar; takvimde olmayan gün (2026-02-30) burada yakalanır."""
     if not (isinstance(metin, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", metin)):
@@ -74,13 +100,16 @@ def _gun_yok(metin: object) -> bool:
 
 
 def _kayit_sorunlari(onek: str, k: dict) -> list[str]:
-    """Tek kaydın şemanın söyleyemediği sorunları: dosya yolu, gerçek gün, awesome adresi."""
+    """Tek kaydın şemanın söyleyemediği sorunları: dosya yolu, gerçek gün, bugünden ileri son bakış,
+    awesome adresi."""
     s = [
         f"{onek}: {a} repo içinde bir dosya olmalı: {k[a]}"
         for a in ("referans", "yol")
         if isinstance(k.get(a), str) and k[a] and not _referans_var(k[a])
     ]
     s += [f"{onek}: {a} takvimde olmayan gün" for a in ("son_bakis", "tarih") if _gun_yok(k.get(a))]
+    if _ileride(k.get("son_bakis")):
+        s.append(f"{onek}: son_bakis bugünden ileri")
     if k.get("tarama") == "awesome" and not repo_adi(str(k.get("url", ""))):
         s.append(f"{onek}: awesome taraması GitHub repo url'si ister")
     return s
@@ -166,6 +195,28 @@ def repo_adi(url: str) -> str | None:
     return m.group(1) if m else None
 
 
+def github_deposu(adres: object) -> str | None:
+    """Adresteki GitHub deposu `sahip/ad` (harfler korunur) ya da None. Host `urllib.parse` ile
+    denetlenir: yalnız github.com (www.); `notgithub.com/…` ya da başka hostun yolundaki
+    `github.com/…` değil. https, git+https, git://, ssh://, `git@github.com:sahip/ad` ve şemasız
+    `github.com/sahip/ad`; `.git` eki düşer, `..` taşıyan ad reddedilir."""
+    if not isinstance(adres, str):
+        return None
+    metin = adres.strip()
+    if metin.startswith("git@github.com:"):
+        metin = "ssh://git@github.com/" + metin.removeprefix("git@github.com:")
+    elif "://" not in metin:
+        metin = f"https://{metin}"
+    try:
+        parca = urllib.parse.urlsplit(metin)
+        host = parca.hostname
+    except ValueError:
+        return None
+    sahip, _, kalan = parca.path.lstrip("/").partition("/")
+    ad = f"{sahip}/{kalan.split('/')[0].removesuffix('.git')}"
+    return ad if host in GITHUB_HOSTLARI and DEPO_ADI.fullmatch(ad) else None
+
+
 def kayit_durumu(veri: dict) -> dict[str, str]:
     """{anahtar: "kayıtta: <durum>" | "elendi: <neden>"} (GitHub reposu ve öteki adresler);
     once-var-mi adayları buna göre işaretler."""
@@ -190,6 +241,7 @@ def vadesi_gelenler(veri: dict, bugun: dt.date, alan: str | None = None) -> list
     for k in adaylar:
         gun = SIKLIK.get(k["bakis_sikligi"])
         son = dt.date.fromisoformat(k["son_bakis"]) if k["son_bakis"] else dt.date.min
+        son = dt.date.min if son > bugun else son  # ileri tarihli bakış hiç yapılmamış sayılır
         if gun is not None and (bugun - son).days >= gun:
             gelen.append((son, k))
     return [k for _, k in sorted(gelen, key=lambda g: g[0])]
@@ -200,9 +252,7 @@ def main(argv: list[str] | None = None) -> None:
     ayr = argparse.ArgumentParser(prog="omurga kaynak", description="Kaynak veri tabanı")
     ayr.add_argument("eylem", choices=["vade", "denetle"])
     # yerel gün, saat dilimi açık
-    ayr.add_argument(
-        "--bugun", type=dt.date.fromisoformat, default=dt.datetime.now().astimezone().date()
-    )
+    ayr.add_argument("--bugun", type=dt.date.fromisoformat, default=yerel_gun())
     ayr.add_argument("--alan", choices=sorted(BIRIMLER), default=None)
     arg = ayr.parse_args(argv)
     veri = yukle()

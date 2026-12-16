@@ -1,5 +1,7 @@
 """Paket yöneticisi dizininde yerel arama (saf, ağsız)."""
 
+import re
+
 from omurga.kesif.kurallar import paket, siralama, temel
 
 SOZLUK = {"dolgu": ["a", "for"], "diller": {}, "es_anlam": {}}
@@ -20,8 +22,14 @@ FORMULLER = [
 KURULUM = {"formula": {"items": [{"formula": "tmux", "count": "120,345"}]}, "cask": {}}
 
 
+def _coz(adres):
+    """Sınama çözücüsü (gerçeği `kaynaklar.github_deposu`, G/Ç katmanında sınanır)."""
+    m = re.search(r"github\.com/([\w-]+/[\w-]+)", adres) if isinstance(adres, str) else None
+    return m.group(1) if m else None
+
+
 def kayitlar():
-    return paket.brew_kayitlari(FORMULLER, [{"token": "t", "desc": "Terminal app"}], KURULUM)
+    return paket.brew_kayitlari(FORMULLER, [{"token": "t", "desc": "Terminal app"}], KURULUM, _coz)
 
 
 def test_brew_kaydi_depoya_cozulur_ve_kurulum_sayisi_okunur():
@@ -50,3 +58,27 @@ def test_brew_adayi_github_adayiyla_birlesir_ve_anlatimini_tasir():
     assert tmux["kaynak"] == ["github-arama", "homebrew"] and tmux["paketli"] == ["brew formula"]
     assert siralama.ilgi(tmux, kumeler) == 1 and tmux["brew_kurulum"] == 120345
     assert paket.paket_notu(tmux) == ["brew formula: 120.345 kurulum/30 gün"]
+
+
+def _ara(kayitlar, sorgu):
+    return [k[0] for _, k in paket.yerel_ara(kayitlar, siralama.kumeler(sorgu, SOZLUK))]
+
+
+def _k(ad, aciklama, kurulum=0):
+    return [ad, aciklama, None, kurulum, "formula"]
+
+
+def test_kisa_sorguda_yari_ilgi_esigi_gecer_esitlikte_kurulumu_cok_once():
+    """İki eşit ağırlıklı terim: birini taşıyan kayıt (ilgi 0,5) eşikte kalır; eşit ilgide kurulumu
+    çok olan önce."""
+    dolgu = [_k(f"f{i}", "filler") for i in range(10)]
+    kayitlar = [_k("ikisi", "alpha beta", 1), _k("az", "alpha", 10), _k("cok", "beta", 500)]
+    assert _ara(kayitlar + dolgu, "alpha beta") == ["ikisi", "cok", "az"]
+
+
+def test_uzun_cumlede_en_az_iki_terim_ve_dusuk_esik():
+    """Üçten çok terimde: tek seçici terimi taşıyan kayıt elenir (en az iki terim); iki yaygın
+    terimi taşıyan ama ilgisi düşük kayıt da elenir (eşik)."""
+    dolgu = [_k(f"f{i}", "apple banana") for i in range(10)]
+    kayitlar = [_k("tek", "quantum"), _k("iyi", "quantum zebra"), _k("yaygin", "apple banana")]
+    assert _ara(kayitlar + dolgu, "quantum zebra apple banana") == ["iyi"]

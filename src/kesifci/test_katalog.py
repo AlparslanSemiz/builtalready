@@ -93,18 +93,17 @@ def test_canli_deger_once_bayat_yalniz_bos_hucreye_silinmis_duser():
     bayat["katalog"] = {"yildiz": 9, "son_itme": "2025-01-01", "lisans": "MIT", "arsiv": True}
     silinmis = {"ad": "s/z", "yildiz": "?", "katalog": bayat["katalog"]}
     adaylar = {"x/y": canli, "a/b": bayat, "s/z": silinmis}
-    kc.katalogdan_doldur(adaylar, {"repos/s/z": "gh: Not Found (HTTP 404)"})
+    kc.katalogdan_doldur(adaylar, ["s/z"])
     assert list(adaylar) == ["x/y", "a/b"]
     assert (canli["yildiz"], canli["lisans"], kc.katalog_notu(canli)) == (5, "MIT", [])
     assert (bayat["yildiz"], bayat["lisans"], bayat["arsiv"]) == (9, "MIT", True)
     assert kc.katalog_notu(bayat) == ["ölçüler katalogdan (bayat)"] and "katalog" not in bayat
+    assert kc.katalog_notu(bayat) == ["ölçüler katalogdan (bayat)"]  # okumak alanı silmez
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_katalogu_kaynak_sayar_yoksa_olcumu_bozmaz(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     sonuc = ovm.tara("terminal multiplexer")
     assert "ossinsight-katalog" in sonuc["bakilan_kaynaklar"]
     assert sonuc["adaylar"][0]["ad"] == "tmux/tmux"
@@ -171,12 +170,10 @@ def test_komsu_konu_katalogda_tam_konu_yildiza_gore_yoksa_github(tmp_path, monke
     assert adlar(kc.konu_tara("linux tool", "sandbox")) == ["gh/x"]
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_komsu_konuyu_katalogdan_alir_bayat_olcuyle(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
-    monkeypatch.setattr(ovm.kk, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
-    monkeypatch.setattr(ovm, "komsu_konular", lambda *a: ["sandbox"])
+    monkeypatch.setattr(ovm.kc.siralama, "komsu_konular", lambda *a: ["sandbox"])
     sonuc = ovm.tara("terminal multiplexer")
     komsu = next(a for a in sonuc["adaylar"] if a["ad"] == "a/sandbox-kit")
     assert komsu["kaynak"] == ["komşu (topic:sandbox)"] and komsu["yildiz"] == 900
@@ -193,6 +190,7 @@ def test_cumle_ikilileri_birlikte_gecme_gucune_gore_katalog_yoksa_bos(tmp_path, 
     assert kc.cumle_ikilileri(["linux", "sandbox"], tmp_path / "yok.db") == []
 
 
+@pytest.mark.usefixtures("bos_ag")
 def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
     aranan = []
@@ -203,11 +201,48 @@ def test_tara_uzun_cumlede_guclu_ikiliyi_once_arar(monkeypatch, tmp_path):
         return '{"items": []}'
 
     monkeypatch.setattr(ovm.kk, "github", github)
-    monkeypatch.setattr(ovm.kk, "getir", lambda *a, **k: "{}")
-    monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     monkeypatch.setattr(kc, "cumle_ikilileri", lambda t: [("tls", "certificates")])
     ovm.tara("web server that sits in front of apps and gets tls certificates")
-    assert aranan[0] == "tls certificates"
+    assert "tls certificates" in aranan  # varyantlar eşzamanlı: sırası `test_siralama`'da
     aranan.clear()
     ovm.tara("terminal multiplexer")  # kısa sorguda güçlü çift aranmaz
     assert "tls certificates" not in aranan
+
+
+def _ikili_katalog(dizin, birlikte):
+    """`birlikte` depoda "alpha beta" birlikte, 20 depoda ayrı ayrı geçen katalog."""
+    satirlar = [(i, f"o/b{i}", "alpha beta", None, 10, "mit", "Go", "2026", 0)
+                for i in range(birlikte)]  # fmt: skip
+    satirlar += [(100 + i, f"o/t{i}", ("alpha", "beta")[i % 2], None, 10, "mit", "Go", "2026", 0)
+                 for i in range(20)]  # fmt: skip
+    yol = dizin / f"k{birlikte}.db"
+    kur.yaz(yol, satirlar, {}, {"kaynak": kc.ATIF})
+    return yol
+
+
+def test_seyrek_birlikte_gecen_cift_guclu_sayilmaz(tmp_path):
+    """En az 10 depoda birlikte geçen çift güçlüdür; 9'da geçen seyrek (gürültü)."""
+    assert kc.cumle_ikilileri(["alpha", "beta"], _ikili_katalog(tmp_path, 9)) == []
+    assert kc.cumle_ikilileri(["alpha", "beta"], _ikili_katalog(tmp_path, 10)) == [
+        ("alpha", "beta")
+    ]
+
+
+def test_other_lisansi_belirsiz_bicim_disi_ad_katalogu_sorgulamaz(monkeypatch):
+    satir = ("o/a", "x", None, None, 10, "other", "Go", "2026-01-01", False)
+    assert (kc.katalog_adayi(satir, 1) or {})["katalog"]["lisans"] == "NOASSERTION"
+    monkeypatch.setattr(kc, "_oku", lambda *a: pytest.fail("biçim dışı ad sorguya gitti"))
+    assert kc.ad_coz(["x;y", "a/b/c", "x'y"]) == []
+
+
+def test_ad_cakismasinda_esit_ilgi_belirsizdir_aday_yapilmaz():
+    """Aynı adlı iki depo ihtiyaçla eşit örtüşürse aday yok (yıldız ad çakışmasını çözmez; M23);
+    örtüşmesi tek başına en yüksek olan seçilir."""
+    kumeler = [{"template"}, {"generator"}]
+    esit = [
+        ("a/cog", "template generator", None, None),
+        ("b/cog", "template generator", None, None),
+    ]
+    assert kc._ad_sec(esit, "cog", kumeler) == []
+    ayrik = [esit[0], ("b/cog", "gear wheel", None, None)]
+    assert kc._ad_sec(ayrik, "cog", kumeler) == [esit[0]]

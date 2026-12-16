@@ -1,6 +1,10 @@
 """Sorgu genişletme, tekilleştirme ve sıralama (saf, ağsız)."""
 
+import math
+import re
 from datetime import date
+
+import pytest
 
 from omurga.kesif.kurallar import siralama, temel
 
@@ -41,6 +45,12 @@ def depo(ad, yildiz, aciklama, **ek):
     return temel.aday_repodan(r | ek)
 
 
+def _coz(adres):
+    """Sınama çözücüsü (gerçeği `kaynaklar.github_deposu`, G/Ç katmanında sınanır)."""
+    m = re.search(r"github\.com/([\w-]+/[\w-]+)", adres) if isinstance(adres, str) else None
+    return m.group(1) if m else None
+
+
 def test_paket_deposuna_cozulur_ve_github_adayiyla_birlesir():
     npm = {
         "package": {"name": "x-cli", "links": {"repository": "git+https://github.com/o/x.git"}},
@@ -48,8 +58,10 @@ def test_paket_deposuna_cozulur_ve_github_adayiyla_birlesir():
     }
     adaylar = {}
     temel.ekle(adaylar, [depo("o/X", 5, "x") | {"rrf": siralama.rrf(1)}], "github-arama")
-    temel.ekle(adaylar, [temel.npm_adayi(npm) | {"rrf": siralama.rrf(2)}], "npm")
-    temel.ekle(adaylar, [temel.crate_adayi({"name": "solo", "recent_downloads": 30})], "crates.io")
+    temel.ekle(adaylar, [temel.npm_adayi(npm, _coz) | {"rrf": siralama.rrf(2)}], "npm")
+    temel.ekle(
+        adaylar, [temel.crate_adayi({"name": "solo", "recent_downloads": 30}, _coz)], "crates.io"
+    )
     assert adaylar["o/x"]["kaynak"] == ["github-arama", "npm"]
     assert adaylar["o/x"]["indirme_ay"] == 900 and adaylar["o/x"]["yildiz"] == 5
     assert adaylar["o/x"]["rrf"] == 1 / 11 + 1 / 12  # iki kaynağın sırası toplanır
@@ -195,24 +207,113 @@ def test_kaynastir_rrf_k10_esitlikte_ozgun_sira_model_katkisi_kaynakta():
     a, b, c = ({"ad": x, "kaynak": ["hn"]} for x in ("o/A", "o/b", "o/c"))
     ek = [{"ad": "O/C", "kaynak": ["npm"]}, {"ad": "o/d", "kaynak": ["npm"]}]
     sira = siralama.kaynastir([a, b, c], [ek], [{"ad": "o/d", "kaynak": []}])
-    # d: 1/12 + 1/11, c: 1/13 + 1/11, A: 1/11, b: 1/12 (adlar küçük harfle birleşir)
+    # özgün yarım oy: d 1/12 + 1/11, c 0,5/13 + 1/11, A 0,5/11, b 0,5/12 (küçük harfle birleşir)
     assert [x["ad"] for x in sira] == ["o/d", "o/c", "o/A", "o/b"]
     assert c["kaynak"] == ["hn", "model-sorgu"] and a["kaynak"] == ["hn"]
     assert sira[0] is ek[1] and ek[1]["kaynak"] == ["npm", "model-sorgu", "model-ad"]
     assert siralama.kaynastir([b, a], [], []) == [b, a]  # model katkısı yoksa sıra aynen
     dolgu = [{"ad": f"d/{i}", "kaynak": []} for i in range(11)]
     y = {"ad": "o/y", "kaynak": []}
-    sira = siralama.kaynastir([a, *dolgu, y], [[*dolgu[::-1], y]], [])
+    sira = siralama.kaynastir([], [[a, *dolgu, y], [*dolgu[::-1], y]], [])
     assert sira.index(a) < sira.index(
         y
-    )  # k = 10: tek 1. (1/11) iki 13.'yü (2/23) geçer; k = 60'ta geçmezdi
+    )  # k = 10: tek 1. (1/11) bir 13. ve bir 12.'yi (1/23 + 1/22) geçer; k = 60'ta geçmezdi
+    sira = siralama.kaynastir([a, *dolgu, y], [[*dolgu[::-1], y]], [])
+    assert sira.index(y) < sira.index(a)  # özgünün 1.'si yarım oy (0,5/11) < 0,5/23 + 1/22
 
 
 def test_rrf_sirasi_ad_listeleri_ve_kaynastirma_tarifi_birlestirir_sirayi_degistirmez():
     assert siralama.rrf_sirasi([["a", "b", "c"], ["c", "d"], ["c"]]) == ["c", "a", "b", "d"]
     assert siralama.rrf_sirasi([["x", "y"], ["y", "x"]]) == ["x", "y"]  # eşitlikte ilk görünen
+    assert siralama.rrf_sirasi([["x", "y"], ["y", "x"]], [0.5]) == ["y", "x"]  # yarım oy
     ozgun = [{"ad": "o/a", "kaynak": []}, {"ad": "o/b", "kaynak": [], "tarif": ["debian"]}]
     alt = [{"ad": "O/B", "kaynak": [], "tarif": ["awesome", "debian"]}, {"ad": "o/a", "kaynak": []}]
     sira = siralama.kaynastir(ozgun, [alt], [])
-    assert [x["ad"] for x in sira] == ["o/a", "o/b"] and sira[1] is ozgun[1]  # eşit puan
-    assert sira[1]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[0]
+    # özgün yarım oy: b 0,5/12 + 1/11 > a 0,5/11 + 1/12; satır ilk göründüğü (özgün) listeden
+    assert [x["ad"] for x in sira] == ["o/b", "o/a"] and sira[0] is ozgun[1]
+    assert sira[0]["tarif"] == ["debian", "awesome"] and "tarif" not in sira[1]
+
+
+def test_kaynastir_soru_isaretli_hucreyi_sonraki_listeden_doldurur_sirayi_degistirmez():
+    """Model yolu: aday ilk özgün listede (brew'dan, ölçüsüz) gelir, ad tahmini katalogdan dolu
+    gelir; tablo '?' değil bilinen değeri gösterir. Sıra yalnız RRF'tendir (denetçi B3)."""
+    brew = temel.bos_aday("o/a", "https://github.com/o/a") | {"yildiz": "?", "lisans": "?"}
+    katalog = temel.bos_aday("o/a", "https://github.com/o/a") | {"yildiz": 900, "lisans": "MIT"}
+    katalog |= {"aciklama": "JSON Schema CLI", "son_itme": None}
+    oteki = [temel.bos_aday(f"o/b{i}", f"https://github.com/o/b{i}") for i in range(2)]
+    ozgun = [oteki[0], brew, oteki[1]]
+    sonuc = siralama.kaynastir(ozgun, [[oteki[1]]], [katalog])
+    sira = siralama.rrf_sirasi(
+        [["o/b0", "o/a", "o/b1"], ["o/b1"], ["o/a"]], [siralama.OZGUN_AGIRLIGI]
+    )
+    assert [a["ad"] for a in sonuc] == sira
+    dolan = next(a for a in sonuc if a["ad"] == "o/a")
+    assert dolan is brew and (dolan["yildiz"], dolan["lisans"]) == (900, "MIT")
+    assert dolan["aciklama"] == "JSON Schema CLI" and dolan["son_itme"] == "?"
+
+
+def test_turkce_buyuk_i_arama_terimini_bozmaz():
+    """'İzmir' 'zmir' olmaz (lower'ın eklediği U+0307 atılır); I → ı yapılmaz (API, CLI kalır)."""
+    sozluk = {"dolgu": [], "diller": {}, "es_anlam": {}}
+    assert siralama.terimler("İzmir hava DURUMU CLI API", sozluk)[0] == [
+        "izmir",
+        "hava",
+        "durumu",
+        "cli",
+        "api",
+    ]
+    assert temel.kelimeler("İSTANBUL trafik") == ["istanbul", "trafik"]
+    assert temel.gecen(["izmir"], "İzmir weather station") == 1
+
+
+def _yalin(**ek):
+    """Puanın her bileşeni sıfır olan aday: ilgi 1, kullanım ve kalite notu yok, tek kaynak."""
+    return temel.bos_aday("o/a", "") | {"metin": "secret scanner", "kaynak": ["github-arama"]} | ek
+
+
+def test_puan_bileseni_tek_tek_ilgi_rrf_bakim_arsiv_komsu():
+    """Sıralama puanının her bileşeni ayrı vaka: yalnız o bileşeni farklı iki adayın puan farkı."""
+    k = siralama.kumeler("secret scanner", SOZLUK)
+
+    def puan(**ek):
+        return siralama.puan(_yalin(**ek), k, BUGUN)
+
+    assert puan() == 4.0 and puan(metin="other") == 0.0  # ilgi 4 katsayısıyla
+    assert puan(rrf=0.1) - puan() == pytest.approx(0.8)  # kaynak sırası 8 katsayısıyla
+    assert puan(son_itme="2026-06-01") - puan(son_itme="2025-08-01") == 1.0  # son bir yıl bakımı
+    assert puan() - puan(arsiv=True) == 3.0  # arşiv: not cezası ve iki kat
+    assert puan(kaynak=["github-arama", "komşu (topic:x)"]) == puan()  # komşu kaynak sayılmaz
+    assert puan(kaynak=["github-arama", "npm"]) - puan() == 1.5
+
+
+def test_esit_puanda_yildizli_once():
+    k = siralama.kumeler("secret scanner", SOZLUK)
+    az, cok = (
+        _yalin(ad=ad, yildiz=y, indirme_ay=10**12) for ad, y in (("o/az", 10), ("o/cok", 900))
+    )
+    assert siralama.puan(az, k, BUGUN) == siralama.puan(cok, k, BUGUN)
+    assert [a["ad"] for a in siralama.sirala([az, cok], k, BUGUN)] == ["o/cok", "o/az"]
+
+
+def test_kullanim_tavani_ekosisteme_gore_ilgi_ayiriciyi_bosluk_sayar():
+    npm, cargo = ({"yildiz": "?", "indirme_ay": 10**6, "eko": e} for e in ("npm", "cargo"))
+    assert siralama.kullanim(cargo) == pytest.approx(math.log10(1 + 10**6) / 7.5)
+    assert siralama.kullanim(npm) == pytest.approx(math.log10(1 + 10**6) / 9.5)
+    kumeler = siralama.kumeler("secret scanner", SOZLUK)
+    assert siralama.ilgi({"ad": "o/secret_scanner"}, kumeler) == 1.0  # _ - / boşluk sayılır
+
+
+def test_tekil_dort_harf_ve_kisasina_dokunmaz():
+    assert [siralama.tekil(s) for s in ("apis", "logs", "bus", "tools")] == [
+        "apis", "logs", "bus", "tool"
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "link", ["https://github.com/a", "https://github.com/a/b/issues/1",
+             "https://github.com/a/b/blob/x.md", "https://gist.github.com/a/b"],
+)  # fmt: skip
+def test_hn_depo_disi_github_baglantisi_aday_olmaz(link):
+    kumeler = siralama.kumeler("secret scanner", SOZLUK)
+    assert not siralama.hn_uygun("Show HN: a secret scanner", link, kumeler)
+    assert siralama.hn_uygun("Show HN: a secret scanner", "https://github.com/a/b/", kumeler)

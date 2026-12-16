@@ -13,11 +13,14 @@ import os
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Sequence
+from datetime import UTC, datetime
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama, temel
+
+KOMSU_AZAMI = 3  # komşu konu araması en çok
 
 KATALOG_AZAMI = 10
 ATIF = "OSSInsight (PingCAP), ODC-BY"
@@ -62,6 +65,7 @@ def katalog_adayi(satir: tuple, sira: int) -> dict | None:
         "metin": " ".join(m[: temel.ACIKLAMA_AZAMI] for m in (ad, aciklama, konular, brew) if m),
         "konular": (konular or "").split(),
         "dil": dil or "",
+        "aciklama": aciklama or "?",
         "rrf": siralama.rrf(sira),
         "katalog": bayat | {"arsiv": bool(arsiv)},
     }
@@ -168,39 +172,56 @@ def katalog_tara(sorgu: str) -> list:
     return katalog_ara(siralama.kumeler(sorgu, sozluk), siralama.terimler(sorgu, sozluk)[1])
 
 
-AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (en çok yıldızlısı)
+AD_SORGU = (  # model ad tahmini: tam "sahip/ad" ya da yalnız depo adı (o adlı en yıldızlılar)
     "SELECT r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at, r.arsivli "
     "FROM repo r WHERE lower(r.ad) = ? OR (? AND lower(r.ad) LIKE ? ESCAPE '\\') "
-    "ORDER BY r.yildiz DESC LIMIT 1"
+    "ORDER BY r.yildiz DESC LIMIT 10"
 )
 AD = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
 
 
-def ad_coz(adlar: list[str], yol: pathlib.Path | None = None) -> list:
+def _ad_sec(satirlar: list, ad: str, kumeler: Sequence[set[str]]) -> list[tuple]:
+    """Ad tahmininin depo satırı: "sahip/ad" tam eşleşmesi; yalnız ad verilmişse ve o adda tek depo
+    varsa (ya da ihtiyaç terimi verilmediyse) en yıldızlısı; birden çoksa (ad çakışması: cog,
+    fabric) ihtiyaçla açıklama örtüşmesi (`ilgi`) tek başına en yüksek olan; hiçbiri örtüşmüyor
+    ya da en iyiler eşitse belirsiz: boş (aday yapılmaz; yıldız ad çakışmasını çözmez)."""
+    if "/" in ad or len(satirlar) <= 1 or not kumeler:
+        return satirlar[:1]
+    ilgi = [siralama.ilgi({"ad": r[0], "metin": " ".join(filter(None, r[:4]))}, kumeler)
+            for r in satirlar]  # fmt: skip
+    en_iyi = max(ilgi)
+    return [satirlar[ilgi.index(en_iyi)]] if en_iyi > 0 and ilgi.count(en_iyi) == 1 else []
+
+
+def ad_coz(
+    adlar: list[str], kumeler: Sequence[set[str]] = (), yol: pathlib.Path | None = None
+) -> list:
     """Model ad tahminlerinden yalnız katalogda bulunan depolar (aday uydurulmaz): "sahip/ad" tam
-    eşleşir; yalnız ad verilmişse o adlı en çok yıldızlı depo. Biçim dışı ad atlanır."""
+    eşleşir; yalnız ad verilmişse o adlı depo, ad çakışmasında ihtiyacın terim kümeleriyle
+    (`kumeler`) açıklaması örtüşenler (`_ad_sec`). Biçim dışı ad atlanır."""
     bulunan = []
     for ham in adlar:
         ad = "-".join(ham.strip().lower().split())
         if not AD.fullmatch(ad):
             continue
         desen = "%/" + re.sub(r"([\\%_])", r"\\\1", ad)
-        satir = _oku(yol, AD_SORGU, (ad, "/" not in ad, desen))
-        aday = katalog_adayi(satir[0], len(bulunan) + 1) if satir else None
-        if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
-            bulunan.append(aday)
+        for satir in _ad_sec(_oku(yol, AD_SORGU, (ad, "/" not in ad, desen)), ad, kumeler):
+            aday = katalog_adayi(satir, len(bulunan) + 1)
+            if aday and aday["ad"].lower() not in {b["ad"].lower() for b in bulunan}:
+                bulunan.append(aday)
     return bulunan
 
 
-def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> None:
+def katalogdan_doldur(adaylar: dict[str, dict], yok: Collection[str]) -> None:
     """Canlı verisi gelmeyen katalog adayının boş ("?") yıldız, itme ve lisans hücresini katalogdaki
     bayat değerle doldurur (not: `katalog_notu`); canlı değer hep önce gelir. Canlı okuma depoyu
-    bulamadıysa (404: silinmiş ya da adı başkasına geçmiş) aday düşer."""
+    bulamadıysa (`yok`: HTTP 404 ile doğrulanmış; silinmiş ya da adı başkasına geçmiş) aday
+    düşer."""
     for anahtar, a in list(adaylar.items()):
         bayat = a.pop("katalog", None)
         if not bayat or a["yildiz"] != "?":
             continue
-        if "404" in taranamadi.get(f"repos/{a['ad']}", ""):
+        if a["ad"].lower() in yok:
             del adaylar[anahtar]
             continue
         for alan in ("yildiz", "son_itme", "lisans"):
@@ -212,4 +233,28 @@ def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> N
 
 def katalog_notu(aday: dict) -> list[str]:
     """Kalite notu: ölçüler canlı değil, katalogdan (bayat) geldiyse söyler."""
-    return ["ölçüler katalogdan (bayat)"] if aday.pop("katalog_bayat", False) else []
+    return ["ölçüler katalogdan (bayat)"] if aday.get("katalog_bayat") else []
+
+
+def komsu_tara(
+    sorgu: str,
+    adaylar: dict[str, temel.Aday],
+    terim: list[set[str]],
+    durum: tuple[list[str], dict[str, str], list[str]],
+) -> list[str]:
+    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
+    yerel katalogda, yoksa GitHub'da: `konu_tara`);
+    bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
+    bakilan, taranamadi, yok = durum
+    ilk = siralama.sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
+    konular = siralama.komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
+    try:
+        for konu in konular:
+            temel.ekle(adaylar, konu_tara(sorgu, konu), f"komşu (topic:{konu})")
+    except kk.HATA as hata:
+        taranamadi["komşu"] = kk.neden(hata)[:200]
+        return konular
+    katalogdan_doldur(adaylar, yok)  # katalogdan gelen komşuların bayat ölçüleri
+    if konular:
+        bakilan.append("komşu")
+    return konular

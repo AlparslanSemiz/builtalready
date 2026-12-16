@@ -1,146 +1,186 @@
 """Kalıcı sınavın saf kuralları (`once-var-mi --sinav`): sınav dosyasını sorulara çevirir, kip
-başına ilk 10 ve ilk 3 sayar (isabet ve durum `olcum.degerlendir`), önceki koşuyla farkı yazar.
+başına ilk 10, ilk 3 ve MRR@10 sayar (isabet ve durum `olcum.degerlendir`; ölçülemeyen soru
+paydaya girmez), "hazır araç yok" sorusunda ilk 3'te gösterilen adayı ayrı sayar, önceki koşuyla
+karşılaştırılabilirliği (deney koşulları, ölçülemeyen) söyler. Tablolar `sinav_rapor`.
 Varsayılan çıktı sorgu metni ve depo adı taşımaz: yalnız sayı ve soru numarası."""
 
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.olcum import degerlendir, isabet
+from omurga.kesif.kurallar.istatistik import mrr
+from omurga.kesif.kurallar.olcum import DUSTU, degerlendir, eksik_kaynaklar, isabet
+from omurga.kesif.kurallar.temel import temizle
 
-Soru = dict[str, Any]  # no, kabul, zorluk, kisa, cumle
-Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, satir
+Soru = dict[str, Any]  # no, kabul, zorluk, katman, yok, kisa, cumle
+Olcum = dict[str, Any]  # no, kip, durum, ilk3, sira, yok, gosterilen, satir
 TURLER = ("kisa", "cumle")
-KIPLER = tuple((tur, model) for tur in TURLER for model in (False, True))
+TABAN = ("cumle-ad", "cumle-sorgu")  # model açıkken: yalnız ad tahmini, yalnız model sorguları
+KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN)
+KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac")  # eşleşmeli
 DEPO = r"^[\w.-]+/[\w.-]+$"
 
 
-def kip_adi(tur: str, model: bool) -> str:
-    """Geçmiş kaydındaki ve tablodaki kip anahtarı: `kisa-kapali`, `cumle-acik`…"""
-    return f"{tur}-{'acik' if model else 'kapali'}"
+def tur(kip: str) -> str:
+    """Kipin sorgu türü (`kisa`, `cumle`)."""
+    return kip.split("-", 1)[0]
+
+
+def kipler(model: bool) -> list[str]:
+    """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar ve tabanlar düşer."""
+    return [k for k in KIPLER if model or k.endswith("-kapali")]
 
 
 def sorular(veri: dict[str, Any]) -> list[Soru]:
-    """İki biçim: ihtiyaç başına tablo (`kisa`, `cumle`, `kabul`, isteğe bağlı `zorluk`; tablo adı
-    serbest) ya da altın set biçimi (`[[sorgu]]` `metin`, `tur`, `kabul`; aynı kabullü ardışık
-    kısa ve cümle tek soru). Biçim dışı dosya `ValueError` (ileti metin taşımaz)."""
+    """İki biçim: ihtiyaç başına tablo (`kisa`, `cumle`, `kabul`, isteğe bağlı `zorluk`, `katman`,
+    `beklenen`; tablo adı serbest) ya da altın set biçimi (`[[sorgu]]` `metin`, `tur`, `kabul`;
+    aynı kabullü ardışık kısa ve cümle tek soru). "Hazır araç yok" sorusu: `kabul = []` ve
+    `beklenen = "yok"`. Biçim dışı ya da boş dosya `ValueError` (ileti metin taşımaz)."""
     if isinstance(veri.get("sorgu"), list) and all("tur" in s for s in veri["sorgu"]):
-        return _altin_bicimi(veri["sorgu"])
-    tablolar = [v for v in veri.values() if isinstance(v, list) and v and isinstance(v[0], dict)]
-    if len(tablolar) != 1:
-        raise ValueError("sınav dosyasında tek bir soru tablosu olmalı")
-    return [_dogrula(i, s) for i, s in enumerate(tablolar[0], 1)]
+        sonuc = _altin_bicimi(veri["sorgu"])
+    else:
+        tablolar = [
+            v for v in veri.values() if isinstance(v, list) and v and isinstance(v[0], dict)
+        ]
+        if len(tablolar) != 1:
+            raise ValueError("sınav dosyasında tek bir soru tablosu olmalı")
+        sonuc = [_dogrula(i, s) for i, s in enumerate(tablolar[0], 1)]
+    if not sonuc:
+        raise ValueError("sınav dosyasında soru yok")
+    return sonuc
 
 
 def _altin_bicimi(satirlar: list[dict[str, Any]]) -> list[Soru]:
     sorular_: list[Soru] = []
     for i, s in enumerate(satirlar, 1):
-        if (tur := s.get("tur")) not in TURLER:
+        if (tur_ := s.get("tur")) not in TURLER:
             raise ValueError(f"satır {i}: tur kisa ya da cumle değil")
         son = sorular_[-1] if sorular_ else None
-        if not son or son["kabul"] != s.get("kabul") or tur in son:
-            son = {"kabul": s.get("kabul"), "zorluk": s.get("zorluk")}
+        if not son or son["kabul"] != s.get("kabul") or tur_ in son:
+            son = {a: s.get(a) for a in ("kabul", "zorluk", "katman", "beklenen")}
             sorular_.append(son)
-        son[str(tur)] = s.get("metin")
+        son[str(tur_)] = s.get("metin")
     return [_dogrula(i, s) for i, s in enumerate(sorular_, 1)]
 
 
 def _dogrula(no: int, soru: dict[str, Any]) -> Soru:
-    kabul, zorluk = soru.get("kabul"), soru.get("zorluk")
+    kabul, yok = soru.get("kabul"), soru.get("beklenen") == "yok"
     metinler = {t: soru.get(t) for t in TURLER}
-    if not (isinstance(kabul, list) and kabul and all(isinstance(k, str) for k in kabul)):
-        raise ValueError(f"soru {no}: kabul boş ya da dize listesi değil")
+    if soru.get("beklenen") not in (None, "yok"):
+        raise ValueError(f'soru {no}: beklenen yalnız "yok" olabilir')
+    if not (isinstance(kabul, list) and all(isinstance(k, str) for k in kabul)):
+        raise ValueError(f"soru {no}: kabul dize listesi değil")
+    if bool(kabul) == yok:
+        raise ValueError(f'soru {no}: kabul boş ancak ve ancak beklenen "yok"')
     if not any(metinler.values()) or not all(
         m is None or isinstance(m, str) for m in metinler.values()
     ):
         raise ValueError(f"soru {no}: kisa ya da cumle dizesi yok")
-    if zorluk is not None and not isinstance(zorluk, str | int):
-        raise ValueError(f"soru {no}: zorluk dize ya da sayı değil")
-    return {"no": no, "kabul": kabul, "zorluk": zorluk, **metinler}
+    for alan in ("zorluk", "katman"):
+        if (deger := soru.get(alan)) is not None and not isinstance(deger, str | int):
+            raise ValueError(f"soru {no}: {alan} dize ya da sayı değil")
+    ek = {a: soru.get(a) for a in ("zorluk", "katman")}
+    return {"no": no, "kabul": kabul, **ek, "yok": yok, **metinler}
 
 
-def olcum(soru: Soru, tur: str, model: bool, sonuc: dict[str, Any]) -> Olcum:
-    """Bir sorunun bir kipteki sonucu: durum (geçti, kaçtı, ölçülemedi), ilk 3 (en iyi cevap),
-    kabul edilen ilk cevabın sırası ve ayrıntı satırı (metin ve ad taşır; yalnız `--ayrinti`)."""
-    durum, ilk3, satir = degerlendir({"metin": soru[tur], "kabul": soru["kabul"]}, sonuc)
+def model_acik(kip: str) -> bool:
+    """Kip model yolunu açar mı (ürünün `-acik` kolları ve tabanlar)."""
+    return kip.endswith("-acik") or kip in TABAN
+
+
+def olcum(soru: Soru, kip: str, sonuc: dict[str, Any]) -> Olcum:
+    """Bir sorunun bir kipteki sonucu: durum (geçti, kaçtı, ölçülemedi; yok sorusunda `yok`), ilk 3
+    (en iyi cevap), kabul edilen ilk cevabın sırası, ilk 3'te gösterilen aday sayısı, modelin
+    düşüp düşmediği ve ayrıntı satırı (metin ve ad taşır; yalnız `--ayrinti`). Ölçülebilirlik
+    isabetten bağımsızdır: bir kaynak taranamadıysa ya da model açık kipte model düştüyse soru
+    isabet etse de ölçülemez (oran, Wilson ve MRR aynı tam ölçülmüş soru kümesinde)."""
+    metin, gosterilen = soru[tur(kip)], min(3, len(sonuc["adaylar"]))
+    dustu = model_acik(kip) and str(sonuc.get("model") or "").startswith(DUSTU)
+    eksik = dustu or bool(eksik_kaynaklar(sonuc))
+    ortak = {"no": soru["no"], "kip": kip, "gosterilen": gosterilen, "model_dustu": dustu}
+    if soru["yok"]:
+        satir = [metin, f"yok: ilk 3'te {gosterilen} aday", "-", "-", "-", "-"]
+        return ortak | {"durum": "olculemedi" if eksik else "yok", "ilk3": False, "sira": None,
+                        "yok": True, "satir": satir}  # fmt: skip
+    durum, ilk3, satir = degerlendir({"metin": metin, "kabul": soru["kabul"]}, sonuc)
     tutan = isabet(sonuc["adaylar"], soru["kabul"])
+    if eksik:
+        durum, ilk3, tutan = "olculemedi", False, None
+    return ortak | {"durum": durum, "ilk3": ilk3, "sira": tutan[0] if tutan else None,
+                    "yok": False, "satir": satir}  # fmt: skip
+
+
+def sayilar(olcumler: Iterable[Olcum], kipler_: Iterable[str]) -> dict[str, dict]:
+    """Kip başına: `n` (yok dışı soru), `olculemedi`, ilk 10, ilk 3 (ikisinin paydası `n` −
+    `olculemedi`), `mrr` (MRR@10, aynı payda); `yok` soruları ayrı (`n`, ilk 3'te `gosterilen`,
+    `olculemedi`), isabet paydasına girmez."""
+    gruplar: dict[str, list[Olcum]] = {k: [] for k in kipler_}
+    for o in olcumler:
+        gruplar[o["kip"]].append(o)
+    return {k: _kip_sayilari(g) for k, g in gruplar.items()}
+
+
+def _kip_sayilari(grup: list[Olcum]) -> dict[str, Any]:
+    asil, yok = [o for o in grup if not o["yok"]], [o for o in grup if o["yok"]]
+    olculen = [o for o in asil if o["durum"] != "olculemedi"]
     return {
-        "no": soru["no"],
-        "kip": kip_adi(tur, model),
-        "durum": durum,
-        "ilk3": ilk3,
-        "sira": tutan[0] if tutan else None,
-        "satir": satir,
+        "n": len(asil),
+        "olculemedi": len(asil) - len(olculen),
+        "ilk10": sum(o["durum"] == "gecti" for o in olculen),
+        "ilk3": sum(bool(o["ilk3"]) for o in olculen),
+        "mrr": round(mrr((o["sira"] for o in olculen), len(olculen)), 4),
+        "yok": {
+            "n": len(yok),
+            "gosterilen": sum(o["gosterilen"] for o in yok if o["durum"] == "yok"),
+            "olculemedi": sum(o["durum"] == "olculemedi" for o in yok),
+        },
     }
 
 
-def kipler(model: bool) -> list[tuple[str, bool]]:
-    """Koşulacak kipler; model kapalıyken (`--modelsiz`) model açık kollar düşer."""
-    return [k for k in KIPLER if model or not k[1]]
-
-
-def sayilar(olcumler: Iterable[Olcum], kipler_: Iterable[tuple[str, bool]]) -> dict[str, dict]:
-    """Kip başına soru sayısı, ilk 10, ilk 3 ve ölçülemeyen."""
-    sonuc = {kip_adi(*k): {"n": 0, "ilk10": 0, "ilk3": 0, "olculemedi": 0} for k in kipler_}
+def isabetler(olcumler: Iterable[Olcum]) -> dict[str, dict[str, list[int]]]:
+    """Kip başına ilk 10'da ve ilk 3'te isabet eden ve ölçülemeyen soru numaraları (eşli
+    karşılaştırma için geçmişe yazılır; metin ve ad yok)."""
+    sonuc: dict[str, dict[str, list[int]]] = {}
     for o in olcumler:
-        s = sonuc[o["kip"]]
-        s["n"] += 1
-        s["ilk10"] += o["durum"] == "gecti"
-        s["ilk3"] += bool(o["ilk3"])
-        s["olculemedi"] += o["durum"] == "olculemedi"
+        k = sonuc.setdefault(o["kip"], {"ilk10": [], "ilk3": [], "olculemedi": []})
+        for alan, var in (("ilk10", o["durum"] == "gecti"), ("ilk3", bool(o["ilk3"])),
+                          ("olculemedi", o["durum"] == "olculemedi")):  # fmt: skip
+            if var:
+                k[alan].append(o["no"])
     return sonuc
 
 
-def _fark(simdi: int, once: object) -> str:
-    if not isinstance(once, int):  # önceki koşu yok ya da kaydında bu sayı yok
-        return ""
-    return " (=)" if simdi == once else f" ({simdi - once:+d})"
-
-
-def ozet_tablosu(simdi: dict[str, dict[str, int]], once: dict[str, dict[str, int]] | None) -> str:
-    """Kip başına satır; önceki koşu verilirse her sayının yanında farkı."""
-    satirlar = ["| kip | ilk 10 | ilk 3 | ölçülemedi |", "|---|---|---|---|"]
-    for kip, s in simdi.items():
-        o = (once or {}).get(kip)
-        o = o if isinstance(o, dict) else {}
-        hucreler = [f"{s[a]}/{s['n']}{_fark(s[a], o.get(a))}" for a in ("ilk10", "ilk3")]
-        hucreler.append(f"{s['olculemedi']}{_fark(s['olculemedi'], o.get('olculemedi'))}")
-        satirlar.append(f"| {kip} | " + " | ".join(hucreler) + " |")
-    return "\n".join(satirlar)
-
-
 def karsilastirma(kayit: dict[str, Any], onceki: dict[str, Any] | None) -> tuple[dict | None, str]:
-    """Önceki koşunun karşılaştırılabilir sayıları ve not. Model durumu (açık mı, kaç cümlede
-    kullanıldı, kaçında düştü) farklıysa model açık kolların farkı yazılmaz."""
+    """Önceki koşunun karşılaştırılabilir kayıt parçası ({"sayilar", "isabet"}) ve not. Deney
+    koşulları (`KOSUL`) eşleşmiyorsa hiç karşılaştırılmaz; model durumu (kaç cümlede kullanıldı,
+    kaçında düştü) farklıysa model açık kollar ve tabanlar düşer."""
     if not onceki:
         return None, "Fark: bu sınavın önceki koşusu yok"
-    once = onceki.get("sayilar")
-    once = dict(once) if isinstance(once, dict) else {}
-    tarih, commit = (str(onceki.get(a, "?"))[:40] for a in ("tarih", "commit"))
+    tarih, commit = (temizle(onceki.get(a, "?"))[:40] for a in ("tarih", "commit"))
+    simdi, once_kosul = kayit["kosullar"], onceki.get("kosullar")
+    once_kosul = once_kosul if isinstance(once_kosul, dict) else {}
+    if farkli := [a for a in KOSUL if once_kosul.get(a) != simdi.get(a)]:
+        return None, (f"Fark: önceki koşu ({tarih}, commit {commit}) başka deney koşullarında "
+                      f"({', '.join(farkli)}): karşılaştırılamaz")  # fmt: skip
+    parca = {
+        a: dict(onceki[a]) if isinstance(onceki.get(a), dict) else {} for a in ("sayilar", "isabet")
+    }
     notu = f"Fark: önceki koşuya göre ({tarih}, commit {commit})"
     if onceki.get("model") != kayit["model"]:
-        for tur in TURLER:
-            once.pop(kip_adi(tur, True), None)
+        for kip in [k for k in KIPLER if k.endswith("-acik") or k in TABAN]:
+            for bolum in parca.values():
+                bolum.pop(kip, None)
         notu += "; model durumu farklı, model açık kollar karşılaştırılamaz"
-    return once, notu
+    return parca, notu
 
 
-def soru_tablosu(sorular_: list[Soru], olcumler: list[Olcum]) -> str:
-    """Soru numarası, zorluk ve kip başına kabul edilen ilk cevabın sırası (`-` yok, `?` ölçülemedi,
-    `*` en iyi cevap ilk 3'te); metin ve ad yok."""
-    var = {o["kip"] for o in olcumler}
-    kipler_ = [kip_adi(*k) for k in KIPLER if kip_adi(*k) in var]
-    hucre = {(o["no"], o["kip"]): _sira_hucresi(o) for o in olcumler}
-    satirlar = [
-        "| soru | zorluk | " + " | ".join(kipler_) + " |",
-        "|---|---|" + "---|" * len(kipler_),
-    ]
-    for s in sorular_:
-        degerler = [hucre.get((s["no"], k), "") for k in kipler_]
-        satirlar.append(f"| {s['no']} | {s['zorluk'] or ''} | " + " | ".join(degerler) + " |")
-    return "\n".join(satirlar)
-
-
-def _sira_hucresi(o: Olcum) -> str:
-    if o["durum"] == "olculemedi":
-        return "?"
-    return f"{o['sira']}{'*' if o['ilk3'] else ''}" if o["sira"] else "-"
+def esli(simdi: dict[str, list[int]], once: object, alan: str) -> tuple[int, int] | None:
+    """Aynı sorularda eşli karşılaştırma: (yalnız öncekinde, yalnız şimdikinde isabet eden soru
+    sayısı); iki koşudan birinde ölçülemeyen soru ya da eksik kayıt varsa None."""
+    if not isinstance(once, dict) or not all(
+        isinstance(once.get(a), list) for a in (alan, "olculemedi")
+    ):
+        return None
+    if once["olculemedi"] or simdi["olculemedi"]:
+        return None
+    a, b = set(once[alan]), set(simdi[alan])
+    return len(a - b), len(b - a)
