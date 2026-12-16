@@ -12,12 +12,12 @@ from omurga.kesif import kaynak_kur as kur
 from omurga.kesif._dis import Taranamadi
 
 
-@pytest.fixture(autouse=True)
 def _beklemesiz(monkeypatch):
     monkeypatch.setattr(ki, "uyu", lambda _: None)
 
 
 def test_butce_429_da_durur_ve_bir_daha_istek_gitmez(monkeypatch):
+    _beklemesiz(monkeypatch)
     istekler = []
 
     def getir(url, *_):
@@ -35,6 +35,7 @@ def test_butce_429_da_durur_ve_bir_daha_istek_gitmez(monkeypatch):
 
 
 def test_liste_readmeden_ve_secim_ecosystemsten(monkeypatch):
+    _beklemesiz(monkeypatch)
     monkeypatch.setattr(
         ki, "github", lambda yol, ham: "# L\n## Backup\n- [R](https://r.example) - r\n"
     )
@@ -46,6 +47,7 @@ def test_liste_readmeden_ve_secim_ecosystemsten(monkeypatch):
 
 
 def test_parcalar_markdown_agac_ve_aile(monkeypatch):
+    _beklemesiz(monkeypatch)
     monkeypatch.setattr(ki, "ham", lambda depo, yol: {
         "docs/dev.md": "# ► Dev\n- [T](https://t.example) - tool\n",
         "README.md": "[x](https://github.com/o/best-of-py) [y](https://github.com/o/other)",
