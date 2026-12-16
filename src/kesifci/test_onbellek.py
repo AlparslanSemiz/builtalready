@@ -1,8 +1,8 @@
 """Keşifçi disk önbelleği (`onbellek.oku`/`yaz`/`bakim`; Homebrew, model ve GitHub aynı yoldan):
 disk hatası koşuyu düşürmez, bozuk kayıt silinip yeniden indirilir, gelecekteki tarih bayattır,
-JSON olmayan ve eksik bildirilen arama cevabı önbelleğe girmez, açılışta süresi dolan ve yarım kayıt silinir, tavan tutulur;
-GitHub önbelleğinin anahtarı yol ve parametre, `TAZELIK`'ten eski kayıt ağdan, bağ izlenmez,
-hata saklanmaz."""
+JSON olmayan ve eksik bildirilen arama cevabı önbelleğe girmez, açılışta süresi dolan ve yarım
+kayıt silinir, tavan tutulur; GitHub önbelleğinin anahtarı yol ve parametre, `TAZELIK`'ten eski
+kayıt ağdan, bağ izlenmez, hata saklanmaz."""
 
 import json
 import os
