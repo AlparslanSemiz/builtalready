@@ -81,3 +81,14 @@ def test_sigdir_cagiraninki_basta_modelinki_girdi_isaretli_olsa_da_kesilir():
     girdi = kam.girdiden({"must": ["g"]})
     a, dusen = kam.sigdir(kam.birlestir(model, girdi), {"must": 2})
     assert [k["metin"] for k in a["must"]] == ["g", "m0"] and dusen == 2
+
+
+def test_istenmeyen_dil_ayni_anda_istenen_dil_kosulu_olmaz():
+    """Gerçek koşu (16.12): "Python tip denetleyicisi, Python'la yazılmamış" hem "written in
+    Python" zorunlusu hem istenmeyeni oldu."""
+    dil = {"deger": "Python", "kaynak": "girdi"}
+    haric = [{"metin": "written in Python", "kaynak": "girdi"}]
+    a = kam.birlestir({"is": "type checker", "dil": dil, "must_not": haric}, None)
+    assert [(k["tur"], k["metin"]) for k in kam.kosullar(a)] == [("must_not", "written in Python")]
+    a = kam.birlestir({"is": "type checker", "dil": dil | {"deger": "Go"}, "must_not": haric}, None)
+    assert ("must", "written in Go") in [(k["tur"], k["metin"]) for k in kam.kosullar(a)]

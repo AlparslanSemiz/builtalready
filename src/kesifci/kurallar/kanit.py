@@ -9,6 +9,7 @@ olmalı; yalnız aracın adı (README başlığı) kanıt değil; üç noktayla 
 karşılandı kanıtı); lisans koşulu da GitHub lisansıyla (`lisans_durumu`)."""
 
 import re
+from collections.abc import Sequence
 from typing import NamedTuple
 
 SOZ_EN_AZ, HARF_EN_AZ, PARCA_EN_AZ, OLUMSUZ_PENCERE = 3, 15, 2, 3
@@ -139,6 +140,33 @@ def dil_durumu(istenen: str, dil: object) -> str:
     """Dil koşulu GitHub'ın `language` alanından: yalnız "met" kanıtı olabilir (aynı dil ya da
     takma adı); başka ya da bilinmeyen dil "unknown" (Rust'la yazılmış Python aracı elenmez)."""
     return "met" if _dil(str(dil or "")) == _dil(istenen) else "unknown"
+
+
+# Yapım dışlaması ("built with Electron", "written in Python"): README çoğu kez söylemez, GitHub'ın
+# dil ve konu alanları söyler. "requires Docker" bunun dışında: docker konusu gerektirme değildir.
+SUPHELI = "suspect"  # ihlal olabilir: "kullan"ı engeller, elemez
+YAPIM = re.compile(
+    r"\b(?:written|implemented|coded|built|based|made|developed)\s+(?:in|with|on|using)\b", re.I
+)
+DILLER = frozenset(
+    {"python", "rust", "go", "golang", "java", "javascript", "typescript", "node", "node.js",
+     "nodejs", "ruby", "php", "c", "c++", "c#", "swift", "kotlin", "scala", "perl", "lua",
+     "haskell", "elixir", "dart", "shell", "bash"}
+)  # fmt: skip
+
+
+def yapim_durumu(metin: str, dil: object, konular: Sequence[str]) -> str:
+    """İstenmeyen yapım şekli: andığı çatı (dil olmayan sözcük) GitHub konularındaysa "violated";
+    andığı dil GitHub dilinin aynısıysa yalnız `SUPHELI` (pyright ve ty'nin GitHub dili Python'dur,
+    ikisi de Python'la yazılmamıştır: elemez, doğrulatır); değilse "unknown" (bulunmaması kanıt
+    değil). Dil adı konuda aranmaz: Rust'la yazılmış Python denetleyicisinin konusu "python"dur."""
+    if not (m := YAPIM.search(metin)):
+        return "unknown"
+    sozler = {s.strip(".,;") for s in metin[m.end() :].casefold().split()}
+    if {s for s in sozler - DILLER if len(s) >= ANLAMLI_EN_AZ} & {k.casefold() for k in konular}:
+        return "violated"
+    ayni = any(_dil(s) == _dil(str(dil or "")) for s in sozler & DILLER)
+    return SUPHELI if ayni else "unknown"
 
 
 # Lisans koşulu da metinden değil, GitHub'ın lisans alanından (SPDX) belirlenir: kesin bilgidir.
