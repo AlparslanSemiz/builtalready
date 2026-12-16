@@ -3,6 +3,8 @@ atlanan arama kayda yazılır; alt sorgu hafif, ecosyste.ms birleşimde bir kez.
 
 import json
 
+import pytest
+
 from omurga.kesif import butce
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import once_var_mi as ovm
