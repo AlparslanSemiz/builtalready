@@ -18,19 +18,19 @@ yeniden üretim (artımlı değil; `meta.son_goruntu` kaynağın tazeliğini sö
 
 import argparse
 import contextlib
-import gzip
 import pathlib
 import re
 import sqlite3
 import time
 import urllib.parse
+import zlib
 from collections.abc import Collection, Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
 from omurga.kesif import katalog as kc
 from omurga.kesif import paketler as kp
-from omurga.kesif._dis import getir_bayt
+from omurga.kesif._dis import Taranamadi, getir_bayt
 
 DOKUM = "hf://datasets/ossinsight/github-repos"
 DOSYA_SAYISI, BEKLEME, GERI_CEKILME, DENEME = 29, 45, 120, 4
@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 TAZE_ADRES = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
-TAZE_ESIK, TAZE_PARCA, TAZE_AZAMI = 10, 8, 64 << 20
+TAZE_ESIK, TAZE_PARCA, TAZE_AZAMI, TAZE_ACIK = 10, 8, 64 << 20, 256 << 20  # … sıkışık, açık bayt
 TAZE_SORGU = (  # eşik ve parça koddan (int); TSVRaw kaçışsız: sekme ve satır sonu metinden atılır
     "SELECT full_name, substring(replaceRegexpAll(d, '[\t\n\r]', ' '), 1, 300), "
     "replaceRegexpAll(arrayStringConcat(k, ' '), '[\t\n\r]', ' '), y, l, dil, toString(p), "
@@ -200,9 +200,14 @@ def _taze_parca(parca: int, esik: int) -> str:
     sorgu = TAZE_SORGU.format(parca_sayisi=TAZE_PARCA, parca=int(parca), esik=int(esik))
     govde = getir_bayt(TAZE_ADRES + urllib.parse.quote(sorgu), {"Accept-Encoding": "gzip"},
                        TAZE_AZAMI)  # fmt: skip
-    return (gzip.decompress(govde) if govde[:2] == b"\x1f\x8b" else govde).decode(
-        "utf-8", "replace"
-    )
+    if govde[:2] == b"\x1f\x8b":
+        acici = zlib.decompressobj(
+            wbits=31
+        )  # gzip; sınırlı açar (sıkıştırma bombası belleği yemez)
+        govde = acici.decompress(govde, TAZE_ACIK)
+        if acici.unconsumed_tail:
+            raise Taranamadi(f"taze katalog parçası açılınca {TAZE_ACIK >> 20} MB'ı geçiyor")
+    return govde.decode("utf-8", "replace")
 
 
 def taze(argv: list[str] | None = None) -> None:

@@ -1,4 +1,4 @@
-"""Gömme dizini kurucusu (`uv run --with 'fastembed==0.10.0' python -m omurga gomme-kur`): katalogun
+"""Gömme dizini kurucusu (`uv run --group gomme python -m omurga gomme-kur`): katalogun
 yıldızı ≥ eşik olup dizinde olmayan satırlarını (`gomme`) `PARCA`'lık parçalarla gömer; her parça
 geçici dosyaya yazılıp yerine konur, yarıda kalan koşu kaldığı yerden sürer (sürdürülebilir).
 Belge: ad, açıklama, konular, Homebrew anlatımı (en çok `HARF`). M1'de ≈ 50 sn/parça, ≈ 500 MB

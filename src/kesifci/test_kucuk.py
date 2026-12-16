@@ -4,6 +4,7 @@ listede kalır; hakem havuzuna kanal başına ilk 5, tavan aşılınca ek kanall
 katalogun yaşı tabloda, 90 günden eskiyse uyarı; taze üreticisi katalogdakini ve bozuk satırı
 atlar, ağsız sahte parçalarla aranabilir dosya yazar."""
 
+import gzip
 from datetime import date
 from typing import Any
 
@@ -201,3 +202,13 @@ def test_taze_kur_agsiz_parcalardan_aranabilir_dosya_yazar(tmp_path, monkeypatch
     bulunan = kc.katalog_ara([{"pdf"}], None, cikis, kc.YILDIZSIZ)
     assert _adlar(bulunan) == ["yeni/pdfkes"] and bulunan[0]["katalog"]["arsiv"]
     assert kc.meta(cikis)["son_goruntu"] == "2026-11-19 09:00:00"
+
+
+def test_taze_parca_gzip_acar_sinirli(monkeypatch):
+    """Gövde gzip'se açılır; açık boyut `TAZE_ACIK`'ı geçerse (bomba) okunmuş sayılmaz."""
+    govde = gzip.compress(b"a/b\tkisa\n" * 100)
+    monkeypatch.setattr(kur, "getir_bayt", lambda *_: govde)
+    assert kur._taze_parca(0, 10).startswith("a/b\tkisa")
+    monkeypatch.setattr(kur, "TAZE_ACIK", 50)
+    with pytest.raises(Taranamadi, match="geçiyor"):
+        kur._taze_parca(0, 10)

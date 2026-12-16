@@ -2,6 +2,7 @@
 kaldığı yerden sürer; arama yakın vektörü önce verir; paket ya da dizin yoksa kanal notla düşer,
 derin olmayan koşu gömmeye hiç bakmaz."""
 
+import sys
 from typing import Any
 
 import numpy as np
@@ -11,7 +12,7 @@ from omurga.kesif import gomme, gomme_kur, kucuk
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import kaynak_yuva as ky
-from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif._dis import Uygulanamaz, calistir
 
 ASIL = gomme.kodlayici  # fikstür sahtesinden önce
 SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
@@ -59,7 +60,7 @@ def test_dizin_yoksa_kanal_kapali_paket_yoksa_kodlayici_duser(ortam, monkeypatch
     assert "gomme" not in kucuk.kanallar("pdf", notlar, derin=False)  # hızlı kip hiç bakmaz
     assert _adlar(kucuk.kanallar("pdf", notlar, derin=True)["gomme"])[0] == "a/pdfkes"
     assert notlar == {}
-    monkeypatch.setattr(gomme, "fastembed", None)
+    monkeypatch.setitem(sys.modules, "fastembed", None)  # içe alma `ImportError` verir
     with pytest.raises(Uygulanamaz, match="paketi kurulu değil"):
         ASIL.__wrapped__()  # önbelleksiz gerçek kodlayıcı
 
@@ -67,9 +68,19 @@ def test_dizin_yoksa_kanal_kapali_paket_yoksa_kodlayici_duser(ortam, monkeypatch
 def test_numpy_yoksa_kanal_notla_duser_urun_bozulmaz(ortam, monkeypatch):
     """numpy kilitli çalışma bağımlılığı değil: yoksa gömme kanalı notla düşer, derin koşu sürer."""
     gomme_kur.main([])
-    monkeypatch.setattr(gomme, "np", None)
+    monkeypatch.setitem(sys.modules, "numpy", None)
     gomme.dizin.cache_clear()
     sonuc: dict[str, Any] = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
     ky.ekle(sonuc, "pdf", "derin")
     assert "paketi kurulu değil" in sonuc["uygulanamaz"]["kanal gomme"]
     assert sonuc["kanal_havuz"] == ["a/pdfkes"]  # yıldızsız katalog kanalı sürer (yalnız havuz)
+
+
+def test_hizli_kip_gomme_paketlerini_yuklemez():
+    """Komutun kendisi içe alınınca numpy ve fastembed yüklenmez: paket kuruluyken de hızlı arama
+    açılışta yavaşlamaz."""
+    kod = (
+        "import sys, omurga.kesif.once_var_mi; "
+        "print([m for m in ('numpy', 'fastembed') if m in sys.modules])"
+    )
+    assert calistir([sys.executable, "-c", kod], zaman_asimi=60).strip() == "[]"
