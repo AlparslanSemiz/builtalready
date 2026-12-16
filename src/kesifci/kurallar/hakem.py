@@ -27,9 +27,11 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
 - type "must": s="met" only if the candidate's own text states that capability; "violated" only if
   the text explicitly says it lacks it (quote that negative sentence, naming the capability);
   otherwise "unknown" (a capability not written in the text is never met).
-- type "must_not" (an exclusion): s="violated" if the text states the candidate has/uses/requires
-  the excluded thing (quote naming it); "met" if the text explicitly says it does not (quote that
-  negative sentence); otherwise "unknown".
+- type "must_not" (an exclusion): s="violated" only if the text shows the excluded thing is
+  required, is the only way, or is what the candidate is built on; merely mentioning, supporting or
+  also offering it (for example a Docker image, or just a Docker quick start) is NOT a violation:
+  then "unknown". "met" if the text says it is not needed; otherwise "unknown". q must contain the
+  excluded thing, and for "met" the negation too.
 - q: for met/violated, an exact substring (at least two words) copied verbatim from THAT
   candidate's text; else "".
 - why: one short line.

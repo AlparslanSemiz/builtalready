@@ -14,6 +14,8 @@ from omurga.baglayicilar.surec import (
     calistir,
     cocuklari_oldur,
     en_kucuk_ortam,
+    vazgec,
+    vazgecilebilir,
 )
 from omurga.baglayicilar.yalitim import YalitimHatasi
 from omurga.giris import bilesim
@@ -22,5 +24,6 @@ __all__ = [
     "BICIM_HATASI", "KOK", "ClaudeKosucu", "CodexGoz", "Hata", "ModelHatasi", "Taranamadi",
     "Uygulanamaz", "YalitimHatasi", "ZamanAsimi", "ag", "bilesim",
     "calistir", "claude_cli", "cocuklari_oldur", "codex_cli", "en_kucuk_ortam", "getir",
-    "getir_bayt", "github", "json_oku", "kaynaklar", "sema", "toml_coz", "toml_oku",
+    "getir_bayt", "github", "json_oku", "kaynaklar", "sema", "toml_coz", "toml_oku", "vazgec",
+    "vazgecilebilir",
 ]  # fmt: skip

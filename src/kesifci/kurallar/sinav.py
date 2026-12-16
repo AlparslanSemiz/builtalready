@@ -30,7 +30,7 @@ KOSUL = (
     "dizin",
     "kanal",
 )
-KOSUL += ("deney",)  # eşleşmeyen iki koşu karşılaştırılmaz
+KOSUL += ("deney", "oneri_aile")  # eşleşmeyen iki koşu karşılaştırılmaz
 EK_ALANLAR = ("ihlal", "yakin", "not", "amac")  # isteğe bağlı (`sinav_kosul`)
 
 
@@ -171,6 +171,20 @@ def isabetler(olcumler: Iterable[Olcum]) -> dict[str, dict[str, list[int]]]:
             if var:
                 k[alan].append(o["no"])
     return sonuc
+
+
+def aile_kosulu(aile: dict[str, int]) -> dict[str, str]:
+    """Önerinin ailesi koşula: Codex dışı aile kullanıldıysa (ör. "claude", "claude+codex") alan
+    yazılır; yalnız Codex ya da öneri yoksa alan yok (bu koşudan önceki kayıtlar gibi: onlarla
+    karşılaştırılır). Farklı aileyle koşulan sınavlar karşılaştırılmaz."""
+    kullanilan = sorted(a for a, n in aile.items() if a and n)
+    return {"oneri_aile": "+".join(kullanilan)} if set(kullanilan) - {"codex"} else {}
+
+
+def aile_kirilimi(cevap: dict[str, Any]) -> str:
+    """Model cevabı satırının aile kırılımı (" · aile: claude 2, codex 18"); yoksa boş."""
+    aile = cevap.get("aile") or {}
+    return " · aile: " + ", ".join(f"{a} {n}" for a, n in sorted(aile.items())) if aile else ""
 
 
 def karsilastirma(kayit: dict[str, Any], onceki: dict[str, Any] | None) -> tuple[dict | None, str]:

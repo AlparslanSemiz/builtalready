@@ -156,3 +156,17 @@ def test_model_dusen_soru_kimlikleri_farkliysa_model_kollari_karsilastirilmaz():
     parca, notu = sinav.karsilastirma(simdi, once)
     assert parca is not None and "karşılaştırılamaz" in notu
     assert list(parca["sayilar"]) == ["cumle-kapali"]
+
+
+def test_oneri_ailesi_kosula_farkli_aileyle_karsilastirilmaz_eski_kayit_codex_sayilir():
+    assert sinav.aile_kosulu({"codex": 20}) == {} and sinav.aile_kosulu({}) == {}
+    assert sinav.aile_kosulu({"codex": 18, "claude": 2}) == {"oneri_aile": "claude+codex"}
+    assert sinav.aile_kosulu({"claude": 3, "codex": 0}) == {"oneri_aile": "claude"}
+    once = _kayit() | {"tarih": "t", "commit": "c", "sayilar": {"cumle-acik": {}}}  # eski kayıt
+    assert sinav.karsilastirma(_kayit(), once)[0] is not None  # yalnız Codex: karşılaştırılır
+    parca, notu = sinav.karsilastirma(_kayit(oneri_aile="claude"), once)
+    assert parca is None and "(oneri_aile): karşılaştırılamaz" in notu
+    assert (
+        sinav.aile_kirilimi({"aile": {"codex": 18, "claude": 2}}) == " · aile: claude 2, codex 18"
+    )
+    assert sinav.aile_kirilimi({}) == ""

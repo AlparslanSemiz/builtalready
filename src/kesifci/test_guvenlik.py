@@ -220,7 +220,7 @@ def test_a06_sema_kontrol_niteleyici_ve_bos_ogeyi_reddeder(oge):
 def test_a06_sema_disi_oge_kosudan_once_duser():
     """Tek kötü öğe bütün model yolunu düşürmez: yalnız o öğe atılır, kalan sorgular koşar."""
     cevap = {"queries": ["markdown lint", "user:torvalds", "!!!"], "names": ["\x1b[2Jx", "mdl"]}
-    veri, _ = km.oneri("need a markdown linter for docs", lambda _i: cevap)
+    veri = km.oneri("need a markdown linter for docs", lambda _i: cevap).veri
     assert veri == {"queries": ["markdown lint"], "names": ["mdl"]}
 
 

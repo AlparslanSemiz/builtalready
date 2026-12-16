@@ -61,6 +61,23 @@ def kullanim(jsonl: str) -> dict:
     return {"girdi_token": girdi - onbellek, "onbellek_token": onbellek, "cikti_token": cikti}
 
 
+def akis_hatasi(jsonl: str) -> str:
+    """`--json` akışının son hata iletisi (`error` ya da `turn.failed`; ör. kullanım sınırı ve
+    bitiş saati yalnız burada görünür); yoksa boş."""
+    son = ""
+    for satir in jsonl.splitlines():
+        try:
+            olay = json.loads(satir)
+        except ValueError:
+            continue
+        if not isinstance(olay, dict):
+            continue
+        hata = olay.get("error") if olay.get("type") == "turn.failed" else olay
+        if olay.get("type") in ("error", "turn.failed") and isinstance(hata, dict):
+            son = str(hata.get("message") or son)
+    return son
+
+
 def _sayi(deger: object) -> int:
     """Token sayacı tamsayı değilse 0 (okunamayan sayaç ölçümü bozmaz)."""
     return deger if isinstance(deger, int) and not isinstance(deger, bool) else 0
@@ -159,7 +176,8 @@ class CodexGoz:
             kod, jsonl, metin, hata = (donus[a] for a in goz_sozlesme.CIKTI)
         olcum = kullanim(jsonl)
         if kod != 0 or metin is None:
-            return None, olcum | {"hata": f"codex {kod}: {hata[-HATA_TAVANI:]}"}
+            neden = akis_hatasi(jsonl)[:HATA_TAVANI] or hata[-HATA_TAVANI:]
+            return None, olcum | {"hata": f"codex {kod}: {neden}"}
         try:
             veri = json.loads(metin)
         except ValueError as bozuk:

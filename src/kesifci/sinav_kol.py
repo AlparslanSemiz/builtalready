@@ -4,8 +4,8 @@ iki tabanla da ölçülür, böylece model yolunun kazancı "modelin zaten bildi
 `cumle-sorgu` (ad tahmini kapalı: özgün liste ve model sorgularının listeleri RRF ile, ürünün
 `model.genislet` kaynaşmasıyla aynı). Model önerisi soru başına bir kez alınır (`--taze-model`
 önbelleği atlar); taze mi önbellekten mi sayılır. Ağ ve model çağrıları Python denetim kancasıyla
-(`sys.addaudithook`: `urllib.Request`, Codex ve öteki süreçler: GitHub CLI) sayılır; araç
-değişmez."""
+(`sys.addaudithook`: `urllib.Request`, model CLI'ları Codex ve Claude, öteki süreçler: GitHub
+CLI) sayılır; araç değişmez. Önerinin hangi aileden geldiği sayılır (`model_cevabi["aile"]`)."""
 
 import contextlib
 import copy
@@ -26,6 +26,7 @@ from omurga.kesif.kurallar.sinav import KAHIN, TABAN, WEB, model_acik
 # (sorgu, model: açık mı, önceden alınmış öneri ya da çağıranın amacı) → `once_var_mi.tara` sonucu
 Tara = Callable[[str, km.Model], dict[str, Any]]
 KILIT = threading.Lock()
+MODEL_CLI, SARICI = {"codex", "claude"}, {"sandbox-exec", "bwrap"}  # yalıtım sarıcısı
 DURUM: dict[str, Any] = {"sayac": None, "kanca": False}  # açık sayaç; kanca bir kez kurulur
 
 
@@ -39,11 +40,12 @@ def _kanca(olay: str, arg: tuple[Any, ...]) -> None:
 
 
 def _surec_turu(argv: object) -> str:
-    """Codex (doğrudan ya da `ocak` sarmalayıcısı) "model"; öteki süreç (tarama yolunda yalnız
-    GitHub CLI) "surec"."""
+    """Model CLI'ı (Codex doğrudan ya da `ocak` sarmalayıcısıyla; Claude, yalıtım sarıcısının
+    içinde de) "model"; öteki süreç (tarama yolunda yalnız GitHub CLI) "surec"."""
     komut = [str(a) for a in argv] if isinstance(argv, list | tuple) else [str(argv)]
-    ad = PurePath(komut[0]).name if komut else ""
-    return "model" if ad == "codex" or "mufettis-codex" in komut else "surec"
+    adlar = [PurePath(a).name for a in komut] or [""]
+    sarili = adlar[0] in SARICI and MODEL_CLI & set(adlar)  # sarıcının içindeki model CLI'ı
+    return "model" if adlar[0] in MODEL_CLI or "mufettis-codex" in komut or sarili else "surec"
 
 
 @contextlib.contextmanager
@@ -69,7 +71,7 @@ class Olcer:
         self.bellek: dict[tuple[str, bool | str], dict[str, Any]] = {}
         self.modelli: dict[str, dict[str, Any]] = {}  # cümlenin son model açık sonucu (unutulmaz)
         self.oneriler: dict[str, dict[str, Any] | str] = {}  # öneri ya da düşme nedeni
-        self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
+        self.model_cevabi: dict[str, Any] = {"taze": 0, "onbellek": 0, "dustu": 0, "aile": {}}
         self.kahin: dict[tuple[str, str], dict[str, Any]] = {}  # kâhin kolu (unutulmaz)
 
     def sonuc(self, kip: str, metin: str, amac: dict[str, Any] | str | None = None) -> dict:
@@ -127,8 +129,11 @@ class Olcer:
         if metin not in self.oneriler:
             once = self.sayac["model"]
             try:
-                self.oneriler[metin] = km.oneri(metin, taze=self.taze)[0]
+                cevap = km.oneri(metin, taze=self.taze)
+                self.oneriler[metin] = cevap.veri
                 self.model_cevabi["taze" if self.sayac["model"] > once else "onbellek"] += 1
+                aile = self.model_cevabi["aile"]
+                aile[cevap.aile] = aile.get(cevap.aile, 0) + 1
             except km.ModelYok as yok:
                 self.oneriler[metin] = f"model yolu kullanılamadı: {yok}"
                 self.model_cevabi["dustu"] += 1

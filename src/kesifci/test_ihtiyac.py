@@ -260,10 +260,10 @@ def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, mo
     cumle = "I want an interactive tool to pick files from a long list with fuzzy matching"
     sorulan: list[str] = []
 
-    def oneri(sorgu: str, sor: object = None) -> tuple[dict, str]:
+    def oneri(sorgu: str, sor: object = None) -> ovm.km.Cevap:
         sorulan.append(sorgu)
         assert sorulan.count(sorgu) == 1, "özyineleme: alt sorgu yeniden modele gitti"
-        return {"queries": ["fuzzy finder"], "names": ["fzf"]}, ""
+        return ovm.km.Cevap({"queries": ["fuzzy finder"], "names": ["fzf"]}, "", "codex", [])
 
     monkeypatch.setattr(ovm.km, "oneri", oneri)
     sonuc = ovm.tara(cumle)

@@ -167,7 +167,8 @@ def test_hakem_istemi_kanal_havuzunu_tasir(modelli, monkeypatch):
              "taranamadi": {}, "bakilan_kaynaklar": [], "uygulanamaz": {}}  # fmt: skip
     sorulan = []
     hakem.degerlendir(sonuc, lambda istem: sorulan.append(istem) or {"items": []})
-    assert '"name": "s/29"' in sorulan[0] and '"name": "s/28"' not in sorulan[0]
+    hepsi = "".join(sorulan)  # havuz parçalara bölünür
+    assert '"name": "s/29"' in hepsi and '"name": "s/28"' not in hepsi
 
 
 def test_taze_notu_yasi_gosterir_90_gunde_uyarir(tmp_path, monkeypatch):

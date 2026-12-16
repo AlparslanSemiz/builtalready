@@ -2,6 +2,8 @@
 15 harf; üç noktalı parçalar en az 2 sözcük ve sırayla; olumsuzlanmış geçiş kanıt değil; dil
 koşulu GitHub dilinden."""
 
+import pytest
+
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import kanit
@@ -75,8 +77,10 @@ def test_ilgisiz_alinti_rakibi_eletemez():
     assert _yon("Needs a Docker host.", 3, "violated", "Needs a Docker host") == "violated"
     assert _yon("Notification to Matrix is not possible.", 2, "violated",
                 "Notification to Matrix is not possible") == "violated"  # fmt: skip
-    kok = "A container runtime is required."  # requires ~ required (kök toleransı)
-    assert _yon(kok, 3, "violated", "container runtime is required") == "violated"
+    kok = "A dockerized host is mandatory."  # Docker ~ dockerized (kök toleransı)
+    assert _yon(kok, 3, "violated", "dockerized host is mandatory") == "violated"
+    yalniz_yuklem = "A container runtime is required."  # "required" ortak, Docker anılmıyor
+    assert _yon(yalniz_yuklem, 3, "violated", "container runtime is required") == "unknown"
     dolgu = {"tur": "must_not", "metin": "integration with Slack"}  # "with" anlamlı değil
     dizi = kanit.metin("", "It plays well with others.")
     assert not kanit.yonlu(dolgu, {"s": "violated", "q": "plays well with others"}, dizi, "o/x")
@@ -145,3 +149,15 @@ def test_dil_kosulu_github_dilinden_yalniz_met_takma_adlar_eslenir():
                          ("Python", "Jupyter Notebook"), ("Bash", "Shell")):  # fmt: skip
         assert kanit.dil_durumu(istenen, dil) == "met", (istenen, dil)
     assert kanit.dil_durumu("Go", "Rust") == kanit.dil_durumu("Python", "Shell") == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("alinti", "durum"),
+    [("requires Go 1.22 or newer", "unknown"), ("requires Docker to run it", "violated")],
+)
+def test_istenmeyenin_kanidi_yasak_seyin_kendisini_anar(alinti, durum):
+    """Ortak sözcük "requires" kanıt değildir: alıntı yasak şeyi (Docker) anmalı."""
+    kosul = [{"tur": "must_not", "metin": "requires Docker", "kaynak": "girdi"}]
+    aday = {"ad": "o/x", "aciklama": "", "konular": [], "dil": "Go",
+            "readme_hakem": f"A monitor. It {alinti}."}  # fmt: skip
+    assert kh.dogrulanan(aday, kosul, [{"c": 1, "s": "violated", "q": alinti}]) == {1: durum}

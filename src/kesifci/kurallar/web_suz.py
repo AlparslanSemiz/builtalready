@@ -5,8 +5,10 @@ kod karakterleri atılmış "modelin sözü"dür (hiçbir bağlantı izlenmez, h
 Tablo bölümü de burada (web'den gelenler ayrı görünür)."""
 
 import re
+from collections import Counter
 from typing import Any
 
+from omurga.kesif.kurallar.siralama import rrf_sirasi
 from omurga.kesif.kurallar.temel import REPO_ADI, hucre, temizle
 
 WebAday = dict[str, Any]  # ad, kayit, urller, gerekce (+ doğrulamadan sonra: bayrak, aday)
@@ -62,14 +64,17 @@ def coz(veri: dict[str, Any]) -> tuple[list[WebAday], dict[str, int]]:
 
 
 def birlestir(*listeler: list[WebAday]) -> list[WebAday]:
-    """Turların adayları ilk görünüş sırasıyla; aynı adın adresleri birleşir."""
+    """Ailelerin adayları tek listede: aynı ad bir kez (adresler birleşir); daha çok listede
+    (ailede) görünen öne, eşitlerde RRF sırası (`siralama.rrf_sirasi`; tek liste olduğu gibi)."""
     sonuc: dict[str, WebAday] = {}
+    sayi: Counter[str] = Counter()
     for liste in listeler:
         for a in liste:
-            var = sonuc.setdefault(a["ad"].lower(), dict(a))
-            if var is not a:
-                var["urller"] = list(dict.fromkeys([*var["urller"], *a["urller"]]))[:URL_AZAMI]
-    return list(sonuc.values())
+            sayi[anahtar := a["ad"].lower()] += 1
+            var = sonuc.setdefault(anahtar, dict(a))
+            var["urller"] = list(dict.fromkeys([*var["urller"], *a["urller"]]))[:URL_AZAMI]
+    sira = rrf_sirasi([[a["ad"].lower() for a in liste] for liste in listeler])
+    return [sonuc[k] for k in sorted(sira, key=lambda k: -sayi[k])]
 
 
 def tablo_bolumu(web: dict[str, Any]) -> str:

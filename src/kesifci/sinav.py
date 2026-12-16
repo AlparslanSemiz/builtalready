@@ -110,7 +110,7 @@ def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
         "tarih": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(),
         "sinav": ozet,
-        "kosullar": _kosullar(ayar_),
+        "kosullar": _kosullar(ayar_) | kural.aile_kosulu(olcer.model_cevabi["aile"]),
         "model": {
             "acik": ayar_.model,
             "kullanildi": kullanildi,
@@ -144,7 +144,8 @@ def _bas(
     once = once or {}
     if kayit["model"]["acik"]:
         c = kayit["model_cevabi"]
-        print(f"Model cevabı: {c['taze']} taze, {c['onbellek']} önbellekten, {c['dustu']} düştü")
+        print(f"Model cevabı: {c['taze']} taze, {c['onbellek']} önbellekten, {c['dustu']} düştü"
+              + kural.aile_kirilimi(c))  # fmt: skip
     print(_cagri_notu(kayit["cagri"], kayit["yeniden_denenen"]))
     print(f"{notu}\n\n{rapor.ozet_tablosu(kayit['sayilar'], once.get('sayilar'))}")
     ekler = (
@@ -244,7 +245,7 @@ def dosya_imzasi(yol: Path) -> dict[str, str] | str:
 
 
 def _cagri_notu(cagri: dict[str, Any], yeniden: int) -> str:
-    satir = f"Çağrı: {cagri['https']} HTTPS, {cagri['surec']} GitHub CLI, {cagri['model']} Codex"
+    satir = f"Çağrı: {cagri['https']} HTTPS, {cagri['surec']} GitHub CLI, {cagri['model']} model"
     if (gh := cagri.get("github_onbellek")) is not None:
         yazilamadi = f", {gh['yazilamadi']} diske yazılamadı" if gh["yazilamadi"] else ""
         satir += f" · GitHub önbelleği: açık ({gh['disk']} diskten, {gh['ag']} ağdan{yazilamadi})"
