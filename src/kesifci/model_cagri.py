@@ -1,0 +1,116 @@
+"""Keşifçi'nin model çağrısı ve önbelleği (`model.py`'nin ve hakemin altı): şemalı tek soru
+abonelikteki resmî Codex CLI'a (göz bağdaştırıcısı `CodexGoz.sor`: boş geçici dizin, salt okur,
+`--ephemeral`, istem stdin'den yazılıp kapanır, en küçük ortam, süre kutusu) ya da verilen
+sorucuya gider; cevap güvenilmeyen veridir: kalıp dışı öğe düşer (`suz`), şemayla doğrulanır,
+kullanıcı önbelleğinde tutulur (depo dışı; `TAZELIK`'ten eskisi yeniden sorulur, `taze`
+önbelleği atlar). `LONCA_MODELSIZ` kapatır."""
+
+import functools
+import hashlib
+import json
+import os
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import NamedTuple
+
+from omurga.kesif import onbellek
+from omurga.kesif import paketler as kp
+from omurga.kesif._dis import (
+    CodexGoz,
+    Taranamadi,
+    bilesim,
+    en_kucuk_ortam,
+    json_oku,
+    sema,
+    toml_oku,
+)
+
+ZAMAN_ASIMI = 60  # süre kutusu (sn): cümle sorgusu ≤ 60 sn hedefi
+TAZELIK = 30 * 24 * 3600  # saniye: daha eski önbellek kaydı ıskadır (model yeniden sorulur)
+
+
+class ModelYok(Exception):
+    """Model yolu bu koşuda kullanılamadı (neden iletide); araç modelsiz sürer."""
+
+
+def suz(veri: dict, sema_adi: str = "kesif_model") -> dict:
+    """Şemanın öğe kalıbına uymayan ya da harf veya rakam (Unicode: "çığ" da) taşımayan metin
+    öğeleri (denetim karakteri, `:` ile GitHub niteleyicisi, boş ya da yalnız noktalama veya
+    simge) koşudan önce düşer; öteki şema ihlali (tür, sayı, uzunluk) kalır ve şema cevabı
+    reddeder."""
+    if not isinstance(veri, dict):
+        return veri
+    suzulen = dict(veri)
+    for alan in ("queries", "names"):
+        kalip = re.compile(sema.oku(sema_adi)["properties"][alan]["items"]["pattern"])
+        if isinstance(ogeler := veri.get(alan), list):
+            suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or _gecerli(o, kalip)]
+    return suzulen
+
+
+def _gecerli(oge: str, kalip: re.Pattern[str]) -> bool:
+    """Öğe şema kalıbına uyar ve en az bir Unicode harf ya da rakam taşır."""
+    return bool(kalip.search(oge)) and any(h.isalnum() for h in oge)
+
+
+def _denetleyici(sema_adi: str = "kesif_model") -> Callable[[dict], list[str]]:
+    """Süzülmüş cevabın şema sorunları (göz, önbellek ve `oneri` aynı kuralı görür)."""
+    denetle = sema.denetleyici(sema_adi)
+    return lambda veri: denetle(suz(veri, sema_adi))
+
+
+def _sor(istem: str, sema_adi: str = "kesif_model") -> dict:
+    """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
+    olcum: list[dict] = []
+    sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
+    goz = CodexGoz(
+        "codex", sema.oku(sema_adi), _denetleyici(sema_adi), en_kucuk_ortam(), olcum, ZAMAN_ASIMI,
+        sarmalayici=sarmalayici,
+    )  # fmt: skip
+    veri = goz.sor(istem)
+    if veri is None:  # ham hata (stderr) tabloya girmez: yalnız sınıfı ("codex 3", "süre ...")
+        raise ModelYok(str(olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])
+    return veri
+
+
+def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | None:
+    """Önbellekteki öneri (`onbellek.oku`: bağ izlenmez); `TAZELIK`'ten eski kayıt ıskadır; bozuk
+    ya da şema dışı (zehirli, eski) kayıt silinir ve ıska sayılır (yeniden sorulur)."""
+
+    def gecerli(metin: str) -> bool:
+        try:
+            return not denetle(json_oku(metin))
+        except Taranamadi:
+            return False
+
+    kayit = onbellek.oku(yol, TAZELIK, gecerli)
+    return None if kayit is None else json_oku(kayit[0])
+
+
+class Soru(NamedTuple):
+    """Tek model sorusu: önbellek anahtarı metni (karması dosya adı), istem ve cevap şeması."""
+
+    anahtar: str
+    istem: str
+    sema: str
+
+
+def onbellekli(
+    soru: Soru, sor: Callable[[str], dict] | None = None, taze: bool = False
+) -> tuple[dict, str]:
+    """Şemalı tek model cevabı ve tanı notu (boş ya da "önbellek yazılamadı"): önce önbellek
+    (`taze` atlar, cevap yine yazılır), yoksa tek çağrı (`sor`; verilmezse Codex, sorunun
+    şemasıyla). `LONCA_MODELSIZ` kapatır."""
+    if os.environ.get("LONCA_MODELSIZ"):
+        raise ModelYok("kapalı (LONCA_MODELSIZ)")
+    karma = hashlib.sha256(soru.anahtar.encode()).hexdigest()[:32]
+    yol = kp.onbellek_dizini() / "model" / f"{karma}.json"
+    denetle = _denetleyici(soru.sema)
+    if not taze and (veri := _onbellek_oku(yol, denetle)) is not None:
+        return suz(veri, soru.sema), ""
+    sor = functools.partial(_sor, sema_adi=soru.sema) if sor in (None, _sor) else sor
+    veri = suz(sor(soru.istem), soru.sema)
+    if denetle(veri):
+        raise ModelYok("cevap şemaya uymuyor")
+    return veri, onbellek.yaz(yol, json.dumps(veri, ensure_ascii=False))

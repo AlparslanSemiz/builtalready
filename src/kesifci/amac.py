@@ -1,0 +1,137 @@
+"""Amaç belirtimi (tur 10 T1, T2; kurallar `kurallar/amac.py`, şema `kesif_amac`): modelin tek
+çağrısına giden istem ve çağıranın amacı. Açma: `LONCA_DENEY_AMAC=1` (hakem `LONCA_DENEY_HAKEM=1`
+de açar: hakemin girdisi belirtimdir) ya da çağıranın amaç vermesi (`--amac`, `--kisit`,
+`--haric`, `--bicim`, `--ihtiyac-json <dosya|->`; sınavın kâhin kolu aynı yoldan). Kapalıyken model
+eski istemle sorulur, davranış aynıdır. Çağıranın amacı şemayla denetlenir; biçim dışıysa komut
+satırı hatası (çıkış 2). Araç soru sorup beklemez."""
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from omurga.kesif import katalog as kc
+from omurga.kesif._dis import Taranamadi, json_oku, sema
+from omurga.kesif.kurallar import amac as kam
+from omurga.kesif.kurallar import kosul
+
+SURUM = "1"  # istem değişince artar (model önbelleği anahtarı)
+ISTEM = (
+    "For the software need below (it may be Turkish or English; write every field in English), "
+    "return ONLY a JSON object (no prose, no code fence) with: "
+    '"is": the job to be done in one sentence; '
+    '"bicim": {"deger": one of cli, kutuphane (library), servis (service/server), eylem (CI '
+    'action), uygulama (end-user app), fark_etmez (not stated), "kaynak"}; '
+    '"dil" and "ortam": {"deger": required programming language / runtime or platform, empty if '
+    'none, "kaynak"}; "must": [up to 5 {"metin": a required capability, short phrase, "kaynak"}]; '
+    '"must_not": [up to 5 {"metin": something the user explicitly excludes, e.g. a runtime, '
+    'language or dependency, "kaynak"}]; "anchors": [tools the user wants an alternative to, '
+    'GitHub "owner/repo" or name; empty if none]; "queries": [up to 3 short search queries, 2-4 '
+    "words each, in the vocabulary a tool's own GitHub description/topics would use; never "
+    'mention excluded things, no search qualifiers]; "names": [up to 8 existing open-source '
+    'tools that satisfy the need and none of the exclusions, ONLY as GitHub "owner/repo", best '
+    'first, not the anchors]. "kaynak" is "girdi" if the need text states it explicitly, '
+    '"varsayim" if you inferred it. Do not ask questions; infer and mark as varsayim. Do not '
+    "use tools; answer from knowledge.\n\n"
+)
+ANAHTAR = "LONCA_DENEY_AMAC"
+
+
+def acik() -> bool:
+    """Amaç belirtimi deneyi açık mı (`LONCA_DENEY_AMAC=1` ya da `LONCA_DENEY_HAKEM=1`)."""
+    return "1" in (os.environ.get(ANAHTAR), os.environ.get("LONCA_DENEY_HAKEM"))
+
+
+def istem(sorgu: str, girdi: kam.Amac | None) -> str:
+    """Model istemi: ihtiyaç cümlesi ve (varsa) çağıranın sabitlediği amaç (veri olarak)."""
+    sabit = ""
+    if girdi is not None:
+        verilen = {a: girdi[a] for a in girdi if kam.verildi_mi(girdi, a)}
+        sabit = f"The caller fixed these fields (keep them): {json.dumps(verilen)}\n\n"
+    return f"{ISTEM}{sabit}Need: {sorgu}"
+
+
+def girdi_coz(veri: object) -> kam.Amac:
+    """Çağıranın amacı (kısmi; dize ya da nesne koşullar) → şema biçimi; şemaya uymazsa
+    `ValueError` (ileti alan yolu ve kısa neden; nesne değilse `TypeError`)."""
+    if not isinstance(veri, dict):
+        raise TypeError("amaç bir JSON nesnesi olmalı")
+    bilinen = set(kam.bos())
+    if fazla := sorted(set(veri) - bilinen):
+        raise ValueError(f"bilinmeyen alan: {', '.join(map(str, fazla))[:80]}")
+    amac = kam.girdiden(veri)
+    if sorunlar := sema.denetleyici("kesif_amac")(amac):
+        raise ValueError(f"amaç şemaya uymuyor: {'; '.join(sorunlar)[:200]}")
+    return amac
+
+
+def bayraklar(ayr: argparse.ArgumentParser) -> None:
+    """`once-var-mi` ayrıştırıcısına amaç seçenekleri (çağıranın verdiği her koşul "girdi")."""
+    ayr.add_argument("--amac", help="yapılacak iş (sorgu verilmezse sorgu da budur)")
+    ayr.add_argument("--kisit", action="append", help="olmazsa olmaz koşul (yinelenebilir)")
+    ayr.add_argument("--haric", action="append", help="istenmeyen (aramaya girmez; yinelenebilir)")
+    ayr.add_argument("--bicim", choices=kam.BICIMLER, help="istenen biçim")
+    ayr.add_argument("--ihtiyac-json", help="amaç JSON dosyası ya da '-' (stdin); şema kesif_amac")
+
+
+def arguman(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> kam.Amac | None:
+    """Komut satırından çağıranın amacı; hiçbiri verilmediyse None. Sorgu verilmediyse iş sorgu
+    olur. `--ihtiyac-json` öteki seçeneklerle birlikte verilmez; biçim dışı amaç komut satırı
+    hatasıdır (çıkış 2)."""
+    tekil = {"is": arg.amac, "must": arg.kisit, "must_not": arg.haric, "bicim": arg.bicim}
+    tekil = {a: d for a, d in tekil.items() if d}
+    if arg.ihtiyac_json is not None and tekil:
+        ayr.error("--ihtiyac-json öteki amaç seçenekleriyle birlikte verilmez")
+    try:
+        girdi = _json(arg.ihtiyac_json) if arg.ihtiyac_json is not None else tekil or None
+        girdi = None if girdi is None else girdi_coz(girdi)
+    except (TypeError, ValueError) as hata:
+        ayr.error(str(hata))
+    if girdi is not None and not (arg.sorgu or arg.yazilan):
+        arg.sorgu = girdi["is"] or None
+    return girdi
+
+
+def _json(yol: str) -> dict[str, Any]:
+    try:
+        metin = sys.stdin.read() if yol == "-" else Path(yol).read_text(encoding="utf-8")
+        return json_oku(metin)
+    except (OSError, UnicodeDecodeError, Taranamadi) as hata:
+        raise ValueError(f"--ihtiyac-json okunamadı ({type(hata).__name__})") from hata
+
+
+def aranacak(sorgu: str, a: kam.Amac) -> str:
+    """Taranacak metin: istenmeyenler ve olumsuz işaretleri ayıklanmış cümle (boşalırsa cümle)."""
+    return kosul.dislamasiz(sorgu, kam.dislanan(a)) or sorgu
+
+
+def yaz(sonuc: dict[str, Any], a: kam.Amac, girdi: kam.Amac | None) -> kam.Amac:
+    """Belirtim sonuca (`amac`, `varsayimlar`, `sorgular`); model sorgularından istenmeyen
+    sözcükler ayıklanır (`kosul.temiz_sorgular`). Belirtim döner."""
+    a["queries"] = kosul.temiz_sorgular(a["queries"], kam.dislanan(a))
+    is_girdi = girdi is not None and kam.verildi_mi(girdi, "is")
+    sonuc |= {"amac": a, "varsayimlar": kam.varsayimlar(a, is_girdi), "sorgular": a["queries"]}
+    return a
+
+
+def modelsiz(
+    sorgu: str, tara: Callable[[str], dict[str, Any]], girdi: kam.Amac | None
+) -> dict[str, Any]:
+    """Model yolu kapalı: çağıranın amacı varsa istenmeyen aramaya girmez, belirtim sonuca."""
+    if girdi is None:
+        return tara(sorgu)
+    sonuc = tara(aranacak(sorgu, girdi)) | {"aranan": sorgu}
+    yaz(sonuc, kam.birlestir(None, girdi), girdi)
+    return sonuc
+
+
+def ad_coz(adlar: list[str], kumeler: list[set[str]], gevsek: bool = False) -> list:
+    """Ad tahminleri katalogda (`katalog.ad_coz`); `gevsek` (amaç belirtimi: adlar "sahip/ad")
+    ise tam eşleşmeyen "sahip/ad" (taşınmış, yanlış sahip) depo adıyla da aranır (ad
+    çakışmasında ihtiyaçla örtüşen)."""
+    if gevsek:
+        adlar = [a if "/" not in a or kc.ad_coz([a]) else a.rsplit("/", 1)[1] for a in adlar]
+    return kc.ad_coz(adlar, kumeler)

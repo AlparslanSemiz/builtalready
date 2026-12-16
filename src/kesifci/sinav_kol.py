@@ -16,7 +16,6 @@ from collections.abc import Callable, Iterator
 from pathlib import PurePath
 from typing import Any
 
-from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif._dis import Uygulanamaz
@@ -124,7 +123,7 @@ class Olcer:
         sozluk = kk.sozluk()
         kumeler = [k for q in (metin, *o["queries"]) for k in siralama.kumeler(q, sozluk)]
         try:
-            adlar = kc.ad_coz(o["names"], kumeler)
+            adlar = km.amac.ad_coz(o["names"], kumeler, "must" in o)  # ürünle aynı çözüm
         except Uygulanamaz as yok:  # katalog yok: taban ölçülemez
             return _bos({"katalog": str(yok)[:120]})
         return _bos({}) | {"adaylar": adlar, "bakilan_kaynaklar": ["model-ad"]}

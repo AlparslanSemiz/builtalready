@@ -9,6 +9,7 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
 from typing import Any
 
+from omurga.kesif.kurallar.amac import varsayim_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
 from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
 
@@ -127,6 +128,8 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
     ]
     satirlar += kayit or ["- eşleşen kayıt yok"]
     adaylar = sonuc["adaylar"] if hepsi else sonuc["adaylar"][:GOSTERILEN]
+    if varsayim := varsayim_satiri(sonuc.get("varsayimlar") or []):  # araç sormaz, yazar
+        satirlar += ["", hucre(varsayim)]
     satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
     satirlar += [_satir(a) for a in adaylar] or ["| (aday yok) |" + " |" * (len(SUTUNLAR) - 1)]
     if len(adaylar) < len(sonuc["adaylar"]):

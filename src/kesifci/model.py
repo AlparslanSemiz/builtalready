@@ -11,32 +11,22 @@ kullanılamazsa (CLI yok, hata, süre doldu, `--modelsiz`, `LONCA_MODELSIZ`) ara
 nedeni yazar."""
 
 import functools
-import hashlib
-import json
 import os
-import re
 from collections.abc import Callable
 from concurrent.futures import Future, wait
-from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-from omurga.kesif import butce, onbellek
+from omurga.kesif import amac, butce
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
-from omurga.kesif import paketler as kp
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import (
-    CodexGoz,
-    Taranamadi,
     Uygulanamaz,
-    bilesim,
-    en_kucuk_ortam,
-    json_oku,
-    sema,
-    toml_oku,
 )
+from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import kosul, siralama
 from omurga.kesif.kurallar import tablo as kt
+from omurga.kesif.model_cagri import ZAMAN_ASIMI, ModelYok, Soru, onbellekli
 
 ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişince SURUM artar
     "For the software need below, return ONLY a JSON object (no prose, no code fence): "
@@ -45,15 +35,9 @@ ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişinc
     'reading], "names": [up to 8 existing open-source tool or library names that satisfy the '
     "need, best first]}. Do not use tools; answer from knowledge.\n\nNeed: "
 )
-SURUM, ZAMAN_ASIMI = "1", 60  # süre kutusu (sn): cümle sorgusu ≤ 60 sn hedefi
+SURUM = "1"
 BEKLEME_ARALIGI = 10  # saniye: model beklenirken ilerleme satırı aralığı
-TAZELIK = 30 * 24 * 3600  # saniye: daha eski önbellek kaydı ıskadır (model yeniden sorulur)
 Sonuc = dict[str, Any]
-Model = bool | dict[str, Any]  # tarama: model yolu açık mı ya da önceden alınmış öneri (sınav)
-
-
-class ModelYok(Exception):
-    """Model yolu bu koşuda kullanılamadı (neden iletide); araç modelsiz sürer."""
 
 
 def cumle_mi(sorgu: str) -> bool:
@@ -69,74 +53,17 @@ def acik(parca: str) -> bool:
     return os.environ.get(f"LONCA_DENEY_{parca}") == "1"
 
 
-def suz(veri: dict) -> dict:
-    """Şemanın öğe kalıbına uymayan ya da harf veya rakam (Unicode: "çığ" da) taşımayan metin
-    öğeleri (denetim karakteri, `:` ile GitHub niteleyicisi, boş ya da yalnız noktalama veya
-    simge) koşudan önce düşer; öteki şema ihlali (tür, sayı, uzunluk) kalır ve şema cevabı
-    reddeder."""
-    if not isinstance(veri, dict):
-        return veri
-    suzulen = dict(veri)
-    for alan in ("queries", "names"):
-        kalip = re.compile(sema.oku("kesif_model")["properties"][alan]["items"]["pattern"])
-        if isinstance(ogeler := veri.get(alan), list):
-            suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or _gecerli(o, kalip)]
-    return suzulen
-
-
-def _gecerli(oge: str, kalip: re.Pattern[str]) -> bool:
-    """Öğe şema kalıbına uyar ve en az bir Unicode harf ya da rakam taşır."""
-    return bool(kalip.search(oge)) and any(h.isalnum() for h in oge)
-
-
-def _denetleyici() -> Callable[[dict], list[str]]:
-    """Süzülmüş cevabın şema sorunları (göz, önbellek ve `oneri` aynı kuralı görür)."""
-    denetle = sema.denetleyici("kesif_model")
-    return lambda veri: denetle(suz(veri))
-
-
-def _sor(istem: str) -> dict:
-    """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
-    olcum: list[dict] = []
-    sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
-    goz = CodexGoz(
-        "codex", sema.oku("kesif_model"), _denetleyici(), en_kucuk_ortam(), olcum, ZAMAN_ASIMI,
-        sarmalayici=sarmalayici,
-    )  # fmt: skip
-    veri = goz.sor(istem)
-    if veri is None:  # ham hata (stderr) tabloya girmez: yalnız sınıfı ("codex 3", "süre ...")
-        raise ModelYok(str(olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])
-    return veri
-
-
-def _onbellek_oku(yol: Path, denetle: Callable[[dict], list[str]]) -> dict | None:
-    """Önbellekteki öneri (`onbellek.oku`: bağ izlenmez); `TAZELIK`'ten eski kayıt ıskadır; bozuk
-    ya da şema dışı (zehirli, eski) kayıt silinir ve ıska sayılır (yeniden sorulur)."""
-
-    def gecerli(metin: str) -> bool:
-        try:
-            return not denetle(json_oku(metin))
-        except Taranamadi:
-            return False
-
-    kayit = onbellek.oku(yol, TAZELIK, gecerli)
-    return None if kayit is None else json_oku(kayit[0])
-
-
-def oneri(sorgu: str, sor: Callable[[str], dict] = _sor, taze: bool = False) -> tuple[dict, str]:
-    """Sorgunun model önerisi {"queries", "names"} ve tanı notu (boş ya da "önbellek
-    yazılamadı"): önce önbellek (`taze` atlar, cevap yine yazılır), yoksa tek model çağrısı."""
-    if os.environ.get("LONCA_MODELSIZ"):
-        raise ModelYok("kapalı (LONCA_MODELSIZ)")
-    anahtar = hashlib.sha256(f"{SURUM}\n{sorgu}".encode()).hexdigest()[:32]
-    yol = kp.onbellek_dizini() / "model" / f"{anahtar}.json"
-    denetle = _denetleyici()
-    if not taze and (veri := _onbellek_oku(yol, denetle)) is not None:
-        return suz(veri), ""
-    veri = suz(sor(ISTEM + sorgu))
-    if denetle(veri):
-        raise ModelYok("cevap şemaya uymuyor")
-    return veri, onbellek.yaz(yol, json.dumps(veri, ensure_ascii=False))
+def oneri(
+    sorgu: str, sor: Callable[[str], dict] | None = None, taze: bool = False,
+    girdi: kam.Amac | None = None,
+) -> tuple[dict, str]:  # fmt: skip
+    """Sorgunun model önerisi {"queries", "names"} ve tanı notu (`onbellekli`). Amaç belirtimi
+    açıkken (`amac.acik` ya da çağıranın amacı `girdi`) aynı tek çağrı belirtimi de verir
+    (şema `kesif_amac`; çağıranın amacı istemde)."""
+    if girdi is None and not amac.acik():
+        return onbellekli(Soru(f"{SURUM}\n{sorgu}", ISTEM + sorgu, "kesif_model"), sor, taze)
+    istem = amac.istem(sorgu, girdi)
+    return onbellekli(Soru(f"amac{amac.SURUM}\n{istem}", istem, "kesif_amac"), sor, taze)
 
 
 def _alt_sorgular(
@@ -154,7 +81,10 @@ def _alt_sorgular(
 
 
 def _ozgun_ve_oneri(
-    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict], verilen: dict | None
+    sorgu: str,
+    tara: Callable[[str], Sonuc],
+    sor: Callable[[str], dict] | None,
+    verilen: dict | None,
 ) -> tuple[Sonuc, Future[tuple[dict, str]]]:
     """Özgün tarama ile model önerisi eşzamanlı (`verilen` öneri varsa model çağrılmaz); öneri
     beklenirken her `BEKLEME_ARALIGI` sn stderr'e ilerleme satırı (süre kutusu `ZAMAN_ASIMI`)."""
@@ -164,9 +94,63 @@ def _ozgun_ve_oneri(
         ozgun = havuz.submit(tara, sorgu)
         onerisi = havuz.submit(oneri, sorgu, sor) if verilen is None else _hazir((verilen, ""))
         sonuc = ozgun.result()
-        while not wait([onerisi], timeout=BEKLEME_ARALIGI).done:
-            kk.ilerle(f"model cevabı bekleniyor (Codex, süre kutusu {ZAMAN_ASIMI} sn)")
+        _bekle(onerisi)
     return sonuc, onerisi
+
+
+def _bekle(onerisi: Future[tuple[dict, str]]) -> None:
+    while not wait([onerisi], timeout=BEKLEME_ARALIGI).done:
+        kk.ilerle(f"model cevabı bekleniyor (Codex, süre kutusu {ZAMAN_ASIMI} sn)")
+
+
+class Hazir(NamedTuple):
+    """Genişletmeye dışarıdan gelen: önceden alınmış öneri (sınavda bütün kollar aynı öneriyle)
+    ve çağıranın amacı (`--amac`, `--ihtiyac-json`; sınavın kâhin kolu)."""
+
+    oneri: dict | None = None
+    girdi: kam.Amac | None = None
+    kapali: bool = False  # model yolu kapalı (`--modelsiz`); çağıranın amacı yine geçerli
+
+    @classmethod
+    def kur(cls, model: "Model") -> "Hazir":
+        """`tara`nın `model` argümanından: açık, kapalı, önceden alınmış öneri ya da `Hazir`."""
+        if isinstance(model, Hazir):
+            return model
+        return cls(model if isinstance(model, dict) else None, None, not model)
+
+
+Model = bool | dict[str, Any] | Hazir  # tarama: model açık mı, önceden alınmış öneri ya da hazır
+
+
+def _amacli(
+    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] | None, on: Hazir
+) -> tuple[Sonuc, Future[tuple[dict, str]]]:
+    """Amaç belirtimi açıkken önce öneri (belirtimle), sonra istenmeyenleri ayıklanmış cümlenin
+    taraması: istenmeyen hiçbir arama sorgusuna girmez; `aranan` özgün cümle kalır."""
+    if on.oneri is not None:
+        onerisi = _hazir((on.oneri, ""))
+    else:
+        kk.ilerle("model önerisi isteniyor (Codex, amaç belirtimi)")
+        with kk.havuz(1) as havuz:
+            onerisi = havuz.submit(oneri, sorgu, sor, False, on.girdi)
+            _bekle(onerisi)
+    try:
+        o: dict | None = onerisi.result()[0]
+    except ModelYok:
+        o = None
+    metin = amac.aranacak(sorgu, kam.birlestir(o, on.girdi))
+    return tara(metin) | {"aranan": sorgu}, onerisi
+
+
+def _ad_tahmini(sorgu: str, o: dict, sonuc: Sonuc, amacli: bool) -> list:
+    """Ad tahminlerinin katalogda çözülenleri; katalog yoksa not (`uygulanamaz`)."""
+    try:
+        sozluk = kk.sozluk()  # ad çakışmasında cümle ve model sorgularıyla örtüşen depo
+        kumeler = [k for q in (sorgu, *o["queries"]) for k in siralama.kumeler(q, sozluk)]
+        return amac.ad_coz(o["names"], kumeler, amacli)
+    except Uygulanamaz as yok:
+        sonuc["uygulanamaz"]["model-ad"] = str(yok)[:120]
+        return []
 
 
 def _hazir(deger: tuple[dict, str]) -> Future[tuple[dict, str]]:
@@ -176,30 +160,32 @@ def _hazir(deger: tuple[dict, str]) -> Future[tuple[dict, str]]:
 
 
 def genislet(
-    sorgu: str,
-    tara: Callable[[str], Sonuc],
-    sor: Callable[[str], dict] = _sor,
-    verilen: dict | None = None,
-) -> Sonuc:
-    """Model yolu: özgün tarama ile model önerisi eşzamanlı (`verilen`: önceden alınmış öneri,
-    sınavda bütün kollar aynı öneriyle); önerinin sorguları `tara`dan (eşzamanlı), adları
-    katalogdan geçer; aday listesi özgünle RRF'le kaynaşır. Model kullanılamazsa özgün liste aynen
-    döner, `sonuc["model"]` nedeni söyler."""
-    sonuc, onerisi = _ozgun_ve_oneri(sorgu, tara, sor, verilen)
+    sorgu: str, tara: Callable[[str], Sonuc], sor: Callable[[str], dict] | None = None,
+    on: Hazir | None = None,
+) -> Sonuc:  # fmt: skip
+    """Model yolu: özgün tarama ile model önerisi eşzamanlı (`on.oneri`: önceden alınmış öneri);
+    önerinin sorguları `tara`dan (eşzamanlı), adları katalogdan geçer; aday listesi özgünle
+    RRF'le kaynaşır. Amaç belirtimi açıkken (`amac.acik` ya da çağıranın amacı `on.girdi`) önce
+    öneri, sonra istenmeyensiz tarama (`_amacli`). Model kullanılamazsa özgün liste aynen döner,
+    `sonuc["model"]` nedeni söyler."""
+    on = on or Hazir()
+    amacli = on.girdi is not None or amac.acik()
+    if amacli:
+        sonuc, onerisi = _amacli(sorgu, tara, sor, on)
+    else:
+        sonuc, onerisi = _ozgun_ve_oneri(sorgu, tara, sor, on.oneri)
     try:
         o, not_ = onerisi.result()
     except ModelYok as yok:
         sonuc["model"] = f"model yolu kullanılamadı: {yok}"
+        if on.girdi is not None:  # model düştü: çağıranın amacı yine geçerli
+            amac.yaz(sonuc, kam.birlestir(None, on.girdi), on.girdi)
         return sonuc
+    o = amac.yaz(sonuc, kam.birlestir(o, on.girdi), on.girdi) if amacli else o
     kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
     with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme deneyi (A1, A1b)
         ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
-    try:
-        sozluk = kk.sozluk()  # ad çakışmasında cümle ve model sorgularıyla örtüşen depo
-        kumeler = [k for q in (sorgu, *o["queries"]) for k in siralama.kumeler(q, sozluk)]
-        adlar = kc.ad_coz(o["names"], kumeler)
-    except Uygulanamaz as yok:
-        adlar, sonuc["uygulanamaz"]["model-ad"] = [], str(yok)[:120]
+    adlar = _ad_tahmini(sorgu, o, sonuc, amacli)
     kt.birlestir(sonuc, ekler)  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır
     bulunan = {a["ad"].lower(): a for a in adlar}
     kc.katalogdan_doldur(bulunan, kt.bulunamayan(sonuc))  # canlı okumada 404 dönen depo düşer
@@ -209,11 +195,19 @@ def genislet(
     kt.bulunamayani_cikar(sonuc)  # özgünde okunmamış, alt sorguda 404 dönen depo da çıkar
     if butce.tek_zengin():  # deney A1b: alt sorgular hafifti, ecosyste.ms birleşimde bir kez
         zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
+    if amacli:  # hakem: modelin kendi ad tahminleri de yargılanır
+        sonuc["ad_tahmini"] = {"verilen": o["names"], "bulunan": [a["ad"] for a in adlar]}
+    _kapanis(sonuc, ekler, o, (len(adlar), not_))
+    return sonuc
+
+
+def _kapanis(sonuc: Sonuc, ekler: list[Sonuc], o: dict, ad_ve_not: tuple[int, str]) -> None:
+    """Alt sorguların komşuları, bakılan kaynak ve model notu."""
+    bulunan, not_ = ad_ve_not
     komsu = [k for e in [sonuc, *ekler] for k in e.get("komsu", [])]
     sonuc["komsu"] = list(dict.fromkeys(komsu))  # alt sorguların komşuları da (tabloda kaynak)
     sonuc["bakilan_kaynaklar"].append("model")
     sonuc["model"] = (
         f"model yolu (codex): sorgular {'; '.join(o['queries']) or '-'}; ad tahmini "
-        f"{len(adlar)}/{len(o['names'])} katalogda bulundu" + (f"; {not_}" if not_ else "")
+        f"{bulunan}/{len(o['names'])} katalogda bulundu" + (f"; {not_}" if not_ else "")
     )
-    return sonuc

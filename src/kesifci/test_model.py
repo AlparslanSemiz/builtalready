@@ -12,31 +12,13 @@ import pytest
 
 from omurga.kesif import _dis
 from omurga.kesif import katalog as kc
-from omurga.kesif import katalog_kur as kur
 from omurga.kesif import model as km
+from omurga.kesif import model_cagri as mc
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import codex_cli
 
 CUMLE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 ONERI = {"queries": ["reverse proxy automatic https"], "names": ["caddy", "uydurma-arac", "../x"]}
-SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
-    (1, "caddyserver/caddy", "web server", "https", 60000, "apache-2.0", "Go", "2026-12-01", 0),
-    (2, "baska/caddy", "kopya", None, 50, "mit", "Go", "2026-01-01", 0),
-    (3, "a/b_c", "alt çizgili", None, 10, "mit", "Go", "2026-01-01", 0),
-    (4, "a/bxc", "benzer ad", None, 99999, "mit", "Go", "2026-01-01", 0),
-    (5, "z/supercaddy", "ad sonu benzer", None, 999999, "mit", "Go", "2026-01-01", 0),
-]
-
-
-@pytest.fixture
-def modelli(monkeypatch, tmp_path):
-    """Model yolu açık (conftest kapatır), önbellek ve katalog geçici dizinde."""
-    monkeypatch.delenv("LONCA_MODELSIZ")
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "onbellek"))
-    katalog = tmp_path / "katalog.db"
-    kur.yaz(katalog, SATIRLAR, {}, {"kaynak": kc.ATIF})
-    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
-    return katalog
 
 
 def sayan(cevap):
@@ -173,8 +155,8 @@ def test_gercek_yol_goz_baglayicisindan_salt_okur(modelli, monkeypatch):
 
 
 def onbellek_yolu(sorgu=CUMLE):
-    anahtar = km.hashlib.sha256(f"{km.SURUM}\n{sorgu}".encode()).hexdigest()[:32]
-    return km.kp.onbellek_dizini() / "model" / f"{anahtar}.json"
+    anahtar = mc.hashlib.sha256(f"{km.SURUM}\n{sorgu}".encode()).hexdigest()[:32]
+    return mc.kp.onbellek_dizini() / "model" / f"{anahtar}.json"
 
 
 @pytest.mark.parametrize(
@@ -211,14 +193,14 @@ def test_onbellek_yazilamazsa_cevap_yine_kullanilir_not_duser(modelli, monkeypat
     def yazamaz(*a, **k):
         raise PermissionError("izin yok")
 
-    orijinal = km.onbellek.tempfile.mkstemp
-    monkeypatch.setattr(km.onbellek.tempfile, "mkstemp", yazamaz)
+    orijinal = mc.onbellek.tempfile.mkstemp
+    monkeypatch.setattr(mc.onbellek.tempfile, "mkstemp", yazamaz)
     s = sonuc([aday("x/y")])
     genislet(s, lambda q: {"adaylar": [], "taranamadi": {}}, sayan(ONERI)[0])
     assert (
         "model" in s["bakilan_kaynaklar"] and "önbellek yazılamadı (PermissionError)" in s["model"]
     )
-    monkeypatch.setattr(km.onbellek.tempfile, "mkstemp", orijinal)
+    monkeypatch.setattr(mc.onbellek.tempfile, "mkstemp", orijinal)
     yol = onbellek_yolu()
     yol.parent.mkdir(parents=True, exist_ok=True)
     yol.write_text("{}")
@@ -237,11 +219,11 @@ def test_sarmalayici_varsa_onunla_yoksa_aracsiz_dogrudan(modelli, monkeypatch):
         return 3, "", "auth failed TOKEN=gizli-deger-123"
 
     monkeypatch.setattr(codex_cli, "kos", kos)
-    monkeypatch.setattr(km.bilesim, "codex_sarmalayici", lambda ayar: "/usr/local/lib/x")
+    monkeypatch.setattr(mc.bilesim, "codex_sarmalayici", lambda ayar: "/usr/local/lib/x")
     with pytest.raises(km.ModelYok) as hata:
         km.oneri(CUMLE)
     assert komutlar[0] == ["sudo", "-n", "-u", "mufettis-codex", "/usr/local/lib/x"]
-    monkeypatch.setattr(km.bilesim, "codex_sarmalayici", lambda ayar: "")
+    monkeypatch.setattr(mc.bilesim, "codex_sarmalayici", lambda ayar: "")
     with pytest.raises(km.ModelYok) as hata:
         km.oneri(CUMLE)
     assert str(hata.value) == "codex 3" and "gizli" not in str(hata.value)  # ham stderr yok
@@ -341,7 +323,7 @@ def _sayan_model(monkeypatch) -> list:
                 "names": []}  # fmt: skip
 
     asil = km.genislet
-    monkeypatch.setattr(km, "genislet", lambda s, t, sor_=sor, verilen=None: asil(s, t, sor_))
+    monkeypatch.setattr(km, "genislet", lambda s, t, sor_=sor, on=None: asil(s, t, sor_))
     return cagri
 
 
@@ -381,8 +363,8 @@ def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_pat
 def test_onbellek_otuz_gunden_eskiyse_ve_taze_istenirse_yeniden_sorar(modelli):
     sor, sorulan = sayan(ONERI)
     km.oneri(CUMLE, sor)
-    (yol,) = (km.kp.onbellek_dizini() / "model").iterdir()
-    for yas, beklenen in ((km.TAZELIK - 86400, 1), (km.TAZELIK + 86400, 2)):
+    (yol,) = (mc.kp.onbellek_dizini() / "model").iterdir()
+    for yas, beklenen in ((mc.TAZELIK - 86400, 1), (mc.TAZELIK + 86400, 2)):
         zaman = time.time() - yas
         os.utime(yol, (zaman, zaman))
         km.oneri(CUMLE, sor)

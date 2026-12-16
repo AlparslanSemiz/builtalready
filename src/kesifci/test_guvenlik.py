@@ -14,6 +14,7 @@ import pytest
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
+from omurga.kesif import model_cagri as mc
 from omurga.kesif import onbellek, tarif
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import paketler as kp
@@ -212,7 +213,7 @@ def test_a06_sema_kontrol_niteleyici_ve_bos_ogeyi_reddeder(oge):
     assert denetle({"queries": [oge], "names": []}), "sorgu geçti"
     assert denetle({"queries": [], "names": [oge]}), "ad geçti"
     assert not denetle({"queries": ["markdown lint", "çığ"], "names": ["ripgrep", "ığ"]})
-    assert km.suz({"queries": ["çığ", "→→"], "names": ["ığdır"]}) == {
+    assert mc.suz({"queries": ["çığ", "→→"], "names": ["ığdır"]}) == {
         "queries": ["çığ"], "names": ["ığdır"]}  # fmt: skip  # Türkçe kalır, yalnız simge düşer
 
 

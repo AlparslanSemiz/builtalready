@@ -7,10 +7,13 @@ import copy
 import socket
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
 
+from omurga.kesif import katalog as kc
+from omurga.kesif import katalog_kur as kur
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import ag, codex_cli, kaynaklar
 
@@ -71,3 +74,23 @@ def bos_ag(monkeypatch: pytest.MonkeyPatch, sabit_kaynaklar: dict[str, Any]) -> 
     monkeypatch.setattr(ovm.kk, "getir", lambda *_, **__: "{}")
     monkeypatch.setattr(ovm.kp, "brew_dizini", lambda: ([], None))
     return sabit_kaynaklar
+
+
+SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
+    (1, "caddyserver/caddy", "web server", "https", 60000, "apache-2.0", "Go", "2026-12-01", 0),
+    (2, "baska/caddy", "kopya", None, 50, "mit", "Go", "2026-01-01", 0),
+    (3, "a/b_c", "alt çizgili", None, 10, "mit", "Go", "2026-01-01", 0),
+    (4, "a/bxc", "benzer ad", None, 99999, "mit", "Go", "2026-01-01", 0),
+    (5, "z/supercaddy", "ad sonu benzer", None, 999999, "mit", "Go", "2026-01-01", 0),
+]
+
+
+@pytest.fixture
+def modelli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Model yolu açık (conftest kapatır), önbellek ve katalog geçici dizinde."""
+    monkeypatch.delenv("LONCA_MODELSIZ")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "onbellek"))
+    katalog = tmp_path / "katalog.db"
+    kur.yaz(katalog, SATIRLAR, {}, {"kaynak": kc.ATIF})
+    monkeypatch.setenv("LONCA_KATALOG", str(katalog))
+    return katalog

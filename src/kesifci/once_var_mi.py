@@ -87,16 +87,19 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
 def tara(
     sorgu: str, kol: str | None = None, yildizli: bool = False, model: km.Model = True
 ) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı ya da
-    önceden alınmış öneri; kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı,
-    adaylar, model. Koşu içinde aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
-    veri = kaynaklar.yukle()
+    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı,
+    önceden alınmış öneri ya da `km.Hazir`: çağıranın amacıyla; kapalıysa nedeni yazılır); aranan,
+    kayitta, bakılan, taranamadı, adaylar, model. Koşu içinde aynı ağ isteği bir kez gider."""
+    veri, on = kaynaklar.yukle(), km.Hazir.kur(model)
+
+    def tek(q: str) -> Sonuc:
+        return _tara(veri, q, kol, yildizli)
+
     with kosu(), butce.kayit() as arama, kota.sure():
-        if km.cumle_mi(sorgu) and model:
-            verilen = model if isinstance(model, dict) else None
-            sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli), verilen=verilen)
+        if not on.kapali and (on.girdi is not None or km.cumle_mi(sorgu)):
+            sonuc = km.genislet(sorgu, tek, on=on)
         else:
-            sonuc = _tara(veri, sorgu, kol, yildizli)
+            sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         kk.ilerle("deps.dev puanı")
@@ -224,6 +227,7 @@ def _ayristirici() -> argparse.ArgumentParser:
         "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
     )
     sinav.bayraklar(ayr)
+    km.amac.bayraklar(ayr)
     return ayr
 
 
@@ -270,10 +274,12 @@ def _calistir(argv: list[str] | None) -> None:
         return
     if arg.olc:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)
+    girdi = km.amac.arguman(ayr, arg)  # çağıranın amacı (sorgu verilmediyse iş sorgu olur)
     _dogrula(ayr, arg)
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
-    ek = {"yildizli": True} if arg.yildizli else {}
-    ek |= {"model": False} if arg.modelsiz else {}
+    ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
+    if girdi or arg.modelsiz:
+        ek["model"] = km.Hazir(None, girdi, arg.modelsiz) if girdi else False
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]
     sonuclar = [tara(s, arg.kol, **ek) for s in sorgular]
     if arg.json:

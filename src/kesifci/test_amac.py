@@ -1,0 +1,153 @@
+"""Amaç belirtimi (T1-T3; sahte model, ağsız): tek çağrı belirtimi de verir, istenmeyen hiçbir
+arama sorgusuna girmez, ad tahmini "sahip/ad"; çağıran amacı komut satırından ya da JSON'dan
+verir (aynı şema, her koşul "girdi"); varsayım tablonun üstünde ve JSON'da; kapalıyken eski yol."""
+
+import io
+import json
+
+import pytest
+
+from omurga.kesif import amac
+from omurga.kesif import model as km
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif.test_model import CUMLE, aday, sayan, sonuc
+
+CEVAP = {
+    "is": "Serve apps behind a reverse proxy with automatic TLS.",
+    "bicim": {"deger": "servis", "kaynak": "varsayim"},
+    "dil": {"deger": "", "kaynak": "varsayim"},
+    "ortam": {"deger": "", "kaynak": "varsayim"},
+    "must": [{"metin": "automatic TLS certificates", "kaynak": "girdi"}],
+    "must_not": [{"metin": "nginx", "kaynak": "girdi"}],
+    "anchors": [],
+    "queries": ["reverse proxy automatic https", "nginx alternative proxy"],
+    "names": ["caddyserver/caddy", "caddy", "yanlis/caddy"],
+}
+
+
+@pytest.fixture
+def amacli(modelli, monkeypatch):
+    monkeypatch.setenv(amac.ANAHTAR, "1")
+    return modelli
+
+
+def test_tek_cagri_belirtim_sahip_ad_disi_ad_duser_eski_bicim_reddedilir(amacli):
+    sor, sorulan = sayan(CEVAP)
+    o, _ = km.oneri(CUMLE, sor)
+    assert len(sorulan) == 1 and sorulan[0].startswith(amac.ISTEM) and CUMLE in sorulan[0]
+    assert o["names"] == ["caddyserver/caddy", "yanlis/caddy"]  # "caddy" sahip/ad değil: düşer
+    with pytest.raises(km.ModelYok, match="şemaya"):
+        km.oneri(CUMLE + "!", sayan({"queries": [], "names": []})[0])
+
+
+def test_istenmeyen_hicbir_aramaya_girmez_belirtim_sonucta(amacli):
+    taranan = []
+
+    def tara(q):
+        taranan.append(q)
+        return sonuc([]) | {"aranan": q}
+
+    cumle = "a reverse proxy without nginx that gets TLS certificates on its own"
+    s = km.genislet(cumle, tara, sayan(CEVAP)[0])
+    assert taranan[0] == "a reverse proxy that gets TLS certificates on its own"
+    assert not any("nginx" in q.lower() for q in taranan) and s["aranan"] == cumle
+    assert s["sorgular"] == ["reverse proxy automatic https", "alternative proxy"]
+    assert s["amac"]["must_not"] == CEVAP["must_not"]
+    assert s["ad_tahmini"]["bulunan"] == ["caddyserver/caddy"]  # yanlis/caddy → caddy (tek)
+    assert (
+        s["varsayimlar"][0]["alan"] == "is"
+        and {"alan": "bicim", "metin": "servis"} in (s["varsayimlar"])
+    )
+
+
+def test_kapaliyken_eski_istem_ve_amac_alani_yok(modelli, monkeypatch):
+    monkeypatch.delenv(amac.ANAHTAR, raising=False)
+    monkeypatch.delenv("LONCA_DENEY_HAKEM", raising=False)
+    sor, sorulan = sayan({"queries": ["reverse proxy"], "names": ["caddy"]})
+    s = km.genislet(CUMLE, lambda q: sonuc([aday("x/y")]) | {"aranan": q}, sor)
+    assert sorulan == [km.ISTEM + CUMLE]
+    assert not {"amac", "varsayimlar", "ad_tahmini", "sorgular"} & set(s)
+
+
+def test_cagiranin_amaci_istemde_ezer_girdi_model_dusse_de_gecerli(modelli):
+    girdi = amac.girdi_coz({"is": "Proxy.", "must_not": ["Traefik"], "bicim": "cli"})
+    sor, sorulan = sayan(CEVAP)
+    s = km.genislet(CUMLE, lambda q: sonuc([]) | {"aranan": q}, sor, km.Hazir(None, girdi))
+    assert '"must_not": [{"metin": "Traefik", "kaynak": "girdi"}]' in sorulan[0]
+    assert s["amac"]["bicim"] == {"deger": "cli", "kaynak": "girdi"}
+    assert [k["metin"] for k in s["amac"]["must_not"]] == ["Traefik", "nginx"]
+    assert s["varsayimlar"] == []  # iş, biçim, koşullar çağırandan ya da metinden
+    taranan = []
+    s = km.genislet(
+        "proxy without traefik for my many small apps", lambda q: taranan.append(q) or sonuc([]),
+        sayan(km.ModelYok("codex 3"))[0], km.Hazir(None, girdi),
+    )  # fmt: skip
+    assert taranan == ["proxy for my many small apps"] and s["amac"]["must_not"][0]["kaynak"] == (
+        "girdi"
+    )
+
+
+def test_girdi_semayla_denetlenir():
+    assert amac.girdi_coz({"must": ["a"]})["must"] == [{"metin": "a", "kaynak": "girdi"}]
+    for kotu in ({"bicim": "roket"}, {"must": [3]}, {"kim_icin": "x"}, {"must": ["a\x00"]}):
+        with pytest.raises(ValueError, match=r"şema|bilinmeyen"):
+            amac.girdi_coz(kotu)
+    with pytest.raises(TypeError):
+        amac.girdi_coz(["liste"])
+
+
+def _komut(monkeypatch, argv, stdin=""):
+    alinan = []
+
+    def tara(sorgu, kol=None, **ek):
+        alinan.append((sorgu, ek.get("model", True)))
+        return {"aranan": sorgu, "kayitta": [], "bakilan_kaynaklar": ["hn"], "taranamadi": {},
+                "adaylar": [], "varsayimlar": [{"alan": "dil", "metin": "Go"}]}  # fmt: skip
+
+    monkeypatch.setattr(ovm, "tara", tara)
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    ovm.main(argv)
+    return alinan
+
+
+def test_komut_satiri_amac_kisit_haric_json_ve_stdin(monkeypatch, tmp_path, capsys):
+    argv = ["--amac", "markdown linter", "--kisit", "a", "--kisit", "b", "--haric", "node"]
+    ((sorgu, model),) = _komut(monkeypatch, [*argv, "--modelsiz"])
+    assert sorgu == "markdown linter" and model.kapali and model.oneri is None
+    assert [k["metin"] for k in model.girdi["must"]] == ["a", "b"]
+    assert model.girdi["must_not"] == [{"metin": "node", "kaynak": "girdi"}]
+    assert "Varsayım: dil: Go" in capsys.readouterr().out
+    dosya = tmp_path / "amac.json"
+    dosya.write_text(json.dumps({"is": "x y", "must": ["c"]}), encoding="utf-8")
+    ((_, model),) = _komut(monkeypatch, ["markdown linter", "--ihtiyac-json", str(dosya), "--json"])
+    assert model.girdi["must"][0]["metin"] == "c" and not model.kapali
+    assert json.loads(capsys.readouterr().out)["varsayimlar"] == [{"alan": "dil", "metin": "Go"}]
+    ((sorgu, model),) = _komut(monkeypatch, ["--ihtiyac-json", "-"], '{"is": "pdf merge tool"}')
+    assert sorgu == "pdf merge tool" and model.girdi["is"] == "pdf merge tool"
+    assert _komut(monkeypatch, ["markdown linter"]) == [("markdown linter", True)]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["x y", "--ihtiyac-json", "-", "--kisit", "a"], ["x y", "--ihtiyac-json", "-"],
+     ["--bicim", "roket", "x y"], ["--kisit", "a"]],
+)  # fmt: skip
+def test_komut_satiri_bicim_disi_amac_cikis_2(monkeypatch, argv):
+    with pytest.raises(SystemExit) as cikis:
+        _komut(monkeypatch, argv, '{"must": [1]}')
+    assert cikis.value.code == 2
+
+
+def test_modelsiz_tarama_da_istenmeyeni_aramaz_belirtimi_yazar(bos_ag, monkeypatch):
+    taranan = []
+    asil = ovm._tara
+    monkeypatch.setattr(ovm, "_tara", lambda v, q, *a: taranan.append(q) or asil(v, q, *a))
+    girdi = amac.girdi_coz({"must_not": ["docker"]})
+    s = ovm.tara("disk usage without docker", model=km.Hazir(None, girdi, kapali=True))
+    assert taranan == ["disk usage"] and s["aranan"] == "disk usage without docker"
+    assert s["amac"]["must_not"] == girdi["must_not"] and "model" not in s["bakilan_kaynaklar"]
+
+
+def test_sahibi_tutmayan_ad_depo_adiyla_cozulur_yalniz_amacta(modelli):
+    assert [a["ad"] for a in amac.ad_coz(["yanlis/caddy"], [], True)] == ["caddyserver/caddy"]
+    assert amac.ad_coz(["yanlis/caddy"], []) == []  # kapalıyken eski çözüm
