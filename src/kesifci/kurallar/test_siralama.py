@@ -317,3 +317,27 @@ def test_hn_depo_disi_github_baglantisi_aday_olmaz(link):
     kumeler = siralama.kumeler("secret scanner", SOZLUK)
     assert not siralama.hn_uygun("Show HN: a secret scanner", link, kumeler)
     assert siralama.hn_uygun("Show HN: a secret scanner", "https://github.com/a/b/", kumeler)
+
+
+def _a(ad: str, itme: str = "2026-12-01", yildiz: int = 30, **ek: object) -> temel.Aday:
+    return {"ad": ad, "yildiz": yildiz, "son_itme": itme, "son_surum": "?"} | ek
+
+
+def test_olu_eski_ve_kullanimsiz_ya_da_arsivli_bitmis_ama_kullanilan_degil():
+    assert siralama.olu(_a("o/eski", "2021-04-22"), BUGUN)
+    assert siralama.olu(_a("o/arsiv", arsiv=True), BUGUN)
+    assert not siralama.olu(_a("o/yeni"), BUGUN)
+    assert not siralama.olu(_a("o/sabit", "2021-01-01", 5000), BUGUN)  # bitmiş, çok kullanılan
+    assert not siralama.olu(_a("o/indir", "2021-01-01", eko="pypi", indirme_ay=50_000), BUGUN)
+    assert not siralama.olu(_a("o/surum", "2021-01-01", son_surum="2026-01-01"), BUGUN)
+    assert not siralama.olu(_a("o/tarihsiz", "?"), BUGUN)
+
+
+def test_olu_aday_on_canli_adayin_ardina_eleme_yok():
+    olu = [_a("o/olu1", "2019-01-01"), _a("o/olu2", "2019-01-01")]
+    canli = [_a(f"o/c{i}") for i in range(12)]
+    sira = [a["ad"] for a in siralama.olu_geriye([*olu, *canli], BUGUN)]
+    assert sira[:10] == [f"o/c{i}" for i in range(10)]
+    assert sira[10:12] == ["o/olu1", "o/olu2"] and len(sira) == 14
+    kisa = [a["ad"] for a in siralama.olu_geriye([olu[0], *canli[:3]], BUGUN)]
+    assert kisa == ["o/c0", "o/c1", "o/c2", "o/olu1"]  # yeterince canlı yoksa sona

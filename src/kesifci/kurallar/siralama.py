@@ -259,6 +259,34 @@ def sirala(adaylar: Iterable[Aday], terim_kumeleri: Sequence[set[str]], bugun: d
     return sorted(adaylar, key=anahtar)
 
 
+OLU_YAS, OLU_KULLANIM, OLU_GERI = 2 * 365, 0.4, 10  # gün; kullanım (0-1); kaç canlı adayın ardına
+
+
+def olu(aday: Aday, bugun: date) -> bool:
+    """Ölü aday: arşivli ya da `OLU_YAS`'tan uzun süredir ne itme ne sürüm, üstelik kullanım izi
+    zayıf (`kullanim` < `OLU_KULLANIM`: ≈ 150 yıldız ya da ayda birkaç bin indirmenin altı).
+    Bitmiş ama çok kullanılan araç ölü sayılmaz; tarihi bilinmeyen aday da."""
+    son = _son_tarih(aday)
+    eski = son is not None and (bugun - son).days > OLU_YAS
+    return bool(aday.get("arsiv")) or (eski and kullanim(aday) < OLU_KULLANIM)
+
+
+def olu_geriye(adaylar: Sequence[Aday], bugun: date) -> list[Aday]:
+    """Son tablo sırası: her ölü aday (`olu`) kendisinden sonraki ilk `OLU_GERI` canlı adayın
+    ardına geçer (eleme değil; ölüler kendi aralarında sırasını korur). Puan ilgi ve kaynak sırası
+    yüzünden bakımsız küçük depoyu bakımlı kütüphanenin önüne koyabiliyor."""
+    canli, sira, bekleyen = 0, [], []  # bekleyen: (kaç canlıdan sonra çıkacağı, aday)
+    for a in adaylar:
+        if olu(a, bugun):
+            bekleyen.append((canli + OLU_GERI, a))
+            continue
+        sira.append(a)
+        canli += 1
+        while bekleyen and bekleyen[0][0] <= canli:
+            sira.append(bekleyen.pop(0)[1])
+    return sira + [a for _, a in bekleyen]
+
+
 def hn_uygun(baslik: str, link: str | None, terim_kumeleri: Sequence[set[str]]) -> bool:
     """HN sonucu aday olur yalnız bağlantı GitHub deposuysa ve başlıkta bir sorgu terimi geçerse."""
     depo = re.fullmatch(r"https?://github\.com/[\w.-]+/[\w.-]+/?", link or "")
