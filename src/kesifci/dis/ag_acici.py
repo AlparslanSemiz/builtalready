@@ -3,6 +3,7 @@ vekil, TLS doğrulaması), yalnız bağlantı beklemesi ve her soket okuması (d
 gövde) isteğin kalan mutlak süresiyle sınırlı (`SON_TARIH`). Soket zaman aşımı tek okumaya bakar;
 bayt damlatan sunucu isteği böyle asılı tutamaz."""
 
+import functools
 import http.client
 import io
 import ssl
@@ -22,32 +23,27 @@ def _kalan() -> float:
     return kalan
 
 
-class _SureliOkuyucu(io.RawIOBase):
-    """Soket okuması: her `recv` isteğin kalan süresiyle sınırlı (başlık ve gövde)."""
+def _sureli_okuyucu(soket: Any) -> io.BufferedReader:  # socket ya da SSLSocket
+    """Soketin kendi okuyucusu (kapanış sayımı onunki), her `recv` isteğin kalan süresiyle
+    sınırlı (başlık ve gövde)."""
+    ham = soket.makefile("rb", buffering=0)
+    asil = ham.readinto
 
-    def __init__(self, soket: Any) -> None:  # socket ya da SSLSocket
-        super().__init__()
-        self.soket, self.ham = soket, soket.makefile("rb", buffering=0)
+    def readinto(tampon: Any) -> int | None:  # yazılabilir bellek görünümü
+        soket.settimeout(_kalan())
+        return asil(tampon)
 
-    def readable(self) -> bool:
-        return True
-
-    def readinto(self, tampon: Any) -> int | None:  # yazılabilir bellek görünümü
-        self.soket.settimeout(_kalan())
-        return self.ham.readinto(tampon)
-
-    def close(self) -> None:
-        self.ham.close()
-        super().close()
+    ham.readinto = readinto
+    return io.BufferedReader(ham)
 
 
 class _SureliCevap(http.client.HTTPResponse):
-    """HTTP cevabı; durum satırı, başlıklar ve gövde `_SureliOkuyucu`'dan okunur."""
+    """HTTP cevabı; durum satırı, başlıklar ve gövde `_sureli_okuyucu`'dan okunur."""
 
     def __init__(self, sock: Any, *arg: Any, **ad: Any) -> None:
         super().__init__(sock, *arg, **ad)
         self.fp.close()  # soketin kendi okuyucusu (kapanış sayımı düşer; soket açık kalır)
-        self.fp = io.BufferedReader(_SureliOkuyucu(sock))
+        self.fp = _sureli_okuyucu(sock)
 
 
 class _SureliBaglanti(http.client.HTTPSConnection):
@@ -72,4 +68,18 @@ class _SureliHTTPS(urllib.request.HTTPSHandler):
         return self.do_open(_SureliBaglanti, req, context=self.baglam)
 
 
-ACICI = urllib.request.build_opener(_SureliHTTPS())  # urlopen'un aynısı; yalnız süre sınırlı
+class Acici:
+    """`urlopen`'un açıcısının aynısı, yalnız süre sınırlı; işleyici zinciri ilk istekte kurulur
+    (macOS'ta sistem vekil ayarını okumak iş parçacığı açar: içe almada açılmasın)."""
+
+    @functools.cached_property
+    def ic(self) -> urllib.request.OpenerDirector:
+        """Kurulmuş işleyici zinciri (`_SureliHTTPS` ve urllib'in varsayılanları)."""
+        return urllib.request.build_opener(_SureliHTTPS())
+
+    def open(self, istek: urllib.request.Request, timeout: float) -> Any:  # HTTP cevabı
+        """`OpenerDirector.open` gibi (yönlendirme, vekil, hata işleyicileri)."""
+        return self.ic.open(istek, timeout=timeout)
+
+
+ACICI = Acici()
