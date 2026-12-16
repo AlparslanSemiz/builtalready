@@ -114,6 +114,7 @@ def test_dogrula_isi_kanitli_girdisi_bilinmeyen_aday_ve_kosullar_baslikta():
                             "bilinmiyor": ["lint markdown", "is a command-line tool", "Node.js",
                                            "GUI"],
                                            "dogrula": ["lint markdown"],
+                                           "haric_bilinmiyor": ["Node.js"],
                                            "tam_readme": False}  # fmt: skip
     assert "ADAY VAR, ŞUNU DOĞRULA: o/a: lint markdown" in hukum.ozet_satiri(h)
     ihlal = [IS, LINT, denetim(4, "violated", "linter cli for Node.js")]  # girdi çiğnenmiş
@@ -213,3 +214,11 @@ def test_dogrula_satiri_tam_readmede_de_kanit_olmadigini_soyler():
     assert "README'nin tamamında" not in hukum.ozet_satiri(h)
     h["ayrinti"]["tam_readme"] = True
     assert "o/x: Matrix (README'nin tamamında kanıtı yok)" in hukum.ozet_satiri(h)
+
+
+def test_kullan_satiri_istenmeyen_icin_bilgi_yoksa_soyler():
+    """ "Bütün koşullar kanıtlı" derken istenmeyen hiç geçmiyorsa kullanıcı bilmeli."""
+    s = _sonuc([aday("o/a", METIN)])
+    h = _uygula(s, [("o/a", [IS, LINT])])
+    assert h["hukum"] == "kullan"
+    assert "öndekinde istenmeyen için bilgi yok: Node.js)" in hukum.ozet_satiri(h)
