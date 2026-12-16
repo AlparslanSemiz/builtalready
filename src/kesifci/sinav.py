@@ -24,6 +24,7 @@ from typing import Any, NoReturn
 from omurga.kesif import amac as kamac
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import onbellek, sinav_kol
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_coz, toml_oku
@@ -217,6 +218,7 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
         "kol": ayar_.kol,
         "katalog": dosya_imzasi(kc.katalog_yolu()),
         "ihtiyac": dosya_imzasi(ki.ihtiyac_yolu()),
+        "dizin": dosya_imzasi(kd.dizin_yolu()) if kd.acik() else "kapalı",
         "deney": {a: d for a, d in sorted(os.environ.items()) if a in DENEY} or None,
     }
 

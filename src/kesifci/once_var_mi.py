@@ -66,7 +66,6 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
         "hn": kk.hn_ara,
         "katalog": lambda s: ki.katalog_tara(s, taranamadi),  # + ihtiyaç metni (RRF)
         "yildizli": kk.yildizli_ara,
-        "kaynak-dizini": kd.kanal_ara,  # yalnız LONCA_KAYNAK_DIZINI=1 iken seçilir (`kd.kanal`)
         "npm": lambda s: kk.paket_ara(s, "npm"),
         "crates": lambda s: kk.paket_ara(s, "crates"),
     }.get(k["tarama"])
@@ -100,10 +99,12 @@ def tara(
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
+        kd.ekle(sonuc, sorgu, komsu=hakemli or on.derin)  # I-408; `LONCA_KAYNAK_DIZINI=0` kapatır
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+        if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
     if butce.butce() is not None or arama["atlanan"]:
@@ -146,7 +147,6 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
     taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
-    taranan += kd.kanal()
     adaylar, bakilan, taranamadi, uygulanamaz = _kaynaklardan(taranan, sorgu)
     yok = zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
@@ -174,11 +174,8 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
 
 def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
     """Markdown tablosu (`kurallar.tablo`) ve veri kaynağı atıfları."""
-    atiflar = (
-        ["Katalog verisi: " + kc.ATIF]
-        if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
-        else []
-    )
+    katalogdan = any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+    atiflar = ["Katalog verisi: " + kc.ATIF] if katalogdan else []
     atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
     return kt.tablo(sonuc, atiflar, hepsi)
 

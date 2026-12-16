@@ -23,6 +23,7 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
 JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
+JSON_ALANLARI += ("listede",)  # kaynak dizininde kaç bağımsız liste (I-408)
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
@@ -90,13 +91,19 @@ def _satir(a: Aday, hakemli: bool) -> str:
     degerler = (
         f"[{a['ad']}]({a['link']})",
         kisa_aciklama(a),
-        *(a.get(k, "?") for k in OLCULER),
+        *(_olcu(a, k) for k in OLCULER),
         a.get("kalite", ""),
         ", ".join(a["kaynak"]),
         a.get("bizde", ""),
         *([a.get("hakem", "")] if hakemli else []),
     )
     return "| " + " | ".join(hucre(d) for d in degerler) + " |"
+
+
+def _olcu(a: Aday, alan: str) -> object:
+    """Ölçü hücresi; kullanımın yanında dizindeki liste sayısı ("N listede", I-408)."""
+    deger = a.get(alan, "?")
+    return f"{deger} · {a['listede']} listede" if alan == "kullanim" and a.get("listede") else deger
 
 
 def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:

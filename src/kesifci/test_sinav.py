@@ -87,7 +87,9 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     kayit = json.loads(gecmis.splitlines()[0])
     assert kayit["model"] == {"acik": True, "kullanildi": 0, "dustu": 0, "dusen_sorular": []}
     assert (
-        set(kayit["kosullar"]) == set(sinav.kural.KOSUL) and kayit["kosullar"]["katalog"] == "yok"
+        set(kayit["kosullar"]) == set(sinav.kural.KOSUL)
+        and kayit["kosullar"]["katalog"] == "yok"
+        and kayit["kosullar"]["dizin"] == "kapalı"
     )
     assert kayit["isabet"]["cumle-ad"] == {"ilk10": [1], "ilk3": [1], "olculemedi": []}
     assert set(kayit["cagri"]) == {"https", "surec", "model"} and kayit["yeniden_denenen"] == 0

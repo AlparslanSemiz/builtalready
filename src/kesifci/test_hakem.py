@@ -148,6 +148,11 @@ def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
     sorulan = []
     hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
     assert '"name": "o/web"' in sorulan[0]  # kaynaşmış listede 33. sırada, havuzda
+    s = sonuc() | {"dizin_komsu": ["o/d29"]}
+    s["adaylar"] += uzak
+    sorulan.clear()
+    hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
+    assert '"name": "o/d29"' in sorulan[0] and '"name": "o/d28"' not in sorulan[0]  # dizin komşusu
     monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kota"))
     s = sonuc() | {"web": {"aile": "codex", "adaylar": []}}
     hakem.degerlendir(s)  # Claude düşer; Codex'e dönseydi conftest yasağı patlardı
