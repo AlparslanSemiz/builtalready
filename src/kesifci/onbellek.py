@@ -3,11 +3,12 @@ cevapları kullanır): yazma atomik (aynı dizinde `mkstemp`, sonra `replace`; d
 izlemez (`O_NOFOLLOW`); okunamayan ya da doğrulanamayan kayıt silinir ve ıska sayılır, gelecekteki
 tarihli kayıt bayattır; disk hatası koşuyu düşürmez, not olur. GitHub cevaplarının isteğe bağlı
 disk önbelleği (`once-var-mi --sinav … --onbellek`): aynı sınavı kotayı yakmadan yeniden koşmak
-için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı `TAZELIK` içinde diskten gelir; hata ve
-JSON olmayan (ham dışı) cevap önbelleğe girmez; açılışta süresi dolan ve yarım kalan kayıtlar
-silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir; yazarken de bütçe tutulur (`BUTCE`:
-açılışta sayılır, her yazma ekler; aşılınca dizin bir kez taranıp `DUSUK` oranına budanır). Her
-önbellek dizininde (GitHub, model, Homebrew) yarım kalmış yazma süreçte bir kez silinir.
+için. Açıkken aynı (yol, parametre, ham) çağrısının cevabı `TAZELIK` içinde diskten gelir; hata,
+JSON olmayan (ham dışı) ve eksik bildirilen arama cevabı önbelleğe girmez (`saklanir`); açılışta
+süresi dolan ve yarım kalan kayıtlar silinir, toplam `DISK_AZAMI`'yı aşarsa en eskiden silinir;
+yazarken de bütçe tutulur (`BUTCE`: açılışta sayılır, her yazma ekler; aşılınca dizin bir kez
+taranıp `DUSUK` oranına budanır). Her önbellek dizininde (GitHub, model, Homebrew) yarım kalmış
+yazma süreçte bir kez silinir.
 Kapalıyken (varsayılan) doğrudan `omurga.ag.github`; davranış aynıdır. Gövde ayrıştırılmış
 nesne değil metin olarak saklanır (güvenilmeyen veri olarak kalır, ayrıştırma yine çağıranda).
 Ayrıca koşu içi bellek (`kosu`, `bir_kez`): bir tarama boyunca aynı istek (alt sorgular aynı depoyu
@@ -153,13 +154,14 @@ def yaz(yol: Path, metin: str) -> str:
     return ""
 
 
-def json_mu(metin: str) -> bool:
-    """Metin ayrıştırılabilir JSON mu (bozuk ya da kesik cevap önbelleğe girmez)."""
+def saklanir(metin: str) -> bool:
+    """Cevap önbelleğe girer mi: ayrıştırılabilir JSON (bozuk ya da kesik değil) ve GitHub'ın eksik
+    bildirdiği arama değil (`incomplete_results: true`; diskteki böyle kayıt da ıska, silinir)."""
     try:
-        _dis.json_oku(metin, tur=object)
+        veri = _dis.json_oku(metin, tur=object)
     except _dis.Taranamadi:
         return False
-    return True
+    return not (isinstance(veri, dict) and veri.get("incomplete_results") is True)
 
 
 def _eski_yarim(g: os.DirEntry[str]) -> bool:
@@ -241,12 +243,12 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
         return _dis.github(yol, parametre, ham)
     anahtar = json.dumps([yol, parametre or {}, ham], sort_keys=True, ensure_ascii=False)
     dosya = dizin / f"{hashlib.sha256(anahtar.encode()).hexdigest()}.txt"
-    if (kayit := oku(dosya, TAZELIK, None if ham else json_mu)) is not None:
+    if (kayit := oku(dosya, TAZELIK, None if ham else saklanir)) is not None:
         _say("disk")
         return kayit[0]
     metin = _dis.github(yol, parametre, ham)
     _say("ag")
-    if ham or json_mu(metin):
+    if ham or saklanir(metin):
         _yer_ayir(dizin, len(metin.encode()))
         if yaz(dosya, metin):
             _say("yazilamadi")

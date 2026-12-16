@@ -1,6 +1,6 @@
 """Keşifçi disk önbelleği (`onbellek.oku`/`yaz`/`bakim`; Homebrew, model ve GitHub aynı yoldan):
 disk hatası koşuyu düşürmez, bozuk kayıt silinip yeniden indirilir, gelecekteki tarih bayattır,
-JSON olmayan cevap önbelleğe girmez, açılışta süresi dolan ve yarım kayıt silinir, tavan tutulur;
+JSON olmayan ve eksik bildirilen arama cevabı önbelleğe girmez, açılışta süresi dolan ve yarım kayıt silinir, tavan tutulur;
 GitHub önbelleğinin anahtarı yol ve parametre, `TAZELIK`'ten eski kayıt ağdan, bağ izlenmez,
 hata saklanmaz."""
 
@@ -101,6 +101,25 @@ def test_json_olmayan_cevap_onbellege_girmez(monkeypatch, tmp_path):
         onbellek.github("search/repositories", {"q": "x"})
         onbellek.github("search/repositories", {"q": "x"})
     assert len(cagri) == 2 and not list((tmp_path / "gh").glob("*.txt"))
+
+
+def test_eksik_bildirilen_arama_onbellege_girmez_eski_kaydi_silinir(monkeypatch, tmp_path):
+    """`incomplete_results: true` (GitHub aramayı bitiremedi) diske yazılmaz; daha önce yazılmış
+    eksik kayıt ıskadır ve silinir: sınavın yeniden denemesi ağa gider (X8)."""
+    eksik = '{"incomplete_results": true, "items": []}'
+    cagri = _sahte_github(monkeypatch, eksik)
+    with onbellek.acik(tmp_path / "gh") as sayac:
+        onbellek.github("search/repositories", {"q": "x"})
+        onbellek.github("search/repositories", {"q": "x"})
+    assert len(cagri) == 2 and sayac["disk"] == 0 and not list((tmp_path / "gh").glob("*.txt"))
+    _sahte_github(monkeypatch, '{"incomplete_results": false, "items": []}')
+    with onbellek.acik(tmp_path / "gh"):
+        onbellek.github("search/repositories", {"q": "x"})
+    (kayit,) = (tmp_path / "gh").glob("*.txt")
+    kayit.write_text(eksik, encoding="utf-8")  # eski sürümün yazdığı eksik kayıt
+    with onbellek.acik(tmp_path / "gh") as sayac:
+        onbellek.github("search/repositories", {"q": "x"})
+    assert sayac == {"disk": 0, "ag": 1, "yazilamadi": 0} and "false" in kayit.read_text()
 
 
 def test_bozuk_disk_kaydi_silinir_agdan_okunur(monkeypatch, tmp_path):
