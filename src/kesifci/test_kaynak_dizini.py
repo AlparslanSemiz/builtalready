@@ -16,7 +16,7 @@ from omurga.kesif import kaynak_dizinle as dz
 from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import web
-from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif._dis import Taranamadi, Uygulanamaz
 from omurga.kesif.conftest import kaynak_satiri as _s
 from omurga.kesif.kaynak_okur import Satir
 from omurga.kesif.kurallar.temel import depo_mu
@@ -96,16 +96,19 @@ def test_hub_kaydi_gecerli():
     assert not fmhy.search("AI Tools › AI Chatbots")
 
 
-def test_bir_hubun_durmasi_otekileri_durdurmaz(monkeypatch, tmp_path):
+@pytest.mark.parametrize("hata", [kur.ki.Durdu("429"), Taranamadi("ağ")])
+def test_bir_hubun_durmasi_otekileri_durdurmaz(monkeypatch, tmp_path, hata):
     def dur(*_):
-        raise kur.ki.Durdu("429")
+        raise hata
 
     monkeypatch.setattr(kur, "topla", dur)
     arg = argparse.Namespace(cikis=tmp_path / "d.db", yigin=0, tazele=False)
-    notlar = kur._hub_topla(
-        sqlite3.connect(":memory:"), {"ad": "h", "bicim": "x"}, kur.ki.Butce(0), arg
-    )
+    b = kur.ac(tmp_path / "d.db")
+    notlar = kur._hub_topla(b, {"ad": "h", "bicim": "x"}, kur.ki.Butce(0), arg)
     assert notlar[0].startswith("h: durdu")
+    monkeypatch.setattr(kur, "BOYUT_AZAMI", 0)  # Stack Exchange de boyut sınırında durur
+    yigin = {"ad": "se", "bicim": "yigin", "adres": "https://se", "lisans": ""}
+    assert kur._hub_topla(b, yigin, kur.ki.Butce(0), arg)[0].startswith("se: durdu (Durdu")
 
 
 def test_en_iyi_satir_cok_listede_zayif_geceni_gecer(tmp_path):

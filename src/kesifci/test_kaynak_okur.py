@@ -71,6 +71,10 @@ def test_csv_satiri():
                        "homepage": "", "description": "d"}, "https://k")  # fmt: skip
     assert s == ko.Satir("dev", "https://k#dev", "t", "https://github.com/a/t", "d")
     assert ko.csv_satiri({"name": "adressiz"}, "k") is None
+    iki = ko.csv_satiri(
+        {"name": "t", "git": "https://g.example", "homepage": "https://h.example"}, "k"
+    )
+    assert iki and iki.adres == "https://g.example"  # depo ana sayfadan önce
 
 
 def test_soru_puan_suzgeci_gurultu_ve_kisisel_alan():
@@ -104,6 +108,10 @@ def test_genel_bag_yazisi_ad_olmaz_sorgu_ayri_sayfa():
     md = "## R\n- [[Paper](https://p.example/x)] [Tool](https://t.example) - d\n- [GitHub](https://g.example)\n"
     assert [(s.ad, s.adres) for s in ko.markdown(md, "k")] == [("Tool", "https://t.example")]
     assert ko.anahtar("https://o.example/f?id=1") != ko.anahtar("https://o.example/f?id=2")
+    assert ko.genel_mi("📄 Paper:") and not ko.genel_mi("Papers With Code")
+    assert [s.bolum for s in ko.markdown("## Yedek ## \n- [T](https://t.example)", "k")] == [
+        "Yedek"
+    ]
 
 
 def test_best_of_html_satiri():

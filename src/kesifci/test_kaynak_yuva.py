@@ -296,3 +296,11 @@ def test_yanindaki_isin_hatasi_cagirana_gider(monkeypatch, dizin):
 
     with pytest.raises(ValueError, match="depsdev"):
         ky.ekle(_sonuc(3), "backup", komsu=False, yaninda=bozuk)
+
+
+def test_dizin_kapaliyken_yanindaki_is_yine_kosar(monkeypatch, dizin):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "0")
+    kosan = []
+    ky.ekle(_sonuc(3), "backup", komsu=True, yaninda=lambda: kosan.append(1))
+    assert kosan == [1]
