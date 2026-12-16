@@ -1,8 +1,8 @@
 """Web aramalı aday üreticisinin saf süzgeci (`omurga/kesif/web.py`): modelin şemaya uymuş çıktısı
 güvenilmeyen veridir. Kaynağı (https adresi) olmayan aday alınmaz; ad biçimi kayda göre sınanır
-(GitHub `sahip/ad`, paket adı); metin `temizle`'den geçer, talimat ya da komut benzeri gerekçe
-atılır (hiçbir bağlantı izlenmez, hiçbir metin çalıştırılmaz). Tablo bölümü de burada (web'den
-gelenler ayrı görünür)."""
+(GitHub `sahip/ad`, paket adı); metin `temizle`'den geçer; gerekçe kısa, tek satır, bağlantı ve
+kod karakterleri atılmış "modelin sözü"dür (hiçbir bağlantı izlenmez, hiçbir metin çalıştırılmaz).
+Tablo bölümü de burada (web'den gelenler ayrı görünür)."""
 
 import re
 from typing import Any
@@ -11,12 +11,8 @@ from omurga.kesif.kurallar.temel import REPO_ADI, hucre, temizle
 
 WebAday = dict[str, Any]  # ad, kayit, urller, gerekce (+ doğrulamadan sonra: bayrak, aday)
 PAKET_ADI = re.compile(r"@?[a-z0-9][\w.-]*(?:/[\w.-]+)*", re.IGNORECASE)
-TALIMAT = re.compile(
-    r"`|\$\(|\b(?:ignore|disregard)\b.{0,30}\binstruction|\b(?:sudo|curl|wget|rm -rf|pip install"
-    r"|npm i|bash|sh -c)\b|<\s*script",
-    re.IGNORECASE,
-)
-GEREKCE_AZAMI, URL_AZAMI, AD_AZAMI = 200, 3, 100
+KOD = re.compile(r"\w+://\S*|\bwww\.\S*|[`$<>{}\[\]\\|;]")  # bağlantı ve kod karakterleri
+GEREKCE_AZAMI, URL_AZAMI, AD_AZAMI = 120, 3, 100
 URL = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:[/?#]\S*)?")
 KAYITLAR = ("github", "pypi", "npm", "crates", "go", "other")
 
@@ -38,8 +34,9 @@ def _ad(ham: object, kayit: str) -> str | None:
 
 
 def _gerekce(ham: object) -> str:
-    metin = " ".join(temizle(ham).split())[:GEREKCE_AZAMI]
-    return "" if TALIMAT.search(metin) else metin
+    """Modelin sözü (doğrulanmadı): bağlantı ve kod karakterleri atılmış, tek satır, en çok
+    `GEREKCE_AZAMI` harf (kara liste yok: süzgeç biçimseldir, metin veri olarak kalır)."""
+    return " ".join(KOD.sub(" ", temizle(ham)).split())[:GEREKCE_AZAMI]
 
 
 def coz(veri: dict[str, Any]) -> tuple[list[WebAday], dict[str, int]]:
@@ -85,5 +82,5 @@ def tablo_bolumu(web: dict[str, Any]) -> str:
     baslik = f"Web'den gelen adaylar ({hucre(web['not'])})"  # not: cevap veren aile
     if not satirlar:
         return f"{baslik}: doğrulanmış aday yok"
-    return "\n".join([baslik, "", "| aday | görüldüğü yer | gerekçe | not |", "|---|---|---|---|",
-                      *satirlar])  # fmt: skip
+    sutunlar = "| aday | görüldüğü yer | modelin sözü (doğrulanmadı) | not |"
+    return "\n".join([baslik, "", sutunlar, "|---|---|---|---|", *satirlar])
