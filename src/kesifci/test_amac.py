@@ -105,7 +105,7 @@ def _komut(monkeypatch, argv, stdin=""):
                 "adaylar": [], "varsayimlar": [{"alan": "dil", "metin": "Go"}]}  # fmt: skip
 
     monkeypatch.setattr(ovm, "tara", tara)
-    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(stdin.encode())))
     ovm.main(argv)
     return alinan
 
@@ -180,6 +180,11 @@ def test_ihtiyac_json_yalniz_normal_dosya_64_kb_alan_adi_yazilmaz(monkeypatch, t
     with pytest.raises(SystemExit):
         _komut(monkeypatch, ["x y", "--ihtiyac-json", "-"], "x" * (amac.JSON_AZAMI + 5))
     assert "64 KB" in capsys.readouterr().err
+    akis = io.BytesIO(("ş" * amac.JSON_AZAMI).encode())  # stdin sınırı harf değil bayt sayar
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(akis))
+    with pytest.raises(ValueError, match="64 KB"):
+        amac._json("-")
+    assert akis.tell() == amac.JSON_AZAMI + 1
     with pytest.raises(ValueError, match="bilinmeyen alan: 2") as hata:
         amac.girdi_coz({"gizli_alan": 1, "baska": 2})
     assert "gizli" not in str(hata.value)

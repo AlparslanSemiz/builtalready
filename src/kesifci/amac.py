@@ -106,7 +106,7 @@ def _json(yol: str) -> dict[str, Any]:
     boyut, okurken tavan: FIFO, aygıt ve dev dosya okunmaz)."""
     try:
         if yol == "-":
-            bayt = sys.stdin.read(JSON_AZAMI + 1).encode()
+            bayt = sys.stdin.buffer.read(JSON_AZAMI + 1)  # bayt sayılır, harf değil
         else:
             dosya = Path(yol)
             if not stat.S_ISREG((bilgi := dosya.stat()).st_mode) or bilgi.st_size > JSON_AZAMI:
