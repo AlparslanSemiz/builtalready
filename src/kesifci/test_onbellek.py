@@ -246,6 +246,33 @@ def test_tavan_yazarken_de_korunur_tarama_yalniz_asimda(tmp_path, monkeypatch):
     assert 1 < len(taranan) <= 60 // 2
 
 
+def test_budama_bekleyen_yazmanin_ayirmasini_kaybetmez(tmp_path, monkeypatch):
+    """A yerini ayırdı, henüz yazmadı; B'nin ayırması budamayı tetikler: A'nın ayırması
+    kaybolmaz, diskteki toplam tavanı aşmaz (X6: eskiden 110 bayt / 100 tavan)."""
+    boyut = {"repos/o/a": 60, "repos/o/b": 50}
+    monkeypatch.setattr(_dis, "github", lambda yol, *_a, **_k: json.dumps("a" * (boyut[yol] - 2)))
+    monkeypatch.setattr(onbellek, "DISK_AZAMI", 100)
+    asil, a_yaziyor, b_bitti = onbellek.yaz, threading.Event(), threading.Event()
+
+    def yaz(yol, metin):
+        if len(metin) == 60:  # A: B'yi bekler (kilit B'yi tutuyorsa süre dolar)
+            a_yaziyor.set()
+            b_bitti.wait(0.5)
+        return asil(yol, metin)
+
+    monkeypatch.setattr(onbellek, "yaz", yaz)
+    with onbellek.acik(tmp_path / "gh"):
+        a = threading.Thread(target=onbellek.github, args=("repos/o/a",))
+        a.start()
+        a_yaziyor.wait(2)
+        b = threading.Thread(target=lambda: onbellek.github("repos/o/b") and b_bitti.set())
+        b.start()
+        a.join(5)
+        b.join(5)
+    toplam = sum(p.stat().st_size for p in (tmp_path / "gh").iterdir())
+    assert toplam <= onbellek.DISK_AZAMI
+
+
 def test_yarim_yazma_model_ve_kok_dizinde_de_silinir_okunurken_silinen_iska(tmp_path):
     simdi = time.time()
     for alt in ("model", "kok"):

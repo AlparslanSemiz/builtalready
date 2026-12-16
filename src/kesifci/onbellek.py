@@ -48,7 +48,9 @@ class Kosu:
 
 KOSU = Kosu()
 BUTCE = {"toplam": 0}  # açık GitHub önbelleğinin bu süreçteki boyut tahmini (bayt)
-BUTCE_KILIDI = threading.Lock()  # bütçe ve dizin taraması (yazan iş parçacıkları sırayla)
+# bütçe, budama ve GitHub yazması tek kilitte (ayırma ile yazma arasında budama olmasın);
+# yeniden girer: `yaz` içindeki `yarimlari_sil` de aynı kilidi alır
+BUTCE_KILIDI = threading.RLock()
 YARIMI_SILINEN: set[Path] = set()  # yarım yazması bu süreçte silinmiş dizinler
 
 
@@ -212,14 +214,17 @@ def bakim(dizin: Path, tazelik: float, azami: int) -> int:
     return toplam
 
 
-def _yer_ayir(dizin: Path, boyut: int) -> None:
-    """Yazmadan önce bütçeden `boyut` ayırır; tavan aşılacaksa dizin bir kez taranır ve en eskiden
-    `DUSUK` oranına dek budanır (tarama yalnız aşımda; eşzamanlı yazanlar sırayla)."""
+def _butceli_yaz(dizin: Path, dosya: Path, metin: str) -> str:
+    """Bütçeden yer ayırır, tavan aşılacaksa dizini bir kez tarayıp en eskiden `DUSUK` oranına
+    dek budar ve yazar; üçü tek kilitte (başka yazarın ayırdığı ama yazmadığı yer budamada
+    kaybolmaz; tarama yalnız aşımda). Dönüş `yaz`ınki."""
+    boyut = len(metin.encode())
     with BUTCE_KILIDI:
         BUTCE["toplam"] += boyut
         if BUTCE["toplam"] > DISK_AZAMI:
             hedef = max(0, int(DISK_AZAMI * DUSUK) - boyut)
             BUTCE["toplam"] = bakim(dizin, TAZELIK, hedef) + boyut
+        return yaz(dosya, metin)
 
 
 @contextlib.contextmanager
@@ -248,8 +253,6 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
         return kayit[0]
     metin = _dis.github(yol, parametre, ham)
     _say("ag")
-    if ham or saklanir(metin):
-        _yer_ayir(dizin, len(metin.encode()))
-        if yaz(dosya, metin):
-            _say("yazilamadi")
+    if (ham or saklanir(metin)) and _butceli_yaz(dizin, dosya, metin):
+        _say("yazilamadi")
     return metin
