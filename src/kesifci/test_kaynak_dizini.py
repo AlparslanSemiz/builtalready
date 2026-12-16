@@ -165,3 +165,17 @@ def test_sinav_yalniz_dizin_kanali_modelsiz_ve_kosulu_ayri(monkeypatch, dizin, t
     assert kayit["kosullar"]["kanal"] == "yalnız dizin" and kayit["model"]["acik"] is False
     monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
     assert "kaynak-dizini" in kd.sinav_tara("backup")["taranamadi"]
+
+
+def test_cok_sik_terim_atilir_en_seyregi_kalir(tmp_path):
+    """Satırların `SIK_ORAN`'ından çoğunda geçen terim (rozetli bölüm yolundaki https, awesome)
+    ayırt etmez ve sorguyu yavaşlatır: atılır; yalnız sık terim kaldıysa en seyreği aranır."""
+    yol = tmp_path / "d.db"
+    with contextlib.closing(kur.ac(yol)) as b:  # awesome 2/10 satırda (> %15), backup 1/10
+        satirlar = [_s("A", f"a{i}", f"https://a{i}.example", "plain widget") for i in range(8)]
+        satirlar += [_s("A", "parlak", "https://p.example", "awesome widget"),
+                     _s("A", "yedek", "https://y.example", "awesome backup")]  # fmt: skip
+        kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
+        kur.dizinle(b, tmp_path / "katalog-yok.db")
+    assert [a["ad"] for a in kd.aday_listesi("awesome backup", yol=yol)] == ["yedek"]
+    assert {a["ad"] for a in kd.aday_listesi("awesome widget", yol=yol)} == {"parlak", "yedek"}

@@ -100,10 +100,14 @@ def tara(
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
-        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin)  # I-408; `LONCA_KAYNAK_DIZINI=0` kapatır
         kk.ilerle("deps.dev puanı")
+        puan = None
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+            puan = functools.partial(
+                zg.puanla, sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"]
+            )
+        # I-408: dizin sorgusu ve doğrulaması deps.dev puanıyla eşzamanlı; `LONCA_KAYNAK_DIZINI=0`
+        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin, yaninda=puan)
         if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

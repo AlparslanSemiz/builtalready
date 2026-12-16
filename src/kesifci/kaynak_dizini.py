@@ -29,6 +29,10 @@ from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
 from omurga.kesif.tarif import github_adi
 
 DERIN, HARITA_ILK, KOMSU_ILK = 50, 5, 10
+# Satırların bu payından çoğunda geçen terim ayırt etmez (bm25 ağırlığı < 1,7; dizinde rozetli bölüm
+# yolundan https, github, awesome) ama eşleşmeyi 3-5 kat büyütür: sorgudan atılır
+SIK_ORAN = 0.15
+SAY = "SELECT count(*) FROM ara WHERE ara MATCH ?"
 DAR = (2, 40)  # komşuluk sayılan bölümün araç sayısı aralığı
 SEMA = """
 CREATE TABLE IF NOT EXISTS hub(ad TEXT PRIMARY KEY, adres TEXT, kayit TEXT, lisans TEXT,
@@ -44,31 +48,33 @@ CREATE VIEW IF NOT EXISTS tam AS SELECT s.*, b.id AS bolum_no, b.hub, b.yol AS b
 CREATE TABLE IF NOT EXISTS bitti(parca TEXT PRIMARY KEY, satir INT, tarih TEXT);
 CREATE TABLE IF NOT EXISTS ilerleme(anahtar TEXT PRIMARY KEY, deger TEXT);
 """  # bölüm ayrı tablo: yol ve adres satır başına tekrarlanmaz (dosya ≈ %35 küçük)
-# FTS5 yardımcı işlevi (bm25) toplamda kullanılamaz: önce satır puanları (`e`), sonra toplam.
-# Bölüm adı yarım ağırlıkta: bölümdeki her satırda aynıdır, aracın kendi sözü değildir
-ESLESEN = (
-    "WITH e AS MATERIALIZED (SELECT s.*, h.lisans, h.adres AS hub_adres, "
-    "bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
-    "JOIN tam s ON s.id = ara.rowid JOIN hub h ON h.ad = s.hub WHERE ara MATCH ?) "
+# FTS5 yardımcı işlevi (bm25) toplamda kullanılamaz: önce satır puanları (`e`; yalnız satır no ve
+# puan: geniş sütunlar yalnız seçilen araçlar için okunur), sonra toplam. Bölüm adı yarım ağırlıkta:
+# bölümdeki her satırda aynıdır, aracın kendi sözü değildir
+PUAN = (
+    "WITH e AS MATERIALIZED (SELECT rowid AS id, bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
+    "WHERE ara MATCH ?) "
 )
 # Araç başına EN İYİ satır (toplam değil: çok listede geçen ünlü araç ve gürültü liste her sorguda
-# öne geçiyordu; geliştirme setinde kısa ilk 10: 10 → 16/20) × log yıldız × log bağımsız hub.
-# SQLite `min` ile seçilen satırın öteki sütunları da o satırdandır
+# öne geçiyordu; geliştirme setinde kısa ilk 10: 10 → 16/20) × log yıldız × log bağımsız hub
+# (kurulumda satır başına `sira.carpan`). SQLite `min` ile seçilen satırın öteki sütunları da o
+# satırdandır. Sıra dar tabloyla bulunur, ad ve açıklama yalnız ilk `?` araç için okunur (geniş
+# satır okuması süreyi 3-10 kat uzatıyordu)
 ARACLAR = (
-    "SELECT e.depo, e.ad, e.adres, e.aciklama, e.yildiz, e.hub, e.bolum_yolu, e.lisans, "
-    "min(e.p), coalesce(a.hub_sayisi, 1) FROM e LEFT JOIN arac a ON a.anahtar = e.anahtar "
-    "WHERE e.adres != e.bolum_adres GROUP BY e.anahtar "
-    "ORDER BY min(e.p) * log10(coalesce(e.yildiz, 0) + 10) * log10(coalesce(a.hub_sayisi, 1) + 9) "
-    "LIMIT ?"
+    ", y AS (SELECT r.arac, e.id, min(e.p) AS p, r.carpan FROM e JOIN sira r ON r.id = e.id "
+    "GROUP BY r.arac ORDER BY min(e.p) * r.carpan LIMIT ?) "
+    "SELECT s.depo, s.ad, s.adres, s.aciklama, s.yildiz, b.hub, b.yol, h.lisans, y.p, "
+    "a.hub_sayisi FROM y JOIN satir s ON s.id = y.id JOIN bolum b ON b.id = s.bolum "
+    "JOIN hub h ON h.ad = b.hub JOIN arac a ON a.id = y.arac ORDER BY y.p * y.carpan"
 )
-HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm bastırmaz);
-    # kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle başlayan adres
-    "SELECT e.hub, e.bolum_yolu, e.bolum_adres, e.lisans, count(*), e.ad, min(e.p) FROM e "
-    "LEFT JOIN hub_kume k ON k.hub = e.hub WHERE e.bolum_adres LIKE 'https://%' "
-    "AND substr(e.bolum_adres, 1, length(e.hub_adres)) = e.hub_adres "
-    "GROUP BY coalesce(k.kume, e.hub), e.bolum_yolu "
-    "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.bolum = e.bolum_no)) "
-    "LIMIT ?"
+HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm
+    # bastırmaz); kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle
+    # başlayan adres
+    "SELECT b.hub, b.yol, b.adres, h.lisans, count(*), s.ad, min(e.p) FROM e "
+    "JOIN satir s ON s.id = e.id JOIN bolum b ON b.id = s.bolum JOIN hub h ON h.ad = b.hub "
+    "LEFT JOIN hub_kume k ON k.hub = b.hub WHERE b.adres LIKE 'https://%' "
+    "AND substr(b.adres, 1, length(h.adres)) = h.adres GROUP BY coalesce(k.kume, b.hub), b.yol "
+    "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.bolum = b.id)) LIMIT ?"
 )
 KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikleri bağımsız bölüm sayısı
     "WITH b AS (SELECT DISTINCT bolum FROM tam WHERE anahtar = ? AND adres != bolum_adres), "
@@ -141,11 +147,21 @@ def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
 
 
 def _sorgula(sql: str, sorgu: str, sinir: int, yol: pathlib.Path | None) -> list[tuple]:
-    ifade = fts_ifadesi(siralama.kumeler(sorgu, kk.sozluk()))
-    if not ifade:
+    terimler = sorted({t for k in siralama.kumeler(sorgu, kk.sozluk()) for t in k if t.strip()})
+    if not terimler:
         return []
     with _baglan(yol) as b:
-        return b.execute(sql, (ifade, sinir)).fetchall()
+        return b.execute(sql, (_seyrekler(b, terimler), sinir)).fetchall()
+
+
+def _seyrekler(b: sqlite3.Connection, terimler: list[str]) -> str:
+    """Terimlerin FTS5 ifadesi (VEYA), satırların `SIK_ORAN`'ından çoğunda geçenler atılmış; hepsi
+    sıksa en seyreği kalır."""
+    esik = int((b.execute("SELECT max(rowid) FROM satir").fetchone()[0] or 0) * SIK_ORAN)
+    sayi = {t: b.execute(SAY, (fts_ifadesi([{t}]),)).fetchone()[0] for t in terimler}
+    return fts_ifadesi(
+        [{t for t in terimler if sayi[t] <= esik} or {min(terimler, key=lambda t: sayi[t])}]
+    )
 
 
 def _etiket(hub: str, bolum: str, yildiz: object, ek: list[str]) -> str:
@@ -159,7 +175,7 @@ def aday_listesi(sorgu: str, derin: int = DERIN, yol: pathlib.Path | None = None
     adıyla, değilse sayfasının adıyla. Dosya yoksa ya da bozuksa `Uygulanamaz`."""
     adaylar = []
     for depo, ad, adres, aciklama, yildiz, hub, bolum, lisans, _, sayi in _sorgula(
-        ESLESEN + ARACLAR, sorgu, derin, yol
+        PUAN + ARACLAR, sorgu, derin, yol
     ):
         aday = bos_aday(depo, f"https://github.com/{depo}") if depo else bos_aday(ad, adres)
         atif = [lisans] if str(lisans).startswith("CC-BY") else []
@@ -181,7 +197,7 @@ def maden_haritasi(
     return [
         {"ad": f"{hub} › {bolum}" if bolum else hub, "adres": adres, "eslesen": sayi,
          "ornek": ornek, "lisans": lisans or ""}
-        for hub, bolum, adres, lisans, sayi, ornek, _ in _sorgula(ESLESEN + HARITA, sorgu, ilk, yol)
+        for hub, bolum, adres, lisans, sayi, ornek, _ in _sorgula(PUAN + HARITA, sorgu, ilk, yol)
     ]  # fmt: skip
 
 

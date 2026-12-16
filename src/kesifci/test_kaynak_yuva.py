@@ -2,7 +2,9 @@
 komşular yalnız hakemli ya da derin koşuda; dosya yoksa ya da anahtar kapalıysa sonuç dizinsizle
 aynı."""
 
+import contextlib
 import json
+import threading
 
 import pytest
 
@@ -11,19 +13,32 @@ from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi, ag
+from omurga.kesif.conftest import kaynak_satiri as _s
 
 
-def _github(monkeypatch, arsivli=(), yok=(), hata=()):
+def _github(monkeypatch, *, arsivli=(), yok=(), hata=(), yeni_ad=None):
     """Sahte GitHub repo ucu: `yok` 404, `hata` 502, öteki depolar 10 yıldızla (`arsivli`
-    arşivli)."""
+    arşivli; `yeni_ad` eski → yeni: taşınmış depo). Çağrılan depoları döner."""
+    cagri = []
 
     def oku(yol, *_, **__):
         depo = yol.removeprefix("repos/")
+        cagri.append(depo)
         if depo in yok or depo in hata:
             raise Taranamadi("gh", None, ag.Http(404 if depo in yok else 502))
-        return json.dumps({"full_name": depo, "stargazers_count": 10, "archived": depo in arsivli})
+        ad = (yeni_ad or {}).get(depo, depo)
+        return json.dumps({"full_name": ad, "stargazers_count": 10, "archived": depo in arsivli})
 
     monkeypatch.setattr(ky.zg.kk, "gh_oku", oku)
+    return cagri
+
+
+def _kucuk_dizin(tmp_path, satirlar):
+    yol = tmp_path / "k.db"
+    with contextlib.closing(kur.ac(yol)) as b:
+        kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
+        kur.dizinle(b, tmp_path / "katalog-yok.db")
+    return yol
 
 
 def _sonuc(n):
@@ -122,3 +137,33 @@ def test_yuva_listedeki_adaya_liste_sayisi_yazar(monkeypatch, dizin):
     sonuc["adaylar"] = [{"ad": "restic/restic", "link": "https://github.com/restic/restic"}]
     ky.yuvala(sonuc, "backup")
     assert sonuc["adaylar"][0]["listede"] == 2 and sonuc["adaylar"][0]["ad"] == "restic/restic"
+
+
+def test_yuva_en_cok_uc_aday_dogrular(monkeypatch, tmp_path):
+    satirlar = [_s("B", f"d{i}", f"https://github.com/o/d{i}", "backup") for i in range(6)]
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+    cagri = _github(monkeypatch)
+    sonuc = _sonuc(3)
+    ky.yuvala(sonuc, "backup")
+    assert len(cagri) == ky.DOGRULANACAK == 3 and len(sonuc["adaylar"]) == 5
+
+
+def test_dizin_isi_urunun_oteki_zenginlestirmesiyle_eszamanli(monkeypatch, dizin):
+    """Dizinin doğrulaması ile `yaninda` (deps.dev puanı) aynı anda koşar: biri ötekini bekler."""
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    dizin_basladi, yan_basladi = threading.Event(), threading.Event()
+    goruldu = []
+
+    def oku(yol, *_, **__):
+        dizin_basladi.set()
+        goruldu.append(yan_basladi.wait(5))
+        return json.dumps({"full_name": yol.removeprefix("repos/"), "stargazers_count": 1})
+
+    def yan():
+        yan_basladi.set()
+        goruldu.append(dizin_basladi.wait(5))
+
+    monkeypatch.setattr(ky.zg.kk, "gh_oku", oku)
+    sonuc = _sonuc(3)
+    ky.ekle(sonuc, "backup", komsu=False, yaninda=yan)
+    assert goruldu and all(goruldu) and len(sonuc["adaylar"]) == 5

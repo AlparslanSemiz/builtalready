@@ -25,11 +25,17 @@ from omurga.kesif.katalog import katalog_yolu
 
 KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
 ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), dosya baytı
+# `sira`: araç satırının dar kopyası (araç no, log yıldız × log bağımsız hub): aday sırası geniş
+# satırı okumadan bulunur (`kaynak_dizini.ARACLAR`)
 DIZIN = """
-DROP TABLE IF EXISTS arac;
-CREATE TABLE arac(anahtar TEXT PRIMARY KEY, hub_sayisi INT) WITHOUT ROWID;
-INSERT INTO arac SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub)) FROM tam s
-  LEFT JOIN hub_kume k ON k.hub = s.hub WHERE s.adres != s.bolum_adres GROUP BY s.anahtar;
+DROP TABLE IF EXISTS arac; DROP TABLE IF EXISTS sira;
+CREATE TABLE arac(id INTEGER PRIMARY KEY, anahtar TEXT UNIQUE, hub_sayisi INT);
+INSERT INTO arac(anahtar, hub_sayisi) SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub))
+  FROM tam s LEFT JOIN hub_kume k ON k.hub = s.hub WHERE s.adres != s.bolum_adres
+  GROUP BY s.anahtar;
+CREATE TABLE sira(id INTEGER PRIMARY KEY, arac INT, carpan REAL);
+INSERT INTO sira SELECT s.id, a.id, log10(coalesce(s.yildiz, 0) + 10) * log10(a.hub_sayisi + 9)
+  FROM tam s JOIN arac a ON a.anahtar = s.anahtar WHERE s.adres != s.bolum_adres;
 CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum_yolu, content='tam', content_rowid='id',
   tokenize='porter unicode61');
 INSERT INTO ara(ara) VALUES('rebuild');
