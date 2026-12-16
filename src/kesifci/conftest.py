@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 
 import pytest
 
-from omurga.kesif import aile, kaynak_dizinle, kaynak_kur, kaynaklari, kucuk
+from omurga.kesif import aile, kaynak_dizinle, kaynak_kur, kaynaklari, komut, kucuk
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import kaynak_dizini as kd
@@ -69,6 +69,9 @@ def agsiz(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(claude_cli, "kos", _yasak("claude"))  # hakemin ve web'in Claude yolu
     for ad in ("LONCA_WEB", "LONCA_HAKEM", "LONCA_SINAV_WEB"):  # varsayılan kapalı
         monkeypatch.delenv(ad, raising=False)
+    monkeypatch.setattr(
+        komut, "hiz_ac", lambda: None
+    )  # kalıcı önbellek ve hak okuması: kendi testi
 
 
 @pytest.fixture

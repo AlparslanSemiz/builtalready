@@ -1,9 +1,9 @@
-"""Arama bütçesi deney kolu (T10 A1; ölçülür, pozitifse ürüne alınır): bir ihtiyacın toplam GitHub
-araması tavanı. Açma anahtarı `LONCA_DENEY_ARAMA_BUTCESI` (pozitif tam sayı; yoksa kapalı ve
-davranış eskisi gibi: sorgu başına `VARSAYILAN` varyant, model alt sorgusu da tam hat). Açıkken
-cümlede model alt sorgularının her biri `paylar` kadar varyant, özgün cümle kalanını alır (özgün
-tarama model cevabından önce başladığından alt sorgu sayısı en çok `ALT_AZAMI` sayılır); kısa
-sorgu tek başına bütçeyi aşmaz. Varyant listesinin sonu düşer (öncelik `varyantlar`'ın sırası;
+"""Arama bütçesi (T10 A1 ve A1b ölçüldü: ilk 10 değişmedi, GitHub çağrısı yarıya indi; 16.12'den
+beri varsayılan): bir ihtiyacın toplam GitHub araması tavanı `BUTCE`. Cümlede model alt
+sorgularının her biri `paylar` kadar varyant, özgün cümle kalanını alır (özgün tarama model
+cevabından önce başladığından alt sorgu sayısı en çok `ALT_AZAMI` sayılır); kısa sorgu tek başına
+bütçeyi aşmaz. Model alt sorgusu yalnız aday toplar (`hafif`: README, komşu ve ecosyste.ms
+birleşimde bir kez). Varyant listesinin sonu düşer (öncelik `varyantlar`'ın sırası;
 türe göre düşürme ölçümde kazanç vermedi, kısa sorguda README varyantının tek bulduğunu
 kaybettirdi). Ölçüm (T10): özgün cümlenin kendi GitHub varyantları havuza neredeyse hiç isabet
 katmıyor, alt sorguların ilk varyantları taşıyor; bu yüzden pay alt sorgulara eşit dağılır.
@@ -11,24 +11,17 @@ Yapılan ve bütçeden ya da süreden atlanan aramalar koşu boyunca `kayit`'ta 
 ve JSON'a sayı olarak girer)."""
 
 import contextlib
-import os
 import threading
 from collections.abc import Iterator, Sequence
 
 from omurga.kesif.kurallar import siralama
 
 VARSAYILAN, ALT_AZAMI = 8, 3  # özgün varyant tavanı; model en çok 3 sorgu verir (şema)
-ANAHTAR, TEK_ZENGIN = "LONCA_DENEY_ARAMA_BUTCESI", "LONCA_DENEY_TEK_ZENGIN"
+BUTCE = 8  # bir ihtiyacın GitHub araması tavanı (T10: 19 aramada ilk 10 29/45, 8'de 30/45)
 Varyant = tuple[str, str | None]
 ALT: dict[str, int] = {}  # model alt sorgusu metni → varyant payı (genişletme süresince)
 KAYIT: dict[str, list[str] | None] = {"kullanilan": None, "atlanan": None}
 KILIT = threading.Lock()
-
-
-def butce() -> int | None:
-    """Açıksa toplam arama tavanı; kapalıysa (ya da biçim dışıysa) None."""
-    deger = os.environ.get(ANAHTAR, "").strip()
-    return int(deger) if deger.isdigit() and int(deger) > 0 else None
 
 
 def paylar(toplam: int) -> tuple[int, int]:
@@ -39,26 +32,19 @@ def paylar(toplam: int) -> tuple[int, int]:
 
 
 def varyant_payi(sorgu: str, terim_sayisi: int) -> int:
-    """Sorgunun GitHub varyant tavanı: kapalıyken `VARSAYILAN`; açıkken alt sorguysa payı, uzun
-    cümleyse özgün payı, kısa sorguysa bütçe (en çok `VARSAYILAN`)."""
-    if (toplam := butce()) is None:
-        return VARSAYILAN
+    """Sorgunun GitHub varyant tavanı: alt sorguysa payı, uzun cümleyse özgün payı, kısa sorguysa
+    bütçe (en çok `VARSAYILAN`)."""
     if sorgu in ALT:
         return ALT[sorgu]
     if terim_sayisi > siralama.UZUN:
-        return paylar(toplam)[0]
-    return min(VARSAYILAN, toplam)
+        return paylar(BUTCE)[0]
+    return min(VARSAYILAN, BUTCE)
 
 
 def hafif(sorgu: str) -> bool:
-    """Tek zenginleştirme deneyi (A1b, `LONCA_DENEY_TEK_ZENGIN=1`) açık ve sorgu model alt
-    sorgusuysa True: alt sorgu yalnız aday toplar; README, komşu ve ecosyste.ms birleşimde."""
-    return tek_zengin() and sorgu in ALT
-
-
-def tek_zengin() -> bool:
-    """Tek zenginleştirme deneyi (A1b) açık mı."""
-    return os.environ.get(TEK_ZENGIN) == "1"
+    """Sorgu model alt sorgusuysa True: alt sorgu yalnız aday toplar; README, komşu ve
+    ecosyste.ms birleşimde (A1b)."""
+    return sorgu in ALT
 
 
 def sec(varyantlar: Sequence[Varyant], pay: int) -> tuple[list[Varyant], list[Varyant]]:
@@ -68,10 +54,8 @@ def sec(varyantlar: Sequence[Varyant], pay: int) -> tuple[list[Varyant], list[Va
 
 @contextlib.contextmanager
 def alt_sorgular(sorgular: Sequence[str]) -> Iterator[None]:
-    """Blok boyunca model alt sorguları tanımlı: payı (bütçe kapalıyken `VARSAYILAN`) ve
-    tek zenginleştirme deneyinde hafif tarama (`hafif`)."""
-    toplam = butce()
-    pay = {q: paylar(toplam)[1] if toplam else VARSAYILAN for q in sorgular}
+    """Blok boyunca model alt sorguları tanımlı: payı ve hafif tarama (`hafif`)."""
+    pay = dict.fromkeys(sorgular, paylar(BUTCE)[1])
     with KILIT:
         ALT.update(pay)
     try:

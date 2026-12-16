@@ -15,7 +15,7 @@ from omurga.kesif import kaynaklari as kk
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Taranamadi, ag
-from omurga.kesif.kurallar import temel
+from omurga.kesif.kurallar import siralama, temel
 
 SORGU = "markdown link checker"
 
@@ -270,7 +270,7 @@ def test_model_suresi_en_cok_60_sn_ve_beklerken_ilerleme(monkeypatch, capsys):
     monkeypatch.setattr(ovm.km, "oneri", lambda s, sor: yavas_sor(s))
     sonuc = ovm.km.genislet(CUMLE, lambda q: {"adaylar": [], "taranamadi": {}, "model": ""})
     assert "kullanılamadı" in sonuc["model"]
-    assert capsys.readouterr().err.count("model cevabı bekleniyor") >= 2
+    assert capsys.readouterr().err.count("bekliyor: model cevabı") >= 2  # nabız her seferinde
 
 
 def _kota_ag(monkeypatch, hata):
@@ -338,4 +338,4 @@ def test_yardim_ornek_cumle_siniri_ve_cikis_kodlarini_soyler(capsys):
     yardim = capsys.readouterr().out
     assert 'once-var-mi "markdown link checker"' in yardim and "cümle = 5+ terim" in yardim
     assert "Türkçe için model gerekir" in yardim and "130 kesildi" in yardim
-    assert ovm.siralama.UZUN + 1 == 5  # "5+ terim" sınırla aynı
+    assert siralama.UZUN + 1 == 5  # "5+ terim" sınırla aynı

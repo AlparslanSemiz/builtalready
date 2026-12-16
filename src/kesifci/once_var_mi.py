@@ -7,16 +7,16 @@ deney anahtarları (`LONCA_DENEY_*`, `LONCA_WEB`) kapalıyken davranış aynı. 
 değildir. Depoya yazmaz, kabuk açmaz; hata veren kaynak "taranamadı" olur, değer uydurulmaz.
 Kararı model verir (`.claude/skills/once-var-mi/SKILL.md`). `--olc`, `--sinav`: `sinav`."""
 
-import argparse
 import functools
 import json
 import os
+import signal
 import sys
 import time
 from datetime import UTC, datetime
-from typing import Any, NoReturn
+from typing import Any
 
-from omurga.kesif import butce, hakem, kayit, kucuk, sinav, web
+from omurga.kesif import butce, hak, hakem, kayit, komut, kucuk, sinav, toplu, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynak_yuva as ky
@@ -31,16 +31,18 @@ from omurga.kesif._dis import (
     cocuklari_oldur,
     kaynaklar,
 )
-from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import hakem as kh
+from omurga.kesif.kurallar import kosul
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.siralama import kumeler, sirala
+from omurga.kesif.kurallar.siralama import kumeler, olu_geriye, sirala
 from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara, temizle
 from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
-SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
-KESINTI_CIKIS = 130  # Ctrl-C (128 + SIGINT)
+KESINTI_CIKIS, SONLANDIRMA_CIKIS = 130, 143  # Ctrl-C (128 + SIGINT); süre kutusu (128 + SIGTERM)
+KESILDI = "once-var-mi: KESİLDİ, sonuç yok (tarama bitmedi; bu 'araç yok' demek değil)"
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
+TURKCE_UYARI = "Türkçe sorgu modelsiz zayıf, İngilizce sor (model yolu kapalı ya da kullanılamadı)"
 # `tara` çıktısı: aranan, kayitta, bakilan_kaynaklar, adaylar, ... (JSON'a gider)
 Sonuc = dict[str, Any]
 
@@ -49,7 +51,7 @@ def kaynaklari_sec(veri: dict[str, Any], kol: str | None = None) -> list[dict[st
     """Yoklanacaklar (`tarama` alanı olanlar): genel olanlar + `--kol` verilirse onunkiler."""
     secilen = []
     for k in veri["kaynak"]:
-        alan = set(_alanlar(k))
+        alan = set(komut.alanlar(k))
         if k.get("tarama") and {"genel", kol} & alan:
             secilen.append(k)
     return secilen
@@ -94,25 +96,47 @@ def tara(
     with kosu(), butce.kayit() as arama:
         if not on.kapali and (on.girdi is not None or km.cumle_mi(sorgu)):
             sonuc = km.genislet(sorgu, tek, on=on)
+            if "model" in sonuc["bakilan_kaynaklar"]:  # alt sorgular hafifti: birleşimde bir kez
+                zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
         else:
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())
         hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
-        kk.ilerle("deps.dev puanı")
+        kk.ilerle("puanlıyor: deps.dev, kalite")
         depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
         puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
         ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
+            toplu.readme_onoku(havuz_adlari(sonuc))  # hakemin README'leri tek tek değil, toplu
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
-    if butce.butce() is not None or arama["atlanan"]:
+    return _kapanis(sonuc, sorgu, arama)
+
+
+def _kapanis(sonuc: Sonuc, sorgu: str, arama: dict[str, list[str]]) -> Sonuc:
+    """Arama sayısı, hak bitmesi (tek neden), Türkçe modelsiz uyarısı ve eksik nedenleri."""
+    if arama["kullanilan"] or arama["atlanan"]:
         sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
+    hak.isle(sonuc)  # hak bittiyse aday aday notlar yerine tek neden
+    if kosul.turkce_mi(sorgu) and "model" not in sonuc["bakilan_kaynaklar"]:  # sözlük İngilizce
+        sonuc.setdefault("eksik_ek", []).append(TURKCE_UYARI)
     sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
     sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
     return sonuc
+
+
+def havuz_adlari(sonuc: Sonuc) -> list[str]:
+    """Hakem havuzunun önceden okunacak adları: ilk `kh.HAVUZ` aday, web, dizin ve kanal adları
+    (havuzun kesin kuruluşu `hakem`'de; burada yalnız README toplu okunur)."""
+    ekler = [w["ad"] for w in (sonuc.get("web") or {}).get("adaylar", [])]
+    ekler += [*sonuc.get("dizin_komsu", []), *sonuc.get("kanal_havuz", [])]
+    return [a["ad"] for a in sonuc["adaylar"][: kh.HAVUZ]] + [
+        e for e in ekler if isinstance(e, str)
+    ]
 
 
 def _kaynaklardan(
@@ -144,22 +168,22 @@ def _kaynaklardan(
 
 def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> Sonuc:
     """Tek sorgunun modelsiz taraması (kalite notu, "bizde" ve deps.dev puanı `tara`da)."""
-    kk.ilerle(f"taranıyor: {sorgu[:60]}")
+    kk.ilerle(f"arıyor: {sorgu[:60]}")
     secilen = kaynaklari_sec(veri, kol)
     ekler = [{"ad": "yıldızlı", "tarama": "yildizli"}] if yildizli else []
     taranan = [k for k in secilen if k["tarama"] not in ("depsdev", "ecosystems")] + ekler
     adaylar, bakilan, taranamadi, uygulanamaz = _kaynaklardan(taranan, sorgu)
-    yok = zg.zenginlestir(adaylar, taranamadi)
+    kk.ilerle(f"zenginleştiriyor: {len(adaylar)} aday")
+    hafif = butce.hafif(sorgu)  # A1b: model alt sorgusu yalnız aday toplar
+    yok = [] if hafif and hak.kisik() else zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
-    hafif = butce.hafif(sorgu)  # deney A1b: model alt sorgusu yalnız aday toplar
     zg.readme_oku({} if hafif else adaylar, terim, taranamadi)
     komsu = [] if hafif else kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)
     if not hafif and any(k["tarama"] == "ecosystems" for k in secilen):
         zg.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
-    kk.ilerle(f"bitti: {sorgu[:60]} ({len(sirali)} aday)")
     return {
         "aranan": sorgu,
         "kayitta": kayit.kayitta_ara(veri, sorgu),
@@ -189,85 +213,30 @@ def yazilan_sorgulari(ad: str) -> list[str]:
     raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {temizle(ad)}")
 
 
-EPILOG = """örnek: omurga once-var-mi "markdown link checker" --json
-cümle = 5+ terim (model yolu açılır); Türkçe için model gerekir (sözlük İngilizce)
-çıkış kodları: 0 tam, 1 hiçbir kaynak taranamadı (--olc: KALDI), 2 komut satırı hatası ya da
-ölçülemedi, 3 sonuç eksik, 130 kesildi (Ctrl-C)"""
-
-
-class _Ayristirici(argparse.ArgumentParser):
-    """argparse'ın kendi hata iletisi de (bilinmeyen seçenek, fazladan argüman) terminale
-    temizlenmiş gider (`temizle`: ham ESC ve biçim karakteri yok)."""
-
-    def error(self, message: str) -> NoReturn:
-        self.print_usage(sys.stderr)
-        self.exit(2, f"{self.prog}: error: {temizle(message)}\n")
-
-
-def _ayristirici() -> argparse.ArgumentParser:
-    ayr = _Ayristirici(
-        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara.", epilog=EPILOG,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )  # fmt: skip
-    ayr.add_argument("sorgu", nargs="?")
-    ayr.add_argument(
-        "--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)"
-    )
-    ayr.add_argument(
-        "--yazilan", help="kendi yazdığımız parça: saklı sorgularıyla daha iyisi çıktı mı yokla"
-    )
-    ayr.add_argument("--json", action="store_true", help="brifin hazir_arac alanına uygun JSON")
-    ayr.add_argument("--hepsi", action="store_true", help="tabloda bütün adaylar (varsayılan 15)")
-    ayr.add_argument("--olc", action="store_true", help="altın sorgu setinde isabeti ölç (ağ)")
-    ayr.add_argument(
-        "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
-    )
-    ayr.add_argument(
-        "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex, Claude) kapat"
-    )
-    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; ikisi)")
-    sinav.bayraklar(ayr)
-    km.amac.bayraklar(ayr)
-    return ayr
-
-
-def _dogrula(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
-    """Komut satırı: tam bir sorgu ya da --yazilan; sorgu `SORGU_AZAMI` harfi aşmaz ve arama terimi
-    taşır; --kol kaynaklar.toml'daki bir kol."""
-    sorgu = (arg.sorgu or "").strip()
-    if bool(arg.yazilan) == bool(sorgu):
-        ayr.error("sorgu ya da --yazilan ver (yalnız biri)")
-    if sorgu.startswith("--"):  # boşluklu tek argümanı argparse sorgu sanar
-        ayr.error(f"sorgu '--' ile başlayamaz (seçenek mi?): {temizle(sorgu)[:60]}")
-    if len(sorgu) > SORGU_AZAMI:
-        ayr.error(f"sorgu en çok {SORGU_AZAMI} harf olur ({len(sorgu)})")
-    terimler, dil = siralama.terimler(sorgu, kk.sozluk())
-    if sorgu and not terimler and dil is None:
-        ayr.error("sorgu arama terimi taşımıyor (yalnız noktalama ya da dolgu sözcüğü)")
-    kollar = {a for k in kaynaklar.yukle()["kaynak"] for a in _alanlar(k)} - {"genel"}
-    if arg.kol is not None and arg.kol not in kollar:
-        ayr.error(f"bilinmeyen kol: {temizle(arg.kol)} (bilinenler: {', '.join(sorted(kollar))})")
-
-
-def _alanlar(k: dict[str, Any]) -> list[str]:
-    return k["alan"] if isinstance(k["alan"], list) else [k["alan"]]
-
-
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı girişi: `omurga once-var-mi`. Ctrl-C: alt süreç grupları (gh, Codex)
-    kapanır, traceback basılmaz, çıkış 130; koşan ağ okumaları beklenmez."""
+    """Komut satırı girişi: `omurga once-var-mi`. Ctrl-C ya da süre kutusunun SIGTERM'ü: alt süreç
+    grupları (gh, Codex) kapanır, traceback basılmaz, stdout'a `KESILDI` (boş çıktı "aday yok"
+    sanılmasın), çıkış 130 ya da 143; koşan ağ okumaları beklenmez."""
+    onceki = signal.signal(signal.SIGTERM, lambda *_: _kes(SONLANDIRMA_CIKIS))
     try:
         _calistir(argv)
     except KeyboardInterrupt:
-        cocuklari_oldur()
-        print("once-var-mi: kesildi", file=sys.stderr)
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(KESINTI_CIKIS)  # iş parçacığı havuzlarının koşan okumasını beklemeden
+        _kes(KESINTI_CIKIS)
+    finally:
+        signal.signal(signal.SIGTERM, onceki)
+
+
+def _kes(kod: int) -> None:
+    cocuklari_oldur()
+    print(KESILDI, flush=True)
+    print("once-var-mi: kesildi", file=sys.stderr)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(kod)  # iş parçacığı havuzlarının koşan okumasını beklemeden
 
 
 def _calistir(argv: list[str] | None) -> None:
-    ayr = _ayristirici()
+    ayr = komut.ayristirici()
     arg = ayr.parse_args(argv)
     if arg.sinav:
         sinav.kos(arg.sinav, lambda s, m: tara(s, arg.kol, model=m), sinav.ayar(arg))
@@ -275,8 +244,10 @@ def _calistir(argv: list[str] | None) -> None:
     if arg.olc:
         sinav.altin(lambda s, m: tara(s, model=m), model=not arg.modelsiz)
     girdi = km.amac.arguman(ayr, arg)  # çağıranın amacı (sorgu verilmediyse iş sorgu olur)
-    _dogrula(ayr, arg)
+    komut.dogrula(ayr, arg)
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
+    kk.ilerle(f"başladı: {temizle(arg.sorgu or arg.yazilan)[:60]}")
+    komut.hiz_ac()
     ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
     if girdi or arg.derin:  # `--derin`: web açık (anahtarsızsa oto)
         ek["model"] = km.Hazir(None, girdi, arg.modelsiz, web.derin(arg.derin), arg.derin)

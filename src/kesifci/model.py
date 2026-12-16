@@ -21,7 +21,6 @@ from omurga.kesif import aile, amac, butce
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model_cagri as mc
-from omurga.kesif import zengin as zg
 from omurga.kesif._dis import (
     Uygulanamaz,
 )
@@ -100,7 +99,7 @@ def _ozgun_ve_oneri(
     """Özgün tarama ile model önerisi eşzamanlı (`verilen` öneri varsa model çağrılmaz); öneri
     beklenirken her `BEKLEME_ARALIGI` sn stderr'e ilerleme satırı (süre kutusu `ZAMAN_ASIMI`)."""
     if verilen is None:
-        kk.ilerle("model önerisi isteniyor (Codex, düşerse Claude)")
+        kk.ilerle("model: öneri isteniyor (Codex, düşerse Claude)")
     with kk.havuz(2) as havuz:
         ozgun = havuz.submit(tara, sorgu)
         onerisi = havuz.submit(oneri, sorgu, sor) if verilen is None else _hazir(verilen)
@@ -111,7 +110,7 @@ def _ozgun_ve_oneri(
 
 def _bekle(onerisi: Future[Cevap]) -> None:
     while not wait([onerisi], timeout=BEKLEME_ARALIGI).done:
-        kk.ilerle(f"model cevabı bekleniyor (aile başına süre kutusu {ZAMAN_ASIMI} sn)")
+        kk.ilerle(f"bekliyor: model cevabı (aile başına süre kutusu {ZAMAN_ASIMI} sn)", True)
 
 
 class Hazir(NamedTuple):
@@ -143,7 +142,7 @@ def _amacli(
     if on.oneri is not None:
         onerisi = _hazir(on.oneri)
     else:
-        kk.ilerle("model önerisi isteniyor (amaç belirtimi; Codex, düşerse Claude)")
+        kk.ilerle("model: öneri isteniyor (amaç belirtimi; Codex, düşerse Claude)")
         with kk.havuz(1) as havuz:
             onerisi = havuz.submit(oneri, sorgu, sor, False, on.girdi)
             _bekle(onerisi)
@@ -181,7 +180,8 @@ def genislet(
     önerinin sorguları `tara`dan (eşzamanlı), adları katalogdan geçer; aday listesi özgünle
     RRF'le kaynaşır. Amaç belirtimi açıkken (`amac.acik` ya da çağıranın amacı `on.girdi`) önce
     öneri, sonra istenmeyensiz tarama (`_amacli`). Model kullanılamazsa özgün liste aynen döner,
-    `sonuc["model"]` nedeni söyler."""
+    `sonuc["model"]` nedeni söyler. Alt sorgular hafiftir (`butce.hafif`): ecosyste.ms
+    kaynaşmış listeye çağıranda (`once_var_mi.tara`) bir kez."""
     on = on or Hazir()
     amacli = on.girdi is not None or amac.acik()
     if amacli:
@@ -193,8 +193,8 @@ def genislet(
     except ModelYok as yok:
         return _dustu(sonuc, str(yok), on.girdi)
     o = amac.yaz(sonuc, kam.birlestir(o, on.girdi), on.girdi) if amacli else o
-    kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
-    with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme deneyi (A1, A1b)
+    kk.ilerle(f"model: {len(o['queries'])} model sorgusu taranıyor")
+    with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme (A1, A1b)
         ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
     adlar = _ad_tahmini(sorgu, o, sonuc, amacli)
     kt.birlestir(sonuc, ekler)  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır
@@ -204,8 +204,6 @@ def genislet(
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
     kt.bulunamayani_cikar(sonuc)  # özgünde okunmamış, alt sorguda 404 dönen depo da çıkar
-    if butce.tek_zengin():  # deney A1b: alt sorgular hafifti, ecosyste.ms birleşimde bir kez
-        zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
     if amacli:  # hakem: modelin kendi ad tahminleri de yargılanır
         sonuc["ad_tahmini"] = {"verilen": o["names"], "bulunan": [a["ad"] for a in adlar]}
     _kapanis(sonuc, ekler, o, (len(adlar), not_, aile_, dusen))
