@@ -11,12 +11,13 @@ import contextlib
 import functools
 import sqlite3
 import sys
+import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
-from omurga.kesif import butce, onbellek
+from omurga.kesif import butce, onbellek, toplu
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
@@ -37,6 +38,7 @@ YILDIZ_SAYFA, YILDIZ_AZAMI = 30, 5
 # beklenmeyen (iç) hata: tek kaynağı ya da adayı düşürür, koşuyu değil ("iç hata: Sınıf")
 IC_HATA = (ArithmeticError, LookupError, RuntimeError, OSError, AssertionError, sqlite3.Error)
 HATA = (Taranamadi, *BICIM_HATASI, *IC_HATA)
+KILIT = threading.Lock()  # ilerleme satırı eşzamanlı taramalardan
 
 
 def neden(hata: BaseException) -> str:
@@ -48,14 +50,22 @@ def neden(hata: BaseException) -> str:
     )
 
 
-ILERLEME: dict[str, float | None] = {"bas": None}  # komut açar: stderr'e aşama satırı
+ILERLEME: dict[str, float | str | None] = {"bas": None, "son": None}  # komut açar (stderr)
 
 
-def ilerle(asama: str) -> None:
-    """Uzun koşuda stderr'e kısa aşama satırı (yalnız komut açtıysa; stdout ve JSON temiz kalır)."""
-    if (bas := ILERLEME["bas"]) is not None:
+def ilerle(asama: str, tekrar: bool = False) -> None:
+    """Uzun koşuda stderr'e kısa aşama satırı (yalnız komut açtıysa; stdout ve JSON temiz kalır):
+    aşama (":"den önceki sözcük: arıyor, zenginleştiriyor, model, bekliyor) değiştikçe tek satır;
+    `tekrar` (bekleme nabzı) her seferinde."""
+    if not isinstance(bas := ILERLEME["bas"], float):
+        return
+    ad = asama.split(":", maxsplit=1)[0]
+    with KILIT:
+        if not tekrar and ILERLEME["son"] == ad:
+            return
+        ILERLEME["son"] = None if tekrar else ad
         satir = f"once-var-mi: [{time.monotonic() - bas:3.0f} sn] {temel.temizle(asama)}"
-        print(satir, file=sys.stderr)
+        print(satir, file=sys.stderr, flush=True)
 
 
 @contextlib.contextmanager
@@ -79,12 +89,14 @@ def eszamanli[T](isler: Sequence[Callable[[], T]]) -> list[Future[T]]:
 
 
 def gh_oku(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = False) -> str:
-    """GitHub okuması, koşu içinde aynı istek bir kez (`onbellek.bir_kez`)."""
-    anahtar = repr(("github", yol, sorted((parametre or {}).items()), ham))
+    """GitHub okuması, koşu içinde aynı istek bir kez (`onbellek.bir_kez`); depo ölçüsü ve README
+    açıksa kalıcı önbellekten (`toplu.kalici`)."""
+    anahtar = toplu.anahtar(yol, parametre, ham)
     if ham:  # çağrı biçimi eskisiyle aynı (sahte ağ ve önbellek anahtarı aynı imzayı görür)
-        return onbellek.bir_kez(anahtar, lambda: github(yol, parametre, ham=True))
+        oku = functools.partial(github, yol, parametre, ham=True)
+        return onbellek.bir_kez(anahtar, lambda: toplu.kalici(yol, True, oku))
     if parametre is None:
-        return onbellek.bir_kez(anahtar, lambda: github(yol))
+        return onbellek.bir_kez(anahtar, lambda: toplu.kalici(yol, False, lambda: github(yol)))
     return onbellek.bir_kez(anahtar, lambda: github(yol, parametre))
 
 

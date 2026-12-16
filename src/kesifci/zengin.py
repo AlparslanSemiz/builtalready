@@ -9,6 +9,7 @@ import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
+from omurga.kesif import hak, toplu
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Taranamadi, json_oku
 from omurga.kesif.kurallar import siralama, temel
@@ -35,6 +36,7 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
     yok = []
     eksik = [(k, a) for k, a in adaylar.items() if a["yildiz"] == "?" and temel.depo_mu(a["ad"])]
     eksik = eksik[:ZENGIN_AZAMI]
+    toplu.onoku([a["ad"] for _, a in eksik])  # açıksa GraphQL'le tek istekte (çekirdek hak yemez)
     okuma = [functools.partial(kk.gh_oku, f"repos/{a['ad']}") for _, a in eksik]
     for (anahtar, a), cevap in zip(eksik, kk.eszamanli(okuma), strict=True):
         try:
@@ -59,6 +61,7 @@ def tasinanlar(adaylar: Sequence[temel.Aday]) -> list[tuple[temel.Aday, str]]:
     """Katalogdan (bayat) gelen adayların depo adı taşındıysa (GitHub eski adı yeni depoya
     yönlendirir) (aday, yeni `sahip/ad`); okunamayan aday atlanır (yalnız kayıt eşleşmesi için)."""
     adaylar = [a for a in adaylar if temel.depo_mu(a["ad"])]
+    toplu.onoku([a["ad"] for a in adaylar])
     cevaplar = kk.eszamanli([functools.partial(kk.gh_oku, f"repos/{a['ad']}") for a in adaylar])
     tasinan = []
     for a, cevap in zip(adaylar, cevaplar, strict=True):
@@ -76,7 +79,10 @@ def readme_oku(
 ) -> None:
     """README'de eşleşip adında, açıklamasında, konusunda terimin hepsi geçmeyen adayların (en
     yıldızlı `README_AZAMI`) README girişini `readme_giris`'e yazar: kendini README'de anlatan
-    araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez."""
+    araç (ilgi). Güvenilmeyen metindir: yalnız ilgi hesabında kullanılır, çıktıya girmez. Çekirdek
+    hak azken (`hak.kisik`) okunmaz."""
+    if hak.kisik():
+        return
     eksik = [
         a
         for a in adaylar.values()

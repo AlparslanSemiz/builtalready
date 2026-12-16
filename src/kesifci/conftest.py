@@ -14,6 +14,7 @@ import pytest
 
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
+from omurga.kesif import komut
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import ag, claude_cli, codex_cli, kaynaklar
 
@@ -59,6 +60,9 @@ def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(claude_cli, "kos", _yasak("claude"))  # hakemin ve web'in Claude yolu
     for ad in ("LONCA_WEB", "LONCA_HAKEM", "LONCA_SINAV_WEB"):  # varsayılan kapalı
         monkeypatch.delenv(ad, raising=False)
+    monkeypatch.setattr(
+        komut, "hiz_ac", lambda: None
+    )  # kalıcı önbellek ve hak okuması: kendi testi
 
 
 @pytest.fixture

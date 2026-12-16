@@ -94,6 +94,16 @@ def bir_kez(anahtar: str, getir: Callable[[], str]) -> str:
     return sonuc
 
 
+def koy(anahtar: str, metin: str) -> None:
+    """Koşu belleği açıksa `anahtar`ın cevabı önceden konur (toplu okuma); varsa dokunulmaz."""
+    if (bellek := KOSU.bellek) is None:
+        return
+    with KILIT:
+        if anahtar not in bellek:
+            bellek[anahtar] = gelecek = Future()
+            gelecek.set_result(metin)
+
+
 def _say(ad: str) -> None:
     with KILIT:
         SAYAC[ad] += 1

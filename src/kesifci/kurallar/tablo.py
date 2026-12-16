@@ -36,12 +36,13 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
     taranamadı ya da eksik döndü; model yolunun istenen bir alt sorgusu taranamadı; cümlede model
     yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken bir kaynak taranamadı
-    (`olcum.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz). Aday bulunması tamlık ölçütü
+    (`olcum.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz); taramanın eklediği nedenler
+    önce (`eksik_ek`: GitHub hakkı bitti, Türkçe sorgu modelsiz). Aday bulunması tamlık ölçütü
     değildir. Çağıran "yok" ile "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna
     gider."""
     taranamadi = sonuc["taranamadi"]
     github = [ad for ad in taranamadi if ad.split(" (")[0] in ZORUNLU]
-    nedenler = [f"{ad} taranamadı" for ad in github]
+    nedenler = [*sonuc.get("eksik_ek", []), *(f"{ad} taranamadı" for ad in github)]
     model = sonuc.get("model") or ""
     if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:
         nedenler.append(model)
