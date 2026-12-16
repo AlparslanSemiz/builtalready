@@ -268,7 +268,7 @@ def _gh_api(arg: list[str], izin: Callable[[], None] | None) -> str:
             return gh(*arg, zaman_asimi=ZAMAN_ASIMI)
     except (OSError, subprocess.SubprocessError) as hata:
         neden = _gh_nedeni(hata)
-        durum = int(e[-1]) if (e := re.findall(r"\bHTTP (\d{3})\b", neden)) else None  # gh sonda yazar
+        durum = int(e[-1]) if (e := re.findall(r"\bHTTP (\d{3})\b", neden)) else None  # sondaki
         tur = Uygulanamaz if durum in REDDEDILEN else Taranamadi
         ozu = Http(durum, {}, neden[:HATA_GOVDESI])
         raise tur(f"{neden} (gh api {arg[3]})"[:160], None, ozu) from hata  # önce neden
