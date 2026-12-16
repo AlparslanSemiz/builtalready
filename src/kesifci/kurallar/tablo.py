@@ -24,6 +24,7 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
 JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
 JSON_ALANLARI += ("listede",)  # kaynak dizininde kaç bağımsız liste (I-408)
+DOGRULANMADI = "\nKaynak dizininden, doğrulanamadı (ağ, kota ya da GitHub dışı; listeye girmedi): "
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
@@ -101,6 +102,11 @@ def _satir(a: Aday, hakemli: bool) -> str:
     return "| " + " | ".join(hucre(d) for d in degerler) + " |"
 
 
+def _bag(ad: str, link: str) -> str:
+    """Bağlantılı ad (bağlantı yoksa düz ad)."""
+    return f"[{hucre(ad)}]({hucre(link)})" if link else hucre(ad)
+
+
 def _olcu(a: Aday, alan: str) -> object:
     """Ölçü hücresi; kullanımın yanında dizindeki liste sayısı ("N listede", I-408)."""
     deger = a.get(alan, "?")
@@ -156,5 +162,7 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
         satirlar.append(
             f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"
         )
+    if dogrulanmadi := sonuc.get("dizin_dogrulanmadi"):  # I-409: yuvaya yalnız doğrulanan girer
+        satirlar.append(DOGRULANMADI + ", ".join(_bag(d["ad"], d["link"]) for d in dogrulanmadi))
     web = [f"\n{tablo_bolumu(sonuc['web'])}"] if "web" in sonuc else []  # T7: web'den gelenler
     return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar) + web)

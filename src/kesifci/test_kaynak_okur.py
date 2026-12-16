@@ -3,6 +3,8 @@ bölüm, gürültü adresi, Stack Exchange'te puan süzgeci ve kişisel alanın 
 
 import re
 
+import pytest
+
 from omurga.kesif import kaynak_okur as ko
 
 MD = """# Awesome X
@@ -110,3 +112,32 @@ def test_best_of_html_satiri():
     (s,) = ko.markdown(md, "https://github.com/o/best-of-python")
     assert (s.ad, s.adres, s.bolum) == ("orjson", "https://github.com/ijl/orjson", "Data")
     assert s.aciklama.startswith("orjson (🥈34) - Fast JSON")
+
+
+@pytest.mark.parametrize(
+    ("adres", "guvenli"),
+    [
+        ("https://borgbackup.org", True),
+        ("https://docs.example.com/tools/x?y=1#z", True),
+        ("https://xn--bcher-kva.example", True),
+        ("http://borgbackup.org", False),
+        ("javascript:alert(1)", False),
+        ("https://user:pw@example.com", False),
+        ("https://user@example.com", False),
+        ("https://example.com:8443/x", False),
+        ("https://127.0.0.1/x", False),
+        ("https://2130706433/", False),
+        ("https://[::1]/", False),
+        ("https://localhost/x", False),
+        ("https://a.localhost/x", False),
+        ("https://example.com\\@evil.com", False),
+        ("https://exa mple.com", False),
+        ("https://example.com/\x1b2J", False),
+        ("https://example.com/a\\b", False),
+        ("https://example.com/" + "a" * 490, False),
+        ("https://example.com/a)](javascript:x)", False),  # Markdown bağlantısını kıramaz
+        (None, False),
+    ],
+)
+def test_guvenli_adres(adres, guvenli):
+    assert ko.guvenli_adres(adres) is guvenli

@@ -48,21 +48,50 @@ def _sonuc(n):
     return {"adaylar": adaylar, "taranamadi": {}, "bakilan_kaynaklar": []}
 
 
+SIRALI = [  # "backup" sorgusunda bu sırayla gelir (terim sıklığı)
+    _s("B", "d0", "https://github.com/o/d0", "backup backup backup backup"),
+    _s("B", "d1", "https://github.com/o/d1", "backup backup backup"),
+    _s("B", "w", "https://w.example/x", "backup backup"),
+    _s("B", "d2", "https://github.com/o/d2", "backup tool"),
+    _s("B", "d3", "https://github.com/o/d3", "backup tool for files"),
+]
+
+
 @pytest.mark.parametrize("uzunluk", [12, 5, 0])
-def test_yuva_ilk_ucu_degistirmez_son_yerlere_dogrulanmisi_koyar(monkeypatch, dizin, uzunluk):
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
-    _github(monkeypatch, arsivli={"restic/restic"}, yok={"kopia/kopia"})
+def test_yuvaya_yalniz_dogrulanan_girer_ilk_uc_yerinde(monkeypatch, tmp_path, uzunluk):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
+    cagri = _github(monkeypatch, arsivli={"o/d0"}, yok={"o/d1"})
     sonuc = _sonuc(uzunluk)
     once = [a["ad"] for a in sonuc["adaylar"]]
     ky.yuvala(sonuc, "backup")
     adlar = [a["ad"] for a in sonuc["adaylar"]]
     yer = min(uzunluk, ky.ILK - ky.YUVA)
     assert adlar[:yer] == once[:yer] and adlar[yer + 2 :] == once[yer:]  # öndekiler yerinde
-    assert adlar[yer : yer + 2] == ["restic/restic", "borg"]  # kopia 404: düştü, sıradaki geldi
-    restic, borg = sonuc["adaylar"][yer : yer + 2]
-    assert restic["arsiv"] and restic["yildiz"] == 10 and "doğrulanmadı" not in restic["kaynak"]
-    assert borg["kaynak"][-1] == "doğrulanmadı" and borg["listede"] == 2  # GitHub dışı
-    assert sonuc["bulunamayan"] == ["kopia/kopia"] and "kaynak-dizini" in sonuc["bakilan_kaynaklar"]
+    assert adlar[yer : yer + 2] == ["o/d0", "o/d2"]  # d1 404: düştü, sıradaki GitHub adayı geldi
+    assert cagri == ["o/d0", "o/d1", "o/d2"]  # yuvaya girecek kadar, en çok 3
+    d0 = sonuc["adaylar"][yer]
+    assert d0["arsiv"] and d0["yildiz"] == 10 and d0["dizinden"]
+    assert sonuc["dizin_dogrulanmadi"] == [{"ad": "w", "link": "https://w.example/x"}]
+    assert sonuc["bulunamayan"] == ["o/d1"] and "kaynak-dizini" in sonuc["bakilan_kaynaklar"]
+
+
+def test_dogrulanamayan_aday_yuvaya_girmez_listeyi_itmez(monkeypatch, tmp_path):
+    satirlar = [*SIRALI, _s("B", "acik", "http://acik.example", "backup " * 6)]  # en önde, http
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+    _github(monkeypatch, hata={"o/d0"})  # kota ya da ağ: 502
+    sonuc = _sonuc(12)
+    ky.yuvala(sonuc, "backup")
+    assert [a["ad"] for a in sonuc["adaylar"]][8:11] == ["o/d1", "o/d2", "o/a8"]
+    assert sonuc["dizin_dogrulanmadi"] == [
+        {"ad": "o/d0", "link": ""},  # bağlantı yalnız doğrulamanın döndürdüğü adresten
+        {"ad": "w", "link": "https://w.example/x"},
+    ]
+    _github(monkeypatch, hata={"o/d0", "o/d1", "o/d2", "o/d3"})
+    sonuc = _sonuc(12)
+    ky.yuvala(sonuc, "backup")
+    assert sonuc["adaylar"] == _sonuc(12)["adaylar"] and len(sonuc["dizin_dogrulanmadi"]) == 3
+    tablo = ovm.kt.tablo(sonuc | {"aranan": "backup", "kayitta": [], "model": ""}, [])
+    assert "listeye girmedi): o/d0, o/d1, [w](https://w.example/x)\n" in tablo
 
 
 def test_yuva_kapali_ya_da_dosya_yoksa_hicbir_sey_yapmaz(monkeypatch, dizin, tmp_path):
@@ -116,7 +145,8 @@ def test_tara_dizini_yuvayla_katar_ilk_uc_ayni(monkeypatch, bos_ag, dizin, tmp_p
     _github(monkeypatch)
     acik = ovm.tara("backup")
     assert "kaynak-dizini" in acik["bakilan_kaynaklar"]
-    assert [a["ad"] for a in acik["adaylar"]][:2] == ["restic/restic", "borg"]
+    assert [a["ad"] for a in acik["adaylar"]] == ["restic/restic", "kopia/kopia"]
+    assert acik["dizin_dogrulanmadi"] == [{"ad": "borg", "link": "https://borgbackup.org"}]
     monkeypatch.setenv("LONCA_KAYNAK_DIZINI", "0")
     assert "kaynak-dizini" not in ovm.tara("backup")["bakilan_kaynaklar"]
 
@@ -140,13 +170,13 @@ def test_yuva_listedeki_adaya_liste_sayisi_yazar(monkeypatch, dizin):
     assert sonuc["adaylar"][0]["listede"] == 2 and sonuc["adaylar"][0]["ad"] == "restic/restic"
 
 
-def test_yuva_en_cok_uc_aday_dogrular(monkeypatch, tmp_path):
-    satirlar = [_s("B", f"d{i}", f"https://github.com/o/d{i}", "backup") for i in range(6)]
-    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+def test_yuva_dolunca_baska_aday_dogrulanmaz(monkeypatch, tmp_path):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, SIRALI)))
     cagri = _github(monkeypatch)
     sonuc = _sonuc(3)
     ky.yuvala(sonuc, "backup")
-    assert len(cagri) == ky.DOGRULANACAK == 3 and len(sonuc["adaylar"]) == 5
+    assert cagri == ["o/d0", "o/d1"] and len(sonuc["adaylar"]) == 5
+    assert "dizin_dogrulanmadi" not in sonuc  # bakılan pencerede GitHub dışı yok
 
 
 def test_dizin_isi_urunun_oteki_zenginlestirmesiyle_eszamanli(monkeypatch, dizin):

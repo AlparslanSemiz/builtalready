@@ -7,52 +7,76 @@ Dizinden gelen aday `dizinden` işaretlidir: sonucun eksikliği dizinden önceki
 
 import functools
 from collections.abc import Callable
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif.kaynak_okur import guvenli_adres
 from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
 
 YUVA, ILK, DOGRULANACAK = 2, 10, 3  # yuva adayı, yuvaların bittiği sıra, canlı bakılan aday
+GORULMEYEN = 3  # tablonun altındaki "doğrulanmadı" satırında en çok
 KOMSU_ONDE, KOMSU_BASI = 2, 3  # komşusu alınan öndeki aday, aday başına komşu
 
 
 class Hazir(NamedTuple):
-    """Yuvanın ürün listesine dokunmadan hazırlanan kısmı: seçilen adaylar, doğrulama notları,
-    GitHub'da bulunamayanlar; dizin okunamadıysa `hata`."""
+    """Yuvanın ürün listesine dokunmadan hazırlanan kısmı: seçilen (doğrulanmış) adaylar,
+    doğrulanamayanlar (`{ad, link}`), doğrulama notları, GitHub'da bulunamayanlar; dizin
+    okunamadıysa `hata`."""
 
     secilen: list[Aday]
+    dogrulanmadi: list[dict[str, str]]
     notlar: dict[str, str]
     yok: list[str]
     hata: str = ""
 
 
-def dogrula(adaylar: list[Aday], notlar: dict[str, str]) -> tuple[list[Aday], list[str]]:
+Dogrulama = tuple[list[Aday], list[Aday], list[str]]  # doğrulanan, okunamayan, 404 dönen
+
+
+def dogrula(adaylar: list[Aday], notlar: dict[str, str]) -> Dogrulama:
     """Dizin adayının sorgu anında canlı doğrulaması, ürünün kuralıyla (`zengin.zenginlestir`;
-    notlar `notlar`a): GitHub'da 404 dönen düşer ve döner, arşivli kalır ve kalite notu alır;
-    GitHub dışı ya da okunamayan adayın kaynağında "doğrulanmadı"."""
+    notlar `notlar`a): (doğrulanan, okunamayan, GitHub'da 404 dönen). Doğrulananın adı ve
+    bağlantısı GitHub'ın döndürdüğüdür; arşivli kalır ve kalite notu alır."""
     sozluk = {a["ad"].lower(): a for a in adaylar}
     yok = zg.zenginlestir(sozluk, notlar)
-    for a in sozluk.values():
-        if not isinstance(a["yildiz"], int):
-            a["kaynak"].append("doğrulanmadı")
-    return list(sozluk.values()), yok
+    dogrulanan = [a for a in sozluk.values() if isinstance(a["yildiz"], int)]
+    return dogrulanan, [a for a in sozluk.values() if a not in dogrulanan], yok
 
 
 def hazirla(adlar: set[str], sorgu: str) -> Hazir:
-    """Dizinin listede (`adlar`, küçük harf) olmayan ilk `DOGRULANACAK` adayı doğrulanır, ilk
-    `YUVA`'sı seçilir."""
+    """Dizinin listede (`adlar`, küçük harf) olmayan GitHub adaylarından yuvaya girecek kadarı
+    (önce `YUVA`, düşen olursa en çok `DOGRULANACAK`'a dek) doğrulanır. Yuvaya yalnız doğrulanan
+    girer; bakılan pencerede doğrulanamayan (ağ, kota) ve GitHub dışı aday "doğrulanmadı" olur."""
     try:
         yeni = [
             a | {"dizinden": True} for a in kd.aday_listesi(sorgu) if a["ad"].lower() not in adlar
         ]
     except Uygulanamaz as hata:
-        return Hazir([], {}, [], str(hata)[:120])
-    notlar: dict[str, str] = {}
-    secilen, yok = dogrula(yeni[:DOGRULANACAK], notlar)
-    return Hazir(secilen[:YUVA], notlar, yok)
+        return Hazir([], [], {}, [], str(hata)[:120])
+    github, notlar = [a for a in yeni if depo_mu(a["ad"])][:DOGRULANACAK], {}
+    secilen, olmayan, yok = dogrula(github[:YUVA], notlar)
+    if len(secilen) < YUVA and github[YUVA:]:  # düşen ya da okunamayan oldu: sıradakiler
+        ek = dogrula(github[YUVA:], notlar)
+        secilen, olmayan, yok = secilen + ek[0], olmayan + ek[1], yok + ek[2]
+    son = max((yeni.index(a) for a in [*secilen, *olmayan]), default=len(yeni) - 1)
+    bakilan = [a for a in yeni[: son + 1] if a in olmayan or not depo_mu(a["ad"])]
+    return Hazir(secilen[:YUVA], _gorunen(bakilan), notlar, yok)
+
+
+def _gorunen(adaylar: list[Aday]) -> list[dict[str, str]]:
+    """Doğrulanmayan adayın görünen hâli: GitHub deposu bağlantısız (bağlantı yalnız doğrulamanın
+    döndürdüğü adres), GitHub dışı aday yalnız güvenli `https` bağlantısıyla (`guvenli_adres`); en
+    çok `GORULMEYEN`."""
+    gorunen = []
+    for a in adaylar:
+        if depo_mu(a["ad"]):
+            gorunen.append({"ad": a["ad"], "link": ""})
+        elif guvenli_adres(a["link"]):
+            gorunen.append({"ad": a["ad"], "link": a["link"]})
+    return gorunen[:GORULMEYEN]
 
 
 def yuvala(sonuc: dict[str, Any], sorgu: str, yaninda: Callable[[], object] | None = None) -> None:
@@ -67,7 +91,7 @@ def yuvala(sonuc: dict[str, Any], sorgu: str, yaninda: Callable[[], object] | No
     adlar = {a["ad"].lower() for a in sonuc["adaylar"]}
     hazir, yan = kk.eszamanli([functools.partial(hazirla, adlar, sorgu), yaninda or _bos])
     yan.result()
-    _yerlestir(sonuc, hazir.result())
+    _yerlestir(sonuc, cast("Hazir", hazir.result()))  # iki işin ortak tipi `object`
 
 
 def _bos() -> None:
@@ -77,6 +101,8 @@ def _bos() -> None:
 def _yerlestir(sonuc: dict[str, Any], hazir: Hazir) -> None:
     sonuc["taranamadi"].update(hazir.notlar)
     sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *hazir.yok})
+    if hazir.dogrulanmadi:
+        sonuc["dizin_dogrulanmadi"] = hazir.dogrulanmadi
     hata = hazir.hata
     if not hata:
         yer = min(len(sonuc["adaylar"]), ILK - len(hazir.secilen))
@@ -109,9 +135,8 @@ def komsu_ekle(sonuc: dict[str, Any]) -> None:
                                   "dizinden": True})  # fmt: skip
     except Uygulanamaz:
         return
-    adaylar, yok = dogrula(eklenen, sonuc["taranamadi"])
+    dogrulanan, _, yok = dogrula(eklenen, sonuc["taranamadi"])
     sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *yok})
-    dogrulanan = [a for a in adaylar if isinstance(a["yildiz"], int)]
     sonuc["adaylar"] += dogrulanan
     sonuc["dizin_komsu"] = [a["ad"] for a in dogrulanan]
 

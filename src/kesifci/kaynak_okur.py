@@ -23,6 +23,7 @@ ISARET = re.compile(r"<[^>]*>|[*_`|]+|\s/\s*$")
 ETIKET = re.compile(r"<[^>]+>")
 HTML_BAG = re.compile(r'<a\s[^>]*?href="(https?://[^"]{1,500})"[^>]*>(.*?)</a>', re.S | re.I)
 ONCUL = re.compile(r"^[^\w(]+")  # başlık başındaki süs (►, ▷, emoji)
+UST_ALAN = re.compile(r"\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")  # harfli: IP ve sayısal host değil
 YAML_ANAHTAR = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
 YAML_MADDE = re.compile(r"^\s*-\s+(.+?)\s*$")
 GENEL = frozenset({  # araç adı olmayan bağlantı yazıları (dizindeki en sık yazılardan)
@@ -68,6 +69,24 @@ def http_mi(adres: object) -> bool:
         return False
     host = (parca.hostname or "").lower()
     return parca.scheme in {"http", "https"} and bool(host) and not any(g in host for g in GURULTU)
+
+
+def guvenli_adres(adres: object) -> bool:
+    """Doğrulanmamış (GitHub dışı) adres çıktıya bağlantı olarak girebilir mi: `https`, kullanıcı
+    bilgisi ve port yok, host harfli üst alan adı taşıyor (IP ve sayısal host biçimleri elenir) ve
+    localhost değil; ters bölü, boşluk, tırnak, ayraç (Markdown bağlantısını kırar) ya da denetim
+    karakteri yok."""
+    if not isinstance(adres, str) or len(adres) > 500 or not adres.isprintable():
+        return False
+    if any(k in adres for k in '\\ <>"`()[]'):
+        return False
+    try:
+        parca = urllib.parse.urlsplit(adres)
+    except ValueError:
+        return False
+    host = parca.hostname or ""  # netloc yalnız host: kullanıcı bilgisi ve port yok
+    return (parca.scheme == "https" and parca.netloc.lower() == host
+            and bool(UST_ALAN.search(host)) and not host.endswith(".localhost"))  # fmt: skip
 
 
 def anahtar(adres: str) -> str:
