@@ -47,11 +47,20 @@ def test_ad_ve_konu_kanit_degil_aciklama_readme_sinirini_asamaz():
     assert not kanit.gecerli("a tool hello world", kanit.metin("a tool", "hello world"))
 
 
-def test_dil_kosulu_github_dilinden():
-    amac = kam.bos() | {"dil": {"deger": "Go", "kaynak": "girdi"}}
-    kosul = kam.kosullar(amac)
-    aday = {"ad": "o/a", "aciklama": "written in Go code", "dil": "Rust", "readme_hakem": ""}
-    sahte = [{"c": 1, "s": "met", "q": "written in Go code"}]  # alıntı dil kararını veremez
-    assert kh.dogrulanan(aday, kosul, sahte) == {1: "violated"}
-    assert kh.dogrulanan(aday | {"dil": "go"}, kosul, []) == {1: "met"}
-    assert kh.dogrulanan(aday | {"dil": "?"}, kosul, sahte) == {1: "unknown"}
+def test_dil_kosulu_github_dilinden_yalniz_met_takma_adlar_eslenir():
+    """Denetim bulgusu: Rust'la yazılmış Python linter'ı (ruff) dil kuralıyla eleniyordu. GitHub'ın
+    `language` alanı yalnız "met" kanıtıdır; uyuşmazlık "unknown" kalır, elemez."""
+    amac = kam.bos() | {"is": "Lint Python code", "dil": {"deger": "Python", "kaynak": "girdi"}}
+    kosul = [kh.is_kosulu(amac, "x", is_varsayim=False), *kam.kosullar(amac)]
+    ruff = {"ad": "astral-sh/ruff", "aciklama": "An extremely fast Python linter and code "
+            "formatter, written in Rust.", "dil": "Rust", "readme_hakem": ""}  # fmt: skip
+    sahte = [{"c": 1, "s": "met", "q": "An extremely fast Python linter"},
+             {"c": 2, "s": "violated", "q": "formatter, written in Rust"}]  # fmt: skip
+    durum = kh.dogrulanan(ruff, kosul, sahte)
+    assert durum == {1: "met", 2: "unknown"} and kh.etiket(kosul, durum)[0] == "is_kanitli"
+    assert kh.dogrulanan(ruff | {"dil": "python"}, kosul, sahte)[2] == "met"
+    assert kh.dogrulanan(ruff | {"dil": "?"}, kosul, sahte)[2] == "unknown"
+    for istenen, dil in (("Golang", "Go"), ("Node.js", "TypeScript"), ("javascript", "Node.js"),
+                         ("Python", "Jupyter Notebook"), ("Bash", "Shell")):  # fmt: skip
+        assert kanit.dil_durumu(istenen, dil) == "met", (istenen, dil)
+    assert kanit.dil_durumu("Go", "Rust") == kanit.dil_durumu("Python", "Shell") == "unknown"

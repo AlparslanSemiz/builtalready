@@ -3,7 +3,8 @@ adayın açıklaması ve README'sinde, sözcük sınırında aranır. Alıntı e
 `HARF_EN_AZ` harf olmalı; üç noktayla kısaltılmışsa her parça en az `PARCA_EN_AZ` sözcük ve
 metindeki sırayla geçmeli. Alıntının hemen önündeki `OLUMSUZ_PENCERE` sözcükte olumsuzluk varsa
 (alıntı onu içermiyorsa) o geçiş kanıt sayılmaz ("No Docker required" içinde "Docker required"
-ihlal kanıtı değildir). Dil koşulu alıntıyla değil, GitHub'ın `language` alanıyla belirlenir."""
+ihlal kanıtı değildir). Dil koşulu alıntıyla değil, GitHub'ın `language` alanıyla belirlenir
+(yalnız karşılandı kanıtı)."""
 
 import re
 
@@ -52,10 +53,17 @@ def gecerli(alinti: str, dizi: list[str]) -> bool:
     return True
 
 
+DIL_AILESI = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
+              {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
+
+
+def _dil(ad: str) -> object:
+    """Dilin karşılaştırma biçimi: takma adların ailesi (`DIL_AILESI`) ya da kendisi."""
+    ad = ad.strip().casefold()
+    return next((i for i, aile in enumerate(DIL_AILESI) if ad in aile), ad)
+
+
 def dil_durumu(istenen: str, dil: object) -> str:
-    """Dil koşulu GitHub'ın `language` alanından: aynıysa met, bilinen başka dilse violated,
-    bilinmiyorsa unknown."""
-    var = str(dil or "").strip()
-    if not var or var == "?":
-        return "unknown"
-    return "met" if var.casefold() == istenen.strip().casefold() else "violated"
+    """Dil koşulu GitHub'ın `language` alanından: yalnız "met" kanıtı olabilir (aynı dil ya da
+    takma adı); başka ya da bilinmeyen dil "unknown" (Rust'la yazılmış Python aracı elenmez)."""
+    return "met" if _dil(str(dil or "")) == _dil(istenen) else "unknown"
