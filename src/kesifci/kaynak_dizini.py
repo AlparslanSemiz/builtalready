@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS ilerleme(anahtar TEXT PRIMARY KEY, deger TEXT);
 # FTS5 yardımcı işlevi (bm25) toplamda kullanılamaz: önce satır puanları (`e`), sonra toplam.
 # Bölüm adı yarım ağırlıkta: bölümdeki her satırda aynıdır, aracın kendi sözü değildir
 ESLESEN = (
-    "WITH e AS MATERIALIZED (SELECT s.*, h.lisans, bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
+    "WITH e AS MATERIALIZED (SELECT s.*, h.lisans, h.adres AS hub_adres, "
+    "bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
     "JOIN tam s ON s.id = ara.rowid JOIN hub h ON h.ad = s.hub WHERE ara MATCH ?) "
 )
 # Araç başına EN İYİ satır (toplam değil: çok listede geçen ünlü araç ve gürültü liste her sorguda
@@ -65,9 +66,11 @@ ARACLAR = (
     "LIMIT ?"
 )
 HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm bastırmaz);
-    # kopya liste kümesinden bölüm bir kez
+    # kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle başlayan adres
     "SELECT e.hub, e.bolum_yolu, e.bolum_adres, e.lisans, count(*), e.ad, min(e.p) FROM e "
-    "LEFT JOIN hub_kume k ON k.hub = e.hub GROUP BY coalesce(k.kume, e.hub), e.bolum_yolu "
+    "LEFT JOIN hub_kume k ON k.hub = e.hub WHERE e.bolum_adres LIKE 'https://%' "
+    "AND substr(e.bolum_adres, 1, length(e.hub_adres)) = e.hub_adres "
+    "GROUP BY coalesce(k.kume, e.hub), e.bolum_yolu "
     "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.bolum = e.bolum_no)) "
     "LIMIT ?"
 )
@@ -176,7 +179,8 @@ def maden_haritasi(
     sorgu: str, ilk: int = HARITA_ILK, yol: pathlib.Path | None = None
 ) -> list[dict[str, Any]]:
     """İhtiyaca en ilgili hub ve bölümler (en çok `ilk`): ad ("hub › bölüm"), adres, eşleşen satır
-    sayısı, en iyi eşleşen satırın adı, lisans (atıf için). Dosya yoksa ya da bozuksa
+    sayısı, bir eşleşen satırın adı, lisans (atıf için). Yalnız https ve hub'ın kayıtlı adresiyle
+    başlayan bölüm adresi (dizin kendi kurduğu adresi verir). Dosya yoksa ya da bozuksa
     `Uygulanamaz`."""
     return [
         {"ad": f"{hub} › {bolum}" if bolum else hub, "adres": adres, "eslesen": sayi,

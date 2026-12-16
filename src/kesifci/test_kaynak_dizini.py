@@ -14,6 +14,7 @@ import pytest
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import once_var_mi as ovm
+from omurga.kesif import web
 from omurga.kesif._dis import Taranamadi, Uygulanamaz, ag
 from omurga.kesif.kaynak_okur import Satir
 
@@ -34,7 +35,10 @@ HUBLAR = {  # hub → satırlar; "kopya" "liste-a"nın %100 kopyası (≥ 30 ara
               *(_s("Her sey", f"y{i}", f"https://y{i}.example", "backup") for i in range(4))],
     "soru": [Satir("Need backup", "https://q.example/1", "Need backup", "https://q.example/1",
                    "backup question")],
+    "sahte": [Satir("Backup", "https://baska.example/#b", "x", "https://baska.example/#b",
+                    "backup")],
 }  # fmt: skip
+HUB_ADRESI = {"soru": "https://q.example", "sahte": "https://h.example"}
 
 
 @pytest.fixture
@@ -48,7 +52,8 @@ def dizin(tmp_path):
     yol = tmp_path / "dizin.db"
     with contextlib.closing(kur.ac(yol)) as b:
         for hub, satirlar in HUBLAR.items():
-            kd.yaz(b, hub, kd.Hub(hub, f"https://{hub}.example", "kayit", "CC-BY-SA-4.0"), satirlar)
+            adres = HUB_ADRESI.get(hub, "https://h.example")
+            kd.yaz(b, hub, kd.Hub(hub, adres, "kayit", "CC-BY-SA-4.0"), satirlar)
         ozet = kur.dizinle(b, katalog)
     assert "(1 kopya kümesi)" in ozet
     return yol
@@ -81,6 +86,7 @@ def test_maden_haritasi_yogun_bolum_once_kopya_bir_kez(dizin):
     assert b["adres"] == "https://h.example#Backup tools" and b["eslesen"] == 3
     hepsi = {h["ad"] for h in kd.maden_haritasi("backup", ilk=10, yol=dizin)}
     assert {"soru › Need backup", "buyuk › Her sey"} <= hepsi
+    assert "sahte › Backup" not in hepsi  # bölüm adresi hub'ın adresiyle başlamıyor
 
 
 def test_komsular_dar_bolumden_birlikte_gecis_sayisiyla(dizin):
@@ -277,3 +283,20 @@ def test_bolum_adi_aracin_kendi_sozunden_hafif(tmp_path):
         kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
         kur.dizinle(b, tmp_path / "katalog-yok.db")
     assert [a["ad"] for a in kd.aday_listesi("backup", yol=yol)] == ["bbb", "aaa"]
+
+
+def test_web_istemine_maden_haritasi_yalniz_anahtarla(monkeypatch, dizin, tmp_path):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    duz = web.ISTEM.format(ihtiyac="backup")
+    assert web.istem("backup") == duz  # varsayılan kapalı: ölçülen istem
+    monkeypatch.setenv(web.HARITA, "1")
+    metin = web.istem("backup")
+    adresler = [s.removeprefix("- ") for s in metin.split(web.HARITA_METNI)[1].splitlines()]
+    assert metin.startswith(duz) and 0 < len(adresler) <= web.HARITA_AZAMI
+    monkeypatch.setattr(web, "HARITA_AZAMI", 2)
+    assert len(web.istem("backup").split(web.HARITA_METNI)[1].splitlines()) == 2
+    assert all(a.startswith(("https://h.example#", "https://q.example")) for a in adresler)
+    assert web.HARITA_METNI in web.istem("backup", {"is": "Back up files."})
+    assert web.istem("zzzyok") == web.ISTEM.format(ihtiyac="zzzyok")  # eşleşme yok
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
+    assert web.istem("backup") == duz
