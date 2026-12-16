@@ -85,10 +85,16 @@ def test_awesome_maddesi_parcalari_bicim_disi_duser():
     assert kt.awesome_parcalari({"project": "metin"}) == (None, [])
 
 
-def test_paragraf_devam_satirlari_dogrusal():
-    """40 bin devam satırı ikinci dereceden birleştirmede ≈ 1 sn; 200 binde doğrusal kalmalı."""
-    metin = "Package: x\nDescription-en: kisa\n" + " satir satir satir\n" * 200_000
-    basla = time.perf_counter()
+def _islemci_suresi(satir: int) -> float:
+    metin = "Package: x\nDescription-en: kisa\n" + " satir satir satir\n" * satir
+    basla = time.process_time()
     (p,) = kt.paragraflar(metin)
-    assert time.perf_counter() - basla < 1.0
-    assert p["Description-en"].count("\n") == 200_000
+    assert p["Description-en"].count("\n") == satir
+    return time.process_time() - basla
+
+
+def test_paragraf_devam_satirlari_dogrusal():
+    """İkinci dereceden birleştirmede 10 kat satır ≈ 100 kat süre; doğrusalda ≈ 10 kat. Duvar
+    saati yerine işlemci süresi ve iki boyun oranı: yük altında (yanda koşu) düşmez."""
+    kucuk = min(_islemci_suresi(20_000) for _ in range(3))
+    assert _islemci_suresi(200_000) < 30 * kucuk + 0.05
