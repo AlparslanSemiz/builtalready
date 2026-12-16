@@ -185,7 +185,7 @@ def genislet(
         return sonuc
     o = amac.yaz(sonuc, kam.birlestir(o, on.girdi), on.girdi) if amacli else o
     kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
-    with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme deneyi (A1, A1b)
+    with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme (A1, A1b)
         ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
     adlar = _ad_tahmini(sorgu, o, sonuc, amacli)
     kt.birlestir(sonuc, ekler)  # önce birleşir: alt sorgunun canlı okumasındaki 404 de sayılır
@@ -195,8 +195,7 @@ def genislet(
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
     kt.bulunamayani_cikar(sonuc)  # özgünde okunmamış, alt sorguda 404 dönen depo da çıkar
-    if butce.tek_zengin():  # deney A1b: alt sorgular hafifti, ecosyste.ms birleşimde bir kez
-        zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
+    zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])  # alt sorgular hafifti: birleşimde bir kez
     if amacli:  # hakem: modelin kendi ad tahminleri de yargılanır
         sonuc["ad_tahmini"] = {"verilen": o["names"], "bulunan": [a["ad"] for a in adlar]}
     _kapanis(sonuc, ekler, o, (len(adlar), not_))

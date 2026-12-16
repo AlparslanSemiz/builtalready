@@ -104,7 +104,7 @@ def tara(
         if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
-    if butce.butce() is not None or arama["atlanan"]:
+    if arama["kullanilan"] or arama["atlanan"]:
         sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
     sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
     sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
@@ -148,7 +148,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     yok = zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
-    hafif = butce.hafif(sorgu)  # deney A1b: model alt sorgusu yalnız aday toplar
+    hafif = butce.hafif(sorgu)  # A1b: model alt sorgusu yalnız aday toplar
     zg.readme_oku({} if hafif else adaylar, terim, taranamadi)
     komsu = [] if hafif else kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)

@@ -1,6 +1,5 @@
-"""Arama bütçesi deney kolu: kapalıyken davranış aynı (8 varyant), açıkken cümle ve alt sorgular
-toplam bütçeyi aşmaz, liste sonu düşer, atlanan arama kayda yazılır; tek zenginleştirme ve
-süre kapısı ürün yoluna bağlı."""
+"""Arama bütçesi (varsayılan): cümle ve alt sorgular toplam bütçeyi aşmaz, liste sonu düşer,
+atlanan arama kayda yazılır; alt sorgu hafif, ecosyste.ms birleşimde bir kez."""
 
 import json
 
@@ -12,16 +11,12 @@ from omurga.kesif.kurallar import siralama
 CUMLE = "I need a tool that watches my disk space and warns me on slack when it fills up"
 
 
-def test_kapaliyken_varsayilan_acikken_paylar(monkeypatch):
-    monkeypatch.delenv(butce.ANAHTAR, raising=False)
-    assert butce.varyant_payi(CUMLE, 9) == butce.VARSAYILAN
-    monkeypatch.setenv(butce.ANAHTAR, "abc")  # biçim dışı: kapalı
-    assert butce.butce() is None
+def test_paylar(monkeypatch):
     for toplam, beklenen in ((4, (1, 1)), (6, (3, 1)), (8, (2, 2)), (12, (3, 3)), (16, (4, 4))):
         ozgun, alt = butce.paylar(toplam)
         assert (ozgun, alt) == beklenen
         assert ozgun + butce.ALT_AZAMI * alt <= max(toplam, 4)
-    monkeypatch.setenv(butce.ANAHTAR, "12")
+    monkeypatch.setattr(butce, "BUTCE", 12)
     assert butce.varyant_payi(CUMLE, 9) == 3 and butce.varyant_payi("disk usage", 2) == 8
     with butce.alt_sorgular(["disk usage"]):
         assert butce.varyant_payi("disk usage", 2) == 3
@@ -41,7 +36,6 @@ def test_github_ara_butceyi_asmaz_atlanani_kaydeder(monkeypatch):
         return json.dumps({"items": []})
 
     monkeypatch.setattr(kk, "github", sahte)
-    monkeypatch.setenv(butce.ANAHTAR, "8")
     with butce.kayit() as kayit:
         kk.github_ara(CUMLE)
     tam = siralama.varyantlar(CUMLE, kk.sozluk())
@@ -50,42 +44,25 @@ def test_github_ara_butceyi_asmaz_atlanani_kaydeder(monkeypatch):
     assert len(kayit["atlanan"]) == len(tam) - len(aranan)
     assert all(a.endswith(" · bütçe") for a in kayit["atlanan"])
     assert butce.ozet(kayit).endswith(f"atlandı ({len(kayit['atlanan'])} bütçe)")
-    monkeypatch.delenv(butce.ANAHTAR)
-    aranan.clear()
-    kk.github_ara(CUMLE)  # kapalı: bütün varyantlar
-    assert len(aranan) == len(tam)
 
 
-def test_tek_zenginlestirmede_alt_sorgu_hafif(monkeypatch):
-    monkeypatch.delenv(butce.TEK_ZENGIN, raising=False)
-    with butce.alt_sorgular(["disk usage"]):
-        assert not butce.hafif("disk usage")
-    monkeypatch.setenv(butce.TEK_ZENGIN, "1")
+def test_alt_sorgu_hafif():
     with butce.alt_sorgular(["disk usage"]):
         assert butce.hafif("disk usage") and not butce.hafif(CUMLE)
     assert not butce.hafif("disk usage")
 
 
-def test_tek_zenginlestirmede_ekosistem_birlesimde_bir_kez(bos_ag, monkeypatch):
+def test_ekosistem_birlesimde_bir_kez_alt_sorgu_komsu_taramaz(bos_ag, monkeypatch):
     oneri = {"queries": ["disk usage alert", "disk space monitor"], "names": []}
     monkeypatch.setattr(ovm.km, "oneri", lambda s, sor=None: (oneri, ""))
     cagri, komsu = [], []
     monkeypatch.setattr(ovm.zg, "ekosistem", lambda adaylar, notlar: cagri.append(1))
     monkeypatch.setattr(ovm.kc, "komsu_tara", lambda *a: komsu.append(1) or [])
-    monkeypatch.delenv(butce.TEK_ZENGIN, raising=False)
-    ovm.tara(CUMLE)
-    assert len(cagri) == len(komsu) == 3  # kapalı: özgün ve her alt sorgu ayrı zenginleşir
-    cagri.clear()
-    komsu.clear()
-    monkeypatch.setenv(butce.TEK_ZENGIN, "1")
     ovm.tara(CUMLE)
     assert len(cagri) == 2  # özgün tarama + birleşimde bir kez; alt sorgu hafif
     assert len(komsu) == 1  # alt sorgular komşu konu taramaz (README de okumaz)
 
 
-def test_butce_acikken_arama_sayisi_tabloda_kapaliyken_cikti_ayni(bos_ag, monkeypatch):
-    monkeypatch.delenv(butce.ANAHTAR, raising=False)
-    assert "arama" not in ovm.tara("disk usage")
-    monkeypatch.setenv(butce.ANAHTAR, "8")
+def test_arama_sayisi_tabloda(bos_ag):
     sonuc = ovm.tara("disk usage")
     assert sonuc["arama"]["kullanilan"] and "GitHub araması: " in ovm.tablo(sonuc)

@@ -36,8 +36,7 @@ from omurga.kesif.sinav_kol import Olcer, Tara
 
 ALTIN = "omurga/kesif/altin_sorgular.toml"
 DENEY = ("LONCA_DENEY_AMAC", "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL",
-         "LONCA_DENEY_DIL", "LONCA_DENEY_ARAMA_BUTCESI", "LONCA_DENEY_TEK_ZENGIN",
-         "LONCA_WEB")  # fmt: skip  # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
+         "LONCA_DENEY_DIL", "LONCA_WEB")  # fmt: skip  # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
 
 
 @dataclass(frozen=True)
