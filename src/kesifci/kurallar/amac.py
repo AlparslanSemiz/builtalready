@@ -99,6 +99,13 @@ def dislanan(amac: Amac) -> list[str]:
     return [k["metin"] for k in amac["must_not"]]
 
 
+def _istenmiyor(deger: str, must_not: list[Kosul]) -> bool:
+    """Değer istenmeyenlerde de geçiyor mu: "Python denetleyicisi, Python'la yazılmamış" cümlesinde
+    model Python'u hem istenen dil hem istenmeyen yazıyor; açık dışlama geçerlidir."""
+    kalip = rf"(?<!\w){re.escape(deger.casefold())}(?!\w)"
+    return any(re.search(kalip, k["metin"].casefold()) for k in must_not)
+
+
 def kosullar(amac: Amac) -> list[Kosul]:
     """Hakemin koşulları: olmazsa olmazlar, biçim (fark etmez değilse), dil, ortam, istenmeyenler;
     hepsi kaynağıyla. Sayı kesilmez; belirtim yoksa koşul da yok (cümle tek koşul yapılmaz)."""
@@ -106,7 +113,7 @@ def kosullar(amac: Amac) -> list[Kosul]:
     if (b := amac["bicim"])["deger"] in BICIM_METNI:
         zorunlu.append({"tur": "must", "metin": BICIM_METNI[b["deger"]], "kaynak": b["kaynak"]})
     for alan, kalip in (("dil", "written in {}"), ("ortam", "runs on {}")):
-        if (s := amac[alan])["deger"]:
+        if (s := amac[alan])["deger"] and not _istenmiyor(s["deger"], amac["must_not"]):
             metin = kalip.format(s["deger"])
             zorunlu.append({"tur": "must", "metin": metin, "kaynak": s["kaynak"], "alan": alan,
                             "deger": s["deger"]})  # fmt: skip
