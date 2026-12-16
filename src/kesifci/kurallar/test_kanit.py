@@ -161,3 +161,37 @@ def test_istenmeyenin_kanidi_yasak_seyin_kendisini_anar(alinti, durum):
     aday = {"ad": "o/x", "aciklama": "", "konular": [], "dil": "Go",
             "readme_hakem": f"A monitor. It {alinti}."}  # fmt: skip
     assert kh.dogrulanan(aday, kosul, [{"c": 1, "s": "violated", "q": alinti}]) == {1: durum}
+
+
+@pytest.mark.parametrize(
+    ("metin", "tur", "lisans", "durum"),
+    [
+        ("AGPL licensed", "must_not", "AGPL-3.0", "violated"),
+        ("AGPL licensed", "must_not", "MIT", "met"),
+        ("GPL licensed", "must_not", "AGPL-3.0", "violated"),  # GPL istemeyen AGPL de istemez
+        ("GPLv3", "must_not", "GPL-3.0", "violated"),
+        ("permissive license usable in closed-source product", "must", "BSD-3-CLAUSE", "met"),
+        ("permissive license usable in closed-source product", "must", "GPL-3.0", "violated"),
+        ("not GPL licensed", "must", "GPL-3.0", "violated"),
+        ("not GPL licensed", "must", "Apache-2.0", "met"),
+        ("copyleft license", "must_not", "LGPL-2.1", "violated"),
+        ("MIT license", "must", "MIT", "met"),
+        ("AGPL licensed", "must_not", "NOASSERTION", None),  # bilinmeyen lisans: alıntı kuralı
+        ("AGPL licensed", "must_not", "yok", None),
+        ("works with Apache and nginx", "must", "MIT", None),  # sunucu adı, lisans değil
+        ("transmits data", "must", "MIT", None),
+    ],
+)
+def test_lisans_kosulu_github_lisansindan(metin, tur, lisans, durum):
+    assert kanit.lisans_durumu(metin, tur, lisans) == durum
+
+
+def test_lisans_kosulu_hakemin_sozunu_ezer_ve_eler():
+    """Hakem README'den bulamasa da AGPL depo "AGPL olmasın" koşulunda elenir."""
+    kosul = [{"tur": "is", "metin": "pdf text", "kaynak": "girdi"},
+             {"tur": "must_not", "metin": "AGPL licensed", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/pdf", "aciklama": "PDF text extraction library.", "konular": [],
+            "dil": "Python", "readme_hakem": "", "lisans": "AGPL-3.0"}  # fmt: skip
+    denetim = [{"c": 1, "s": "met", "q": "PDF text extraction library"}]
+    durum = kh.dogrulanan(aday, kosul, denetim)
+    assert durum == {1: "met", 2: "violated"} and kh.etiket(kosul, durum)[0] == "elendi"

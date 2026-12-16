@@ -101,7 +101,7 @@ def sonucla(
     duz = {ad: e for ad, (e, _) in etiketler.items()}
     sonuc["adaylar"] = kh.sirala(sonuc["adaylar"], duz, {a["ad"] for _, a in havuz})
     karar = hukum(etiketler, bozuk)
-    onde = next((a["ad"] for a in sonuc["adaylar"] if a["ad"] in durumlar), None)
+    onde = next((a for a in sonuc["adaylar"] if a["ad"] in durumlar), None)
     kanitsiz = [ad for ad, e in duz.items() if e == "bilinmiyor"]
     kapsam_ = {"kaynak": len(sonuc["bakilan_kaynaklar"]), "aday": len(sonuc["adaylar"]),
                "havuz": len(havuz), "yargilanan": len(etiketler), "kosul": len(kosul),
@@ -110,7 +110,10 @@ def sonucla(
     ozet = {"hukum": karar, "neden": bozuk if karar == "belirsiz" else [], "eksik": bozuk,
             "sayilar": {e: n for e in kh.SIRA if e and (n := list(duz.values()).count(e))},
             "kapsam": kapsam_, "etiketler": duz}  # fmt: skip
-    return ozet | ({"ayrinti": ayrinti(onde, kosul, durumlar[onde])} if onde else {})
+    if onde is None:
+        return ozet
+    ay = ayrinti(onde["ad"], kosul, durumlar[onde["ad"]])
+    return ozet | {"ayrinti": ay | {"tam_readme": bool(onde.get("tam_readme"))}}
 
 
 def ozet_satiri(h: dict[str, Any]) -> str:
@@ -120,7 +123,8 @@ def ozet_satiri(h: dict[str, Any]) -> str:
     say, k, ay = h["sayilar"], h["kapsam"], h.get("ayrinti") or {}
     bas = {
         "kullan": f"KULLAN ({say.get('uygun', 0)} adayda iş ve bütün girdi koşulları kanıtlı)",
-        "dogrula": f"ADAY VAR, ŞUNU DOĞRULA: {ay.get('aday')}: {', '.join(ay.get('dogrula', []))}",
+        "dogrula": f"ADAY VAR, ŞUNU DOĞRULA: {ay.get('aday')}: {', '.join(ay.get('dogrula', []))}"
+        + (" (README'nin tamamında kanıtı yok)" if ay.get("tam_readme") else ""),
         "parca": "PARÇASINI AL YA DA ÇATALLA (işi kanıtlı aday yok, kısmen uyan var)",
         "guclu-aday-yok": (
             f"GÜÇLÜ ADAY YOK (yargılanan {k['yargilanan']}, kanıtsız "

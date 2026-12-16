@@ -113,8 +113,8 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
 
 def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) -> dict[int, str]:
     """Koşul başına kanıtlı durum: alıntısı adayın açıklama ya da README'sinde kurala ve yön
-    tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil koşulu GitHub dilinden; öteki her şey
-    "unknown"."""
+    tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil ve lisans koşulu GitHub alanından;
+    öteki her şey "unknown"."""
     v = aday_verisi(a)
     dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
@@ -124,6 +124,8 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
     for i, k in enumerate(kosul, 1):
         if k.get("alan") == "dil":
             durum[i] = kanit.dil_durumu(k["deger"], v["language"])
+        elif k["tur"] != "is" and (s := kanit.lisans_durumu(k["metin"], k["tur"], a.get("lisans"))):
+            durum[i] = s
     return durum
 
 
