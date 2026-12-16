@@ -4,6 +4,8 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/); sürümler [Se
 `--json` sözleşmesindeki kırıcı değişiklik ana sürümü artırır (`docs/json-sozlesmesi.md`).
 
 ## [Yayımlanmadı]
+- Hakem: README'si kısa araca liste açıklaması ve ana sayfa kanıtı; "kullan" için tam README denetimi;
+  hükümde risk notu (`ayrinti.risk`); bağlam artık şart sayılmıyor.
 - `SKILL.md`: yeni projede işi parçalara ayırıp hazırlarını birleştirme akışı; kurmadan çalıştırma (`uvx`).
 
 ## [0.1.0] - 2026-12-16 (alpha)

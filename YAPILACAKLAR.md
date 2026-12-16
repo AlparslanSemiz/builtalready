@@ -1,6 +1,7 @@
 # Yapılacaklar
 
-Sıra budur; biten işaretlenir. Geçmiş: Lonca `kayit/2026-12-15-kesif-2.md`, kararlar `KARARLAR.md`.
+Sıra budur; biten işaretlenir. Geçmiş: Lonca `kayit/2026-12-15-kesif-2.md`, kararlar `KARARLAR.md`,
+testlerden çıkan bulgular `kayit/bulgular.md`.
 
 ## Alpha'dan beta'ya
 - [ ] Kilitli testin kalanı: L3 (az bilinen 40 araç, ilk 10'da ≥ 24), L1b (yeni 20 şartlı ihtiyaç), L4 (hızlı, 45 araç); sınırlar ve sonuçlar `kayit/kilitli-test.md`
@@ -10,10 +11,12 @@ Sıra budur; biten işaretlenir. Geçmiş: Lonca `kayit/2026-12-15-kesif-2.md`, 
 - [ ] Codex incelemesi (kullanım sınırı yüzünden 10. turdan beri yalnız Claude denetledi) ve Gemini önerisi
 
 ## Aramanın eksikleri
-- [ ] README'si kısa araçta ek kanıt: ana sayfa, sürüm notları
-- [ ] Sonuçta risk notu: lisanssız, birkaç günlük depo, ağır ön koşul
-- [ ] README'nin tamamı okunmadan "kullan" denmesin
-- [ ] Amaç belirtimi şart eklemesin, düşürmesin; özgün dildeki terimi korusun
+- [x] README'si kısa araçta ek kanıt: ana sayfa ve liste açıklaması (B4)
+- [x] Sonuçta risk notu: lisanssız, birkaç günlük depo (B6)
+- [x] README'nin tamamı okunmadan "kullan" denmesin (B3)
+- [x] Amaç belirtimi bağlamı şart saymasın (B5)
+- [ ] B3, B4, B5'in isabete etkisi: yanmış L1 ve L2 setlerinde yeniden ölçüm (model sınırı açılınca)
+- [ ] İki model de doluyken Türkçe sorgu (B7): Gemini CLI üçüncü aile ya da yerel çeviri
 - [ ] Stack Exchange'in kalan ≈ 13.300 sorusu (`kesifci kaynak-kur --hub softwarerecs.stackexchange.com`, günde 280 istek), sonra katkısı ölçülür
 - [ ] Show HN dizini: Hacker News'ten seçilmemiş sorularla yeniden ölçülür
 - [ ] Model CLI'ı kasa'nın WSL'inde erişilir olsun

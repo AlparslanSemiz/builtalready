@@ -1,14 +1,17 @@
 """README'si kısa aracın ek kanıtı: liste açıklaması, ana sayfa, robots.txt, adres süzgeci."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
-from kesifci import ek_kanit
+from kesifci import ek_kanit, hakem, toplu
 from kesifci import kaynak_dizini as kd
+from kesifci import zengin as zg
 from kesifci._dis import Taranamadi, ag
 from kesifci.kurallar import hakem as kh
-from kesifci.kurallar import hukum, kanit
+from kesifci.kurallar import hukum, kanit, temel
+from kesifci.test_hakem import sonuc
+from kesifci.test_hiz import dugum
 
 SAYFA = """<html><head><title>Wiki</title><style>.x{}</style>
 <meta name="description" content="A simple wiki engine."></head><body><nav>Pricing</nav>
@@ -23,14 +26,14 @@ def _aday(**ek):
 
 @pytest.fixture(name="ag_sahte")
 def _ag_sahte(monkeypatch):
-    sayfalar = {"https://wiki.example/": SAYFA}
+    sayfalar: dict[str, str | Taranamadi] = {"https://wiki.example/": SAYFA}
 
     def oku(adres):
         if adres not in sayfalar:
             raise Taranamadi("yok", None, ag.Http(404))
-        if isinstance(sayfalar[adres], Exception):
-            raise sayfalar[adres]
-        return sayfalar[adres]
+        if isinstance(cevap := sayfalar[adres], Taranamadi):
+            raise cevap
+        return cevap
 
     monkeypatch.setattr(ek_kanit.kk, "https_oku", oku)
     monkeypatch.setattr(kd, "acik", lambda: False)
@@ -59,6 +62,8 @@ def test_ek_kanit_sarti_kanitlar_alinti_iki_kaynaga_yayilamaz(ag_sahte):
     metin = kanit.metin(v["readme"], v["homepage_and_lists"])
     assert kanit.gecerli("A simple wiki engine", metin)
     assert not kanit.gecerli("See the site Wiki A simple wiki", metin)
+    sinir = kanit.metin("backup tool", "without config")  # olumsuzluk da parçayı aşmaz
+    assert not kanit.gecerli("backup tool without", sinir)
 
 
 def test_hizli_kosuda_uzun_readmede_ve_izinsizde_sayfa_okunmaz(ag_sahte):
@@ -98,3 +103,28 @@ def test_risk_yeni_ve_lisanssiz_depoyu_soyler_eskiyi_ve_bilinmeyeni_soylemez():
     assert hukum.riskler(yeni, bugun) == ["lisans algılanmadı", "2 günlük depo"]
     assert hukum.riskler({"ad": "o/x", "dogum": "2026-11-16"}, bugun) == []  # 30 gün: yeni değil
     assert hukum.riskler({"ad": "o/x"}, bugun) == []
+
+
+def test_ana_sayfa_adresi_githubdan_hakemin_istemine_ve_riske_ulasir(
+    ag_sahte, modelli, monkeypatch
+):
+    """Uçtan uca: GraphQL düğümü → canlı satır → `tazele` → README okuma → istem ve risk notu."""
+    bugun = datetime.now(UTC).date().isoformat()
+    r = dugum("o/wiki", homepageUrl="http://wiki.example", createdAt=bugun, licenseInfo=None)
+    canli = temel.aday_repodan(toplu.rest_bicimi(r))
+    monkeypatch.setattr(zg, "_canli", lambda ad: canli if ad == "o/wiki" else None)
+    monkeypatch.setattr(zg.toplu, "onoku", lambda adlar: None)
+    monkeypatch.setattr(hakem.kk, "gh_oku", lambda *a, **k: "See the site.")
+    s = sonuc() | {"ad_tahmini": {}}
+    s["adaylar"] = [{"ad": "o/wiki", "aciklama": "wiki", "kaynak": ["katalog"]}]
+    zg.tazele(s)
+    istemler = []
+
+    def sor(istem):
+        istemler.append(istem)
+        return {"items": [{"id": 1, "checks": [], "why": "-"}]}
+
+    hakem.degerlendir(s, sor, derin=True)
+    assert "No database is required." in istemler[0] and ag_sahte
+    risk = s["hakem"]["ayrinti"]["risk"]
+    assert "lisans algılanmadı" in risk and risk[-1] == "0 günlük depo"

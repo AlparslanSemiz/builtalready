@@ -38,7 +38,7 @@ Aklındaki çözümü değil ihtiyacı yaz ("hook guard" değil "yıkıcı komut
 **Hükmü okuma (`hakem.hukum`, yalnız derin):**
 | hüküm | ne yap |
 |---|---|
-| `kullan` | işi ve bütün şartları README alıntısıyla kanıtlı; `hakem.ayrinti.haric_bilinmiyor` doluysa onu elle doğrula |
+| `kullan` | işi ve bütün şartları aracın kendi metniyle kanıtlı (README, ana sayfa ya da liste); `hakem.ayrinti.risk` varsa oku; `hakem.ayrinti.haric_bilinmiyor` doluysa onu elle doğrula |
 | `dogrula` | işi yapan aday var, `hakem.ayrinti.dogrula`daki şartın kanıtı yok: README ve belgesine kendin bak |
 | `parca` | işi kanıtlı aday yok, bir parçasını yapan var: parçasını al ya da çatalla |
 | `guclu-aday-yok` | bakılanların hiçbirinde iş kanıtlı değil; yokluk kanıtı değildir, başka söyleyişle bir kez daha sor |
