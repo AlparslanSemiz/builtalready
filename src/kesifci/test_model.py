@@ -389,3 +389,11 @@ def test_onbellek_otuz_gunden_eskiyse_ve_taze_istenirse_yeniden_sorar(modelli):
         assert len(sorulan) == beklenen
     km.oneri(CUMLE, sor, taze=True)  # yeni yazılan kayıt taze ama `taze` önbelleği atlar
     assert len(sorulan) == 3
+
+
+def test_dil_kapisi_turkce_ve_kosullu_kisa_sorgu_modele_ingilizce_kisa_gitmez(monkeypatch):
+    kisa = ("pdf birleştirme", "linter without node")
+    monkeypatch.delenv("LONCA_DENEY_DIL", raising=False)
+    assert not any(km.cumle_mi(m) for m in kisa)
+    monkeypatch.setenv("LONCA_DENEY_DIL", "1")
+    assert all(km.cumle_mi(m) for m in kisa) and not km.cumle_mi("reverse proxy")

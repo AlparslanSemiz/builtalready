@@ -35,7 +35,7 @@ from omurga.kesif._dis import (
     sema,
     toml_oku,
 )
-from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import kosul, siralama
 from omurga.kesif.kurallar import tablo as kt
 
 ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişince SURUM artar
@@ -57,8 +57,16 @@ class ModelYok(Exception):
 
 
 def cumle_mi(sorgu: str) -> bool:
-    """Uzun cümle: arama terimi `siralama.UZUN`'dan çok (kısa sorgu model görmez)."""
+    """Uzun cümle: arama terimi `siralama.UZUN`'dan çok (kısa sorgu model görmez). Deney P2
+    (`acik("DIL")`): Türkçe ya da olumsuz koşullu kısa sorgu da (sözlük yalnız İngilizce)."""
+    if acik("DIL") and (kosul.turkce_mi(sorgu) or kosul.kosullu_mu(sorgu)):
+        return True
     return len(siralama.terimler(sorgu, kk.sozluk())[0]) > siralama.UZUN
+
+
+def acik(parca: str) -> bool:
+    """Deney parçası açık mı (`LONCA_DENEY_<PARCA>=1`; T10: AMAC, DIL, HAKEM). Ölçülerek alınır."""
+    return os.environ.get(f"LONCA_DENEY_{parca}") == "1"
 
 
 def suz(veri: dict) -> dict:
