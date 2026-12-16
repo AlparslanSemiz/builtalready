@@ -13,7 +13,9 @@ from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi, ag
+from omurga.kesif.conftest import ORTAK
 from omurga.kesif.conftest import kaynak_satiri as _s
+from omurga.kesif.kaynak_okur import Satir
 
 
 def _github(monkeypatch, *, arsivli=(), yok=(), hata=(), yeni_ad=None):
@@ -219,3 +221,44 @@ def test_dizin_adayi_eksik_sonucu_tam_gostermez(monkeypatch, dizin, tmp_path, ca
     cikti = capsys.readouterr().out
     assert cikis.value.code == ovm.EKSIK_CIKIS and "restic/restic" in cikti
     assert cikti.startswith("SONUÇ EKSİK: hn taranamadı")
+
+
+def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkeypatch, tmp_path):
+    """Dizindeki eski ad (11ty/eleventy) doğrulamada yeni ada (11ty/buildawesome) döner: listedeki
+    yeni adla aynı aday bir kez görünür; "N listede" iki adın listelerini birleştirir (h1 ile
+    kopyası h2 tek, maden satırı sayılmaz)."""
+    yol = tmp_path / "k.db"
+    eski, yeni = "https://github.com/11ty/eleventy", "https://github.com/11ty/buildawesome"
+    with contextlib.closing(kur.ac(yol)) as b:
+        for hub, adres, ortak in (("h1", eski, ORTAK), ("h2", eski, ORTAK), ("h3", yeni, [])):
+            satirlar = [
+                *ortak,
+                _s("SSG", "e", adres, "static site generator"),
+                _s("SSG", "w", "https://w.example/x", "static site generator site"),
+            ]
+            kd.yaz(b, hub, kd.Hub(hub, "https://h", "k", ""), satirlar)  # fmt: skip
+        maden = Satir("SSG", eski, "e", eski, "static site generator")
+        kd.yaz(b, "h4", kd.Hub("h4", "https://h", "k", ""), [maden])
+        kur.dizinle(b, tmp_path / "katalog-yok.db")
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(yol))
+    _github(monkeypatch, yeni_ad={"11ty/eleventy": "11ty/buildawesome"})
+    sonuc = _sonuc(0)
+    sonuc["adaylar"] = [{"ad": "11ty/buildawesome", "link": yeni, "kaynak": []},
+                        {"ad": "W", "link": "https://www.w.example/x/", "kaynak": []}]  # fmt: skip
+    ky.yuvala(sonuc, "static site generator")
+    assert [a["ad"] for a in sonuc["adaylar"]] == ["11ty/buildawesome", "W"]
+    assert sonuc["adaylar"][0]["listede"] == 2 and "dizin_dogrulanmadi" not in sonuc
+    sonuc["adaylar"] = [{"ad": "o/onde", "link": "https://github.com/o/onde"}, *sonuc["adaylar"]]
+    monkeypatch.setattr(ky.kd, "komsular", lambda *_: [{"depo": "11ty/eleventy"}])
+    ky.komsu_ekle(sonuc)
+    assert sonuc["dizin_komsu"] == [] and len(sonuc["adaylar"]) == 3
+
+
+def test_iki_dizin_adayi_ayni_yeni_ada_donerse_bir_kez(monkeypatch, tmp_path):
+    satirlar = [_s("B", "a", "https://github.com/o/eski", "backup backup"),
+                _s("B", "b", "https://github.com/o/yeni", "backup")]  # fmt: skip
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(_kucuk_dizin(tmp_path, satirlar)))
+    _github(monkeypatch, yeni_ad={"o/eski": "o/yeni"})
+    sonuc = _sonuc(0)
+    ky.yuvala(sonuc, "backup")
+    assert [a["ad"] for a in sonuc["adaylar"]] == ["o/yeni"]

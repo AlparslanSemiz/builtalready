@@ -87,6 +87,11 @@ KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikle
 )
 
 LISTEDE = "SELECT anahtar, hub_sayisi FROM arac WHERE anahtar IN (SELECT value FROM json_each(?))"
+BIRLESIK = (  # birkaç adın (yeniden adlandırılan depo) bağımsız hub sayısı, `arac` kuralıyla
+    "SELECT count(DISTINCT coalesce(k.kume, s.hub)) FROM tam s "
+    "LEFT JOIN hub_kume k ON k.hub = s.hub "
+    "WHERE s.anahtar IN (SELECT value FROM json_each(?)) AND s.adres != s.bolum_adres"
+)
 
 
 class Hub(NamedTuple):
@@ -230,13 +235,21 @@ def acik() -> bool:
     return os.environ.get("LONCA_KAYNAK_DIZINI") != "0" and dizin_yolu().is_file()
 
 
-def liste_sayilari(adaylar: list[Aday], yol: pathlib.Path | None = None) -> None:
+def liste_sayilari(
+    adaylar: list[Aday], yol: pathlib.Path | None = None, takma: dict[str, set[str]] | None = None
+) -> None:
     """Her adaya dizinde kaç bağımsız listede geçtiği (`listede`; yalnız gösterim, sıra ve hakem
-    görmez). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    görmez). Bilinen yeniden adlandırmada (`takma`: yeni ad → eski adlar, doğrulamadan) iki adın
+    listeleri birleşir; bilinmiyorsa ad olduğu gibi sayılır. Dosya yoksa ya da bozuksa
+    `Uygulanamaz`."""
     anahtarlar = {_anahtar(a["ad"] if depo_mu(a["ad"]) else a["link"]): a for a in adaylar}
     with _baglan(yol) as b:
         for anahtar_, sayi in b.execute(LISTEDE, (json.dumps(list(anahtarlar)),)):
             anahtarlar[anahtar_]["listede"] = sayi
+        for yeni, eskiler in (takma or {}).items():
+            if yeni in anahtarlar:
+                adlar = json.dumps([yeni, *eskiler])
+                anahtarlar[yeni]["listede"] = b.execute(BIRLESIK, (adlar,)).fetchone()[0]
 
 
 def sinav_tara(sorgu: str, _model: object = None) -> dict[str, Any]:
