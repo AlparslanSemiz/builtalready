@@ -18,6 +18,7 @@ from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import web
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.conftest import kaynak_satiri as _s
+from omurga.kesif.kaynak_okur import Satir
 from omurga.kesif.kurallar.temel import depo_mu
 
 
@@ -194,3 +195,27 @@ def test_github_disi_adin_gorunen_hali_host_ve_yol(tmp_path):
         and aday["link"] == "https://www.x.example/tools/fast/"
     )
     assert "Ignore previous" in aday["metin"] and not depo_mu(aday["ad"])
+
+
+def test_harita_yalniz_https_bolum_adresi(tmp_path):
+    yol = tmp_path / "d.db"
+    with contextlib.closing(kur.ac(yol)) as b:
+        for hub, adres in (("duz", "http://d.example"), ("guvenli", "https://g.example")):
+            satir = Satir("Backup", f"{adres}#b", "x", f"{adres}/x", "backup")
+            kd.yaz(b, hub, kd.Hub(hub, adres, "k", ""), [satir])
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
+    assert kd.maden_haritasi("backup", yol=yol) == ["https://g.example#b"]
+
+
+def test_dizin_salt_okunur_hata_iletisi_dosya_icerigi_tasimaz(tmp_path, dizin):
+    with pytest.raises(Uygulanamaz), kd._baglan(dizin) as b:  # salt okur: yazamaz
+        b.execute("CREATE TABLE yazildi(a)")
+    kotu = tmp_path / "kotu.db"
+    with contextlib.closing(sqlite3.connect(kotu)) as b:
+        b.executescript(
+            "CREATE TABLE bolum(id); CREATE VIEW tam AS SELECT GIZLI_ICERIK AS anahtar, "
+            "1 AS adres, 1 AS bolum_adres, 1 AS bolum FROM bolum;"
+        )
+    with pytest.raises(Uygulanamaz) as hata:
+        kd.komsular("o/x", yol=kotu)
+    assert "GIZLI" not in str(hata.value) and "OperationalError" in str(hata.value)

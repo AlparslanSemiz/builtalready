@@ -264,3 +264,12 @@ def test_iki_dizin_adayi_ayni_yeni_ada_donerse_bir_kez(monkeypatch, tmp_path):
     sonuc = _sonuc(0)
     ky.yuvala(sonuc, "backup")
     assert [a["ad"] for a in sonuc["adaylar"]] == ["o/yeni"]
+
+
+def test_yuva_ayiklamasi_buyuk_kucuk_harf_duyarsiz(monkeypatch, dizin):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    _github(monkeypatch)
+    sonuc = _sonuc(0)
+    sonuc["adaylar"] = [{"ad": "Restic/Restic", "link": "https://github.com/Restic/Restic"}]
+    ky.yuvala(sonuc, "backup")
+    assert [a["ad"].lower() for a in sonuc["adaylar"]].count("restic/restic") == 1
