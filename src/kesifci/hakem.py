@@ -26,7 +26,7 @@ from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import hukum
 from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 
-SURUM, SURE = "1", 45
+SURUM, SURE, IKINCI_SURE = "1", 45, 120
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
 TERS = {"codex": "claude", "claude": "codex"}
@@ -68,9 +68,8 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     okunamadi = readme_oku([a for _, a in havuz])
     istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
     aile, model, not_ = bagdastirici(web.get("aile"))
-    sor = sor or sorucu(aile, model)
     try:
-        veri, _ = mc.onbellekli(_soru(istem, aile, model), sor)
+        veri, _ = mc.onbellekli(_soru(istem, aile, model), sor or sorucu(aile, model))
     except mc.ModelYok as yok:
         neden = f"hakem kullanılamadı ({aile}): {yok}" + (f"; {not_}" if not_ else "")
         sonuc["hakem"] = {"hukum": None, "neden": neden}
@@ -80,7 +79,8 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     bozuk = hukum.kapsam(sonuc, len(yargi[0]), len(havuz), cevap)
     notlar = [not_] if not_ else []
     if derin:
-        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile}\n{model}", sor))
+        ikinci = sor or sorucu(aile, model, IKINCI_SURE)
+        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile}\n{model}", ikinci))
         notlar.append(notu)
     sonuc["hakem"] = hukum.sonucla(sonuc, (havuz, kosul), yargi, bozuk)
     sonuc["hakem"] |= {"bagdastirici": f"{aile}/{model}", "butce_disi": butce.atlanan_sayisi(),
@@ -95,8 +95,9 @@ def ikinci_bakis(
     sonuc: dict[str, Any], kosul: list[kam.Kosul], yargi: hukum.Yargi, sorucu_: tuple[str, Sorucu]
 ) -> tuple[hukum.Yargi, str]:
     """İkinci bakış (yalnız `--derin`, I-406): işi kanıtlı ilk `IKINCI_ADAY` adayın bilinmeyen
-    "girdi" zorunluları TEK ek hakem çağrısıyla, tam README'yle (`kh.odakli_readme`, aday başına
-    en çok `kh.TAM_README` harf) sorulur; aynı alıntı kuralı. Kanıtlanan koşul ilk yargıyı
+    "girdi" zorunluları TEK ek hakem çağrısıyla (süre kutusu `IKINCI_SURE`), tam README'yle
+    (`kh.odakli_readme`, aday başına en çok `kh.TAM_README` harf), ad karmasıyla karışık sırada
+    sorulur; aynı alıntı kuralı, kanıtlı durum ezilmez. Kanıtlanan koşul ilk yargıyı
     günceller. Çağrı düşerse ilk yargı kalır; (yargı, not)."""
     etiketler, durumlar = yargi
     secilen = [a for a in sonuc["adaylar"]
@@ -109,7 +110,7 @@ def ikinci_bakis(
     terim = {s for k in alt for s in k["metin"].casefold().split() if len(s) > 3}
     tam = [a | {"readme_hakem": kh.odakli_readme(_tam_readme(a), terim),
                 "readme_azami": kh.TAM_README} for a in secilen]  # fmt: skip
-    alt_havuz = list(enumerate(tam, 1))
+    alt_havuz = kh.havuz(tam)  # ilk bakıştaki gibi ad karmasıyla, sıra bilgisi olmadan
     istem = kh.istem(sonuc["amac"], alt, alt_havuz, sonuc["aranan"])
     try:
         veri, _ = mc.onbellekli(_soru(istem, *sorucu_[0].split("\n")), sorucu_[1])
@@ -168,18 +169,19 @@ def readme_oku(adaylar: list[dict[str, Any]]) -> int:
     return hata
 
 
-def sorucu(aile: str, model: str) -> Sorucu:
-    """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`)."""
+def sorucu(aile: str, model: str, sure: float | None = None) -> Sorucu:
+    """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`); süre kutusu `sure`, verilmezse
+    ailenin olağanı (ikinci bakış `IKINCI_SURE`)."""
     if aile == "codex":
-        return functools.partial(mc.codex_sor, sema_adi="kesif_hakem")
-    return functools.partial(claude_sor, model=model)
+        return functools.partial(mc.codex_sor, sema_adi="kesif_hakem", sure=sure or mc.ZAMAN_ASIMI)
+    return functools.partial(claude_sor, model=model, sure=sure or SURE)
 
 
-def claude_sor(istem: str, model: str) -> dict:
+def claude_sor(istem: str, model: str, sure: float = SURE) -> dict:
     """Claude'a araçsız tek soru (tek kurulum `mc.claude_kosucu`; `ClaudeKosucu.goz`: araç
     çağrısı görülürse çıktı atılır); cevap yoksa `ModelYok` (yalnız hata sınıfı)."""
     with tempfile.TemporaryDirectory(prefix="kesif-hakem-") as dizin:
-        kosucu = mc.claude_kosucu(Path(dizin), "", model, SURE)
+        kosucu = mc.claude_kosucu(Path(dizin), "", model, sure)
         cikti, olcu = kosucu.goz(istem, sema.oku("kesif_hakem"))
     if cikti is None:
         raise mc.ModelYok(f"claude: {str(olcu.get('hata') or 'cevap yok').split(':', 1)[0][:80]}")

@@ -259,3 +259,57 @@ def test_odakli_readme_bas_ve_kosul_paragraflari():
     sonuc_ = kh.odakli_readme(uzun, {"matrix"})
     assert len(sonuc_) <= kh.TAM_README and sonuc_.startswith("A" * 100)
     assert "sends to Matrix rooms" in sonuc_ and "B" * 100 not in sonuc_
+
+
+def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modelli, monkeypatch):
+    """İkinci bakış yalnız işi kanıtlı (doğrula) adayları sorar, adaylar ilk bakıştaki gibi ad
+    karmasıyla ve sıra bilgisi olmadan gider; kanıtlı durum ikinci bakışta ezilmez."""
+    from omurga.kesif.kurallar import hakem as kh
+
+    amac = kam.birlestir({"is": "Lint markdown.", "must": [
+        {"metin": "lint markdown", "kaynak": "girdi"}, {"metin": "fix files", "kaynak": "girdi"}]},
+        None)  # fmt: skip
+    kosul = [kh.is_kosulu(amac, "x", is_varsayim=False), *kam.kosullar(amac)]
+    adlar = ["o/z", "o/b", "o/uygun", "o/a"]  # sıra: o/z önde
+    s = {"aranan": "x", "amac": amac, "adaylar": [{"ad": a} for a in adlar]}
+    durum = {"o/z": {1: "met", 2: "met", 3: "unknown"}, "o/b": {1: "met", 2: "unknown", 3: "met"},
+             "o/uygun": {1: "met", 2: "met", 3: "met"},
+             "o/a": {1: "met", 2: "unknown", 3: "met"}}  # fmt: skip
+    yargi = ({a: kh.etiket(kosul, d) for a, d in durum.items()}, durum)
+    readme = "It does not lint markdown or fix files at all, sadly."
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: readme)
+    sorulan = []
+
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        bozan = [{"c": c, "s": "violated", "q": "does not lint markdown or fix files"}
+                 for c in (1, 2)]  # fmt: skip
+        return {"items": [{"id": v["id"], "checks": bozan, "why": "w"} for v in veri]}
+
+    (etiketler, durumlar), _ = hakem.ikinci_bakis(s, kosul, yargi, ("claude\nsonnet", sor))
+    veri = json.loads(sorulan[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+    beklenen = kh.havuz([{"ad": a} for a in ("o/z", "o/b", "o/a")])
+    assert [(v["id"], v["name"]) for v in veri] == [(i, a["ad"]) for i, a in beklenen]
+    assert durumlar["o/z"][2] == "met" and durumlar["o/b"][3] == "met"  # kanıtlı ezilmez
+    assert durumlar["o/z"][3] == "violated" and etiketler["o/z"][0] == "elendi"
+
+
+def test_ikinci_bakisin_sure_kutusu_120(hakemli, monkeypatch):
+    sureler, asil = [], hakem.sorucu
+
+    def sorucu(aile, model, sure=None):
+        sureler.append(sure)
+        return _ikinci_sahte([])
+
+    monkeypatch.setattr(hakem, "sorucu", sorucu)
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: "# x\nA markdown linter.")
+    hakem.degerlendir(sonuc(), derin=True)
+    assert sureler == [None, hakem.IKINCI_SURE] and hakem.IKINCI_SURE == 120
+    kosulan = []
+    cikti = json.dumps({"type": "result", "structured_output": CEVAP, "num_turns": 1})
+    monkeypatch.setattr(
+        claude_cli, "kos", lambda _k, ortam: kosulan.append(ortam) or (0, cikti, "")
+    )
+    asil("claude", "sonnet", hakem.IKINCI_SURE)("istem")
+    assert kosulan[-1].zaman_asimi == 120

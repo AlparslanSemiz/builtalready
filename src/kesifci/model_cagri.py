@@ -85,9 +85,10 @@ def claude_kosucu(dizin: Path, araclar: str, model: str, sure: float) -> ClaudeK
     return dataclasses.replace(kosucu, model=model, ortam=ortam)
 
 
-def codex_sor(istem: str, sema_adi: str = "kesif_model") -> dict:
-    """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
-    goz = codex_goz(sema_adi)
+def codex_sor(istem: str, sema_adi: str = "kesif_model", sure: float = ZAMAN_ASIMI) -> dict:
+    """Codex'e tek soru (süre kutusu `sure`); cevap yoksa `ModelYok` (göz bağdaştırıcısının hata
+    nedeniyle)."""
+    goz = codex_goz(sema_adi, sure)
     olcum = goz.olcum
     veri = goz.sor(istem)
     if veri is None:  # ham hata (stderr) tabloya girmez: yalnız sınıfı ("codex 3", "süre ...")
