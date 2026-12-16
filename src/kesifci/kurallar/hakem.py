@@ -1,4 +1,4 @@
-"""Keşifçi hakemi (saf; tur 10 T4, `LONCA_DENEY_HAKEM=1`): kaynaşmış listenin ilk `HAVUZ` adayı
+"""Keşifçi hakemi (saf; derin koşuda): kaynaşmış listenin ilk `HAVUZ` adayı
 ve modelin doğrulanmış ad tahminleri amaç belirtiminin koşullarıyla (`kurallar/amac.kosullar`)
 hakeme sorulur. Hakem kördür: yalnız ad, açıklama, konu, dil ve README girişini görür; yıldız,
 indirme, sıra görmez, adaylar ad karmasıyla karışık verilir. Aday metni güvenilmeyen veridir:

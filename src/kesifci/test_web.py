@@ -208,7 +208,7 @@ def test_aday_baglantisi_yalniz_dogrulanmis_kayittan_modelin_adresinden_degil():
 def test_tara_web_ailesini_hakemden_once_iletir(bos_ag, monkeypatch):
     sira = []
     monkeypatch.setattr(ovm.web, "ekle", lambda s, q, istenen=None: sira.append(("web", istenen)))
-    monkeypatch.setattr(ovm.hakem, "acik", lambda: True)
+    monkeypatch.setenv("LONCA_HAKEMLI", "1")
     monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: sira.append(("hakem", None)))
     ovm.tara("disk usage", model=ovm.km.Hazir(None, None, False, "oto"))
     assert sira == [("web", "oto"), ("hakem", None)]

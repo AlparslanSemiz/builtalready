@@ -1,4 +1,4 @@
-"""Keşifçi hakemi (tur 10 T4; açma `LONCA_DENEY_HAKEM=1`, amaç belirtimini de açar): amaç
+"""Keşifçi hakemi (derin koşuda açık; seçim `amac.acik`, amaç belirtimiyle birlikte): amaç
 belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
 çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
 Bağdaştırıcı `LONCA_HAKEM=codex|claude` (yalnız o); verilmezse arayanın tersi (`aile.sirali`:
@@ -28,17 +28,12 @@ from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 SURUM, SURE, IKINCI_SURE = "2", 90, 120
 ACIK = {"unknown", kanit.SUPHELI}  # ikinci bakışta sorulacak durumlar
 PARCA = 12  # tek çağrıda aday: havuz bölünür, parçalar aynı anda (46 aday tek çağrıda 58 sn)
-ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
+BAGDASTIRICI, MODEL = "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
 TERS = aile.TERS
 ARAYAN = "codex"  # öneri adımının ilk ailesi (aile bilinmezse arayan sayılır)
 IKINCI_ADAY = 5  # ikinci bakışta en çok bu kadar işi kanıtlı aday
 WEB_HAVUZ = 12  # web sırasının ilk bu kadarı havuzda (kaynaşmış listede gerilerde kalsa da)
-
-
-def acik() -> bool:
-    """Hakem deneyi açık mı."""
-    return os.environ.get(ANAHTAR) == "1"
 
 
 def bagdastirici(arayan: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:

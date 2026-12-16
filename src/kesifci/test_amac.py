@@ -62,7 +62,6 @@ def test_istenmeyen_hicbir_aramaya_girmez_belirtim_sonucta(amacli):
 
 def test_kapaliyken_eski_istem_ve_amac_alani_yok(modelli, monkeypatch):
     monkeypatch.delenv(amac.ANAHTAR, raising=False)
-    monkeypatch.delenv("LONCA_DENEY_HAKEM", raising=False)
     sor, sorulan = sayan({"queries": ["reverse proxy"], "names": ["caddy"]})
     s = km.genislet(CUMLE, lambda q: sonuc([aday("x/y")]) | {"aranan": q}, sor)
     assert sorulan == [km.ISTEM + CUMLE]
@@ -153,12 +152,20 @@ def test_sahibi_tutmayan_ad_depo_adiyla_cozulur_yalniz_amacta(modelli):
     assert amac.ad_coz(["yanlis/caddy"], []) == []  # kapalıyken eski çözüm
 
 
-def test_hakem_anahtari_amac_belirtimini_acar(monkeypatch):
-    monkeypatch.delenv(amac.ANAHTAR, raising=False)
-    monkeypatch.delenv("LONCA_DENEY_HAKEM", raising=False)
-    assert not amac.acik()
-    monkeypatch.setenv("LONCA_DENEY_HAKEM", "1")
-    assert amac.acik()
+def test_belirtim_ve_hakem_derinde_acik_hizlida_kapali_anahtar_ikisini_de_yonetir(
+    bos_ag, monkeypatch
+):
+    cagrilan = []
+    monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: cagrilan.append(derin))
+    monkeypatch.setattr(km, "genislet", lambda sorgu, tek, on: tek(sorgu))
+    for anahtar, hizli, derin in ((None, False, True), ("1", True, True), ("0", False, False)):
+        monkeypatch.delenv(amac.ANAHTAR, raising=False)
+        if anahtar:
+            monkeypatch.setenv(amac.ANAHTAR, anahtar)
+        for istenen, acik in ((False, hizli), (True, derin)):
+            cagrilan.clear()
+            ovm.tara("pdf merge tool", model=km.Hazir(derin=istenen))
+            assert (amac.acik(istenen), bool(cagrilan)) == (acik, acik), (anahtar, istenen)
 
 
 def test_ihtiyac_json_ozel_secenekle_birlikte_verilmez_bozuk_json_cikis_2(monkeypatch, capsys):
@@ -237,3 +244,19 @@ def test_cagiranin_kosullari_sinira_sigmazsa_cikis_2_acik_ileti(monkeypatch, cap
     with pytest.raises(SystemExit) as cikis:
         _komut(monkeypatch, ["x y", *[a for i in range(9) for a in ("--kisit", f"k{i}")]])
     assert cikis.value.code == 2 and "must: en çok 8 koşul (9 verildi)" in capsys.readouterr().err
+
+
+def test_derin_kosuda_model_belirtimi_de_verir_hizlida_vermez(modelli, monkeypatch):
+    """`tara` → `genislet` → `oneri` yolu: derin koşu anahtarsız da belirtim şemasını ister."""
+    monkeypatch.delenv(amac.ANAHTAR, raising=False)
+    semalar = []
+
+    def ailece(aileler, soru, sor, taze):
+        semalar.append(soru("codex").sema)
+        raise km.ModelYok("yalnız şema")
+
+    monkeypatch.setattr(km.mc, "ailece", ailece)
+    for derin in (False, True):
+        km.genislet(CUMLE, lambda q: {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": [],
+                                      "aranan": q}, on=km.Hazir(derin=derin))  # fmt: skip
+    assert semalar == ["kesif_model", "kesif_amac"]

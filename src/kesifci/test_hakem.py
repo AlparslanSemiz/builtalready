@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from omurga.kesif import butce, hakem, kucuk
+from omurga.kesif import amac, butce, hakem, kucuk
 from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
@@ -35,7 +35,7 @@ def sonuc() -> dict[str, Any]:
 
 @pytest.fixture
 def hakemli(modelli, monkeypatch):
-    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    monkeypatch.setenv(amac.ANAHTAR, "1")
     okunan = []
 
     def gh(yol, parametre=None, ham=False):
@@ -122,10 +122,10 @@ def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypat
     monkeypatch.setattr(
         ovm.hakem, "degerlendir", lambda s, derin: cagri.append((s["aranan"], derin))
     )
-    monkeypatch.delenv(hakem.ANAHTAR, raising=False)
+    monkeypatch.delenv(amac.ANAHTAR, raising=False)
     ovm.tara("disk usage")
     assert cagri == []
-    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    monkeypatch.setenv(amac.ANAHTAR, "1")
     ovm.tara("disk usage", model=False)
     assert cagri == []
     ovm.tara("disk usage")
