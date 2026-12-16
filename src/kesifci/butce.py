@@ -95,6 +95,11 @@ def kayit() -> Iterator[dict[str, list[str]]]:
         KAYIT.update(onceki)
 
 
+def atlanan_sayisi() -> int:
+    """Açık kayıtta bütçe dışı kalan arama sayısı (hüküm satırına; kayıt kapalıysa 0)."""
+    return len(KAYIT["atlanan"] or [])
+
+
 def yaz(alan: str, sorgu: str) -> None:
     """Açık kayda bir arama ekler (`kullanilan` ya da `atlanan: neden`)."""
     with KILIT:

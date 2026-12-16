@@ -20,7 +20,7 @@ from omurga.kesif.kurallar.temel import Aday
 HAVUZ, README_AZAMI = 25, 1200
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
-KULLANILIR = ("uygun", "is_kanitli")  # işi kanıtlı, girdi koşulu çiğnenmemiş
+KULLANILIR = ("uygun", "is_kanitli")  # işi kanıtlı, girdi koşulu çiğnenmemiş (kanıtlı aday)
 ISTEM = """You review whether existing open-source tools satisfy a software need.
 Conditions are numbered C1..Cn. For EVERY candidate return one check per condition:
 - type "is" (the job itself): s="met" if the candidate's text states it does this job; "violated"
@@ -107,12 +107,17 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
     return durum
 
 
+def girdi_zorunlu(kosul: list[Kosul]) -> list[int]:
+    """Kaynağı "girdi" olan zorunluların (olmazsa olmaz, biçim, dil, ortam) numaraları."""
+    return [i for i, k in enumerate(kosul, 1) if k["tur"] == "must" and k["kaynak"] == "girdi"]
+
+
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     """(etiket, kanıtla karşılanan zorunlu sayısı; iş dahil). Etiket: `elendi` (kaynağı "girdi"
-    olan bir koşulu kanıtla çiğniyor), `uygun` (iş ve bütün zorunlular kanıtlı, ihlal yok),
-    `is_kanitli` (iş kanıtlı; kalan zorunlu bilinmiyor ya da yalnız varsayım çiğnenmiş),
-    `varsayim_ihlal` (iş kanıtsız, varsayım çiğnenmiş), `kismen` (iş kanıtsız, bir zorunlu
-    kanıtlı), `bilinmiyor` (kanıt yok)."""
+    olan bir koşulu kanıtla çiğniyor), `uygun` (iş ve bütün "girdi" zorunluları kanıtlı),
+    `is_kanitli` (iş kanıtlı, bir "girdi" zorunlusu bilinmiyor), `varsayim_ihlal` (iş kanıtsız,
+    varsayım çiğnenmiş), `kismen` (iş kanıtsız, bir zorunlu kanıtlı), `bilinmiyor` (kanıt yok).
+    Varsayımın çiğnenmesi işi kanıtlı adayı geriletmez; varsayım zorunlusu kullanmayı engellemez."""
     ihlal = [kosul[i - 1]["kaynak"] for i, s in durum.items() if s == "violated"]
     zorunlu = [i for i, k in enumerate(kosul, 1) if k["tur"] in ("is", "must")]
     karsilanan = sum(durum[i] == "met" for i in zorunlu)
@@ -120,7 +125,8 @@ def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     if "girdi" in ihlal:
         return "elendi", karsilanan
     if is_met:
-        return ("uygun" if not ihlal and karsilanan == len(zorunlu) else "is_kanitli"), karsilanan
+        tam = all(durum[i] == "met" for i in girdi_zorunlu(kosul))
+        return ("uygun" if tam else "is_kanitli"), karsilanan
     if ihlal:
         return "varsayim_ihlal", karsilanan
     return ("kismen" if karsilanan else "bilinmiyor"), karsilanan

@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from omurga.kesif import butce, web_dogrula
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model_cagri as mc
 from omurga.kesif import zengin as zg
@@ -56,7 +57,7 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
     kosul = [kh.is_kosulu(sonuc["amac"], sonuc["aranan"], is_varsayim)]
     kosul += kam.kosullar(sonuc["amac"])
     web = sonuc.get("web") or {}
-    adlar = (sonuc.get("ad_tahmini") or {}).get("bulunan", [])
+    adlar, ad_okunamadi, ad_denenen = ad_tahminleri(sonuc)
     havuz = kh.havuz(
         sonuc["adaylar"], [*adlar, *(w["ad"] for w in web.get("adaylar", [])[:WEB_HAVUZ])]
     )
@@ -69,14 +70,33 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
     except mc.ModelYok as yok:
         sonuc["hakem"] = {"hukum": None, "neden": f"hakem kullanılamadı ({aile}): {yok}"}
         return
-    sonuc["hakem"] = hukum.uygula(sonuc, havuz, kosul, hukum.Cevap(veri, okunamadi))
-    sonuc["hakem"]["bagdastirici"] = f"{aile}/{model}"
+    cevap = hukum.Cevap(veri, okunamadi, ad_okunamadi, ad_denenen)
+    sonuc["hakem"] = hukum.uygula(sonuc, havuz, kosul, cevap)
+    sonuc["hakem"] |= {"bagdastirici": f"{aile}/{model}", "butce_disi": butce.atlanan_sayisi()}
+
+
+def ad_tahminleri(sonuc: dict[str, Any]) -> tuple[list[str], int, int]:
+    """(havuza girecek ad tahminleri, okunamayan, `repos/` ile denenen): katalogda bulunanlar
+    ve katalogda olmayan `sahip/ad` tahminlerinden GitHub'da var olanlar (`web_dogrula`; listeye
+    "model" kaynağıyla eklenir). 404 uydurmadır, boşluk değildir; yalnız okunamayan sayılır."""
+    tahmin = sonuc.get("ad_tahmini") or {}
+    bulunan = list(tahmin.get("bulunan", []))
+    gorulen = {a.lower() for a in bulunan} | {str(a["ad"]).lower() for a in sonuc["adaylar"]}
+    disarida = [a for a in tahmin.get("verilen", []) if depo_mu(a) and a.lower() not in gorulen]
+    if not disarida:
+        return bulunan, 0, 0
+    web_aday = [{"ad": a, "kayit": "github", "urller": [], "gerekce": ""} for a in disarida]
+    dogru, sayac = web_dogrula.dogrula(web_aday)
+    for w in dogru:
+        sonuc["adaylar"].append(w["aday"] | {"kaynak": ["model"]})
+        bulunan.append(w["ad"])
+    return bulunan, sayac["okunamadi"], len(disarida)
 
 
 def readme_oku(adaylar: list[dict[str, Any]]) -> int:
     """Havuzdaki depoların README girişi (`readme_hakem`, en çok `kh.README_AZAMI` harf;
     eşzamanlı, koşu içi tekil okuma). README'si olmayan (404) eksik sayılmaz; öteki hata sayısı
-    döner (kapsam: "hiçbiri" hükmünü engeller)."""
+    döner (kapsam oranına girer, `kurallar/hukum.kapsam`)."""
     eksik = [a for a in adaylar if depo_mu(a["ad"]) and not a.get("readme_hakem")]
     oku = [functools.partial(kk.gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]
     hata = 0

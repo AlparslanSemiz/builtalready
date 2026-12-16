@@ -1,7 +1,7 @@
 """Hakem ve hüküm (saf): hakem kör (yıldız, sıra yok), aday metni çitli veridir; alıntı kodla
 sınanır; yalnız girdi koşulunu kanıtla çiğneyen elenir, varsayım yalnız sırayı etkiler, bilinmiyor
-elemez; "kullan" için iş kanıtlı ve girdi çiğnenmemiş yeter (bilinmeyen koşul engellemez);
-"hiçbiri" yalnız kapsam tam, ad tahminleri de uymadı ve her aday kanıtla çiğniyorsa."""
+elemez; "kullan" için iş ve bütün girdi zorunluları kanıtlı; işi kanıtlı ama girdisi bilinmeyen
+"dogrula"; kapsam sağlamsa kanıtsızlık "guclu-aday-yok", bozuksa "belirsiz"."""
 
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
@@ -61,12 +61,12 @@ def _d(*durumlar):
     return dict(enumerate(durumlar, 1))
 
 
-def test_etiket_girdi_ihlali_eler_varsayim_geriletir_bilinmiyor_isi_kanitliyi_engellemez():
+def test_etiket_girdi_zorunlusu_kullanmayi_belirler_varsayim_belirlemez():
     u, m, v = "unknown", "met", "violated"
     assert kh.etiket(KOSUL, _d(m, m, m, v, u)) == ("elendi", 3)  # girdi (Node.js) çiğnendi
-    assert kh.etiket(KOSUL, _d(m, m, m, u, u)) == ("uygun", 3)
-    assert kh.etiket(KOSUL, _d(m, u, u, u, u)) == ("is_kanitli", 1)  # bilinmeyen engellemez
-    assert kh.etiket(KOSUL, _d(m, m, v, u, v)) == ("is_kanitli", 2)  # yalnız varsayım çiğnendi
+    assert kh.etiket(KOSUL, _d(m, m, u, u, u)) == ("uygun", 2)  # varsayım (cli) bilinmese de
+    assert kh.etiket(KOSUL, _d(m, u, m, u, u)) == ("is_kanitli", 2)  # girdi (lint) bilinmiyor
+    assert kh.etiket(KOSUL, _d(m, m, v, u, v)) == ("uygun", 2)  # yalnız varsayım çiğnendi
     assert kh.etiket(KOSUL, _d(u, m, u, u, v)) == ("varsayim_ihlal", 1)
     assert kh.etiket(KOSUL, _d(u, m, u, m, m)) == ("kismen", 1)
     assert kh.etiket(KOSUL, _d(u, u, u, u, u)) == ("bilinmiyor", 0)
@@ -83,70 +83,100 @@ def _sonuc(adaylar, ad_tahmini=None, bakilan=("github-arama", "model"), taranama
             "ad_tahmini": ad_tahmini or {"verilen": [], "bulunan": []}}  # fmt: skip
 
 
-def _uygula(sonuc, items, readme=0):
+def _uygula(sonuc, items, okunamadi=(0, 0, 0)):
     h = kh.havuz(sonuc["adaylar"])
     kimlik = {a["ad"]: i for i, a in h}
     veri = {"items": [{"id": kimlik[ad], "checks": c, "why": "w"} for ad, c in items]}
     veri["items"].append({"id": 39, "checks": [], "why": "uydurma kimlik"})
-    return hukum.uygula(sonuc, h, KOSUL, hukum.Cevap(veri, readme))
+    return hukum.uygula(sonuc, h, KOSUL, hukum.Cevap(veri, *okunamadi))
 
 
 METIN = "a markdown linter cli"
 IS = denetim(1, "met", "a markdown linter")
+LINT = denetim(2, "met", "a markdown linter")
 
 
-def test_kullan_icin_is_kanitli_yeter_bilinmeyen_ayri_yazilir():
-    """Ölçülen hata (uydurma veri): doğru aracın README'si işi söyler ama öteki koşullara değinmez;
-    eski kural "kısmen" derdi. İş kanıtlı ve girdi çiğnenmemişse hüküm "kullan", bilinmeyenler
-    hükümde ayrı."""
-    s = _sonuc([aday("o/a", METIN), aday("o/b", "other")])
-    h = _uygula(s, [("o/a", [IS]), ("o/b", [denetim(2, "met", "other")])])
+def test_kullan_is_ve_butun_girdi_zorunlulari_kanitli():
+    s = _sonuc([aday("o/a", METIN), aday("o/b", "other thing entirely")])
+    h = _uygula(s, [("o/a", [IS, LINT]), ("o/b", [])])
     assert h["hukum"] == "kullan" and s["adaylar"][0]["ad"] == "o/a"
+    assert h["ayrinti"]["dogrula"] == [] and h["etiketler"] == {"o/a": "uygun", "o/b": "bilinmiyor"}
+    assert hukum.ozet_satiri(h).startswith("Hüküm: KULLAN (1 adayda")
+
+
+def test_dogrula_isi_kanitli_girdisi_bilinmeyen_aday_ve_kosullar_baslikta():
+    """Denetim bulgusu (uydurma veri): işi kanıtlı ama girdi zorunlusu bilinmeyen tek aday eskiden
+    "kullan" verdiriyordu."""
+    s = _sonuc([aday("o/a", METIN), aday("o/b", METIN)])
+    h = _uygula(s, [("o/a", [IS]), ("o/b", [])])
+    assert h["hukum"] == "dogrula"
     assert h["ayrinti"] == {"aday": "o/a", "kanitli": ["Lint markdown."], "cignenen": [],
                             "bilinmiyor": ["lint markdown", "is a command-line tool", "Node.js",
-                                           "GUI"]}  # fmt: skip
-    satir = hukum.ozet_satiri(h)
-    assert "önde o/a: kanıtlı: Lint markdown.; bilinmiyor: lint markdown" in satir
-    ihlal = [IS, denetim(4, "violated", "markdown linter cli")]  # iş kanıtlı ama girdi çiğnenmiş
+                                           "GUI"], "dogrula": ["lint markdown"]}  # fmt: skip
+    assert "ADAY VAR, ŞUNU DOĞRULA: o/a: lint markdown" in hukum.ozet_satiri(h)
+    ihlal = [IS, LINT, denetim(4, "violated", "markdown linter cli")]  # girdi çiğnenmiş
     assert _uygula(_sonuc([aday("o/a", METIN)]), [("o/a", ihlal)])["hukum"] != "kullan"
-    kismi = [denetim(2, "met", "a markdown linter")]  # iş kanıtsız, bir zorunlu kanıtlı
-    assert _uygula(_sonuc([aday("o/a", METIN)]), [("o/a", kismi)])["hukum"] == (
-        "catalla-ya-da-parca"
+    assert _uygula(_sonuc([aday("o/a", METIN)]), [("o/a", [LINT])])["hukum"] == "parca"
+
+
+def test_guclu_aday_yok_kapsam_saglamsa_yararli_bilgiyle():
+    adaylar = [aday(f"o/k{i}", "image resizer tool") for i in range(7)]
+    s = _sonuc([*adaylar, *[aday(f"o/z{i}") for i in range(30)]])
+    h = _uygula(s, [(a["ad"], []) for _, a in kh.havuz(s["adaylar"])])
+    assert h["hukum"] == "guclu-aday-yok" and h["neden"] == []
+    k = h["kapsam"]
+    assert (k["yargilanan"], k["kanitsiz"], len(k["kanitsiz_ad"]), k["yargilanmayan"]) == (
+        25,
+        25,
+        5,
+        12,
     )
+    assert "GÜÇLÜ ADAY YOK (yargılanan 25, kanıtsız 25: " in hukum.ozet_satiri(h)
 
 
-def test_hicbiri_yalniz_tam_kapsamda_ve_her_aday_kanitla_cignerken():
-    hic = [("o/a", [denetim(1, "violated", "a markdown linter")])]  # iş: başka tür araç
-    assert _uygula(_sonuc([aday("o/a", METIN)]), hic)["hukum"] == "hicbiri"
-    for s, readme in ((_sonuc([aday("o/a", METIN)], taranamadi={"npm": "429"}), 0),
-                      (_sonuc([aday("o/a", METIN)], bakilan=("github-arama",)), 0),
-                      (_sonuc([aday("o/a", METIN)]), 1),
-                      (_sonuc([aday("o/a", METIN)], {"verilen": ["x/y"], "bulunan": []}), 0),
-                      (_sonuc([aday("o/a", METIN), aday("o/b")]), 0)):  # fmt: skip
-        h = _uygula(s, hic, readme)
+def test_belirsiz_yalniz_kapsam_bozuksa_tek_eksik_bozmaz():
+    tek = [("o/a", [denetim(1, "violated", "a markdown linter")])]
+    for s, okunamadi in ((_sonuc([aday("o/a", METIN)], taranamadi={"npm": "429"}), (0, 0, 0)),
+                         (_sonuc([aday("o/a", METIN)], bakilan=("github-arama",)), (0, 0, 0)),
+                         (_sonuc([aday("o/a", METIN)]), (1, 0, 0)),
+                         (_sonuc([aday("o/a", METIN), aday("o/b")]), (0, 0, 0))):  # fmt: skip
+        h = _uygula(s, tek, okunamadi)
         assert h["hukum"] == "belirsiz" and h["neden"], h
+    bes = [aday(f"o/{i}", METIN) for i in range(5)]
+    hepsi = [(a["ad"], []) for a in bes]
+    puan = {"deps.dev": "502", "ecosyste.ms": "x"}  # puanlama kaynağı kapsam değil
+    ikinci = _sonuc([aday(f"o/{i}", METIN) for i in range(5)])
+    for s, okunamadi in ((_sonuc(list(bes), taranamadi=puan), (0, 0, 0)), (ikinci, (0, 1, 1))):
+        h = _uygula(s, hepsi, okunamadi)  # 1/6 okunamadı < %20; tek kanıtsız da bozmaz
+        assert h["hukum"] == "guclu-aday-yok", h
+    h = _uygula(_sonuc([aday(f"o/{i}", METIN) for i in range(5)]), hepsi, (1, 1, 1))  # 2/6
+    assert h["hukum"] == "belirsiz" and "okunamadı: 2/6" in h["neden"][0]
 
 
-def test_elenen_sona_sayi_ve_satir():
+def test_elenen_sona_sayi_ve_satir_butce_disi():
     s = _sonuc([aday("o/node", "markdown linter for Node.js"), aday("o/b", "a markdown linter")])
     h = _uygula(s, [("o/node", [denetim(4, "violated", "linter for node.js")]),
                     ("o/b", [denetim(2, "met", "a markdown linter")])])  # fmt: skip
     assert [a["ad"] for a in s["adaylar"]] == ["o/b", "o/node"]
     assert h["sayilar"] == {"kismen": 1, "elendi": 1} and s["adaylar"][1]["hakem"] == "elendi: w"
-    satir = hukum.ozet_satiri(h)
-    assert satir.startswith("Hüküm: ÇATALLA") and "elenen 1" in satir and "\n" not in satir
+    satir = hukum.ozet_satiri(h | {"butce_disi": 4})
+    assert satir.startswith("Hüküm: PARÇASINI AL") and "elenen 1" in satir and "\n" not in satir
+    assert "bütçe dışı arama 4" in satir and "bütçe dışı" not in hukum.ozet_satiri(h)
     assert hukum.ozet_satiri({"hukum": None, "neden": "x"}) == "Hüküm: yok (x)"
 
 
-def test_kanitsiz_unknown_hicbiri_vermez_alinti_yazim_farkina_dayanir():
-    """Ölçülen hata (uydurma veri): aracı olan soruda hakem alıntıyı biçimsiz ya da kısaltarak
-    verir, koşullar kanıtsız kalır; eski kural "hiçbiri" derdi. Kapsam tam olsa da kanıtsız aday
-    "hiçbiri"yi engeller, yazım farkı ve üç nokta alıntıyı düşürmez."""
+def test_alinti_yazim_farkina_dayanir_ayni_kimlik_iki_kez_sayilmaz():
     a = aday("o/mdl", "**Markdown** linter: checks `.md` files", "Runs as a CLI tool, fast.")
     d = kh.dogrulanan(a, KOSUL, [denetim(1, "met", "markdown linter checks .md files"),
                                  denetim(3, "met", "Runs as ... CLI tool")])  # fmt: skip
     assert d[1] == "met" and d[3] == "met"
     assert kh.dogrulanan(a, KOSUL, [denetim(3, "met", "runs ... yok")])[3] == "unknown"
-    s = _sonuc([aday("o/mdl", "markdown linter"), aday("o/x", "image resizer")])
-    h = _uygula(s, [("o/mdl", [denetim(1, "unknown", "")]), ("o/x", [denetim(1, "unknown", "")])])
-    assert h["hukum"] == "belirsiz" and h["neden"] == ["kanıtsız aday: 2"]
+    s = _sonuc([aday("o/a", METIN)])
+    h = kh.havuz(s["adaylar"])
+    veri = {"items": [{"id": 1, "checks": [], "why": "ilk"},
+                      {"id": 1, "checks": [IS, LINT], "why": "ikinci"}]}  # fmt: skip
+    sonuc = hukum.uygula(s, h, KOSUL, hukum.Cevap(veri))
+    assert (
+        sonuc["etiketler"] == {"o/a": "bilinmiyor"}
+        and s["adaylar"][0]["hakem"] == "bilinmiyor: ilk"
+    )

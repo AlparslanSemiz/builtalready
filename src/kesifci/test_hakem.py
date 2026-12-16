@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from omurga.kesif import hakem
+from omurga.kesif import butce, hakem
 from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import claude_cli
+from omurga.kesif._dis import ag, claude_cli
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import tablo as kt
 
@@ -50,6 +50,7 @@ def sor_sahte(sorulan):
             {"id": kimlik["o/node"], "checks": [{"c": 3, "s": "violated", "q": "uses node.js"}],
              "why": "node"},
             {"id": kimlik["o/iyi"], "checks": [{"c": 1, "s": "met", "q": "a markdown linter"},
+                                               {"c": 2, "s": "met", "q": "a markdown linter"},
                                                {"c": 3, "s": "met", "q": "uydurma alıntı"}],
              "why": "iyi"}]}  # fmt: skip
 
@@ -140,3 +141,34 @@ def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
     s = sonuc() | {"web": {"aile": "codex", "adaylar": []}}
     hakem.degerlendir(s)  # Claude düşer; Codex'e dönseydi conftest yasağı patlardı
     assert s["hakem"]["hukum"] is None and "(claude)" in s["hakem"]["neden"]
+
+
+def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, monkeypatch):
+    def gh_oku(yol, parametre=None, ham=False):
+        if yol.endswith("/readme"):
+            return "# x\nA markdown linter."
+        if yol == "repos/o/var":
+            return json.dumps({"full_name": "o/var", "html_url": "https://github.com/o/var",
+                               "stargazers_count": 3})  # fmt: skip
+        if yol == "repos/o/kota":
+            raise ovm.Taranamadi("HTTP", None, ag.Http(503))
+        raise ovm.Taranamadi("gh: Not Found", None, ag.Http(404))
+
+    monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/iyi", "o/var", "o/uydurma", "yalniz-ad"],
+                                  "bulunan": ["o/iyi"]}}  # fmt: skip
+    s["adaylar"] += [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]}
+                     for i in range(30)]  # fmt: skip
+    sorulan = []
+    with butce.kayit() as arama:
+        arama["atlanan"].append("q · bütçe")
+        hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
+    assert s["hakem"]["butce_disi"] == 1
+    assert '"name": "o/var"' in sorulan[0] and "o/uydurma" not in sorulan[0]
+    assert next(a for a in s["adaylar"] if a["ad"] == "o/var")["kaynak"] == ["model"]
+    assert not any("okunamadı" in n for n in s["hakem"]["eksik"])  # 404 boşluk değil
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/kota"], "bulunan": []}}
+    adlar, okunamadi, denenen = hakem.ad_tahminleri(s)
+    assert (adlar, okunamadi, denenen) == ([], 1, 1)
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/uydurma"], "bulunan": []}}
+    assert hakem.ad_tahminleri(s) == ([], 0, 1)  # 404 uydurmadır, okunamadı değil
