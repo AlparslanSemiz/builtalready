@@ -31,7 +31,7 @@ cumle = "{C3}"
 kabul = ["o/dogru"]
 not = "belirsiz"
 """
-HUKUM = {C1: "guclu-aday-yok", C2: "guclu-aday-yok", C3: None}  # C3: hakem düştü
+HUKUM = {C1: "guclu-aday-yok", C2: "parca", C3: None}  # C3: hakem düştü
 
 
 def sahte_tara(cagrilar):
@@ -69,10 +69,14 @@ def test_ihlal_yakin_hukum_dagilimi_ve_kahin_kolu(ortam, capsys):
     sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
     cikti = capsys.readouterr().out
     acik = _satir(cikti, "cumle-acik")
-    assert acik == ["1/1", "1/1", "0 / 0 / 1 / 0 / 1", "bilinmiyor 1", "1 / 0 / 0 / 1", "1", "- |"]
+    assert acik == ["1/1", "1/1", "0 / 0 / 1 / 0 / 1", "bilinmiyor 1", "0 / 0 / 0 / 1", "0 / 1",
+                    "1", "- |"]  # fmt: skip  # parça ayrı sütun (aracı olan / yok)
+    baslik, ayrac, satir = cikti.split("Koşul ve hüküm:\n\n", 1)[1].splitlines()[:3]
+    assert baslik.count("|") == ayrac.count("|") == satir.count("|") == 10  # 9 sütun
     kahin = _satir(cikti, "cumle-kahin")
     assert kahin[:4] == ["0/1", "0/0", "1 / 0 / 0 / 0 / 1", "uygun 1"]  # yalnız amaçlı soru
-    assert _satir(cikti, "cumle-kapali")[2:6] == ["0 / 0 / 0 / 0 / 0", "-", "0 / 0 / 0 / 0", "0"]
+    assert _satir(cikti, "cumle-kapali")[2:7] == ["0 / 0 / 0 / 0 / 0", "-", "0 / 0 / 0 / 0",
+                                                  "0 / 0", "0"]  # fmt: skip
     hazir = [m for _, m in cagrilar if isinstance(m, km.Hazir)]
     girdi = hazir[0].girdi or {}
     assert len(hazir) == 1 and girdi["is"] == "Lint markdown files." and not hazir[0].kapali

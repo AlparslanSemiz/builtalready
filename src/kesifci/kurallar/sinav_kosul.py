@@ -4,8 +4,8 @@ insan yazımı belirtim, kâhin kolu) denetlenir, yalnız verilenler taşınır.
 çiğneyen depo ilk 3'te mi (`ihlal_ilk3`), "yok" sorusunda yakın ama uymayan depo ilk 3'te mi
 (`yakin_ilk3`) ve hakem hükmünün dağılımı (aracı olan soruda `kullan`, `dogrula`, yanlış
 `guclu-aday-yok`, `belirsiz` ve kabul edilen aracın etiketi; "yok" sorusunda doğru
-`guclu-aday-yok`, `dogrula`, yanlış `kullan`), hakemi düşen soru; `not = "belirsiz"` sorular ayrı
-satır, öteki paydalara girmez.
+`guclu-aday-yok`, `dogrula`, yanlış `kullan`; `parca` ikisinde de ayrı sütun), hakemi düşen
+soru; `not = "belirsiz"` sorular ayrı satır, öteki paydalara girmez.
 Metin ve ad yazılmaz."""
 
 import re
@@ -80,7 +80,8 @@ def sayilar(grup: list[dict[str, Any]]) -> dict[str, Any]:
 ALANLAR = ("hukum_arac", "hukum_yok", "hukum_belirsiz_not", "hakem_dustu")
 BASLIK = ("| kip | ihlal ilk 3 | yakın ilk 3 (yok) | aracı olan: kullan / doğrula / yanlış güçlü "
           "aday yok / belirsiz / hükümlü | kabul edilenin etiketi | yok: doğru güçlü aday yok / "
-          "doğrula / yanlış kullan / hükümlü | hakemi düşen | not=belirsiz |")  # fmt: skip
+          "doğrula / yanlış kullan / hükümlü | parça: aracı olan / yok | hakemi düşen | "
+          "not=belirsiz |")  # fmt: skip
 
 
 def tablo(simdi: dict[str, dict[str, Any]]) -> str:
@@ -101,13 +102,14 @@ def tablo(simdi: dict[str, dict[str, Any]]) -> str:
             _dagilim(k["kabul_etiket"]),
             " / ".join(str(yok.get(h, 0)) for h in ("guclu-aday-yok", "dogrula", "kullan"))
             + f" / {sum(yok.values())}",
+            f"{arac.get('parca', 0)} / {yok.get('parca', 0)}",
             str(k["hakem_dustu"]),
             _dagilim(k["hukum_belirsiz_not"]),
         ]  # fmt: skip
         satirlar.append(f"| {hucre(kip)} | " + " | ".join(hucreler) + " |")
     if not satirlar:
         return ""
-    return "Koşul ve hüküm:\n\n" + "\n".join([BASLIK, "|---" * 8 + "|", *satirlar])
+    return "Koşul ve hüküm:\n\n" + "\n".join([BASLIK, "|---" * 9 + "|", *satirlar])
 
 
 def _dagilim(d: dict[str, int]) -> str:
