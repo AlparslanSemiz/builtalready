@@ -10,6 +10,7 @@ import pytest
 from omurga.kesif import gomme, gomme_kur, kucuk
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif._dis import Uygulanamaz
 
 ASIL = gomme.kodlayici  # fikstür sahtesinden önce
@@ -18,6 +19,10 @@ SATIRLAR = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (2, "b/resim", "resize images", None, 900, "mit", "Go", "2026-01-01", 0),
     (3, "c/kucuk", "too small", None, 10, "mit", "Go", "2026-01-01", 0),
 ]
+
+
+def _adlar(adaylar):
+    return [a["ad"] for a in adaylar]
 
 
 def _kodla(metinler):
@@ -45,14 +50,26 @@ def test_kurucu_eksigi_gomer_kaldigi_yerden_surer(ortam):
     assert [a["ad"] for a in gomme.tara("pdf", 2)] == ["a/pdfkes", "b/resim"]
 
 
-def test_paket_ya_da_dizin_yoksa_kanal_notla_duser(ortam, monkeypatch):
+def test_dizin_yoksa_kanal_kapali_paket_yoksa_kodlayici_duser(ortam, monkeypatch):
     with pytest.raises(Uygulanamaz, match="gömme dizini"):
         gomme.tara("pdf", 2)
-    sonuc: dict[str, Any] = {"adaylar": [], "bakilan_kaynaklar": []}
-    kucuk.kanallar("pdf", sonuc, derin=False)
-    assert "uygulanamaz" not in sonuc  # hızlı kip gömmeye hiç bakmaz
-    kucuk.kanallar("pdf", sonuc, derin=True)
-    assert "gömme dizini" in sonuc["uygulanamaz"]["kanal gomme"]
+    notlar: dict[str, str] = {}
+    assert "gomme" not in kucuk.kanallar("pdf", notlar, derin=True)  # dizin yok: kanal kapalı
+    gomme_kur.main([])
+    assert "gomme" not in kucuk.kanallar("pdf", notlar, derin=False)  # hızlı kip hiç bakmaz
+    assert _adlar(kucuk.kanallar("pdf", notlar, derin=True)["gomme"])[0] == "a/pdfkes"
+    assert notlar == {}
     monkeypatch.setattr(gomme, "fastembed", None)
     with pytest.raises(Uygulanamaz, match="paketi kurulu değil"):
         ASIL.__wrapped__()  # önbelleksiz gerçek kodlayıcı
+
+
+def test_numpy_yoksa_kanal_notla_duser_urun_bozulmaz(ortam, monkeypatch):
+    """numpy kilitli çalışma bağımlılığı değil: yoksa gömme kanalı notla düşer, derin koşu sürer."""
+    gomme_kur.main([])
+    monkeypatch.setattr(gomme, "np", None)
+    gomme.dizin.cache_clear()
+    sonuc: dict[str, Any] = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
+    ky.ekle(sonuc, "pdf", "derin")
+    assert "paketi kurulu değil" in sonuc["uygulanamaz"]["kanal gomme"]
+    assert sonuc["kanal_havuz"] == ["a/pdfkes"]  # yıldızsız katalog kanalı sürer (yalnız havuz)

@@ -2,8 +2,12 @@
 bölüm, gürültü adresi, Stack Exchange'te puan süzgeci ve kişisel alanın okunmaması."""
 
 import re
+import time
+
+import pytest
 
 from omurga.kesif import kaynak_okur as ko
+from omurga.kesif.tarif import github_adi
 
 MD = """# Awesome X
 ## Contents
@@ -67,6 +71,10 @@ def test_csv_satiri():
                        "homepage": "", "description": "d"}, "https://k")  # fmt: skip
     assert s == ko.Satir("dev", "https://k#dev", "t", "https://github.com/a/t", "d")
     assert ko.csv_satiri({"name": "adressiz"}, "k") is None
+    iki = ko.csv_satiri(
+        {"name": "t", "git": "https://g.example", "homepage": "https://h.example"}, "k"
+    )
+    assert iki and iki.adres == "https://g.example"  # depo ana sayfadan önce
 
 
 def test_soru_puan_suzgeci_gurultu_ve_kisisel_alan():
@@ -100,6 +108,10 @@ def test_genel_bag_yazisi_ad_olmaz_sorgu_ayri_sayfa():
     md = "## R\n- [[Paper](https://p.example/x)] [Tool](https://t.example) - d\n- [GitHub](https://g.example)\n"
     assert [(s.ad, s.adres) for s in ko.markdown(md, "k")] == [("Tool", "https://t.example")]
     assert ko.anahtar("https://o.example/f?id=1") != ko.anahtar("https://o.example/f?id=2")
+    assert ko.genel_mi("📄 Paper:") and not ko.genel_mi("Papers With Code")
+    assert [s.bolum for s in ko.markdown("## Yedek ## \n- [T](https://t.example)", "k")] == [
+        "Yedek"
+    ]
 
 
 def test_best_of_html_satiri():
@@ -110,3 +122,69 @@ def test_best_of_html_satiri():
     (s,) = ko.markdown(md, "https://github.com/o/best-of-python")
     assert (s.ad, s.adres, s.bolum) == ("orjson", "https://github.com/ijl/orjson", "Data")
     assert s.aciklama.startswith("orjson (🥈34) - Fast JSON")
+
+
+@pytest.mark.parametrize(
+    ("adres", "guvenli"),
+    [
+        ("https://borgbackup.org", True),
+        ("https://docs.example.com/tools/x?y=1#z", True),
+        ("https://xn--bcher-kva.example", True),
+        ("http://borgbackup.org", False),
+        ("javascript:alert(1)", False),
+        ("https://user:pw@example.com", False),
+        ("https://user@example.com", False),
+        ("https://example.com:8443/x", False),
+        ("https://127.0.0.1/x", False),
+        ("https://2130706433/", False),
+        ("https://[::1]/", False),
+        ("https://localhost/x", False),
+        ("https://a.localhost/x", False),
+        ("https://example.com\\@evil.com", False),
+        ("https://exa mple.com", False),
+        ("https://example.com/\x1b2J", False),
+        ("https://example.com/a\\b", False),
+        ("https://example.com/" + "a" * 490, False),
+        ("https://example.com/a)](javascript:x)", False),  # Markdown bağlantısını kıramaz
+        (None, False),
+    ],
+)
+def test_guvenli_adres(adres, guvenli):
+    assert ko.guvenli_adres(adres) is guvenli
+
+
+KOTU_SATIRLAR = [  # her kalıbın bilinen kötü girdisi (eski kalıplarla satır başına saniyeler)
+    "# x" + " " * 40_000 + "y",  # BASLIK: tembel grup ve sondaki boşluk
+    "# x" + " #" * 20_000 + "y",
+    "- [a](https://a.example) " + "<" * 40_000,  # ETIKET
+    "- " + "<a " * 13_000,  # HTML_BAG
+    "- " + '<a href="https://x.example">' * 1_500,
+    "- " + "[a](https://x" * 3_000,  # BAG
+    "- " + "[" * 40_000,
+    "- [a](https://a.example) " + "a" * 40_000,  # GitHub adresi arayan kalıp
+    "- [a](https://a.example) " + "/ " * 20_000 + "x",  # ISARET
+    "- x" + " " * 40_000 + "y",  # YAML_MADDE
+]
+
+
+def test_kotu_niyetli_buyuk_belge_dogrusal_surede():
+    """1 MB'lık kötü niyetli README, YAML ve Stack Exchange gövdesi 1 sn altında işlenir (sınamada
+    gevşek sınır: yavaş makinede kırılmasın, karesel kalıp yine kırılır); her kalıp satır sınırı
+    olmadan da doğrusal; uzun satır `SATIR_BOYU`'nda kesilir."""
+    belge = "\n".join(KOTU_SATIRLAR + [s[:4000] for s in KOTU_SATIRLAR] * 20)[:800_000]
+    belge += "\n" + "<" * 200_000  # sonda kapanmayan etiket: tek alanda (başlık, gövde) de
+    bas = time.perf_counter()
+    satirlar = list(ko.markdown(belge, "https://k.example"))
+    ko.duz_yaml("items:\n" + belge)
+    ko.soru({"link": "https://q.example/1", "title": belge, "body": belge,
+             "answers": [{"score": 2, "body": belge}]})  # fmt: skip
+    for satir in KOTU_SATIRLAR:  # satır sınırı olmadan, kalıp kalıp
+        ko.BASLIK.match(satir)
+        ko.YAML_MADDE.match(satir)
+        github_adi(satir)
+        ko.duz(satir, len(satir))
+        list(ko.HTML_BAG.finditer(satir))
+    assert time.perf_counter() - bas < 3
+    assert len(satirlar) > 20
+    gec = "- " + "x" * ko.SATIR_BOYU + " [Geç](https://gec.example)"
+    assert list(ko.markdown(f"# B\n{gec}", "https://k")) == []

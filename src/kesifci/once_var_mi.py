@@ -19,6 +19,7 @@ from typing import Any, NoReturn
 from omurga.kesif import butce, hakem, kayit, kucuk, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -99,10 +100,12 @@ def tara(
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
-        kucuk.ekle(sonuc, sorgu, hakemli or on.derin, on.derin)  # ek kanallar, yuvalar (I-409)
         kk.ilerle("deps.dev puanı")
-        if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
+        puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
+        kip = "derin" if on.derin else "havuz" if hakemli else ""  # ek kanallar, yuvalar (I-409)
+        ky.ekle(sonuc, sorgu, kip, yaninda=yan)  # dizin: LONCA_KAYNAK_DIZINI=0 kapatır
         if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

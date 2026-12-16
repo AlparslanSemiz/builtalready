@@ -5,12 +5,11 @@ açıklama; GitHub deposuysa `depo`, katalogdaysa `yildiz` (yoksa "katalogda yok
 GitHub dışı araç da kalır. Aracın kaç bağımsız hub'da geçtiği `arac` tablosunda ("N listede":
 kalite sinyali, hakeme gitmez). Adresi bölüm adresiyle aynı satır (konu sayfası, soru) araç
 değil maden adresidir. Ürüne varsayılan açık, hiçbir şeyi bozmadan (`acik`; `LONCA_KAYNAK_DIZINI=0`
-kapatır, dosya yoksa davranış dizinsizle aynı): `yuvala` (listede olmayan ilk iki aday ilk 10'un
-son yerlerine, ilk 3'e dokunmaz; canlı doğrulanır), `komsu_ekle` (hakemli ya da derin koşuda
-öndekilerin komşuları hakem havuzuna), `maden_haritasi` (web üreticisine "önce şu sayfalara
-bak", `web.py`). Graf yok: FTS5 ve düz SQL. Dosya depo dışında: `LONCA_KAYNAK_DOSYA` ya da
-`~/.cache/lonca/kaynak-dizini/dizin.db`; üretimi `kaynak_kur`. Salt okur, sorgu parametreli,
-terimler tırnaklı FTS5 dizgesi (`katalog.fts_ifadesi`)."""
+kapatır, dosya yoksa davranış dizinsizle aynı): yuva ve komşular (`kaynak_yuva`),
+`maden_haritasi` (web üreticisine "önce şu sayfalara bak", `web.py`). Graf yok: FTS5 ve düz
+SQL. Dosya depo dışında: `LONCA_KAYNAK_DOSYA` ya da `~/.cache/lonca/kaynak-dizini/dizin.db`;
+üretimi `kaynak_kur`. Salt okur, sorgu parametreli, terimler tırnaklı FTS5 dizgesi
+(`katalog.fts_ifadesi`)."""
 
 import contextlib
 import json
@@ -23,7 +22,6 @@ from typing import Any, NamedTuple
 
 from omurga.kesif import kaynak_okur as ko
 from omurga.kesif import kaynaklari as kk
-from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.katalog import fts_ifadesi
 from omurga.kesif.kurallar import siralama
@@ -31,8 +29,10 @@ from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
 from omurga.kesif.tarif import github_adi
 
 DERIN, HARITA_ILK, KOMSU_ILK = 50, 5, 10
-YUVA, ILK, DOGRULANACAK = 2, 10, 6  # yuva adayı, yuvaların bittiği sıra, canlı bakılan aday
-KOMSU_ONDE, KOMSU_BASI = 2, 3  # komşusu alınan öndeki aday, aday başına komşu
+# Satırların bu payından çoğunda geçen terim ayırt etmez (bm25 ağırlığı < 1,7; dizinde rozetli bölüm
+# yolundan https, github, awesome) ama eşleşmeyi 3-5 kat büyütür: sorgudan atılır
+SIK_ORAN = 0.15
+SAY = "SELECT count(*) FROM ara WHERE ara MATCH ?"
 DAR = (2, 40)  # komşuluk sayılan bölümün araç sayısı aralığı
 SEMA = """
 CREATE TABLE IF NOT EXISTS hub(ad TEXT PRIMARY KEY, adres TEXT, kayit TEXT, lisans TEXT,
@@ -48,43 +48,50 @@ CREATE VIEW IF NOT EXISTS tam AS SELECT s.*, b.id AS bolum_no, b.hub, b.yol AS b
 CREATE TABLE IF NOT EXISTS bitti(parca TEXT PRIMARY KEY, satir INT, tarih TEXT);
 CREATE TABLE IF NOT EXISTS ilerleme(anahtar TEXT PRIMARY KEY, deger TEXT);
 """  # bölüm ayrı tablo: yol ve adres satır başına tekrarlanmaz (dosya ≈ %35 küçük)
-# FTS5 yardımcı işlevi (bm25) toplamda kullanılamaz: önce satır puanları (`e`), sonra toplam.
-# Bölüm adı yarım ağırlıkta: bölümdeki her satırda aynıdır, aracın kendi sözü değildir
-ESLESEN = (
-    "WITH e AS MATERIALIZED (SELECT s.*, h.lisans, h.adres AS hub_adres, "
-    "bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
-    "JOIN tam s ON s.id = ara.rowid JOIN hub h ON h.ad = s.hub WHERE ara MATCH ?) "
+# FTS5 yardımcı işlevi (bm25) toplamda kullanılamaz: önce satır puanları (`e`; yalnız satır no ve
+# puan: geniş sütunlar yalnız seçilen araçlar için okunur), sonra toplam. Bölüm adı yarım ağırlıkta:
+# bölümdeki her satırda aynıdır, aracın kendi sözü değildir
+PUAN = (
+    "WITH e AS MATERIALIZED (SELECT rowid AS id, bm25(ara, 1.0, 1.0, 0.5) AS p FROM ara "
+    "WHERE ara MATCH ?) "
 )
 # Araç başına EN İYİ satır (toplam değil: çok listede geçen ünlü araç ve gürültü liste her sorguda
-# öne geçiyordu; geliştirme setinde kısa ilk 10: 10 → 16/20) × log yıldız × log bağımsız hub.
-# SQLite `min` ile seçilen satırın öteki sütunları da o satırdandır
+# öne geçiyordu; geliştirme setinde kısa ilk 10: 10 → 16/20) × log yıldız × log bağımsız hub
+# (kurulumda satır başına `sira.carpan`). SQLite `min` ile seçilen satırın öteki sütunları da o
+# satırdandır. Sıra dar tabloyla bulunur, ad ve açıklama yalnız ilk `?` araç için okunur (geniş
+# satır okuması süreyi 3-10 kat uzatıyordu)
 ARACLAR = (
-    "SELECT e.depo, e.ad, e.adres, e.aciklama, e.yildiz, e.hub, e.bolum_yolu, e.lisans, "
-    "min(e.p), coalesce(a.hub_sayisi, 1) FROM e LEFT JOIN arac a ON a.anahtar = e.anahtar "
-    "WHERE e.adres != e.bolum_adres GROUP BY e.anahtar "
-    "ORDER BY min(e.p) * log10(coalesce(e.yildiz, 0) + 10) * log10(coalesce(a.hub_sayisi, 1) + 9) "
-    "LIMIT ?"
+    ", y AS (SELECT r.arac, e.id, min(e.p) AS p, r.carpan FROM e JOIN sira r ON r.id = e.id "
+    "GROUP BY r.arac ORDER BY min(e.p) * r.carpan LIMIT ?) "
+    "SELECT s.depo, s.ad, s.adres, s.aciklama, s.yildiz, b.hub, b.yol, h.lisans, y.p, "
+    "a.hub_sayisi FROM y JOIN satir s ON s.id = y.id JOIN bolum b ON b.id = s.bolum "
+    "JOIN hub h ON h.ad = b.hub JOIN arac a ON a.id = y.arac ORDER BY y.p * y.carpan"
 )
-HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm bastırmaz);
-    # kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle başlayan adres
-    "SELECT e.hub, e.bolum_yolu, e.bolum_adres, e.lisans, count(*), e.ad, min(e.p) FROM e "
-    "LEFT JOIN hub_kume k ON k.hub = e.hub WHERE e.bolum_adres LIKE 'https://%' "
-    "AND substr(e.bolum_adres, 1, length(e.hub_adres)) = e.hub_adres "
-    "GROUP BY coalesce(k.kume, e.hub), e.bolum_yolu "
-    "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.bolum = e.bolum_no)) "
-    "LIMIT ?"
+HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm
+    # bastırmaz); kopya liste kümesinden bölüm bir kez; yalnız https ve hub'ın kayıtlı adresiyle
+    # başlayan adres; `min`: grubun adresi en iyi eşleşen satırınki
+    "SELECT b.adres, min(e.p) FROM e "
+    "JOIN satir s ON s.id = e.id JOIN bolum b ON b.id = s.bolum JOIN hub h ON h.ad = b.hub "
+    "LEFT JOIN hub_kume k ON k.hub = b.hub WHERE b.adres LIKE 'https://%' "
+    "AND substr(b.adres, 1, length(h.adres)) = h.adres GROUP BY coalesce(k.kume, b.hub), b.yol "
+    "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.bolum = b.id)) LIMIT ?"
 )
 KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikleri bağımsız bölüm sayısı
     "WITH b AS (SELECT DISTINCT bolum FROM tam WHERE anahtar = ? AND adres != bolum_adres), "
     "u AS (SELECT s.* FROM tam s WHERE s.bolum IN b AND s.adres != s.bolum_adres), "
     "d AS (SELECT bolum FROM u GROUP BY bolum HAVING count(DISTINCT anahtar) BETWEEN ? AND ?) "
-    "SELECT u.anahtar, min(u.ad), min(u.adres), min(u.depo), "
+    "SELECT min(u.depo), "
     "count(DISTINCT coalesce(k.kume, u.hub) || char(31) || u.bolum_yolu) AS c FROM u "
     "LEFT JOIN hub_kume k ON k.hub = u.hub WHERE u.bolum IN d AND u.anahtar != ? "
     "GROUP BY u.anahtar ORDER BY c DESC, u.anahtar LIMIT ?"
 )
 
 LISTEDE = "SELECT anahtar, hub_sayisi FROM arac WHERE anahtar IN (SELECT value FROM json_each(?))"
+BIRLESIK = (  # birkaç adın (yeniden adlandırılan depo) bağımsız hub sayısı, `arac` kuralıyla
+    "SELECT count(DISTINCT CASE WHEN s.hub NOT IN (SELECT hub FROM cop_hub) "
+    "THEN coalesce(k.kume, s.hub) END) FROM tam s LEFT JOIN hub_kume k ON k.hub = s.hub "
+    "WHERE s.anahtar IN (SELECT value FROM json_each(?)) AND s.adres != s.bolum_adres"
+)
 
 
 class Hub(NamedTuple):
@@ -109,8 +116,7 @@ def yaz(b: sqlite3.Connection, parca: str, hub: Hub, satirlar: list[ko.Satir]) -
     parçayı bitti işler. Commit çağıranda."""
     tarih = datetime.now(UTC).date().isoformat()
     b.execute("INSERT OR REPLACE INTO hub VALUES (?, ?, ?, ?, ?)", (*hub, tarih))
-    b.execute("DELETE FROM satir WHERE bolum IN (SELECT id FROM bolum WHERE parca = ?)", (parca,))
-    b.execute("DELETE FROM bolum WHERE parca = ?", (parca,))
+    parca_sil(b, parca)
     no: dict[tuple[str, str], int] = {}
     for s in satirlar:
         if (s.bolum, s.bolum_adres) not in no:
@@ -129,6 +135,13 @@ def yaz(b: sqlite3.Connection, parca: str, hub: Hub, satirlar: list[ko.Satir]) -
     b.execute("INSERT OR REPLACE INTO bitti VALUES (?, ?, ?)", (parca, len(satirlar), tarih))
 
 
+def parca_sil(b: sqlite3.Connection, parca: str) -> None:
+    """Parçanın satırları, bölümleri ve bitti işareti silinir. Commit çağıranda."""
+    b.execute("DELETE FROM satir WHERE bolum IN (SELECT id FROM bolum WHERE parca = ?)", (parca,))
+    b.execute("DELETE FROM bolum WHERE parca = ?", (parca,))
+    b.execute("DELETE FROM bitti WHERE parca = ?", (parca,))
+
+
 @contextlib.contextmanager
 def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
     yol = yol or dizin_yolu()
@@ -145,11 +158,21 @@ def _baglan(yol: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
 
 
 def _sorgula(sql: str, sorgu: str, sinir: int, yol: pathlib.Path | None) -> list[tuple]:
-    ifade = fts_ifadesi(siralama.kumeler(sorgu, kk.sozluk()))
-    if not ifade:
+    terimler = sorted({t for k in siralama.kumeler(sorgu, kk.sozluk()) for t in k if t.strip()})
+    if not terimler:
         return []
     with _baglan(yol) as b:
-        return b.execute(sql, (ifade, sinir)).fetchall()
+        return b.execute(sql, (_seyrekler(b, terimler), sinir)).fetchall()
+
+
+def _seyrekler(b: sqlite3.Connection, terimler: list[str]) -> str:
+    """Terimlerin FTS5 ifadesi (VEYA), satırların `SIK_ORAN`'ından çoğunda geçenler atılmış; hepsi
+    sıksa en seyreği kalır."""
+    esik = int((b.execute("SELECT max(rowid) FROM satir").fetchone()[0] or 0) * SIK_ORAN)
+    sayi = {t: b.execute(SAY, (fts_ifadesi([{t}]),)).fetchone()[0] for t in terimler}
+    return fts_ifadesi(
+        [{t for t in terimler if sayi[t] <= esik} or {min(terimler, key=lambda t: sayi[t])}]
+    )
 
 
 def _etiket(hub: str, bolum: str, yildiz: object, ek: list[str]) -> str:
@@ -160,12 +183,17 @@ def _etiket(hub: str, bolum: str, yildiz: object, ek: list[str]) -> str:
 
 def aday_listesi(sorgu: str, derin: int = DERIN, yol: pathlib.Path | None = None) -> list[Aday]:
     """Sorguyla eşleşen araçlar (en çok `derin`), sıralı aday satırları; GitHub deposu `sahip/ad`
-    adıyla, değilse sayfasının adıyla. Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    adıyla, değilse adresinin host ve yoluyla (listedeki ad serbest metindir: yalnız arama
+    metninde kalır). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
     adaylar = []
     for depo, ad, adres, aciklama, yildiz, hub, bolum, lisans, _, sayi in _sorgula(
-        ESLESEN + ARACLAR, sorgu, derin, yol
+        PUAN + ARACLAR, sorgu, derin, yol
     ):
-        aday = bos_aday(depo, f"https://github.com/{depo}") if depo else bos_aday(ad, adres)
+        aday = (
+            bos_aday(depo, f"https://github.com/{depo}")
+            if depo
+            else bos_aday(ko.gorunen_ad(adres), adres)
+        )
         atif = [lisans] if str(lisans).startswith("CC-BY") else []
         adaylar.append(aday | {
             "metin": f"{ad} {aciklama} {bolum}", "aciklama": aciklama or "?",
@@ -175,31 +203,21 @@ def aday_listesi(sorgu: str, derin: int = DERIN, yol: pathlib.Path | None = None
     return adaylar
 
 
-def maden_haritasi(
-    sorgu: str, ilk: int = HARITA_ILK, yol: pathlib.Path | None = None
-) -> list[dict[str, Any]]:
-    """İhtiyaca en ilgili hub ve bölümler (en çok `ilk`): ad ("hub › bölüm"), adres, eşleşen satır
-    sayısı, bir eşleşen satırın adı, lisans (atıf için). Yalnız https ve hub'ın kayıtlı adresiyle
-    başlayan bölüm adresi (dizin kendi kurduğu adresi verir). Dosya yoksa ya da bozuksa
-    `Uygulanamaz`."""
-    return [
-        {"ad": f"{hub} › {bolum}" if bolum else hub, "adres": adres, "eslesen": sayi,
-         "ornek": ornek, "lisans": lisans or ""}
-        for hub, bolum, adres, lisans, sayi, ornek, _ in _sorgula(ESLESEN + HARITA, sorgu, ilk, yol)
-    ]  # fmt: skip
+def maden_haritasi(sorgu: str, ilk: int = HARITA_ILK, yol: pathlib.Path | None = None) -> list[str]:
+    """İhtiyaca en ilgili hub bölümlerinin adresleri (en çok `ilk`; web üreticisine "önce şu
+    sayfalara bak"). Yalnız https ve hub'ın kayıtlı adresiyle başlayan bölüm adresi (dizin kendi
+    kurduğu adresi verir). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    return [adres for adres, _ in _sorgula(PUAN + HARITA, sorgu, ilk, yol)]
 
 
-def komsular(
-    arac: str, ilk: int = KOMSU_ILK, yol: pathlib.Path | None = None
-) -> list[dict[str, Any]]:
-    """Aracın (`sahip/ad` ya da adres) aynı hub'ın dar bölümlerindeki (`DAR` araçlı) komşuları,
-    birlikte geçtikleri bağımsız bölüm sayısına göre (kopya liste kümesi tek sayılır; I-397).
-    Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+def komsular(arac: str, ilk: int = KOMSU_ILK, yol: pathlib.Path | None = None) -> list[str]:
+    """Aracın (`sahip/ad` ya da adres) aynı hub'ın dar bölümlerindeki (`DAR` araçlı) ilk `ilk`
+    komşusundan GitHub depoları (`sahip/ad`), birlikte geçtikleri bağımsız bölüm sayısına göre
+    (kopya liste kümesi tek sayılır; I-397). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
     anahtar_ = _anahtar(arac)
     with _baglan(yol) as b:
         satirlar = b.execute(KOMSULAR, (anahtar_, *DAR, anahtar_, ilk)).fetchall()
-    return [{"ad": depo or ad, "adres": adres, "bolum_sayisi": c, "depo": depo}
-            for _, ad, adres, depo, c in satirlar]  # fmt: skip
+    return [depo for depo, _ in satirlar if depo]
 
 
 def _anahtar(arac: str) -> str:
@@ -213,75 +231,21 @@ def acik() -> bool:
     return os.environ.get("LONCA_KAYNAK_DIZINI") != "0" and dizin_yolu().is_file()
 
 
-def liste_sayilari(adaylar: list[Aday], yol: pathlib.Path | None = None) -> None:
+def liste_sayilari(
+    adaylar: list[Aday], yol: pathlib.Path | None = None, takma: dict[str, set[str]] | None = None
+) -> None:
     """Her adaya dizinde kaç bağımsız listede geçtiği (`listede`; yalnız gösterim, sıra ve hakem
-    görmez). Dosya yoksa ya da bozuksa `Uygulanamaz`."""
+    görmez). Bilinen yeniden adlandırmada (`takma`: yeni ad → eski adlar, doğrulamadan) iki adın
+    listeleri birleşir; bilinmiyorsa ad olduğu gibi sayılır. Dosya yoksa ya da bozuksa
+    `Uygulanamaz`."""
     anahtarlar = {_anahtar(a["ad"] if depo_mu(a["ad"]) else a["link"]): a for a in adaylar}
     with _baglan(yol) as b:
         for anahtar_, sayi in b.execute(LISTEDE, (json.dumps(list(anahtarlar)),)):
             anahtarlar[anahtar_]["listede"] = sayi
-
-
-def dogrula(adaylar: list[Aday], sonuc: dict[str, Any]) -> list[Aday]:
-    """Dizin adayının sorgu anında canlı doğrulaması, ürünün kuralıyla (`zengin.zenginlestir`):
-    GitHub'da 404 dönen düşer (`bulunamayan`), arşivli kalır ve kalite notu alır; GitHub dışı ya da
-    okunamayan adayın kaynağında "doğrulanmadı"."""
-    sozluk = {a["ad"].lower(): a for a in adaylar}
-    yok = zg.zenginlestir(sozluk, sonuc["taranamadi"])
-    sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *yok})
-    for a in sozluk.values():
-        if not isinstance(a["yildiz"], int):
-            a["kaynak"].append("doğrulanmadı")
-    return list(sozluk.values())
-
-
-def yuvala(sonuc: dict[str, Any], sorgu: str) -> None:
-    """Yuva kipi: dizinin listede olmayan ilk `YUVA` doğrulanmış adayı ilk `ILK`'in son yerlerine
-    (liste kısaysa sonuna); öndeki sıra ve ilk 3 değişmez. Her adaya "N listede". Kapalıyken
-    (`acik`) hiçbir şey yapmaz; dosya bozuksa `uygulanamaz` notu, sonuç tam."""
-    if not acik():
-        return
-    try:
-        var = {a["ad"].lower() for a in sonuc["adaylar"]}
-        yeni = [a for a in aday_listesi(sorgu) if a["ad"].lower() not in var][:DOGRULANACAK]
-        secilen = dogrula(yeni, sonuc)[:YUVA]
-        yer = min(len(sonuc["adaylar"]), ILK - len(secilen))
-        sonuc["adaylar"][yer:yer] = secilen
-        liste_sayilari(sonuc["adaylar"])
-    except Uygulanamaz as hata:
-        sonuc.setdefault("uygulanamaz", {})["kaynak-dizini"] = str(hata)[:120]
-        return
-    sonuc["bakilan_kaynaklar"].append("kaynak-dizini")
-
-
-def komsu_ekle(sonuc: dict[str, Any]) -> None:
-    """Hakemli ya da derin koşu: öndeki ilk `KOMSU_ONDE` adayın dizindeki en çok `KOMSU_BASI`
-    GitHub komşusu (listede olmayan, GitHub'da doğrulanan) listenin sonuna ve hakem havuzuna
-    (`dizin_komsu`: hakem bu adları da yargılar). Kapalıyken ya da dosya bozuksa hiçbir şey."""
-    if not acik():
-        return
-    var, eklenen = {a["ad"].lower() for a in sonuc["adaylar"]}, []
-    try:
-        for onde in sonuc["adaylar"][:KOMSU_ONDE]:
-            kimlik = onde["ad"] if depo_mu(onde["ad"]) else onde["link"]
-            depolar = [k["depo"] for k in komsular(kimlik) if k["depo"] and k["depo"] not in var]
-            for depo in depolar[:KOMSU_BASI]:
-                var.add(depo)
-                eklenen.append(bos_aday(depo, f"https://github.com/{depo}")
-                               | {"kaynak": [f"dizin komşusu: {onde['ad']}"[:90]]})  # fmt: skip
-    except Uygulanamaz:
-        return
-    dogrulanan = [a for a in dogrula(eklenen, sonuc) if isinstance(a["yildiz"], int)]
-    sonuc["adaylar"] += dogrulanan
-    sonuc["dizin_komsu"] = [a["ad"] for a in dogrulanan]
-
-
-def ekle(sonuc: dict[str, Any], sorgu: str, komsu: bool) -> None:
-    """Ürün kapısı (`once_var_mi.tara`): yuva (`yuvala`); hakemli ya da derin koşuda (`komsu`)
-    öndekilerin komşuları (`komsu_ekle`)."""
-    yuvala(sonuc, sorgu)
-    if komsu:
-        komsu_ekle(sonuc)
+        for yeni, eskiler in (takma or {}).items():
+            if yeni in anahtarlar:
+                adlar = json.dumps([yeni, *eskiler])
+                anahtarlar[yeni]["listede"] = b.execute(BIRLESIK, (adlar,)).fetchone()[0]
 
 
 def sinav_tara(sorgu: str, _model: object = None) -> dict[str, Any]:

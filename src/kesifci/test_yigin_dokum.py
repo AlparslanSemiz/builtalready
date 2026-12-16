@@ -16,7 +16,8 @@ HUB = kd.Hub(yd.HUB, "https://softwarerecs.stackexchange.com", "k", "CC-BY-SA-4.
 
 
 def _soru(no: int) -> dict:
-    return {"question_id": no, "creation_date": 1000 + no, "title": f"need {no}", "body": "b",
+    return {"question_id": no, "creation_date": 1000 + no, "last_activity_date": 5000 + no,
+            "title": f"need {no}", "body": "b",
             "link": f"https://softwarerecs.stackexchange.com/questions/{no}",
             "answers": [{"score": 1, "body": f'<a href="https://t{no}.x">T</a>'}]}  # fmt: skip
 
@@ -27,8 +28,9 @@ def ortam(monkeypatch, tmp_path):
     durum = {"istek": [], "bekleme": [], "kalan": 100, "has_more": True, "backoff": None}
 
     def getir(url, *_):
-        son = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["min"][0])
-        durum["istek"].append(son)
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        son = int(q["min"][0])
+        durum["istek"].append(son if q["sort"] == ["creation"] else ("etkinlik", son))
         no = len(durum["istek"]) * 2
         return json.dumps(
             {
@@ -83,3 +85,25 @@ def test_hatali_istek_de_sayilir(ortam, monkeypatch):
     with pytest.raises(Taranamadi):
         yd.indir(b, 5, HUB)
     assert yd._oku(b, "yigin_sayac") == "1"
+
+
+def test_sonradan_cevaplanan_soru_ayda_bir_etkinlige_gore_yeniden_taranir(ortam):
+    """İlk koşu imleci şimdiye koyar (indirilen her şey bugüne dek güncel); imleç `ETKIN_ARALIK`
+    kadar geride kalınca etkinlik tarihine göre artan küçük tarama (en çok `ETKIN_AZAMI` istek)
+    soruları yeniden yazar, sonra yeni sorular."""
+    b, durum = ortam
+    yd.indir(b, 1, HUB, simdi=4000)
+    yd.indir(b, 1, HUB, simdi=4000 + yd.ETKIN_ARALIK - 1)
+    assert durum["istek"] == [0, 1002]  # ay dolmadı: yalnız yeni sorular
+    durum["has_more"] = False
+    yd.indir(b, 5, HUB, simdi=4000 + yd.ETKIN_ARALIK)
+    assert durum["istek"][2:] == [("etkinlik", 4000), 1004]
+    assert yd._oku(b, "yigin_etkin") == "5006"  # sonraki ay buradan
+
+
+def test_etkinlik_taramasi_kosu_basina_kucuk(ortam, monkeypatch):
+    b, durum = ortam
+    yd.indir(b, 0, HUB, simdi=4000)
+    monkeypatch.setattr(yd, "ETKIN_AZAMI", 1)
+    yd.indir(b, 3, HUB, simdi=4000 + yd.ETKIN_ARALIK)
+    assert durum["istek"] == [("etkinlik", 4000), 0, 1004]  # kalanı yeni sorulara

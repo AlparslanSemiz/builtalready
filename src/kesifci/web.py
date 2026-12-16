@@ -85,7 +85,7 @@ def harita(ihtiyac: str) -> str:
     if os.environ.get(HARITA) != "1" or not kd.acik():
         return ""
     try:
-        adresler = [h["adres"] for h in kd.maden_haritasi(ihtiyac, HARITA_AZAMI)]
+        adresler = kd.maden_haritasi(ihtiyac, HARITA_AZAMI)
     except Uygulanamaz:
         return ""
     return HARITA_METNI + "\n".join(f"- {a}" for a in adresler) if adresler else ""

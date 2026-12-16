@@ -7,11 +7,19 @@ atlar, ağsız sahte parçalarla aranabilir dosya yazar."""
 from datetime import date
 from typing import Any
 
+import pytest
+
 from omurga.kesif import hakem, kucuk
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
+from omurga.kesif import kaynak_yuva as ky
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import Taranamadi
+from omurga.kesif.conftest import sahte_github
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
+from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.temel import bos_aday
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
@@ -31,19 +39,83 @@ def _adlar(adaylar):
     return [a["ad"] for a in adaylar]
 
 
+def _sonuc(n):
+    return {"adaylar": [_aday(f"s/{i}") for i in range(n)], "taranamadi": {},
+            "bakilan_kaynaklar": []}  # fmt: skip
+
+
 def test_yildizsiz_sira_kucuk_ilgili_araci_one_alir(tmp_path, monkeypatch):
     yol = tmp_path / "katalog.db"
     kur.yaz(yol, KATALOG, {}, {"kaynak": kc.ATIF})
     monkeypatch.setenv("LONCA_KATALOG", str(yol))
     assert _adlar(kc.katalog_ara([{"split"}, {"pdf"}], None, yol)) == ["dev/buyuk", "kisi/pdfkes"]
-    sonuc = {"adaylar": [_aday(f"s/{i}") for i in range(12)], "bakilan_kaynaklar": []}
-    kucuk.ekle(sonuc, "split pdf", havuz=False)  # ölçülen kota: katalog kanalına yuva yok
-    assert _adlar(sonuc["adaylar"]) == [f"s/{i}" for i in range(12)]  # taze ve dizin de yok
+    cagri = sahte_github(monkeypatch)
+    sonuc = _sonuc(12)
+    ky.ekle(sonuc, "split pdf")  # ölçülen kota: katalog kanalına yuva yok
+    assert sonuc == _sonuc(12) and cagri == []  # taze ve dizin de yok: liste aynı
     monkeypatch.setitem(kucuk.KOTA, "katalog", 2)
-    kucuk.ekle(sonuc, "split pdf", havuz=False)
-    assert _adlar(sonuc["adaylar"])[8:10] == ["kisi/pdfkes", "dev/buyuk"]  # taze ve dizin yok
+    ky.ekle(sonuc, "split pdf")
+    assert _adlar(sonuc["adaylar"])[8:10] == ["kisi/pdfkes", "dev/buyuk"]  # canlı doğrulandı
     assert _adlar(sonuc["adaylar"])[:8] == [f"s/{i}" for i in range(8)]
-    assert sonuc["adaylar"][8]["yildiz"] == 60  # katalogdaki bayat ölçü
+    assert sonuc["adaylar"][8]["yildiz"] == 10 and "katalog" not in sonuc["adaylar"][8]
+
+
+def test_taze_adayi_yuvaya_dogrulanip_girer_404_duser_arsiv_notu(monkeypatch, taze):
+    cagri = sahte_github(monkeypatch, yok={taze[0]}, arsivli={taze[1]})
+    sonuc = _sonuc(12)
+    ky.ekle(sonuc, "split pdf")
+    assert _adlar(sonuc["adaylar"]) == [*_adlar(_sonuc(9)["adaylar"]), taze[1], "s/9", "s/10",
+                                        "s/11"]  # fmt: skip
+    gelen = sonuc["adaylar"][9]
+    assert gelen["yildiz"] == 10 and gelen["ek_kanal"] and "katalog" not in gelen
+    assert gelen["kaynak"].count("ek kanal: taze") == 1  # ikinci turda etiket yinelenmez
+    assert "arşivli" in siralama.kalite_notlari(gelen, date(2026, 12, 16))  # tabloda not
+    assert cagri == taze[:2] and sonuc["bulunamayan"] == [taze[0]]  # 404 düştü, sıradaki geldi
+
+
+def test_dogrulanamayan_taze_adayi_yuvaya_girmez_altta_gorunur(monkeypatch, taze):
+    sahte_github(monkeypatch, hata=set(taze))  # ağ ya da kota: hiçbiri doğrulanamadı
+    sonuc = _sonuc(12)
+    ky.ekle(sonuc, "split pdf")
+    assert sonuc["adaylar"] == _sonuc(12)["adaylar"]  # liste itilmedi
+    assert sonuc["dogrulanmadi"] == [{"ad": a, "link": ""} for a in taze]
+    tablo = kt.tablo(sonuc | {"aranan": "split pdf", "kayitta": [], "model": ""}, [])
+    assert f"listeye girmedi): {', '.join(taze)}\n" in tablo
+
+
+@pytest.mark.usefixtures("bos_ag")
+def test_taze_adayi_eksik_sonucu_tam_gostermez_metni_kacisli(monkeypatch, taze, capsys):
+    """Ana liste boş ve bir kaynak taranamadı: taze adayı listeye girse de sonuç eksik (çıkış 3);
+    dış kaynağın açıklaması tabloda kaçışlı (bağlantı, HTML ya da hücre olamaz)."""
+    sahte_github(monkeypatch)
+    kotu = "[tik](javascript:x) | <b>"
+    monkeypatch.setattr(kucuk, "_liste", lambda _s, yol: [
+        a | {"aciklama": kotu} for a in kc.katalog_ara([{"pdf"}], None, yol, kc.YILDIZSIZ)
+    ] if yol else [])  # fmt: skip
+
+    def kapali(*_):
+        raise Taranamadi("hn kapalı")
+
+    monkeypatch.setattr(ovm.kk, "hn_ara", kapali)
+    with pytest.raises(SystemExit) as cikis:
+        ovm.main(["split pdf"])
+    cikti = capsys.readouterr().out
+    assert cikis.value.code == ovm.EKSIK_CIKIS and cikti.startswith("SONUÇ EKSİK: hn taranamadı")
+    assert taze[0] in cikti and "\\[tik\\]\\(javascript:x\\) \\| \\<b\\>" in cikti
+
+
+@pytest.mark.usefixtures("bos_ag")
+@pytest.mark.parametrize("kip", [ovm.km.Hazir(), ovm.km.Hazir(derin=True)])
+def test_kanal_dosyalari_yokken_sonuc_ek_kanalsizla_ayni(monkeypatch, kip):
+    """Yıldızsız katalog, taze katalog, dizin ve gömme dosyası yok (conftest): `tara` ek kanal
+    adımı hiç yokmuş gibi (main: yalnız deps.dev puanı) aynı sonucu verir; ek okuma yok."""
+    cagri = sahte_github(monkeypatch)
+    monkeypatch.setattr(ovm.web, "ekle", lambda *_: None)
+    monkeypatch.setattr(ovm.kk, "github_ara", lambda *_: ([_aday("o/a"), _aday("o/b")], []))
+    ek_kanalli, ilk = ovm.tara("split pdf", model=kip), len(cagri)
+    monkeypatch.setattr(ovm.ky, "ekle", lambda *_, yaninda=None: yaninda and yaninda())
+    assert ek_kanalli == ovm.tara("split pdf", model=kip)
+    assert cagri[:ilk] == cagri[ilk:]  # ek canlı okuma yok
 
 
 def test_tek_yuva_kurali_kota_cok_kanal_ve_bos_kanal():

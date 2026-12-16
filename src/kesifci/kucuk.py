@@ -1,13 +1,12 @@
-"""Ek kanallar ve tek yuva kuralı (deney t12, I-409): ana sıra (GitHub, katalog bm25 × log yıldız,
-model) küçük ve yeni aracı gömer. Üç ek kanal yalnız aday ekler: ana katalogda yıldızsız bm25
-(`katalog`), taze katalog (`taze`: donmuş katalogda olmayan 10+ yıldızlı depolar,
-`katalog.taze_yolu`) ve kaynak dizini (`dizin`, I-408; canlı doğrulanır). Hepsi tek kota
-tablosuyla (`KOTA`) ilk `ILK`'in son yerlerine girer (`sec`, `yerlestir`): ilk 3 ve üst sıra
-değişmez; birden çok kanalın getirdiği aday tek yer harcar ve yuvaların önüne geçer; adayı
-olmayan kanalın yeri ana listede kalır. Hakemli ya da derin koşuda (`havuza`) her kanalın ilk
-`HAVUZ_BASI` yeni adayı hakem havuzuna da girer (en çok `HAVUZ_AZAMI`; fazlası ek kanalların
-sonundan kesilir) ve dizinin komşuları eklenir. Dosyası olmayan kanal boştur, soruyu ölçülemez
-yapmaz."""
+"""Ek kanallar ve tek yuva kuralı (deney t12, I-409; saf seçim, ağsız): ana sıra (GitHub, katalog
+bm25 × log yıldız, model) küçük ve yeni aracı gömer. Üç ek kanal yalnız aday ekler: ana katalogda
+yıldızsız bm25 (`katalog`), taze katalog (`taze`: donmuş katalogda olmayan 10+ yıldızlı depolar,
+`katalog.taze_yolu`) ve kaynak dizini (`dizin`, I-408). Hepsi tek kota tablosuyla (`KOTA`) ilk
+`ILK`'in son yerlerine girer (`sec`, `yerlestir`): ilk 3 ve üst sıra değişmez; birden çok kanalın
+getirdiği aday tek yer harcar ve yuvaların önüne geçer; adayı olmayan kanalın yeri ana listede
+kalır. Hakemli ya da derin koşuda her kanalın ilk `HAVUZ_BASI` yeni adayı hakem havuzuna da girer
+(`havuza`; en çok `HAVUZ_AZAMI`, fazlası ek kanalların sonundan kesilir). Canlı doğrulama, eksiklik
+ve ürün kapısı `kaynak_yuva`'dadır. Dosyası olmayan kanal boştur, soruyu ölçülemez yapmaz."""
 
 import pathlib
 from collections.abc import Callable
@@ -26,6 +25,7 @@ from omurga.kesif.kurallar.temel import Aday
 KOTA = {"katalog": 0, "taze": 1, "dizin": 2}  # kanal başına yuva (ölçüldü); sıra eşitlikte öncelik
 ILK, HAVUZ_BASI, HAVUZ_AZAMI = 10, 5, 20  # ölçülen pencere; hakem havuzuna kanal başına, toplam
 ETIKET = "ek kanal"
+NOT_ADI = {"dizin": "kaynak-dizini"}  # kanalın `uygulanamaz` anahtarı (öteki: "kanal <ad>")
 TAZE_YAS = 90  # gün: taze katalog bundan eskiyse tabloda yenileme uyarısı (kaynak kapanırsa sürer)
 
 
@@ -42,20 +42,21 @@ def _liste(sorgu: str, yol: pathlib.Path | None) -> list[Aday]:
     return kucuk_puan.sirala(adaylar, kumeler, date.fromisoformat(donma[:10]))
 
 
-def kanallar(sorgu: str, sonuc: dict[str, Any], derin: bool = False) -> dict[str, list[Aday]]:
+def kanallar(sorgu: str, uygulanamaz: dict[str, str], derin: bool = False) -> dict[str, list[Aday]]:
     """Kanal adı → sıralı aday listesi (`KOTA` sırasıyla); dizin kapalıysa yok. Derin koşuda gömme
-    (`gomme`; yalnız hakem havuzu). Bozuk ya da kurulu olmayan kanal `uygulanamaz` notuyla düşer."""
+    (`gomme`; yalnız hakem havuzu). Bozuk ya da kurulu olmayan kanal `uygulanamaz`a notla düşer
+    (dizin "kaynak-dizini" adıyla)."""
     listeler = {"katalog": _liste(sorgu, None), "taze": _liste(sorgu, kc.taze_yolu())}
     tarayicilar: dict[str, Callable[[str], list[Aday]]] = {}
     if kd.acik():
         tarayicilar["dizin"] = kd.aday_listesi
-    if derin:
+    if derin and gomme.acik():
         tarayicilar["gomme"] = lambda s: gomme.tara(s, ILK + kh.HAVUZ)
     for ad, tara in tarayicilar.items():
         try:
             listeler[ad] = tara(sorgu)
         except Uygulanamaz as hata:
-            sonuc.setdefault("uygulanamaz", {})[f"kanal {ad}"] = str(hata)[:120]
+            uygulanamaz[NOT_ADI.get(ad, f"kanal {ad}")] = str(hata)[:120]
     return listeler
 
 
@@ -93,34 +94,6 @@ def yerlestir(sirali: list[Aday], yuva: list[Aday]) -> list[Aday]:
     return kalan[:yer] + tasinan + kalan[yer:]
 
 
-def _hazirla(listeler: dict[str, list[Aday]], ust: set[str], sonuc: dict[str, Any]) -> None:
-    """Seçilebilecek ilk adaylar (kota + `HAVUZ_BASI`): katalog adayına bayat ölçü (ağsız), dizin
-    adayına canlı doğrulama (`kaynak_dizini.dogrula`; GitHub'da 404 dönen düşer)."""
-    for kanal, liste in listeler.items():
-        bas = [a for a in liste if a["ad"].lower() not in ust][: KOTA.get(kanal, 0) + HAVUZ_BASI]
-        if kanal == "dizin":
-            listeler[kanal] = kd.dogrula(bas, sonuc) if bas else []
-        else:
-            kc.katalogdan_doldur({a["ad"].lower(): a for a in bas}, ())
-            listeler[kanal] = bas
-
-
-def ekle(sonuc: dict[str, Any], sorgu: str, havuz: bool, derin: bool = False) -> None:
-    """Ürün kapısı (`once_var_mi.tara`): yuvalar; `havuz` (hakemli ya da derin koşu) açıkken kanal
-    adayları hakem havuzuna (`havuza`) ve dizin komşuları (`kaynak_dizini.komsu_ekle`); `derin`
-    gömme kanalını da açar (yalnız havuz)."""
-    listeler = kanallar(sorgu, sonuc, derin)
-    ust = {a["ad"].lower() for a in sonuc["adaylar"][:ILK]}
-    _hazirla(listeler, ust, sonuc)
-    sonuc["adaylar"] = yerlestir(sonuc["adaylar"], sec(ust, listeler, KOTA))
-    if "dizin" in listeler:
-        sonuc["bakilan_kaynaklar"].append("kaynak-dizini")
-        kd.liste_sayilari(sonuc["adaylar"])
-    if havuz:
-        havuza(sonuc, listeler)
-        kd.komsu_ekle(sonuc)
-
-
 def havuza(sonuc: dict[str, Any], listeler: dict[str, list[Aday]]) -> None:
     """Her kanalın listede olmayan ilk `HAVUZ_BASI` adayı listenin sonuna ve hakem havuzuna
     (`kanal_havuz`): havuzun ana parçasında (ilk `hakem.HAVUZ`) olmayanlar; listede aşağıdaysa
@@ -137,7 +110,8 @@ def havuza(sonuc: dict[str, Any], listeler: dict[str, list[Aday]]) -> None:
     sonuc["adaylar"] += [
         a | {"kaynak": [*a["kaynak"], ETIKET]} for a in ekler if a["ad"].lower() not in listede
     ]
-    sonuc["kanal_havuz"] = [a["ad"] for a in ekler]
+    if ekler:  # kanal boşsa sonuç ek kanalsızla aynı
+        sonuc["kanal_havuz"] = [a["ad"] for a in ekler]
 
 
 def taze_notu(bugun: date | None = None) -> list[str]:

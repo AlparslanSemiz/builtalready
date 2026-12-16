@@ -2,19 +2,18 @@
 tarifliler) `bge-small-en` gömmeleri `gomme_yolu()` altında parça dosyalarında (`p-NNNN.npz`:
 `vek` float16 birim, `id` katalog satırı, `yildiz`); üretimi `gomme_kur`. Sorgu kaba taramadır:
 kosinüs + `BETA`·log10(yıldız + 10). Bağımlılık isteğe bağlı, kilitli bağımlılığa girmez
-(`uv run --with 'fastembed==0.10.0'`); paket, dizin ya da model yoksa `Uygulanamaz` (çağıran
-nedeni yazar, sessiz atlanmaz). Bellek: dizin ≈ 650 MB, süreçte bir kez yüklenir. Az bilinen
-sette hakem havuzuna D'de 7 → 11 doğru cevap (40 satır), doğrulama setinin C katmanında
-11 → 13; A, B ve E'de değişmedi."""
+(`uv run --with 'fastembed==0.10.0'`); dizin yoksa kanal kapalı (`acik`, sonuç gömmesizle
+aynı), dizin varken paket ya da model yoksa `Uygulanamaz` (çağıran nedeni yazar, sessiz
+atlanmaz). Bellek: dizin ≈ 650 MB, süreçte bir kez yüklenir. Az bilinen sette hakem havuzuna
+D'de 7 → 11 doğru cevap (40 satır), doğrulama setinin C katmanında 11 → 13; A, B ve E'de
+değişmedi."""
 
 import contextlib
 import functools
 import pathlib
 import sqlite3
 from collections.abc import Callable
-from typing import Any
-
-import numpy as np
+from typing import Any, cast
 
 from omurga.kesif import katalog as kc
 from omurga.kesif._dis import Uygulanamaz
@@ -23,6 +22,10 @@ try:  # isteğe bağlı (`uv run --with 'fastembed==0.10.0'`): yoksa kanal uygul
     import fastembed
 except ImportError:
     fastembed = None
+try:  # numpy de kilitli çalışma bağımlılığı değil (fastembed getirir): yoksa kanal uygulanamaz
+    import numpy as np
+except ImportError:
+    np = cast("Any", None)
 
 MODEL = "BAAI/bge-small-en-v1.5"
 ONEK = "Represent this sentence for searching relevant passages: "
@@ -33,6 +36,12 @@ Kodla = Callable[[list[str]], Any]  # metinler → (n, boyut) birim vektörler
 def gomme_yolu() -> pathlib.Path:
     """Dizin: katalogun yanında `gomme-en/` (model dosyası da içinde, `model/`)."""
     return kc.katalog_yolu().parent / "gomme-en"
+
+
+def acik() -> bool:
+    """Gömme dizini bu makinede var mı (parça dosyası): yoksa kanal hiç açılmaz, sonuç gömmesizle
+    aynı; varken paket ya da model eksikse `Uygulanamaz` (nedeni yazılır)."""
+    return any(gomme_yolu().glob("p-[0-9]*.npz"))
 
 
 @functools.cache
@@ -53,6 +62,8 @@ def kodlayici() -> Kodla:
 def dizin(yol: pathlib.Path) -> tuple[list[Any], Any, Any]:
     """(vektör parçaları, katalog satır no, log10(yıldız + 10)); parça yoksa `Uygulanamaz`."""
     parcalar = sorted(yol.glob("p-[0-9]*.npz"))
+    if np is None:
+        raise Uygulanamaz("gömme paketi kurulu değil (uv run --with fastembed==0.10.0)")
     if not parcalar:
         raise Uygulanamaz(f"gömme dizini bu makinede yok ({yol}; kur: omurga gomme-kur)")
     yuklu = [np.load(p) for p in parcalar]
