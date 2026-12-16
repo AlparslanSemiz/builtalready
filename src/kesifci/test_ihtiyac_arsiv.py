@@ -81,7 +81,7 @@ def _cok_uyeli(sayi: int) -> bytes:
 def test_a05_uye_sayisi_siniri_merkez_dizini_yuklemeden(monkeypatch):
     """Sınırı aşan arşiv, merkez dizinin her üyesi ZipInfo olarak belleğe alınmadan reddedilir
     (EOCD'deki üye sayısı tek okumayla bilinir); 64 MB arşivde ≈ 740k üye olurdu. Sınır
-    küçültüldü: 65535'ten çok üye Zip64 ister, o ayrıca reddedilir."""
+    küçültüldü: 65534'ten çok üye Zip64 ister, o ayrıca reddedilir."""
     monkeypatch.setattr(arsiv, "TLDR_UYE_AZAMI", 30_000)
     veri = _cok_uyeli(50_000)
     tracemalloc.start()
@@ -185,6 +185,17 @@ def test_zip64_isaretli_sayi_ve_gercek_zip64_reddedilir():
         list(arsiv.tldr_sayfalari(bytes(veri)))
     with pytest.raises(Taranamadi, match="Zip64"):
         list(arsiv.tldr_sayfalari(_cok_uyeli(0x10000)))  # zipfile gerçekten Zip64 yazar
+
+
+def test_varsayilan_uye_siniri_zip64_tavaninin_altinda_ve_islek():
+    """Sınır Zip64'süz en çok üyeden (65.534) küçük: sınırın bir fazlası Zip64'süz arşivde
+    sınırdan reddedilir (denetçi 8: 100.000 sınırı hiç devreye girmiyordu); Zip64 iletisi nedeni
+    söyler."""
+    assert arsiv.TLDR_UYE_AZAMI < 0xFFFF
+    with pytest.raises(Taranamadi, match="üye sayısı sınırı"):
+        arsiv.uye_sayisi(_cok_uyeli(arsiv.TLDR_UYE_AZAMI + 1), arsiv.TLDR_UYE_AZAMI)
+    with pytest.raises(Taranamadi, match=r"65\.534 üyeyi"):
+        arsiv.uye_sayisi(_cok_uyeli(0x10000), arsiv.TLDR_UYE_AZAMI)
 
 
 def test_merkez_dizin_eocdye_kadar_bolgeyi_tam_kaplamali():

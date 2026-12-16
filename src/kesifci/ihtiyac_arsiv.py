@@ -23,7 +23,9 @@ TLDR_SAYFA_AZAMI, TLDR_TOPLAM_AZAMI = (
     64 << 10,
     64 << 20,
 )  # sayfa ve toplam açılan (bayt; gerçek ≈ 10 MB)
-TLDR_UYE_AZAMI = 100_000  # zip üye sayısı (gerçek ≈ 51 bin, bütün diller)
+# zip üye sayısı (gerçek ≈ 51 bin, bütün diller); Zip64'süz arşiv en çok 65.534 üye taşır (daha
+# çoğu Zip64 ister, o ayrıca reddedilir): sınır bunun altında olmalı, yoksa hiç devreye girmez
+TLDR_UYE_AZAMI = 60_000
 ZIP_HATALARI = (
     zipfile.BadZipFile,
     OSError,
@@ -70,7 +72,9 @@ def _merkez_dizin(veri: bytes) -> tuple[int, int, int]:
         raise Taranamadi("tldr arşivi bozuk (merkez dizin sonu yok)")
     sayi, boyut = struct.unpack_from("<HI", veri, son + 10)
     if sayi == 0xFFFF or boyut == 0xFFFFFFFF or veri[max(0, son - 20) : son - 16] == ZIP64_KONUM:
-        raise Taranamadi("tldr arşivi Zip64 (desteklenmiyor)")
+        raise Taranamadi(
+            "tldr arşivi Zip64 (65.534 üyeyi ya da 4 GB merkez dizini aşıyor; desteklenmiyor)"
+        )
     if boyut > son:
         raise Taranamadi("tldr arşivi bozuk (merkez dizin boyutu)")
     return sayi, son - boyut, boyut
