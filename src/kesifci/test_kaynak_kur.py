@@ -165,6 +165,19 @@ def test_secimden_dusen_ya_da_kayitta_olmayan_hubun_satirlari_silinir(monkeypatc
     assert "4 hub" in notlar
 
 
+@pytest.mark.parametrize("secim", [[], ["l1"]])
+def test_bos_ya_da_cok_daralan_secim_eski_parcalari_silmez(monkeypatch, tmp_path, secim):
+    """Boş ya da kesik cevap (`200 []`, değişen alan adı) seçimi boşaltır: bütün hub silinip
+    atomik değişimle ürüne inmesin; eldeki parçalar kalır, not düşer."""
+    arg = _arg(tmp_path)
+    _parcalar(monkeypatch, {"secim": ["l1", "l2", "l3"]})
+    kur.kur(arg)
+    _parcalar(monkeypatch, {"secim": secim})
+    notlar = kur.kur(arg)
+    assert _parcalari(arg.cikis) == ["l1", "l2", "l3"]
+    assert "secim: seçim boş ya da çok daraldı; eski parçalar silinmedi" in notlar
+
+
 def test_kisisel_yildiz_dokumu_bagimsiz_liste_sayilmaz(tmp_path):
     """Genel kural (ad yazılmaz): depo adında stars/starred sözü ya da satırlarının çoğu "Awesome
     Stars" gibi bir kök başlık altında olan hub (`starred` aracının dökümü) "N listede"de sayılmaz;

@@ -33,6 +33,10 @@ DERIN, HARITA_ILK, KOMSU_ILK = 50, 5, 10
 # yolundan https, github, awesome) ama eşleşmeyi 3-5 kat büyütür: sorgudan atılır
 SIK_ORAN = 0.15
 SAY = "SELECT count(*) FROM ara WHERE ara MATCH ?"
+SATIR_SAYISI = (  # dizinlemede yazılır (saymak soğukta ≈ 0,15 sn); en büyük rowid sayı değildir
+    "SELECT coalesce((SELECT deger FROM ilerleme WHERE anahtar = 'satir_sayisi'), "
+    "(SELECT count(*) FROM satir))"
+)
 DAR = (2, 40)  # komşuluk sayılan bölümün araç sayısı aralığı
 SEMA = """
 CREATE TABLE IF NOT EXISTS hub(ad TEXT PRIMARY KEY, adres TEXT, kayit TEXT, lisans TEXT,
@@ -168,7 +172,7 @@ def _sorgula(sql: str, sorgu: str, sinir: int, yol: pathlib.Path | None) -> list
 def _seyrekler(b: sqlite3.Connection, terimler: list[str]) -> str:
     """Terimlerin FTS5 ifadesi (VEYA), satırların `SIK_ORAN`'ından çoğunda geçenler atılmış; hepsi
     sıksa en seyreği kalır."""
-    esik = int((b.execute("SELECT max(rowid) FROM satir").fetchone()[0] or 0) * SIK_ORAN)
+    esik = int(b.execute(SATIR_SAYISI).fetchone()[0]) * SIK_ORAN
     sayi = {t: b.execute(SAY, (fts_ifadesi([{t}]),)).fetchone()[0] for t in terimler}
     return fts_ifadesi(
         [{t for t in terimler if sayi[t] <= esik} or {min(terimler, key=lambda t: sayi[t])}]
