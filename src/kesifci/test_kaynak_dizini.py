@@ -85,6 +85,7 @@ def test_yaz_ayni_parcayi_yerinde_tazeler(tmp_path):
 
 def test_hub_kaydi_gecerli():
     hublar = kur.hublar()
+    assert {h["durum"] for h in hublar} == {"alindi"}  # elenen ve yalnız adres olan okunmaz
     assert {h["bicim"] for h in hublar} >= {"awesome-secim", "markdown", "yigin", "cncf"}
     for h in kur.KAYIT.read_text().split("[[hub]]")[1:]:  # her kayıt tam
         assert all(f"\n{alan} = " in h for alan in ("ad", "adres", "bicim", "lisans", "durum"))
@@ -161,6 +162,8 @@ def test_sinav_yalniz_dizin_kanali_modelsiz_ve_kosulu_ayri(monkeypatch, dizin, t
     assert kayit["kosullar"]["kanal"] == "yalnız dizin" and kayit["model"]["acik"] is False
     monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
     assert "kaynak-dizini" in kd.sinav_tara("backup")["taranamadi"]
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    assert kd.sinav_tara("backup")["bakilan_kaynaklar"] == ["kaynak-dizini"]
 
 
 def test_cok_sik_terim_atilir_en_seyregi_kalir(tmp_path):
@@ -219,3 +222,33 @@ def test_dizin_salt_okunur_hata_iletisi_dosya_icerigi_tasimaz(tmp_path, dizin):
     with pytest.raises(Uygulanamaz) as hata:
         kd.komsular("o/x", yol=kotu)
     assert "GIZLI" not in str(hata.value) and "OperationalError" in str(hata.value)
+
+
+def test_sira_yildiz_ve_bagimsiz_hub_sayisiyla_en_iyiler_once_secilir(tmp_path):
+    """Aynı metinli araçlar arasında yıldız ve bağımsız hub sayısı öne alır; ilk `derin` seçimi de
+    bu sırayla (yalnız bm25 değil)."""
+    katalog = tmp_path / "katalog.db"
+    with contextlib.closing(sqlite3.connect(katalog)) as k:
+        k.executescript("CREATE TABLE repo(ad TEXT, yildiz INT); "
+                        "INSERT INTO repo VALUES ('o/yildizli', 1000000);")  # fmt: skip
+    yol = tmp_path / "d.db"
+    with contextlib.closing(kur.ac(yol)) as b:
+        for i in range(5):
+            adlar = ["yalin", "yildizli", "yaygin"] if i == 0 else ["yaygin"]
+            satirlar = [_s("B", a, f"https://github.com/o/{a}", "backup tool") for a in adlar]
+            kd.yaz(b, f"h{i}", kd.Hub(f"h{i}", "https://h", "k", ""), satirlar)
+        dz.dizinle(b, katalog)
+    assert [a["ad"] for a in kd.aday_listesi("backup", yol=yol)] == ["o/yildizli", "o/yaygin",
+                                                                    "o/yalin"]  # fmt: skip
+    assert [a["ad"] for a in kd.aday_listesi("backup", derin=1, yol=yol)] == ["o/yildizli"]
+
+
+def test_kismi_kopya_liste_kumelenir(tmp_path):
+    """Küçük listenin araçlarının ≥ %60'ı ötekinde: kopya ya da çeviri (tek sayılır)."""
+    yol = tmp_path / "d.db"
+    ortak = [_s("M", f"t{i}", f"https://github.com/o/t{i}") for i in range(30)]
+    with contextlib.closing(kur.ac(yol)) as b:
+        kd.yaz(b, "a", kd.Hub("a", "https://h", "k", ""), ortak)
+        kd.yaz(b, "b", kd.Hub("b", "https://h", "k", ""), [*ortak[:24],  # 24/30 = %80
+               *(_s("M", f"u{i}", f"https://github.com/o/u{i}") for i in range(6))])  # fmt: skip
+        assert dz.kumele(b) == 1

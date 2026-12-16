@@ -85,6 +85,7 @@ def test_dogrulanamayan_aday_yuvaya_girmez_listeyi_itmez(monkeypatch, tmp_path):
     sonuc = _sonuc(12)
     ky.yuvala(sonuc, "backup")
     assert [a["ad"] for a in sonuc["adaylar"]][8:11] == ["o/d1", "o/d2", "o/a8"]
+    assert "repos/o/d0" in sonuc["taranamadi"]  # doğrulama notu sonuca
     assert sonuc["dizin_dogrulanmadi"] == [
         {"ad": "o/d0", "link": ""},  # bağlantı yalnız doğrulamanın döndürdüğü adresten
         {"ad": "w.example/x/", "link": "https://w.example/x"},
@@ -273,3 +274,25 @@ def test_yuva_ayiklamasi_buyuk_kucuk_harf_duyarsiz(monkeypatch, dizin):
     sonuc["adaylar"] = [{"ad": "Restic/Restic", "link": "https://github.com/Restic/Restic"}]
     ky.yuvala(sonuc, "backup")
     assert [a["ad"].lower() for a in sonuc["adaylar"]].count("restic/restic") == 1
+
+
+def test_komsu_ondeki_iki_adayin_en_cok_uc_komsusu(monkeypatch, dizin):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    _github(monkeypatch)
+    monkeypatch.setattr(
+        ky.kd, "komsular", lambda arac: [f"{arac.split('/')[1]}/k{i}" for i in range(5)]
+    )
+    sonuc = _sonuc(3)
+    ky.komsu_ekle(sonuc)
+    assert sonuc["dizin_komsu"] == ["a0/k0", "a0/k1", "a0/k2", "a1/k0", "a1/k1", "a1/k2"]
+
+
+def test_yanindaki_isin_hatasi_cagirana_gider(monkeypatch, dizin):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    _github(monkeypatch)
+
+    def bozuk():
+        raise ValueError("depsdev")
+
+    with pytest.raises(ValueError, match="depsdev"):
+        ky.ekle(_sonuc(3), "backup", komsu=False, yaninda=bozuk)
