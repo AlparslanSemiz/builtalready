@@ -61,7 +61,7 @@ def test_yalniz_ad_aramasiz_katalog_sirasiyla_katalog_yoksa_olculemez(oneri, mon
     monkeypatch.setattr(kc, "ad_coz", lambda *_: (_ for _ in ()).throw(
         sinav_kol.Uygulanamaz("katalog dosyası bu makinede yok")))  # fmt: skip
     assert "katalog" in o.sonuc("cumle-ad", CUMLE)["taranamadi"]
-    assert o.sonuc("cumle-ad", "kisa iki") == o.sonuc("kisa-kapali", "kisa iki")  # model görmez
+    assert o.sonuc("cumle-ad", "kisa") == o.sonuc("kisa-kapali", "kisa")  # model görmez
     assert oneri["sorulan"] == [(CUMLE, False)]  # öneri soru başına bir kez
 
 

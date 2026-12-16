@@ -131,9 +131,9 @@ def test_ad_cakismasinda_ihtiyacla_ortusen_depo_ortusmezse_aday_yok(modelli):
 
 
 @pytest.mark.usefixtures("bos_ag")
-def test_kisa_sorgu_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypatch):
-    monkeypatch.setattr(km, "oneri", lambda *a: pytest.fail("kısa sorguda model"))
-    assert ovm.tara("reverse proxy")["model"] == ""
+def test_tek_sozcuk_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypatch):
+    monkeypatch.setattr(km, "oneri", lambda *a: pytest.fail("tek sözcükte model"))
+    assert ovm.tara("traefik")["model"] == ""
     sonuc = ovm.tara(CUMLE, model=False)
     assert "model yolu kullanılamadı: kapalı (--modelsiz)" in ovm.tablo(sonuc)
 
@@ -360,8 +360,8 @@ def test_a08_kota_kontrol(katalogsuz):
 
 
 def test_cumle_siniri_dort_terim_kisa_bes_terim_cumle():
-    assert not km.cumle_mi("terminal multiplexer session recorder")
-    assert km.cumle_mi("terminal multiplexer session recorder sharing")
+    assert not km.modele_sorulur("tmux")  # tek sözcük: ad araması
+    assert km.modele_sorulur("terminal multiplexer") and km.modele_sorulur("find duplicate files")
 
 
 def test_katalog_yoksa_ad_tahmini_uygulanamaz_notu(modelli, monkeypatch, tmp_path):
@@ -384,9 +384,6 @@ def test_onbellek_otuz_gunden_eskiyse_ve_taze_istenirse_yeniden_sorar(modelli):
     assert len(sorulan) == 3
 
 
-def test_dil_kapisi_turkce_ve_kosullu_kisa_sorgu_modele_ingilizce_kisa_gitmez(monkeypatch):
-    kisa = ("pdf birleştirme", "linter without node")
-    monkeypatch.delenv("LONCA_DENEY_DIL", raising=False)
-    assert not any(km.cumle_mi(m) for m in kisa)
-    monkeypatch.setenv("LONCA_DENEY_DIL", "1")
-    assert all(km.cumle_mi(m) for m in kisa) and not km.cumle_mi("reverse proxy")
+def test_turkce_tek_sozcuk_de_modele_gider():
+    """Sözlük İngilizce: Türkçe sorgu tek sözcük bile olsa modelsiz bulunmaz."""
+    assert km.modele_sorulur("yedekleme aracı") and km.modele_sorulur("çoğaltıcı")
