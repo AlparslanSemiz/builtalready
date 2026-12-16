@@ -205,6 +205,7 @@ def test_aday_yokken_taranamayan_kaynak_eksiktir(monkeypatch):
         ([], "yalnız biri"),
         (["   "], "yalnız biri"),
         ([SORGU, "--kol", "yokkol"], "bilinmeyen kol"),
+        (["--json yok gibi"], "'--' ile başlayamaz"),
         ([SORGU, "--kol", "\x1b]52;c;eA==\x07\u202ekol"], "bilinmeyen kol: ]52;c;eA==kol "),
     ],
 )
@@ -323,3 +324,12 @@ def test_gh_hata_iletisinde_once_neden(monkeypatch):
     with pytest.raises(Taranamadi) as hata:
         ag.github("repos/o/r")
     assert str(hata.value).startswith(f"zaman aşımı ({ag.ZAMAN_ASIMI} sn) (gh api repos/o/r)")
+
+
+def test_yardim_ornek_cumle_siniri_ve_cikis_kodlarini_soyler(capsys):
+    with pytest.raises(SystemExit):
+        ovm.main(["--help"])
+    yardim = capsys.readouterr().out
+    assert 'once-var-mi "markdown link checker"' in yardim and "cümle = 5+ terim" in yardim
+    assert "Türkçe için model gerekir" in yardim and "130 kesildi" in yardim
+    assert ovm.siralama.UZUN + 1 == 5  # "5+ terim" sınırla aynı

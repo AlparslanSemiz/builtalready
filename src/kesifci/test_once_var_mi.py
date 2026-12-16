@@ -364,10 +364,10 @@ def test_kayit_eslesmesi_terimlerin_yarisini_ister_komsu_hatasi_konulari_korur(m
             "elenen": []}  # fmt: skip
     assert ovm.kayit.kayitta_ara(veri, "alpha charlie delta") == []  # üç terimde tek terim yetmez
     assert [ad for _, ad, _, _ in ovm.kayit.kayitta_ara(veri, "alpha bravo delta")] == ["k"]
-    monkeypatch.setattr(ovm, "komsu_konular", lambda *_: ["sandbox"])
+    monkeypatch.setattr(ovm.kc.siralama, "komsu_konular", lambda *_: ["sandbox"])
     monkeypatch.setattr(ovm.kc, "konu_tara", kopuk)
     taranamadi: dict = {}
-    assert ovm.komsu_tara("q", {}, [{"q"}], ([], taranamadi)) == ["sandbox"]
+    assert ovm.kc.komsu_tara("q", {}, [{"q"}], ([], taranamadi)) == ["sandbox"]
     assert "komşu" in taranamadi
 
 

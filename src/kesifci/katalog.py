@@ -14,10 +14,13 @@ import pathlib
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Sequence
+from datetime import UTC, datetime
 
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import siralama, temel
+
+KOMSU_AZAMI = 3  # komşu konu araması en çok
 
 KATALOG_AZAMI = 10
 ATIF = "OSSInsight (PingCAP), ODC-BY"
@@ -230,3 +233,27 @@ def katalogdan_doldur(adaylar: dict[str, dict], taranamadi: dict[str, str]) -> N
 def katalog_notu(aday: dict) -> list[str]:
     """Kalite notu: ölçüler canlı değil, katalogdan (bayat) geldiyse söyler."""
     return ["ölçüler katalogdan (bayat)"] if aday.get("katalog_bayat") else []
+
+
+def komsu_tara(
+    sorgu: str,
+    adaylar: dict[str, temel.Aday],
+    terim: list[set[str]],
+    durum: tuple[list[str], dict[str, str]],
+) -> list[str]:
+    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
+    yerel katalogda, yoksa GitHub'da: `konu_tara`);
+    bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
+    bakilan, taranamadi = durum
+    ilk = siralama.sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
+    konular = siralama.komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
+    try:
+        for konu in konular:
+            temel.ekle(adaylar, konu_tara(sorgu, konu), f"komşu (topic:{konu})")
+    except kk.HATA as hata:
+        taranamadi["komşu"] = kk.neden(hata)[:200]
+        return konular
+    katalogdan_doldur(adaylar, taranamadi)  # katalogdan gelen komşuların bayat ölçüleri
+    if konular:
+        bakilan.append("komşu")
+    return konular

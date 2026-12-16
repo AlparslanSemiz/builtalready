@@ -36,12 +36,11 @@ from omurga.kesif._dis import (
 )
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import tablo as kt
-from omurga.kesif.kurallar.siralama import komsu_konular, kumeler, sirala
+from omurga.kesif.kurallar.siralama import kumeler, sirala
 from omurga.kesif.kurallar.temel import REPO_ADI, Aday, ekle, liste_ara, temizle
 from omurga.kesif.onbellek import bir_kez, github, kosu
 
 __all__ = ["REPO_ADI", "Taranamadi"]  # sınamalar ve çağıranlar buradan alır
-KOMSU_AZAMI = 3
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
 KESINTI_CIKIS = 130  # Ctrl-C (128 + SIGINT)
 EKSIK_CIKIS = 3  # sonuç eksik: GitHub araması ya da istenen model yolu düşük, ya da aday yok
@@ -147,7 +146,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     kc.katalogdan_doldur(adaylar, taranamadi)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
     zg.readme_oku(adaylar, terim, taranamadi)
-    komsu = komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
+    komsu = kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi))
     sirali = sirala(adaylar.values(), terim, bugun)
     if any(k["tarama"] == "ecosystems" for k in secilen):
         zg.ekosistem(sirali, taranamadi)
@@ -163,30 +162,6 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
         "adaylar": sirali,
         "model": "",
     }
-
-
-def komsu_tara(
-    sorgu: str,
-    adaylar: dict[str, Aday],
-    terim: list[set[str]],
-    durum: tuple[list[str], dict[str, str]],
-) -> list[str]:
-    """Etrafına da bak (I-397): ilk adayların sık konularıyla en çok `KOMSU_AZAMI` ek arama (önce
-    yerel katalogda, yoksa GitHub'da: `katalog.konu_tara`);
-    bulunan aday "komşu (topic:…)" işaretlenir. Aranan konuları döndürür."""
-    bakilan, taranamadi = durum
-    ilk = sirala(adaylar.values(), terim, datetime.now(UTC).date())[:10]
-    konular = komsu_konular(ilk, terim, set(kk.sozluk()["genel_konular"]), KOMSU_AZAMI)
-    try:
-        for konu in konular:
-            ekle(adaylar, kc.konu_tara(sorgu, konu), f"komşu (topic:{konu})")
-    except kk.HATA as hata:
-        taranamadi["komşu"] = kk.neden(hata)[:200]
-        return konular
-    kc.katalogdan_doldur(adaylar, taranamadi)  # katalogdan gelen komşuların bayat ölçüleri
-    if konular:
-        bakilan.append("komşu")
-    return konular
 
 
 def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
@@ -208,10 +183,17 @@ def yazilan_sorgulari(ad: str) -> list[str]:
     raise SystemExit(f"once-var-mi: kaynaklar.toml'da böyle yazılan parça yok: {temizle(ad)}")
 
 
+EPILOG = """örnek: omurga once-var-mi "markdown link checker" --json
+cümle = 5+ terim (model yolu açılır); Türkçe için model gerekir (sözlük İngilizce)
+çıkış kodları: 0 tam, 1 hiçbir kaynak taranamadı (--olc: KALDI), 2 komut satırı hatası ya da
+ölçülemedi, 3 sonuç eksik, 130 kesildi (Ctrl-C)"""
+
+
 def _ayristirici() -> argparse.ArgumentParser:
     ayr = argparse.ArgumentParser(
-        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara."
-    )
+        prog="omurga once-var-mi", description="Yazmadan önce hazır araç ara.", epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
     ayr.add_argument("sorgu", nargs="?")
     ayr.add_argument(
         "--kol", help="kolun awesome listelerini de ekle (kaynaklar.toml'daki kol adı)"
@@ -238,6 +220,8 @@ def _dogrula(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
     sorgu = (arg.sorgu or "").strip()
     if bool(arg.yazilan) == bool(sorgu):
         ayr.error("sorgu ya da --yazilan ver (yalnız biri)")
+    if sorgu.startswith("--"):  # boşluklu tek argümanı argparse sorgu sanar
+        ayr.error(f"sorgu '--' ile başlayamaz (seçenek mi?): {temizle(sorgu)[:60]}")
     if len(sorgu) > SORGU_AZAMI:
         ayr.error(f"sorgu en çok {SORGU_AZAMI} harf olur ({len(sorgu)})")
     terimler, dil = siralama.terimler(sorgu, kk.sozluk())

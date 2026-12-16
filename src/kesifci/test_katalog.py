@@ -173,7 +173,7 @@ def test_komsu_konu_katalogda_tam_konu_yildiza_gore_yoksa_github(tmp_path, monke
 @pytest.mark.usefixtures("bos_ag")
 def test_tara_komsu_konuyu_katalogdan_alir_bayat_olcuyle(monkeypatch, tmp_path):
     monkeypatch.setenv("LONCA_KATALOG", str(katalog_kur(tmp_path)))
-    monkeypatch.setattr(ovm, "komsu_konular", lambda *a: ["sandbox"])
+    monkeypatch.setattr(ovm.kc.siralama, "komsu_konular", lambda *a: ["sandbox"])
     sonuc = ovm.tara("terminal multiplexer")
     komsu = next(a for a in sonuc["adaylar"] if a["ad"] == "a/sandbox-kit")
     assert komsu["kaynak"] == ["komşu (topic:sandbox)"] and komsu["yildiz"] == 900
