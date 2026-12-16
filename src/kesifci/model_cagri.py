@@ -78,9 +78,11 @@ def codex_goz(sema_adi: str, sure: float = ZAMAN_ASIMI, ust: tuple[str, ...] = (
 
 def claude_kosucu(dizin: Path, araclar: str, model: str, sure: float) -> ClaudeKosucu:
     """Keşifçi'nin tek Claude kurulumu (hakem ve web): bileşim kökünün koruyucusundan geçer
-    (`bilesim.claude_kosucu`: kalfa ayarı, en küçük ortam, sır yolu yasakları, `[yalitim]`;
-    yalıtım kapalıyken yalnız okuyan araç, aksi `YalitimHatasi`); model ve süre kutusu çağıranın."""
-    kosucu = bilesim.claude_kosucu(toml_oku("omurga/ayar.toml"), dizin, [], araclar=araclar)
+    (`bilesim.claude_kosucu`: kalfa ayarı, en küçük ortam, sır yolu yasakları, dış yalıtım;
+    yalıtım kapalıyken yalnız okuyan araç, aksi `YalitimHatasi`); model ve süre kutusu çağıranın.
+    Araçlı tek koşu web'dir (hakem araçsız): Mac'te o Seatbelt'le sarılır (`web`)."""
+    ayar = toml_oku("omurga/ayar.toml")
+    kosucu = bilesim.claude_kosucu(ayar, dizin, [], web=bool(araclar), araclar=araclar)
     ortam = dataclasses.replace(kosucu.ortam, zaman_asimi=sure)
     return dataclasses.replace(kosucu, model=model, ortam=ortam)
 

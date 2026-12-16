@@ -30,6 +30,7 @@ from omurga.kesif.katalog import katalog_yolu
 KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
 ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), son dosya baytı
 KOPYA_PAYI = 64 << 20  # kopyanın büyümesi ve FTS'nin yeniden kurulması için ek boş yer (bayt)
+SILME_PAYI = 0.5  # hub'ın bundan çok parçası birden düşerse seçim bozuk sayılır
 TAHMIN = 1.5  # son dosya / dizinlenmemiş satırlar (16.12 dizini: FTS, arac ve sira ≈ %50 ekler)
 
 
@@ -118,7 +119,9 @@ def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = Fals
     sınırında `ki.Durdu`."""
     atlanan, bitti = [], dict(b.execute("SELECT parca, tarih FROM bitti").fetchall())
     parcalar = ki.parcalar(hub, butce)
-    if silinen := bayat_sil(b, [hub["ad"]], {p.anahtar for p in parcalar}):
+    if (silinen := bayat_sil(b, [hub["ad"]], {p.anahtar for p in parcalar})) < 0:
+        atlanan.append(f"{hub['ad']}: seçim boş ya da çok daraldı; eski parçalar silinmedi")
+    elif silinen:
         atlanan.append(
             f"{hub['ad']}: bayat {silinen} parça silindi (seçimden ya da kaynaktan düştü)"
         )
@@ -138,11 +141,15 @@ def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = Fals
 
 def bayat_sil(b: sqlite3.Connection, kayitlar: list[str], kalan: set[str] | None = None) -> int:
     """`kayitlar`daki (hub kaydı adı) hub'ların `kalan` dışındaki parçaları silinir (`kalan` yoksa
-    hepsi: kayıttan çıkan ya da elenen hub); silinen parça sayısı. Commit edilir."""
+    hepsi: kayıttan çıkan ya da elenen hub); silinen parça sayısı. Commit edilir. Silinecek pay
+    `SILME_PAYI`'nı geçiyorsa seçim bozuk sayılır (boş ya da kesik cevap): hiçbir şey silinmez, -1
+    döner."""
     parcalar = {p for (p,) in b.execute(
         "SELECT DISTINCT b.parca FROM bolum b JOIN hub h ON h.ad = b.hub "
         "WHERE h.kayit IN (SELECT value FROM json_each(?))", (json.dumps(kayitlar),))}  # fmt: skip
     silinen = sorted(parcalar - (kalan or set()))
+    if kalan is not None and len(silinen) > len(parcalar) * SILME_PAYI:
+        return -1
     for parca in silinen:
         kd.parca_sil(b, parca)
     b.execute("DELETE FROM hub WHERE kayit IN (SELECT value FROM json_each(?)) "

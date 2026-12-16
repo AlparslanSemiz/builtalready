@@ -25,6 +25,7 @@ CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum_yolu, content='tam', con
   tokenize='porter unicode61');
 INSERT INTO ara(ara) VALUES('rebuild');
 INSERT INTO ara(ara) VALUES('optimize');
+INSERT OR REPLACE INTO ilerleme SELECT 'satir_sayisi', count(*) FROM satir;
 """
 KOPYA_EN_AZ, KOPYA_ORAN = 30, 0.6  # en az araç satırı; küçük listenin ötekinde geçen payı
 UYELIK = """

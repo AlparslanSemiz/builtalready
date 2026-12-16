@@ -102,6 +102,25 @@ def test_topla_atlar_not_eder_ve_surer(monkeypatch, tmp_path):
             kur.topla(b, hub, ki.Butce(0))
 
 
+def test_biten_parca_hemen_kalici_kesinti_geri_almaz(monkeypatch, tmp_path):
+    """Sürdürme parça başına commit'e dayanır: ikinci parçada kesilen koşu ilkini kaybetmez."""
+
+    def kes():
+        raise KeyboardInterrupt
+
+    satir = [ki.ko.Satir("B", "https://h#b", "x", "https://x.example", "")]
+    parcalar = [
+        ki.Parca("a", "h", "https://h", lambda: satir),
+        ki.Parca("b", "h", "https://h", kes),
+    ]
+    monkeypatch.setattr(ki, "parcalar", lambda hub, butce: parcalar)
+    yol = tmp_path / "d.db"
+    with contextlib.closing(kur.ac(yol)) as b, pytest.raises(KeyboardInterrupt):
+        kur.topla(b, {"ad": "h", "lisans": ""}, ki.Butce(0))
+    with contextlib.closing(kur.ac(yol)) as b:
+        assert b.execute("SELECT parca FROM bitti").fetchall() == [("a",)]
+
+
 def test_artimli_yalniz_indirildikten_sonra_itileni_ceker_tazele_hepsini(monkeypatch, tmp_path):
     cagrilan = []
     satir = [ki.ko.Satir("B", "https://h#b", "x", "https://x.example", "")]

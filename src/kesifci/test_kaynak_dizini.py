@@ -177,8 +177,16 @@ def test_cok_sik_terim_atilir_en_seyregi_kalir(tmp_path):
         satirlar = [_s("A", f"a{i}", f"https://a{i}.example", "plain widget") for i in range(8)]
         satirlar += [_s("A", "parlak", "https://p.example", "awesome widget"),
                      _s("A", "yedek", "https://y.example", "awesome backup")]  # fmt: skip
-        kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
+        hub = kd.Hub("h", "https://h", "k", "")
+        kd.yaz(b, "h", hub, satirlar)
+        kd.yaz(b, "z", kd.Hub("z", "https://z", "k", ""), [_s("Z", "z", "https://z.example", "")])
+        for _ in range(3):  # tazelenen parça en büyük rowid'i büyütür, satır sayısını değil
+            kd.yaz(b, "h", hub, satirlar)
         dz.dizinle(b, tmp_path / "katalog-yok.db")
+    assert [a["ad"] for a in kd.aday_listesi("awesome backup", yol=yol)] == ["y.example"]
+    with contextlib.closing(sqlite3.connect(yol)) as b:  # sayısı yazılmamış eski dizin: sayılır
+        b.execute("DELETE FROM ilerleme WHERE anahtar = 'satir_sayisi'")
+        b.commit()
     assert [a["ad"] for a in kd.aday_listesi("awesome backup", yol=yol)] == ["y.example"]
     assert {a["ad"] for a in kd.aday_listesi("awesome widget", yol=yol)} == {
         "p.example",
