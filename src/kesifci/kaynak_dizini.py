@@ -282,3 +282,16 @@ def ekle(sonuc: dict[str, Any], sorgu: str, komsu: bool) -> None:
     yuvala(sonuc, sorgu)
     if komsu:
         komsu_ekle(sonuc)
+
+
+def sinav_tara(sorgu: str, _model: object = None) -> dict[str, Any]:
+    """Sınavın `--yalniz-dizin` kanalı: yalnız dizinin aday listesi (ağsız, modelsiz), sınavın
+    beklediği sonuç biçiminde; dosya yoksa ya da bozuksa kanal taranamadı (ölçülemez)."""
+    sonuc: dict[str, Any] = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": [],
+                             "uygulanamaz": {}, "model": ""}  # fmt: skip
+    try:
+        sonuc["adaylar"] = aday_listesi(sorgu)
+        sonuc["bakilan_kaynaklar"].append("kaynak-dizini")
+    except Uygulanamaz as hata:
+        sonuc["taranamadi"]["kaynak-dizini"] = str(hata)[:120]
+    return sonuc

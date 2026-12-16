@@ -19,7 +19,8 @@ TABAN = ("cumle-ad", "cumle-sorgu")  # model açıkken: yalnız ad tahmini, yaln
 KAHIN = "cumle-kahin"  # tavan: insan yazımı amaç (`amac`) çağıranın amacı yolundan (T6)
 WEB = "cumle-web"  # tam ürün + web üreticisi (T7; `LONCA_SINAV_WEB=1` açar)
 KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN, WEB)
-KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac", "dizin", "deney")
+KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac", "dizin", "kanal")
+KOSUL += ("deney",)  # eşleşmeyen iki koşu karşılaştırılmaz
 EK_ALANLAR = ("ihlal", "yakin", "not", "amac")  # isteğe bağlı (`sinav_kosul`)
 
 

@@ -44,13 +44,15 @@ DENEY = ("LONCA_DENEY_AMAC", "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MO
 @dataclass(frozen=True)
 class Ayar:
     """Koşu seçenekleri: ayrıntılı çıktı, GitHub önbelleği, model açık kollar, model önbelleğini
-    atlama, awesome kolu (`--kol`)."""
+    atlama, awesome kolu (`--kol`), yalnız kaynak dizini kanalı (`--yalniz-dizin`: ağsız, modelsiz).
+    """
 
     ayrinti: bool = False
     onbellek: bool = False
     model: bool = True
     taze_model: bool = False
     kol: str | None = None
+    dizin: bool = False
 
 
 def bayraklar(ayr: argparse.ArgumentParser) -> None:
@@ -59,11 +61,13 @@ def bayraklar(ayr: argparse.ArgumentParser) -> None:
     ayr.add_argument("--ayrinti", action="store_true", help="--sinav: sorgu ve depo adını da bas")
     ayr.add_argument("--onbellek", action="store_true", help="--sinav: GitHub cevabı diskten")
     ayr.add_argument("--taze-model", action="store_true", help="--sinav: model önbelleğini atla")
+    ayr.add_argument("--yalniz-dizin", action="store_true", help="--sinav: yalnız kaynak dizini")
 
 
 def ayar(arg: argparse.Namespace) -> Ayar:
     """Ayrıştırılmış `once-var-mi` argümanlarından sınav ayarı."""
-    return Ayar(arg.ayrinti, arg.onbellek, not arg.modelsiz, arg.taze_model, arg.kol)
+    model = not (arg.modelsiz or arg.yalniz_dizin)
+    return Ayar(arg.ayrinti, arg.onbellek, model, arg.taze_model, arg.kol, arg.yalniz_dizin)
 
 
 def altin(tara: Tara, model: bool = True) -> NoReturn:
@@ -94,6 +98,7 @@ def gecmis_yolu() -> Path:
 def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
     """Sınavı koşar, özeti basar, geçmişe ekler; ölçülemeyen kaldıysa çıkış kodu 2."""
     ayar_, bas = ayar_ or Ayar(), time.monotonic()
+    tara = kd.sinav_tara if ayar_.dizin else tara
     ozet, sorular = _oku(yol)
     dizin = kp.onbellek_dizini() / "github" if ayar_.onbellek else None
     with onbellek.acik(dizin) as gh, sinav_kol.cagri_sayaci() as sayac:
@@ -219,6 +224,7 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
         "katalog": dosya_imzasi(kc.katalog_yolu()),
         "ihtiyac": dosya_imzasi(ki.ihtiyac_yolu()),
         "dizin": dosya_imzasi(kd.dizin_yolu()) if kd.acik() else "kapalı",
+        "kanal": "yalnız dizin" if ayar_.dizin else "ürün",
         "deney": {a: d for a, d in sorted(os.environ.items()) if a in DENEY} or None,
     }
 

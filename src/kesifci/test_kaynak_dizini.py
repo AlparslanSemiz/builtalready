@@ -300,3 +300,19 @@ def test_web_istemine_maden_haritasi_yalniz_anahtarla(monkeypatch, dizin, tmp_pa
     assert web.istem("zzzyok") == web.ISTEM.format(ihtiyac="zzzyok")  # eşleşme yok
     monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
     assert web.istem("backup") == duz
+
+
+def test_sinav_yalniz_dizin_kanali_modelsiz_ve_kosulu_ayri(monkeypatch, dizin, tmp_path, capsys):
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
+    monkeypatch.setattr(ovm.sinav, "_commit", lambda: "x")
+    sinav = tmp_path / "s.toml"
+    sinav.write_text('[[ihtiyac]]\nkisa = "backup"\ncumle = "I need a backup tool"\n'
+                     'kabul = ["restic/restic"]\n')  # fmt: skip
+    ovm.main(["--sinav", str(sinav), "--yalniz-dizin"])
+    cikti = capsys.readouterr().out
+    assert "| kisa-kapali | 1/1" in cikti and "cumle-acik" not in cikti and "backup" not in cikti
+    kayit = json.loads((tmp_path / "gecmis.jsonl").read_text())
+    assert kayit["kosullar"]["kanal"] == "yalnız dizin" and kayit["model"]["acik"] is False
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(tmp_path / "yok.db"))
+    assert "kaynak-dizini" in kd.sinav_tara("backup")["taranamadi"]
