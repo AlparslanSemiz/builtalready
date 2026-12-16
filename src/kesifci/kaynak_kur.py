@@ -24,7 +24,7 @@ KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
 ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), dosya baytı
 DIZIN = """
 DROP TABLE IF EXISTS arac;
-CREATE TABLE arac(anahtar TEXT PRIMARY KEY, hub_sayisi INT);
+CREATE TABLE arac(anahtar TEXT PRIMARY KEY, hub_sayisi INT) WITHOUT ROWID;
 INSERT INTO arac SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub)) FROM satir s
   LEFT JOIN hub_kume k ON k.hub = s.hub WHERE s.adres != s.bolum_adres GROUP BY s.anahtar;
 CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum, content='satir', content_rowid='id',
@@ -73,6 +73,12 @@ def ac(yol: pathlib.Path) -> sqlite3.Connection:
     return b
 
 
+def boyut_denetle(yol: pathlib.Path) -> None:
+    """Dosya `BOYUT_AZAMI`'yı geçtiyse `ki.Durdu` (disk payı)."""
+    if yol.stat().st_size > BOYUT_AZAMI:
+        raise ki.Durdu(f"dizin dosyası {BOYUT_AZAMI >> 20} MB'ı geçti")
+
+
 def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, yol: pathlib.Path) -> list[str]:
     """Hub'ın bitmemiş parçalarını indirir ve yazar; alınamayan parça atlanır ve döner. Bütçe,
     429 ya da boyut sınırında `ki.Durdu`."""
@@ -80,8 +86,7 @@ def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, yol: pathlib.Path) 
     for p in ki.parcalar(hub, butce):
         if p.anahtar in bitti:
             continue
-        if yol.stat().st_size > BOYUT_AZAMI:
-            raise ki.Durdu(f"dizin dosyası {BOYUT_AZAMI >> 20} MB'ı geçti")
+        boyut_denetle(yol)
         try:
             satirlar = p.oku()
         except Taranamadi as hata:
@@ -142,6 +147,7 @@ def _hub_topla(
     """Tek hub; durması (bütçe, 429, ağ) öteki hub'ları durdurmaz, notu döner."""
     try:
         if hub["bicim"] == "yigin":
+            boyut_denetle(arg.cikis)  # koşu başına en çok ≈ 280 sayfa eklenir
             yigin_hub = kd.Hub(yd.HUB, hub["adres"], hub["ad"], hub["lisans"])
             return [yd.indir(b, arg.yigin, yigin_hub)]
         return topla(b, hub, butce, arg.cikis)
