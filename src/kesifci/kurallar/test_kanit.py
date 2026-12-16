@@ -325,3 +325,9 @@ def test_is_alintisi_eksik_kopyalansa_da_sozcukleri_metindeyse_kanitli():
     assert kh.dogrulanan(aday, kosul, []) == {1: "unknown", 2: "unknown"}  # hakem demediyse yok
     yok = aday | {"readme_hakem": "It is not self-hosted."}
     assert kh.dogrulanan(yok, kosul, denetim)[1] == "unknown"
+
+
+def test_olumsuzluk_virgulu_asmaz_alintinin_onunde_de():
+    d = kanit.metin("", "No cookies, self-hosted or in the cloud. No Docker required.")
+    assert kanit.gecerli("self-hosted or in the cloud", d)
+    assert not kanit.gecerli("Docker required", d, kosullu=True)

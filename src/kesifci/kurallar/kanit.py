@@ -30,6 +30,7 @@ DOLGU = frozenset({"with", "that", "from", "this", "into", "have", "does", "your
                    "uses", "using", "built", "based", "running", "runs"})  # fmt: skip
 # anlamlı sayılmayan ≥ 4 harfli sözcükler; koşulun yüklemi de ("requires Docker"da yalnız Docker)
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+CUMLECIK = re.compile(r"[,;:!?()\n—–]|\.(?=\s|$)|\s-\s")  # olumsuzluğun aşamadığı sınır
 AYRAC = "\x00"  # açıklama ile README arasında: alıntı ikisini birden kapsayamaz
 UC_NOKTA = re.compile(r"\.\.\.|…")
 
@@ -48,29 +49,50 @@ def sozcukler(metin: str) -> list[str]:
     return re.findall(r"[^\W_]+", metin)
 
 
-def metin(aciklama: str, readme: str) -> list[str]:
-    """Kanıt aranan sözcük dizisi: yalnız açıklama ve README (ad, konu, dil değil)."""
-    return [*sozcukler(aciklama), AYRAC, *sozcukler(readme)]
+class Dizi(NamedTuple):
+    """Metnin sözcükleri ve her sözcüğün cümleciğinin başladığı yer: olumsuzluk virgülü ya da
+    noktayı aşmaz ("no cookies, self-hosted" barındırmayı olumsuzlamaz)."""
+
+    sozler: list[str]
+    bas: list[int]
 
 
-def _olumsuz(dizi: list[str], i: int) -> bool:
-    return bool(OLUMSUZ & set(dizi[max(0, i - OLUMSUZ_PENCERE) : i]))
+def dizi(metin: str) -> Dizi:
+    """Metin → sözcük dizisi (`CUMLECIK` sınırlarıyla)."""
+    sozler: list[str] = []
+    bas: list[int] = []
+    for parca in CUMLECIK.split(metin):
+        yeni = sozcukler(parca)
+        bas += [len(sozler)] * len(yeni)
+        sozler += yeni
+    return Dizi(sozler, bas)
 
 
-def _bul(parca: list[str], dizi: list[str], bas: int, pencere: bool) -> int | None:
+def metin(aciklama: str, readme: str) -> Dizi:
+    """Kanıt aranan dizi: yalnız açıklama ve README (ad, konu, dil değil), arada `AYRAC`."""
+    a, r = dizi(aciklama), dizi(readme)
+    n = len(a.sozler)
+    return Dizi([*a.sozler, AYRAC, *r.sozler], [*a.bas, n, *(b + n + 1 for b in r.bas)])
+
+
+def _olumsuz(d: Dizi, i: int) -> bool:
+    return bool(OLUMSUZ & set(d.sozler[max(d.bas[i], i - OLUMSUZ_PENCERE) : i]))
+
+
+def _bul(parca: list[str], d: Dizi, bas: int, pencere: bool) -> int | None:
     """`bas`tan sonra parçanın (`pencere`: olumsuzlanmamış) ilk geçişinin bittiği yer ya da None."""
     n = len(parca)
-    for i in range(bas, len(dizi) - n + 1):
-        if dizi[i : i + n] == parca and not (pencere and _olumsuz(dizi, i)):
+    for i in range(bas, len(d.sozler) - n + 1):
+        if d.sozler[i : i + n] == parca and not (pencere and _olumsuz(d, i)):
             return i + n
     return None
 
 
-def gecerli(alinti: str, dizi: list[str], ad: str = "", kosullu: bool = False) -> bool:
+def gecerli(alinti: str, d: Dizi, ad: str = "", kosullu: bool = False) -> bool:
     """Alıntı kanıt mı (modül belgesi; `ad` adayın adı, `kosullu`: koşulun sözcüğünü taşıyor)."""
     if CJK.search(alinti):
         bitisik = "".join(sozcukler(alinti))
-        return len(bitisik) >= CJK_EN_AZ and bitisik in "".join(dizi)
+        return len(bitisik) >= CJK_EN_AZ and bitisik in "".join(d.sozler)
     parcalar = [p for p in (sozcukler(p) for p in UC_NOKTA.split(alinti)) if p]
     tumu = [s for p in parcalar for s in p]
     kisa = len(tumu) < SOZ_EN_AZ and len("".join(tumu)) < HARF_EN_AZ
@@ -82,7 +104,7 @@ def gecerli(alinti: str, dizi: list[str], ad: str = "", kosullu: bool = False) -
         return False
     konum, pencere = 0, not OLUMSUZ & set(tumu)
     for parca in parcalar:
-        if (son := _bul(parca, dizi, konum, pencere)) is None:
+        if (son := _bul(parca, d, konum, pencere)) is None:
             return False
         konum = son
     return True
@@ -116,12 +138,14 @@ def _govde(soz: str) -> str:
     return soz[:-4] if soz.endswith("less") and len(soz) >= ANLAMLI_EN_AZ + 4 else soz
 
 
-def _olumsuz_mu(sozler: list[str], i: int) -> bool:
-    """`sozler[i]` olumsuzlanmış mı: önündeki pencerede olumsuzluk ("no tracking cookies"), hemen
-    ardında "free"/"less" ("cookie-free"), iki sözcük içinde yüklem olumsuzluğu ("Docker is not
-    required", "Docker kurulumu gerektirmez") ya da "-less" eki."""
-    ek = _govde(sozler[i]) != sozler[i] or bool(ARDIL_OLUMSUZ & set(sozler[i + 1 : i + 2]))
-    return ek or _olumsuz(sozler, i) or bool(YUKLEM_OLUMSUZ & set(sozler[i + 1 : i + 3]))
+def _olumsuz_mu(d: Dizi, i: int) -> bool:
+    """Sözcük kendi cümleciğinde olumsuzlanmış mı: önündeki pencerede olumsuzluk ("no tracking
+    cookies"), hemen ardında "free"/"less" ("cookie-free"), iki sözcük içinde yüklem olumsuzluğu
+    ("Docker is not required", "Docker kurulumu gerektirmez") ya da "-less" eki."""
+    ard = [s for s, b in zip(d.sozler[i + 1 : i + 3], d.bas[i + 1 : i + 3], strict=True)
+           if b == d.bas[i]]  # fmt: skip
+    ek = _govde(d.sozler[i]) != d.sozler[i] or bool(ARDIL_OLUMSUZ & set(ard[:1]))
+    return ek or _olumsuz(d, i) or bool(YUKLEM_OLUMSUZ & set(ard))
 
 
 def _anlamli(kosul_metni: str) -> list[str]:
@@ -138,13 +162,13 @@ def olumlu_kosul(kosul_metni: str) -> bool:
     )
 
 
-def metinde_gecer(is_metni: str, dizi: list[str]) -> bool:
+def metinde_gecer(is_metni: str, d: Dizi) -> bool:
     """İşin bütün anlamlı sözcükleri (en az iki) adayın metninde olumsuzlanmadan geçiyor mu: hakem
-    işi doğrulayıp alıntıyı eksik kopyaladıysa (umami) ikinci, sözcüğe dayalı tanık."""
-    sozler = _anlamli(is_metni)
-    return len(sozler) >= 2 and all(
-        any(_ayni_kok(a, _govde(s)) and not _olumsuz_mu(dizi, i) for i, s in enumerate(dizi))
-        for a in sozler
+    işi doğrulayıp alıntıyı eksik kopyaladıysa ikinci, sözcüğe dayalı tanık."""
+    aranan = _anlamli(is_metni)
+    return len(aranan) >= 2 and all(
+        any(_ayni_kok(a, _govde(s)) and not _olumsuz_mu(d, i) for i, s in enumerate(d.sozler))
+        for a in aranan
     )
 
 
@@ -158,17 +182,17 @@ class Anis(NamedTuple):
 
 def anis(kosul_metni: str, alinti: str) -> Anis:
     """Koşulun anlamlı sözcüklerinin alıntıdaki yönü (kök toleranslı; CJK'de alt dizi)."""
-    sozler, aranan = sozcukler(alinti), _anlamli(kosul_metni)
-    olumsuz = bool(OLUMSUZ & set(sozler))
+    d, aranan = dizi(alinti), _anlamli(kosul_metni)
+    olumsuz = bool(OLUMSUZ & set(d.sozler))
     if CJK.search(alinti):
-        gecer = any(s in "".join(sozler) for s in aranan)
+        gecer = any(s in "".join(d.sozler) for s in aranan)
         return Anis(gecer and not olumsuz, gecer and olumsuz)
-    gecen = [_olumsuz_mu(sozler, i) for i, s in enumerate(sozler)
+    gecen = [_olumsuz_mu(d, i) for i, s in enumerate(d.sozler)
              if any(_ayni_kok(a, _govde(s)) for a in aranan)]  # fmt: skip
     return Anis(not all(gecen), bool(gecen) and (olumsuz or any(gecen)))
 
 
-def yonlu(kosul: dict[str, str], denetim: dict[str, str], dizi: list[str], ad: str) -> bool:
+def yonlu(kosul: dict[str, str], denetim: dict[str, str], d: Dizi, ad: str) -> bool:
     """Hakemin met/violated'ı kanıt mı: alıntı geçerli (`gecerli`) ve yönü tutuyor. Zorunlu "met"
     ve istenmeyen "violated" koşulun dediğini, öteki ikisi tersini gösteren alıntı ister. Koşulu
     hiç anmayan alıntı yalnız olumlu bir zorunluyu ya da işi, o da olumsuzluk taşımıyorsa kanıtlar;
@@ -177,13 +201,13 @@ def yonlu(kosul: dict[str, str], denetim: dict[str, str], dizi: list[str], ad: s
     if durum not in ("met", "violated"):
         return False
     if (tur, durum) == ("is", "violated"):
-        return gecerli(alinti, dizi, ad)
+        return gecerli(alinti, d, ad)
     olumlu, a = olumlu_kosul(kosul["metin"]), anis(kosul["metin"], alinti)
     if a == Anis(var=False, yok=False):
         sade = olumlu and not OLUMSUZ & set(sozcukler(alinti))
-        return tur != "must_not" and durum == "met" and sade and gecerli(alinti, dizi, ad)
+        return tur != "must_not" and durum == "met" and sade and gecerli(alinti, d, ad)
     ister_var = olumlu == ((tur != "must_not") == (durum == "met"))
-    return (a.var if ister_var else a.yok) and gecerli(alinti, dizi, ad, kosullu=True)
+    return (a.var if ister_var else a.yok) and gecerli(alinti, d, ad, kosullu=True)
 
 
 DIL_AILESI = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
