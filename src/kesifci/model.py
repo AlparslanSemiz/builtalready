@@ -111,6 +111,7 @@ class Hazir(NamedTuple):
     girdi: kam.Amac | None = None
     kapali: bool = False  # model yolu kapalı (`--modelsiz`); çağıranın amacı yine geçerli
     web: str | None = None  # web üreticisi ailesi (`--derin`: oto; sınavın web kolu)
+    derin: bool = False  # `--derin`: hakemin ikinci bakışı
 
     @classmethod
     def kur(cls, model: "Model") -> "Hazir":

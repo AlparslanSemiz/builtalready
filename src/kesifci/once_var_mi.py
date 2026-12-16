@@ -102,7 +102,7 @@ def tara(
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
-            hakem.degerlendir(sonuc)
+            hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
     if butce.butce() is not None or arama["atlanan"]:
         sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
@@ -278,7 +278,7 @@ def _calistir(argv: list[str] | None) -> None:
     kk.ILERLEME["bas"] = time.monotonic()  # stderr'e aşama satırları (stdout ve JSON temiz)
     ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
     if girdi or arg.derin:  # `--derin`: web açık (anahtarsızsa oto)
-        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, "oto" if arg.derin else None)
+        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, "oto" if arg.derin else None, arg.derin)
     elif arg.modelsiz:
         ek["model"] = False
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]

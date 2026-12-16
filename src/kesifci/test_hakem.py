@@ -113,7 +113,9 @@ def test_claude_yolu_aracsiz_ayarsiz_sure_kutulu_model_ortamdan(monkeypatch):
 
 def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypatch):
     cagri = []
-    monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s: cagri.append(s["aranan"]))
+    monkeypatch.setattr(
+        ovm.hakem, "degerlendir", lambda s, derin: cagri.append((s["aranan"], derin))
+    )
     monkeypatch.delenv(hakem.ANAHTAR, raising=False)
     ovm.tara("disk usage")
     assert cagri == []
@@ -121,7 +123,9 @@ def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypat
     ovm.tara("disk usage", model=False)
     assert cagri == []
     ovm.tara("disk usage")
-    assert cagri == ["disk usage"]
+    assert cagri == [("disk usage", False)]
+    ovm.tara("disk usage", model=ovm.km.Hazir(derin=True))
+    assert cagri[-1] == ("disk usage", True)  # `--derin`: ikinci bakış
 
 
 def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
@@ -202,3 +206,54 @@ def test_okunamayan_readme_sayilir_404_sayilmaz(monkeypatch):
     monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
     adaylar = [{"ad": a} for a in ("o/yok", "o/kota", "o/ok", "yalniz-ad")]
     assert hakem.readme_oku(adaylar) == 1 and adaylar[2]["readme_hakem"] == "ok fine"
+
+
+def _ikinci_sahte(sorulan, ikinci_dusur=False):
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        if '"text": "Lint markdown."' in istem:  # ilk bakış: iş kanıtlı, girdi (lint) bilinmiyor
+            ilk = [{"c": 1, "s": "met", "q": "a markdown linter"}]
+            return {"items": [{"id": v["id"], "checks": ilk, "why": "ilk"} for v in veri]}
+        if ikinci_dusur:
+            raise km.ModelYok("claude 1")
+        assert '"text": "lint markdown"' in istem  # yalnız bilinmeyen girdi koşulu
+        return {"items": [{"id": v["id"], "checks": [{"c": 1, "s": "met",
+                           "q": "it can lint markdown deeply"}], "why": "ikinci"}
+                          for v in veri if v["name"] == "o/iyi"]}  # fmt: skip
+
+    return sor
+
+
+def test_ikinci_bakis_yalniz_derinde_tam_readme_ile_bilinmeyeni_sorar(modelli, monkeypatch):
+    uzun = (
+        "# iyi\nA markdown linter.\n\n" + "filler text. " * 200 + "\n\nIt can lint markdown deeply."
+    )
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun if "o/iyi" in yol else (
+        "# node\nA markdown linter."))  # fmt: skip
+    sorulan = []
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte(sorulan))  # hızlı kip: tek çağrı
+    assert len(sorulan) == 1 and s["hakem"]["hukum"] == "dogrula"
+    sorulan.clear()
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte(sorulan), derin=True)
+    assert "It can lint markdown deeply." in sorulan[-1]  # ilk bakış önbellekten
+    assert s["hakem"]["hukum"] == "kullan" and s["adaylar"][0]["ad"] == "o/iyi"
+    assert "ikinci bakış: 2 aday, 1 koşul kanıtlandı" in s["hakem"]["notlar"]
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun + " v2")  # önbellek ıskası
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte([], ikinci_dusur=True), derin=True)
+    assert s["hakem"]["hukum"] == "dogrula"
+    assert any("ikinci bakış düştü" in n for n in s["hakem"]["notlar"])
+
+
+def test_odakli_readme_bas_ve_kosul_paragraflari():
+    from omurga.kesif.kurallar import hakem as kh
+
+    kisa = "kısa metin"
+    assert kh.odakli_readme(kisa, {"matrix"}) == kisa
+    uzun = "A" * 9000 + "\n\nilgisiz " * 2000 + "\n\nsends to Matrix rooms\n\n" + "B" * 30000
+    sonuc_ = kh.odakli_readme(uzun, {"matrix"})
+    assert len(sonuc_) <= kh.TAM_README and sonuc_.startswith("A" * 100)
+    assert "sends to Matrix rooms" in sonuc_ and "B" * 100 not in sonuc_

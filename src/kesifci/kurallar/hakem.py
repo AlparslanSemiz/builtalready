@@ -17,7 +17,7 @@ from omurga.kesif.kurallar import kanit
 from omurga.kesif.kurallar.amac import Amac, Kosul
 from omurga.kesif.kurallar.temel import Aday
 
-HAVUZ, README_AZAMI = 25, 1200
+HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
 KULLANILIR = ("uygun", "is_kanitli")  # işi kanıtlı, girdi koşulu çiğnenmemiş (kanıtlı aday)
@@ -56,13 +56,29 @@ def aday_verisi(a: Aday) -> dict[str, Any]:
     """Hakemin gördüğü tek şey: ad, açıklama, konular, dil, README girişi (ölçü ve sıra yok)."""
     aciklama = str(a.get("aciklama") or "")
     readme = a.get("readme_hakem") or a.get("readme_giris") or ""
+    azami = int(a.get("readme_azami") or README_AZAMI)  # ikinci bakışta tam README
     return {
         "name": a["ad"],
         "description": "" if aciklama == "?" else aciklama[:300],
         "topics": list(a.get("konular") or [])[:15],
         "language": str(a.get("dil") or ""),
-        "readme": str(readme)[:README_AZAMI],
+        "readme": str(readme)[:azami],
     }
+
+
+def odakli_readme(metin: str, terimler: set[str]) -> str:
+    """En çok `TAM_README` harf: kısa README olduğu gibi; uzunsa baştan `BAS_README` harf ve koşul
+    sözcüklerinin geçtiği paragraflar (sırayla, sığdığı kadar)."""
+    if len(metin) <= TAM_README:
+        return metin
+    parcalar = [metin[:BAS_README]]
+    boy = BAS_README
+    for paragraf in metin[BAS_README:].split("\n\n"):
+        kucuk = paragraf.casefold()
+        if any(t in kucuk for t in terimler) and boy + len(paragraf) + 2 <= TAM_README:
+            parcalar.append(paragraf)
+            boy += len(paragraf) + 2
+    return "\n\n".join(parcalar)
 
 
 def havuz(adaylar: Sequence[Aday], adlar: Sequence[str] = ()) -> list[tuple[int, Aday]]:

@@ -166,7 +166,7 @@ def test_derin_secenegi_web_oto_ister(monkeypatch):
     monkeypatch.setattr(ovm.kt, "eksik_nedenleri", lambda _s: [])
     ovm.main(["markdown link checker", "--derin"])
     ovm.main(["markdown link checker"])
-    assert alinan[0]["model"].web == "oto" and "model" not in alinan[1]
+    assert alinan[0]["model"].web == "oto" and alinan[0]["model"].derin and "model" not in alinan[1]
 
 
 @pytest.mark.usefixtures("web_agi")
@@ -204,6 +204,6 @@ def test_tara_web_ailesini_hakemden_once_iletir(bos_ag, monkeypatch):
     sira = []
     monkeypatch.setattr(ovm.web, "ekle", lambda s, q, istenen=None: sira.append(("web", istenen)))
     monkeypatch.setattr(ovm.hakem, "acik", lambda: True)
-    monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s: sira.append(("hakem", None)))
+    monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: sira.append(("hakem", None)))
     ovm.tara("disk usage", model=ovm.km.Hazir(None, None, False, "oto"))
     assert sira == [("web", "oto"), ("hakem", None)]

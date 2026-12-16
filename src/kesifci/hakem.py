@@ -31,6 +31,7 @@ ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_
 Sorucu = Callable[[str], dict]
 TERS = {"codex": "claude", "claude": "codex"}
 ARAYAN = "codex"  # belirtimi ve sorguları üreten model adımının ailesi (`model_cagri.codex_sor`)
+IKINCI_ADAY = 5  # ikinci bakışta en çok bu kadar işi kanıtlı aday
 WEB_HAVUZ = 12  # web sırasının ilk bu kadarı havuzda (kaynaşmış listede gerilerde kalsa da)
 
 
@@ -50,8 +51,9 @@ def bagdastirici(web_aile: str | None = None) -> tuple[str, str, str]:
     return aile, (os.environ.get(MODEL) or "sonnet") if aile == "claude" else "-", not_
 
 
-def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
-    """Sonucun adaylarını hakeme sorar, etiketler, yeniden sıralar; özet `sonuc["hakem"]`."""
+def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = False) -> None:
+    """Sonucun adaylarını hakeme sorar, etiketler, yeniden sıralar; özet `sonuc["hakem"]`.
+    `derin` (`--derin`): ilk hükümden sonra ikinci bakış (`ikinci_bakis`)."""
     if not sonuc.get("amac"):
         sonuc["hakem"] = {"hukum": None, "neden": "amaç belirtimi yok"}
         return
@@ -66,17 +68,70 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
     okunamadi = readme_oku([a for _, a in havuz])
     istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
     aile, model, not_ = bagdastirici(web.get("aile"))
-    soru = mc.Soru(f"hakem{SURUM}\n{aile}\n{model}\n{istem}", istem, "kesif_hakem")
+    sor = sor or sorucu(aile, model)
     try:
-        veri, _ = mc.onbellekli(soru, sor or sorucu(aile, model))
+        veri, _ = mc.onbellekli(_soru(istem, aile, model), sor)
     except mc.ModelYok as yok:
         neden = f"hakem kullanılamadı ({aile}): {yok}" + (f"; {not_}" if not_ else "")
         sonuc["hakem"] = {"hukum": None, "neden": neden}
         return
     cevap = hukum.Cevap(veri, okunamadi, ad_okunamadi, ad_denenen)
-    sonuc["hakem"] = hukum.uygula(sonuc, havuz, kosul, cevap)
+    yargi = hukum.yargila(havuz, kosul, veri)
+    bozuk = hukum.kapsam(sonuc, len(yargi[0]), len(havuz), cevap)
+    notlar = [not_] if not_ else []
+    if derin:
+        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile}\n{model}", sor))
+        notlar.append(notu)
+    sonuc["hakem"] = hukum.sonucla(sonuc, (havuz, kosul), yargi, bozuk)
     sonuc["hakem"] |= {"bagdastirici": f"{aile}/{model}", "butce_disi": butce.atlanan_sayisi(),
-                       "notlar": [not_] if not_ else []}  # fmt: skip
+                       "notlar": notlar}  # fmt: skip
+
+
+def _soru(istem: str, aile: str, model: str) -> mc.Soru:
+    return mc.Soru(f"hakem{SURUM}\n{aile}\n{model}\n{istem}", istem, "kesif_hakem")
+
+
+def ikinci_bakis(
+    sonuc: dict[str, Any], kosul: list[kam.Kosul], yargi: hukum.Yargi, sorucu_: tuple[str, Sorucu]
+) -> tuple[hukum.Yargi, str]:
+    """İkinci bakış (yalnız `--derin`, I-406): işi kanıtlı ilk `IKINCI_ADAY` adayın bilinmeyen
+    "girdi" zorunluları TEK ek hakem çağrısıyla, tam README'yle (`kh.odakli_readme`, aday başına
+    en çok `kh.TAM_README` harf) sorulur; aynı alıntı kuralı. Kanıtlanan koşul ilk yargıyı
+    günceller. Çağrı düşerse ilk yargı kalır; (yargı, not)."""
+    etiketler, durumlar = yargi
+    secilen = [a for a in sonuc["adaylar"]
+               if etiketler.get(a["ad"], ("",))[0] == "is_kanitli"][:IKINCI_ADAY]  # fmt: skip
+    sorulan = sorted({i for a in secilen for i in kh.girdi_zorunlu(kosul)
+                      if durumlar[a["ad"]][i] == "unknown"})  # fmt: skip
+    if not sorulan:
+        return yargi, "ikinci bakış: doğrulanacak aday yok"
+    alt = [kosul[i - 1] for i in sorulan]
+    terim = {s for k in alt for s in k["metin"].casefold().split() if len(s) > 3}
+    tam = [a | {"readme_hakem": kh.odakli_readme(_tam_readme(a), terim),
+                "readme_azami": kh.TAM_README} for a in secilen]  # fmt: skip
+    alt_havuz = list(enumerate(tam, 1))
+    istem = kh.istem(sonuc["amac"], alt, alt_havuz, sonuc["aranan"])
+    try:
+        veri, _ = mc.onbellekli(_soru(istem, *sorucu_[0].split("\n")), sorucu_[1])
+    except mc.ModelYok as yok:
+        return yargi, f"ikinci bakış düştü ({yok}); ilk hüküm geçerli"
+    kanitlanan = 0
+    for oge in veri["items"]:
+        if (a := dict(alt_havuz).get(oge["id"])) is None:
+            continue
+        for j, s in kh.dogrulanan(a, alt, oge["checks"]).items():
+            if s != "unknown" and durumlar[a["ad"]][sorulan[j - 1]] == "unknown":
+                durumlar[a["ad"]][sorulan[j - 1]], kanitlanan = s, kanitlanan + 1
+        etiketler[a["ad"]] = kh.etiket(kosul, durumlar[a["ad"]])
+    return (etiketler, durumlar), f"ikinci bakış: {len(tam)} aday, {kanitlanan} koşul kanıtlandı"
+
+
+def _tam_readme(a: dict[str, Any]) -> str:
+    """Adayın tam README'si (koşu içi tekil okuma); okunamazsa ilk bakıştaki giriş."""
+    try:
+        return kk.gh_oku(f"repos/{a['ad']}/readme", ham=True)
+    except kk.HATA:
+        return str(a.get("readme_hakem") or "")
 
 
 def ad_tahminleri(sonuc: dict[str, Any]) -> tuple[list[str], int, int]:
