@@ -25,6 +25,12 @@ HTML_BAG = re.compile(r'<a\s[^>]*?href="(https?://[^"]{1,500})"[^>]*>(.*?)</a>',
 ONCUL = re.compile(r"^[^\w(]+")  # başlık başındaki süs (►, ▷, emoji)
 YAML_ANAHTAR = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
 YAML_MADDE = re.compile(r"^\s*-\s+(.+?)\s*$")
+GENEL = frozenset({  # araç adı olmayan bağlantı yazıları (dizindeki en sık yazılardan)
+    "paper", "pub", "github", "gitlab", "pypi", "conda", "npm", "view", "here", "repo", "website",
+    "pdf", "twitter", "arxiv", "link", "source", "source code", "code", "demo", "docs",
+    "documentation", "homepage", "home", "download", "app store", "play store", "blog", "video",
+    "slides", "project", "official", "官网", "地址", "web", "site", "more", "details",
+})  # fmt: skip
 GURULTU = ("shields.io", "badge", "stackexchange.com", "stackoverflow.com", "sstatic.net",
            "imgur.com", "wikipedia.org", "web.archive.org")  # fmt: skip
 
@@ -65,12 +71,14 @@ def http_mi(adres: object) -> bool:
 
 
 def anahtar(adres: str) -> str:
-    """Aracın kimliği: GitHub deposuysa `sahip/ad`, değilse host (www. düşer) ve yol, küçük harf."""
+    """Aracın kimliği: GitHub deposuysa `sahip/ad`, değilse host (www. düşer), yol ve sorgu
+    (`?id=` farklı sayfadır), küçük harf."""
     if depo := github_adi(adres):
         return depo
     parca = urllib.parse.urlsplit(adres.strip())
     host = (parca.hostname or "").lower().removeprefix("www.")
-    return f"{host}{parca.path.rstrip('/')}".lower()
+    sorgu = f"?{parca.query}" if parca.query else ""
+    return f"{host}{parca.path.rstrip('/')}{sorgu}".lower()
 
 
 def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> Iterator[Satir]:
@@ -102,11 +110,18 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
 
 
 def _ilk_bag(satir: str) -> tuple[str, str] | None:
-    """Satırın ilk http(s) bağlantısı (yazı, adres); rozet ve görsel değil."""
+    """Satırın adlı ilk http(s) bağlantısı (yazı, adres); rozet, görsel ve genel yazılı ("paper",
+    "GitHub", "PyPI") bağlantı değil: o satır araç adı taşımıyorsa alınmaz."""
     for m in BAG.finditer(satir):
-        if not m.group(0).startswith("!") and http_mi(m.group(2)) and m.group(1).strip():
-            return m.group(1), m.group(2)
+        yazi = m.group(1).strip().lstrip("[").strip()
+        if not m.group(0).startswith("!") and http_mi(m.group(2)) and yazi and not genel_mi(yazi):
+            return yazi, m.group(2)
     return None
+
+
+def genel_mi(yazi: str) -> bool:
+    """Bağlantı yazısı araç adı değil, genel bir etiket mi (`GENEL`; süs işareti düşer)."""
+    return ONCUL.sub("", yazi.lower()).strip(" .:") in GENEL
 
 
 def cncf(madde: Any) -> Satir | None:  # güvenilmeyen JSON nesnesi

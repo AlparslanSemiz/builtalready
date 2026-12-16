@@ -16,6 +16,7 @@ import sys
 
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynak_indir as ki
+from omurga.kesif import kaynak_okur as ko
 from omurga.kesif import yigin_dokum as yd
 from omurga.kesif._dis import Taranamadi, toml_oku
 from omurga.kesif.katalog import katalog_yolu
@@ -129,6 +130,8 @@ def dizinle(b: sqlite3.Connection, katalog: pathlib.Path) -> str:
     if katalog.is_file():
         b.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
         b.executescript(YILDIZ)
+    b.create_function("anahtar_", 1, ko.anahtar, deterministic=True)  # kural değişince yerinde
+    b.execute("UPDATE satir SET anahtar = anahtar_(adres)")
     kume = kumele(b)
     b.executescript(DIZIN)
     b.commit()

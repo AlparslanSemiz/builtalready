@@ -51,11 +51,14 @@ ARACLAR = (  # araç başına: satır puanları toplamı × log yıldız × log 
     "ORDER BY sum(e.p) * log10(coalesce(e.yildiz, 0) + 10) * log2(coalesce(a.hub_sayisi, 1) + 1) "
     "LIMIT ?"
 )
-HARITA = (  # bölüm başına: eşleşen satır puanları toplamı (yoğun ilgili bölüm önde)
+HARITA = (  # bölüm başına: eşleşen satır puanları toplamı / √bölüm boyu (dev bölüm bastırmaz);
+    # kopya liste kümesinden bölüm bir kez
     "WITH e AS MATERIALIZED (SELECT s.*, h.lisans, bm25(ara) AS p FROM ara "
     "JOIN satir s ON s.id = ara.rowid JOIN hub h ON h.ad = s.hub WHERE ara MATCH ?) "
-    "SELECT hub, bolum, bolum_adres, lisans, count(*), ad, min(p) FROM e "
-    "GROUP BY hub, bolum ORDER BY sum(p) LIMIT ?"
+    "SELECT e.hub, e.bolum, e.bolum_adres, e.lisans, count(*), e.ad, min(e.p) FROM e "
+    "LEFT JOIN hub_kume k ON k.hub = e.hub GROUP BY coalesce(k.kume, e.hub), e.bolum "
+    "ORDER BY sum(e.p) / sqrt((SELECT count(*) FROM satir t WHERE t.hub = e.hub "
+    "AND t.bolum = e.bolum)) LIMIT ?"
 )
 
 KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikleri bağımsız bölüm sayısı

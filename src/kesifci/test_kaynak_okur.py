@@ -94,3 +94,9 @@ def test_anahtar_ve_http_mi():
     assert ko.anahtar("https://www.Borg.org/Docs/") == "borg.org/docs"
     assert not ko.http_mi("https://img.shields.io/x") and not ko.http_mi("mailto:a@b")
     assert ko.http_mi("http://a.example/x")
+
+
+def test_genel_bag_yazisi_ad_olmaz_sorgu_ayri_sayfa():
+    md = "## R\n- [[Paper](https://p.example/x)] [Tool](https://t.example) - d\n- [GitHub](https://g.example)\n"
+    assert [(s.ad, s.adres) for s in ko.markdown(md, "k")] == [("Tool", "https://t.example")]
+    assert ko.anahtar("https://o.example/f?id=1") != ko.anahtar("https://o.example/f?id=2")

@@ -27,6 +27,8 @@ HUBLAR = {  # hub → satırlar; "kopya" "liste-a"nın %100 kopyası (≥ 30 ara
     "liste-b": [_s("Backup tools", "restic", "https://github.com/restic/restic", "backup"),
                 _s("Backup tools", "kopia", "https://github.com/kopia/kopia", "backup sync"),
                 _s("Backup tools", "borg", "https://www.borgbackup.org/", "backup")],
+    "buyuk": [*(_s("Her sey", f"m{i}", f"https://m{i}.example", "misc") for i in range(96)),
+              *(_s("Her sey", f"y{i}", f"https://y{i}.example", "backup") for i in range(4))],
     "soru": [Satir("Need backup", "https://q.example/1", "Need backup", "https://q.example/1",
                    "backup question")],
 }  # fmt: skip
@@ -66,14 +68,15 @@ def test_aday_listesi_katalog_disi_github_disi_ve_bagimsiz_hub(dizin):
     assert kd.aday_listesi("zzzyok", yol=dizin) == []
 
 
-def test_maden_haritasi_bolum_adres_ve_sinir(dizin):
-    harita = kd.maden_haritasi("backup", ilk=2, yol=dizin)
-    assert len(harita) == 2
-    assert harita[0]["ad"] == "liste-b › Backup tools" and harita[0]["eslesen"] == 3
-    assert harita[0]["adres"] == "https://h.example#Backup tools"
-    assert {h["ad"] for h in kd.maden_haritasi("backup", ilk=10, yol=dizin)} >= {
-        "soru › Need backup"
-    }
+def test_maden_haritasi_yogun_bolum_once_kopya_bir_kez(dizin):
+    harita = kd.maden_haritasi("backup", ilk=3, yol=dizin)
+    adlar = [h["ad"] for h in harita]
+    assert len(harita) == 3 and "buyuk › Her sey" not in adlar  # 4/100 eşleşen dev bölüm geride
+    assert sum(a.endswith("› Backup") for a in adlar) == 1  # liste-a ve kopyası bir kez
+    b = next(h for h in harita if h["ad"] == "liste-b › Backup tools")
+    assert b["adres"] == "https://h.example#Backup tools" and b["eslesen"] == 3
+    hepsi = {h["ad"] for h in kd.maden_haritasi("backup", ilk=10, yol=dizin)}
+    assert {"soru › Need backup", "buyuk › Her sey"} <= hepsi
 
 
 def test_komsular_dar_bolumden_birlikte_gecis_sayisiyla(dizin):
