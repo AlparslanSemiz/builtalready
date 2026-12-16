@@ -27,6 +27,7 @@ AILELER = ("codex", "claude")  # öneri ve web'in hızlı kipi bu sırayla
 TERS = {"codex": "claude", "claude": "codex"}
 HAKEM = ("claude", "codex")  # iki aile de aradıysa yargılayan bu sırayla
 VARSAYILAN_SN, AZAMI_SN, GEC_KALMA = 15 * 60, 7 * 24 * 3600, 150
+GECICI = "araç çağırdı"  # göz kipinin geçici hatası: aynı istem çoğunlukla ikinci kez geçer
 DOLU: dict[str, float] = {}  # aile → bitiş (epoch sn), süreç içi
 KILIT = threading.Lock()
 SINIR = re.compile(
@@ -58,17 +59,26 @@ def sirali(adim: str, arayan: Iterable[str] = ()) -> tuple[str, ...]:
 def dene[T](
     aileler: Sequence[str], cagir: Callable[[str], T], yok: type[Exception]
 ) -> tuple[T, str, list[str]]:
-    """Aileler sırayla, her biri en çok bir kez; dolu aile denenmez. (cevap, cevap veren aile,
-    düşenlerin "aile: neden" notları); hepsi düşerse `yok` (nedenler birlikte)."""
+    """Aileler sırayla; dolu aile denenmez. Hepsi düştüyse son düşen geçici bir hataysa (`GECICI`:
+    model araç çağırmaya kalktı, cevap atıldı) o aileye bir hak daha. (cevap, cevap veren aile,
+    düşenlerin "aile: neden" notları); yine düşerse `yok` (nedenler birlikte)."""
     dusen: list[str] = []
+
+    def bir(aile: str) -> T | None:
+        try:
+            return cagir(aile)
+        except yok as hata:
+            dusen.append(f"{aile}: {hata}")
+            return None
+
     for aile in aileler:
         if (notu := dolu_notu(aile)) is not None:
             dusen.append(f"{aile}: {notu}")
-            continue
-        try:
-            return cagir(aile), aile, dusen
-        except yok as hata:
-            dusen.append(f"{aile}: {hata}")
+        elif (cevap := bir(aile)) is not None:
+            return cevap, aile, dusen
+    son = next((a for a in reversed(aileler) if dolu_notu(a) is None), None)
+    if son and GECICI in dusen[-1] and (cevap := bir(son)) is not None:
+        return cevap, son, dusen
     raise yok("; ".join(dusen) or "aile yok")
 
 

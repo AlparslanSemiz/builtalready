@@ -1,5 +1,5 @@
-"""Keşifçi'nin model yolu (plan alanlar/kesif.md 2.6, S-139): uzun ihtiyaç cümlesi (terim sayısı
-`siralama.UZUN`'dan çok) abonelikteki resmî Codex CLI'a tek çağrıyla sorulur (göz bağdaştırıcısı
+"""Keşifçi'nin model yolu (plan alanlar/kesif.md 2.6, S-139): ihtiyaç (`modele_sorulur`: en az iki
+terim ya da Türkçe) abonelikteki resmî Codex CLI'a tek çağrıyla sorulur (göz bağdaştırıcısı
 `CodexGoz.sor`: boş geçici dizin, salt okur, `--ephemeral`, istem stdin'den yazılıp kapanır, en
 küçük ortam, süre kutusu); Codex düşerse (ör. kullanım sınırı) aynı istem araçsız Claude'a
 (`aile.py`; önbellek anahtarı aileyi taşır, bir ailenin taze cevabı varsa öteki sorulmaz). Model
@@ -12,7 +12,6 @@ sınavda `--taze-model` önbelleği atlar). Model yolu kullanılamazsa (CLI yok,
 `--modelsiz`, `LONCA_MODELSIZ`) araç modelsiz sürer ve nedeni yazar."""
 
 import functools
-import os
 from collections.abc import Callable
 from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
@@ -37,21 +36,17 @@ ISTEM = (  # deneyin istemi (scratch llm_sor.py), tek ihtiyaç için; değişinc
     "need, best first]}. Do not use tools; answer from knowledge.\n\nNeed: "
 )
 SURUM = "1"
+MODEL_EN_AZ = 2  # arama terimi: daha azı (tek sözcük) ad aramasıdır, modele gitmez
 BEKLEME_ARALIGI = 10  # saniye: model beklenirken ilerleme satırı aralığı
 Sonuc = dict[str, Any]
 
 
-def cumle_mi(sorgu: str) -> bool:
-    """Uzun cümle: arama terimi `siralama.UZUN`'dan çok (kısa sorgu model görmez). Deney P2
-    (`acik("DIL")`): Türkçe ya da olumsuz koşullu kısa sorgu da (sözlük yalnız İngilizce)."""
-    if acik("DIL") and (kosul.turkce_mi(sorgu) or kosul.kosullu_mu(sorgu)):
-        return True
-    return len(siralama.terimler(sorgu, kk.sozluk())[0]) > siralama.UZUN
-
-
-def acik(parca: str) -> bool:
-    """Deney parçası açık mı (`LONCA_DENEY_<PARCA>=1`; T10: AMAC, DIL, HAKEM). Ölçülerek alınır."""
-    return os.environ.get(f"LONCA_DENEY_{parca}") == "1"
+def modele_sorulur(sorgu: str) -> bool:
+    """En az `MODEL_EN_AZ` arama terimi ya da Türkçe sorgu (sözlük yalnız İngilizce). Tek İngilizce
+    sözcük ad aramasıdır, modele gitmez. Eskiden 5+ terimdi: "find duplicate files" `fzf`'i birinci
+    getirirken bir sözcük fazlası doğru araçları getiriyordu (16.12)."""
+    terimler = siralama.terimler(sorgu, kk.sozluk())[0]
+    return len(terimler) >= MODEL_EN_AZ or kosul.turkce_mi(sorgu)
 
 
 def oneri(

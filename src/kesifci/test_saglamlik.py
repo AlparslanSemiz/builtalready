@@ -12,10 +12,11 @@ import urllib.error
 import pytest
 
 from omurga.kesif import kaynaklari as kk
+from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Taranamadi, ag
-from omurga.kesif.kurallar import siralama, temel
+from omurga.kesif.kurallar import temel
 
 SORGU = "markdown link checker"
 
@@ -336,6 +337,9 @@ def test_yardim_ornek_cumle_siniri_ve_cikis_kodlarini_soyler(capsys):
     with pytest.raises(SystemExit):
         ovm.main(["--help"])
     yardim = capsys.readouterr().out
-    assert 'once-var-mi "markdown link checker"' in yardim and "cümle = 5+ terim" in yardim
+    assert (
+        'once-var-mi "markdown link checker"' in yardim
+        and "iki ve daha çok terimde model" in yardim
+    )
     assert "Türkçe için model gerekir" in yardim and "130 kesildi" in yardim
-    assert siralama.UZUN + 1 == 5  # "5+ terim" sınırla aynı
+    assert km.MODEL_EN_AZ == 2  # yardımdaki sınırla aynı

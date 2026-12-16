@@ -64,7 +64,7 @@ def cagri_sayaci() -> Iterator[dict[str, int]]:
 
 class Olcer:
     """Soru × kip sonucu; tarama sonucu ve model önerisi koşu içinde bir kez alınır (`unut`
-    yeniden ölçüm için siler). Kısa sorgu model görmez: iki kipte bir kez taranır."""
+    yeniden ölçüm için siler). Modele gitmeyen metin (tek sözcük) iki kipte bir kez taranır."""
 
     def __init__(self, tara: Tara, sayac: dict[str, int], taze: bool = False) -> None:
         self.tara, self.sayac, self.taze = tara, sayac, taze
@@ -76,12 +76,12 @@ class Olcer:
 
     def sonuc(self, kip: str, metin: str, amac: dict[str, Any] | str | None = None) -> dict:
         """Kipin sonucu (`once_var_mi.tara` biçimi). Model açık kollar (ürün ve tabanlar) yalnız
-        model yolunun açıldığı cümlede ayrıdır ve aynı öneriyi kullanır (soru başına bir çağrı;
-        düştüyse kol `model` notuyla boş döner); kısa metinde ürün de modele sormaz. Kâhin kolu
+        model yolunun açıldığı metinde ayrıdır ve aynı öneriyi kullanır (soru başına bir çağrı;
+        düştüyse kol `model` notuyla boş döner). Kâhin kolu
         sorunun insan yazımı amacını çağıranın amacı yolundan verir (kendi model çağrısıyla)."""
         if kip == KAHIN and amac is not None:
             return self._kahin(metin, amac)
-        if not (km.cumle_mi(metin) and model_acik(kip)):
+        if not (km.modele_sorulur(metin) and model_acik(kip)):
             return self._tara(metin, False)
         o = self._oneri(metin)
         if isinstance(o, str):

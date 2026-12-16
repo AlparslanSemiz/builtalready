@@ -171,3 +171,25 @@ def test_gercek_yol_codex_sinirda_claude_cevaplar_codex_bir_daha_denenmez(modell
     aile.DOLU.clear()
     with pytest.raises(web.WebYok, match="sınır dolu"):  # web'in Codex yolu da işaretler
         web._codex("ihtiyaç", 5)
+
+
+@pytest.mark.parametrize(
+    ("ileti", "cagri"), [("göz araç çağırdı", 3), ("claude 1", 2), ("süre kutusu doldu", 2)]
+)
+def test_hepsi_dusunce_yalniz_gecici_hatada_son_aileye_bir_hak_daha(ileti, cagri):
+    """Gerçek koşu (16.12): Codex dolu, Claude bir kez araç çağırmaya kalktı; hakem hükümsüz
+    kaldı. Kalıcı hata (giriş, süre) yinelenmez."""
+    cagrilan = []
+
+    def cagir(a):
+        cagrilan.append(a)
+        if len(cagrilan) < 3:
+            raise km.ModelYok(ileti)
+        return "cevap"
+
+    if cagri == 3:
+        assert aile.dene(("codex", "claude"), cagir, km.ModelYok)[:2] == ("cevap", "claude")
+    else:
+        with pytest.raises(km.ModelYok):
+            aile.dene(("codex", "claude"), cagir, km.ModelYok)
+    assert len(cagrilan) == cagri

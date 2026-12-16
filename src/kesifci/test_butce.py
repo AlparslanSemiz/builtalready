@@ -3,6 +3,8 @@ atlanan arama kayda yazılır; alt sorgu hafif, ecosyste.ms birleşimde bir kez.
 
 import json
 
+import pytest
+
 from omurga.kesif import butce
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import once_var_mi as ovm
@@ -66,3 +68,20 @@ def test_ekosistem_birlesimde_bir_kez_alt_sorgu_komsu_taramaz(bos_ag, monkeypatc
 def test_arama_sayisi_tabloda(bos_ag):
     sonuc = ovm.tara("disk usage")
     assert sonuc["arama"]["kullanilan"] and "GitHub araması: " in ovm.tablo(sonuc)
+
+
+def test_modelle_kosan_kisa_sorgu_butceyi_alt_sorgularla_paylasir(modelli, monkeypatch):
+    """Kısa sorgu modelsizken bütün bütçeyi kullanır; modelle koşarken özgün payına iner, yoksa
+    toplam arama bütçenin üstüne çıkardı (arama hakkı dakikada 30)."""
+    assert butce.varyant_payi("find duplicate files", 3) == butce.BUTCE
+    paylar = []
+
+    def genislet(sorgu, tek, on):
+        paylar.append(butce.varyant_payi(sorgu, 3))
+        raise InterruptedError
+
+    monkeypatch.setattr(ovm.km, "genislet", genislet)
+    with pytest.raises(InterruptedError):
+        ovm.tara("find duplicate files")
+    assert paylar == [butce.paylar(butce.BUTCE)[0]] and paylar[0] < butce.BUTCE
+    assert butce.varyant_payi("find duplicate files", 3) == butce.BUTCE  # blok bitince geri

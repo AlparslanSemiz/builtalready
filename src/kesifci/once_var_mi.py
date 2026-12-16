@@ -85,7 +85,7 @@ def kaynak_tara(k: dict[str, Any], sorgu: str, taranamadi: dict[str, str]) -> li
 def tara(
     sorgu: str, kol: str | None = None, yildizli: bool = False, model: km.Model = True
 ) -> Sonuc:
-    """Önce veri tabanı, sonra dış kaynaklar; uzun cümlede model yolu (`model`: açık, kapalı,
+    """Önce veri tabanı, sonra dış kaynaklar; tek sözcük değilse model yolu (`model`: açık, kapalı,
     önceden alınmış öneri ya da `km.Hazir`: çağıranın amacıyla; kapalıysa nedeni yazılır); aranan,
     kayitta, bakılan, taranamadı, adaylar, model. Koşu içinde aynı ağ isteği bir kez gider."""
     veri, on = kaynaklar.yukle(), km.Hazir.kur(model)
@@ -94,13 +94,14 @@ def tara(
         return _tara(veri, q, kol, yildizli)
 
     with kosu(), butce.kayit() as arama:
-        if not on.kapali and (on.girdi is not None or km.cumle_mi(sorgu)):
-            sonuc = km.genislet(sorgu, tek, on=on)
+        if not on.kapali and (on.girdi is not None or km.modele_sorulur(sorgu)):
+            with butce.modelli(sorgu):  # özgün sorgu alt sorgulara pay bırakır
+                sonuc = km.genislet(sorgu, tek, on=on)
             if "model" in sonuc["bakilan_kaynaklar"]:  # alt sorgular hafifti: birleşimde bir kez
                 zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
         else:
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
-            if km.cumle_mi(sorgu):
+            if km.modele_sorulur(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())

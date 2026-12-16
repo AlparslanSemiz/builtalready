@@ -15,7 +15,8 @@ from omurga.kesif.kurallar.temel import temizle
 
 SORGU_AZAMI = 1000  # harf: daha uzun sorgu argparse hatası (kayıt eşleşmesi karesel büyürdü)
 EPILOG = """örnek: omurga once-var-mi "markdown link checker" --json
-cümle = 5+ terim (model yolu açılır); Türkçe için model gerekir (sözlük İngilizce)
+tek sözcük ad aramasıdır; iki ve daha çok terimde model de sorulur (Codex, düşerse Claude)
+Türkçe için model gerekir (sözlük İngilizce)
 çıkış kodları: 0 tam, 1 hiçbir kaynak taranamadı (--olc: KALDI), 2 komut satırı hatası ya da
 ölçülemedi, 3 sonuç eksik, 130 kesildi (Ctrl-C), 143 süre kutusu
 (SIGTERM; ikisinde de stdout'a "KESİLDİ, sonuç yok")"""
@@ -50,9 +51,7 @@ def ayristirici() -> argparse.ArgumentParser:
     ayr.add_argument(
         "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
     )
-    ayr.add_argument(
-        "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex, Claude) kapat"
-    )
+    ayr.add_argument("--modelsiz", action="store_true", help="model yolunu (Codex, Claude) kapat")
     ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; ikisi)")
     sinav.bayraklar(ayr)
     km.amac.bayraklar(ayr)

@@ -19,6 +19,7 @@ from omurga.kesif.kurallar import siralama
 VARSAYILAN, ALT_AZAMI = 8, 3  # özgün varyant tavanı; model en çok 3 sorgu verir (şema)
 BUTCE = 8  # bir ihtiyacın GitHub araması tavanı (T10: 19 aramada ilk 10 29/45, 8'de 30/45)
 Varyant = tuple[str, str | None]
+MODELLI: set[str] = set()  # modelle birlikte koşan özgün sorgu (payı cümleninki gibi)
 ALT: dict[str, int] = {}  # model alt sorgusu metni → varyant payı (genişletme süresince)
 KAYIT: dict[str, list[str] | None] = {"kullanilan": None, "atlanan": None}
 KILIT = threading.Lock()
@@ -32,11 +33,11 @@ def paylar(toplam: int) -> tuple[int, int]:
 
 
 def varyant_payi(sorgu: str, terim_sayisi: int) -> int:
-    """Sorgunun GitHub varyant tavanı: alt sorguysa payı, uzun cümleyse özgün payı, kısa sorguysa
-    bütçe (en çok `VARSAYILAN`)."""
+    """Sorgunun GitHub varyant tavanı: alt sorguysa payı, uzun cümleyse ya da modelle birlikte
+    koşuyorsa (`MODELLI`) özgün payı, modelsiz kısa sorguysa bütçe (en çok `VARSAYILAN`)."""
     if sorgu in ALT:
         return ALT[sorgu]
-    if terim_sayisi > siralama.UZUN:
+    if terim_sayisi > siralama.UZUN or sorgu in MODELLI:
         return paylar(BUTCE)[0]
     return min(VARSAYILAN, BUTCE)
 
@@ -64,6 +65,18 @@ def alt_sorgular(sorgular: Sequence[str]) -> Iterator[None]:
         with KILIT:
             for q in pay:
                 ALT.pop(q, None)
+
+
+@contextlib.contextmanager
+def modelli(sorgu: str) -> Iterator[None]:
+    """Blok boyunca özgün sorgu model alt sorgularıyla koşuyor: bütçeyi onlarla paylaşır."""
+    with KILIT:
+        MODELLI.add(sorgu)
+    try:
+        yield
+    finally:
+        with KILIT:
+            MODELLI.discard(sorgu)
 
 
 @contextlib.contextmanager

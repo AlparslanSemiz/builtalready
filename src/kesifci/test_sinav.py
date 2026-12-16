@@ -19,7 +19,7 @@ from omurga.kesif.kurallar import temel
 CUMLE = "I need a secret tool that does many different useful things for me"
 SINAV = f"""
 [[ihtiyac]]
-kisa = "gizli kisa"
+kisa = "gizlikisa"
 cumle = "{CUMLE}"
 kabul = ["sahip/dogru"]
 zorluk = "zor"
@@ -65,7 +65,7 @@ def satir(cikti, kip):
 
 def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     cagrilar = []
-    sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa"}, cagrilar=cagrilar))
+    sinav.kos(ortam / "s.toml", sahte_tara({"gizlikisa"}, cagrilar=cagrilar))
     cikti = capsys.readouterr().out
     assert "önceki koşusu yok" in cikti and "Model yolu: açık" in cikti
     assert satir(cikti, "kisa-kapali") == ["1/1 [0.21-1.00]", "1/1 [0.21-1.00]", "0.50", "0"]
@@ -75,14 +75,14 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
         g in cikti for g in GIZLI
     )
     assert cagrilar == [
-        ("gizli kisa", False),
+        ("gizlikisa", False),
         (CUMLE, False),
         (CUMLE, ONERI),  # ürün kolu tabanlarla aynı öneriyi alır
         ("model sorgu", False),
     ]
-    sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa", CUMLE}), sinav.Ayar(ayrinti=True))
+    sinav.kos(ortam / "s.toml", sahte_tara({"gizlikisa", CUMLE}), sinav.Ayar(ayrinti=True))
     cikti = capsys.readouterr().out
-    assert satir(cikti, "cumle-kapali")[0] == "1/1 [0.21-1.00] (+1)" and "gizli kisa" in cikti
+    assert satir(cikti, "cumle-kapali")[0] == "1/1 [0.21-1.00] (+1)" and "gizlikisa" in cikti
     assert "| cumle-kapali | 0 / 1 (p=1.00) |" in cikti  # eşli: yalnız şimdi isabet
     gecmis = (ortam / "gecmis.jsonl").read_text(encoding="utf-8")
     assert len(gecmis.splitlines()) == 2 and not any(g in gecmis for g in GIZLI)
@@ -123,16 +123,16 @@ def test_model_durumu_farkli_kosu_model_kollarini_karsilastirmaz(ortam, capsys, 
 def test_fark_ayni_icerigin_ayni_kosuldaki_son_kosusuyla(ortam, capsys):
     """Başka sınavın kaydı karışmaz; yol değil içerik karması; ilk değil son kayıt; deney koşulu
     (`--kol`) farklı koşu karşılaştırılmaz."""
-    (ortam / "b.toml").write_text(SINAV.replace("gizli kisa", "baska"), encoding="utf-8")
+    (ortam / "b.toml").write_text(SINAV.replace("gizlikisa", "baska"), encoding="utf-8")
     (ortam / "kopya.toml").write_text(SINAV, encoding="utf-8")
     sinav.kos(ortam / "s.toml", sahte_tara())
     sinav.kos(ortam / "b.toml", sahte_tara({"baska"}))
     assert capsys.readouterr().out.count("önceki koşusu yok") == 2
-    sinav.kos(ortam / "kopya.toml", sahte_tara({"gizli kisa"}))
+    sinav.kos(ortam / "kopya.toml", sahte_tara({"gizlikisa"}))
     assert satir(capsys.readouterr().out, "kisa-kapali")[0].endswith("(+1)")
     sinav.kos(ortam / "s.toml", sahte_tara())
     assert satir(capsys.readouterr().out, "kisa-kapali")[0].endswith("(-1)")
-    sinav.kos(ortam / "s.toml", sahte_tara({"gizli kisa"}), sinav.Ayar(kol="oyun"))
+    sinav.kos(ortam / "s.toml", sahte_tara({"gizlikisa"}), sinav.Ayar(kol="oyun"))
     cikti = capsys.readouterr().out
     assert "(kol): karşılaştırılamaz" in cikti and "Eşli" not in cikti
     assert satir(cikti, "kisa-kapali")[0] == "1/1 [0.21-1.00]"
@@ -149,7 +149,7 @@ def test_olculemeyen_bir_kez_yeniden_denenir_kalirsa_paydadan_cikar_kod_2(ortam,
     cikti = capsys.readouterr().out
     assert satir(cikti, "kisa-kapali")[3] == "0" and "yeniden denenen: 2" in cikti
     with pytest.raises(SystemExit) as cikis:
-        sinav.kos(ortam / "s.toml", sahte_tara(kopuk=("gizli kisa",)), sinav.Ayar(model=False))
+        sinav.kos(ortam / "s.toml", sahte_tara(kopuk=("gizlikisa",)), sinav.Ayar(model=False))
     cikti = capsys.readouterr()
     assert cikis.value.code == 2 and "1 ölçüm yeniden denemede de" in cikti.err
     assert satir(cikti.out, "kisa-kapali") == ["0/(1−1) [0.00-1.00] (karşılaştırılamaz)"] * 2 + [
@@ -160,7 +160,7 @@ def test_olculemeyen_bir_kez_yeniden_denenir_kalirsa_paydadan_cikar_kod_2(ortam,
 def test_yok_sorusu_paydaya_girmez_katman_dokumu(ortam, capsys):
     yok = '[[ihtiyac]]\nkisa = "bos alan"\nkabul = []\nbeklenen = "yok"\nkatman = "yok"\n'
     (ortam / "y.toml").write_text(SINAV + 'katman = "5k-ustu"\n' + yok, encoding="utf-8")
-    sinav.kos(ortam / "y.toml", sahte_tara({"gizli kisa"}), sinav.Ayar(model=False))
+    sinav.kos(ortam / "y.toml", sahte_tara({"gizlikisa"}), sinav.Ayar(model=False))
     cikti = capsys.readouterr().out
     assert satir(cikti, "kisa-kapali")[0] == "1/1 [0.21-1.00]"  # yok sorusu paydada değil
     assert (
@@ -284,7 +284,7 @@ def test_rapor_ve_ayrinti_sinav_dosyasindaki_kacis_dizisini_basmaz(ortam, capsys
     kotu = SINAV.replace(
         'zorluk = "zor"', 'zorluk = "z\\u202e"\nkatman = "\\u001b]52;c;eA==\\u0007"'
     )
-    (ortam / "k.toml").write_text(kotu.replace("gizli kisa", "gizli\\u009b kisa"), encoding="utf-8")
+    (ortam / "k.toml").write_text(kotu.replace("gizlikisa", "gizli\\u009b kisa"), encoding="utf-8")
     sinav.kos(ortam / "k.toml", sahte_tara(), sinav.Ayar(ayrinti=True, model=False))
     cikti = capsys.readouterr().out
     assert (
