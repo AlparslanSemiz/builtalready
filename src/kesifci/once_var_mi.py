@@ -101,13 +101,10 @@ def tara(
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
         kk.ilerle("deps.dev puanı")
-        puan = None
-        if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            puan = functools.partial(
-                zg.puanla, sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"]
-            )
-        # I-408: dizin sorgusu ve doğrulaması deps.dev puanıyla eşzamanlı; `LONCA_KAYNAK_DIZINI=0`
-        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin, yaninda=puan)
+        depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
+        puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
+        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin, yaninda=yan)  # LONCA_KAYNAK_DIZINI=0
         if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

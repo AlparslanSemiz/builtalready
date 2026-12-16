@@ -7,19 +7,13 @@ hata satır olarak kalır. Karar yapılandırılmış HTTP durumundandır: doğr
 `sonuc["bulunamayan"]` teşhis notlarından (`taranamadi`, serbest metin) ayrı taşınır. Sıra ve
 aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
+import re
 from typing import Any
 
 from omurga.kesif.kurallar.amac import varsayim_satiri
 from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
-from omurga.kesif.kurallar.temel import (
-    OLCULER,
-    Aday,
-    adres_hucresi,
-    hucre,
-    serbest,
-    temiz_veri,
-)
+from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri, temizle
 from omurga.kesif.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
@@ -31,7 +25,21 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
 JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
 JSON_ALANLARI += ("listede",)  # kaynak dizininde kaç bağımsız liste (I-408)
+SERBEST = re.compile(r"[\\|\[\]()<>`]")  # serbest metinde Markdown ve HTML işareti
+ADRES_KODU = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
 DOGRULANMADI = "\nKaynak dizininden, doğrulanamadı (ağ, kota ya da GitHub dışı; listeye girmedi): "
+
+
+def serbest(metin: object) -> str:
+    """Serbest metin hücresi (dış kaynağın adı, açıklaması, bölüm adı): `temizle`; `|`, ters bölü,
+    `[ ] ( ) < >` ve ters tırnak kaçışlı: hücre bağlantı, görsel, HTML ya da kod olamaz (`hucre`
+    yapılı metinde, ör. hüküm satırı, ayraçları olduğu gibi bırakır)."""
+    return SERBEST.sub(r"\\\g<0>", temizle(metin))
+
+
+def adres_hucresi(adres: object) -> str:
+    """Markdown bağlantısının hedefi: `temizle`; bağlantıyı kıran karakterler yüzde kodlu."""
+    return temizle(adres).translate(ADRES_KODU)
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
