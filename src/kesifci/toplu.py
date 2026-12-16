@@ -114,7 +114,7 @@ def sorgu(adlar: Sequence[str], govde: str | None = None) -> str:
     return f"query {{ {dugumler} }} fragment d on Repository {{ {ALANLAR} }}"
 
 
-def _graphql(metin_sorgu: str) -> dict:
+def graphql(metin_sorgu: str) -> dict:
     """Tek GraphQL isteği; `data` (kısmi hatada da gelir) ya da boş sözlük (istek düştü)."""
     with ag.sirayla():
         try:
@@ -133,7 +133,7 @@ def _graphql(metin_sorgu: str) -> dict:
 
 def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
     """Depo ölçüleri: ad → REST biçimli JSON metni (düğümü gelmeyen ya da bozuk ad yok)."""
-    veri, cikti = _graphql(sorgu(adlar)), {}
+    veri, cikti = graphql(sorgu(adlar)), {}
     for i, ad in enumerate(adlar):
         try:
             cikti[ad] = json.dumps(rest_bicimi(veri[f"r{i}"]), ensure_ascii=False)
@@ -197,7 +197,7 @@ def readme_onoku(adlar: Sequence[str]) -> None:
         return
     for i in range(0, len(eksik), README_TOPLU):
         parca = eksik[i : i + README_TOPLU]
-        veri = _graphql(sorgu(parca, README_PARCASI))
+        veri = graphql(sorgu(parca, README_PARCASI))
         for j, ad in enumerate(parca):
             if (metin := readme_metni(veri.get(f"r{j}"))) is not None:
                 _koy(f"repos/{ad}/readme", True, metin)
