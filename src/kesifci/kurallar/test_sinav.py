@@ -4,7 +4,7 @@ koşulları eşleşmeyen koşu karşılaştırılmaz."""
 
 import pytest
 
-from omurga.kesif.kurallar import sinav, temel
+from omurga.kesif.kurallar import sinav, tablo, temel
 
 
 def test_ihtiyac_ve_altin_bicimi_ayni_sorulara_iner():
@@ -131,6 +131,20 @@ def test_olculebilirlik_isabetten_bagimsiz_model_dusmesi_model_kolunda_olculemez
     sayi = sinav.sayilar([kesik, tam], ["kisa-kapali"])["kisa-kapali"]
     assert (sayi["olculemedi"], sayi["ilk10"], sayi["ilk3"], sayi["mrr"]) == (1, 1, 1, 1.0)
     assert sinav.isabetler([kesik, tam])["kisa-kapali"]["ilk3"] == [2]
+
+
+KAYNAK_NOTLARI = ("model-sorgu (http/2 client)", "github-arama (1 varyant)", "hn", "deps.dev")
+ADAY_NOTLARI = ("repos/o/a", "repos/o/a/readme", "ecosyste.ms/o/a", "deps.dev/o/a", "brew/önbellek")
+
+
+@pytest.mark.parametrize("not_", KAYNAK_NOTLARI + ADAY_NOTLARI + ("ihtiyaç-metni/dosya",))
+def test_sinav_ve_tablo_ayni_eksik_kuralini_paylasir(not_):
+    """Not türü anahtarın parantez öncesi adından: model sorgusunun metnindeki "/" kaynak notunu
+    aday notu yapmaz (X9); tablo (aday yokken) ile sınav aynı notu eksik sayar."""
+    (soru,) = sinav.sorular({"ihtiyac": [{"kisa": "k", "cumle": "c", "kabul": ["o/a"]}]})
+    s = _tek_sonuc(taranamadi={not_: "HTTP 502"})
+    olculemez = sinav.olcum(soru, "kisa-kapali", s)["durum"] == "olculemedi"
+    assert olculemez == bool(tablo.eksik_nedenleri(s | {"adaylar": []})) == (not_ in KAYNAK_NOTLARI)
 
 
 def test_model_dusen_soru_kimlikleri_farkliysa_model_kollari_karsilastirilmaz():

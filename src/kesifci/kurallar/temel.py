@@ -110,6 +110,14 @@ def aday_linkten(baslik: str, link: str) -> Aday:
     return bos_aday(baslik, link)
 
 
+def kaynak_notu(ad: str) -> bool:
+    """`taranamadi` anahtarı kaynak düzeyinde mi (sonucu eksik kılabilir; tablo ve sınav aynı
+    kural): parantezli ayrıntıdan önceki ad "/" taşımaz. Aday ve yan notların adı "/" taşır
+    (`repos/…`, `ecosyste.ms/…`, `deps.dev/…`, `…/önbellek`, `ihtiyaç-metni/dosya`); parantezdeki
+    serbest metin (model sorgusu) türü değiştirmez."""
+    return "/" not in ad.split(" (", 1)[0]
+
+
 def temizle(metin: object) -> str:
     """Dış metin çıktıya gitmeden (tek ortak süzgeç: tablo, JSON, sınav raporu, hata ve stderr
     satırı): satır sonu ve sekme boşluk olur, öteki `KONTROL` karakterleri atılır (terminal kaçış

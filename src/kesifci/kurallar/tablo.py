@@ -9,7 +9,7 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
 from typing import Any
 
-from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
+from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, kaynak_notu, temiz_veri
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -32,8 +32,9 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
     taranamadı ya da eksik döndü; model yolunun istenen bir alt sorgusu taranamadı; cümlede model
     yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken bir kaynak taranamadı
-    (anahtarında "/" olan not sayılmaz). Aday bulunması tamlık ölçütü değildir. Çağıran "yok" ile
-    "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna gider."""
+    (`temel.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz). Aday bulunması tamlık ölçütü
+    değildir. Çağıran "yok" ile "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna
+    gider."""
     taranamadi = sonuc["taranamadi"]
     github = [ad for ad in taranamadi if ad.split(" (")[0] in ZORUNLU]
     nedenler = [f"{ad} taranamadı" for ad in github]
@@ -41,7 +42,9 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     if model.startswith("model yolu kullanılamadı") and "kapalı" not in model:
         nedenler.append(model)
     if not sonuc["adaylar"]:
-        nedenler += [f"{ad} taranamadı" for ad in taranamadi if "/" not in ad and ad not in github]
+        nedenler += [
+            f"{ad} taranamadı" for ad in taranamadi if kaynak_notu(ad) and ad not in github
+        ]
     return nedenler
 
 

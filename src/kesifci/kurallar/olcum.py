@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, hucre, temizle
+from omurga.kesif.kurallar.temel import Aday, hucre, kaynak_notu, temizle
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:
@@ -17,8 +17,9 @@ def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[in
 
 
 def eksik_kaynaklar(sonuc: dict[str, Any]) -> list[str]:
-    """Taranamayan kaynaklar ("repos/x" gibi aday zenginleştirmesi değil): varsa ölçülemez."""
-    return [k for k in sonuc["taranamadi"] if "/" not in k]
+    """Taranamayan kaynaklar (`temel.kaynak_notu`; "repos/x" gibi aday notu değil): varsa
+    ölçülemez."""
+    return [k for k in sonuc["taranamadi"] if kaynak_notu(k)]
 
 
 def _kaynak_adi(etiket: str) -> str:
