@@ -5,6 +5,7 @@ sorucuya gider; cevap güvenilmeyen veridir: kalıp dışı öğe düşer (`suz`
 kullanıcı önbelleğinde tutulur (depo dışı; `TAZELIK`'ten eskisi yeniden sorulur, `taze`
 önbelleği atlar). `LONCA_MODELSIZ` kapatır."""
 
+import dataclasses
 import functools
 import hashlib
 import json
@@ -17,6 +18,7 @@ from typing import NamedTuple
 from omurga.kesif import onbellek
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import (
+    ClaudeKosucu,
     CodexGoz,
     Taranamadi,
     bilesim,
@@ -62,14 +64,31 @@ def _denetleyici(sema_adi: str = "kesif_model") -> Callable[[dict], list[str]]:
     return lambda veri: denetle(suz(veri, sema_adi))
 
 
+def codex_goz(sema_adi: str, sure: float = ZAMAN_ASIMI, ust: tuple[str, ...] = ()) -> CodexGoz:
+    """Keşifçi'nin tek Codex kurulumu (model yolu, hakem, web): bileşim kökünün sarmalayıcısı
+    (`bilesim.codex_sarmalayici`; `ocak`ta ayrı kimlik) ya da doğrudan `codex exec`; ölçüm
+    `olcum` listesinde. `ust` (`exec`'ten önceki bayraklar, web için `--search`) sarmalayıcıdan
+    geçmez: sarmalayıcı varken bu bayrakla kurulum `ModelYok`."""
+    sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
+    if sarmalayici and ust:
+        raise ModelYok(f"sarmalayıcı {' '.join(ust)} bayrağını taşımaz")
+    return CodexGoz("codex", sema.oku(sema_adi), _denetleyici(sema_adi), en_kucuk_ortam(), [],
+                    sure, sarmalayici=sarmalayici, ust_bayraklar=ust)  # fmt: skip
+
+
+def claude_kosucu(dizin: Path, araclar: str, model: str, sure: float) -> ClaudeKosucu:
+    """Keşifçi'nin tek Claude kurulumu (hakem ve web): bileşim kökünün koruyucusundan geçer
+    (`bilesim.claude_kosucu`: kalfa ayarı, en küçük ortam, sır yolu yasakları, `[yalitim]`;
+    yalıtım kapalıyken yalnız okuyan araç, aksi `YalitimHatasi`); model ve süre kutusu çağıranın."""
+    kosucu = bilesim.claude_kosucu(toml_oku("omurga/ayar.toml"), dizin, [], araclar=araclar)
+    ortam = dataclasses.replace(kosucu.ortam, zaman_asimi=sure)
+    return dataclasses.replace(kosucu, model=model, ortam=ortam)
+
+
 def codex_sor(istem: str, sema_adi: str = "kesif_model") -> dict:
     """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
-    olcum: list[dict] = []
-    sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
-    goz = CodexGoz(
-        "codex", sema.oku(sema_adi), _denetleyici(sema_adi), en_kucuk_ortam(), olcum, ZAMAN_ASIMI,
-        sarmalayici=sarmalayici,
-    )  # fmt: skip
+    goz = codex_goz(sema_adi)
+    olcum = goz.olcum
     veri = goz.sor(istem)
     if veri is None:  # ham hata (stderr) tabloya girmez: yalnız sınıfı ("codex 3", "süre ...")
         raise ModelYok(str(olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])

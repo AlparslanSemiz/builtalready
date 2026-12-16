@@ -3,6 +3,7 @@ ikinci kez sorulmaz, hakem düşerse sıra aynı ve hüküm yok (sonuç eksik sa
 araçsız, ayarsız, oturumsuz, süre kutulu ve modeli ortamdan; tabloda hüküm satırı ve sütun."""
 
 import json
+from typing import Any
 
 import pytest
 
@@ -20,7 +21,7 @@ AMAC = kam.birlestir(
 CEVAP = {"items": []}
 
 
-def sonuc():
+def sonuc() -> dict[str, Any]:
     adaylar = [{"ad": ad, "link": f"https://github.com/{ad}", "aciklama": "markdown linter",
                 "yildiz": 5, "kaynak": ["hn"]} for ad in ("o/node", "o/iyi")]  # fmt: skip
     return {"aranan": "markdown linter please", "adaylar": adaylar, "amac": AMAC,
@@ -63,7 +64,7 @@ def test_readme_okunur_elenen_sona_onbellek_ikinci_kez_sormaz(hakemli):
     hakem.degerlendir(s, sor_sahte(sorulan))
     assert sorted(hakemli) == ["repos/o/iyi/readme", "repos/o/node/readme"]
     assert [a["ad"] for a in s["adaylar"]] == ["o/iyi", "o/node"]
-    assert s["hakem"]["hukum"] == "kullan" and s["hakem"]["bagdastirici"] == "codex/-"
+    assert s["hakem"]["hukum"] == "kullan" and s["hakem"]["bagdastirici"] == "claude/sonnet"
     assert "Uses Node.js runtime." in sorulan[0]  # README hakeme gider, yıldız gitmez
     hakem.degerlendir(sonuc(), sor_sahte(sorulan))
     assert len(sorulan) == 1  # aynı istem önbellekten
@@ -73,7 +74,7 @@ def test_hakem_duserse_sira_ayni_hukum_yok_sonuc_eksik_degil(hakemli):
     s = sonuc()
     hakem.degerlendir(s, lambda _: (_ for _ in ()).throw(km.ModelYok("codex 3")))
     assert [a["ad"] for a in s["adaylar"]] == ["o/node", "o/iyi"]
-    assert s["hakem"] == {"hukum": None, "neden": "hakem kullanılamadı (codex): codex 3"}
+    assert s["hakem"] == {"hukum": None, "neden": "hakem kullanılamadı (claude): codex 3"}
     assert kt.eksik_nedenleri(s) == []
     tablo = ovm.tablo(s)
     assert "Hüküm: yok (hakem kullanılamadı" in tablo and "| hakem |" in tablo
@@ -93,21 +94,21 @@ def test_claude_yolu_aracsiz_ayarsiz_sure_kutulu_model_ortamdan(monkeypatch):
     monkeypatch.setattr(claude_cli, "kos", kos)
     monkeypatch.setenv(hakem.BAGDASTIRICI, "claude")
     monkeypatch.delenv(hakem.MODEL, raising=False)
-    aile, model = hakem.bagdastirici()
-    assert hakem.sorucu(aile, model)("istem") == CEVAP and model == "sonnet"
+    aile, model, not_ = hakem.bagdastirici()
+    assert hakem.sorucu(aile, model)("istem") == CEVAP and model == "sonnet" and not_ == ""
     komut, ortam = kosulan[0]
     assert komut[komut.index("--tools") + 1] == "" and komut[komut.index("--model") + 1] == "sonnet"
     assert komut[komut.index("--setting-sources") + 1] == "" and "--no-session-persistence" in komut
     assert ortam.girdi == "istem" and ortam.zaman_asimi == hakem.SURE == 45
     assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
     monkeypatch.setenv(hakem.MODEL, "opus")
-    assert hakem.bagdastirici() == ("claude", "opus")
+    assert hakem.bagdastirici() == ("claude", "opus", "")
     monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kimlik TOKEN=gizli"))
     with pytest.raises(km.ModelYok) as hata:
         hakem.claude_sor("istem", "sonnet")
     assert "gizli" not in str(hata.value)
     monkeypatch.setenv(hakem.BAGDASTIRICI, "baska")
-    assert hakem.bagdastirici()[0] == "codex"
+    assert hakem.bagdastirici()[0] == "claude"  # tanınmayan değer: varsayılan (arayanın tersi)
 
 
 def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypatch):
@@ -127,8 +128,14 @@ def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
     hakemli, monkeypatch
 ):
     assert hakem.bagdastirici("codex")[0] == "claude" and hakem.bagdastirici("claude")[0] == "codex"
+    assert hakem.bagdastirici() == (
+        "claude",
+        "sonnet",
+        "",
+    )  # web yok: belirtimi üreten Codex'in tersi
     monkeypatch.setenv(hakem.BAGDASTIRICI, "codex")
-    assert hakem.bagdastirici("codex")[0] == "codex"  # açıkça verilen geçerli
+    assert hakem.bagdastirici("codex") == ("codex", "-", "arayan ve yargılayan aynı aile (codex)")
+    assert hakem.bagdastirici("claude")[2] == ""
     monkeypatch.delenv(hakem.BAGDASTIRICI)
     s = sonuc()
     uzak = [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]} for i in range(30)]
@@ -155,8 +162,11 @@ def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, mo
         raise ovm.Taranamadi("gh: Not Found", None, ag.Http(404))
 
     monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
-    s = sonuc() | {"ad_tahmini": {"verilen": ["o/iyi", "o/var", "o/uydurma", "yalniz-ad"],
-                                  "bulunan": ["o/iyi"]}}  # fmt: skip
+    s = sonuc()
+    s["ad_tahmini"] = {
+        "verilen": ["o/iyi", "o/var", "o/uydurma", "yalniz-ad"],
+        "bulunan": ["o/iyi"],
+    }
     s["adaylar"] += [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]}
                      for i in range(30)]  # fmt: skip
     sorulan = []
@@ -172,3 +182,11 @@ def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, mo
     assert (adlar, okunamadi, denenen) == ([], 1, 1)
     s = sonuc() | {"ad_tahmini": {"verilen": ["o/uydurma"], "bulunan": []}}
     assert hakem.ad_tahminleri(s) == ([], 0, 1)  # 404 uydurmadır, okunamadı değil
+
+
+def test_ayni_aile_secilirse_hukumde_not(hakemli, monkeypatch):
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "codex")
+    s = sonuc()
+    hakem.degerlendir(s, sor_sahte([]))
+    assert s["hakem"]["notlar"] == ["arayan ve yargılayan aynı aile (codex)"]
+    assert "arayan ve yargılayan aynı aile (codex)" in kt.tablo(s, [])

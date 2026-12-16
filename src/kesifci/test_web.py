@@ -7,8 +7,8 @@ import json
 
 import pytest
 
+from omurga.kesif import _dis, web, web_dogrula
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif import web, web_dogrula
 from omurga.kesif._dis import Taranamadi, ag, claude_cli, codex_cli
 
 ADAY = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycombinator.com/x"],
@@ -56,9 +56,15 @@ def test_claude_yalniz_web_araclariyla_codex_search_ve_salt_okur(monkeypatch):
         return 0, json.dumps(cikti), ""
 
     monkeypatch.setattr(claude_cli, "kos", claude_kos)
+    with pytest.raises(web.WebYok, match="yalıtım kapalı"):  # bileşim koruyucusu: model çağrılmaz
+        web._claude("ihtiyaç", 5)
+    assert komutlar == []
+    monkeypatch.setattr(_dis.bilesim, "sarici", lambda *_: lambda komut, _dizin: komut)
     assert web._claude("ihtiyaç", 5) == {"candidates": []}
     tools = komutlar[0][komutlar[0].index("--tools") + 1]
-    assert tools == "WebSearch,WebFetch"
+    ayar = json.loads(komutlar[0][komutlar[0].index("--settings") + 1])["permissions"]
+    assert tools == "WebSearch,WebFetch" and ayar["allow"] == ["WebSearch", "WebFetch"]
+    assert "Read(~/.ssh/**)" in ayar["deny"]  # bileşimin sır yolu yasakları korunur
     assert "--permission-mode" in komutlar[0]
     arac = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
     monkeypatch.setattr(claude_cli, "kos", lambda *_: (0, f"{json.dumps(arac)}\n"
@@ -75,6 +81,9 @@ def test_claude_yalniz_web_araclariyla_codex_search_ve_salt_okur(monkeypatch):
         web._codex("ihtiyaç", 5)
     k = komutlar[-1]
     assert k[:3] == ["codex", "--search", "exec"]
+    monkeypatch.setattr(_dis.bilesim, "codex_sarmalayici", lambda _ayar: "/sarmalayici")
+    with pytest.raises(web.WebYok, match="sarmalayıcı --search"):
+        web._codex("ihtiyaç", 5)
     assert k[k.index("-s") + 1] == "read-only"
     assert "features.shell_tool=false" in k
 

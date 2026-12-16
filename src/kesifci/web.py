@@ -10,6 +10,7 @@ süzülür (`kurallar/web_suz`), GitHub ya da paket kaydıyla doğrulanır (`web
 uyduramaz, adayın bağlantısı yalnız doğrulanmış kayıttan. Cevap istem karmasıyla disk
 önbelleğinde (`LONCA_WEB_ONBELLEK`)."""
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -19,18 +20,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from omurga.kesif import model_cagri as mc
 from omurga.kesif import onbellek, web_dogrula
 from omurga.kesif import paketler as kp
-from omurga.kesif._dis import (
-    ClaudeKosucu,
-    CodexGoz,
-    ModelHatasi,
-    Ortam,
-    Taranamadi,
-    en_kucuk_ortam,
-    json_oku,
-    sema,
-)
+from omurga.kesif._dis import ModelHatasi, Taranamadi, YalitimHatasi, json_oku, sema
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import web_suz as ws
 from omurga.kesif.kurallar.amac import BICIM_METNI
@@ -48,8 +41,7 @@ Need: {ihtiyac}"""
 SURUM, CLAUDE_MODEL, TUR = "1", "opus", 40
 CAGRI_SURESI = 420  # saniye
 TAZELIK = 30 * 24 * 3600
-IZIN = {"permissions": {"defaultMode": "dontAsk", "allow": ["WebSearch", "WebFetch"]}}
-WEB_ARACLARI = {"<WebSearch>", "<WebFetch>"}
+WEB_ARACLARI = ("WebSearch", "WebFetch")
 ANAHTAR, OTO = "LONCA_WEB", ("codex", "claude")
 
 
@@ -83,26 +75,34 @@ def istem(ihtiyac: str, amac: dict[str, Any] | None = None) -> str:
 
 
 def _claude(istem_: str, sure: float) -> dict:
-    """Claude CLI, yalnız web araçlarıyla; başka araç çağrısı görülürse cevap atılır."""
+    """Claude CLI, yalnız web araçlarıyla, Keşifçi'nin tek Claude kurulumundan (`mc.claude_kosucu`:
+    bileşim kökünün koruyucusu; yalıtım kapalıyken web aracı verilemez, `WebYok`); başka araç
+    çağrısı görülürse cevap atılır."""
     with tempfile.TemporaryDirectory(prefix="lonca-web-") as bos:
-        kosucu = ClaudeKosucu(CLAUDE_MODEL, Ortam(Path(bos), en_kucuk_ortam(), "", sure), IZIN,
-                              [], araclar="WebSearch,WebFetch", tur=TUR)  # fmt: skip
+        try:
+            kosucu = mc.claude_kosucu(Path(bos), ",".join(WEB_ARACLARI), CLAUDE_MODEL, sure)
+        except YalitimHatasi as hata:
+            raise WebYok("yalıtım kapalı: web aracı yalıtımsız verilemez") from hata
+        izin = kosucu.ayar["permissions"] | {"allow": list(WEB_ARACLARI)}
+        kosucu = dataclasses.replace(kosucu, ayar=kosucu.ayar | {"permissions": izin}, tur=TUR)
         try:
             veri = kosucu.kos(istem_, sema.oku("kesif_web"))
         except ModelHatasi as hata:
             raise WebYok(str(hata)[:80]) from hata
-    if disari := set(kosucu.olcum[-1].get("okunan") or []) - WEB_ARACLARI:
+    if disari := set(kosucu.olcum[-1].get("okunan") or []) - {f"<{a}>" for a in WEB_ARACLARI}:
         raise WebYok(f"web dışı araç çağrısı: {sorted(disari)[:3]}")
     return veri
 
 
 def _codex(istem_: str, sure: float) -> dict:
-    """Codex CLI, `--search` ve salt okur kum havuzuyla (kabuk aracı kapalı)."""
-    olcum: list[dict] = []
-    goz = CodexGoz("codex", sema.oku("kesif_web"), sema.denetleyici("kesif_web"),
-                   en_kucuk_ortam(), olcum, sure, ust_bayraklar=("--search",))  # fmt: skip
+    """Codex CLI, `--search` ve salt okur kum havuzuyla (kabuk aracı kapalı), tek Codex
+    kurulumundan (`mc.codex_goz`; sarmalayıcı `--search` taşımaz: `WebYok`)."""
+    try:
+        goz = mc.codex_goz("kesif_web", sure, ("--search",))
+    except mc.ModelYok as yok:
+        raise WebYok(str(yok)) from yok
     if (veri := goz.sor(istem_)) is None:
-        raise WebYok(str(olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])
+        raise WebYok(str(goz.olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])
     return veri
 
 
