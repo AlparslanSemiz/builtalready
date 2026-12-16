@@ -113,7 +113,7 @@ def test_kanal_dosyalari_yokken_sonuc_ek_kanalsizla_ayni(monkeypatch, kip):
     monkeypatch.setattr(ovm.web, "ekle", lambda *_: None)
     monkeypatch.setattr(ovm.kk, "github_ara", lambda *_: ([_aday("o/a"), _aday("o/b")], []))
     ek_kanalli, ilk = ovm.tara("split pdf", model=kip), len(cagri)
-    monkeypatch.setattr(ovm.ky, "ekle", lambda *_, yaninda=None: yaninda and yaninda())
+    monkeypatch.setattr(ovm.ky, "ekle", lambda _s, _q, _k, yan: yan and yan())
     assert ek_kanalli == ovm.tara("split pdf", model=kip)
     assert cagri[:ilk] == cagri[ilk:]  # ek canlı okuma yok
 

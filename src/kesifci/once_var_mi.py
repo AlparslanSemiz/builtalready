@@ -104,8 +104,7 @@ def tara(
         depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
         puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
-        kip = "derin" if on.derin else "havuz" if hakemli else ""  # ek kanallar, yuvalar (I-409)
-        ky.ekle(sonuc, sorgu, kip, yaninda=yan)  # dizin: LONCA_KAYNAK_DIZINI=0 kapatır
+        ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

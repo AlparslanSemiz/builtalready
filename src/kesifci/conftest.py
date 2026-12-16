@@ -161,7 +161,7 @@ def sahte_github(
         depo = yol.removeprefix("repos/")
         cagri.append(depo)
         if depo in durum.get("yok", ()) or depo in durum.get("hata", ()):
-            raise Taranamadi("gh", None, ag.Http(404 if depo in durum.get("yok", ()) else 502))
+            raise Taranamadi("github", None, ag.Http(404 if depo in durum.get("yok", ()) else 502))
         ad = (yeni_ad or {}).get(depo, depo)
         arsiv = depo in durum.get("arsivli", ())
         return json.dumps({"full_name": ad, "stargazers_count": 10, "archived": arsiv})

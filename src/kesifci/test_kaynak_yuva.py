@@ -121,7 +121,7 @@ def test_komsu_ekle_yalniz_dogrulanan_github_komsusu_havuza(monkeypatch, dizin):
     assert sonuc["adaylar"][-1]["kaynak"] == ["dizin komşusu: restic/restic"]
     assert sonuc["adaylar"][-1]["ek_kanal"]  # eksiklik kararında sayılmaz
     for kotu in ({"yok": {"kopia/kopia"}}, {"hata": {"kopia/kopia"}}):  # 404 ya da okunamadı
-        sahte_github(monkeypatch, **kotu)
+        sahte_github(monkeypatch, None, **kotu)
         sonuc["adaylar"] = sonuc["adaylar"][:1]
         ky.komsu_ekle(sonuc)
         assert sonuc["dizin_komsu"] == [] and len(sonuc["adaylar"]) == 1

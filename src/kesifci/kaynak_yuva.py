@@ -174,15 +174,14 @@ def _bos() -> None:
 
 def _yerlestir(sonuc: dict[str, Any], hazir: Hazir) -> None:
     """Seçilenler listeye (`kucuk.yerlestir`), notlar sonuca; dizin okunduysa her adaya "N
-    listede". Seçilen yoksa liste aynı kalır."""
+    listede"."""
     sonuc["taranamadi"].update(hazir.notlar)
     if hazir.yok:
         sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *hazir.yok})
     if hazir.dogrulanmadi:
         sonuc["dogrulanmadi"] = hazir.dogrulanmadi
     uygulanamaz = dict(hazir.uygulanamaz)
-    if hazir.secilen:
-        sonuc["adaylar"] = kucuk.yerlestir(sonuc["adaylar"], hazir.secilen)
+    sonuc["adaylar"] = kucuk.yerlestir(sonuc["adaylar"], hazir.secilen)
     if "dizin" in hazir.listeler:
         try:
             kd.liste_sayilari(sonuc["adaylar"], takma=hazir.takma)
