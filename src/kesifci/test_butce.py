@@ -3,11 +3,8 @@ toplam bütçeyi aşmaz, liste sonu düşer, atlanan arama kayda yazılır; tek 
 süre kapısı ürün yoluna bağlı."""
 
 import json
-import time
 
-import pytest
-
-from omurga.kesif import butce, kota, onbellek
+from omurga.kesif import butce
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif.kurallar import siralama
@@ -84,15 +81,6 @@ def test_tek_zenginlestirmede_ekosistem_birlesimde_bir_kez(bos_ag, monkeypatch):
     ovm.tara(CUMLE)
     assert len(cagri) == 2  # özgün tarama + birleşimde bir kez; alt sorgu hafif
     assert len(komsu) == 1  # alt sorgular komşu konu taramaz (README de okumaz)
-
-
-def test_arama_kota_kapisindan_gecer_obur_okuma_gecmez(monkeypatch):
-    gecen = []
-    monkeypatch.setattr(onbellek._dis, "github", lambda yol, *a: gecen.append(yol) or "{}")
-    monkeypatch.setitem(kota.DURUM, "son_tarih", time.monotonic() - 1)  # süre doldu
-    with pytest.raises(kota.Atlandi, match="süre"):
-        onbellek.github("search/repositories", {"q": "x"})
-    assert onbellek.github("repos/a/b") == "{}" and gecen == ["repos/a/b"]
 
 
 def test_butce_acikken_arama_sayisi_tabloda_kapaliyken_cikti_ayni(bos_ag, monkeypatch):

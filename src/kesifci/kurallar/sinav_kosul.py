@@ -1,5 +1,5 @@
 """Sınavın koşul ve hüküm ölçüsü (saf; tur 10 T5): soru dosyasındaki isteğe bağlı alanlar
-(`ihlal`, `yakin`: "owner/name: neden" dizeleri; `not = "belirsiz"`; `kosul`, `tip`; `amac`:
+(`ihlal`, `yakin`: "owner/name: neden" dizeleri; `not = "belirsiz"`; `amac`:
 insan yazımı belirtim, kâhin kolu) denetlenir, yalnız verilenler taşınır. Kip başına: koşulu
 çiğneyen depo ilk 3'te mi (`ihlal_ilk3`), "yok" sorusunda yakın ama uymayan depo ilk 3'te mi
 (`yakin_ilk3`) ve hakem hükmünün dağılımı (aracı olan soruda yanlış `hicbiri`/`belirsiz`, "yok"
@@ -13,7 +13,7 @@ from typing import Any
 from omurga.kesif.kurallar.temel import hucre
 
 DEPOLU = re.compile(r"^([\w.-]+/[\w.-]+): \S")  # "owner/name: neden"
-LISTELER, METINLER = ("ihlal", "yakin"), ("kosul", "tip")
+LISTELER = ("ihlal", "yakin")
 
 
 def alanlar(no: int, soru: dict[str, Any]) -> dict[str, Any]:
@@ -30,14 +30,6 @@ def alanlar(no: int, soru: dict[str, Any]) -> dict[str, Any]:
         sonuc[alan] = sorted(set(adlar))
     if (not_ := soru.get("not")) not in (None, "belirsiz"):
         raise ValueError(f'soru {no}: not yalnız "belirsiz" olabilir')
-    for alan in METINLER:
-        deger = soru.get(alan)
-        if deger is not None and not (
-            isinstance(deger, str)
-            or (isinstance(deger, list) and all(isinstance(d, str) for d in deger))
-        ):
-            raise ValueError(f"soru {no}: {alan} dize ya da dize listesi değil")
-        sonuc[alan] = deger
     if (amac := soru.get("amac")) is not None and not isinstance(amac, dict):
         raise ValueError(f"soru {no}: amac tablo değil")
     sonuc |= {"belirsiz": not_ == "belirsiz", "amac": amac}

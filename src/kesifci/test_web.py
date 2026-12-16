@@ -102,18 +102,6 @@ def test_dogrulama_uydurma_dusurur_arsiv_isaretler_paket_cozer():
 
 
 @pytest.mark.usefixtures("web_agi")
-def test_iz_yalniz_anahtarla_yeni_aday_yokken_durur_sure_dolunca_eksik(monkeypatch):
-    cevaplar = iter([[ADAY], [ADAY | {"name": "o/b"}], [ADAY]])
-    monkeypatch.setitem(web.SORUCULAR, "claude", lambda *_: {"candidates": next(cevaplar)})
-    sonuc = web.uret(web.istem("ihtiyaç"), ("claude",), iz=True)
-    assert (sonuc["cagri"], [a["ad"] for a in sonuc["adaylar"]]) == (3, ["o/a", "o/b"])
-    assert not sonuc["eksik"] and sonuc["aile"] == "claude"
-    monkeypatch.setattr(web, "DERIN_UST", 0)
-    sonuc = web.uret(web.istem("ihtiyaç"), ("claude",), iz=True)  # ilk çağrı önbellekten
-    assert sonuc["eksik"] and "şuraya kadar bakıldı" in sonuc["not"]
-
-
-@pytest.mark.usefixtures("web_agi")
 def test_derin_tek_cagri_oto_once_codex_duserse_bir_kez_claude(monkeypatch):
     sorulan = []
 
@@ -129,9 +117,9 @@ def test_derin_tek_cagri_oto_once_codex_duserse_bir_kez_claude(monkeypatch):
     monkeypatch.setitem(web.SORUCULAR, "codex", sahte("codex", None))
     monkeypatch.setitem(web.SORUCULAR, "claude", sahte("claude", [ADAY, ADAY | {"name": "o/b"}]))
     sonuc = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
-    web.ekle(sonuc, "ihtiyaç", "oto")  # `--derin`: anahtarsız oto, iz kapalı: tek çağrı
+    web.ekle(sonuc, "ihtiyaç", "oto")  # `--derin`: anahtarsız oto, tek çağrı
     assert sorulan == ["codex", "claude"] and sonuc["web"]["aile"] == "claude"
-    assert "claude, tek çağrı, 1 çağrı; düşen: codex: kullanım sınırı" in sonuc["web"]["not"]
+    assert "claude, tek çağrı; düşen: codex: kullanım sınırı" in sonuc["web"]["not"]
     assert ovm.kt.json_izdusumu(sonuc | {"aranan": "x"})["web"]["aile"] == "claude"
     monkeypatch.setitem(web.SORUCULAR, "claude", sahte("claude", None))
     bos = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}

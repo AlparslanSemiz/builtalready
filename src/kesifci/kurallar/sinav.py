@@ -20,7 +20,7 @@ KAHIN = "cumle-kahin"  # tavan: insan yazımı amaç (`amac`) çağıranın amac
 WEB = "cumle-web"  # tam ürün + web üreticisi (T7; `LONCA_SINAV_WEB=1` açar)
 KIPLER = ("kisa-kapali", "kisa-acik", "cumle-kapali", "cumle-acik", *TABAN, KAHIN, WEB)
 KOSUL = ("model", "onbellek", "modelsiz_ortam", "kol", "katalog", "ihtiyac", "deney")  # eşleşmeli
-EK_ALANLAR = ("ihlal", "yakin", "not", "kosul", "tip", "amac")  # isteğe bağlı (`sinav_kosul`)
+EK_ALANLAR = ("ihlal", "yakin", "not", "amac")  # isteğe bağlı (`sinav_kosul`)
 
 
 def tur(kip: str) -> str:

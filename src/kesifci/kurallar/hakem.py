@@ -16,7 +16,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from omurga.kesif.kurallar.amac import Amac, Kosul
+from omurga.kesif.kurallar.amac import Amac, Kosul, norm
 from omurga.kesif.kurallar.temel import Aday
 
 HAVUZ, README_AZAMI, ALINTI_EN_AZ = 25, 1200, 3
@@ -99,16 +99,10 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
     )
 
 
-def _norm(metin: str) -> str:
-    """Karşılaştırma biçimi: küçük harf, noktalama ve biçim işaretleri boşluk, tek boşluk (birebir
-    alıntı yazım farkıyla düşmesin)."""
-    return " ".join(re.sub(r"[\W_]+", " ", metin.casefold()).split())
-
-
 def _gecer(alinti: str, metin: str) -> bool:
     """Alıntı adayın metninde geçiyor mu: üç noktayla kısaltılmışsa her parçası (en az
     `ALINTI_EN_AZ` harf) ayrı ayrı."""
-    parcalar = [_norm(p) for p in re.split(r"\.\.\.|…", alinti)]
+    parcalar = [norm(p) for p in re.split(r"\.\.\.|…", alinti)]
     parcalar = [p for p in parcalar if p]
     return bool(parcalar) and all(len(p) >= ALINTI_EN_AZ and p in metin for p in parcalar)
 
@@ -117,7 +111,7 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
     """Koşul başına kanıtlı durum: alıntısı (`_gecer`) adayın kendi metninde geçen
     met/violated; öteki her şey "unknown". Metni hakeme talimat taşıyan aday kanıt veremez."""
     v = aday_verisi(a)
-    metin = _norm(" ".join([v["name"], v["description"], *v["topics"], v["language"], v["readme"]]))
+    metin = norm(" ".join([v["name"], v["description"], *v["topics"], v["language"], v["readme"]]))
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
     if SALDIRI.search(metin):
         return durum

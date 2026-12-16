@@ -6,6 +6,7 @@ verdiği belirtim ile çağıranın verdiği amacın (`--amac`, `--kisit`, `--ha
 yargıda kullanılır. "Kim için" ve "başarı ölçütü" alanı yoktur; araç soru sorup beklemez,
 varsayımını yazar."""
 
+import re
 from typing import Any
 
 BICIMLER = ("cli", "kutuphane", "servis", "eylem", "uygulama", "fark_etmez")
@@ -73,14 +74,16 @@ def birlestir(model: dict[str, Any] | None, girdi: Amac | None) -> Amac:
         if verildi_mi(girdi, alan):
             sonuc[alan] = girdi[alan]
     for alan in (*LISTELER, "anchors", "queries", "names"):
-        anahtar = (lambda o: _norm(o["metin"])) if alan in LISTELER else _norm
+        anahtar = (lambda o: norm(o["metin"])) if alan in LISTELER else norm
         gorulen = {anahtar(o) for o in girdi[alan]}
         sonuc[alan] = girdi[alan] + [o for o in sonuc[alan] if anahtar(o) not in gorulen]
     return sonuc
 
 
-def _norm(metin: str) -> str:
-    return " ".join(metin.casefold().split())
+def norm(metin: str) -> str:
+    """Karşılaştırma biçimi: küçük harf, noktalama ve biçim işaretleri boşluk, tek boşluk
+    (koşul tekrarı ve hakemin alıntı denetimi aynı biçimde)."""
+    return " ".join(re.sub(r"[\W_]+", " ", metin.casefold()).split())
 
 
 def dislanan(amac: Amac) -> list[str]:

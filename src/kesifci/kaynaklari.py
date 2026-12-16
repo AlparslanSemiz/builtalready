@@ -16,7 +16,7 @@ import urllib.parse
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
-from omurga.kesif import butce, kota, onbellek
+from omurga.kesif import butce, onbellek
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
@@ -130,8 +130,6 @@ def github_ara(
                 a["readme"] = a.get("readme") or siralama.README in q
         except Uygulanamaz:
             continue  # GitHub bu varyantı kabul etmedi (422): varyant uygulanamaz, eksik değil
-        except kota.Atlandi as atlandi:  # süre bütçesi (deney A2): eksik, taranamadı değil
-            butce.yaz("atlanan", f"{q} · {atlandi}")
         except HATA as hata:
             hatalar.append(f"{q}: {neden(hata)}")
     if hatalar and not adaylar:

@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga.kesif import butce, hakem, kayit, kota, sinav, web
+from omurga.kesif import butce, hakem, kayit, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
@@ -90,7 +90,7 @@ def tara(
     def tek(q: str) -> Sonuc:
         return _tara(veri, q, kol, yildizli)
 
-    with kosu(), butce.kayit() as arama, kota.sure():
+    with kosu(), butce.kayit() as arama:
         if not on.kapali and (on.girdi is not None or km.cumle_mi(sorgu)):
             sonuc = km.genislet(sorgu, tek, on=on)
         else:

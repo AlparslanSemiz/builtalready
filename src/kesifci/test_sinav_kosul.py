@@ -18,7 +18,6 @@ cumle = "{C1}"
 kabul = ["o/dogru"]
 ihlal = ["o/kotu: Node.js ister"]
 tip = "olumsuz"
-kosul = ["must_not: Node.js"]
 amac = {{ is = "Lint markdown files.", must_not = ["Node.js"], bicim = "cli" }}
 
 [[ihtiyac]]
@@ -96,7 +95,6 @@ def test_amacsiz_sinavda_kahin_yok_kosul_tablosu_yok(ortam, capsys):
         'ihlal = ["o/kotu"]',
         'yakin = "o/x: y"',
         'not = "belki"',
-        "tip = 3",
         'amac = { bilinmeyen = "x" }',
         "amac = { must = [3] }",
     ],

@@ -1,8 +1,8 @@
 """Web aramalı aday üreticisinin saf süzgeci (`omurga/kesif/web.py`): modelin şemaya uymuş çıktısı
 güvenilmeyen veridir. Kaynağı (https adresi) olmayan aday alınmaz; ad biçimi kayda göre sınanır
 (GitHub `sahip/ad`, paket adı); metin `temizle`'den geçer, talimat ya da komut benzeri gerekçe
-atılır (hiçbir bağlantı izlenmez, hiçbir metin çalıştırılmaz). Aynı aday birden çok bağımsız
-sitede görüldüyse sayısı tutulur. Tablo bölümü de burada (web'den gelenler ayrı görünür)."""
+atılır (hiçbir bağlantı izlenmez, hiçbir metin çalıştırılmaz). Tablo bölümü de burada (web'den
+gelenler ayrı görünür)."""
 
 import re
 from typing import Any
@@ -25,12 +25,6 @@ def _url(ham: object) -> str | None:
     """Yalnız kimliksiz, portsuz `https://` adresi (görüldüğü yer); öteki her biçim None."""
     metin = temizle(ham).strip() if isinstance(ham, str) else ""
     return metin if URL.fullmatch(metin) else None
-
-
-def site(url: str) -> str:
-    """Bağımsızlık ölçüsü: `www.` atılmış ana makine adı (küçük harf)."""
-    m = URL.fullmatch(url)
-    return m.group(1).lower().removeprefix("www.") if m else ""
 
 
 def _ad(ham: object, kayit: str) -> str | None:
@@ -79,11 +73,6 @@ def birlestir(*listeler: list[WebAday]) -> list[WebAday]:
             if var is not a:
                 var["urller"] = list(dict.fromkeys([*var["urller"], *a["urller"]]))[:URL_AZAMI]
     return list(sonuc.values())
-
-
-def bagimsiz(a: WebAday) -> int:
-    """Adayın görüldüğü bağımsız site sayısı (kendi deposu da bir sitedir)."""
-    return len({site(u) for u in a["urller"]})
 
 
 def tablo_bolumu(web: dict[str, Any]) -> str:

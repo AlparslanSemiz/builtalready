@@ -57,7 +57,7 @@ def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ag, "kurulu", lambda: False)  # GitHub çağrısı `gh` yerine HTTPS'e
     monkeypatch.setattr(codex_cli, "kos", _yasak("codex"))
     monkeypatch.setattr(claude_cli, "kos", _yasak("claude"))  # hakemin ve web'in Claude yolu
-    for ad in ("LONCA_WEB", "LONCA_WEB_IZ", "LONCA_HAKEM", "LONCA_SINAV_WEB"):  # varsayılan kapalı
+    for ad in ("LONCA_WEB", "LONCA_HAKEM", "LONCA_SINAV_WEB"):  # varsayılan kapalı
         monkeypatch.delenv(ad, raising=False)
 
 
