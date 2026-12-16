@@ -201,5 +201,34 @@ def test_birlesik_kosullar_sigdirilir_cagiraninki_kesilmez(monkeypatch):
     a = amac.yaz(sonuc_, amac.kam.birlestir(model, g), g)
     assert [k["metin"] for k in a["must"]] == [*(f"g{i}" for i in range(6)), "m0", "m1"]
     assert {"alan": "not", "metin": "modelin 3 koşulu sınırdan düştü"} in sonuc_["varsayimlar"]
-    with pytest.raises(ValueError, match="şema"):  # çağıranın kendisi tavanı aşarsa
+    with pytest.raises(ValueError, match="en çok 8"):  # çağıranın kendisi tavanı aşarsa
         amac.girdi_coz({"must": [f"g{i}" for i in range(9)]})
+
+
+def test_modelin_girdi_isaretli_kosullari_da_sondan_duser_cokme_yok(modelli):
+    """Denetim bulgusu: 4 `--kisit` ve modelin "girdi" işaretlediği 5 koşul şema sınırını aşıp
+    `ValueError` ile çöküyordu. Kesilmeyen yalnız çağıranın koşullarıdır."""
+    girdi = amac.girdi_coz({"must": [f"g{i}" for i in range(4)]})
+    cevap = CEVAP | {"must": [{"metin": f"m{i}", "kaynak": "girdi"} for i in range(5)]}
+    s = km.genislet(CUMLE, lambda q: sonuc([]) | {"aranan": q}, sayan(cevap)[0],
+                    km.Hazir(None, girdi))  # fmt: skip
+    assert [k["metin"] for k in s["amac"]["must"]] == [*(f"g{i}" for i in range(4)),
+                                                       *(f"m{i}" for i in range(4))]  # fmt: skip
+    assert {"alan": "not", "metin": "modelin 1 koşulu sınırdan düştü"} in s["varsayimlar"]
+
+
+def test_yaz_sema_hatasinda_cokmez_cagiranin_amacina_doner():
+    girdi = amac.girdi_coz({"must": ["g"]})
+    s: dict = {}
+    a = amac.yaz(s, amac.kam.birlestir({"is": "bozuk\x00"}, girdi), girdi)
+    assert a["is"] == "" and a["must"] == girdi["must"]
+    assert s["varsayimlar"][-1] == {
+        "alan": "not",
+        "metin": "birleşik amaç şemaya uymadı; modelinki atıldı",
+    }
+
+
+def test_cagiranin_kosullari_sinira_sigmazsa_cikis_2_acik_ileti(monkeypatch, capsys):
+    with pytest.raises(SystemExit) as cikis:
+        _komut(monkeypatch, ["x y", *[a for i in range(9) for a in ("--kisit", f"k{i}")]])
+    assert cikis.value.code == 2 and "must: en çok 8 koşul (9 verildi)" in capsys.readouterr().err

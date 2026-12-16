@@ -97,14 +97,32 @@ def test_amacsiz_sinavda_kahin_yok_kosul_tablosu_yok(ortam, capsys):
         'ihlal = ["o/kotu"]',
         'yakin = "o/x: y"',
         'not = "belki"',
-        'amac = { bilinmeyen = "x" }',
-        "amac = { must = [3] }",
     ],
 )
 def test_bicim_disi_alan_reddedilir(ortam, ek):
     (ortam / "b.toml").write_text(f'[[ihtiyac]]\ncumle = "{C3}"\nkabul = ["o/a"]\n{ek}\n')
     with pytest.raises(SystemExit, match="biçim dışı"):
         sinav.kos(ortam / "b.toml", sahte_tara([]))
+
+
+@pytest.mark.parametrize(
+    "amac", ['{ bilinmeyen = "x" }', "{ must = [3] }", '"tablo değil"',
+             "{ must = [" + ", ".join(f'"k{i}"' for i in range(9)) + "] }"],
+)  # fmt: skip
+def test_bozuk_amacli_soru_kahinde_olculemedi_sinav_dusmez(ortam, capsys, amac):
+    """Tek bozuk `amac` bütün sınavı düşürmez: o soru kâhin kolunda ölçülemedi (çıkış 2)."""
+    bloklar = SINAV.split("[[ihtiyac]]")  # C1'in amacı bozulur, C3'e sağlam amaç
+    c1 = "\n".join(s for s in bloklar[1].splitlines() if not s.startswith("amac"))
+    dosya = "[[ihtiyac]]".join([bloklar[0], c1 + f"\namac = {amac}\n", bloklar[2],
+                                bloklar[3] + 'amac = { is = "x" }\n'])  # fmt: skip
+    (ortam / "k.toml").write_text(dosya, encoding="utf-8")
+    cagrilar = []
+    with pytest.raises(SystemExit) as cikis:
+        sinav.kos(ortam / "k.toml", sahte_tara(cagrilar))
+    assert cikis.value.code == 2
+    cikti = capsys.readouterr()
+    assert "| cumle-kahin |" in cikti.out and "1 ölçüm yeniden denemede" in cikti.err
+    assert len([m for _, m in cagrilar if isinstance(m, km.Hazir)]) == 1  # sağlam soru ölçüldü
 
 
 def test_altin_bicimi_ek_alanlari_tasir():

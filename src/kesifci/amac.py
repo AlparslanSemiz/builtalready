@@ -65,6 +65,10 @@ def girdi_coz(veri: object) -> kam.Amac:
     if fazla := set(veri) - bilinen:  # ad yazılmaz (girdi metni iletiye taşınmaz)
         raise ValueError(f"bilinmeyen alan: {len(fazla)}")
     amac = kam.girdiden(veri)
+    for alan, azami in _sinirlar().items():
+        if len(amac[alan]) > azami:  # çağıranınki kesilmez: aşan çağıran hatasıdır
+            tur = "koşul" if alan in kam.LISTELER else "öğe"
+            raise ValueError(f"{alan}: en çok {azami} {tur} ({len(amac[alan])} verildi)")
     if sorunlar := sema.denetleyici("kesif_amac")(amac):
         raise ValueError(f"amaç şemaya uymuyor: {'; '.join(sorunlar)[:200]}")
     return amac
@@ -123,15 +127,16 @@ def aranacak(sorgu: str, a: kam.Amac) -> str:
 
 def yaz(sonuc: dict[str, Any], a: kam.Amac, girdi: kam.Amac | None) -> kam.Amac:
     """Belirtim sonuca (`amac`, `varsayimlar`, `sorgular`); model sorgularından istenmeyen
-    sözcükler ayıklanır (`kosul.temiz_sorgular`). Belirtim döner."""
+    sözcükler ayıklanır (`kosul.temiz_sorgular`). Birleşik belirtim şemaya uymazsa modelinki
+    atılır, yalnız çağıranınki kalır (o şemaya uymuştur; hata yükselmez, notta yazar).
+    Belirtim döner."""
     a["queries"] = kosul.temiz_sorgular(a["queries"], kam.dislanan(a))
     a, dusen = kam.sigdir(a, _sinirlar())  # çağıranınki kesilmez; modelinkiler sondan düşer
-    if sorunlar := sema.denetleyici("kesif_amac")(a):  # birleşik belirtim de şemaya uyar
-        raise ValueError(f"birleşik amaç şemaya uymuyor: {'; '.join(sorunlar)[:200]}")
+    notlar = [f"modelin {dusen} koşulu sınırdan düştü"] if dusen else []
+    if sema.denetleyici("kesif_amac")(a):
+        a, notlar = kam.birlestir(None, girdi), ["birleşik amaç şemaya uymadı; modelinki atıldı"]
     is_girdi = girdi is not None and kam.verildi_mi(girdi, "is")
-    varsayim = kam.varsayimlar(a, is_girdi)
-    if dusen:
-        varsayim.append({"alan": "not", "metin": f"modelin {dusen} koşulu sınırdan düştü"})
+    varsayim = kam.varsayimlar(a, is_girdi) + [{"alan": "not", "metin": n} for n in notlar]
     sonuc |= {"amac": a, "varsayimlar": varsayim, "sorgular": a["queries"]}
     return a
 

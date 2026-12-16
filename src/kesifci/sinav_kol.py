@@ -72,7 +72,7 @@ class Olcer:
         self.model_cevabi = {"taze": 0, "onbellek": 0, "dustu": 0}
         self.kahin: dict[tuple[str, str], dict[str, Any]] = {}  # kâhin kolu (unutulmaz)
 
-    def sonuc(self, kip: str, metin: str, amac: dict[str, Any] | None = None) -> dict[str, Any]:
+    def sonuc(self, kip: str, metin: str, amac: dict[str, Any] | str | None = None) -> dict:
         """Kipin sonucu (`once_var_mi.tara` biçimi). Model açık kollar (ürün ve tabanlar) yalnız
         model yolunun açıldığı cümlede ayrıdır ve aynı öneriyi kullanır (soru başına bir çağrı;
         düştüyse kol `model` notuyla boş döner); kısa metinde ürün de modele sormaz. Kâhin kolu
@@ -115,7 +115,9 @@ class Olcer:
                 self.modelli[metin] = self.bellek[(metin, acik)]
         return self.bellek[(metin, acik)]
 
-    def _kahin(self, metin: str, amac: dict[str, Any]) -> dict[str, Any]:
+    def _kahin(self, metin: str, amac: dict[str, Any] | str) -> dict[str, Any]:
+        if isinstance(amac, str):  # biçim dışı amaç (`sinav._amaclar`): ölçülemez
+            return _bos({"amac": amac})
         anahtar = (metin, repr(sorted(amac.items())))
         if anahtar not in self.kahin:
             self.kahin[anahtar] = self.tara(metin, km.Hazir(None, amac, False))

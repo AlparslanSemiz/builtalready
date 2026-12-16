@@ -76,8 +76,8 @@ def test_fark_etmez_varsayimi_varsayim_satirina_girmez():
     assert not any(v["alan"] == "bicim" for v in kam.varsayimlar(m))
 
 
-def test_sigdir_cagiraninkini_sira_ne_olursa_olsun_kesmez():
-    liste = [{"metin": f"m{i}", "kaynak": "varsayim"} for i in range(3)]
-    liste += [{"metin": "g", "kaynak": "girdi"}]
-    a, dusen = kam.sigdir(dict(MODEL, must=liste), {"must": 2})
-    assert [k["metin"] for k in a["must"]] == ["m0", "g"] and dusen == 2
+def test_sigdir_cagiraninki_basta_modelinki_girdi_isaretli_olsa_da_kesilir():
+    model = dict(MODEL, must=[{"metin": f"m{i}", "kaynak": "girdi"} for i in range(3)])
+    girdi = kam.girdiden({"must": ["g"]})
+    a, dusen = kam.sigdir(kam.birlestir(model, girdi), {"must": 2})
+    assert [k["metin"] for k in a["must"]] == ["g", "m0"] and dusen == 2

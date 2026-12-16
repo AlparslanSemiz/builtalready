@@ -20,8 +20,8 @@ LISTELER = ("ihlal", "yakin")
 
 def alanlar(no: int, soru: dict[str, Any]) -> dict[str, Any]:
     """Sorunun isteğe bağlı alanları denetlenmiş (biçim dışıysa `ValueError`, ileti metin
-    taşımaz): listeler depo adı kümesine (küçük harf) çevrilir; `amac` nesne olarak taşınır
-    (şema denetimi `sinav._oku`)."""
+    taşımaz): listeler depo adı kümesine (küçük harf) çevrilir; `amac` olduğu gibi taşınır
+    (şema denetimi `sinav._amaclar`; biçim dışıysa yalnız o soru kâhinde ölçülemez)."""
     sonuc: dict[str, Any] = {}
     for alan in LISTELER:
         deger = soru.get(alan) or []
@@ -32,9 +32,7 @@ def alanlar(no: int, soru: dict[str, Any]) -> dict[str, Any]:
         sonuc[alan] = sorted(set(adlar))
     if (not_ := soru.get("not")) not in (None, "belirsiz"):
         raise ValueError(f'soru {no}: not yalnız "belirsiz" olabilir')
-    if (amac := soru.get("amac")) is not None and not isinstance(amac, dict):
-        raise ValueError(f"soru {no}: amac tablo değil")
-    sonuc |= {"belirsiz": not_ == "belirsiz", "amac": amac}
+    sonuc |= {"belirsiz": not_ == "belirsiz", "amac": soru.get("amac")}
     return {a: d for a, d in sonuc.items() if d not in (None, [], False)}  # yalnız verilenler
 
 

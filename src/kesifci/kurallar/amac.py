@@ -87,22 +87,11 @@ def norm(metin: str) -> str:
 
 
 def sigdir(amac: Amac, sinir: dict[str, int]) -> tuple[Amac, int]:
-    """Listeleri şema tavanına sığdırır: çağıranın ("girdi") öğeleri kesilmez, öteki öğeler
-    sondan düşer; (belirtim, düşen koşul sayısı: `must`, `must_not`)."""
-    sonuc, dusen = dict(amac), 0
-    for alan, azami in sinir.items():
-        liste = amac[alan]
-        if len(liste) <= azami:
-            continue
-        if alan in LISTELER:
-            girdi = [k for k in liste if k["kaynak"] == "girdi"]
-            yer = max(0, azami - len(girdi))
-            model = [k for k in liste if k["kaynak"] != "girdi"]
-            sonuc[alan] = [k for k in liste if k["kaynak"] == "girdi" or k in model[:yer]]
-            dusen += len(liste) - len(sonuc[alan])
-        else:
-            sonuc[alan] = liste[:azami]
-    return sonuc, dusen
+    """Listeleri şema tavanına sığdırır, sondan keser; (belirtim, düşen koşul sayısı: `must`,
+    `must_not`). `birlestir` çağıranın öğelerini başa koyar ve çağıranınki tavanı aşamaz
+    (`amac.girdi_coz`): kesilen yalnız modelin öğeleridir, model "girdi" işaretlese de."""
+    sonuc = {**amac, **{alan: amac[alan][:azami] for alan, azami in sinir.items()}}
+    return sonuc, sum(len(amac[a]) - len(sonuc[a]) for a in LISTELER if a in sinir)
 
 
 def dislanan(amac: Amac) -> list[str]:

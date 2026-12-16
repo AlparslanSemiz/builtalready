@@ -175,13 +175,14 @@ def _oku(yol: Path) -> tuple[str, list[kural.Soru]]:
 
 
 def _amaclar(sorular: list[kural.Soru]) -> list[kural.Soru]:
-    """Kâhin kolunun insan yazımı amacı (`amac`) çağıranın amacı gibi şemayla denetlenir."""
+    """Kâhin kolunun insan yazımı amacı (`amac`) çağıranın amacı gibi şemayla denetlenir; biçim
+    dışıysa yerine kısa neden yazılır: o soru kâhin kolunda ölçülemez, sınav sürer."""
     for s in sorular:
         if s.get("amac") is not None:
             try:
                 s["amac"] = kamac.girdi_coz(s["amac"])
             except (TypeError, ValueError) as hata:
-                raise ValueError(f"soru {s['no']}: amac: {hata}") from hata
+                s["amac"] = f"amaç biçim dışı ({type(hata).__name__})"
     return sorular
 
 
