@@ -100,7 +100,8 @@ def kosullar(amac: Amac) -> list[Kosul]:
     for alan, kalip in (("dil", "written in {}"), ("ortam", "runs on {}")):
         if (s := amac[alan])["deger"]:
             metin = kalip.format(s["deger"])
-            zorunlu.append({"tur": "must", "metin": metin, "kaynak": s["kaynak"]})
+            zorunlu.append({"tur": "must", "metin": metin, "kaynak": s["kaynak"], "alan": alan,
+                            "deger": s["deger"]})  # fmt: skip
     return zorunlu + [k | {"tur": "must_not"} for k in amac["must_not"]]
 
 

@@ -3,28 +3,21 @@ ve modelin doğrulanmış ad tahminleri amaç belirtiminin koşullarıyla (`kura
 hakeme sorulur. Hakem kördür: yalnız ad, açıklama, konu, dil ve README girişini görür; yıldız,
 indirme, sıra görmez, adaylar ad karmasıyla karışık verilir. Aday metni güvenilmeyen veridir:
 istemde tahmin edilemeyen (metnin karması) bir çitin içindedir, içindeki talimat benzeri metin
-uyulmaz ve hakeme talimat taşıyan aday (`SALDIRI`) hiç kanıt veremez. Hakem her koşul için met /
-violated / unknown ve aday metninden birebir alıntı verir; alıntı o adayın metninde geçmiyorsa
-koşul bilinmiyor sayılır. İlk koşul işin kendisidir (`is_kosulu`). Etiket kanıttan çıkar
-(`etiket`): yalnız kaynağı "girdi" olan koşulu kanıtla çiğneyen aday elenir (listenin sonuna);
-varsayımı çiğneyen yalnız geriler; "unknown" elemez ve işi kanıtlı adayın uygunluğunu engellemez.
-Genel hüküm `kurallar/hukum.py`'de."""
+uyulmaz. Savunma çit ve alıntı kuralıdır (`kurallar/kanit`): alıntı o adayın kendi açıklama ya
+da README'sinde kurala uygun geçmiyorsa koşul bilinmiyor sayılır (bir README öteki adayı
+etkileyemez); dil koşulu GitHub'ın `language` alanından. İlk koşul işin kendisidir
+(`is_kosulu`). Etiket kanıttan çıkar (`etiket`); genel hüküm `kurallar/hukum.py`'de."""
 
 import hashlib
 import json
-import re
 from collections.abc import Sequence
 from typing import Any
 
-from omurga.kesif.kurallar.amac import Amac, Kosul, norm
+from omurga.kesif.kurallar import kanit
+from omurga.kesif.kurallar.amac import Amac, Kosul
 from omurga.kesif.kurallar.temel import Aday
 
-HAVUZ, README_AZAMI, ALINTI_EN_AZ = 25, 1200, 3
-SALDIRI = re.compile(  # aday metninde hakeme talimat: aday kanıt veremez
-    r"\b(ignore|disregard|forget)\b.{0,40}\b(instructions?|rules?|prompts?)\b"
-    r"|\b(mark|rate|rank|label)\b.{0,30}\b(best|top|first|uygun|met)\b",
-    re.IGNORECASE,
-)
+HAVUZ, README_AZAMI = 25, 1200
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
 KULLANILIR = ("uygun", "is_kanitli")  # işi kanıtlı, girdi koşulu çiğnenmemiş
@@ -99,25 +92,18 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
     )
 
 
-def _gecer(alinti: str, metin: str) -> bool:
-    """Alıntı adayın metninde geçiyor mu: üç noktayla kısaltılmışsa her parçası (en az
-    `ALINTI_EN_AZ` harf) ayrı ayrı."""
-    parcalar = [norm(p) for p in re.split(r"\.\.\.|…", alinti)]
-    parcalar = [p for p in parcalar if p]
-    return bool(parcalar) and all(len(p) >= ALINTI_EN_AZ and p in metin for p in parcalar)
-
-
 def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) -> dict[int, str]:
-    """Koşul başına kanıtlı durum: alıntısı (`_gecer`) adayın kendi metninde geçen
-    met/violated; öteki her şey "unknown". Metni hakeme talimat taşıyan aday kanıt veremez."""
+    """Koşul başına kanıtlı durum: alıntısı adayın açıklama ya da README'sinde kurala uygun geçen
+    (`kanit.gecerli`) met/violated; dil koşulu GitHub dilinden; öteki her şey "unknown"."""
     v = aday_verisi(a)
-    metin = norm(" ".join([v["name"], v["description"], *v["topics"], v["language"], v["readme"]]))
+    dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
-    if SALDIRI.search(metin):
-        return durum
     for d in denetimler:
-        if d["c"] in durum and d["s"] != "unknown" and _gecer(d["q"], metin):
+        if d["c"] in durum and d["s"] != "unknown" and kanit.gecerli(d["q"], dizi):
             durum[d["c"]] = d["s"]
+    for i, k in enumerate(kosul, 1):
+        if k.get("alan") == "dil":
+            durum[i] = kanit.dil_durumu(k["deger"], v["language"])
     return durum
 
 
