@@ -164,6 +164,13 @@ def test_belirsiz_yalniz_kapsam_bozuksa_tek_eksik_bozmaz():
     assert h["hukum"] == "belirsiz" and "okunamadı: 2/6" in h["neden"][0]
 
 
+def test_okunamadi_orani_tam_yuzde_yirmi_bozar():
+    s = _sonuc([aday("o/a", METIN)])
+    for okunamadi, bozuk in (((5, 0, 0), True), ((4, 0, 0), False), ((4, 1, 0), True),
+                             ((4, 1, 1), False)):  # fmt: skip
+        assert bool(hukum.kapsam(s, 25, 25, hukum.Cevap({}, *okunamadi))) is bozuk, okunamadi
+
+
 def test_elenen_sona_sayi_ve_satir_butce_disi():
     s = _sonuc([aday("o/node", "markdown linter for Node.js"), aday("o/b", "a markdown linter")])
     h = _uygula(s, [("o/node", [denetim(4, "violated", "linter for node.js")]),

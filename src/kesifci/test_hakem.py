@@ -186,6 +186,8 @@ def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, mo
     assert (adlar, okunamadi, denenen) == ([], 1, 1)
     s = sonuc() | {"ad_tahmini": {"verilen": ["o/uydurma"], "bulunan": []}}
     assert hakem.ad_tahminleri(s) == ([], 0, 1)  # 404 uydurmadır, okunamadı değil
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/var", "o/uydurma"], "bulunan": []}}
+    assert hakem.ad_tahminleri(s) == (["o/var"], 0, 1)  # doğrulanan havuzdadır: paydada bir kez
 
 
 def test_ayni_aile_secilirse_hukumde_not(hakemli, monkeypatch):

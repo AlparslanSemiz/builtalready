@@ -27,7 +27,7 @@ PUANLAMA = ("deps.dev", "ecosyste.ms")  # aday bulmaz, puanlar: düşmesi kapsam
 
 class Cevap(NamedTuple):
     """Şemaya uymuş hakem cevabı, bağdaştırıcının okuyamadığı README ve ad tahmini sayısı,
-    `repos/` ile denenen ad tahmini sayısı (kapsam oranının paydası)."""
+    `repos/` ile denenip havuza girmeyen ad tahmini sayısı (havuzla birlikte kapsam paydası)."""
 
     veri: dict[str, Any]
     readme_okunamadi: int = 0

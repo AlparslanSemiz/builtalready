@@ -135,9 +135,10 @@ def _tam_readme(a: dict[str, Any]) -> str:
 
 
 def ad_tahminleri(sonuc: dict[str, Any]) -> tuple[list[str], int, int]:
-    """(havuza girecek ad tahminleri, okunamayan, `repos/` ile denenen): katalogda bulunanlar
-    ve katalogda olmayan `sahip/ad` tahminlerinden GitHub'da var olanlar (`web_dogrula`; listeye
-    "model" kaynağıyla eklenir). 404 uydurmadır, boşluk değildir; yalnız okunamayan sayılır."""
+    """(havuza girecek ad tahminleri, okunamayan, `repos/` ile denenip havuza girmeyen; kapsam
+    paydası doğrulananı havuzda bir kez sayar): katalogda bulunanlar ve katalogda olmayan
+    `sahip/ad` tahminlerinden GitHub'da var olanlar (`web_dogrula`; listeye "model" kaynağıyla
+    eklenir). 404 uydurmadır, boşluk değildir; yalnız okunamayan sayılır."""
     tahmin = sonuc.get("ad_tahmini") or {}
     bulunan = list(tahmin.get("bulunan", []))
     gorulen = {a.lower() for a in bulunan} | {str(a["ad"]).lower() for a in sonuc["adaylar"]}
@@ -149,7 +150,7 @@ def ad_tahminleri(sonuc: dict[str, Any]) -> tuple[list[str], int, int]:
     for w in dogru:
         sonuc["adaylar"].append(w["aday"] | {"kaynak": ["model"]})
         bulunan.append(w["ad"])
-    return bulunan, sayac["okunamadi"], len(disarida)
+    return bulunan, sayac["okunamadi"], len(disarida) - len(dogru)  # doğrulanan havuzda sayılır
 
 
 def readme_oku(adaylar: list[dict[str, Any]]) -> int:
