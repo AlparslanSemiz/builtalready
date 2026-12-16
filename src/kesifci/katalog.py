@@ -24,12 +24,19 @@ KOMSU_AZAMI = 3  # komşu konu araması en çok
 
 KATALOG_AZAMI = 10
 ATIF = "OSSInsight (PingCAP), ODC-BY"
+TAZE_ATIF = (
+    "ClickHouse play github_repos_history (GitHub üst verisi; lisans belirsiz, demo hizmeti)"
+)
 SUTUNLAR = "r.ad, r.aciklama, r.konular, r.brew, r.yildiz, r.lisans, r.dil, r.pushed_at"
 SORGU = (  # bm25 × log yıldız: denemenin S2 sıralaması (alanlar eşit ağırlıkta)
     f"SELECT {SUTUNLAR}, r.arsivli FROM ara JOIN repo r ON r.id = ara.rowid "  # noqa: S608  # sabit
     "WHERE ara MATCH ? AND (? IS NULL OR lower(r.dil) = ?) "
     "ORDER BY bm25(ara) * log10(r.yildiz + 10) LIMIT ?"
 )
+YILDIZSIZ = (  # ek kanallar (`kucuk`): saf bm25, 5 × `KATALOG_AZAMI` (küçük araç puanına havuz)
+    SORGU.replace(" * log10(r.yildiz + 10)", "").replace("LIMIT ?", "LIMIT 5 * ?")
+)
+DONMA = "2026-10-22"  # dökümün donduğu gün (güncellik buna göre; `kurallar.kucuk_puan`)
 
 
 def katalog_yolu() -> pathlib.Path:
@@ -38,6 +45,29 @@ def katalog_yolu() -> pathlib.Path:
         return pathlib.Path(yol)
     kok = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
     return pathlib.Path(kok) / "lonca" / "katalog" / "katalog.db"
+
+
+def taze_yolu() -> pathlib.Path:
+    """Taze katalog (`katalog_kur.taze`, aynı şema): `LONCA_TAZE` ya da katalog yanında taze.db."""
+    if yol := os.environ.get("LONCA_TAZE"):
+        return pathlib.Path(yol)
+    return katalog_yolu().with_name("taze.db")
+
+
+def adlar(yol: pathlib.Path | None = None) -> set[str]:
+    """Katalogdaki depo adları (küçük harf; taze katalog bunları atlar). Dosya yoksa boş."""
+    try:
+        return {ad.lower() for (ad,) in _oku(yol, "SELECT ad FROM repo", ())}
+    except Uygulanamaz:
+        return set()
+
+
+def meta(yol: pathlib.Path | None = None) -> dict[str, str]:
+    """Dosyanın `meta` tablosu (üretim tarihi, kaynak); dosya yoksa ya da bozuksa boş."""
+    try:
+        return {str(a): str(d) for a, d in _oku(yol, "SELECT anahtar, deger FROM meta", ())}
+    except Uygulanamaz:
+        return {}
 
 
 def fts_ifadesi(kumeler: Iterable[set[str]]) -> str:
@@ -125,11 +155,13 @@ def _sayi(baglanti: sqlite3.Connection, *terimler: str) -> int:
     return baglanti.execute("SELECT count(*) FROM ara WHERE ara MATCH ?", (ifade,)).fetchone()[0]
 
 
-def katalog_ara(kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None) -> list:
-    """Katalogda bm25 × log yıldız sırasıyla ilk `KATALOG_AZAMI` aday (dil süzgeciyle). Dosya yoksa
-    ya da bozuksa `Uygulanamaz` (`_oku`)."""
+def katalog_ara(
+    kumeler: list[set[str]], dil: str | None, yol: pathlib.Path | None = None, sorgu: str = SORGU
+) -> list:
+    """Katalogda bm25 × log yıldız sırasıyla (`sorgu`: `YILDIZSIZ` saf bm25) ilk `KATALOG_AZAMI`
+    aday (dil süzgeciyle). Dosya yoksa ya da bozuksa `Uygulanamaz` (`_oku`)."""
     ifade = fts_ifadesi(kumeler)
-    satirlar = _oku(yol, SORGU, (ifade or '""', dil, dil, KATALOG_AZAMI))
+    satirlar = _oku(yol, sorgu, (ifade or '""', dil, dil, KATALOG_AZAMI))
     if not ifade:
         return []
     adaylar = (katalog_adayi(s, n) for n, s in enumerate(satirlar, 1))

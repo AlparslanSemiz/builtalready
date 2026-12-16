@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga.kesif import butce, hakem, kayit, sinav, web
+from omurga.kesif import butce, hakem, kayit, kucuk, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynak_yuva as ky
@@ -104,7 +104,7 @@ def tara(
         depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
         puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
-        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin, yaninda=yan)  # LONCA_KAYNAK_DIZINI=0
+        ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
@@ -178,7 +178,7 @@ def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
     katalogdan = any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
     atiflar = ["Katalog verisi: " + kc.ATIF] if katalogdan else []
     atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
-    return kt.tablo(sonuc, atiflar, hepsi)
+    return kt.tablo(sonuc, atiflar + kucuk.taze_notu(), hepsi)
 
 
 def yazilan_sorgulari(ad: str) -> list[str]:

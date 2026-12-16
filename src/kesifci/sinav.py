@@ -222,6 +222,7 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
         "modelsiz_ortam": bool(os.environ.get("LONCA_MODELSIZ")),
         "kol": ayar_.kol,
         "katalog": dosya_imzasi(kc.katalog_yolu()),
+        "taze": dosya_imzasi(kc.taze_yolu()),  # küçük araç kanalının taze katalogu (t12)
         "ihtiyac": dosya_imzasi(ki.ihtiyac_yolu()),
         "dizin": dosya_imzasi(kd.dizin_yolu()) if kd.acik() else "kapalı",
         "kanal": "yalnız dizin" if ayar_.dizin else "ürün",

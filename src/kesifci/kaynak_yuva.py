@@ -1,40 +1,46 @@
-"""Kaynak dizininin (`kaynak_dizini`) ürüne katılması (I-408; `once_var_mi.tara` çağırır):
-`yuvala` (listede olmayan ilk iki aday ilk 10'un son yerlerine, ilk 3'e dokunmaz; canlı
-doğrulanır), `komsu_ekle` (hakemli ya da derin koşuda öndekilerin komşuları hakem havuzuna).
-Varsayılan açık (`kaynak_dizini.acik`); kapalıyken ya da dosya yoksa davranış dizinsizle aynı.
-Dizinden gelen aday `dizinden` işaretlidir: sonucun eksikliği dizinden önceki listeye göre
-(`kurallar.tablo.eksik_nedenleri`)."""
+"""Ek kanalların ürüne katılması (I-408, I-409; tek kapı `ekle`, `once_var_mi.tara` çağırır): tek
+yuva kuralının (`kucuk.KOTA`: taze katalog 1, kaynak dizini 2) adayları ilk 10'un son yerlerine,
+ilk 3'e dokunmadan. Yuvaya yalnız canlı DOĞRULANAN aday girer (ürünün kuralıyla, `zengin`: 404
+düşer; arşivli ve bayat notu `kayit.isaretle`'de; doğrulamanın döndürdüğü yeni adla yeniden
+ayıklanır) ya da listede zaten aşağıda olan satır yukarı taşınır. Sorgu başına en çok
+`DOGRULANACAK` canlı okuma, tur içinde eşzamanlı; bakılıp doğrulanamayan (ağ, kota) ve GitHub
+dışı aday tablonun altında ayrı satırdadır. Kanal adayı `ek_kanal` işaretlidir: sonucun eksikliği
+ek kanallardan önceki listeye göre (`kurallar.tablo.eksik_nedenleri`). Hakemli ya da derin koşuda
+kanal adayları (`kucuk.havuza`) ve dizin komşuları (`komsu_ekle`) hakem havuzuna; derin koşuda
+gömme kanalı da. Dizin kapalı (`kaynak_dizini.acik`), kanal dosyaları ya da gömme paketi yoksa
+sonuç ek kanalsızla aynı."""
 
 import functools
 from collections.abc import Callable
-from typing import Any, NamedTuple, cast
+from typing import Any, Literal, NamedTuple, cast
 
+from omurga.kesif import katalog as kc
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynak_okur as ko
 from omurga.kesif import kaynaklari as kk
+from omurga.kesif import kucuk
 from omurga.kesif import zengin as zg
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar.temel import Aday, bos_aday, depo_mu
 
-YUVA, ILK, DOGRULANACAK = 2, 10, 3  # yuva adayı, yuvaların bittiği sıra, canlı bakılan aday
+DOGRULANACAK = 4  # sorgu başına yuva adayına canlı okuma (komşular ayrı: yalnız hakem havuzunda)
 GORULMEYEN = 3  # tablonun altındaki "doğrulanmadı" satırında en çok
 KOMSU_ONDE, KOMSU_BASI = 2, 3  # komşusu alınan öndeki aday, aday başına komşu
+Kip = Literal["", "havuz", "derin"]  # havuz: hakemli koşu; derin: havuz ve gömme kanalı
 
 
 class Hazir(NamedTuple):
-    """Yuvanın ürün listesine dokunmadan hazırlanan kısmı: seçilen (doğrulanmış) adaylar,
-    doğrulanamayanlar (`{ad, link}`), doğrulama notları, GitHub'da bulunamayanlar, doğrulamada
-    öğrenilen yeniden adlandırmalar (yeni ad → eski adlar); dizin okunamadıysa `hata`."""
+    """Ürün listesine dokunmadan hazırlanan kısım: havuz için kanal listeleri (doğrulanan yeni
+    adıyla, düşen yok), yuvaya girecekler, doğrulanamayanlar (`{ad, link}`), doğrulama notları,
+    GitHub'da bulunamayanlar, yeniden adlandırmalar (yeni ad → eski adlar), kanal notları."""
 
+    listeler: dict[str, list[Aday]]
     secilen: list[Aday]
     dogrulanmadi: list[dict[str, str]]
     notlar: dict[str, str]
     yok: list[str]
     takma: dict[str, set[str]]
-    hata: str = ""
-
-
-Dogrulama = tuple[list[Aday], list[Aday], list[str]]  # doğrulanan, okunamayan, 404 dönen
+    uygulanamaz: dict[str, str]
 
 
 def kimlik(a: Aday) -> str:
@@ -42,76 +48,124 @@ def kimlik(a: Aday) -> str:
     return a["ad"].lower() if depo_mu(a["ad"]) else ko.anahtar(a["link"])
 
 
-def dogrula(adaylar: list[Aday], notlar: dict[str, str], gorulen: set[str]) -> Dogrulama:
-    """Dizin adayının sorgu anında canlı doğrulaması, ürünün kuralıyla (`zengin.zenginlestir`;
-    notlar `notlar`a): (doğrulanan, okunamayan, GitHub'da 404 dönen). Doğrulananın adı ve
-    bağlantısı GitHub'ın döndürdüğüdür (taşınmışsa eski adı `eski_ad`); doğrulama sonrası adı
-    `gorulen`de olan (listede ya da önce seçilmiş) düşer, seçilenin adı `gorulen`e girer."""
-    sozluk = {a["ad"].lower(): a for a in adaylar}
-    yok = zg.zenginlestir(sozluk, notlar)
-    dogrulanan = []
-    for eski, a in sozluk.items():
-        if not isinstance(a["yildiz"], int):
-            continue
-        if a["ad"].lower() != eski:
-            a["eski_ad"] = eski
-        if a["ad"].lower() not in gorulen:
-            gorulen.add(a["ad"].lower())
-            dogrulanan.append(a)
-    olmayan = [a for a in sozluk.values() if not isinstance(a["yildiz"], int)]
-    return dogrulanan, olmayan, yok
+class Dogrulama:
+    """Bir sorgunun canlı doğrulaması (en çok `azami` okuma): bakılan eski ad (küçük harf) →
+    doğrulanan aday (GitHub'ın döndürdüğü ad ve bağlantı; taşınmışsa `eski_ad`) ya da None (404,
+    okunamadı ya da bütçe bitti)."""
+
+    def __init__(self, azami: int = DOGRULANACAK) -> None:
+        self.azami = azami
+        self.sonuc: dict[str, Aday | None] = {}
+        self.okunamayan: set[str] = set()
+        self.notlar: dict[str, str] = {}
+        self.yok: list[str] = []
+        self.takma: dict[str, set[str]] = {}
+
+    def tur(self, adaylar: list[Aday]) -> None:
+        """Bütçe içindekiler eşzamanlı okunur (`zengin.zenginlestir`), aşan bakılmadan düşer."""
+        kalan = max(0, self.azami - len(self.sonuc))
+        bakilan = {a["ad"].lower(): a for a in adaylar[:kalan]}
+        sozluk = {eski: a | {"yildiz": "?"} for eski, a in bakilan.items()}
+        self.sonuc |= dict.fromkeys((a["ad"].lower() for a in adaylar), None)
+        self.yok += zg.zenginlestir(sozluk, self.notlar)
+        for eski, a in sozluk.items():
+            if not isinstance(a["yildiz"], int):
+                self.okunamayan.add(eski)
+                continue
+            a.pop("katalog", None)  # canlı ölçü geldi: katalogdaki bayat değer gerekmez
+            if a["aciklama"] == "?":  # GitHub'da açıklama yok: kanalınki kalır
+                a["aciklama"] = bakilan[eski].get("aciklama", "?")
+            if a["ad"].lower() != eski:
+                a["eski_ad"] = eski
+                self.takma.setdefault(a["ad"].lower(), set()).add(eski)
+            self.sonuc[eski] = a
+
+    def dogru(self) -> set[str]:
+        """Doğrulanan adayların (yeni) adları."""
+        return {a["ad"].lower() for a in self.sonuc.values() if a}
+
+    def uygula(self, liste: list[Aday], yuva: bool, listede: set[str]) -> list[Aday]:
+        """Kanal listesi doğrulamadan sonra: bakılan aday doğrulanmış hâliyle ya da düşmüş, aynı
+        ad bir kez. `yuva`: GitHub dışı aday (listede değilse) de düşer: doğrulanamaz."""
+        cikti, adlar = [], set()
+        for a in liste:
+            bakilan = a["ad"].lower() in self.sonuc
+            yeni = self.sonuc[a["ad"].lower()] if bakilan else a
+            uzak = yuva and not depo_mu(a["ad"]) and a["ad"].lower() not in listede
+            if yeni and not uzak and yeni["ad"].lower() not in adlar:
+                adlar.add(yeni["ad"].lower())
+                cikti.append(yeni)
+        return cikti
 
 
-def hazirla(adlar: set[str], sorgu: str) -> Hazir:
-    """Dizinin listede (`adlar`: `kimlik`ler) olmayan GitHub adaylarından yuvaya girecek kadarı
-    (önce `YUVA`, düşen ya da yinelenen olursa en çok `DOGRULANACAK`'a dek) doğrulanır. Yuvaya
-    yalnız doğrulanan girer; bakılan pencerede doğrulanamayan (ağ, kota) ve GitHub dışı aday
-    "doğrulanmadı" olur."""
-    try:
-        yeni: list[Aday] = [
-            a | {"dizinden": True} for a in kd.aday_listesi(sorgu) if kimlik(a) not in adlar
-        ]
-    except Uygulanamaz as hata:
-        return Hazir([], [], {}, [], {}, str(hata)[:120])
-    github, notlar, gorulen = [a for a in yeni if depo_mu(a["ad"])][:DOGRULANACAK], {}, set(adlar)
-    bakilan = github[:YUVA]
-    secilen, olmayan, yok = dogrula(bakilan, notlar, gorulen)
-    if len(secilen) < YUVA and github[YUVA:]:  # düşen, yinelenen ya da okunamayan: sıradakiler
-        bakilan = github
-        ek = dogrula(github[YUVA:], notlar, gorulen)
-        secilen, olmayan, yok = secilen + ek[0], olmayan + ek[1], yok + ek[2]
-    son = yeni.index(bakilan[-1]) if bakilan else len(yeni) - 1
-    pencere = [a for a in yeni[: son + 1] if a in olmayan or not depo_mu(a["ad"])]
-    takma = {a["ad"].lower(): {a["eski_ad"]} for a in bakilan if "eski_ad" in a}
-    return Hazir(secilen[:YUVA], _gorunen(pencere), notlar, yok, takma)
+def _sec(ust: set[str], listede: set[str], listeler: dict[str, list[Aday]], d: Dogrulama) -> list:
+    """Tek yuva kuralının seçimi (`kucuk.sec`) yalnız doğrulanmış ya da listede olan adayla:
+    seçimde bakılmamış aday kalmayana dek tur tur doğrulanır."""
+    while True:
+        uygun = {k: d.uygula(v, True, listede) for k, v in listeler.items()}
+        secim = kucuk.sec(ust, uygun, kucuk.KOTA)
+        tamam = listede | d.dogru()
+        bakilacak = [a["ad"].lower() for a in secim if a["ad"].lower() not in tamam]
+        if not bakilacak:
+            return secim
+        kanaldan = {a["ad"].lower(): a for v in uygun.values() for a in v}  # seçim etiketi yok
+        d.tur([kanaldan[ad] for ad in bakilacak])
 
 
-def _gorunen(adaylar: list[Aday]) -> list[dict[str, str]]:
-    """Doğrulanmayan adayın görünen hâli: GitHub deposu bağlantısız (bağlantı yalnız doğrulamanın
-    döndürdüğü adres), GitHub dışı aday yalnız güvenli `https` bağlantısıyla (`guvenli_adres`); en
-    çok `GORULMEYEN`."""
-    gorunen = []
-    for a in adaylar:
-        if depo_mu(a["ad"]):
-            gorunen.append({"ad": a["ad"], "link": ""})
-        elif ko.guvenli_adres(a["link"]):
-            gorunen.append({"ad": a["ad"], "link": a["link"]})
-    return gorunen[:GORULMEYEN]
+def hazirla(sorgu: str, adaylar: list[Aday], derin: bool = False) -> Hazir:
+    """Kanallar (`kucuk.kanallar`), yuva seçimi ve doğrulaması; `adaylar` ürünün listesi (okunur).
+    Havuz listelerinde doğrulanmayan katalog adayına katalogdaki bayat ölçü (ağsız)."""
+    uygulanamaz: dict[str, str] = {}
+    listeler = {
+        k: [a | {"ek_kanal": True} for a in v]
+        for k, v in kucuk.kanallar(sorgu, uygulanamaz, derin).items()
+    }
+    listede, d = {a["ad"].lower() for a in adaylar}, Dogrulama()
+    secilen = _sec({a["ad"].lower() for a in adaylar[: kucuk.ILK]}, listede, listeler, d)
+    gorunen = _gorunen(listeler, d, {kimlik(a) for a in adaylar})
+    havuz = {k: d.uygula(v, False, listede) for k, v in listeler.items()}
+    for v in havuz.values():
+        kc.katalogdan_doldur({a["ad"].lower(): a for a in v}, ())
+    return Hazir(havuz, secilen, gorunen, d.notlar, d.yok, d.takma, uygulanamaz)
 
 
-def yuvala(sonuc: dict[str, Any], sorgu: str, yaninda: Callable[[], object] | None = None) -> None:
-    """Yuva kipi: dizinin listede olmayan ilk `YUVA` doğrulanmış adayı ilk `ILK`'in son yerlerine
-    (liste kısaysa sonuna); öndeki sıra ve ilk 3 değişmez. Her adaya "N listede". Dizin sorgusu ve
-    doğrulaması `yaninda` (ürünün öteki zenginleştirmesi) ile eşzamanlı koşar. Kapalıyken
-    (`acik`) yalnız `yaninda`; dosya bozuksa `uygulanamaz` notu, sonuç tam."""
-    if not kd.acik():
-        if yaninda:
-            yaninda()
-        return
-    adlar = {kimlik(a) for a in sonuc["adaylar"]}
-    hazir, yan = kk.eszamanli([functools.partial(hazirla, adlar, sorgu), yaninda or _bos])
+def _gorunen(
+    listeler: dict[str, list[Aday]], d: Dogrulama, kimlikler: set[str]
+) -> list[dict[str, str]]:
+    """Her kanalda son bakılan adaya dek doğrulanamayan GitHub deposu (bağlantısız: bağlantı
+    yalnız doğrulamanın döndürdüğü adres) ve listede olmayan GitHub dışı aday (yalnız güvenli
+    `https` bağlantısıyla, `guvenli_adres`); en çok `GORULMEYEN`."""
+    gorunen: dict[str, dict[str, str]] = {}
+    for liste in listeler.values():
+        bakilan = [i for i, a in enumerate(liste) if a["ad"].lower() in d.sonuc]
+        for a in liste[: bakilan[-1] + 1] if bakilan else []:
+            if a["ad"].lower() in d.okunamayan:
+                gorunen.setdefault(a["ad"].lower(), {"ad": a["ad"], "link": ""})
+            elif _disarida(a, kimlikler):
+                gorunen.setdefault(kimlik(a), {"ad": a["ad"], "link": a["link"]})
+    return list(gorunen.values())[:GORULMEYEN]
+
+
+def _disarida(a: Aday, kimlikler: set[str]) -> bool:
+    """Listede olmayan GitHub dışı aday, güvenli `https` bağlantısıyla."""
+    return not depo_mu(a["ad"]) and kimlik(a) not in kimlikler and ko.guvenli_adres(a["link"])
+
+
+def ekle(
+    sonuc: dict[str, Any], sorgu: str, kip: Kip = "", yaninda: Callable[[], object] | None = None
+) -> None:
+    """Ürün kapısı: yuvalar (hazırlık `yaninda` ile, ürünün öteki zenginleştirmesiyle eşzamanlı;
+    onun hatası çağırana gider); `kip` havuz ya da derinse kanal adayları ve dizin komşuları hakem
+    havuzuna, derinse gömme kanalı da."""
+    hazir_, yan = kk.eszamanli(
+        [functools.partial(hazirla, sorgu, list(sonuc["adaylar"]), kip == "derin"), yaninda or _bos]
+    )
     yan.result()
-    _yerlestir(sonuc, cast("Hazir", hazir.result()))  # iki işin ortak tipi `object`
+    hazir = cast("Hazir", hazir_.result())  # iki işin ortak tipi `object`
+    _yerlestir(sonuc, hazir)
+    if kip:
+        kucuk.havuza(sonuc, hazir.listeler)
+        komsu_ekle(sonuc)
 
 
 def _bos() -> None:
@@ -119,28 +173,29 @@ def _bos() -> None:
 
 
 def _yerlestir(sonuc: dict[str, Any], hazir: Hazir) -> None:
+    """Seçilenler listeye (`kucuk.yerlestir`), notlar sonuca; dizin okunduysa her adaya "N
+    listede"."""
     sonuc["taranamadi"].update(hazir.notlar)
-    sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *hazir.yok})
+    if hazir.yok:
+        sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *hazir.yok})
     if hazir.dogrulanmadi:
-        sonuc["dizin_dogrulanmadi"] = hazir.dogrulanmadi
-    hata = hazir.hata
-    if not hata:
-        yer = min(len(sonuc["adaylar"]), ILK - len(hazir.secilen))
-        sonuc["adaylar"][yer:yer] = hazir.secilen
+        sonuc["dogrulanmadi"] = hazir.dogrulanmadi
+    uygulanamaz = dict(hazir.uygulanamaz)
+    sonuc["adaylar"] = kucuk.yerlestir(sonuc["adaylar"], hazir.secilen)
+    if "dizin" in hazir.listeler:
         try:
             kd.liste_sayilari(sonuc["adaylar"], takma=hazir.takma)
+            sonuc["bakilan_kaynaklar"].append("kaynak-dizini")
         except Uygulanamaz as e:
-            hata = str(e)[:120]
-    if hata:
-        sonuc.setdefault("uygulanamaz", {})["kaynak-dizini"] = hata
-    else:
-        sonuc["bakilan_kaynaklar"].append("kaynak-dizini")
+            uygulanamaz["kaynak-dizini"] = str(e)[:120]
+    if uygulanamaz:
+        sonuc.setdefault("uygulanamaz", {}).update(uygulanamaz)
 
 
 def komsu_ekle(sonuc: dict[str, Any]) -> None:
     """Hakemli ya da derin koşu: öndeki ilk `KOMSU_ONDE` adayın dizindeki en çok `KOMSU_BASI`
-    GitHub komşusu (listede olmayan, GitHub'da doğrulanan) listenin sonuna ve hakem havuzuna
-    (`dizin_komsu`: hakem bu adları da yargılar). Kapalıyken ya da dosya bozuksa hiçbir şey."""
+    GitHub komşusu (listede olmayan, GitHub'da doğrulanan; yeni adı listedeyse düşer) listenin
+    sonuna ve hakem havuzuna (`dizin_komsu`). Kapalıyken ya da dosya bozuksa hiçbir şey."""
     if not kd.acik():
         return
     var, eklenen = {a["ad"].lower() for a in sonuc["adaylar"]}, []
@@ -152,22 +207,14 @@ def komsu_ekle(sonuc: dict[str, Any]) -> None:
                 var.add(depo)
                 eklenen.append(bos_aday(depo, f"https://github.com/{depo}")
                                | {"kaynak": [f"dizin komşusu: {onde['ad']}"[:90]],
-                                  "dizinden": True})  # fmt: skip
+                                  "ek_kanal": True})  # fmt: skip
     except Uygulanamaz:
         return
-    dogrulanan, _, yok = dogrula(
-        eklenen, sonuc["taranamadi"], {kimlik(a) for a in sonuc["adaylar"]}
-    )
-    sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *yok})
+    d = Dogrulama(len(eklenen))
+    d.tur(eklenen)
+    kimlikler = {kimlik(a) for a in sonuc["adaylar"]}
+    dogrulanan = [a for a in d.uygula(eklenen, True, set()) if kimlik(a) not in kimlikler]
+    sonuc["taranamadi"].update(d.notlar)
+    sonuc["bulunamayan"] = sorted({*sonuc.get("bulunamayan", []), *d.yok})
     sonuc["adaylar"] += dogrulanan
     sonuc["dizin_komsu"] = [a["ad"] for a in dogrulanan]
-
-
-def ekle(
-    sonuc: dict[str, Any], sorgu: str, komsu: bool, yaninda: Callable[[], object] | None = None
-) -> None:
-    """Ürün kapısı (`once_var_mi.tara`): yuva (`yuvala`; `yaninda` ile eşzamanlı); hakemli ya da
-    derin koşuda (`komsu`) öndekilerin komşuları (`komsu_ekle`)."""
-    yuvala(sonuc, sorgu, yaninda)
-    if komsu:
-        komsu_ekle(sonuc)
