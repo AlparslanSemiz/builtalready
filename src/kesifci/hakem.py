@@ -168,6 +168,7 @@ def ikinci_bakis(
         etiketler[a["ad"]] = kh.etiket(kosul, durumlar[a["ad"]])
         asil = next(x for x in secilen if x["ad"] == a["ad"])  # tablo notu ilk bakışta kalmasın
         asil["hakem"] = f"{etiketler[a['ad']][0]}: {' '.join(oge['why'].split())[:100]}"
+        asil["tam_readme"] = True
     return (etiketler, durumlar), f"ikinci bakış: {len(tam)} aday, {kanitlanan} koşul kanıtlandı"
 
 
