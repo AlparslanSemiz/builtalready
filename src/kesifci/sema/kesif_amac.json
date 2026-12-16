@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "omurga/sema/kesif_amac.json",
+  "title": "Keşifçi amaç belirtimi (tur 10 T1): tek model çağrısının çıktısı ve çağıranın verdiği amaç (`--ihtiyac-json`, aynı şema); her koşulda kaynak (girdi ya da varsayım). Güvenilmeyen veri: `must_not` hiçbir arama sorgusuna girmez, yalnız eleme ve yargıda kullanılır",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "is",
+    "bicim",
+    "dil",
+    "ortam",
+    "must",
+    "must_not",
+    "anchors",
+    "queries",
+    "names"
+  ],
+  "properties": {
+    "is": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*$",
+      "description": "yapılacak iş, tek cümle, İngilizce (çağıran vermediyse modelin yorumu: varsayım)"
+    },
+    "bicim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deger",
+        "kaynak"
+      ],
+      "properties": {
+        "deger": {
+          "type": "string",
+          "enum": [
+            "cli",
+            "kutuphane",
+            "servis",
+            "eylem",
+            "uygulama",
+            "fark_etmez"
+          ]
+        },
+        "kaynak": {
+          "$ref": "#/$defs/kaynak"
+        }
+      }
+    },
+    "dil": {
+      "$ref": "#/$defs/secim",
+      "description": "istenen programlama dili; yoksa boş deger"
+    },
+    "ortam": {
+      "$ref": "#/$defs/secim",
+      "description": "istenen çalışma ortamı ya da platform; yoksa boş deger"
+    },
+    "must": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/kosul"
+      },
+      "description": "olmazsa olmaz yetenekler"
+    },
+    "must_not": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/kosul"
+      },
+      "description": "istenmeyenler; aramaya girmez"
+    },
+    "anchors": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)?$"
+      },
+      "description": "alternatifi aranan aracın adı (\"X'in alternatifi\")"
+    },
+    "queries": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "≤ 3 kısa İngilizce arama sorgusu; istenmeyen geçmez, `:` niteleyicisi yok (kalıp kesif_model ile aynı)",
+      "items": {
+        "type": "string",
+        "maxLength": 80,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*$"
+      }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "≤ 8 GitHub sahip/ad tahmini; kalıba uymayan öğe koşudan önce düşer (`model.suz`), yalnız katalogda bulunan depo aday olur",
+      "items": {
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+      }
+    }
+  },
+  "$defs": {
+    "kaynak": {
+      "type": "string",
+      "enum": [
+        "girdi",
+        "varsayim"
+      ],
+      "description": "girdi: ihtiyaç metninde ya da çağıranın verdiğinde açıkça yazıyor; varsayim: model çıkardı (yalnız sırayı etkiler, elemez)"
+    },
+    "metin": {
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*$"
+    },
+    "kosul": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metin",
+        "kaynak"
+      ],
+      "properties": {
+        "metin": {
+          "$ref": "#/$defs/metin"
+        },
+        "kaynak": {
+          "$ref": "#/$defs/kaynak"
+        }
+      }
+    },
+    "secim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deger",
+        "kaynak"
+      ],
+      "properties": {
+        "deger": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[^\\u0000-\\u001f\\u007f:]*$"
+        },
+        "kaynak": {
+          "$ref": "#/$defs/kaynak"
+        }
+      }
+    }
+  }
+}

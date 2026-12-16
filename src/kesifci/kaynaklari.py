@@ -16,7 +16,7 @@ import urllib.parse
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
-from omurga.kesif import onbellek
+from omurga.kesif import butce, onbellek
 from omurga.kesif._dis import (
     BICIM_HATASI,
     Taranamadi,
@@ -109,7 +109,7 @@ def github_ara(
     `rrf`'sine eklenir (`siralama.rrf`). (adaylar, taranamayan ya da eksik varyantlar: biçim dışı
     öğe, `incomplete_results`; adaylar korunur); hiçbiri taranamazsa `Taranamadi`."""
     adaylar, hatalar = {}, []
-    varyant = siralama.varyantlar(sorgu, sozluk(), guclu=guclu)
+    varyant = butce.planla(sorgu, sozluk(), siralama.varyantlar(sorgu, sozluk(), guclu=guclu))
     ara = [
         functools.partial(gh_oku, "search/repositories", {"q": q, "per_page": GITHUB_AZAMI} | sira)
         for q, sira in ((q, {"sort": s} if s else {}) for q, s in varyant)
@@ -118,6 +118,7 @@ def github_ara(
     for (q, _), cevap in zip(varyant, cevaplar, strict=True):
         try:
             sayfa = json_oku(cevap.result())
+            butce.yaz("kullanilan", q)
             iyi, bozuk = temel.repo_listesi(sayfa.get("items", []))
             if bozuk:  # iyi öğeler kalır; sayfa eksik
                 hatalar.append(f"{q}: {bozuk} öğe biçim dışı")

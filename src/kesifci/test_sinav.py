@@ -10,7 +10,8 @@ import unicodedata
 
 import pytest
 
-from omurga.kesif import _dis, sinav, sinav_kol
+from omurga.kesif import _dis, sinav
+from omurga.kesif import katalog as kc
 from omurga.kesif import model as km
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif.kurallar import temel
@@ -48,7 +49,7 @@ def ortam(tmp_path, monkeypatch):
     monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
     monkeypatch.setattr(km, "oneri", lambda metin, sor=None, taze=False: (ONERI, ""))
-    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda adlar, kumeler: [
+    monkeypatch.setattr(kc, "ad_coz", lambda adlar, kumeler: [
         temel.bos_aday(f"sahip/{a}", "") for a in adlar])  # fmt: skip
     (tmp_path / "s.toml").write_text(SINAV, encoding="utf-8")
     return tmp_path

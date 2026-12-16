@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "omurga/sema/kesif_hakem.json",
+  "title": "Keşifçi hakemi (tur 10 T4): aday başına koşul denetimi ve aday metninden birebir alıntı (güvenilmeyen veri; alıntı kodla sınanır, hüküm koddan çıkar)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "checks",
+          "why"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "checks": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "c",
+                "s",
+                "q"
+              ],
+              "properties": {
+                "c": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                },
+                "s": {
+                  "type": "string",
+                  "enum": [
+                    "met",
+                    "violated",
+                    "unknown"
+                  ]
+                },
+                "q": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 160
+          }
+        }
+      }
+    }
+  }
+}

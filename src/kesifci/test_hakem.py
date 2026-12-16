@@ -1,0 +1,315 @@
+"""Hakem bağdaştırıcısı (T4; sahte model, ağsız): havuzun README'si okunur, cevap önbellekten
+ikinci kez sorulmaz, hakem düşerse sıra aynı ve hüküm yok (sonuç eksik sayılmaz); Claude yolu
+araçsız, ayarsız, oturumsuz, süre kutulu ve modeli ortamdan; tabloda hüküm satırı ve sütun."""
+
+import json
+from typing import Any
+
+import pytest
+
+from omurga.kesif import butce, hakem
+from omurga.kesif import model as km
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import ag, claude_cli
+from omurga.kesif.kurallar import amac as kam
+from omurga.kesif.kurallar import tablo as kt
+
+AMAC = kam.birlestir(
+    {"is": "Lint markdown.", "must": [{"metin": "lint markdown", "kaynak": "girdi"}],
+     "must_not": [{"metin": "Node.js", "kaynak": "girdi"}]}, None,
+)  # fmt: skip
+CEVAP = {"items": []}
+
+
+def sonuc() -> dict[str, Any]:
+    adaylar = [{"ad": ad, "link": f"https://github.com/{ad}", "aciklama": "markdown linter",
+                "yildiz": 5, "kaynak": ["hn"]} for ad in ("o/node", "o/iyi")]  # fmt: skip
+    return {"aranan": "markdown linter please", "adaylar": adaylar, "amac": AMAC,
+            "bakilan_kaynaklar": ["github-arama", "model"], "taranamadi": {}, "uygulanamaz": {},
+            "kayitta": [], "ad_tahmini": {"verilen": ["o/iyi"], "bulunan": ["o/iyi"]}}  # fmt: skip
+
+
+@pytest.fixture
+def hakemli(modelli, monkeypatch):
+    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    okunan = []
+
+    def gh(yol, parametre=None, ham=False):
+        okunan.append(yol)
+        return "# node\nUses Node.js runtime." if "o/node" in yol else "# iyi\nA markdown linter."
+
+    monkeypatch.setattr(ovm.kk, "github", gh)
+    return okunan
+
+
+def sor_sahte(sorulan):
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        kimlik = {v["name"]: v["id"] for v in veri}
+        return {"items": [
+            {"id": kimlik["o/node"], "checks": [{"c": 3, "s": "violated", "q": "uses node.js"}],
+             "why": "node"},
+            {"id": kimlik["o/iyi"], "checks": [{"c": 1, "s": "met", "q": "a markdown linter"},
+                                               {"c": 2, "s": "met", "q": "a markdown linter"},
+                                               {"c": 3, "s": "met", "q": "uydurma alıntı"}],
+             "why": "iyi"}]}  # fmt: skip
+
+    return sor
+
+
+def test_readme_okunur_elenen_sona_onbellek_ikinci_kez_sormaz(hakemli):
+    sorulan = []
+    s = sonuc()
+    hakem.degerlendir(s, sor_sahte(sorulan))
+    assert sorted(hakemli) == ["repos/o/iyi/readme", "repos/o/node/readme"]
+    assert [a["ad"] for a in s["adaylar"]] == ["o/iyi", "o/node"]
+    assert s["hakem"]["hukum"] == "kullan" and s["hakem"]["bagdastirici"] == "claude/sonnet"
+    assert "Uses Node.js runtime." in sorulan[0]  # README hakeme gider, yıldız gitmez
+    hakem.degerlendir(sonuc(), sor_sahte(sorulan))
+    assert len(sorulan) == 1  # aynı istem önbellekten
+
+
+def test_hakem_duserse_sira_ayni_hukum_yok_sonuc_eksik_degil(hakemli):
+    s = sonuc()
+    hakem.degerlendir(s, lambda _: (_ for _ in ()).throw(km.ModelYok("codex 3")))
+    assert [a["ad"] for a in s["adaylar"]] == ["o/node", "o/iyi"]
+    assert s["hakem"] == {"hukum": None, "neden": "hakem kullanılamadı (claude): codex 3"}
+    assert kt.eksik_nedenleri(s) == []
+    tablo = ovm.tablo(s)
+    assert "Hüküm: yok (hakem kullanılamadı" in tablo and "| hakem |" in tablo
+    bos = sonuc() | {"amac": None}
+    hakem.degerlendir(bos, lambda _: pytest.fail("amaçsız hakem çağrıldı"))
+    assert bos["hakem"] == {"hukum": None, "neden": "amaç belirtimi yok"}
+
+
+def test_claude_yolu_aracsiz_ayarsiz_sure_kutulu_model_ortamdan(monkeypatch):
+    kosulan = []
+
+    def kos(komut, ortam):
+        kosulan.append((komut, ortam))
+        sonuc_ = {"type": "result", "structured_output": CEVAP, "num_turns": 1}
+        return 0, json.dumps(sonuc_), ""
+
+    monkeypatch.setattr(claude_cli, "kos", kos)
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "claude")
+    monkeypatch.delenv(hakem.MODEL, raising=False)
+    aile, model, not_ = hakem.bagdastirici()
+    assert hakem.sorucu(aile, model)("istem") == CEVAP and model == "sonnet" and not_ == ""
+    komut, ortam = kosulan[0]
+    assert komut[komut.index("--tools") + 1] == "" and komut[komut.index("--model") + 1] == "sonnet"
+    assert komut[komut.index("--setting-sources") + 1] == "" and "--no-session-persistence" in komut
+    assert ortam.girdi == "istem" and ortam.zaman_asimi == hakem.SURE == 45
+    assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
+    monkeypatch.setenv(hakem.MODEL, "opus")
+    assert hakem.bagdastirici() == ("claude", "opus", "")
+    monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kimlik TOKEN=gizli"))
+    with pytest.raises(km.ModelYok) as hata:
+        hakem.claude_sor("istem", "sonnet")
+    assert "gizli" not in str(hata.value)
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "baska")
+    assert hakem.bagdastirici()[0] == "claude"  # tanınmayan değer: varsayılan (arayanın tersi)
+
+
+def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(
+        ovm.hakem, "degerlendir", lambda s, derin: cagri.append((s["aranan"], derin))
+    )
+    monkeypatch.delenv(hakem.ANAHTAR, raising=False)
+    ovm.tara("disk usage")
+    assert cagri == []
+    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    ovm.tara("disk usage", model=False)
+    assert cagri == []
+    ovm.tara("disk usage")
+    assert cagri == [("disk usage", False)]
+    ovm.tara("disk usage", model=ovm.km.Hazir(derin=True))
+    assert cagri[-1] == ("disk usage", True)  # `--derin`: ikinci bakış
+
+
+def test_hakem_webi_cevaplayanin_tersi_havuzda_web_adaylari_ters_duserse_donmez(
+    hakemli, monkeypatch
+):
+    assert hakem.bagdastirici("codex")[0] == "claude" and hakem.bagdastirici("claude")[0] == "codex"
+    assert hakem.bagdastirici() == (
+        "claude",
+        "sonnet",
+        "",
+    )  # web yok: belirtimi üreten Codex'in tersi
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "codex")
+    assert hakem.bagdastirici("codex") == ("codex", "-", "arayan ve yargılayan aynı aile (codex)")
+    assert hakem.bagdastirici("claude")[2] == ""
+    monkeypatch.delenv(hakem.BAGDASTIRICI)
+    s = sonuc()
+    uzak = [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]} for i in range(30)]
+    s["adaylar"] += [*uzak, {"ad": "o/web", "link": "", "aciklama": "x", "kaynak": ["web"]}]
+    s["web"] = {"aile": "codex", "adaylar": [{"ad": "o/web"}]}
+    sorulan = []
+    hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
+    assert '"name": "o/web"' in sorulan[0]  # kaynaşmış listede 33. sırada, havuzda
+    monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kota"))
+    s = sonuc() | {"web": {"aile": "codex", "adaylar": []}}
+    hakem.degerlendir(s)  # Claude düşer; Codex'e dönseydi conftest yasağı patlardı
+    assert s["hakem"]["hukum"] is None and "(claude)" in s["hakem"]["neden"]
+
+
+def test_katalog_disi_ad_tahmini_reposla_dogrulanir_404_bosluk_degil(modelli, monkeypatch):
+    def gh_oku(yol, parametre=None, ham=False):
+        if yol.endswith("/readme"):
+            return "# x\nA markdown linter."
+        if yol == "repos/o/var":
+            return json.dumps({"full_name": "o/var", "html_url": "https://github.com/o/var",
+                               "stargazers_count": 3})  # fmt: skip
+        if yol == "repos/o/kota":
+            raise ovm.Taranamadi("HTTP", None, ag.Http(503))
+        raise ovm.Taranamadi("gh: Not Found", None, ag.Http(404))
+
+    monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
+    s = sonuc()
+    s["ad_tahmini"] = {
+        "verilen": ["o/iyi", "o/var", "o/uydurma", "yalniz-ad"],
+        "bulunan": ["o/iyi"],
+    }
+    s["adaylar"] += [{"ad": f"o/d{i}", "link": "", "aciklama": "x", "kaynak": ["hn"]}
+                     for i in range(30)]  # fmt: skip
+    sorulan = []
+    with butce.kayit() as arama:
+        arama["atlanan"].append("q · bütçe")
+        hakem.degerlendir(s, lambda istem: sorulan.append(istem) or CEVAP)
+    assert s["hakem"]["butce_disi"] == 1
+    assert '"name": "o/var"' in sorulan[0] and "o/uydurma" not in sorulan[0]
+    assert next(a for a in s["adaylar"] if a["ad"] == "o/var")["kaynak"] == ["model"]
+    assert not any("okunamadı" in n for n in s["hakem"]["eksik"])  # 404 boşluk değil
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/kota"], "bulunan": []}}
+    adlar, okunamadi, denenen = hakem.ad_tahminleri(s)
+    assert (adlar, okunamadi, denenen) == ([], 1, 1)
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/uydurma"], "bulunan": []}}
+    assert hakem.ad_tahminleri(s) == ([], 0, 1)  # 404 uydurmadır, okunamadı değil
+    s = sonuc() | {"ad_tahmini": {"verilen": ["o/var", "o/uydurma"], "bulunan": []}}
+    assert hakem.ad_tahminleri(s) == (["o/var"], 0, 1)  # doğrulanan havuzdadır: paydada bir kez
+
+
+def test_ayni_aile_secilirse_hukumde_not(hakemli, monkeypatch):
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "codex")
+    s = sonuc()
+    hakem.degerlendir(s, sor_sahte([]))
+    assert s["hakem"]["notlar"] == ["arayan ve yargılayan aynı aile (codex)"]
+    assert "arayan ve yargılayan aynı aile (codex)" in kt.tablo(s, [])
+
+
+def test_okunamayan_readme_sayilir_404_sayilmaz(monkeypatch):
+    def gh_oku(yol, parametre=None, ham=False):
+        durum = {"repos/o/yok/readme": 404, "repos/o/kota/readme": 503}.get(yol)
+        if durum:
+            raise ovm.Taranamadi("HTTP", None, ag.Http(durum))
+        return "# ok\nfine"
+
+    monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
+    adaylar = [{"ad": a} for a in ("o/yok", "o/kota", "o/ok", "yalniz-ad")]
+    assert hakem.readme_oku(adaylar) == 1 and adaylar[2]["readme_hakem"] == "ok fine"
+
+
+def _ikinci_sahte(sorulan, ikinci_dusur=False):
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        if '"text": "Lint markdown."' in istem:  # ilk bakış: iş kanıtlı, girdi (lint) bilinmiyor
+            ilk = [{"c": 1, "s": "met", "q": "a markdown linter"}]
+            return {"items": [{"id": v["id"], "checks": ilk, "why": "ilk"} for v in veri]}
+        if ikinci_dusur:
+            raise km.ModelYok("claude 1")
+        assert '"text": "lint markdown"' in istem  # yalnız bilinmeyen girdi koşulu
+        return {"items": [{"id": v["id"], "checks": [{"c": 1, "s": "met",
+                           "q": "it can lint markdown deeply"}], "why": "ikinci"}
+                          for v in veri if v["name"] == "o/iyi"]}  # fmt: skip
+
+    return sor
+
+
+def test_ikinci_bakis_yalniz_derinde_tam_readme_ile_bilinmeyeni_sorar(modelli, monkeypatch):
+    uzun = (
+        "# iyi\nA markdown linter.\n\n" + "filler text. " * 200 + "\n\nIt can lint markdown deeply."
+    )
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun if "o/iyi" in yol else (
+        "# node\nA markdown linter."))  # fmt: skip
+    sorulan = []
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte(sorulan))  # hızlı kip: tek çağrı
+    assert len(sorulan) == 1 and s["hakem"]["hukum"] == "dogrula"
+    sorulan.clear()
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte(sorulan), derin=True)
+    assert "It can lint markdown deeply." in sorulan[-1]  # ilk bakış önbellekten
+    assert s["hakem"]["hukum"] == "kullan" and s["adaylar"][0]["ad"] == "o/iyi"
+    assert "ikinci bakış: 2 aday, 1 koşul kanıtlandı" in s["hakem"]["notlar"]
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun + " v2")  # önbellek ıskası
+    s = sonuc()
+    hakem.degerlendir(s, _ikinci_sahte([], ikinci_dusur=True), derin=True)
+    assert s["hakem"]["hukum"] == "dogrula"
+    assert any("ikinci bakış düştü" in n for n in s["hakem"]["notlar"])
+
+
+def test_odakli_readme_bas_ve_kosul_paragraflari():
+    from omurga.kesif.kurallar import hakem as kh
+
+    kisa = "kısa metin"
+    assert kh.odakli_readme(kisa, {"matrix"}) == kisa
+    uzun = "A" * 9000 + "\n\nilgisiz " * 2000 + "\n\nsends to Matrix rooms\n\n" + "B" * 30000
+    sonuc_ = kh.odakli_readme(uzun, {"matrix"})
+    assert len(sonuc_) <= kh.TAM_README and sonuc_.startswith("A" * 100)
+    assert "sends to Matrix rooms" in sonuc_ and "B" * 100 not in sonuc_
+
+
+def test_ikinci_bakis_yalniz_dogrula_adaylari_karma_sirada_bilineni_ezmez(modelli, monkeypatch):
+    """İkinci bakış yalnız işi kanıtlı (doğrula) adayları sorar, adaylar ilk bakıştaki gibi ad
+    karmasıyla ve sıra bilgisi olmadan gider; kanıtlı durum ikinci bakışta ezilmez."""
+    from omurga.kesif.kurallar import hakem as kh
+
+    amac = kam.birlestir({"is": "Lint markdown.", "must": [
+        {"metin": "lint markdown", "kaynak": "girdi"}, {"metin": "fix files", "kaynak": "girdi"}]},
+        None)  # fmt: skip
+    kosul = [kh.is_kosulu(amac, "x", is_varsayim=False), *kam.kosullar(amac)]
+    adlar = ["o/z", "o/b", "o/uygun", "o/a"]  # sıra: o/z önde
+    s = {"aranan": "x", "amac": amac, "adaylar": [{"ad": a} for a in adlar]}
+    durum = {"o/z": {1: "met", 2: "met", 3: "unknown"}, "o/b": {1: "met", 2: "unknown", 3: "met"},
+             "o/uygun": {1: "met", 2: "met", 3: "met"},
+             "o/a": {1: "met", 2: "unknown", 3: "met"}}  # fmt: skip
+    yargi = ({a: kh.etiket(kosul, d) for a, d in durum.items()}, durum)
+    readme = "It does not lint markdown or fix files at all, sadly."
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: readme)
+    sorulan = []
+
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        bozan = [{"c": c, "s": "violated", "q": "does not lint markdown or fix files"}
+                 for c in (1, 2)]  # fmt: skip
+        return {"items": [{"id": v["id"], "checks": bozan, "why": "w"} for v in veri]}
+
+    (etiketler, durumlar), _ = hakem.ikinci_bakis(s, kosul, yargi, ("claude\nsonnet", sor))
+    veri = json.loads(sorulan[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+    beklenen = kh.havuz([{"ad": a} for a in ("o/z", "o/b", "o/a")])
+    assert [(v["id"], v["name"]) for v in veri] == [(i, a["ad"]) for i, a in beklenen]
+    assert durumlar["o/z"][2] == "met" and durumlar["o/b"][3] == "met"  # kanıtlı ezilmez
+    assert durumlar["o/z"][3] == "violated" and etiketler["o/z"][0] == "elendi"
+
+
+def test_ikinci_bakisin_sure_kutusu_120(hakemli, monkeypatch):
+    sureler, asil = [], hakem.sorucu
+
+    def sorucu(aile, model, sure=None):
+        sureler.append(sure)
+        return _ikinci_sahte([])
+
+    monkeypatch.setattr(hakem, "sorucu", sorucu)
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: "# x\nA markdown linter.")
+    hakem.degerlendir(sonuc(), derin=True)
+    assert sureler == [None, hakem.IKINCI_SURE] and hakem.IKINCI_SURE == 120
+    kosulan = []
+    cikti = json.dumps({"type": "result", "structured_output": CEVAP, "num_turns": 1})
+    monkeypatch.setattr(
+        claude_cli, "kos", lambda _k, ortam: kosulan.append(ortam) or (0, cikti, "")
+    )
+    asil("claude", "sonnet", hakem.IKINCI_SURE)("istem")
+    assert kosulan[-1].zaman_asimi == 120
