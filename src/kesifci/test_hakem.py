@@ -340,7 +340,7 @@ def test_havuz_parcalari_ayni_anda_her_aday_bir_kez_dusen_parca_yargilanmamis(ha
     sorulan: list[list[dict]] = []
 
     def veriler(istem):
-        return json.loads(re.search(r"<<<DATA \w+>>>\n(.*)\n<<<END", istem, re.S)[1])
+        return json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", istem)[1])
 
     def sor(istem):
         sorulan.append(p := veriler(istem))
