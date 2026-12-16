@@ -9,11 +9,14 @@ import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from omurga.kesif import hak, toplu
+from omurga.kesif import hak, onbellek, toplu
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Taranamadi, json_oku
 from omurga.kesif.kurallar import siralama, temel
 
+TAZELENEN = 40  # ilk adaylar: canlı ad ve ölçü (tek GraphQL isteği)
+TAZE_ALANLAR = ("ad", "link", "yildiz", "son_itme", "lisans", "acik_kayit", "sahip", "arsiv",
+                "aciklama")  # fmt: skip
 ZENGIN_AZAMI, SCORECARD_AZAMI, README_AZAMI, EKOSISTEM_AZAMI = 15, 5, 10, 20
 EKOSISTEM = {
     "Python": "pypi",
@@ -50,6 +53,42 @@ def zenginlestir(adaylar: dict[str, temel.Aday], taranamadi: dict[str, str]) -> 
                 yok.append(a["ad"].lower())
                 del adaylar[anahtar]
     return yok
+
+
+def _canli(ad: str) -> temel.Aday | None:
+    """Deponun koşu belleğindeki canlı satırı (ağa çıkmaz); yoksa None."""
+    if (metin := onbellek.bak(toplu.anahtar(f"repos/{ad}", None, False))) is None:
+        return None
+    try:
+        return temel.aday_repodan(json_oku(metin))
+    except kk.HATA:
+        return None
+
+
+def tazele(sonuc: dict[str, Any], ek_adlar: Sequence[str] = ()) -> None:
+    """İlk `TAZELENEN` adayın, web adaylarının ve `ek_adlar`ın (hakem havuzu) bugünkü adı ve ölçüsü
+    tek toplu GraphQL okumasından (açıksa; tek tek REST'e düşmez): taşınan depo önceki satırıyla
+    birleşir (aynı depo iki yer harcamaz), katalogdan gelen bayat ölçü ve arşiv işareti yenilenir.
+    Okunamayan aday olduğu gibi kalır."""
+    web = (sonuc.get("web") or {}).get("adaylar", [])
+    adlar = [a["ad"] for a in [*sonuc["adaylar"][:TAZELENEN], *web]] + list(ek_adlar)
+    adlar = [ad for ad in adlar if temel.depo_mu(ad)]
+    toplu.onoku(adlar)
+    istenen, satirlar = {ad.lower() for ad in adlar}, {}
+    for a in sonuc["adaylar"]:
+        if a["ad"].lower() in istenen and (canli := _canli(a["ad"])):
+            a.update({k: canli[k] for k in TAZE_ALANLAR if canli[k] != "?"})
+            a.pop("katalog_bayat", None)
+        ilk = satirlar.setdefault(a["ad"].lower(), a)
+        if ilk is not a:
+            ilk["kaynak"] = list(dict.fromkeys([*ilk["kaynak"], *a["kaynak"]]))
+    sonuc["adaylar"] = list(satirlar.values())
+    for w in web:
+        w["ad"] = canli["ad"] if (canli := _canli(w["ad"])) else w["ad"]
+    for tasiyan, alan in ((sonuc.get("ad_tahmini"), "bulunan"), (sonuc, "dizin_komsu"),
+                          (sonuc, "kanal_havuz")):  # fmt: skip
+        if tasiyan and tasiyan.get(alan):
+            tasiyan[alan] = [(_canli(ad) or {"ad": ad})["ad"] for ad in tasiyan[alan]]
 
 
 def bulunamadi(hata: BaseException) -> bool:

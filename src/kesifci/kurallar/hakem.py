@@ -1,4 +1,4 @@
-"""Keşifçi hakemi (saf; tur 10 T4, `LONCA_DENEY_HAKEM=1`): kaynaşmış listenin ilk `HAVUZ` adayı
+"""Keşifçi hakemi (saf; derin koşuda): kaynaşmış listenin ilk `HAVUZ` adayı
 ve modelin doğrulanmış ad tahminleri amaç belirtiminin koşullarıyla (`kurallar/amac.kosullar`)
 hakeme sorulur. Hakem kördür: yalnız ad, açıklama, konu, dil ve README girişini görür; yıldız,
 indirme, sıra görmez, adaylar ad karmasıyla karışık verilir. Aday metni güvenilmeyen veridir:
@@ -10,6 +10,7 @@ etkileyemez); dil koşulu GitHub'ın `language` alanından. İlk koşul işin ke
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,6 +19,11 @@ from omurga.kesif.kurallar.amac import Amac, Kosul
 from omurga.kesif.kurallar.temel import Aday
 
 HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
+SINIR_AZAMI, ALINTI_SATIRI = 400, 20  # harf: sınırlama cümleleri toplamı; en kısa satır
+SINIRLAMA = re.compile(
+    r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
+    r"(?:is|are) not supported|(?:does|do)(?: not|n['’]t) support|kapsam dışı\w*|"
+    r"desteklenm(?:ez|iyor))\b", re.I)  # fmt: skip
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
 ISTEM = """You review whether existing open-source tools satisfy a software need.
@@ -65,8 +71,23 @@ def aday_verisi(a: Aday) -> dict[str, Any]:
         "description": "" if aciklama == "?" else aciklama[:300],
         "topics": list(a.get("konular") or [])[:15],
         "language": str(a.get("dil") or ""),
-        "readme": str(readme)[:azami],
+        "readme": str(readme)[: azami + SINIR_AZAMI],
     }
+
+
+def sinirlamalar(metin: str) -> str:
+    """README'nin "desteklenmiyor, kapsam dışı, sınırlamalar" cümleleri (en çok `SINIR_AZAMI` harf,
+    düz metin): sonda duran bu not hakemin gördüğü girişe girmezse şartı çiğneyen araç "uygun"
+    kalıyordu (kilitli L2, 16.12: "kanunlar kapsam dışıdır")."""
+    secilen, boy = [], 0
+    for satir in metin[: TAM_README * 5].splitlines():
+        duz = " ".join(re.sub(r"[#*_`>|]", "", satir[:400]).split())
+        if SINIRLAMA.search(duz) and len(duz) >= ALINTI_SATIRI and duz not in secilen:
+            secilen.append(duz[: SINIR_AZAMI // 2])
+            boy += len(secilen[-1]) + 1
+            if boy >= SINIR_AZAMI:
+                break
+    return " ".join(secilen)[:SINIR_AZAMI]
 
 
 def odakli_readme(metin: str, terimler: set[str]) -> str:
@@ -114,12 +135,18 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
 def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) -> dict[int, str]:
     """Koşul başına kanıtlı durum: alıntısı adayın açıklama ya da README'sinde kurala ve yön
     tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil, lisans ve yapım dışlaması
-    ("built with Electron") GitHub alanlarından; öteki her şey "unknown"."""
+    ("built with Electron") GitHub alanlarından, README'de kanıtı olmayan zorunlu GitHub
+    konularından (`kanit.konu_karsilar`); öteki her şey "unknown"."""
     v = aday_verisi(a)
     dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
     for d in denetimler:
-        if d["c"] in durum and kanit.yonlu(kosul[d["c"] - 1], d, dizi, v["name"]):
+        if d["c"] not in durum:
+            continue
+        k = kosul[d["c"] - 1]
+        if kanit.yonlu(k, d, dizi, v["name"]) or (
+            (k["tur"], d["s"]) == ("is", "met") and kanit.metinde_gecer(k["metin"], dizi)
+        ):
             durum[d["c"]] = d["s"]
     for i, k in enumerate(kosul, 1):
         if k.get("alan") == "dil":
@@ -128,6 +155,12 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
             durum[i] = s
         elif k["tur"] == "must_not" and durum[i] == "unknown":  # README kanıtı önceliklidir
             durum[i] = kanit.yapim_durumu(k["metin"], v["language"], v["topics"])
+        elif k["tur"] == "must" and durum[i] == "unknown":
+            durum[i] = "met" if kanit.konu_karsilar(k["metin"], v["topics"]) else "unknown"
+        elif (
+            k["tur"] == "is" and durum[i] == "unknown" and kanit.is_konusu(k["metin"], v["topics"])
+        ):
+            durum[i] = "met"
     return durum
 
 
@@ -143,7 +176,7 @@ def girdi_haric(kosul: list[Kosul]) -> list[int]:
 
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:
     """(etiket, kanıtla karşılanan zorunlu sayısı; iş dahil). Etiket: `elendi` (kaynağı "girdi"
-    olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.YON`), `uygun` (iş ve bütün "girdi"
+    olan bir koşulu kanıtla çiğniyor; iş koşulu elemez, `kanit.eler`), `uygun` (iş ve bütün "girdi"
     zorunluları kanıtlı, şüpheli istenmeyen yok), `is_kanitli` (iş kanıtlı, ötekiler eksik),
     `varsayim_ihlal` (iş kanıtsız; varsayım ya da iş çiğnenmiş: geriletir), `kismen` (iş kanıtsız,
     bir zorunlu kanıtlı), `bilinmiyor` (kanıt yok).

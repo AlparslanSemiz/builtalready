@@ -1,11 +1,11 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
 [--kol <ad>] [--json] [--yildizli] [--modelsiz] [--derin] [--amac … --kisit … --haric … --bicim …
 --ihtiyac-json <dosya|->]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
-Tarama modelsiz, anahtarsız uçlar (`omurga/kaynaklar.toml`, `kaynaklari.py`, `zengin.py`). Uzun
-cümlede model yolu (`model.py`; `--modelsiz` kapatır); çağıranın amacı `amac.py`, web `web.py`;
-deney anahtarları (`LONCA_DENEY_*`, `LONCA_WEB`) kapalıyken davranış aynı. Sıralama yalnız yıldız
-değildir. Depoya yazmaz, kabuk açmaz; hata veren kaynak "taranamadı" olur, değer uydurulmaz.
-Kararı model verir (`.claude/skills/once-var-mi/SKILL.md`). `--olc`, `--sinav`: `sinav`."""
+Tarama modelsiz, anahtarsız uçlar (`omurga/kaynaklar.toml`, `kaynaklari.py`, `zengin.py`). Tek
+sözcük değilse model yolu (`model.py`; `--modelsiz` kapatır); `--derin`: amaç belirtimi
+(`amac.py`), web'de iki aile (`web.py`) ve hakem (`hakem.py`). Sıralama yalnız yıldız değildir.
+Depoya yazmaz, kabuk açmaz; hata veren kaynak "taranamadı" olur, değer uydurulmaz. Kararı model
+verir (`.claude/skills/once-var-mi/SKILL.md`). `--olc`, `--sinav`: `sinav`."""
 
 import functools
 import json
@@ -103,15 +103,17 @@ def tara(
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
             if km.modele_sorulur(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
-        web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        web.ekle(sonuc, sorgu, on.web)  # `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        zg.tazele(sonuc)  # bugünkü ad ve ölçü: aynı depo iki kez çıkmaz, arşivli belli olur
         sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())
-        hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
+        hakemli = not on.kapali and km.amac.acik(on.derin)  # düşerse hüküm yok, sonuç tam
         kk.ilerle("puanlıyor: deps.dev, kalite")
         depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
         puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
         ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
+            zg.tazele(sonuc, havuz_adlari(sonuc))  # sonradan eklenen kanal adayları da tekil
             toplu.readme_onoku(havuz_adlari(sonuc))  # hakemin README'leri tek tek değil, toplu
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)

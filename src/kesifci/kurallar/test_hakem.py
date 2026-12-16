@@ -222,3 +222,19 @@ def test_kullan_satiri_istenmeyen_icin_bilgi_yoksa_soyler():
     h = _uygula(s, [("o/a", [IS, LINT])])
     assert h["hukum"] == "kullan"
     assert "öndekinde istenmeyen için bilgi yok: Node.js)" in hukum.ozet_satiri(h)
+
+
+def test_readme_sonundaki_sinirlama_hakeme_gider():
+    """Kilitli L2 (16.12): "kanunlar kapsam dışıdır" README'nin sonundaydı, hakem girişi görüp
+    "kullan" dedi."""
+    metin = (
+        "# radar\nCompares regulation texts.\n\n" + "dolgu satırı.\n" * 300
+        + "## Bilinen sınırlamalar\n- Kanunlar, tebliğler **henüz kapsam dışıdır**.\n"
+        + "- Windows is not supported at the moment.\n- kısa limitation\n" + "x " * 900
+    )  # fmt: skip
+    sinir = kh.sinirlamalar(metin)
+    assert "Kanunlar, tebliğler henüz kapsam dışıdır." in sinir
+    assert "Windows is not supported at the moment." in sinir and len(sinir) <= kh.SINIR_AZAMI
+    assert kh.sinirlamalar("It supports everything.\n" * 5) == ""
+    uzun = kh.sinirlamalar("This long feature is not supported " + "a" * 390 + "\n")
+    assert len(uzun) <= kh.SINIR_AZAMI // 2

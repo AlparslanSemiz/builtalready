@@ -51,17 +51,17 @@ def modele_sorulur(sorgu: str) -> bool:
 
 def oneri(
     sorgu: str, sor: Callable[[str], dict] | None = None, taze: bool = False,
-    girdi: kam.Amac | None = None,
+    girdi: kam.Amac | bool | None = None,
 ) -> Cevap:  # fmt: skip
     """Sorgunun model önerisi {"queries", "names"}, tanı notu, cevap veren aile ve düşenler
-    (`model_cagri.ailece`: Codex, düşerse Claude; verilen `sor` yalnız ilk aile). Amaç belirtimi
-    açıkken (`amac.acik` ya da çağıranın amacı `girdi`) aynı tek çağrı belirtimi de verir
-    (şema `kesif_amac`; çağıranın amacı istemde)."""
-    if girdi is None and not amac.acik():
-        soru = Soru(f"{SURUM}\n{sorgu}", ISTEM + sorgu, "kesif_model")
-    else:
-        istem = amac.istem(sorgu, girdi)
+    (`model_cagri.ailece`: Codex, düşerse Claude; verilen `sor` yalnız ilk aile). `girdi` çağıranın
+    amacı ya da True ise (yoksa `amac.acik`) aynı tek çağrı amaç belirtimini de verir (şema
+    `kesif_amac`; çağıranın amacı istemde)."""
+    if girdi or (girdi is None and amac.acik()):
+        istem = amac.istem(sorgu, girdi if isinstance(girdi, dict) else None)
         soru = Soru(f"amac{amac.SURUM}\n{istem}", istem, "kesif_amac")
+    else:
+        soru = Soru(f"{SURUM}\n{sorgu}", ISTEM + sorgu, "kesif_model")
     aileler = aile.sirali("oneri")
 
     def sorucu(a: str) -> Callable[[str], dict]:
@@ -139,7 +139,7 @@ def _amacli(
     else:
         kk.ilerle("model: öneri isteniyor (amaç belirtimi; Codex, düşerse Claude)")
         with kk.havuz(1) as havuz:
-            onerisi = havuz.submit(oneri, sorgu, sor, False, on.girdi)
+            onerisi = havuz.submit(oneri, sorgu, sor, False, on.girdi or True)
             _bekle(onerisi)
     try:
         o: dict | None = onerisi.result().veri
@@ -178,7 +178,7 @@ def genislet(
     `sonuc["model"]` nedeni söyler. Alt sorgular hafiftir (`butce.hafif`): ecosyste.ms
     kaynaşmış listeye çağıranda (`once_var_mi.tara`) bir kez."""
     on = on or Hazir()
-    amacli = on.girdi is not None or amac.acik()
+    amacli = on.girdi is not None or amac.acik(on.derin)
     if amacli:
         sonuc, onerisi = _amacli(sorgu, tara, sor, on)
     else:

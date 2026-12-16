@@ -55,7 +55,7 @@ def _yon(readme, c, s, q, *, ad="o/x"):
 
 def test_alintinin_yonu_tablodan():
     """Denetim bulgusu: "Docker is not required" ihlal, "Does not support Matrix" karşılandı
-    sayılıyordu; yön kuralı `kanit.YON`."""
+    sayılıyordu; yön kuralı `kanit.yonlu`."""
     yok = "Docker is not required. It does not support Matrix rooms."
     assert _yon(yok, 3, "violated", "Docker is not required") == "unknown"
     assert _yon(yok, 3, "met", "Docker is not required") == "met"
@@ -89,7 +89,7 @@ def test_ilgisiz_alinti_rakibi_eletemez():
 def test_is_ihlali_elemez_yalniz_geriletir():
     durum = {1: "violated", 2: "unknown", 3: "unknown"}
     assert kh.etiket(KOSUL, durum)[0] == "varsayim_ihlal"
-    assert kanit.YON[("is", "violated")].eler is False
+    assert not kanit.eler("is") and kanit.eler("must") and kanit.eler("must_not")
     assert _yon("It is a static site generator.", 1, "violated", "a static site generator") == (
         "violated")  # fmt: skip
 
@@ -238,3 +238,96 @@ def test_supheli_dil_kullani_engeller_elemez_readme_kaniti_onceliklidir():
     assert ay["dogrula"] == ["written in Python (GitHub dili öyle diyor; istenmiyordu)"]
     durum = kh.dogrulanan(aday, kosul, [is_, {"c": 2, "s": "met", "q": "not written in Python"}])
     assert durum[2] == "met" and kh.etiket(kosul, durum)[0] == "uygun"
+
+
+@pytest.mark.parametrize(
+    ("metin", "tur", "lisans", "durum"),
+    [
+        ("open source", "must", "MIT", "met"),  # README demese de (umami, gerçek koşu 16.12)
+        ("open-source", "must", "AGPL-3.0", "met"),
+        ("open source", "must", "NOASSERTION", None),
+        ("open source", "must", "yok", None),
+        ("proprietary software", "must_not", "Apache-2.0", "met"),
+        ("closed-source", "must_not", "yok", None),
+    ],
+)
+def test_acik_kaynak_kosulu_bilinen_lisansla_karsilanir(metin, tur, lisans, durum):
+    assert kanit.lisans_durumu(metin, tur, lisans) == durum
+
+
+@pytest.mark.parametrize(
+    ("metin", "konular", "karsilar"),
+    [
+        ("runs on Linux", ["launcher", "linux", "qt"], True),
+        ("Matrix notifications", ["matrix", "notification"], True),
+        ("Matrix notifications", ["matrix"], False),  # yarısı yetmez
+        ("single binary", ["golang"], False),
+        ("uses it", ["uses"], False),  # anlamlı sözcük yok
+    ],
+)
+def test_zorunlu_kosul_github_konusundan_karsilanir(metin, konular, karsilar):
+    assert kanit.konu_karsilar(metin, konular) is karsilar
+
+
+def test_konu_kaniti_is_icin_gecmez_ihlali_ezmez():
+    kosul = [{"tur": "is", "metin": "linux launcher", "kaynak": "girdi"},
+             {"tur": "must", "metin": "runs on Linux", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/x", "aciklama": "Not available on Linux.", "dil": "C++",
+            "konular": ["linux", "launcher"], "readme_hakem": ""}  # fmt: skip
+    assert kh.dogrulanan(aday, kosul, []) == {1: "unknown", 2: "met"}
+    ihlal = [{"c": 2, "s": "violated", "q": "not available on linux"}]
+    assert kh.dogrulanan(aday, kosul, ihlal)[2] == "violated"
+
+
+@pytest.mark.parametrize(
+    ("k", "durum", "alinti", "kanit_mi"),
+    [  # gerçek koşunun (kilitli L1, 16.12) reddettiği doğru alıntılar ve karşı örnekleri
+        (("is", "web analytics"), "met", "self-hostable, cookie-free website analytics", True),
+        (
+            ("is", "web analytics"),
+            "met",
+            "web analytics without relying on external services",
+            True,
+        ),
+        (("must", "cookieless tracking"), "met", "No cookies", True),
+        (("must", "cookieless tracking"), "met", "It works without cookies", True),
+        (("must", "cookieless tracking"), "met", "uses cookies to track visitors", False),
+        (("must", "cookieless tracking"), "violated", "uses cookies to track visitors", True),
+        (("must", "privacy-friendly"), "met", "privacy-friendly, and cookie-free analytics", True),
+        (("must_not", "requires cookies"), "met", "completely cookie free", True),
+        (("must_not", "requires cookies"), "violated", "completely cookie free", False),
+        (("must_not", "no offline mode"), "violated", "has no offline mode", True),
+        (("must", "runs on Linux"), "met", "not available on Linux yet", False),
+        (("must", "Plugin support"), "met", "Extensible", False),  # tek sözcük
+        (("is", "uptime monitor"), "met", "a tool", False),  # kısa, koşulu anmıyor
+    ],
+)
+def test_olumsuzluk_ait_oldugu_sozcuge_gore(k, durum, alinti, kanit_mi):
+    dizi = kanit.metin("", f"Intro text here. {alinti}. And more.")
+    kosul = {"tur": k[0], "metin": k[1], "kaynak": "girdi"}
+    assert kanit.yonlu(kosul, {"s": durum, "q": alinti}, dizi, "o/x") is kanit_mi
+
+
+def test_is_tek_konudan_kanitlanir_dagilmis_konulardan_degil():
+    assert kanit.is_konusu("static site generation", ["go", "static-site-generator"])  # hugo
+    assert not kanit.is_konusu("static site generation", ["static", "site", "generator"])
+    assert not kanit.is_konusu("monitoring", ["monitoring"])  # tek sözcük fazla genel
+
+
+def test_is_alintisi_eksik_kopyalansa_da_sozcukleri_metindeyse_kanitli():
+    """umami (gerçek koşu): hakem "met" dedi, alıntıyı birebir kopyalamadı."""
+    kosul = [{"tur": "is", "metin": "self-hosted web analytics", "kaynak": "girdi"},
+             {"tur": "must", "metin": "self-hosted web analytics", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/x", "aciklama": "Web and product analytics platform.", "konular": [],
+            "dil": "", "readme_hakem": "Self-hosted on your server, or in the cloud."}  # fmt: skip
+    denetim = [{"c": c, "s": "met", "q": "self-hosted or in the cloud"} for c in (1, 2)]
+    assert kh.dogrulanan(aday, kosul, denetim) == {1: "met", 2: "unknown"}  # yalnız iş
+    assert kh.dogrulanan(aday, kosul, []) == {1: "unknown", 2: "unknown"}  # hakem demediyse yok
+    yok = aday | {"readme_hakem": "It is not self-hosted."}
+    assert kh.dogrulanan(yok, kosul, denetim)[1] == "unknown"
+
+
+def test_olumsuzluk_virgulu_asmaz_alintinin_onunde_de():
+    d = kanit.metin("", "No cookies, self-hosted or in the cloud. No Docker required.")
+    assert kanit.gecerli("self-hosted or in the cloud", d)
+    assert not kanit.gecerli("Docker required", d, kosullu=True)
