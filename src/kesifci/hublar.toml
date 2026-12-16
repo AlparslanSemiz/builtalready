@@ -1,0 +1,302 @@
+# Kaynak dizininin hub kaydı (I-408; alanlar/kesif.md §3 iş 2.2): insanların iyi araçları topladığı yerler.
+# Makine okur (`omurga/kesif/kaynak_kur.py`); her satır gerçek çağrıyla denendi (son_bakis).
+# durum: alindi (dizine girer), adres (meşru makine-okur yol yok: yalnız haritada adres), elendi (neden).
+# bicim: okuyucu (`kaynak_okur.py`): awesome-secim, awesome, awesome-aile, markdown, cncf,
+#   koleksiyon, konu, csv, yigin. Adresi bölüm adresiyle aynı satır (konu sayfası, soru) araç değil maden adresidir.
+# Lisans boşsa depoda lisans yok: dizin yalnız bu makinede, dağıtılmaz; çıktıda kaynak adı görünür.
+
+[[hub]]
+ad = "awesome-listeleri"
+adres = "https://awesome.ecosyste.ms"
+bicim = "awesome-secim"
+lisans = ""
+konu = "awesome listeleri: yıldıza göre ilk `ilk`, madde sayısına göre ilk `buyuk` liste (her liste ayrı hub; lisans liste başına, çoğu CC0)"
+okuma = "seçim https://awesome.ecosyste.ms/api/v1/lists (anonim 5.000/saat; ≈ 10 istek); maddeler listenin README'sinden (list_projects sayfası 5-23 MB: 1.000 listede ≈ 10 GB, elendi)"
+ilk = 800
+buyuk = 200
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "awesome-selfhosted/awesome-selfhosted"
+adres = "https://github.com/awesome-selfhosted/awesome-selfhosted"
+bicim = "awesome"
+lisans = "CC-BY-SA-3.0"
+konu = "kendi sunucunda barındırılan yazılım"
+okuma = "GitHub README (repos/<liste>/readme, çekirdek kota) → Markdown satırları (GitHub dışı adresler dahil)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "awesome-selfhosted/awesome-selfhosted-data"
+adres = "https://github.com/awesome-selfhosted/awesome-selfhosted-data"
+bicim = "-"
+lisans = "NOASSERTION"
+konu = "awesome-selfhosted'ın YAML kaynağı"
+okuma = "software/*.yml"
+durum = "elendi"
+neden = "awesome-selfhosted listesinin kaynağı; aynı maddeler bölüm ve GitHub dışı adresle README'den geliyor. YAML okumak yeni bağımlılık (pyyaml yalnız dev geçişli) ve 1.200+ dosya ister; ek değer yok"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "best-of-lists/best-of"
+adres = "https://github.com/best-of-lists/best-of"
+bicim = "awesome-aile"
+lisans = "CC-BY-SA-4.0"
+konu = "best-of-* ailesi: kök README'nin bağladığı best-of listeleri"
+okuma = "raw README → github.com/<sahip>/best-of-* → her listenin README'si"
+desen = "best-of-"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "cncf/landscape"
+adres = "https://landscape.cncf.io/"
+bicim = "cncf"
+lisans = "Apache-2.0"
+konu = "bulut yerlisi araçlar (kategori › alt kategori)"
+okuma = "https://landscape.cncf.io/data/full.json (robots yok; landscape2'nin kendi veri dosyası)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "piotrkulpinski/open-source-alternatives"
+adres = "https://github.com/piotrkulpinski/open-source-alternatives"
+bicim = "awesome"
+lisans = "CC0-1.0"
+konu = "ticari yazılımın açık kaynak karşılıkları (OpenAlternative'in verisi)"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "analysis-tools-dev/static-analysis"
+adres = "https://github.com/analysis-tools-dev/static-analysis"
+bicim = "awesome"
+lisans = "MIT"
+konu = "statik analiz ve lint araçları"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "github-explore-koleksiyon"
+adres = "https://github.com/collections"
+bicim = "koleksiyon"
+lisans = "CC-BY-4.0"
+konu = "GitHub Explore koleksiyonları (elle seçilmiş depo grupları)"
+okuma = "github/explore git ağacı (çekirdek kota, 1 istek) + raw collections/<ad>/index.md"
+depo = "github/explore"
+kalip = "collections/([^/]+)/index\\.md"
+sayfa = "https://github.com/collections/{}"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "github-explore-konu"
+adres = "https://github.com/topics"
+bicim = "konu"
+lisans = "CC-BY-4.0"
+konu = "GitHub Explore konuları (konu sayfası maden adresidir, araç değil)"
+okuma = "github/explore git ağacı + raw topics/<ad>/index.md"
+depo = "github/explore"
+kalip = "topics/([^/]+)/index\\.md"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "ripienaar/free-for-dev"
+adres = "https://github.com/ripienaar/free-for-dev"
+bicim = "awesome"
+lisans = ""
+konu = "geliştiriciye ücretsiz katmanlı hizmetler"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "serhii-londar/open-source-mac-os-apps"
+adres = "https://github.com/serhii-londar/open-source-mac-os-apps"
+bicim = "awesome"
+lisans = "CC0-1.0"
+konu = "açık kaynak macOS uygulamaları"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "jnv/lists"
+adres = "https://github.com/jnv/lists"
+bicim = "awesome"
+lisans = "CC0-1.0"
+konu = "listelerin listesi (maddeleri başka derlemeler: maden adresi)"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "sindresorhus/awesome"
+adres = "https://github.com/sindresorhus/awesome"
+bicim = "awesome"
+lisans = "CC0-1.0"
+konu = "awesome listelerinin kökü (maddeleri listeler)"
+okuma = "GitHub README (repos/<liste>/readme)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "fmhy"
+adres = "https://fmhy.net/"
+bicim = "markdown"
+lisans = ""
+konu = "fmhy'nin yalnız yazılım ve geliştirici araçları sayfaları (indirme, akış, korsan bölümler alınmaz)"
+okuma = "raw fmhy/edit docs/<sayfa>.md"
+depo = "fmhy/edit"
+dosyalar = ["ai", "developer-tools", "file-tools", "image-tools", "internet-tools", "linux-macos", "privacy", "system-tools", "text-tools"]
+dislanan = "(?i)download|torrent|pira|crack|keygen|warez|\\brom|emulat|stream|movie|film|\\btv\\b|music|anime|manga|\\be?books?\\b|game|activat|mod(ded)? apk|paywall|bypass"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "toolleeo/cli-apps"
+adres = "https://github.com/toolleeo/cli-apps"
+bicim = "csv"
+lisans = ""
+konu = "terminal uygulamaları (kategori, ad, ana sayfa, depo, açıklama)"
+okuma = "raw data/apps.csv"
+depo = "toolleeo/cli-apps"
+dosya = "data/apps.csv"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "ossinsight-koleksiyon"
+adres = "https://ossinsight.io/collections/"
+bicim = "koleksiyon"
+lisans = "Apache-2.0"
+konu = "OSS Insight koleksiyonları (ör. Google Analytics karşılıkları; 138 dosya)"
+okuma = "pingcap/ossinsight git ağacı + raw configs/collections/*.yml"
+depo = "pingcap/ossinsight"
+kalip = "configs/collections/(.+)\\.yml"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "softwarerecs.stackexchange.com"
+adres = "https://softwarerecs.stackexchange.com"
+bicim = "yigin"
+lisans = "CC-BY-SA-4.0"
+konu = "yazılım önerisi soruları (ihtiyaç dili) ve puanı ≥ 1 cevaplardaki bağlantılar (araç)"
+okuma = "api.stackexchange.com 2.3 /questions (anahtarsız 300/gün; bizde ≤ 280/gün, sürdürülebilir)"
+durum = "alindi"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "alternativeto.net"
+adres = "https://alternativeto.net/"
+bicim = "-"
+lisans = ""
+konu = "yazılım alternatifleri"
+okuma = "-"
+durum = "adres"
+neden = "bot engeli (403); API yok. Dolanılmaz: yalnız haritada adres"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "libhunt"
+adres = "https://www.libhunt.com/"
+bicim = "-"
+lisans = ""
+konu = "dil başına açık kaynak kütüphane ve karşılaştırmalar"
+okuma = "-"
+durum = "adres"
+neden = "robots /search'ü yasaklıyor, makine-okur besleme yok: yalnız haritada adres"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "selfh.st"
+adres = "https://selfh.st/apps/"
+bicim = "-"
+lisans = ""
+konu = "kendi sunucunda barındırılan uygulama dizini"
+okuma = "-"
+durum = "adres"
+neden = "yalnız HTML ve site haritası; resmî veri dosyası ya da API yok (sayfa kazımak kural dışı)"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "opensourcealternative.to"
+adres = "https://www.opensourcealternative.to/"
+bicim = "-"
+lisans = ""
+konu = "açık kaynak karşılıklar"
+okuma = "-"
+durum = "adres"
+neden = "yalnız HTML; makine-okur besleme yok"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "relatedrepos.com"
+adres = "https://relatedrepos.com/"
+bicim = "-"
+lisans = ""
+konu = "benzer GitHub depoları"
+okuma = "-"
+durum = "adres"
+neden = "robots /api/ ve /search/results'ı yasaklıyor; web aramalı model adayların 25'ini burada gördü: haritada adres"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "linuxlinks.com"
+adres = "https://www.linuxlinks.com/"
+bicim = "-"
+lisans = ""
+konu = "Linux yazılımı derleme yazıları"
+okuma = "-"
+durum = "adres"
+neden = "beslemeler robots'ta yasak, yapay zekâ botlarına tümden kapalı; yalnız haritada adres"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "saashub.com"
+adres = "https://www.saashub.com/"
+bicim = "-"
+lisans = ""
+konu = "yazılım alternatifleri (SaaS ağırlıklı)"
+okuma = "-"
+durum = "adres"
+neden = "yalnız HTML ve site haritası; API yok"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "openalternative.co"
+adres = "https://openalternative.co/"
+bicim = "-"
+lisans = ""
+konu = "açık kaynak karşılıklar"
+okuma = "-"
+durum = "elendi"
+neden = "/api/alternatives 404; verisi piotrkulpinski/open-source-alternatives olarak zaten alınıyor"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "hacker-news"
+adres = "https://news.ycombinator.com/"
+bicim = "-"
+lisans = ""
+konu = "Show HN ve tartışmalar"
+okuma = "-"
+durum = "elendi"
+neden = "derleme değil akış; üründe zaten canlı kaynak (`hn`, Algolia API)"
+son_bakis = "2026-12-16"
+
+[[hub]]
+ad = "dev.to"
+adres = "https://dev.to/"
+bicim = "-"
+lisans = ""
+konu = "geliştirici yazıları"
+okuma = "-"
+durum = "elendi"
+neden = "API var (dev.to/api/articles) ama yazı akışı, bölümlü derleme değil; web aramalı model zaten okuyor (41 aday)"
+son_bakis = "2026-12-16"
