@@ -20,9 +20,9 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
+from omurga.kesif import butce, kayit, kota, sinav
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
-from omurga.kesif import kayit, sinav
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -91,7 +91,7 @@ def tara(
     önceden alınmış öneri; kapalıysa nedeni yazılır); aranan, kayitta, bakılan, taranamadı,
     adaylar, model. Koşu içinde aynı ağ isteği bir kez gider (`onbellek.kosu`)."""
     veri = kaynaklar.yukle()
-    with kosu():
+    with kosu(), butce.kayit() as arama, kota.sure():
         if km.cumle_mi(sorgu) and model:
             verilen = model if isinstance(model, dict) else None
             sonuc = km.genislet(sorgu, lambda q: _tara(veri, q, kol, yildizli), verilen=verilen)
@@ -103,6 +103,8 @@ def tara(
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
         kayit.isaretle(veri, sonuc)
+    if butce.butce() is not None or arama["atlanan"]:
+        sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
     sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
     sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
     return sonuc
@@ -145,10 +147,11 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     yok = zg.zenginlestir(adaylar, taranamadi)
     kc.katalogdan_doldur(adaylar, yok)
     terim, bugun = kumeler(sorgu, kk.sozluk()), datetime.now(UTC).date()
-    zg.readme_oku(adaylar, terim, taranamadi)
-    komsu = kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
+    hafif = butce.hafif(sorgu)  # deney A1b: model alt sorgusu yalnız aday toplar
+    zg.readme_oku({} if hafif else adaylar, terim, taranamadi)
+    komsu = [] if hafif else kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)
-    if any(k["tarama"] == "ecosystems" for k in secilen):
+    if not hafif and any(k["tarama"] == "ecosystems" for k in secilen):
         zg.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
     kk.ilerle(f"bitti: {sorgu[:60]} ({len(sirali)} aday)")

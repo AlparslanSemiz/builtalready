@@ -20,10 +20,11 @@ from concurrent.futures import Future, wait
 from pathlib import Path
 from typing import Any
 
+from omurga.kesif import butce, onbellek
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
-from omurga.kesif import onbellek
 from omurga.kesif import paketler as kp
+from omurga.kesif import zengin as zg
 from omurga.kesif._dis import (
     CodexGoz,
     Taranamadi,
@@ -183,7 +184,8 @@ def genislet(
         sonuc["model"] = f"model yolu kullanılamadı: {yok}"
         return sonuc
     kk.ilerle(f"model sorguları taranıyor ({len(o['queries'])})")
-    ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
+    with butce.alt_sorgular(o["queries"]):  # bütçe ve tek zenginleştirme deneyi (A1, A1b)
+        ekler = _alt_sorgular(o["queries"], tara, sonuc["taranamadi"])
     try:
         sozluk = kk.sozluk()  # ad çakışmasında cümle ve model sorgularıyla örtüşen depo
         kumeler = [k for q in (sorgu, *o["queries"]) for k in siralama.kumeler(q, sozluk)]
@@ -197,6 +199,8 @@ def genislet(
     listeler = [e["adaylar"] for e in ekler]
     sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], listeler, adlar)
     kt.bulunamayani_cikar(sonuc)  # özgünde okunmamış, alt sorguda 404 dönen depo da çıkar
+    if butce.tek_zengin():  # deney A1b: alt sorgular hafifti, ecosyste.ms birleşimde bir kez
+        zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
     komsu = [k for e in [sonuc, *ekler] for k in e.get("komsu", [])]
     sonuc["komsu"] = list(dict.fromkeys(komsu))  # alt sorguların komşuları da (tabloda kaynak)
     sonuc["bakilan_kaynaklar"].append("model")

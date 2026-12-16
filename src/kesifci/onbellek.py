@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from pathlib import Path
 
-from omurga.kesif import _dis
+from omurga.kesif import _dis, kota
 
 TAZELIK = 7 * 24 * 3600  # saniye: daha eski kayıt yok sayılır, ağdan tazelenir
 DISK_AZAMI = 50 * 1024 * 1024  # bayt: GitHub disk önbelleğinin tavanı (aşınca en eskiden silinir)
@@ -245,14 +245,21 @@ def github(yol: str, parametre: dict[str, str | int] | None = None, ham: bool = 
     """`omurga.ag.github` ile aynı imza; önbellek açıksa önce diske bakar."""
     dizin = DURUM["dizin"]
     if dizin is None:
-        return _dis.github(yol, parametre, ham)
+        return _ag(yol, parametre, ham)
     anahtar = json.dumps([yol, parametre or {}, ham], sort_keys=True, ensure_ascii=False)
     dosya = dizin / f"{hashlib.sha256(anahtar.encode()).hexdigest()}.txt"
     if (kayit := oku(dosya, TAZELIK, None if ham else saklanir)) is not None:
         _say("disk")
         return kayit[0]
-    metin = _dis.github(yol, parametre, ham)
+    metin = _ag(yol, parametre, ham)
     _say("ag")
     if (ham or saklanir(metin)) and _butceli_yaz(dizin, dosya, metin):
         _say("yazilamadi")
     return metin
+
+
+def _ag(yol: str, parametre: dict[str, str | int] | None, ham: bool) -> str:
+    """Ağ çağrısı; arama öncesi ortak kota ve süre bütçesi (`kota.izin`, deney A2)."""
+    if yol.startswith("search/"):
+        kota.izin()
+    return _dis.github(yol, parametre, ham)

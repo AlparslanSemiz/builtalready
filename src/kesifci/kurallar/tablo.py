@@ -102,6 +102,7 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
         + hucre(", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
+    satirlar += [hucre(sonuc["arama"]["ozet"])] if sonuc.get("arama") else []
     satirlar += [
         f"Taranamadı: {hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc["taranamadi"].items()
