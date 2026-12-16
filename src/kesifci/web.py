@@ -1,7 +1,11 @@
 """Keşifçi'nin web aramalı aday üreticisi (tur 10 T7; kapalıyken araç değişmez). Açma:
-`LONCA_WEB=codex|claude|oto` ya da `--derin` (anahtarsızsa `oto`). `oto`: önce Codex; `WebYok`
-verirse (ör. kullanım sınırı) aynı çağrı bir kez Claude'la. Ölçüm (doğrulama seti, 45 araç)
-iz sürmenin ek kazancını göstermedi: her kipte TEK web çağrısı. Abonelikteki
+`LONCA_WEB=codex|claude|oto|ikisi` ya da `--derin` (anahtarsızsa `ikisi`). `oto` (sınavın web
+kolu): önce Codex; `WebYok` verirse (ör. kullanım sınırı) aynı çağrı bir kez Claude'la (`aile`).
+`ikisi`: iki aile AYNI ANDA arar (az bilinen 40 araçta ilk 10: Claude 30, Codex 25, ikisinden
+biri 33), adaylar birleşir (iki ailenin de bulduğu öne, `web_suz.birlestir`), doğrulama birleşik
+listede bir kez; biri düşerse öteki yeter, biri `aile.GEC_KALMA` sn'yi geçer ve öteki hazırsa
+geç kalan bırakılır (süreç grubu kapanır), notta yazar. Ölçüm (doğrulama seti, 45 araç) iz
+sürmenin ek kazancını göstermedi: aile başına TEK web çağrısı. Abonelikteki
 resmî CLI'a ihtiyaç verilir; amaç belirtimi varsa iş, olmazsa olmazlar ve biçim, istenmeyenler
 yalnız "bunu çiğneyeni getirme" koşulu olarak (arama terimi değil). Claude: `--tools
 WebSearch,WebFetch` (kabuk ve dosya araçları yok), boş geçici dizin; Codex: `--search`,
@@ -13,6 +17,7 @@ dizininin maden haritasından ihtiyaca en ilgili en çok `HARITA_AZAMI` bölüm 
 bunlara bakabilirsin" diye taşır (`kaynak_dizini.maden_haritasi`; yalnız dizinin https adresi)."""
 
 import dataclasses
+import functools
 import hashlib
 import json
 import os
@@ -22,9 +27,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from omurga.kesif import aile, onbellek, web_dogrula
 from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import model_cagri as mc
-from omurga.kesif import onbellek, web_dogrula
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import ModelHatasi, Taranamadi, Uygulanamaz, YalitimHatasi, json_oku, sema
 from omurga.kesif.kurallar import siralama
@@ -45,7 +50,7 @@ SURUM, CLAUDE_MODEL, TUR = "1", "opus", 40
 CAGRI_SURESI = 420  # saniye
 TAZELIK = 30 * 24 * 3600
 WEB_ARACLARI = ("WebSearch", "WebFetch")
-ANAHTAR, OTO = "LONCA_WEB", ("codex", "claude")
+ANAHTAR, OTO, IKISI = "LONCA_WEB", aile.sirali("web"), "ikisi"
 HARITA, HARITA_AZAMI = "LONCA_WEB_HARITA", 5
 HARITA_METNI = "\n\nYou may start with these pages; do not limit yourself to them:\n"
 
@@ -54,11 +59,21 @@ class WebYok(Exception):
     """Web üreticisi bu çağrıda cevap vermedi (neden iletide)."""
 
 
+def secim(istenen: str | None = None) -> str:
+    """`LONCA_WEB` (claude, codex, oto, ikisi) ya da çağıranın istediği (`--derin`: ikisi)."""
+    return os.environ.get(ANAHTAR, "").strip().lower() or (istenen or "")
+
+
+def derin(acik: bool) -> str | None:
+    """`--derin`in istediği web seçimi: iki aile aynı anda (anahtar verilmişse o geçerli)."""
+    return IKISI if acik else None
+
+
 def aileler(istenen: str | None = None) -> tuple[str, ...]:
-    """Denenecek aileler sırasıyla: `LONCA_WEB` (claude, codex, oto) ya da çağıranın istediği
-    (`--derin`: oto); hiçbiri yoksa boş (web kapalı). `oto` önce Codex, sonra Claude."""
-    secim = os.environ.get(ANAHTAR, "").strip().lower() or (istenen or "")
-    return OTO if secim == "oto" else (secim,) if secim in SORUCULAR else ()
+    """Aileler sırasıyla (`secim`): oto ve ikisi önce Codex, sonra Claude; açık tek aile yalnız
+    o; hiçbiri yoksa boş (web kapalı)."""
+    secilen = secim(istenen)
+    return OTO if secilen in ("oto", IKISI) else (secilen,) if secilen in SORUCULAR else ()
 
 
 def istem(ihtiyac: str, amac: dict[str, Any] | None = None) -> str:
@@ -105,7 +120,7 @@ def _claude(istem_: str, sure: float) -> dict:
         try:
             veri = kosucu.kos(istem_, sema.oku("kesif_web"))
         except ModelHatasi as hata:
-            raise WebYok(str(hata)[:80]) from hata
+            raise WebYok(aile.neden("claude", str(hata), kosucu.olcum[-1].get("kota"))) from hata
     if disari := set(kosucu.olcum[-1].get("okunan") or []) - {f"<{a}>" for a in WEB_ARACLARI}:
         raise WebYok(f"web dışı araç çağrısı: {sorted(disari)[:3]}")
     return veri
@@ -119,7 +134,7 @@ def _codex(istem_: str, sure: float) -> dict:
     except mc.ModelYok as yok:
         raise WebYok(str(yok)) from yok
     if (veri := goz.sor(istem_)) is None:
-        raise WebYok(str(goz.olcum[-1].get("hata", "cevap yok")).split(":", 1)[0][:80])
+        raise WebYok(aile.neden("codex", str(goz.olcum[-1].get("hata", "cevap yok"))))
     return veri
 
 
@@ -157,45 +172,47 @@ def sor(aile_: str, istem_: str, sure: float) -> tuple[dict, dict[str, Any]]:
     return veri, {"sure_sn": sure_sn, "onbellek": False}
 
 
-def _tur(aile_: str, istem_: str, sure: float, durum: dict[str, Any]) -> list[ws.WebAday]:
-    """Tek çağrı: cevap, süzgeç, doğrulama; sayaçlar `durum`'a eklenir."""
-    veri, bilgi = sor(aile_, istem_, sure)
+def _tur(aile_: str, istem_: str) -> tuple[list[ws.WebAday], dict[str, Any]]:
+    """Ailenin tek çağrısı (eşzamanlı koşabilir): süzülmüş adaylar ve bilgi (süre, önbellek, ham
+    sayı, süzgeçte düşen); doğrulama çağıranda, birleşik listede bir kez."""
+    veri, bilgi = sor(aile_, istem_, CAGRI_SURESI)
     adaylar, dusen = ws.coz(veri)
-    dogru, dusen2 = web_dogrula.dogrula(adaylar)
-    durum["cagri"] += 1
-    durum["model_sn"] += bilgi["sure_sn"]
-    durum["onbellek"] += bilgi["onbellek"]
-    durum["ham"] += len(veri["candidates"])
-    for ad, sayi in (dusen | dusen2).items():
-        durum["dusen"][ad] = durum["dusen"].get(ad, 0) + sayi
-    return dogru
+    return adaylar, bilgi | {"ham": len(veri["candidates"]), "dusen": dusen}
 
 
-def _ilk(aileler_: tuple[str, ...], istem_: str, durum: dict[str, Any]) -> list[ws.WebAday]:
-    """İlk çağrı: aileler sırayla, her biri bir kez; cevap veren `durum["aile"]`. Hepsi düşerse
-    `WebYok` (nedenler birlikte)."""
-    nedenler = []
-    for aile_ in aileler_:
-        try:
-            bulunan = _tur(aile_, istem_, CAGRI_SURESI, durum)
-        except WebYok as yok:
-            nedenler.append(f"{aile_}: {yok}")
-            continue
-        durum["aile"], durum["dusen_aile"] = aile_, nedenler
-        return bulunan
-    raise WebYok("; ".join(nedenler))
+def _cagir(aileler_: tuple[str, ...], istem_: str, esli: bool) -> tuple[dict, list[str]]:
+    """Ailelerin cevapları ({aile: (adaylar, bilgi)}) ve düşenler: `esli` iki aile aynı anda
+    (`aile.esli`), değilse sırayla ilk cevap veren (`aile.dene`). Hiçbiri yoksa `WebYok`."""
+    if esli and len(aileler_) > 1:
+        hazir, dusen = aile.esli(aileler_, functools.partial(_tur, istem_=istem_), WebYok)
+        if not hazir:
+            raise WebYok("; ".join(dusen))
+        return hazir, dusen
+    cevap, aile_, dusen = aile.dene(aileler_, functools.partial(_tur, istem_=istem_), WebYok)
+    return {aile_: cevap}, dusen
 
 
-def uret(ilk: str, aileler_: tuple[str, ...]) -> dict[str, Any]:
-    """Web adayları, tek çağrı (`_ilk`). Dönen: aile (cevap veren), adaylar, sayaçlar, süre,
-    not, eksik (her zaman False: tek çağrı ya cevap verir ya `WebYok`)."""
-    durum: dict[str, Any] = {"cagri": 0, "model_sn": 0.0, "onbellek": 0, "ham": 0, "dusen": {},
-                             "bas": time.monotonic()}  # fmt: skip
-    bulunan = _ilk(aileler_, ilk, durum)
-    not_ = f"{durum['aile']}, tek çağrı"
-    not_ += f"; düşen: {'; '.join(durum['dusen_aile'])}" if durum["dusen_aile"] else ""
-    durum["sure_sn"] = round(time.monotonic() - durum.pop("bas"), 1)
-    return durum | {"adaylar": bulunan, "eksik": False, "not": not_}
+def uret(ilk: str, aileler_: tuple[str, ...], esli: bool = False) -> dict[str, Any]:
+    """Web adayları: aile başına tek çağrı (`_cagir`), birleşik liste bir kez doğrulanır.
+    Dönen: aile (cevap veren; ikisi "claude+codex"), adaylar, sayaçlar, süre, not, eksik (her
+    zaman False: ya bir aile cevap verir ya `WebYok`)."""
+    bas = time.monotonic()
+    hazir, dusen_aile = _cagir(aileler_, ilk, esli)
+    sirali = [hazir[a] for a in aileler_ if a in hazir]
+    dogru, dusen2 = web_dogrula.dogrula(ws.birlestir(*(adaylar for adaylar, _ in sirali)))
+    durum: dict[str, Any] = {"cagri": len(sirali), "model_sn": 0.0, "onbellek": 0, "ham": 0,
+                             "dusen": dict(dusen2)}  # fmt: skip
+    for _, bilgi in sirali:
+        durum["model_sn"] += bilgi["sure_sn"]
+        durum["onbellek"] += bilgi["onbellek"]
+        durum["ham"] += bilgi["ham"]
+        for ad, sayi in bilgi["dusen"].items():
+            durum["dusen"][ad] = durum["dusen"].get(ad, 0) + sayi
+    durum["aile"] = "+".join(sorted(hazir))
+    not_ = f"{durum['aile']}, " + ("eşzamanlı" if len(hazir) > 1 else "tek çağrı")
+    not_ += f"; düşen: {'; '.join(dusen_aile)}" if dusen_aile else ""
+    durum["sure_sn"], durum["dusen_aile"] = round(time.monotonic() - bas, 1), dusen_aile
+    return durum | {"adaylar": dogru, "eksik": False, "not": not_}
 
 
 def ekle(sonuc: dict[str, Any], ihtiyac: str, istenen: str | None = None) -> None:
@@ -205,8 +222,9 @@ def ekle(sonuc: dict[str, Any], ihtiyac: str, istenen: str | None = None) -> Non
     if not (aileler_ := aileler(istenen)):
         return
     try:
-        web = uret(istem(ihtiyac, sonuc.get("amac")), aileler_)
+        web = uret(istem(ihtiyac, sonuc.get("amac")), aileler_, secim(istenen) == IKISI)
     except WebYok as yok:
+        aile.kaydet(sonuc, "web", "-", [str(yok)])
         sonuc["taranamadi"]["web"] = str(yok)
         sonuc["web"] = {"aile": None, "adaylar": [], "not": f"kullanılamadı ({yok})",
                         "eksik": True}  # fmt: skip
@@ -220,6 +238,7 @@ def ekle(sonuc: dict[str, Any], ihtiyac: str, istenen: str | None = None) -> Non
                                 [w["ad"].lower() for w in web["adaylar"]]])  # fmt: skip
     sonuc["adaylar"] = [satir[k] for k in sira]
     sonuc["bakilan_kaynaklar"].append("web")
+    aile.kaydet(sonuc, "web", web["aile"], web["dusen_aile"])
     alanlar = ("ad", "urller", "gerekce", "bayrak")
     sonuc["web"] = {k: web[k] for k in ("aile", "not", "eksik")}
     sonuc["web"]["adaylar"] = [{k: w.get(k) for k in alanlar} for w in web["adaylar"]]

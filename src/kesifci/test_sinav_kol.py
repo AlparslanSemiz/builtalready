@@ -41,7 +41,7 @@ def oneri(monkeypatch):
             raise km.ModelYok("codex koşmadı")
         if taze:
             durum["sayac"]["model"] += 1
-        return {"queries": ["q1"], "names": ["ad1", "ad2"]}, ""
+        return km.Cevap({"queries": ["q1"], "names": ["ad1", "ad2"]}, "", "codex", [])
 
     monkeypatch.setattr(km, "oneri", sahte)
     return durum
@@ -95,7 +95,7 @@ def test_model_duserse_taban_olculemez_unutulunca_yeniden_sorulur_taze_sayilir(o
     o.unut(CUMLE)
     assert len(o.model_sonuclari()) == 1  # yeniden ölçümde model açık sonucu kaybolmaz
     assert o.sonuc("cumle-sorgu", CUMLE)["adaylar"]
-    assert o.model_cevabi == {"taze": 1, "onbellek": 0, "dustu": 1}
+    assert o.model_cevabi == {"taze": 1, "onbellek": 0, "dustu": 1, "aile": {"codex": 1}}
     assert oneri["sorulan"] == [(CUMLE, True), (CUMLE, True)]
 
 
@@ -111,7 +111,7 @@ def test_urun_ve_tabanlar_tek_oneriyle_taze_ilk_cagriya_sayac_urunu_de_sayar(one
     assert (CUMLE, True) not in cagrilar  # ürün kendi öneri çağrısını yapmadı
 
 
-def test_cagri_sayaci_https_codex_ve_surec_sayar_disinda_saymaz():
+def test_cagri_sayaci_https_model_cli_ve_surec_sayar_disinda_saymaz():
     """Denetim olayları doğrudan üretilir (süreç başlatılmaz, ağa çıkılmaz)."""
 
     def surec(*komut):
@@ -122,6 +122,9 @@ def test_cagri_sayaci_https_codex_ve_surec_sayar_disinda_saymaz():
         surec("/usr/local/bin/gh", "api")
         surec("codex", "exec")
         surec("sudo", "-n", "-u", "mufettis-codex", "/x")
-    assert sayac == {"https": 1, "surec": 1, "model": 2}
+        surec("/opt/bin/claude", "-p")
+        surec("sandbox-exec", "-f", "p.sb", "claude", "-p")  # yalıtımlı web koşusu
+        surec("gh", "search", "claude")  # argümanda geçen ad model sayılmaz
+    assert sayac == {"https": 1, "surec": 2, "model": 4}
     sys.audit("urllib.Request", "https://x.invalid", None, {}, "GET")
     assert sayac["https"] == 1  # blok dışında sayılmaz

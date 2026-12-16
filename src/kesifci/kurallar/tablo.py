@@ -27,6 +27,7 @@ JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasin
 JSON_ALANLARI += ("listede",)  # kaynak dizininde kaç bağımsız liste (I-408)
 SERBEST = re.compile(r"[\\|\[\]()<>`]")  # serbest metinde Markdown ve HTML işareti
 ADRES_KODU = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
+ADIMLAR = (("oneri", "öneri"), ("web", "web"), ("hakem", "hakem"))  # model adımları, sırasıyla
 DOGRULANMADI = "\nEk kanallardan, doğrulanamadı (ağ, kota ya da GitHub dışı; listeye girmedi): "
 
 
@@ -46,7 +47,15 @@ def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
     """`--json` çıktısı: sonuç olduğu gibi, adaylar yalnız `JSON_ALANLARI` ile; her metin
     `temel.temizle`'den geçer (`temiz_veri`)."""
     adaylar = [{k: a[k] for k in JSON_ALANLARI if k in a} for a in sonuc["adaylar"]]
-    return temiz_veri(sonuc | {"adaylar": adaylar})
+    gorunen = {k: d for k, d in sonuc.items() if k != "modeller" or modeller(sonuc)}
+    return temiz_veri(gorunen | {"adaylar": adaylar})
+
+
+def modeller(sonuc: dict[str, Any]) -> dict[str, Any] | None:
+    """Gösterilecek model aileleri (`aile.kaydet`): birden çok model adımı koştuysa ya da bir aile
+    düştüyse; yalnız öneri cevap verdiyse None (aile model satırında: çıktı eskisiyle aynı)."""
+    m = sonuc.get("modeller") or {}
+    return m if set(m) - {"oneri"} else None
 
 
 def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
@@ -141,6 +150,7 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
         + hucre(", ".join(f"topic:{k}" for k in sonuc.get("komsu", [])) or "yok"),
     ]
     satirlar += [hucre(sonuc["model"])] if sonuc.get("model") else []
+    satirlar += [modeller_satiri(m)] if (m := modeller(sonuc)) else []
     satirlar += [hucre(sonuc["arama"]["ozet"])] if sonuc.get("arama") else []
     satirlar += [
         f"Taranamadı: {hucre(ad)} ({hucre(neden)})"
@@ -153,6 +163,14 @@ def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
         f"{hucre(ad)} ({hucre(neden)})"
         for ad, neden in sonuc.get("uygulanamaz", {}).items()
     ]
+
+
+def modeller_satiri(modeller: dict[str, Any]) -> str:
+    """Adım başına cevap veren model ailesi ve düşenlerin nedeni, tek satır (`aile.kaydet`)."""
+    satir = "Modeller: " + " · ".join(f"{ad} {modeller[a]}" for a, ad in ADIMLAR if a in modeller)
+    if dusen := modeller.get("dusen"):
+        satir += " · düşen: " + "; ".join(f"{ad} ({dusen[a]})" for a, ad in ADIMLAR if a in dusen)
+    return hucre(satir)
 
 
 def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str:

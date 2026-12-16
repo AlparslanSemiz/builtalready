@@ -1,26 +1,25 @@
 """Keşifçi hakemi (tur 10 T4; açma `LONCA_DENEY_HAKEM=1`, amaç belirtimini de açar): amaç
 belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
 çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
-Bağdaştırıcı `LONCA_HAKEM=codex|claude`; verilmezse arayanın tersi (web'i cevaplayan aile, web
-yoksa belirtimi üreten Codex: yani Claude). Havuz web adaylarını da içerir (`WEB_HAVUZ`). Claude
-yolu tek kurulumdan (`model_cagri.claude_kosucu`: bileşim koruyucusu) `claude -p` ARAÇSIZ (göz
-kipi), ayar kaynağı ve oturum kalıcılığı kapalı, boş geçici dizinde, model `LONCA_HAKEM_MODEL`
-(varsayılan sonnet), süre kutusu `SURE` sn. Cevap model önbelleğinde (istem, bağdaştırıcı ve
-model karması). Hakem düşerse sıra değişmez, hüküm yok ve nedeni yazılır; sonucun tamlığı ve
-çıkış kodu etkilenmez."""
+Bağdaştırıcı `LONCA_HAKEM=codex|claude` (yalnız o); verilmezse arayanın tersi (`aile.sirali`:
+web'i cevaplayan aile, web yoksa öneriyi veren aile); iki aile de aradıysa ya da ters aile
+düşerse (ör. sınır dolu) kalan aile yargılar, notta "arayan ve yargılayan aynı aile". Hakeme
+adayı kimin, hangi kaynağın bulduğu gitmez (`kurallar/hakem.aday_verisi`). Havuz web adaylarını
+da içerir (`WEB_HAVUZ`). Claude yolu tek kurulumdan (`model_cagri.claude_sor`: bileşim
+koruyucusu) `claude -p` ARAÇSIZ (göz kipi), ayar kaynağı ve oturum kalıcılığı kapalı, boş geçici
+dizinde, model `LONCA_HAKEM_MODEL` (varsayılan sonnet), süre kutusu `SURE` sn. Cevap model
+önbelleğinde (istem, bağdaştırıcı ve model karması). Hakem düşerse sıra değişmez, hüküm yok ve
+nedeni yazılır; sonucun tamlığı ve çıkış kodu etkilenmez."""
 
 import functools
 import os
-import tempfile
-from collections.abc import Callable
-from pathlib import Path
+from collections.abc import Callable, Iterable
 from typing import Any
 
-from omurga.kesif import butce, web_dogrula
+from omurga.kesif import aile, butce, web_dogrula
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model_cagri as mc
 from omurga.kesif import zengin as zg
-from omurga.kesif._dis import sema
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import hukum
@@ -29,8 +28,8 @@ from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 SURUM, SURE, IKINCI_SURE = "1", 45, 120
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
-TERS = {"codex": "claude", "claude": "codex"}
-ARAYAN = "codex"  # belirtimi ve sorguları üreten model adımının ailesi (`model_cagri.codex_sor`)
+TERS = aile.TERS
+ARAYAN = "codex"  # öneri adımının ilk ailesi (aile bilinmezse arayan sayılır)
 IKINCI_ADAY = 5  # ikinci bakışta en çok bu kadar işi kanıtlı aday
 WEB_HAVUZ = 12  # web sırasının ilk bu kadarı havuzda (kaynaşmış listede gerilerde kalsa da)
 
@@ -40,15 +39,40 @@ def acik() -> bool:
     return os.environ.get(ANAHTAR) == "1"
 
 
-def bagdastirici(web_aile: str | None = None) -> tuple[str, str, str]:
-    """(aile, model, not): açıkça verilen `LONCA_HAKEM` (codex | claude); yoksa arayanın tersi
-    (arayan ve yargılayan ayrı model, I-407): arayan web'i cevaplayan aile, web yoksa belirtimi
-    üreten model adımı (`ARAYAN`). Açık seçim arayanla aynıysa not düşer. Claude modeli
-    `LONCA_HAKEM_MODEL` (varsayılan sonnet). Ters aile düşerse aynı aileye dönülmez."""
-    arayan, secim = web_aile or ARAYAN, os.environ.get(BAGDASTIRICI)
-    aile = secim if secim in TERS else TERS[arayan]
-    not_ = f"arayan ve yargılayan aynı aile ({aile})" if aile == arayan else ""
-    return aile, (os.environ.get(MODEL) or "sonnet") if aile == "claude" else "-", not_
+def bagdastirici(arayan: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
+    """(sıralı aileler, Claude modeli): açıkça verilen `LONCA_HAKEM` (codex | claude) yalnız o;
+    yoksa `aile.sirali("hakem", arayan)`: arayanın tersi önce (I-407), sonra kalan aile. Arayan
+    verilmezse `ARAYAN`. Claude modeli `LONCA_HAKEM_MODEL` (varsayılan sonnet)."""
+    secim = os.environ.get(BAGDASTIRICI)
+    aileler = (secim,) if secim in TERS else aile.sirali("hakem", set(arayan) or {ARAYAN})
+    return aileler, os.environ.get(MODEL) or "sonnet"
+
+
+def arayanlar(sonuc: dict[str, Any]) -> set[str]:
+    """Arayan aileler: web'i cevaplayan(lar), web yoksa öneriyi veren aile (bilinmezse `ARAYAN`)."""
+    if web := (sonuc.get("web") or {}).get("aile"):
+        return set(web.split("+"))
+    oneri = (sonuc.get("modeller") or {}).get("oneri")
+    return {oneri if oneri in TERS else ARAYAN}
+
+
+def _model(aile_: str, model: str) -> str:
+    return model if aile_ == "claude" else "-"
+
+
+def _yargic(istem: str, arayan: set[str], sor: Sorucu | None) -> tuple[mc.Cevap, str, str]:
+    """Hakemin cevabı (`model_cagri.ailece`; verilen `sor` yalnız ilk aile), modeli ve notu."""
+    aileler, model = bagdastirici(arayan)
+
+    def soru(a: str) -> mc.Soru:
+        return _soru(istem, a, _model(a, model))
+
+    def sorucu_(a: str) -> Sorucu:
+        return sor or sorucu(a, _model(a, model))
+
+    cevap = mc.ailece(aileler[:1] if sor else aileler, soru, sorucu_)
+    not_ = f"arayan ve yargılayan aynı aile ({cevap.aile})" if cevap.aile in arayan else ""
+    return cevap, _model(cevap.aile, model), not_
 
 
 def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = False) -> None:
@@ -67,23 +91,24 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     havuz = kh.havuz(sonuc["adaylar"], [*adlar, *web_adlari, *ekler])
     okunamadi = readme_oku([a for _, a in havuz])
     istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
-    aile, model, not_ = bagdastirici(web.get("aile"))
     try:
-        veri, _ = mc.onbellekli(_soru(istem, aile, model), sor or sorucu(aile, model))
+        yargic, model, not_ = _yargic(istem, arayanlar(sonuc), sor)
     except mc.ModelYok as yok:
-        neden = f"hakem kullanılamadı ({aile}): {yok}" + (f"; {not_}" if not_ else "")
-        sonuc["hakem"] = {"hukum": None, "neden": neden}
+        aile.kaydet(sonuc, "hakem", "-", [str(yok)])
+        sonuc["hakem"] = {"hukum": None, "neden": f"hakem kullanılamadı: {yok}"}
         return
+    aile.kaydet(sonuc, "hakem", yargic.aile, yargic.dusen)
+    veri, aile_ = yargic.veri, yargic.aile
     cevap = hukum.Cevap(veri, okunamadi, ad_okunamadi, ad_denenen)
     yargi = hukum.yargila(havuz, kosul, veri)
     bozuk = hukum.kapsam(sonuc, len(yargi[0]), len(havuz), cevap)
     notlar = [not_] if not_ else []
     if derin:
-        ikinci = sor or sorucu(aile, model, IKINCI_SURE)
-        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile}\n{model}", ikinci))
+        ikinci = sor or sorucu(aile_, model, IKINCI_SURE)
+        yargi, notu = ikinci_bakis(sonuc, kosul, yargi, (f"{aile_}\n{model}", ikinci))
         notlar.append(notu)
     sonuc["hakem"] = hukum.sonucla(sonuc, (havuz, kosul), yargi, bozuk)
-    sonuc["hakem"] |= {"bagdastirici": f"{aile}/{model}", "butce_disi": butce.atlanan_sayisi(),
+    sonuc["hakem"] |= {"bagdastirici": f"{aile_}/{model}", "butce_disi": butce.atlanan_sayisi(),
                        "notlar": notlar}  # fmt: skip
 
 
@@ -169,20 +194,7 @@ def readme_oku(adaylar: list[dict[str, Any]]) -> int:
     return hata
 
 
-def sorucu(aile: str, model: str, sure: float | None = None) -> Sorucu:
-    """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`); süre kutusu `sure`, verilmezse
-    ailenin olağanı (ikinci bakış `IKINCI_SURE`)."""
-    if aile == "codex":
-        return functools.partial(mc.codex_sor, sema_adi="kesif_hakem", sure=sure or mc.ZAMAN_ASIMI)
-    return functools.partial(claude_sor, model=model, sure=sure or SURE)
-
-
-def claude_sor(istem: str, model: str, sure: float = SURE) -> dict:
-    """Claude'a araçsız tek soru (tek kurulum `mc.claude_kosucu`; `ClaudeKosucu.goz`: araç
-    çağrısı görülürse çıktı atılır); cevap yoksa `ModelYok` (yalnız hata sınıfı)."""
-    with tempfile.TemporaryDirectory(prefix="kesif-hakem-") as dizin:
-        kosucu = mc.claude_kosucu(Path(dizin), "", model, sure)
-        cikti, olcu = kosucu.goz(istem, sema.oku("kesif_hakem"))
-    if cikti is None:
-        raise mc.ModelYok(f"claude: {str(olcu.get('hata') or 'cevap yok').split(':', 1)[0][:80]}")
-    return cikti
+def sorucu(aile_: str, model: str, sure: float | None = None) -> Sorucu:
+    """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`; `model_cagri.sorucu`); süre kutusu
+    `sure`, verilmezse ailenin olağanı (Claude `SURE`; ikinci bakış `IKINCI_SURE`)."""
+    return mc.sorucu(aile_, "kesif_hakem", sure or (SURE if aile_ == "claude" else None), model)

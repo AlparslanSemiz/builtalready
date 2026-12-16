@@ -48,7 +48,9 @@ def ortam(tmp_path, monkeypatch):
     yazılmış."""
     monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
-    monkeypatch.setattr(km, "oneri", lambda metin, sor=None, taze=False: (ONERI, ""))
+    monkeypatch.setattr(
+        km, "oneri", lambda metin, sor=None, taze=False: km.Cevap(ONERI, "", "codex", [])
+    )
     monkeypatch.setattr(kc, "ad_coz", lambda adlar, kumeler: [
         temel.bos_aday(f"sahip/{a}", "") for a in adlar])  # fmt: skip
     (tmp_path / "s.toml").write_text(SINAV, encoding="utf-8")
@@ -87,13 +89,13 @@ def test_sinav_metin_basmaz_kisa_bir_kez_tabanlar_gecmis_ve_fark(ortam, capsys):
     kayit = json.loads(gecmis.splitlines()[0])
     assert kayit["model"] == {"acik": True, "kullanildi": 0, "dustu": 0, "dusen_sorular": []}
     assert (
-        set(kayit["kosullar"]) == set(sinav.kural.KOSUL)
+        set(kayit["kosullar"]) == set(sinav.kural.KOSUL) - {"oneri_aile"}  # yalnız Codex: alan yok
         and kayit["kosullar"]["katalog"] == "yok"
         and kayit["kosullar"]["dizin"] == "kapalı"
     )
     assert kayit["isabet"]["cumle-ad"] == {"ilk10": [1], "ilk3": [1], "olculemedi": []}
     assert set(kayit["cagri"]) == {"https", "surec", "model"} and kayit["yeniden_denenen"] == 0
-    assert kayit["model_cevabi"] == {"taze": 0, "onbellek": 1, "dustu": 0}
+    assert kayit["model_cevabi"] == {"taze": 0, "onbellek": 1, "dustu": 0, "aile": {"codex": 1}}
     assert isinstance(kayit["sure_sn"], float)
 
 

@@ -16,10 +16,10 @@ from typing import Any, NoReturn
 
 import pytest
 
+from omurga.kesif import aile, kaynak_dizinle, kaynak_kur, kaynaklari, kucuk
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_dizinle, kaynak_kur, kaynaklari, kucuk
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi, ag, claude_cli, codex_cli, kaynaklar
 from omurga.kesif.kaynak_okur import Satir
@@ -55,8 +55,11 @@ def _yasak(ne: str) -> Callable[..., NoReturn]:
 
 
 @pytest.fixture(autouse=True)
-def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Her Keşifçi testinde ağ, Codex ve Claude kapalı; GitHub çağrısı CLI'a değil HTTPS'e."""
+def agsiz(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Her Keşifçi testinde ağ, Codex ve Claude kapalı; GitHub çağrısı CLI'a değil HTTPS'e;
+    kullanıcı önbelleği (model, "dolu" aile işareti) geçici dizinde, süreç içi işaret boş."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "onbellek"))
+    monkeypatch.setattr(aile, "DOLU", {})
     monkeypatch.setattr(urllib.request, "urlopen", _yasak("https"))
     monkeypatch.setattr(ag.ACICI, "open", _yasak("https"))
     monkeypatch.setattr(socket.socket, "connect", _yasak("soket"))
