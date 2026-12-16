@@ -9,12 +9,13 @@ from omurga.baglayicilar.claude_cli import ClaudeKosucu, izin_ayari
 from omurga.baglayicilar.codex_cli import CodexGoz
 from omurga.baglayicilar.dosya import toml_oku
 from omurga.baglayicilar.surec import Ortam, en_kucuk_ortam
-from omurga.baglayicilar.yalitim import sarici
+from omurga.baglayicilar.yalitim import YalitimHatasi, sarici
 from omurga.cekirdek.turler import GuvenAyari, KapiAyari, KotaAyari
 from omurga.kurallar.guven import DURUM_DEVIR
 from omurga.portlar import AkisAyari
 
 DENEME_ONEKI = "deneme/"
+OKUYAN_ARACLAR = {"", "Read", "Grep", "Glob"}  # dış yalıtımsız koşabilen tek araçlar
 KOTA = KotaAyari(esik_yuzde=80, gunluk_tavan=20)  # omurga §6, §2b G0+1 (tahmin); tek yer
 
 
@@ -74,8 +75,11 @@ def codex_sarmalayici(ayar: dict) -> str:
 
 def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
     """Kalfa modeliyle (sonnet; Fable yok, I-337) boş dizinde, en küçük ortamda Claude koşucusu;
-    `[yalitim]` açıksa bütün süreç sarılı (kurulamazsa hata, model çağrılmaz)."""
+    `[yalitim]` açıksa bütün süreç sarılı (kurulamazsa hata, model çağrılmaz).
+    Okuma dışında araç (Bash, Edit, Write…) yalıtımsız verilemez."""
     profil, ortam = toml_oku("omurga/profiller.toml"), en_kucuk_ortam()
     model = ayar["model"]["sinif"]["kalfa"]
     izin, sar = izin_ayari(profil["ortak"]), sarici(profil["yalitim"], ortam.get("HOME", ""))
+    if sar is None and not set(ek.get("araclar", "").split(",")) <= OKUYAN_ARACLAR:
+        raise YalitimHatasi(f"yalıtım kapalıyken yalnız okuyan araç: {ek['araclar']!r}")
     return ClaudeKosucu(model, Ortam(dizin, ortam), izin, olcum, sar=sar, **ek)

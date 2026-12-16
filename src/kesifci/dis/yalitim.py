@@ -37,8 +37,8 @@ class Profil:
 
 
 def sar(komut: list[str], dizin: Path, ev: Path, profil: Profil) -> list[str]:
-    """Komut → sarılmış komut (saf). `.git` boş ve salt okurdur: var olan gizlenir, yenisi
-    yaratılamaz. `okunur`daki yol yoksa bubblewrap komutu başlatmaz (kapalı)."""
+    """Komut → sarılmış komut (saf; yolları `sarici` çözer). `.git` boş ve salt okurdur: var
+    olan gizlenir, yenisi yaratılamaz. `okunur`daki yol yoksa bubblewrap komutu başlatmaz."""
     if not (dizin.is_absolute() and ev.is_absolute()) or ev.is_relative_to(dizin):
         raise YalitimHatasi(f"çalışma dizini mutlak olmalı ve evi kapsamamalı: {dizin}")
     git = str(dizin / ".git")
@@ -49,6 +49,16 @@ def sar(komut: list[str], dizin: Path, ev: Path, profil: Profil) -> list[str]:
         "--tmpfs", git, "--remount-ro", git, "--remount-ro", "/",
         "--chdir", str(dizin), "--", *komut,
     ]  # fmt: skip
+
+
+def _coz(yol: Path) -> Path:
+    """Sembolik bağı ve `..`'yı açılmış mutlak yol; göreli ya da olmayan yol `YalitimHatasi`."""
+    if not yol.is_absolute():
+        raise YalitimHatasi(f"yol mutlak olmalı: {yol}")
+    try:
+        return yol.resolve(strict=True)
+    except (OSError, RuntimeError) as hata:
+        raise YalitimHatasi(f"yol çözülemedi: {yol}") from hata
 
 
 def surum_denetle(profil: Profil) -> None:
@@ -72,4 +82,4 @@ def sarici(ayar: dict, ev: str) -> Sarici | None:
     en_az = (int(surum[1]), int(surum[2]), int(surum[3]))
     profil = Profil(ayar["arac"], en_az, tuple(ayar["okunur"]))
     surum_denetle(profil)
-    return lambda komut, dizin: sar(komut, dizin, Path(ev), profil)
+    return lambda komut, dizin: sar(komut, _coz(dizin), _coz(Path(ev)), profil)
