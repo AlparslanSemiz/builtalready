@@ -2,8 +2,10 @@
 `uv run python -m omurga kaynak-kur [--hub AD ...] [--istek 1500] [--yigin 280] [--tazele]`.
 Hub kaydı `hublar.toml`; yalnız `durum = "alindi"` olanlar okunur (`kaynak_indir`; Stack Exchange
 `yigin_dokum`). Her parça indirilince yazılır ve commit edilir; yarıda kalan koşu (429, istek
-bütçesi, ağ hatası, Ctrl-C) aynı komutla kaldığı yerden sürer. `--tazele` bitmiş parçaları
-yeniden indirilecek işaretler (satırlar parça parça yerinde değişir). Koşu sonunda dizin kurulur:
+bütçesi, ağ hatası, Ctrl-C) aynı komutla kaldığı yerden sürer. Artımlı: bitmiş parça yalnız
+deposu indirildiği günden sonra itildiyse yeniden çekilir (`Parca.itme`; haftalık tarama bu
+komutu koşar); `--tazele` seçilen hub'ların bütün parçalarını yeniden çeker (satırlar parça parça
+yerinde değişir). Koşu sonunda dizin kurulur:
 katalogdaki depolara yıldız (yoksa "katalogda yok"), araç başına bağımsız hub sayısı, FTS5.
 Dosya `BOYUT_AZAMI`'yı geçince indirme durur. İndirilen her şey güvenilmeyen veridir: yalnız
 ayrıştırılır (`kaynak_okur`)."""
@@ -83,12 +85,18 @@ def boyut_denetle(b: sqlite3.Connection) -> None:
         raise ki.Durdu(f"dizin dosyası {BOYUT_AZAMI >> 20} MB'ı geçti")
 
 
-def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce) -> list[str]:
-    """Hub'ın bitmemiş parçalarını indirir ve yazar; alınamayan parça atlanır ve döner. Bütçe,
-    429 ya da boyut sınırında `ki.Durdu`."""
-    atlanan, bitti = [], {r[0] for r in b.execute("SELECT parca FROM bitti")}
+def guncel(p: ki.Parca, indirilen: str | None) -> bool:
+    """Parça bitmiş ve deposu indirildiği günden önce mi itildi (itme tarihi bilinmiyorsa bitmiş
+    parça güncel sayılır)."""
+    return indirilen is not None and not (p.itme and p.itme[:10] >= indirilen)
+
+
+def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = False) -> list[str]:
+    """Hub'ın güncel olmayan (`guncel`; `tazele` ile bütün) parçalarını indirir ve yazar; alınamayan
+    parça atlanır ve döner. Bütçe, 429 ya da boyut sınırında `ki.Durdu`."""
+    atlanan, bitti = [], dict(b.execute("SELECT parca, tarih FROM bitti").fetchall())
     for p in ki.parcalar(hub, butce):
-        if p.anahtar in bitti:
+        if not tazele and guncel(p, bitti.get(p.anahtar)):
             continue
         boyut_denetle(b)
         try:
@@ -156,7 +164,7 @@ def _hub_topla(
             boyut_denetle(b)  # koşu başına en çok ≈ 280 sayfa eklenir
             yigin_hub = kd.Hub(yd.HUB, hub["adres"], hub["ad"], hub["lisans"])
             return [yd.indir(b, arg.yigin, yigin_hub)]
-        return topla(b, hub, butce)
+        return topla(b, hub, butce, arg.tazele)
     except (ki.Durdu, Taranamadi) as hata:
         return [
             f"{hub['ad']}: durdu ({type(hata).__name__}: {str(hata)[:80]}); aynı komutla sürdür"
@@ -167,9 +175,6 @@ def kur(arg: argparse.Namespace) -> str:
     """İndirir (sürdürülebilir) ve dizinler; özet döner. Durdurulsa da dizin kurulur."""
     secilen = hublar(arg.hub)
     with contextlib.closing(ac(arg.cikis)) as b:
-        if arg.tazele:
-            b.execute("DELETE FROM bitti WHERE parca NOT LIKE 'yigin:%'")
-            b.commit()
         butce, notlar = ki.Butce(arg.istek), []
         try:
             for hub in secilen:
@@ -188,7 +193,7 @@ def main(argv: list[str] | None = None) -> None:
     ayr.add_argument("--hub", action="append", help="yalnız bu hub (tekrarlanabilir)")
     ayr.add_argument("--istek", type=int, default=ISTEK, help="awesome.ecosyste.ms istek sınırı")
     ayr.add_argument("--yigin", type=int, default=yd.GUNLUK_AZAMI, help="Stack Exchange isteği")
-    ayr.add_argument("--tazele", action="store_true", help="bitmiş parçaları yeniden indir")
+    ayr.add_argument("--tazele", action="store_true", help="seçilen hub'ları baştan indir")
     ayr.add_argument("--cikis", type=pathlib.Path, default=kd.dizin_yolu())
     ayr.add_argument("--katalog", type=pathlib.Path, default=katalog_yolu())
     print(kur(ayr.parse_args(argv)))

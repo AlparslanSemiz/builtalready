@@ -3,8 +3,10 @@ alınan hub parçalara bölünür (`Parca`: bir awesome listesi, bir fmhy sayfas
 dosyası); her parça bağımsız indirilir ve satırlarına çevrilir (`kaynak_okur`). Yollar yalnız
 resmî API ya da ham repo dosyası: awesome.ecosyste.ms API (anonim saatte 5.000; koşu başına
 `Butce`, 429'da `Durdu`), raw.githubusercontent.com, GitHub içerik ve ağaç uçları (çekirdek kota;
-arama kotası kullanılmaz), CNCF landscape veri dosyası. Nötr istemci adı; ham cevap diske
-yazılmaz. Stack Exchange ayrı modülde (`yigin_dokum`)."""
+arama kotası kullanılmaz), CNCF landscape veri dosyası. Her parça deposunun son itme tarihini
+taşır (`Parca.itme`; awesome listelerinde liste dizininden bedava, ötekilerde depo başına tek
+çekirdek istek): artımlı koşu yalnız indirildiğinden sonra itilen parçayı yeniden çeker. Nötr
+istemci adı; ham cevap diske yazılmaz. Stack Exchange ayrı modülde (`yigin_dokum`)."""
 
 import csv
 import dataclasses
@@ -34,12 +36,14 @@ class Durdu(Exception):
 
 
 class Parca(NamedTuple):
-    """Bağımsız indirilen birim: ilerleme anahtarı, dizindeki hub adı ve adresi, okuyucu."""
+    """Bağımsız indirilen birim: ilerleme anahtarı, dizindeki hub adı ve adresi, okuyucu, deposunun
+    son itme tarihi (ISO; bilinmiyorsa boş)."""
 
     anahtar: str
     hub: str
     adres: str
     oku: Callable[[], list[ko.Satir]]
+    itme: str = ""
 
 
 @dataclasses.dataclass
@@ -68,23 +72,36 @@ class Butce:
             uyu(BEKLEME)
 
 
-def eco_secim(butce: Butce, ilk: int, buyuk: int) -> list[str]:
-    """Yıldıza göre ilk `ilk` ve madde sayısına göre ilk `buyuk` awesome listesinin depo yolu."""
-    secilen: dict[str, None] = {}
+def eco_secim(butce: Butce, ilk: int, buyuk: int) -> dict[str, str]:
+    """Yıldıza göre ilk `ilk` ve madde sayısına göre ilk `buyuk` awesome listesi: depo yolu → son
+    itme tarihi."""
+    secilen: dict[str, str] = {}
     for sira, adet in (("stars", ilk), ("projects_count", buyuk)):
         for sayfa in range(1, -(-adet // 100) + 1):
             q = {"per_page": 100, "sort": sira, "order": "desc", "page": sayfa}
-            secilen.update(
-                dict.fromkeys(liste_yollari(butce.json(f"{ECO}/lists?{urllib.parse.urlencode(q)}")))
-            )
-    return list(secilen)
+            secilen |= liste_yollari(butce.json(f"{ECO}/lists?{urllib.parse.urlencode(q)}"))
+    return secilen
 
 
-def liste_yollari(cevap: list) -> list[str]:
-    """Liste dizini cevabından geçerli depo yolları (biçim dışı satır düşer)."""
-    urller = (x.get("url") if isinstance(x, dict) else None for x in cevap)
-    yollar = (urllib.parse.urlsplit(u).path.strip("/") for u in urller if isinstance(u, str))
-    return [y for y in yollar if REPO_ADI.fullmatch(y)]
+def liste_yollari(cevap: list) -> dict[str, str]:
+    """Liste dizini cevabından geçerli depo yolu → son itme tarihi (yoksa boş; biçim dışı satır
+    düşer)."""
+    yollar = {}
+    for x in cevap:
+        url, depo = (x.get("url"), x.get("repository")) if isinstance(x, dict) else (None, None)
+        yol = urllib.parse.urlsplit(url).path.strip("/") if isinstance(url, str) else ""
+        itme_ = depo.get("pushed_at") if isinstance(depo, dict) else None
+        if REPO_ADI.fullmatch(yol):
+            yollar[yol] = itme_ if isinstance(itme_, str) else ""
+    return yollar
+
+
+def itme(depo: str) -> str:
+    """Deponun son itme tarihi (tek çekirdek istek); okunamazsa boş (parça olduğu gibi kalır)."""
+    try:
+        return str(json_oku(github(f"repos/{depo}")).get("pushed_at") or "")
+    except Taranamadi:
+        return ""
 
 
 def liste(depo: str) -> list[ko.Satir]:
@@ -147,31 +164,28 @@ def agac_dosyasi(depo: str, dosya: str, isim: str, sayfa: str) -> list[ko.Satir]
     return ko.koleksiyon(metin, sayfa.format(isim), isim) if sayfa else [ko.konu(metin, isim)]
 
 
-def _liste(yol: str) -> Parca:
-    return Parca(f"liste:{yol}", yol, f"https://github.com/{yol}", functools.partial(liste, yol))
+def _liste(yol: str, itme_: str) -> Parca:
+    adres = f"https://github.com/{yol}"
+    return Parca(f"liste:{yol}", yol, adres, functools.partial(liste, yol), itme_)
 
 
 def _dosyali(hub: dict[str, Any]) -> list[Parca]:
     """Depo dosyalarından okunan hub'lar: Markdown sayfaları, CSV, ağaçtaki koleksiyon ya da konu
     dosyaları (`kalip`ın ilk grubu dosyanın adı; `sayfa` bölüm adresi kalıbı)."""
-    ad, depo, adres = hub["ad"], hub["depo"], hub["adres"]
+    ad, depo, adres, son = hub["ad"], hub["depo"], hub["adres"], itme(hub["depo"])
     if hub["bicim"] == "markdown":
-        return [
-            Parca(
-                f"{ad}:{s}",
-                ad,
-                adres,
-                functools.partial(md_sayfasi, depo, s, adres, hub.get("dislanan", "")),
-            )
-            for s in hub["dosyalar"]
-        ]
+        dislanan = hub.get("dislanan", "")
+        return [Parca(f"{ad}:{s}", ad, adres,
+                      functools.partial(md_sayfasi, depo, s, adres, dislanan), son)
+                for s in hub["dosyalar"]]  # fmt: skip
     if hub["bicim"] == "csv":
-        return [Parca(ad, ad, adres, functools.partial(csv_dosyasi, depo, hub["dosya"], adres))]
+        oku = functools.partial(csv_dosyasi, depo, hub["dosya"], adres)
+        return [Parca(ad, ad, adres, oku, son)]
     sayfa = hub.get("sayfa", adres) if hub["bicim"] == "koleksiyon" else ""
     eslesen = map(re.compile(hub["kalip"]).fullmatch, agac(depo, hub["kalip"]))
     return [
         Parca(f"{ad}:{m.group(1)}", ad, adres,
-              functools.partial(agac_dosyasi, depo, m.group(0), m.group(1), sayfa))
+              functools.partial(agac_dosyasi, depo, m.group(0), m.group(1), sayfa), son)
         for m in eslesen if m
     ]  # fmt: skip
 
@@ -180,11 +194,10 @@ def parcalar(hub: dict[str, Any], butce: Butce) -> list[Parca]:
     """Hub kaydının indirilecek parçaları (listeleme isteği gerekiyorsa burada gider)."""
     bicim = hub["bicim"]
     if bicim == "awesome-secim":
-        return [_liste(y) for y in eco_secim(butce, hub["ilk"], hub["buyuk"])]
-    if bicim == "awesome":
-        return [_liste(hub["ad"])]
-    if bicim == "awesome-aile":
-        return [_liste(y) for y in aile(hub["ad"], hub["desen"])]
+        return [_liste(y, t) for y, t in eco_secim(butce, hub["ilk"], hub["buyuk"]).items()]
+    if bicim in ("awesome", "awesome-aile"):
+        yollar = aile(hub["ad"], hub["desen"]) if bicim == "awesome-aile" else [hub["ad"]]
+        return [_liste(y, itme(y)) for y in yollar]
     if bicim == "cncf":
         return [Parca(hub["ad"], hub["ad"], hub["adres"], cncf)]
     return _dosyali(hub)

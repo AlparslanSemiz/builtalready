@@ -40,14 +40,18 @@ def test_liste_readmeden_ve_secim_ecosystemsten(monkeypatch):
         ki, "github", lambda yol, ham: "# L\n## Backup\n- [R](https://r.example) - r\n"
     )
     monkeypatch.setattr(ki, "getir", lambda url, *_: json.dumps(
-        [{"url": "https://github.com/a/l"}, {"url": "https://x/../.."}, "bozuk"]))  # fmt: skip
+        [{"url": "https://github.com/a/l", "repository": {"pushed_at": "2026-12-01T00:00:00Z"}},
+         {"url": "https://github.com/a/m", "repository": None},
+         {"url": "https://x/../.."}, "bozuk"]))  # fmt: skip
     assert ki.liste("a/l")[0].bolum_adres == "https://github.com/a/l#backup"
     butce = ki.Butce(50)
-    assert ki.eco_secim(butce, 100, 100) == ["a/l"] and butce.sayac == 2
+    assert ki.eco_secim(butce, 100, 100) == {"a/l": "2026-12-01T00:00:00Z", "a/m": ""}
+    assert butce.sayac == 2
 
 
 def test_parcalar_markdown_agac_ve_aile(monkeypatch):
     _beklemesiz(monkeypatch)
+    monkeypatch.setattr(ki, "github", lambda yol: f'{{"pushed_at": "{yol}"}}')
     monkeypatch.setattr(ki, "ham", lambda depo, yol: {
         "docs/dev.md": "# ► Dev\n- [T](https://t.example) - tool\n",
         "README.md": "[x](https://github.com/o/best-of-py) [y](https://github.com/o/other)",
@@ -59,6 +63,7 @@ def test_parcalar_markdown_agac_ve_aile(monkeypatch):
     md = ki.parcalar({"ad": "f", "bicim": "markdown", "depo": "f/e", "adres": "https://f/",
                       "dosyalar": ["dev"], "dislanan": "(?i)x"}, ki.Butce(0))  # fmt: skip
     assert [(p.anahtar, [s.bolum for s in p.oku()]) for p in md] == [("f:dev", ["Dev"])]
+    assert md[0].itme == "repos/f/e"  # deponun itme tarihi (sahte: istenen yol)
     kol = ki.parcalar({"ad": "e", "bicim": "koleksiyon", "depo": "g/e", "adres": "https://c",
                        "kalip": r"collections/([^/]+)/index\.md",
                        "sayfa": "https://c/{}"}, ki.Butce(0))  # fmt: skip
@@ -68,7 +73,9 @@ def test_parcalar_markdown_agac_ve_aile(monkeypatch):
     assert konu[0].oku()[0].adres == "https://github.com/topics/go"
     aile = ki.parcalar({"ad": "o/best-of", "bicim": "awesome-aile", "desen": "best-of-"},
                        ki.Butce(0))  # fmt: skip
-    assert [p.hub for p in aile] == ["o/best-of-py"]
+    assert [(p.hub, p.itme) for p in aile] == [("o/best-of-py", "repos/o/best-of-py")]
+    monkeypatch.setattr(ki, "github", lambda _: (_ for _ in ()).throw(Taranamadi("x")))
+    assert ki.itme("o/x") == ""  # okunamazsa boş: parça bilinen hâliyle kalır
 
 
 def test_topla_atlar_not_eder_ve_surer(monkeypatch, tmp_path):
@@ -92,3 +99,22 @@ def test_topla_atlar_not_eder_ve_surer(monkeypatch, tmp_path):
         b.execute("DELETE FROM bitti WHERE parca = 'c'")
         with pytest.raises(ki.Durdu, match="MB"):
             kur.topla(b, hub, ki.Butce(0))
+
+
+def test_artimli_yalniz_indirildikten_sonra_itileni_ceker_tazele_hepsini(monkeypatch, tmp_path):
+    cagrilan = []
+    satir = [ki.ko.Satir("B", "https://h#b", "x", "https://x.example", "")]
+    itmeler = {"eski": "2026-12-01T09:00:00Z", "yeni": "2026-12-20T09:00:00Z", "bilinmez": ""}
+    parcalar = [ki.Parca(ad, "h", "https://h", lambda a=ad: cagrilan.append(a) or satir, itme)
+                for ad, itme in itmeler.items()]  # fmt: skip
+    monkeypatch.setattr(ki, "parcalar", lambda hub, butce: parcalar)
+    hub = {"ad": "h", "lisans": ""}
+    with contextlib.closing(kur.ac(tmp_path / "d.db")) as b:
+        kur.topla(b, hub, ki.Butce(0))
+        b.execute("UPDATE bitti SET tarih = '2026-12-10'")
+        cagrilan.clear()
+        kur.topla(b, hub, ki.Butce(0))
+        assert cagrilan == ["yeni"]  # yalnız 10.12'den sonra itilen
+        cagrilan.clear()
+        kur.topla(b, hub, ki.Butce(0), tazele=True)
+        assert cagrilan == ["eski", "yeni", "bilinmez"]
