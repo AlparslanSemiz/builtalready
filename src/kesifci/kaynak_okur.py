@@ -16,16 +16,24 @@ from omurga.kesif.kurallar.temel import REPO_ADI
 from omurga.kesif.tarif import github_adi
 
 METIN_AZAMI, SATIR_AZAMI, BAYT_AZAMI = 400, 50_000, 4 << 20  # tek alan, tek belge
-BASLIK = re.compile(r"^(#{1,6})\s+(.*?)[\s#]*$")
+SATIR_BOYU = 4096  # satır başına harf: kalıplar doğrusal, bu sınır ayrıca işi satır başına sınırlar
+# Kalıplar doğrusal (ReDoS): her tekrar komşu sınırı aşamaz ya da sınırlı ve geri dönüşsüzdür
+BASLIK = re.compile(r"^(#{1,6})\s+(.*)$")  # sondaki boşluk ve # kodda atılır (`_baslik`)
 MADDE = re.compile(r"^\s*(?:(?:[-*+]|\d+\.|\|)\s|<(?:details|li|tr|td)\b)")  # HTML: best-of
-BAG = re.compile(r"!?\[([^\]]*)\]\(\s*<?(https?://[^)\s>]+)>?[^)]*\)")
-ISARET = re.compile(r"<[^>]*>|[*_`|]+|\s/\s*$")
-ETIKET = re.compile(r"<[^>]+>")
-HTML_BAG = re.compile(r'<a\s[^>]*?href="(https?://[^"]{1,500})"[^>]*>(.*?)</a>', re.S | re.I)
+BAG = re.compile(
+    r"!?\[([^\[\]]{0,300})\]\(\s{0,20}<?(https?://[^()\[\]\s<>]{1,500}+)>?[^()\n]{0,300}+\)"
+)
+ISARET = re.compile(r"<[^<>]*>|[*_`|]+|\s/\s*$")
+ETIKET = re.compile(r"<[^<>]+>")
+HTML_BAG = re.compile(  # bağlantı yazısı başka bağlantıya geçmez, en çok 300 harf
+    r'<a\s[^<>]{0,300}?href="(https?://[^"<>\s]{1,500})"[^<>]{0,300}>'
+    r"((?:[^<]|<(?!/?a\b)){0,300}+)</a>",
+    re.I,
+)
 ONCUL = re.compile(r"^[^\w(]+")  # başlık başındaki süs (►, ▷, emoji)
 UST_ALAN = re.compile(r"\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")  # harfli: IP ve sayısal host değil
 YAML_ANAHTAR = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
-YAML_MADDE = re.compile(r"^\s*-\s+(.+?)\s*$")
+YAML_MADDE = re.compile(r"^\s*-\s+(.+)$")
 GENEL = frozenset({  # araç adı olmayan bağlantı yazıları (dizindeki en sık yazılardan)
     "paper", "pub", "github", "gitlab", "pypi", "conda", "npm", "view", "here", "repo", "website",
     "pdf", "twitter", "arxiv", "link", "source", "source code", "code", "demo", "docs",
@@ -114,7 +122,7 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
     bölümleri). Adres satırdaki ilk http(s) bağlantısı; yanında GitHub deposu varsa o kalır."""
     yol: list[str] = []
     kod = False
-    for satir in metin[:BAYT_AZAMI].splitlines()[:SATIR_AZAMI]:
+    for satir in _satirlar(metin):
         if satir.lstrip().startswith("```"):
             kod = not kod
         elif kod:
@@ -124,7 +132,7 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
             yol = [
                 *yol[: seviye - 1],
                 *[""] * (seviye - 1 - len(yol)),
-                ONCUL.sub("", duz(m.group(2), 80)),
+                ONCUL.sub("", duz(_baslik(m.group(2)), 80)),
             ]
         elif MADDE.match(satir) and (bag := _ilk_bag(satir)):
             bolum = " › ".join(b for b in yol if b)
@@ -134,6 +142,20 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
                 kalan = satir[satir.find(bag[1]) + len(bag[1]) :].lstrip(')*>"')
                 yield Satir(bolum, f"{kok}#{capa(son)}" if son else kok, duz(bag[0], 120),
                             adres, duz(kalan))  # fmt: skip
+
+
+def _satirlar(metin: str) -> list[str]:
+    """Belgenin ilk `SATIR_AZAMI` satırı (`BAYT_AZAMI` harfinden), her biri `SATIR_BOYU`'nda
+    kesilmiş."""
+    return [s[:SATIR_BOYU] for s in metin[:BAYT_AZAMI].splitlines()[:SATIR_AZAMI]]
+
+
+def _baslik(metin: str) -> str:
+    """Başlık metninin sonundaki boşluk ve kapatıcı `#` işaretleri (kalıpsız: doğrusal)."""
+    i = len(metin)
+    while i and (metin[i - 1].isspace() or metin[i - 1] == "#"):
+        i -= 1
+    return metin[:i]
 
 
 def _ilk_bag(satir: str) -> tuple[str, str] | None:
@@ -172,7 +194,7 @@ def cncf(madde: Any) -> Satir | None:  # güvenilmeyen JSON nesnesi
 def duz_yaml(metin: str) -> tuple[dict[str, str | list[str]], str]:
     """Düz YAML ya da ön bilgili Markdown: (`anahtar: değer` ve `- madde` listeleri, gövde).
     İç içe yapı, çapa ya da etiket yorumlanmaz: yalnız metin."""
-    satirlar = metin[:BAYT_AZAMI].splitlines()[:SATIR_AZAMI]
+    satirlar = _satirlar(metin)
     onbilgi = satirlar[:1] == ["---"]
     son = satirlar.index("---", 1) if onbilgi and "---" in satirlar[1:] else len(satirlar)
     alanlar: dict[str, str | list[str]] = {}
@@ -184,7 +206,7 @@ def duz_yaml(metin: str) -> tuple[dict[str, str | list[str]], str]:
         elif (m := YAML_MADDE.match(satir)) and isinstance(alanlar.get(acik), list):
             liste = alanlar[acik]
             if isinstance(liste, list):
-                liste.append(m.group(1).strip("'\""))
+                liste.append(m.group(1).strip().strip("'\""))
     return alanlar, "\n".join(satirlar[son + 1 :]) if onbilgi else ""
 
 

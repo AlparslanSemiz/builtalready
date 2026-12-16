@@ -11,7 +11,7 @@ from collections.abc import Iterator, Sequence
 from omurga.kesif._dis import kaynaklar
 from omurga.kesif.kurallar.temel import REPO_ADI
 
-ADRES = re.compile(r"[^\s<>()\[\]\"']*github\.com[^\s<>()\[\]\"']*", re.IGNORECASE)
+SINIR = re.compile(r"[\s<>()\[\]\"']+")  # adres parçalarını ayırır (bölme doğrusal; ReDoS yok)
 SAHTE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})
 TLDR_YOLU = re.compile(r"pages\.en/[a-z0-9_-]+/([A-Za-z0-9_+.-]+)\.md")
 PARCA_AZAMI = 2000  # tek tarif parçası (karakter); depo × kaynak toplamı kurucuda sınırlı
@@ -20,7 +20,8 @@ PARCA_AZAMI = 2000  # tek tarif parçası (karakter); depo × kaynak toplamı ku
 def github_adi(url: object) -> str | None:
     """Metindeki ilk GitHub depo adresi (gerçek host: `kaynaklar.github_deposu`) → küçük harfli
     "sahip/ad"; yoksa, GitHub'ın kendi sayfasıysa ya da geçersizse None."""
-    for parca in ADRES.findall(url) if isinstance(url, str) else []:
+    parcalar = SINIR.split(url) if isinstance(url, str) else []
+    for parca in (p for p in parcalar if "github.com" in p.lower()):
         ad = (kaynaklar.github_deposu(parca) or "").lower()
         if ad and ad.split("/")[0] not in SAHTE and REPO_ADI.fullmatch(ad):
             return ad

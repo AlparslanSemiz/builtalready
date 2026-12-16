@@ -2,10 +2,12 @@
 bölüm, gürültü adresi, Stack Exchange'te puan süzgeci ve kişisel alanın okunmaması."""
 
 import re
+import time
 
 import pytest
 
 from omurga.kesif import kaynak_okur as ko
+from omurga.kesif.tarif import github_adi
 
 MD = """# Awesome X
 ## Contents
@@ -141,3 +143,40 @@ def test_best_of_html_satiri():
 )
 def test_guvenli_adres(adres, guvenli):
     assert ko.guvenli_adres(adres) is guvenli
+
+
+KOTU_SATIRLAR = [  # her kalıbın bilinen kötü girdisi (eski kalıplarla satır başına saniyeler)
+    "# x" + " " * 40_000 + "y",  # BASLIK: tembel grup ve sondaki boşluk
+    "# x" + " #" * 20_000 + "y",
+    "- [a](https://a.example) " + "<" * 40_000,  # ETIKET
+    "- " + "<a " * 13_000,  # HTML_BAG
+    "- " + '<a href="https://x.example">' * 1_500,
+    "- " + "[a](https://x" * 3_000,  # BAG
+    "- " + "[" * 40_000,
+    "- [a](https://a.example) " + "a" * 40_000,  # GitHub adresi arayan kalıp
+    "- [a](https://a.example) " + "/ " * 20_000 + "x",  # ISARET
+    "- x" + " " * 40_000 + "y",  # YAML_MADDE
+]
+
+
+def test_kotu_niyetli_buyuk_belge_dogrusal_surede():
+    """1 MB'lık kötü niyetli README, YAML ve Stack Exchange gövdesi 1 sn altında işlenir (sınamada
+    gevşek sınır: yavaş makinede kırılmasın, karesel kalıp yine kırılır); her kalıp satır sınırı
+    olmadan da doğrusal; uzun satır `SATIR_BOYU`'nda kesilir."""
+    belge = "\n".join(KOTU_SATIRLAR + [s[:4000] for s in KOTU_SATIRLAR] * 20)[:800_000]
+    belge += "\n" + "<" * 200_000  # sonda kapanmayan etiket: tek alanda (başlık, gövde) de
+    bas = time.perf_counter()
+    satirlar = list(ko.markdown(belge, "https://k.example"))
+    ko.duz_yaml("items:\n" + belge)
+    ko.soru({"link": "https://q.example/1", "title": belge, "body": belge,
+             "answers": [{"score": 2, "body": belge}]})  # fmt: skip
+    for satir in KOTU_SATIRLAR:  # satır sınırı olmadan, kalıp kalıp
+        ko.BASLIK.match(satir)
+        ko.YAML_MADDE.match(satir)
+        github_adi(satir)
+        ko.duz(satir, len(satir))
+        list(ko.HTML_BAG.finditer(satir))
+    assert time.perf_counter() - bas < 3
+    assert len(satirlar) > 20
+    gec = "- " + "x" * ko.SATIR_BOYU + " [Geç](https://gec.example)"
+    assert list(ko.markdown(f"# B\n{gec}", "https://k")) == []
