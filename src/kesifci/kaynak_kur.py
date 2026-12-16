@@ -1,0 +1,218 @@
+"""Kaynak dizinini (`kaynak_dizini`) üretir ve tazeler (I-408). Tek komut, sürdürülebilir:
+`uv run python -m omurga kaynak-kur [--hub AD ...] [--istek 1500] [--yigin 280] [--tazele]`.
+Hub kaydı `hublar.toml`; yalnız `durum = "alindi"` olanlar okunur (`kaynak_indir`; Stack Exchange
+`yigin_dokum`). Kurulum kopya dosyada (`<dizin>.kur`) yapılır, bitince yerine konur (rename):
+ürün kurulum boyunca eski dizini okur; Ctrl-C, beklenmeyen hata ya da disk dolması eldeki dizini
+bozmaz. Her parça indirilince kopyaya yazılır ve commit edilir; yarıda kalan koşu (429, istek
+bütçesi, ağ hatası, Ctrl-C) aynı komutla kopyadan, kaldığı yerden sürer. Artımlı: bitmiş parça
+yalnız deposu indirildiği günden sonra itildiyse yeniden çekilir (`Parca.itme`; haftalık tarama
+bu komutu koşar); `--tazele` seçilen hub'ların bütün parçalarını yeniden çeker (satırlar parça
+parça yerinde değişir). Koşu sonunda dizin kurulur (`kaynak_dizinle`: yıldız, kopya kümeleri,
+yıldız dökümleri, bağımsız hub sayısı, FTS5). Son dosya `BOYUT_AZAMI`'yı geçecekse indirme durur,
+geçtiyse yerine konmaz. İndirilen her şey güvenilmeyen veridir: yalnız ayrıştırılır
+(`kaynak_okur`)."""
+
+import argparse
+import contextlib
+import json
+import pathlib
+import shutil
+import sqlite3
+import sys
+
+from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle as dz
+from omurga.kesif import kaynak_indir as ki
+from omurga.kesif import yigin_dokum as yd
+from omurga.kesif._dis import Taranamadi, toml_oku
+from omurga.kesif.katalog import katalog_yolu
+
+KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
+ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), son dosya baytı
+KOPYA_PAYI = 64 << 20  # kopyanın büyümesi ve FTS'nin yeniden kurulması için ek boş yer (bayt)
+SILME_PAYI = 0.5  # hub'ın bundan çok parçası birden düşerse seçim bozuk sayılır
+TAHMIN = 1.5  # son dosya / dizinlenmemiş satırlar (16.12 dizini: FTS, arac ve sira ≈ %50 ekler)
+
+
+def hublar(secilen: list[str] | None = None, kayit: pathlib.Path = KAYIT) -> list[dict]:
+    """Alınan hub kayıtları; `secilen` verilirse yalnız onlar (bilinmeyen ad `SystemExit`)."""
+    hepsi = [h for h in toml_oku(kayit)["hub"] if h["durum"] == "alindi"]
+    if bilinmeyen := set(secilen or []) - {h["ad"] for h in hepsi}:
+        raise SystemExit(f"hublar.toml'da alınan böyle hub yok: {', '.join(sorted(bilinmeyen))}")
+    return [h for h in hepsi if not secilen or h["ad"] in secilen]
+
+
+def kopya_yolu(hedef: pathlib.Path) -> pathlib.Path:
+    """Kurulumun yapıldığı kopya: `<dizin>.kur` (yarıda kalırsa sonraki koşu bundan sürer)."""
+    return hedef.with_name(hedef.name + ".kur")
+
+
+def kopya_hazirla(hedef: pathlib.Path) -> pathlib.Path:
+    """Kopyayı hazırlar: yarım kopya varsa odur (sürdürme), yoksa dizinin kopyası (geçici adla
+    yazılıp yerine konur: yarım kopya kalmaz). Boş yer kopyaya (`KOPYA_PAYI` ile) yetmezse
+    başlamadan `SystemExit`; bağ ya da olağan dışı dosyaya yazılmaz."""
+    kopya = kopya_yolu(hedef)
+    for yol in (hedef, kopya):
+        if yol.is_symlink() or (yol.exists() and not yol.is_file()):
+            raise SystemExit(f"dizin dosyası olağan dosya değil ({yol}); elle bak")
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    kopyalanacak = hedef.is_file() and not kopya.exists()
+    gerek = KOPYA_PAYI + (hedef.stat().st_size if kopyalanacak else 0)
+    if (bos := shutil.disk_usage(hedef.parent).free) < gerek:
+        raise SystemExit(f"diskte {bos >> 20} MB boş, kurulum ≈ {gerek >> 20} MB ister "
+                         f"({hedef.parent}); yer aç ya da --cikis ile başka diske kur")  # fmt: skip
+    if kopyalanacak:
+        gecici = hedef.with_name(hedef.name + ".kur.yaziliyor")
+        try:
+            shutil.copyfile(hedef, gecici)
+            gecici.replace(kopya)
+        finally:
+            gecici.unlink(missing_ok=True)
+    return kopya
+
+
+def ac(yol: pathlib.Path) -> sqlite3.Connection:
+    """Kopya dosyasını yazmaya açar (bağ ya da olağan dışı dosyaysa ret); dizinleme tabloları
+    (FTS, `arac`, `sira`, kopya kümeleri) düşer: koşu sonunda yeniden kurulur, boyut tahmini doğru
+    olur."""
+    if yol.is_symlink() or (yol.exists() and not yol.is_file()):
+        raise SystemExit(f"dizin dosyası olağan dosya değil ({yol}); elle bak")
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    b = sqlite3.connect(yol.resolve().as_uri(), uri=True)
+    b.executescript(kd.SEMA + "DROP TABLE IF EXISTS ara; DROP TABLE IF EXISTS arac; "
+                    "DROP TABLE IF EXISTS sira; DROP TABLE IF EXISTS hub_kume; "
+                    "DROP TABLE IF EXISTS cop_hub;")  # fmt: skip
+    return b
+
+
+def boyut_denetle(b: sqlite3.Connection) -> None:
+    """Dolu sayfalardan tahmin edilen son dosya (`TAHMIN`: dizinleme ekler) `BOYUT_AZAMI`'yı
+    geçecekse `ki.Durdu` (tazelemede boşalan sayfa yeniden kullanılır, sayılmaz)."""
+    sayfa, bos, boy = (b.execute(f"PRAGMA {p}").fetchone()[0] for p in (
+        "page_count", "freelist_count", "page_size"))  # fmt: skip
+    if (sayfa - bos) * boy * TAHMIN > BOYUT_AZAMI:
+        raise ki.Durdu(f"dizin dosyası {BOYUT_AZAMI >> 20} MB'ı geçecek")
+
+
+def yerine_koy(kopya: pathlib.Path, hedef: pathlib.Path) -> str:
+    """Kurulan kopya dizinin yerine (`os.replace`: okuyan süreç eski dosyayı okumayı sürdürür);
+    `BOYUT_AZAMI`'yı geçtiyse konmaz, not döner."""
+    if (boyut := kopya.stat().st_size) > BOYUT_AZAMI:
+        return (
+            f"dizin {boyut >> 20} MB, sınır {BOYUT_AZAMI >> 20} MB: yerine konmadı, eski dizin "
+            f"kullanılıyor ({kopya} duruyor; hub seçimini daralt ya da sınırı gözden geçir)"
+        )
+    kopya.replace(hedef)
+    return ""
+
+
+def guncel(p: ki.Parca, indirilen: str | None) -> bool:
+    """Parça bitmiş ve deposu indirildiği günden önce mi itildi (itme tarihi bilinmiyorsa bitmiş
+    parça güncel sayılır)."""
+    return indirilen is not None and not (p.itme and p.itme[:10] >= indirilen)
+
+
+def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = False) -> list[str]:
+    """Hub'ın güncel olmayan (`guncel`; `tazele` ile bütün) parçalarını indirir ve yazar; alınamayan
+    parça atlanır ve döner. Parça listesi alınınca listede olmayan eski parça silinir
+    (`bayat_sil`: seçimden düşen liste, aileden çıkan ya da silinen dosya). Bütçe, 429 ya da boyut
+    sınırında `ki.Durdu`."""
+    atlanan, bitti = [], dict(b.execute("SELECT parca, tarih FROM bitti").fetchall())
+    parcalar = ki.parcalar(hub, butce)
+    if (silinen := bayat_sil(b, [hub["ad"]], {p.anahtar for p in parcalar})) < 0:
+        atlanan.append(f"{hub['ad']}: seçim boş ya da çok daraldı; eski parçalar silinmedi")
+    elif silinen:
+        atlanan.append(
+            f"{hub['ad']}: bayat {silinen} parça silindi (seçimden ya da kaynaktan düştü)"
+        )
+    for p in parcalar:
+        if not tazele and guncel(p, bitti.get(p.anahtar)):
+            continue
+        boyut_denetle(b)
+        try:
+            satirlar = p.oku()
+        except Taranamadi as hata:
+            atlanan.append(f"{p.anahtar}: {str(hata)[:60]}")
+            continue
+        kd.yaz(b, p.anahtar, kd.Hub(p.hub, p.adres, hub["ad"], hub["lisans"]), satirlar)
+        b.commit()
+    return atlanan
+
+
+def bayat_sil(b: sqlite3.Connection, kayitlar: list[str], kalan: set[str] | None = None) -> int:
+    """`kayitlar`daki (hub kaydı adı) hub'ların `kalan` dışındaki parçaları silinir (`kalan` yoksa
+    hepsi: kayıttan çıkan ya da elenen hub); silinen parça sayısı. Commit edilir. Silinecek pay
+    `SILME_PAYI`'nı geçiyorsa seçim bozuk sayılır (boş ya da kesik cevap): hiçbir şey silinmez, -1
+    döner."""
+    parcalar = {p for (p,) in b.execute(
+        "SELECT DISTINCT b.parca FROM bolum b JOIN hub h ON h.ad = b.hub "
+        "WHERE h.kayit IN (SELECT value FROM json_each(?))", (json.dumps(kayitlar),))}  # fmt: skip
+    silinen = sorted(parcalar - (kalan or set()))
+    if kalan is not None and len(silinen) > len(parcalar) * SILME_PAYI:
+        return -1
+    for parca in silinen:
+        kd.parca_sil(b, parca)
+    b.execute("DELETE FROM hub WHERE kayit IN (SELECT value FROM json_each(?)) "
+              "AND ad NOT IN (SELECT hub FROM bolum)", (json.dumps(kayitlar),))  # fmt: skip
+    b.commit()
+    return len(silinen)
+
+
+def _hub_topla(
+    b: sqlite3.Connection, hub: dict, butce: ki.Butce, arg: argparse.Namespace
+) -> list[str]:
+    """Tek hub; durması (bütçe, 429, ağ) öteki hub'ları durdurmaz, notu döner."""
+    try:
+        if hub["bicim"] == "yigin":
+            boyut_denetle(b)  # koşu başına en çok ≈ 280 sayfa eklenir
+            yigin_hub = kd.Hub(yd.HUB, hub["adres"], hub["ad"], hub["lisans"])
+            return [yd.indir(b, arg.yigin, yigin_hub)]
+        return topla(b, hub, butce, arg.tazele)
+    except (ki.Durdu, Taranamadi) as hata:
+        return [
+            f"{hub['ad']}: durdu ({type(hata).__name__}: {str(hata)[:80]}); aynı komutla sürdür"
+        ]
+
+
+def kur(arg: argparse.Namespace) -> str:
+    """Kopyada indirir (sürdürülebilir), dizinler ve yerine koyar; özet döner. Hub'ın durması
+    (bütçe, 429, ağ) not olur, dizin yine kurulur; Ctrl-C ve beklenmeyen hata kopyayı bırakır
+    (eldeki dizin aynı, sonraki koşu sürdürür)."""
+    secilen = hublar(arg.hub)
+    kopya = kopya_hazirla(arg.cikis)
+    with contextlib.closing(ac(kopya)) as b:
+        butce, notlar = ki.Butce(arg.istek), []
+        for hub in secilen:
+            notlar += _hub_topla(b, hub, butce, arg)
+        alinan = {h["ad"] for h in hublar()}  # kayıttan çıkan ya da elenen hub'ın satırı kalmaz
+        kayitsiz = [k for (k,) in b.execute("SELECT DISTINCT kayit FROM hub") if k not in alinan]
+        if silinen := bayat_sil(b, kayitsiz):
+            notlar.append(f"kayıtta olmayan hub: bayat {silinen} parça silindi")
+        ozet = dz.dizinle(b, arg.katalog)
+    if yerlesmedi := yerine_koy(kopya, arg.cikis):
+        notlar.append(yerlesmedi)
+    boyut = arg.cikis.stat().st_size >> 20 if arg.cikis.is_file() else 0
+    return "\n".join([*notlar, f"{arg.cikis}: {ozet}; {butce.sayac} awesome isteği; {boyut} MB"])
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Komut satırı: indir (sürdürülebilir), dizinle; atıf notu basılır."""
+    ayr = argparse.ArgumentParser(prog="omurga kaynak-kur", description="Kaynak dizinini kurar.")
+    ayr.add_argument("--hub", action="append", help="yalnız bu hub (tekrarlanabilir)")
+    ayr.add_argument("--istek", type=int, default=ISTEK, help="awesome.ecosyste.ms istek sınırı")
+    ayr.add_argument("--yigin", type=int, default=yd.GUNLUK_AZAMI, help="Stack Exchange isteği")
+    ayr.add_argument("--tazele", action="store_true", help="seçilen hub'ları baştan indir")
+    ayr.add_argument("--cikis", type=pathlib.Path, default=kd.dizin_yolu())
+    ayr.add_argument("--katalog", type=pathlib.Path, default=katalog_yolu())
+    try:
+        print(kur(ayr.parse_args(argv)))
+    except KeyboardInterrupt:
+        sys.exit("kaynak-kur: kesildi; eldeki dizin aynı, aynı komut kopyadan kaldığı yerden sürer")
+    print(
+        "Lisanslar hub başına hublar.toml'da; dizin yalnız bu makinede, dağıtılmaz.",
+        file=sys.stderr,
+    )
+
+
+if __name__ == "__main__":
+    main()

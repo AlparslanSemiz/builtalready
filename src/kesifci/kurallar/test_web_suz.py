@@ -45,3 +45,14 @@ def test_birlestir_ve_tablo_bolumu_temiz():
     bolum = ws.tablo_bolumu({"adaylar": birlesik, "not": "claude"})
     assert "x\\|y" in bolum
     assert "doğrulanmış aday yok" in ws.tablo_bolumu({"adaylar": [], "not": "n"})
+
+
+def test_birlestir_iki_listede_olan_one_ozgun_rrf_ile():
+    def liste(onek):
+        return [{"ad": f"{onek}/{i}", "kayit": "github", "urller": [], "gerekce": ""}
+                for i in range(15)]  # fmt: skip
+
+    ortak = {"ad": "o/ortak", "kayit": "github", "urller": [], "gerekce": ""}
+    birlesik = ws.birlestir([*liste("a"), ortak], [*liste("b"), ortak])
+    assert [a["ad"] for a in birlesik[:3]] == ["o/ortak", "a/0", "b/0"]  # RRF'de 3. olurdu
+    assert ws.birlestir(liste("a")) == liste("a")  # tek liste olduğu gibi

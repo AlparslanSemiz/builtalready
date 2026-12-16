@@ -54,7 +54,7 @@ def test_alt_sorgu_hafif():
 
 def test_ekosistem_birlesimde_bir_kez_alt_sorgu_komsu_taramaz(bos_ag, monkeypatch):
     oneri = {"queries": ["disk usage alert", "disk space monitor"], "names": []}
-    monkeypatch.setattr(ovm.km, "oneri", lambda s, sor=None: (oneri, ""))
+    monkeypatch.setattr(ovm.km, "oneri", lambda s, sor=None: ovm.km.Cevap(oneri, "", "codex", []))
     cagri, komsu = [], []
     monkeypatch.setattr(ovm.zg, "ekosistem", lambda adaylar, notlar: cagri.append(1))
     monkeypatch.setattr(ovm.kc, "komsu_tara", lambda *a: komsu.append(1) or [])

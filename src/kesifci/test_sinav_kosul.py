@@ -54,7 +54,9 @@ def ortam(tmp_path, monkeypatch):
     monkeypatch.setenv("LONCA_SINAV_GECMIS", str(tmp_path / "gecmis.jsonl"))
     monkeypatch.setattr(sinav, "_commit", lambda: "abc1234")
     oneri = {"queries": [], "names": []}
-    monkeypatch.setattr(km, "oneri", lambda metin, sor=None, taze=False: (oneri, ""))
+    monkeypatch.setattr(
+        km, "oneri", lambda metin, sor=None, taze=False: km.Cevap(oneri, "", "codex", [])
+    )
     (tmp_path / "s.toml").write_text(SINAV, encoding="utf-8")
     return tmp_path
 

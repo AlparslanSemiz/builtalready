@@ -16,9 +16,10 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import butce, hak, hakem, kayit, komut, sinav, web
+from omurga.kesif import butce, hak, hakem, kayit, komut, kucuk, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -102,10 +103,13 @@ def tara(
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
         sonuc["adaylar"] = olu_geriye(sonuc["adaylar"], datetime.now(UTC).date())
+        hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
         kk.ilerle("puanlıyor: deps.dev, kalite")
-        if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+        depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
+        puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
+        ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
+        if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
     if arama["kullanilan"] or arama["atlanan"]:
@@ -178,13 +182,10 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
 
 def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
     """Markdown tablosu (`kurallar.tablo`) ve veri kaynağı atıfları."""
-    atiflar = (
-        ["Katalog verisi: " + kc.ATIF]
-        if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
-        else []
-    )
+    katalogdan = any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+    atiflar = ["Katalog verisi: " + kc.ATIF] if katalogdan else []
     atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
-    return kt.tablo(sonuc, atiflar, hepsi)
+    return kt.tablo(sonuc, atiflar + kucuk.taze_notu(), hepsi)
 
 
 def yazilan_sorgulari(ad: str) -> list[str]:
@@ -232,7 +233,7 @@ def _calistir(argv: list[str] | None) -> None:
     komut.hiz_ac()
     ek: dict[str, Any] = {"yildizli": True} if arg.yildizli else {}
     if girdi or arg.derin:  # `--derin`: web açık (anahtarsızsa oto)
-        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, "oto" if arg.derin else None, arg.derin)
+        ek["model"] = km.Hazir(None, girdi, arg.modelsiz, web.derin(arg.derin), arg.derin)
     elif arg.modelsiz:
         ek["model"] = False
     sorgular = yazilan_sorgulari(arg.yazilan) if arg.yazilan else [arg.sorgu]

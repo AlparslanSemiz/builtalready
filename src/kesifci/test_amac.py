@@ -33,7 +33,7 @@ def amacli(modelli, monkeypatch):
 
 def test_tek_cagri_belirtim_sahip_ad_disi_ad_duser_eski_bicim_reddedilir(amacli):
     sor, sorulan = sayan(CEVAP)
-    o, _ = km.oneri(CUMLE, sor)
+    o = km.oneri(CUMLE, sor).veri
     assert len(sorulan) == 1 and sorulan[0].startswith(amac.ISTEM) and CUMLE in sorulan[0]
     assert o["names"] == ["caddyserver/caddy", "yanlis/caddy"]  # "caddy" sahip/ad değil: düşer
     with pytest.raises(km.ModelYok, match="şemaya"):

@@ -24,6 +24,7 @@ from typing import Any, NoReturn
 from omurga.kesif import amac as kamac
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import onbellek, sinav_kol
 from omurga.kesif import paketler as kp
 from omurga.kesif._dis import KOK, Hata, Taranamadi, calistir, json_oku, sema, toml_coz, toml_oku
@@ -37,19 +38,21 @@ from omurga.kesif.sinav_kol import Olcer, Tara
 ALTIN = "omurga/kesif/altin_sorgular.toml"
 # koşu koşulu (karşılaştırılabilirlik): deney anahtarları
 DENEY = ("LONCA_DENEY_AMAC", "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL",
-         "LONCA_DENEY_DIL", "LONCA_WEB")  # fmt: skip
+         "LONCA_DENEY_DIL", "LONCA_WEB", "LONCA_WEB_HARITA")  # fmt: skip
 
 
 @dataclass(frozen=True)
 class Ayar:
     """Koşu seçenekleri: ayrıntılı çıktı, GitHub önbelleği, model açık kollar, model önbelleğini
-    atlama, awesome kolu (`--kol`)."""
+    atlama, awesome kolu (`--kol`), yalnız kaynak dizini kanalı (`--yalniz-dizin`: ağsız, modelsiz).
+    """
 
     ayrinti: bool = False
     onbellek: bool = False
     model: bool = True
     taze_model: bool = False
     kol: str | None = None
+    dizin: bool = False
 
 
 def bayraklar(ayr: argparse.ArgumentParser) -> None:
@@ -58,11 +61,13 @@ def bayraklar(ayr: argparse.ArgumentParser) -> None:
     ayr.add_argument("--ayrinti", action="store_true", help="--sinav: sorgu ve depo adını da bas")
     ayr.add_argument("--onbellek", action="store_true", help="--sinav: GitHub cevabı diskten")
     ayr.add_argument("--taze-model", action="store_true", help="--sinav: model önbelleğini atla")
+    ayr.add_argument("--yalniz-dizin", action="store_true", help="--sinav: yalnız kaynak dizini")
 
 
 def ayar(arg: argparse.Namespace) -> Ayar:
     """Ayrıştırılmış `once-var-mi` argümanlarından sınav ayarı."""
-    return Ayar(arg.ayrinti, arg.onbellek, not arg.modelsiz, arg.taze_model, arg.kol)
+    model = not (arg.modelsiz or arg.yalniz_dizin)
+    return Ayar(arg.ayrinti, arg.onbellek, model, arg.taze_model, arg.kol, arg.yalniz_dizin)
 
 
 def altin(tara: Tara, model: bool = True) -> NoReturn:
@@ -93,6 +98,7 @@ def gecmis_yolu() -> Path:
 def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
     """Sınavı koşar, özeti basar, geçmişe ekler; ölçülemeyen kaldıysa çıkış kodu 2."""
     ayar_, bas = ayar_ or Ayar(), time.monotonic()
+    tara = kd.sinav_tara if ayar_.dizin else tara
     ozet, sorular = _oku(yol)
     dizin = kp.onbellek_dizini() / "github" if ayar_.onbellek else None
     with onbellek.acik(dizin) as gh, sinav_kol.cagri_sayaci() as sayac:
@@ -104,7 +110,7 @@ def kos(yol: Path, tara: Tara, ayar_: Ayar | None = None) -> None:
         "tarih": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(),
         "sinav": ozet,
-        "kosullar": _kosullar(ayar_),
+        "kosullar": _kosullar(ayar_) | kural.aile_kosulu(olcer.model_cevabi["aile"]),
         "model": {
             "acik": ayar_.model,
             "kullanildi": kullanildi,
@@ -138,7 +144,8 @@ def _bas(
     once = once or {}
     if kayit["model"]["acik"]:
         c = kayit["model_cevabi"]
-        print(f"Model cevabı: {c['taze']} taze, {c['onbellek']} önbellekten, {c['dustu']} düştü")
+        print(f"Model cevabı: {c['taze']} taze, {c['onbellek']} önbellekten, {c['dustu']} düştü"
+              + kural.aile_kirilimi(c))  # fmt: skip
     print(_cagri_notu(kayit["cagri"], kayit["yeniden_denenen"]))
     print(f"{notu}\n\n{rapor.ozet_tablosu(kayit['sayilar'], once.get('sayilar'))}")
     ekler = (
@@ -216,7 +223,10 @@ def _kosullar(ayar_: Ayar) -> dict[str, Any]:
         "modelsiz_ortam": bool(os.environ.get("LONCA_MODELSIZ")),
         "kol": ayar_.kol,
         "katalog": dosya_imzasi(kc.katalog_yolu()),
+        "taze": dosya_imzasi(kc.taze_yolu()),  # küçük araç kanalının taze katalogu (t12)
         "ihtiyac": dosya_imzasi(ki.ihtiyac_yolu()),
+        "dizin": dosya_imzasi(kd.dizin_yolu()) if kd.acik() else "kapalı",
+        "kanal": "yalnız dizin" if ayar_.dizin else "ürün",
         "deney": {a: d for a, d in sorted(os.environ.items()) if a in DENEY} or None,
     }
 
@@ -235,7 +245,7 @@ def dosya_imzasi(yol: Path) -> dict[str, str] | str:
 
 
 def _cagri_notu(cagri: dict[str, Any], yeniden: int) -> str:
-    satir = f"Çağrı: {cagri['https']} HTTPS, {cagri['surec']} GitHub CLI, {cagri['model']} Codex"
+    satir = f"Çağrı: {cagri['https']} HTTPS, {cagri['surec']} GitHub CLI, {cagri['model']} model"
     if (gh := cagri.get("github_onbellek")) is not None:
         yazilamadi = f", {gh['yazilamadi']} diske yazılamadı" if gh["yazilamadi"] else ""
         satir += f" · GitHub önbelleği: açık ({gh['disk']} diskten, {gh['ag']} ağdan{yazilamadi})"

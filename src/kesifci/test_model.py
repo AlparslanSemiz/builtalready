@@ -15,7 +15,7 @@ from omurga.kesif import katalog as kc
 from omurga.kesif import model as km
 from omurga.kesif import model_cagri as mc
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import codex_cli
+from omurga.kesif._dis import claude_cli, codex_cli
 
 CUMLE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 ONERI = {"queries": ["reverse proxy automatic https"], "names": ["caddy", "uydurma-arac", "../x"]}
@@ -35,7 +35,7 @@ def sayan(cevap):
 
 def test_oneri_onbellekte_ikinci_kez_sormaz_kapaliysa_sormaz(modelli, monkeypatch):
     sor, sorulan = sayan(ONERI)
-    assert km.oneri(CUMLE, sor) == (ONERI, "") and km.oneri(CUMLE, sor) == (ONERI, "")
+    assert km.oneri(CUMLE, sor)[:2] == (ONERI, "") and km.oneri(CUMLE, sor)[:2] == (ONERI, "")
     assert len(sorulan) == 1 and sorulan[0] == km.ISTEM + CUMLE  # istemde yalnız ihtiyaç
     km.oneri(CUMLE + " too", sor)
     assert len(sorulan) == 2  # başka metin: başka önbellek anahtarı
@@ -84,7 +84,7 @@ def test_model_yoksa_liste_aynen_neden_yazilir(modelli):
     sor, _ = sayan(km.ModelYok("codex koşmadı: [Errno 2] No such file or directory: 'codex'"))
     genislet(s, lambda q: pytest.fail("model yokken ek tarama"), sor)
     assert [a["ad"] for a in s["adaylar"]] == ["x/y"] and "model" not in s["bakilan_kaynaklar"]
-    assert s["model"].startswith("model yolu kullanılamadı: codex koşmadı")
+    assert s["model"].startswith("model yolu kullanılamadı: codex: codex koşmadı")
 
 
 def test_sorgular_taramadan_adlar_yalniz_katalogdan_rrf_ile(modelli):
@@ -138,7 +138,15 @@ def test_kisa_sorgu_modeli_gormez_modelsiz_kipte_neden_tabloda(modelli, monkeypa
     assert "model yolu kullanılamadı: kapalı (--modelsiz)" in ovm.tablo(sonuc)
 
 
-def test_gercek_yol_goz_baglayicisindan_salt_okur(modelli, monkeypatch):
+@pytest.fixture
+def claude_duser(monkeypatch):
+    """Codex düşünce sıra Claude'a gelir: Claude da düşer (gerçek CLI yok); koşulan ortamlar."""
+    ortamlar = []
+    monkeypatch.setattr(claude_cli, "kos", lambda _k, o: ortamlar.append(o) or (1, "", "yok"))
+    return ortamlar
+
+
+def test_gercek_yol_goz_baglayicisindan_salt_okur(modelli, claude_duser, monkeypatch):
     komutlar = []
 
     def kos(komut, ortam):
@@ -152,6 +160,7 @@ def test_gercek_yol_goz_baglayicisindan_salt_okur(modelli, monkeypatch):
     assert komut[:4] == ["codex", "exec", "-s", "read-only"] and "--ephemeral" in komut
     assert ortam.girdi == km.ISTEM + CUMLE and ortam.zaman_asimi == km.ZAMAN_ASIMI
     assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
+    assert [o.girdi for o in claude_duser] == [km.ISTEM + CUMLE]  # aynı istem bir kez Claude'a
 
 
 def onbellek_yolu(sorgu=CUMLE):
@@ -167,7 +176,7 @@ def test_zehirli_bozuk_onbellek_iskadir_yeniden_sorulur(modelli, icerik):
     yol.parent.mkdir(parents=True)
     yol.write_bytes(icerik)
     sor, sorulan = sayan(ONERI)
-    assert km.oneri(CUMLE, sor) == (ONERI, "") and len(sorulan) == 1
+    assert km.oneri(CUMLE, sor)[:2] == (ONERI, "") and len(sorulan) == 1
     assert yol.read_text() and km.oneri(CUMLE, sor)[0] == ONERI and len(sorulan) == 1
 
 
@@ -178,7 +187,7 @@ def test_onbellek_bagi_izlenmez_dizin_0700_atomik(modelli, tmp_path):
     yol.parent.mkdir(parents=True)
     yol.symlink_to(hedef)
     sor, sorulan = sayan(ONERI)
-    assert km.oneri(CUMLE, sor) == (ONERI, "") and len(sorulan) == 1  # bağ okunmaz: ıska
+    assert km.oneri(CUMLE, sor)[:2] == (ONERI, "") and len(sorulan) == 1  # bağ okunmaz: ıska
     assert "zehir" in hedef.read_text() and not yol.is_symlink()  # bağın yerine dosya
     assert not [p for p in yol.parent.iterdir() if p.suffix == ".tmp"]  # geçici kalmaz
 
@@ -211,7 +220,7 @@ def test_onbellek_yazilamazsa_cevap_yine_kullanilir_not_duser(modelli, monkeypat
         yol.chmod(0o600)
 
 
-def test_sarmalayici_varsa_onunla_yoksa_aracsiz_dogrudan(modelli, monkeypatch):
+def test_sarmalayici_varsa_onunla_yoksa_aracsiz_dogrudan(modelli, claude_duser, monkeypatch):
     komutlar = []
 
     def kos(komut, ortam):
@@ -226,18 +235,20 @@ def test_sarmalayici_varsa_onunla_yoksa_aracsiz_dogrudan(modelli, monkeypatch):
     monkeypatch.setattr(mc.bilesim, "codex_sarmalayici", lambda ayar: "")
     with pytest.raises(km.ModelYok) as hata:
         km.oneri(CUMLE)
-    assert str(hata.value) == "codex 3" and "gizli" not in str(hata.value)  # ham stderr yok
+    assert str(hata.value) == "codex: codex 3; claude: claude 1"  # ham stderr yok
+    assert "gizli" not in str(hata.value) and len(claude_duser) == 2
     for bayrak in ("mcp_servers={}", "features.shell_tool=false", "features.view_image=false"):
         assert bayrak in komutlar[1]
 
 
-def test_gecersiz_utf8_cikti_model_yok(modelli, monkeypatch):
+def test_gecersiz_utf8_cikti_model_yok(modelli, claude_duser, monkeypatch):
     def kos(komut, ortam):
         raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "geçersiz")
 
     monkeypatch.setattr(codex_cli, "kos", kos)
     with pytest.raises(km.ModelYok, match="çıktı okunamadı"):
         km.oneri(CUMLE)
+    assert len(claude_duser) == 1
 
 
 def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
@@ -251,8 +262,8 @@ def test_alt_sorgu_yeniden_model_gormez(modelli, monkeypatch):
     def oneri(sorgu, sor=None):
         sorulan.append(sorgu)
         assert len(sorulan) == 1, "özyineleme: alt sorgu yeniden modele gitti"  # hızlı kızarır
-        return {"queries": [CUMLE + " again", "another very long sentence about many things"],
-                "names": []}, ""  # fmt: skip
+        return km.Cevap({"queries": [CUMLE + " again", "another very long sentence about many "
+                                   "things"], "names": []}, "", "codex", [])  # fmt: skip
 
     monkeypatch.setattr(km, "oneri", oneri)
     ovm.tara(CUMLE)

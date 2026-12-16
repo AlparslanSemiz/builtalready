@@ -56,14 +56,18 @@ def test_claude_yalniz_web_araclariyla_codex_search_ve_salt_okur(monkeypatch):
         return 0, json.dumps(cikti), ""
 
     monkeypatch.setattr(claude_cli, "kos", claude_kos)
+    monkeypatch.setattr(_dis.bilesim, "sarici_sec", lambda *_, **__: None)  # yalıtım yok
     with pytest.raises(web.WebYok, match="yalıtım kapalı"):  # bileşim koruyucusu: model çağrılmaz
         web._claude("ihtiyaç", 5)
     assert komutlar == []
-    monkeypatch.setattr(_dis.bilesim, "sarici", lambda *_: lambda komut, _dizin: komut)
+    secilen = []
+    monkeypatch.setattr(_dis.bilesim, "sarici_sec", lambda *_, web: secilen.append(web) or (
+        lambda komut, _dizin: komut))  # fmt: skip
     assert web._claude("ihtiyaç", 5) == {"candidates": []}
     tools = komutlar[0][komutlar[0].index("--tools") + 1]
     ayar = json.loads(komutlar[0][komutlar[0].index("--settings") + 1])["permissions"]
     assert tools == "WebSearch,WebFetch" and ayar["allow"] == ["WebSearch", "WebFetch"]
+    assert secilen == [True]  # web koşusu kendi yalıtımını seçer (Mac'te Seatbelt)
     assert "Read(~/.ssh/**)" in ayar["deny"]  # bileşimin sır yolu yasakları korunur
     assert "--permission-mode" in komutlar[0]
     arac = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
@@ -158,7 +162,7 @@ def test_istem_amacla_is_kosul_bicim_haric_yalniz_eleme_kosulu():
     assert "cümle" not in metin
 
 
-def test_derin_secenegi_web_oto_ister(monkeypatch):
+def test_derin_secenegi_iki_aileyi_ister(monkeypatch):
     alinan = []
     monkeypatch.setattr(ovm, "tara", lambda s, kol=None, **ek: alinan.append(ek) or {
         "adaylar": [], "bakilan_kaynaklar": ["x"], "taranamadi": {}, "model": ""})  # fmt: skip
@@ -166,7 +170,8 @@ def test_derin_secenegi_web_oto_ister(monkeypatch):
     monkeypatch.setattr(ovm.kt, "eksik_nedenleri", lambda _s: [])
     ovm.main(["markdown link checker", "--derin"])
     ovm.main(["markdown link checker"])
-    assert alinan[0]["model"].web == "oto" and alinan[0]["model"].derin and "model" not in alinan[1]
+    assert alinan[0]["model"].web == "ikisi" and alinan[0]["model"].derin
+    assert "model" not in alinan[1]
 
 
 @pytest.mark.usefixtures("web_agi")
@@ -207,3 +212,32 @@ def test_tara_web_ailesini_hakemden_once_iletir(bos_ag, monkeypatch):
     monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: sira.append(("hakem", None)))
     ovm.tara("disk usage", model=ovm.km.Hazir(None, None, False, "oto"))
     assert sira == [("web", "oto"), ("hakem", None)]
+
+
+@pytest.mark.usefixtures("web_agi")
+def test_ikisi_iki_aile_ayni_anda_birlesir_ikisinin_buldugu_one_biri_duserse_oteki(monkeypatch):
+    b = ADAY | {"name": "o/b"}
+    pq = {"name": "q", "registry": "pypi", "seen_at": ["https://pypi.org/q"], "why": ""}
+    cevap = {"codex": [b, ADAY], "claude": [pq, ADAY | {"seen_at": ["https://reddit.com/r"]}]}
+    monkeypatch.setitem(web.SORUCULAR, "codex", lambda *_: {"candidates": cevap["codex"]})
+    monkeypatch.setitem(web.SORUCULAR, "claude", lambda *_: {"candidates": cevap["claude"]})
+    sonuc = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
+    web.ekle(sonuc, "ihtiyaç", web.derin(True))
+    assert [a["ad"] for a in sonuc["web"]["adaylar"]] == ["o/a", "o/b", "p/q"]  # ikisinde de: önde
+    assert sonuc["web"]["adaylar"][0]["urller"] == [
+        "https://news.ycombinator.com/x", "https://reddit.com/r"]  # fmt: skip
+    assert (
+        sonuc["web"]["aile"] == "claude+codex" and sonuc["web"]["not"] == "claude+codex, eşzamanlı"
+    )
+    assert sonuc["modeller"] == {"web": "claude+codex"}
+    monkeypatch.setitem(web.SORUCULAR, "codex", lambda *_: (_ for _ in ()).throw(web.WebYok("x")))
+    tek = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
+    web.ekle(tek, "başka", web.derin(True))
+    assert (
+        tek["web"]["aile"] == "claude" and tek["web"]["not"] == "claude, tek çağrı; düşen: codex: x"
+    )
+    assert tek["modeller"] == {"web": "claude", "dusen": {"web": "codex: x"}}
+    monkeypatch.setitem(web.SORUCULAR, "claude", lambda *_: (_ for _ in ()).throw(web.WebYok("y")))
+    bos = {"adaylar": [], "taranamadi": {}, "bakilan_kaynaklar": []}
+    web.ekle(bos, "üçüncü", web.derin(True))
+    assert bos["web"]["eksik"] and bos["taranamadi"]["web"] == "codex: x; claude: y"

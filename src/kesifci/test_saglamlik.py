@@ -270,7 +270,7 @@ def test_model_suresi_en_cok_60_sn_ve_beklerken_ilerleme(monkeypatch, capsys):
     monkeypatch.setattr(ovm.km, "oneri", lambda s, sor: yavas_sor(s))
     sonuc = ovm.km.genislet(CUMLE, lambda q: {"adaylar": [], "taranamadi": {}, "model": ""})
     assert "kullanılamadı" in sonuc["model"]
-    assert capsys.readouterr().err.count("model cevabı bekleniyor") >= 2
+    assert capsys.readouterr().err.count("bekliyor: model cevabı") >= 2  # nabız her seferinde
 
 
 def _kota_ag(monkeypatch, hata):

@@ -47,12 +47,10 @@
       }
     },
     "dil": {
-      "$ref": "#/$defs/secim",
-      "description": "istenen programlama dili; yoksa boş deger"
+      "$ref": "#/$defs/secim"
     },
     "ortam": {
-      "$ref": "#/$defs/secim",
-      "description": "istenen çalışma ortamı ya da platform; yoksa boş deger"
+      "$ref": "#/$defs/secim"
     },
     "must": {
       "type": "array",

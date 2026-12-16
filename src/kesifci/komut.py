@@ -51,9 +51,9 @@ def ayristirici() -> argparse.ArgumentParser:
         "--yildizli", action="store_true", help="sahibin GitHub yıldızlarını da tara (gh girişi)"
     )
     ayr.add_argument(
-        "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex CLI) kapat"
+        "--modelsiz", action="store_true", help="uzun cümlede model yolunu (Codex, Claude) kapat"
     )
-    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; oto)")
+    ayr.add_argument("--derin", action="store_true", help="web aramasıyla aday (LONCA_WEB; ikisi)")
     sinav.bayraklar(ayr)
     km.amac.bayraklar(ayr)
     return ayr

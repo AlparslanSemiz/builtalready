@@ -1,13 +1,12 @@
-"""İhtiyaç metni: kurucu sahte ağla küçük dosya kurar (429'da durur, kaldığı yerden sürer; arşiv
-yolu kaçamaz), arama katalogla ayrı listelerin RRF'sini verir; dosya yoksa yalnız katalog ve not."""
+"""İhtiyaç metni: kurucu awesome parçalarını kaynak dizininden, tldr ve Debian'ı sahte ağdan alıp
+küçük dosya kurar (arşiv yolu kaçamaz), arama katalogla ayrı listelerin RRF'sini verir; dosya
+yoksa yalnız katalog ve not."""
 
 import bz2
 import contextlib
 import io
-import json
 import lzma
 import sqlite3
-import urllib.parse
 import zipfile
 
 import pytest
@@ -15,9 +14,11 @@ import pytest
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import ihtiyac_arsiv as arsiv
 from omurga.kesif import ihtiyac_kur as kur
-from omurga.kesif import katalog_kur
+from omurga.kesif import katalog_kur, kaynak_dizinle, kaynak_kur
+from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import Taranamadi, Uygulanamaz
+from omurga.kesif.kaynak_okur import Satir
 
 KATALOG = [  # id, ad, açıklama, konular, yıldız, lisans, dil, itme, arşiv
     (1, "junegunn/fzf", "A command-line tool", None, 70000, "mit", "Go", "2026-10-01", False),
@@ -42,7 +43,7 @@ def dosyalar(tmp_path):
     katalog_kur.yaz(katalog, KATALOG, {}, {})
     yarim = tmp_path / "ihtiyac.yarim"
     with contextlib.closing(sqlite3.connect(yarim)) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         y.executemany("INSERT INTO ham VALUES (?, ?, ?)", HAM)
         y.commit()
     ihtiyac = tmp_path / "ihtiyac.db"
@@ -110,37 +111,38 @@ def _agsiz(*_: object, **__: object) -> str:
 
 
 class SahteAg:
-    """awesome.ecosyste.ms, Debian ve tldr cevapları; istenen çağrıda 429 döner."""
-
-    def __init__(self, hata_cagrisi: int = 0) -> None:
-        self.cagrilar: list[str] = []
-        self.hata_cagrisi = hata_cagrisi
-
-    def getir(self, url: str, basliklar: dict, azami: int) -> str:
-        self.cagrilar.append(url)
-        assert "lonca" not in basliklar["User-Agent"] and azami == kur.SAYFA_AZAMI
-        if len(self.cagrilar) == self.hata_cagrisi:
-            raise Taranamadi("HTTP Error 429: Too Many Requests")
-        if "/lists?" in url:
-            urller = ["https://github.com/x/awesome-a", "https://github.com/y/awesome-b", "../.."]
-            return json.dumps([{"url": u} for u in urller] + ["bozuk"])
-        liste = urllib.parse.unquote(url.split("/lists/")[1].partition("/list_projects")[0])
-        if not url.endswith("&page=1"):  # ikinci sayfa (yalnız `SAYFA` = 1 sınamasında istenir) boş
-            return "[]"
-        return json.dumps([{"name": liste, "project": {"url": "https://github.com/b/notes"}}])
+    """Debian ve tldr cevapları (sahte ağ)."""
 
     def bayt(self, url: str, basliklar: dict, azami: int) -> bytes:
+        assert "lonca" not in basliklar["User-Agent"] and azami == kur.ARSIV_AZAMI
         if url == kur.KAYNAK:
             return lzma.compress(SOURCES.encode())
         return bz2.compress(CEVIRI.encode()) if url == kur.CEVIRI else _zip()
 
 
-def _kur(monkeypatch, ag: SahteAg, katalog, cikis, *, butce: int = 50) -> str:
-    monkeypatch.setattr(kur, "getir", ag.getir)
-    monkeypatch.setattr(kur, "getir_bayt", ag.bayt)
-    monkeypatch.setattr(kur, "uyu", lambda _: None)
-    monkeypatch.setattr(kur, "LISTE_SECIMI", (("stars", 100),))
-    return kur.kur(cikis, katalog, kur.Butce(butce))
+def _dizin(yol):
+    """İki hub'da b/notes (aynı parça bir kez), GitHub dışı madde ve katalog dışı depo."""
+    with contextlib.closing(kaynak_kur.ac(yol)) as b:
+        for hub in ("x/awesome-a", "y/awesome-b"):
+            satirlar = [
+                Satir(
+                    f"Apps › {hub}",
+                    "https://h#a",
+                    "notes",
+                    "https://github.com/b/notes",
+                    "Plain notes",
+                ),
+                Satir("Apps", "https://h#a", "site", "https://site.example", "a site"),
+                Satir("Apps", "https://h#a", "yok", "https://github.com/yok/yok", "x"),
+            ]
+            kd.yaz(b, hub, kd.Hub(hub, "https://h", "k", ""), satirlar)
+        kaynak_dizinle.dizinle(b, yol.with_name("katalog-yok.db"))
+    return yol
+
+
+def _kur(monkeypatch, katalog, cikis) -> str:
+    monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
+    return kur.kur(cikis, katalog, _dizin(katalog.with_name("dizin.db")))
 
 
 def _metin(cikis) -> list[tuple]:
@@ -148,32 +150,23 @@ def _metin(cikis) -> list[tuple]:
         return s.execute("SELECT ad, kaynak, metin FROM metin ORDER BY ad, kaynak").fetchall()
 
 
-def test_kurucu_429da_durur_kaldigi_yerden_surer_bozuk_dosya_birakmaz(dosyalar, monkeypatch):
+def test_kurucu_awesome_dizinden_tldr_ve_debian_agdan(dosyalar, monkeypatch):
     _, katalog = dosyalar
     cikis = katalog.with_name("yeni.db")
-    ag = SahteAg(hata_cagrisi=3)  # dizin, x listesi, y listesinde 429
-    with pytest.raises(kur.Durdu, match="429"):
-        _kur(monkeypatch, ag, katalog, cikis)
-    assert not cikis.exists() and cikis.with_suffix(".yarim").exists()
-    ag.hata_cagrisi, onceki = 0, len(ag.cagrilar)
-    assert "3 (depo, kaynak)" in _kur(monkeypatch, ag, katalog, cikis)
-    assert not any("awesome-a" in u for u in ag.cagrilar[onceki:])  # biten liste yeniden okunmaz
-    assert not cikis.with_suffix(".yarim").exists()
+    assert "3 (depo, kaynak)" in _kur(monkeypatch, katalog, cikis)
+    assert not list(katalog.parent.glob(".*.ham"))  # geçici ham dosya kalmadı
     satirlar = _metin(cikis)  # kötü yollu ve büyük tldr sayfası yok, katalog dışı depo yok
     assert [s[:2] for s in satirlar] == [
         ("b/notes", "awesome"),
         ("junegunn/fzf", "debian"),
         ("junegunn/fzf", "tldr"),
     ]
-    assert sorted(satirlar[0][2].splitlines()) == ["x/awesome-a", "y/awesome-b"]
+    assert satirlar[0][2].splitlines() == ["Apps", "Plain notes", "notes", "x/awesome-a",
+                                           "y/awesome-b"]  # fmt: skip
     assert satirlar[1][2] == "general-purpose fuzzy finder"
     assert satirlar[2][2] == "Interactive filter program."
-
-
-def test_istek_butcesi_dolunca_durur(dosyalar, monkeypatch):
-    _, katalog = dosyalar
-    with pytest.raises(kur.Durdu, match="bütçe"):
-        _kur(monkeypatch, SahteAg(), katalog, katalog.with_name("yeni.db"), butce=2)
+    with pytest.raises(SystemExit, match="kaynak-kur"):
+        kur.kur(cikis, katalog, katalog.with_name("dizin-yok.db"))
 
 
 def test_arsiv_siniri_ve_yarim_arsiv_taranamadi(monkeypatch):
@@ -230,23 +223,15 @@ def test_bozuk_kesik_ya_da_yanlis_semali_dosya_aramayi_dusurmez(dosyalar, monkey
     assert (ki.NOT_ANAHTARI in notlar) == (bozma != "tur")
 
 
-def test_ilerleme_dosyasi_bozuksa_bastan_bagsa_ret_cikis_bagsa_hedef_ezilmez(dosyalar, monkeypatch):
+def test_cikis_bagsa_hedef_ezilmez_gecici_dosya_kalmaz(dosyalar, monkeypatch):
     _, katalog = dosyalar
     cikis = katalog.with_name("yeni.db")
-    cikis.with_suffix(".yarim").write_bytes(b"bozuk ilerleme")
-    _kur(monkeypatch, SahteAg(), katalog, cikis)  # bozuk ilerleme silinip baştan kuruldu
-    assert _metin(cikis) and not cikis.with_suffix(".yarim").exists()
     hedef = katalog.with_name("baska.txt")
     hedef.write_text("dokunma")
-    cikis.unlink()
     cikis.symlink_to(hedef)
-    _kur(monkeypatch, SahteAg(), katalog, cikis)
+    _kur(monkeypatch, katalog, cikis)
     assert hedef.read_text() == "dokunma" and not cikis.is_symlink() and _metin(cikis)
-    cikis.with_suffix(".yarim").symlink_to(hedef)
-    with pytest.raises(SystemExit, match="olağan dosya değil"):
-        _kur(monkeypatch, SahteAg(), katalog, cikis)
-    assert hedef.read_text() == "dokunma"
-    assert not list(katalog.parent.glob(".*.tmp"))  # geçici dosya kalmadı
+    assert not list(katalog.parent.glob(".*.tmp")) and not list(katalog.parent.glob(".*.ham"))
 
 
 def test_hata_iletisine_dis_metin_sizmaz():
@@ -275,10 +260,10 @@ def test_model_yolu_alt_sorgulari_da_ihtiyac_metniyle_ozyinelemesiz(dosyalar, mo
     cumle = "I want an interactive tool to pick files from a long list with fuzzy matching"
     sorulan: list[str] = []
 
-    def oneri(sorgu: str, sor: object = None) -> tuple[dict, str]:
+    def oneri(sorgu: str, sor: object = None) -> ovm.km.Cevap:
         sorulan.append(sorgu)
         assert sorulan.count(sorgu) == 1, "özyineleme: alt sorgu yeniden modele gitti"
-        return {"queries": ["fuzzy finder"], "names": ["fzf"]}, ""
+        return ovm.km.Cevap({"queries": ["fuzzy finder"], "names": ["fzf"]}, "", "codex", [])
 
     monkeypatch.setattr(ovm.km, "oneri", oneri)
     sonuc = ovm.tara(cumle)
@@ -299,14 +284,9 @@ def test_xz_bellek_siniri_kurucuda_verilir(monkeypatch):
     monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
     monkeypatch.setattr(arsiv, "XZ_BELLEK", 1 << 20)
     with contextlib.closing(sqlite3.connect(":memory:")) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         with pytest.raises(Taranamadi, match="açılamadı"):
             kur.debian_topla(y)
-
-
-def test_bozuk_liste_adresi_kaydi_duser_toplama_surer():
-    cevap = [{"url": "https://[bad"}, {"url": "https://github.com/x/awesome-a"}, {"url": 3}]
-    assert kur.liste_yollari(cevap) == ["x/awesome-a"]
 
 
 def test_birlestirme_parcalari_once_sinirlar_cikti_ayni(dosyalar, monkeypatch):
@@ -316,7 +296,7 @@ def test_birlestirme_parcalari_once_sinirlar_cikti_ayni(dosyalar, monkeypatch):
     yarim, cikis = katalog.with_name("p.yarim"), katalog.with_name("p.db")
     parcalar = [f"{i:02d}" + "x" * 1998 for i in range(60)]
     with contextlib.closing(sqlite3.connect(yarim)) as y:
-        y.executescript(kur.YARIM)
+        y.executescript(kur.HAM)
         ters = [(p,) for p in reversed(parcalar)]  # ekleme sırası değil, parça sırası
         y.executemany("INSERT INTO ham VALUES ('b/notes', 'awesome', ?)", ters)
         y.commit()
@@ -342,18 +322,6 @@ def test_yazim_hatasinda_gecici_dosya_kalmaz(dosyalar):
     assert not list(katalog.parent.glob(".*.tmp")) and not katalog.with_name("h.db").exists()
 
 
-def test_surdurulen_kurulum_kesintisizle_ayni_satirlar(dosyalar, monkeypatch):
-    _, katalog = dosyalar
-    kesintisiz, surdurulen = katalog.with_name("a.db"), katalog.with_name("b.db")
-    monkeypatch.setattr(kur, "SAYFA", 1)  # her liste iki sayfa: ilk sayfa yazılıp kesilebilir
-    _kur(monkeypatch, SahteAg(), katalog, kesintisiz)
-    for hata in (3, 5):  # x'in ve y'nin 2. sayfasında kesilir: 1. sayfa sürdürmede yeniden okunur
-        with pytest.raises(kur.Durdu):
-            _kur(monkeypatch, SahteAg(hata_cagrisi=hata), katalog, surdurulen)
-    _kur(monkeypatch, SahteAg(), katalog, surdurulen)
-    assert _metin(surdurulen) == _metin(kesintisiz)  # çoğaltma yok
-
-
 def test_katalog_azami_kesimi(dosyalar, monkeypatch):
     monkeypatch.setattr(ki, "KATALOG_AZAMI", 1)
     assert len(ki.ihtiyac_ara([{"fuzzy"}], None, *dosyalar)) == 1
@@ -370,13 +338,16 @@ def test_bozuk_indeks_metni_nota_sizmaz(dosyalar, monkeypatch):
     assert "bozuk" in notlar[ki.NOT_ANAHTARI] and "GIZLI" not in notlar[ki.NOT_ANAHTARI]
 
 
-def test_yarida_kalan_liste_yeniden_okununca_cogalmaz(monkeypatch):
-    """Sürdürmede yarım liste baştan okunur; aynı parça ikinci kez yazılmaz (UNIQUE)."""
-    ag = SahteAg()
-    monkeypatch.setattr(kur, "getir", ag.getir)
-    monkeypatch.setattr(kur, "uyu", lambda _: None)
-    with contextlib.closing(sqlite3.connect(":memory:")) as y:
-        y.executescript(kur.YARIM)
-        for _ in range(2):
-            kur.liste_topla(y, kur.Butce(), "x/awesome-a")
-        assert y.execute("SELECT count(*) FROM ham").fetchone() == (1,)
+def test_yarim_dizinden_turetilmez(dosyalar, monkeypatch):
+    """Dizinlenmemiş (kurulumu bitmemiş, ör. `.kur` kopyası) kaynak dizininden ihtiyaç metni
+    türetilmez: açık iletiyle durur; ilerleme dosyası bırakılmaz."""
+    _, katalog = dosyalar
+    yarim = katalog.with_name("yarim.db")
+    with contextlib.closing(kaynak_kur.ac(yarim)) as b:
+        kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), [])
+        b.commit()
+    monkeypatch.setattr(kur, "getir_bayt", SahteAg().bayt)
+    once = set(katalog.parent.iterdir())
+    with pytest.raises(SystemExit, match="yarım"):
+        kur.kur(katalog.with_name("yeni.db"), katalog, yarim)
+    assert set(katalog.parent.iterdir()) == once

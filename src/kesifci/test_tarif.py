@@ -64,27 +64,6 @@ def test_tldr_baglanti_once_yoksa_tek_anlamli_ad():
     assert kt.tldr_deposu("yok", None, [debian, brew]) is None
 
 
-def test_awesome_maddesi_parcalari_bicim_disi_duser():
-    madde = {
-        "name": "fzf",
-        "description": "A command-line fuzzy finder",
-        "category": "Search",
-        "sub_category": None,
-        "project": {
-            "url": "https://example.org/fzf",
-            "repository": {"html_url": "https://github.com/junegunn/fzf"},
-            "categories": ["Search", "Shell", 7],
-            "sub_categories": "bozuk",
-        },
-    }
-    depo, parcalar = kt.awesome_parcalari(madde)
-    assert depo == "junegunn/fzf"
-    assert parcalar == ["fzf", "A command-line fuzzy finder", "Search", "Shell"]
-    assert kt.awesome_parcalari({"project": {"url": "https://example.org"}}) == (None, [])
-    assert kt.awesome_parcalari(["liste"]) == (None, [])
-    assert kt.awesome_parcalari({"project": "metin"}) == (None, [])
-
-
 def _islemci_suresi(satir: int) -> float:
     metin = "Package: x\nDescription-en: kisa\n" + " satir satir satir\n" * satir
     basla = time.process_time()
