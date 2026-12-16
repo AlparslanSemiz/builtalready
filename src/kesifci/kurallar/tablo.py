@@ -7,12 +7,13 @@ hata satır olarak kalır. Karar yapılandırılmış HTTP durumundandır: doğr
 `sonuc["bulunamayan"]` teşhis notlarından (`taranamadi`, serbest metin) ayrı taşınır. Sıra ve
 aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
+import re
 from typing import Any
 
 from omurga.kesif.kurallar.amac import varsayim_satiri
 from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
-from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
+from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri, temizle
 from omurga.kesif.kurallar.web_suz import tablo_bolumu
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
@@ -23,6 +24,22 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
 JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
+JSON_ALANLARI += ("listede",)  # kaynak dizininde kaç bağımsız liste (I-408)
+SERBEST = re.compile(r"[\\|\[\]()<>`]")  # serbest metinde Markdown ve HTML işareti
+ADRES_KODU = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
+DOGRULANMADI = "\nKaynak dizininden, doğrulanamadı (ağ, kota ya da GitHub dışı; listeye girmedi): "
+
+
+def serbest(metin: object) -> str:
+    """Serbest metin hücresi (dış kaynağın adı, açıklaması, bölüm adı): `temizle`; `|`, ters bölü,
+    `[ ] ( ) < >` ve ters tırnak kaçışlı: hücre bağlantı, görsel, HTML ya da kod olamaz (`hucre`
+    yapılı metinde, ör. hüküm satırı, ayraçları olduğu gibi bırakır)."""
+    return SERBEST.sub(r"\\\g<0>", temizle(metin))
+
+
+def adres_hucresi(adres: object) -> str:
+    """Markdown bağlantısının hedefi: `temizle`; bağlantıyı kıran karakterler yüzde kodlu."""
+    return temizle(adres).translate(ADRES_KODU)
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
@@ -36,7 +53,8 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
     taranamadı ya da eksik döndü; model yolunun istenen bir alt sorgusu taranamadı; cümlede model
     yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken bir kaynak taranamadı
-    (`olcum.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz). Aday bulunması tamlık ölçütü
+    (`olcum.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz; kaynak dizininin eklediği aday,
+    `dizinden`, sayılmaz: eksik sonuç onunla tam görünmez). Aday bulunması tamlık ölçütü
     değildir. Çağıran "yok" ile "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna
     gider."""
     taranamadi = sonuc["taranamadi"]
@@ -47,7 +65,7 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
         nedenler.append(model)
     if (web := sonuc.get("web")) and web.get("eksik"):
         nedenler.append(f"web araması eksik: {web['not']}")
-    if not sonuc["adaylar"]:
+    if not [a for a in sonuc["adaylar"] if not a.get("dizinden")]:
         nedenler += [
             f"{ad} taranamadı"
             for ad in taranamadi
@@ -87,16 +105,29 @@ def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
 
 
 def _satir(a: Aday, hakemli: bool) -> str:
+    """Aday satırı: ad, açıklama ve kaynak etiketi dış kaynağın serbest metni (`serbest`), öteki
+    hücreler `hucre`."""
     degerler = (
-        f"[{a['ad']}]({a['link']})",
-        kisa_aciklama(a),
-        *(a.get(k, "?") for k in OLCULER),
-        a.get("kalite", ""),
-        ", ".join(a["kaynak"]),
-        a.get("bizde", ""),
-        *([a.get("hakem", "")] if hakemli else []),
+        _bag(a["ad"], a["link"]),
+        serbest(kisa_aciklama(a)),
+        *(hucre(_olcu(a, k)) for k in OLCULER),
+        hucre(a.get("kalite", "")),
+        serbest(", ".join(a["kaynak"])),
+        hucre(a.get("bizde", "")),
+        *([hucre(a.get("hakem", ""))] if hakemli else []),
     )
-    return "| " + " | ".join(hucre(d) for d in degerler) + " |"
+    return "| " + " | ".join(degerler) + " |"
+
+
+def _bag(ad: str, link: str) -> str:
+    """Bağlantılı ad (bağlantı yoksa düz ad); ad serbest metindir."""
+    return f"[{serbest(ad)}]({adres_hucresi(link)})" if link else serbest(ad)
+
+
+def _olcu(a: Aday, alan: str) -> object:
+    """Ölçü hücresi; kullanımın yanında dizindeki liste sayısı ("N listede", I-408)."""
+    deger = a.get(alan, "?")
+    return f"{deger} · {a['listede']} listede" if alan == "kullanim" and a.get("listede") else deger
 
 
 def _alt_bilgi(sonuc: dict[str, Any], atiflar: list[str]) -> list[str]:
@@ -148,5 +179,7 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
         satirlar.append(
             f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"
         )
+    if dogrulanmadi := sonuc.get("dizin_dogrulanmadi"):  # I-409: yuvaya yalnız doğrulanan girer
+        satirlar.append(DOGRULANMADI + ", ".join(_bag(d["ad"], d["link"]) for d in dogrulanmadi))
     web = [f"\n{tablo_bolumu(sonuc['web'])}"] if "web" in sonuc else []  # T7: web'den gelenler
     return "\n".join(satirlar + _alt_bilgi(sonuc, atiflar) + web)

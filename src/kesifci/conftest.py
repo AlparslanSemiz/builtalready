@@ -1,10 +1,13 @@
 """Keşifçi testleri ağa çıkamaz: gerçek HTTPS (`urlopen`, soket, DNS çözümü), `gh` ve Codex
 çağrısı testi `pytest.fail` ile kırar; ağ isteyen test kendi sahtesini verir (sahte bu fikstürün
 üstüne yazar).
-Tarama testleri gerçek `kaynaklar.toml`'a değil küçük sabit kaynak listesine bağlanır."""
+Tarama testleri gerçek `kaynaklar.toml`'a değil küçük sabit kaynak listesine bağlanır; kaynak
+dizini testleri küçük dizin dosyasına (`dizin`)."""
 
+import contextlib
 import copy
 import socket
+import sqlite3
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -14,8 +17,11 @@ import pytest
 
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
+from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle, kaynak_kur
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import ag, claude_cli, codex_cli, kaynaklar
+from omurga.kesif.kaynak_okur import Satir
 
 
 def _kaynak(ad: str, tarama: str, alan: str = "genel") -> dict[str, Any]:
@@ -97,3 +103,44 @@ def modelli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     kur.yaz(katalog, SATIRLAR, {}, {"kaynak": kc.ATIF})
     monkeypatch.setenv("LONCA_KATALOG", str(katalog))
     return katalog
+
+
+def kaynak_satiri(bolum: str, ad: str, adres: str, aciklama: str = "") -> Satir:
+    """Kaynak dizini sınamasının satırı (bölüm adresi bölüm adından)."""
+    return Satir(bolum, f"https://h.example#{bolum}", ad, adres, aciklama)
+
+
+_s = kaynak_satiri
+ORTAK = [_s("Misc", f"t{i}", f"https://github.com/o/t{i}", "misc tool") for i in range(45)]
+HUBLAR = {  # hub → satırlar; "kopya" "liste-a"nın %100 kopyası (≥ 30 araç): tek sayılmalı
+    "liste-a": [*ORTAK, _s("Backup", "restic", "https://github.com/restic/restic", "fast backup"),
+                _s("Backup", "borg", "https://borgbackup.org", "dedup backup")],
+    "kopya": [*ORTAK, _s("Backup", "restic", "https://github.com/restic/restic", "backup")],
+    "liste-b": [_s("Backup tools", "restic", "https://github.com/restic/restic", "backup"),
+                _s("Backup tools", "kopia", "https://github.com/kopia/kopia", "backup sync"),
+                _s("Backup tools", "borg", "https://www.borgbackup.org/", "backup")],
+    "buyuk": [*(_s("Her sey", f"m{i}", f"https://m{i}.example", "misc") for i in range(96)),
+              *(_s("Her sey", f"y{i}", f"https://y{i}.example", "backup") for i in range(4))],
+    "soru": [Satir("Need backup", "https://q.example/1", "Need backup", "https://q.example/1",
+                   "backup question")],
+    "sahte": [Satir("Backup", "https://baska.example/#b", "x", "https://baska.example/#b",
+                    "backup")],
+}  # fmt: skip
+HUB_ADRESI = {"soru": "https://q.example", "sahte": "https://h.example"}
+
+
+@pytest.fixture
+def dizin(tmp_path: Path) -> Path:
+    """Küçük katalog (yalnız restic) ve kurucuyla kaynak dizini dosyası."""
+    katalog = tmp_path / "katalog.db"
+    with contextlib.closing(sqlite3.connect(katalog)) as k:
+        k.execute("CREATE TABLE repo(ad TEXT, yildiz INT)")
+        k.execute("INSERT INTO repo VALUES ('restic/restic', 30000)")
+        k.commit()
+    yol = tmp_path / "dizin.db"
+    with contextlib.closing(kaynak_kur.ac(yol)) as b:
+        for hub, satirlar in HUBLAR.items():
+            adres = HUB_ADRESI.get(hub, "https://h.example")
+            kd.yaz(b, hub, kd.Hub(hub, adres, "kayit", "CC-BY-SA-4.0"), satirlar)
+        kaynak_dizinle.dizinle(b, katalog)
+    return yol

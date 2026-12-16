@@ -83,3 +83,28 @@ def test_json_izdusumu_metinleri_temizler():
     metin = json.dumps(kt.json_izdusumu(s), ensure_ascii=False)
     assert '"aciklama": "2J"' in metin
     assert not any(unicodedata.category(k) in {"Cc", "Cf"} for k in metin.replace("\n", ""))
+
+
+def test_liste_sayisi_kullanim_hucresinde_ve_jsonda():
+    s = sonuc(2)
+    s["adaylar"][0]["listede"] = 7
+    satirlar = kt.tablo(s, []).splitlines()
+    assert "| ? · 7 listede |" in next(x for x in satirlar if "[o/a0]" in x)
+    assert "listede" not in next(x for x in satirlar if "[o/a1]" in x)
+    assert kt.json_izdusumu(s)["adaylar"][0]["listede"] == 7
+
+
+def test_serbest_metin_baglanti_ya_da_etiket_olamaz_var_olan_cikti_ayni():
+    """Dış kaynağın adı, açıklaması ve kaynak etiketi serbest metindir: `[ ] ( ) < >` ve ters
+    tırnak kaçar, hücre bağlantı, görsel ya da HTML olamaz; bağlantı adresindeki ayraç kodlanır.
+    Öteki alanlar (sayı, kayıt satırı, hüküm) olduğu gibi."""
+    s = sonuc(2)
+    kotu = "[Fast tool](javascript:alert(1)) <img src=x> `kod` \\[x"
+    s["adaylar"][1] |= {"ad": kotu, "link": "https://e.example/a)(b", "aciklama": kotu,
+                        "kaynak": [f"dizin: hub › {kotu}"]}  # fmt: skip
+    satir = next(x for x in kt.tablo(s, []).splitlines() if "e.example" in x)
+    temiz = "\\[Fast tool\\]\\(javascript:alert\\(1\\)\\) \\<img src=x\\> \\`kod\\` \\\\\\[x"
+    assert satir.startswith(f"| [{temiz}](https://e.example/a%29%28b) | {temiz} |")
+    assert f"dizin: hub › {temiz}" in satir and "](javascript" not in satir.replace("\\]", "")
+    duz = next(x for x in kt.tablo(sonuc(2), []).splitlines() if "[o/a1]" in x)
+    assert duz.startswith("| [o/a1](https://github.com/o/a1) | ? | ? |")

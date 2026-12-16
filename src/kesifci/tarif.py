@@ -1,17 +1,17 @@
-"""İhtiyaç metni (başka ellerin yazdığı tarifler: awesome madde ve kategorisi, tldr tanım ve örnek
-cümleleri, Debian uzun paket açıklaması) için saf ayrıştırma. Girdi indirilmiş,
-güvenilmeyen veridir: yalnız metin olarak ayrıştırılır, depo adı `REPO_ADI` ile doğrulanır.
-Eşleme ada göre değil, bağlantıdaki `github.com/sahip/ad` iledir; tldr'de bağlantı yoksa yalnız
-tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma `siralama.kaynastir`'dadır."""
+"""İhtiyaç metni (başka ellerin yazdığı tarifler: tldr tanım ve örnek cümleleri, Debian uzun paket
+açıklaması; awesome parçaları kaynak dizininden, `ihtiyac_kur`) için saf ayrıştırma. Girdi
+indirilmiş, güvenilmeyen veridir: yalnız metin olarak ayrıştırılır, depo adı `REPO_ADI` ile
+doğrulanır. Eşleme ada göre değil, bağlantıdaki `github.com/sahip/ad` iledir; tldr'de bağlantı
+yoksa yalnız tek anlamlı Debian ikilisi ya da Homebrew formül adı. Kaynaştırma
+`siralama.kaynastir`'dadır."""
 
 import re
 from collections.abc import Iterator, Sequence
-from typing import Any
 
 from omurga.kesif._dis import kaynaklar
 from omurga.kesif.kurallar.temel import REPO_ADI
 
-ADRES = re.compile(r"[^\s<>()\[\]\"']*github\.com[^\s<>()\[\]\"']*", re.IGNORECASE)
+SINIR = re.compile(r"[\s<>()\[\]\"']+")  # adres parçalarını ayırır (bölme doğrusal; ReDoS yok)
 SAHTE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})
 TLDR_YOLU = re.compile(r"pages\.en/[a-z0-9_-]+/([A-Za-z0-9_+.-]+)\.md")
 PARCA_AZAMI = 2000  # tek tarif parçası (karakter); depo × kaynak toplamı kurucuda sınırlı
@@ -20,7 +20,8 @@ PARCA_AZAMI = 2000  # tek tarif parçası (karakter); depo × kaynak toplamı ku
 def github_adi(url: object) -> str | None:
     """Metindeki ilk GitHub depo adresi (gerçek host: `kaynaklar.github_deposu`) → küçük harfli
     "sahip/ad"; yoksa, GitHub'ın kendi sayfasıysa ya da geçersizse None."""
-    for parca in ADRES.findall(url) if isinstance(url, str) else []:
+    parcalar = SINIR.split(url) if isinstance(url, str) else []
+    for parca in (p for p in parcalar if "github.com" in p.lower()):
         ad = (kaynaklar.github_deposu(parca) or "").lower()
         if ad and ad.split("/")[0] not in SAHTE and REPO_ADI.fullmatch(ad):
             return ad
@@ -80,20 +81,3 @@ def tldr_deposu(komut: str, bag: str | None, adlar: Sequence[dict[str, str]]) ->
         return bag
     adaylar = {d for harita in adlar if (d := harita.get(komut))}
     return adaylar.pop() if len(adaylar) == 1 else None
-
-
-def awesome_parcalari(madde: Any) -> tuple[str | None, list[str]]:  # güvenilmeyen JSON nesnesi
-    """awesome.ecosyste.ms liste maddesi: (depo, [madde adı, açıklama, kategori, alt kategori,
-    projenin bütün listelerdeki kategorileri]). Depo yoksa ya da biçim bozuksa (None, [])."""
-    proje = madde.get("project") if isinstance(madde, dict) else None
-    if not isinstance(proje, dict):
-        return None, []
-    depo_bilgisi = proje.get("repository")
-    html = depo_bilgisi.get("html_url") if isinstance(depo_bilgisi, dict) else None
-    depo = github_adi(proje.get("url")) or github_adi(html)
-    alanlar = [madde.get(a) for a in ("name", "description", "category", "sub_category")]
-    for a in ("categories", "sub_categories"):
-        deger = proje.get(a)
-        alanlar += deger if isinstance(deger, list) else []
-    parcalar = [str(x)[:PARCA_AZAMI] for x in alanlar if isinstance(x, str) and x.strip()]
-    return (depo, list(dict.fromkeys(parcalar))) if depo else (None, [])

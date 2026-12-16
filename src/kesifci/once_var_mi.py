@@ -19,6 +19,7 @@ from typing import Any, NoReturn
 from omurga.kesif import butce, hakem, kayit, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
+from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif import model as km
 from omurga.kesif import paketler as kp
@@ -98,10 +99,13 @@ def tara(
             if km.cumle_mi(sorgu):
                 sonuc["model"] = "model yolu kullanılamadı: kapalı (--modelsiz)"
         web.ekle(sonuc, sorgu, on.web)  # T7: `LONCA_WEB` ya da `--derin`; kapalıyken boş
+        hakemli = not on.kapali and hakem.acik()  # deney T4: düşerse hüküm yok, sonuç tam
         kk.ilerle("deps.dev puanı")
-        if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
-            zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
-        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+        depsdev = any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol))
+        puan = (sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
+        ky.ekle(sonuc, sorgu, komsu=hakemli or on.derin, yaninda=yan)  # LONCA_KAYNAK_DIZINI=0
+        if hakemli:
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
     if butce.butce() is not None or arama["atlanan"]:
@@ -171,11 +175,8 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
 
 def tablo(sonuc: Sonuc, hepsi: bool = False) -> str:
     """Markdown tablosu (`kurallar.tablo`) ve veri kaynağı atıfları."""
-    atiflar = (
-        ["Katalog verisi: " + kc.ATIF]
-        if any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
-        else []
-    )
+    katalogdan = any("katalog" in k for k in sonuc["bakilan_kaynaklar"])
+    atiflar = ["Katalog verisi: " + kc.ATIF] if katalogdan else []
     atiflar += ["Tarif verisi: " + ki.ATIF] if any(a.get("tarif") for a in sonuc["adaylar"]) else []
     return kt.tablo(sonuc, atiflar, hepsi)
 

@@ -62,9 +62,8 @@ def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None, derin: bool = 
     kosul += kam.kosullar(sonuc["amac"])
     web = sonuc.get("web") or {}
     adlar, ad_okunamadi, ad_denenen = ad_tahminleri(sonuc)
-    havuz = kh.havuz(
-        sonuc["adaylar"], [*adlar, *(w["ad"] for w in web.get("adaylar", [])[:WEB_HAVUZ])]
-    )
+    web_adlari = [w["ad"] for w in web.get("adaylar", [])[:WEB_HAVUZ]]
+    havuz = kh.havuz(sonuc["adaylar"], [*adlar, *web_adlari, *sonuc.get("dizin_komsu", [])])
     okunamadi = readme_oku([a for _, a in havuz])
     istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
     aile, model, not_ = bagdastirici(web.get("aile"))

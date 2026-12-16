@@ -8,7 +8,9 @@ WebSearch,WebFetch` (kabuk ve dosya araçları yok), boş geçici dizin; Codex: 
 `-s read-only`, kabuk aracı kapalı, boş dizin. Çıktı şemayla (`kesif_web`) bakılır, kodla
 süzülür (`kurallar/web_suz`), GitHub ya da paket kaydıyla doğrulanır (`web_dogrula`): model aday
 uyduramaz, adayın bağlantısı yalnız doğrulanmış kayıttan. Cevap istem karmasıyla disk
-önbelleğinde (`LONCA_WEB_ONBELLEK`)."""
+önbelleğinde (`LONCA_WEB_ONBELLEK`). Deney `LONCA_WEB_HARITA=1` (varsayılan kapalı): istem kaynak
+dizininin maden haritasından ihtiyaca en ilgili en çok `HARITA_AZAMI` bölüm adresini "önce
+bunlara bakabilirsin" diye taşır (`kaynak_dizini.maden_haritasi`; yalnız dizinin https adresi)."""
 
 import dataclasses
 import hashlib
@@ -20,10 +22,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import model_cagri as mc
 from omurga.kesif import onbellek, web_dogrula
 from omurga.kesif import paketler as kp
-from omurga.kesif._dis import ModelHatasi, Taranamadi, YalitimHatasi, json_oku, sema
+from omurga.kesif._dis import ModelHatasi, Taranamadi, Uygulanamaz, YalitimHatasi, json_oku, sema
 from omurga.kesif.kurallar import siralama
 from omurga.kesif.kurallar import web_suz as ws
 from omurga.kesif.kurallar.amac import BICIM_METNI
@@ -43,6 +46,8 @@ CAGRI_SURESI = 420  # saniye
 TAZELIK = 30 * 24 * 3600
 WEB_ARACLARI = ("WebSearch", "WebFetch")
 ANAHTAR, OTO = "LONCA_WEB", ("codex", "claude")
+HARITA, HARITA_AZAMI = "LONCA_WEB_HARITA", 5
+HARITA_METNI = "\n\nYou may start with these pages; do not limit yourself to them:\n"
 
 
 class WebYok(Exception):
@@ -61,7 +66,7 @@ def istem(ihtiyac: str, amac: dict[str, Any] | None = None) -> str:
     istenmeyenler yalnız eleme koşulu olarak (arama terimi değil). Belirtim yoksa cümle olduğu
     gibi (ölçülen istem)."""
     if not amac:
-        return ISTEM.format(ihtiyac=ihtiyac)
+        return ISTEM.format(ihtiyac=ihtiyac) + harita(ihtiyac)
     satirlar = [amac.get("is") or ihtiyac]
     if must := [k["metin"] for k in amac.get("must") or []]:
         satirlar.append("Must have: " + "; ".join(must))
@@ -71,7 +76,19 @@ def istem(ihtiyac: str, amac: dict[str, Any] | None = None) -> str:
         satirlar.append("Do not return candidates that have, use or require any of these (a "
                         "rejection rule only, never search for these terms): "
                         + "; ".join(haric))  # fmt: skip
-    return ISTEM.format(ihtiyac="\n".join(satirlar))
+    return ISTEM.format(ihtiyac="\n".join(satirlar)) + harita(ihtiyac)
+
+
+def harita(ihtiyac: str) -> str:
+    """Deney `HARITA`: maden haritasının ilk bölüm adresleri istemin sonuna; kapalıyken, dizin
+    yoksa ya da eşleşme yoksa boş (istem ölçülen hâliyle aynı)."""
+    if os.environ.get(HARITA) != "1" or not kd.acik():
+        return ""
+    try:
+        adresler = kd.maden_haritasi(ihtiyac, HARITA_AZAMI)
+    except Uygulanamaz:
+        return ""
+    return HARITA_METNI + "\n".join(f"- {a}" for a in adresler) if adresler else ""
 
 
 def _claude(istem_: str, sure: float) -> dict:
