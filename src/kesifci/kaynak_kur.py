@@ -26,9 +26,9 @@ ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu baş�
 DIZIN = """
 DROP TABLE IF EXISTS arac;
 CREATE TABLE arac(anahtar TEXT PRIMARY KEY, hub_sayisi INT) WITHOUT ROWID;
-INSERT INTO arac SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub)) FROM satir s
+INSERT INTO arac SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub)) FROM tam s
   LEFT JOIN hub_kume k ON k.hub = s.hub WHERE s.adres != s.bolum_adres GROUP BY s.anahtar;
-CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum, content='satir', content_rowid='id',
+CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum_yolu, content='tam', content_rowid='id',
   tokenize='porter unicode61');
 INSERT INTO ara(ara) VALUES('rebuild');
 INSERT INTO ara(ara) VALUES('optimize');
@@ -36,7 +36,7 @@ INSERT INTO ara(ara) VALUES('optimize');
 KOPYA_EN_AZ, KOPYA_ORAN = 30, 0.6  # en az araç satırı; küçük listenin ötekinde geçen payı
 UYELIK = """
 DROP TABLE IF EXISTS temp.ha; DROP TABLE IF EXISTS temp.hb;
-CREATE TEMP TABLE ha AS SELECT DISTINCT hub, anahtar FROM satir WHERE adres != bolum_adres;
+CREATE TEMP TABLE ha AS SELECT DISTINCT hub, anahtar FROM tam WHERE adres != bolum_adres;
 CREATE TEMP TABLE hb AS SELECT hub, count(*) AS n FROM temp.ha GROUP BY hub;
 DELETE FROM temp.ha WHERE hub IN (SELECT hub FROM temp.hb WHERE n < {en_az});
 CREATE INDEX temp.ha_anahtar ON ha(anahtar, hub);
@@ -74,20 +74,23 @@ def ac(yol: pathlib.Path) -> sqlite3.Connection:
     return b
 
 
-def boyut_denetle(yol: pathlib.Path) -> None:
-    """Dosya `BOYUT_AZAMI`'yı geçtiyse `ki.Durdu` (disk payı)."""
-    if yol.stat().st_size > BOYUT_AZAMI:
+def boyut_denetle(b: sqlite3.Connection) -> None:
+    """Dosyanın dolu sayfaları `BOYUT_AZAMI`'yı geçtiyse `ki.Durdu` (disk payı; tazelemede boşalan
+    sayfa yeniden kullanılır, sayılmaz)."""
+    sayfa, bos, boy = (b.execute(f"PRAGMA {p}").fetchone()[0] for p in (
+        "page_count", "freelist_count", "page_size"))  # fmt: skip
+    if (sayfa - bos) * boy > BOYUT_AZAMI:
         raise ki.Durdu(f"dizin dosyası {BOYUT_AZAMI >> 20} MB'ı geçti")
 
 
-def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, yol: pathlib.Path) -> list[str]:
+def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce) -> list[str]:
     """Hub'ın bitmemiş parçalarını indirir ve yazar; alınamayan parça atlanır ve döner. Bütçe,
     429 ya da boyut sınırında `ki.Durdu`."""
     atlanan, bitti = [], {r[0] for r in b.execute("SELECT parca FROM bitti")}
     for p in ki.parcalar(hub, butce):
         if p.anahtar in bitti:
             continue
-        boyut_denetle(yol)
+        boyut_denetle(b)
         try:
             satirlar = p.oku()
         except Taranamadi as hata:
@@ -136,7 +139,7 @@ def dizinle(b: sqlite3.Connection, katalog: pathlib.Path) -> str:
     b.executescript(DIZIN)
     b.commit()
     satir, hub, arac, katalogda, disi = b.execute(
-        "SELECT count(*), count(DISTINCT hub), (SELECT count(*) FROM arac), "
+        "SELECT count(*), (SELECT count(*) FROM hub), (SELECT count(*) FROM arac), "
         "count(DISTINCT depo) FILTER (WHERE yildiz IS NOT NULL), "
         "count(DISTINCT depo) FILTER (WHERE depo IS NOT NULL AND yildiz IS NULL) FROM satir"
     ).fetchone()
@@ -150,10 +153,10 @@ def _hub_topla(
     """Tek hub; durması (bütçe, 429, ağ) öteki hub'ları durdurmaz, notu döner."""
     try:
         if hub["bicim"] == "yigin":
-            boyut_denetle(arg.cikis)  # koşu başına en çok ≈ 280 sayfa eklenir
+            boyut_denetle(b)  # koşu başına en çok ≈ 280 sayfa eklenir
             yigin_hub = kd.Hub(yd.HUB, hub["adres"], hub["ad"], hub["lisans"])
             return [yd.indir(b, arg.yigin, yigin_hub)]
-        return topla(b, hub, butce, arg.cikis)
+        return topla(b, hub, butce)
     except (ki.Durdu, Taranamadi) as hata:
         return [
             f"{hub['ad']}: durdu ({type(hata).__name__}: {str(hata)[:80]}); aynı komutla sürdür"

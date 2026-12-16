@@ -85,10 +85,10 @@ def test_topla_atlar_not_eder_ve_surer(monkeypatch, tmp_path):
     yol = tmp_path / "d.db"
     hub = {"ad": "h", "lisans": ""}
     with contextlib.closing(kur.ac(yol)) as b:
-        assert kur.topla(b, hub, ki.Butce(0), yol)[0].startswith("kotu: ")
-        assert kur.topla(b, hub, ki.Butce(0), yol)  # alınamayan yeniden denenir
+        assert kur.topla(b, hub, ki.Butce(0))[0].startswith("kotu: ")
+        assert kur.topla(b, hub, ki.Butce(0))  # alınamayan yeniden denenir
         assert cagrilan == ["a", "kotu", "c", "kotu"]
         monkeypatch.setattr(kur, "BOYUT_AZAMI", 0)
         b.execute("DELETE FROM bitti WHERE parca = 'c'")
         with pytest.raises(ki.Durdu, match="MB"):
-            kur.topla(b, hub, ki.Butce(0), yol)
+            kur.topla(b, hub, ki.Butce(0))
