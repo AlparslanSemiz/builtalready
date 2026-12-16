@@ -3,6 +3,7 @@ kimlik ayrımı, sabit vekilin seçilebilirliği ve Claude koşucusu."""
 
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from omurga.baglayicilar import sema
 from omurga.baglayicilar.claude_cli import ClaudeKosucu, izin_ayari
@@ -73,7 +74,7 @@ def codex_sarmalayici(ayar: dict) -> str:
     return yol if yol and Path(yol).exists() else ""
 
 
-def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: str) -> ClaudeKosucu:
+def claude_kosucu(ayar: dict, dizin: Path, olcum: list[dict], **ek: Any) -> ClaudeKosucu:
     """Kalfa modeliyle (sonnet; Fable yok, I-337) boş dizinde, en küçük ortamda Claude koşucusu;
     `[yalitim]` açıksa bütün süreç sarılı (kurulamazsa hata, model çağrılmaz).
     Okuma dışında araç (Bash, Edit, Write…) yalıtımsız verilemez."""
