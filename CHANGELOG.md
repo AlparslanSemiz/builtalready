@@ -3,6 +3,9 @@
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/); sürümler [SemVer](https://semver.org/).
 `--json` sözleşmesindeki kırıcı değişiklik ana sürümü artırır (`docs/json-sozlesmesi.md`).
 
+## [Yayımlanmadı]
+- `SKILL.md`: yeni projede işi parçalara ayırıp hazırlarını birleştirme akışı; kurmadan çalıştırma (`uvx`).
+
 ## [0.1.0] - 2026-12-16 (alpha)
 ### Eklendi
 - Lonca'dan geçmişiyle taşındı (`omurga once-var-mi` → `kesifci`); davranış aynı: aynı donmuş
