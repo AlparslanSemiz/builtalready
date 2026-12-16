@@ -128,9 +128,19 @@ def akis_coz(jsonl: str, dizin: Path) -> dict:
                 "tur": olay.get("num_turns"),
                 "reddedilen_izin": len(olay.get("permission_denials") or []),
                 "cikti": olay.get("structured_output"),
-                "hata": olay.get("subtype") if olay.get("is_error") else None,
+                "hata": _sonuc_hatasi(olay),
             }
     return olcum
+
+
+def _sonuc_hatasi(olay: dict) -> str | None:
+    """Hatalı sonuç olayının alt türü ve (varsa) metni: kullanım sınırı ve bitiş saati yalnız
+    metinde görünür ("You've hit your limit · resets 2:10pm"); hata yoksa None."""
+    if not olay.get("is_error"):
+        return None
+    metin = olay.get("result")
+    ek = f": {metin}" if isinstance(metin, str) and metin else ""
+    return f"{olay.get('subtype')}{ek}"[:HATA_TAVANI]
 
 
 @dataclass(frozen=True)
