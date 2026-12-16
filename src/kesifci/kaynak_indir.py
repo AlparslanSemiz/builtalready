@@ -24,7 +24,7 @@ ECO = "https://awesome.ecosyste.ms/api/v1"
 RAW = "https://raw.githubusercontent.com"
 CNCF = "https://landscape.cncf.io/data/full.json"
 BASLIK = {"User-Agent": "need-index/1", "Accept": "application/json"}  # tarayıcı UA'sı 402 döner
-SAYFA_AZAMI, DOSYA_AZAMI = 8 << 20, 16 << 20  # bayt
+SAYFA_AZAMI, DOSYA_AZAMI = 64 << 20, 16 << 20  # liste dizini sayfası 10+ MB olabiliyor
 BEKLEME, HAM_BEKLEME, CSV_AZAMI = 0.4, 0.15, 20_000  # sn, sn, satır
 uyu = time.sleep  # sınamada sahtesi konur
 
