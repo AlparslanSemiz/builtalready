@@ -116,7 +116,9 @@ def test_yaz_ayni_parcayi_yerinde_tazeler(tmp_path):
         kd.yaz(b, "p", hub, [_s("B", "eski", "https://e.example")])
         kd.yaz(b, "p", hub, [_s("B", "yeni", "https://y.example")])
         assert [r[0] for r in b.execute("SELECT ad FROM satir")] == ["yeni"]
+        b.execute("UPDATE satir SET anahtar = 'eski-kural'")
         kur.dizinle(b, tmp_path / "katalog-yok.db")  # katalogsuz da kurulur
+        assert b.execute("SELECT anahtar FROM satir").fetchone()[0] == "y.example"  # yeniden
     assert kd.aday_listesi("yeni", yol=yol)[0]["katalogda"] is False
 
 
