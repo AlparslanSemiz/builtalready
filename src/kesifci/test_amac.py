@@ -158,7 +158,14 @@ def test_belirtim_ve_hakem_derinde_acik_hizlida_kapali_anahtar_ikisini_de_yoneti
     cagrilan = []
     monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s, derin: cagrilan.append(derin))
     monkeypatch.setattr(km, "genislet", lambda sorgu, tek, on: tek(sorgu))
-    for anahtar, hizli, derin in ((None, False, True), ("1", True, True), ("0", False, False)):
+    durumlar = (
+        (None, False, False, False),  # hakem deneysel: derin kendiliğinden açmaz
+        (None, True, False, True),
+        ("1", False, True, True),
+        ("0", True, False, False),
+    )
+    for anahtar, derinde, hizli, derin in durumlar:
+        monkeypatch.setattr(amac, "DERINDE", derinde)
         monkeypatch.delenv(amac.ANAHTAR, raising=False)
         if anahtar:
             monkeypatch.setenv(amac.ANAHTAR, anahtar)
@@ -247,7 +254,8 @@ def test_cagiranin_kosullari_sinira_sigmazsa_cikis_2_acik_ileti(monkeypatch, cap
 
 
 def test_derin_kosuda_model_belirtimi_de_verir_hizlida_vermez(modelli, monkeypatch):
-    """`tara` → `genislet` → `oneri` yolu: derin koşu anahtarsız da belirtim şemasını ister."""
+    """`tara` → `genislet` → `oneri` yolu: hakem açıkken derin koşu belirtim şemasını ister."""
+    monkeypatch.setattr(amac, "DERINDE", True)
     monkeypatch.delenv(amac.ANAHTAR, raising=False)
     semalar = []
 

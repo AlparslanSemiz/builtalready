@@ -1,4 +1,4 @@
-"""Keşifçi hakemi (derin koşuda açık; seçim `amac.acik`, amaç belirtimiyle birlikte): amaç
+"""Keşifçi hakemi (deneysel; `LONCA_HAKEMLI=1`, seçim `amac.acik`, amaç belirtimiyle birlikte): amaç
 belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
 çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
 Bağdaştırıcı `LONCA_HAKEM=codex|claude` (yalnız o); verilmezse arayanın tersi (`aile.sirali`:

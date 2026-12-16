@@ -1,6 +1,6 @@
 """Amaç belirtimi (tur 10 T1, T2; kurallar `kurallar/amac.py`, şema `kesif_amac`): modelin tek
-çağrısına giden istem ve çağıranın amacı. Derin koşuda (`--derin`) hakemle birlikte açıktır
-(`acik`; `LONCA_HAKEMLI` 1 hızlıda da açar, 0 kapatır) ya da çağıran amaç verince (`--amac`,
+çağrısına giden istem ve çağıranın amacı. Hakemle birlikte açılır
+(`acik`; `LONCA_HAKEMLI=1`, 0 kapatır) ya da çağıran amaç verince (`--amac`,
 `--kisit`, `--haric`, `--bicim`, `--ihtiyac-json <dosya|->`; sınavın kâhin kolu aynı yoldan).
 Kapalıyken model eski istemle sorulur. Çağıranın amacı şemayla denetlenir; biçim dışıysa komut
 satırı hatası (çıkış 2). Araç soru sorup beklemez."""
@@ -42,14 +42,17 @@ ISTEM = (
     '"varsayim" if you inferred it. Do not ask questions; infer and mark as varsayim. Do not '
     "use tools; answer from knowledge.\n\n"
 )
-ANAHTAR = "LONCA_HAKEMLI"  # 1: hızlı kipte de; 0: derin kipte bile kapalı; yoksa yalnız derin
+ANAHTAR = "LONCA_HAKEMLI"  # 1 açar, 0 kapatır; yoksa `DERINDE`
+DERINDE = False
 JSON_AZAMI = 64 * 1024  # bayt: `--ihtiyac-json` tavanı
 
 
 def acik(derin: bool = False) -> bool:
-    """Amaç belirtimi ve hakem birlikte açılır: derin koşuda (`--derin`) her zaman, hızlı koşuda
-    yalnız `ANAHTAR` "1" ise; "0" ikisinde de kapatır."""
-    return derin if (secim := os.environ.get(ANAHTAR)) not in ("0", "1") else secim == "1"
+    """Amaç belirtimi ve hakem birlikte açılır: `ANAHTAR` "1" her koşuda açar, "0" kapatır;
+    verilmezse derin koşuda `DERINDE` (hakem deneysel: kilitli L1 bir eksikle kaldı, yeni kilitli
+    set geçince True olur)."""
+    secim = os.environ.get(ANAHTAR)
+    return derin and DERINDE if secim not in ("0", "1") else secim == "1"
 
 
 def istem(sorgu: str, girdi: kam.Amac | None) -> str:
