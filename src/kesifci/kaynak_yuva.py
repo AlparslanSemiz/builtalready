@@ -1,7 +1,9 @@
 """Kaynak dizininin (`kaynak_dizini`) ürüne katılması (I-408; `once_var_mi.tara` çağırır):
 `yuvala` (listede olmayan ilk iki aday ilk 10'un son yerlerine, ilk 3'e dokunmaz; canlı
 doğrulanır), `komsu_ekle` (hakemli ya da derin koşuda öndekilerin komşuları hakem havuzuna).
-Varsayılan açık (`kaynak_dizini.acik`); kapalıyken ya da dosya yoksa davranış dizinsizle aynı."""
+Varsayılan açık (`kaynak_dizini.acik`); kapalıyken ya da dosya yoksa davranış dizinsizle aynı.
+Dizinden gelen aday `dizinden` işaretlidir: sonucun eksikliği dizinden önceki listeye göre
+(`kurallar.tablo.eksik_nedenleri`)."""
 
 import functools
 from collections.abc import Callable
@@ -43,7 +45,9 @@ def hazirla(adlar: set[str], sorgu: str) -> Hazir:
     """Dizinin listede (`adlar`, küçük harf) olmayan ilk `DOGRULANACAK` adayı doğrulanır, ilk
     `YUVA`'sı seçilir."""
     try:
-        yeni = [a for a in kd.aday_listesi(sorgu) if a["ad"].lower() not in adlar]
+        yeni = [
+            a | {"dizinden": True} for a in kd.aday_listesi(sorgu) if a["ad"].lower() not in adlar
+        ]
     except Uygulanamaz as hata:
         return Hazir([], {}, [], str(hata)[:120])
     notlar: dict[str, str] = {}
@@ -101,7 +105,8 @@ def komsu_ekle(sonuc: dict[str, Any]) -> None:
             for depo in depolar[:KOMSU_BASI]:
                 var.add(depo)
                 eklenen.append(bos_aday(depo, f"https://github.com/{depo}")
-                               | {"kaynak": [f"dizin komşusu: {onde['ad']}"[:90]]})  # fmt: skip
+                               | {"kaynak": [f"dizin komşusu: {onde['ad']}"[:90]],
+                                  "dizinden": True})  # fmt: skip
     except Uygulanamaz:
         return
     adaylar, yok = dogrula(eklenen, sonuc["taranamadi"])

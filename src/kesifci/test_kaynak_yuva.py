@@ -102,6 +102,7 @@ def test_komsu_ekle_yalniz_dogrulanan_github_komsusu_havuza(monkeypatch, dizin):
     ky.komsu_ekle(sonuc)
     assert sonuc["dizin_komsu"] == ["kopia/kopia"]  # borg GitHub dışı: komşu olmaz
     assert sonuc["adaylar"][-1]["kaynak"] == ["dizin komşusu: restic/restic"]
+    assert sonuc["adaylar"][-1]["dizinden"]  # eksiklik kararında sayılmaz
     for kotu in ({"yok": {"kopia/kopia"}}, {"hata": {"kopia/kopia"}}):  # 404 ya da okunamadı
         _github(monkeypatch, **kotu)
         sonuc["adaylar"] = sonuc["adaylar"][:1]
@@ -167,3 +168,22 @@ def test_dizin_isi_urunun_oteki_zenginlestirmesiyle_eszamanli(monkeypatch, dizin
     sonuc = _sonuc(3)
     ky.ekle(sonuc, "backup", komsu=False, yaninda=yan)
     assert goruldu and all(goruldu) and len(sonuc["adaylar"]) == 5
+
+
+@pytest.mark.usefixtures("bos_ag")
+def test_dizin_adayi_eksik_sonucu_tam_gostermez(monkeypatch, dizin, tmp_path, capsys):
+    """Ürün aday bulamadı ve bir kaynak taranamadı: dizinin adayları listeyi doldursa da sonuç
+    eksiktir (çıkış 3); karar dizinden önceki listeye göre."""
+    monkeypatch.setenv("LONCA_KATALOG", str(tmp_path / "katalog-yok.db"))
+    monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(dizin))
+    _github(monkeypatch)
+
+    def kapali(*_):
+        raise Taranamadi("hn kapalı")
+
+    monkeypatch.setattr(ovm.kk, "hn_ara", kapali)
+    with pytest.raises(SystemExit) as cikis:
+        ovm.main(["backup"])
+    cikti = capsys.readouterr().out
+    assert cikis.value.code == ovm.EKSIK_CIKIS and "restic/restic" in cikti
+    assert cikti.startswith("SONUÇ EKSİK: hn taranamadı")
