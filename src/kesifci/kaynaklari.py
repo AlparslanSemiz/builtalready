@@ -119,16 +119,21 @@ def github_ara(
 ) -> tuple[list[temel.Aday], list[str]]:
     """GitHub repo araması varyantlarla (`siralama.varyantlar`); her varyanttaki sırası adayın
     `rrf`'sine eklenir (`siralama.rrf`). (adaylar, taranamayan ya da eksik varyantlar: biçim dışı
-    öğe, `incomplete_results`; adaylar korunur); hiçbiri taranamazsa `Taranamadi`."""
+    öğe, `incomplete_results`; adaylar korunur); hiçbiri taranamazsa `Taranamadi`. Arama hakkı
+    (30/dk, paralel koşularla paylaşılır) dolduğu için düşen varyant hak beklenerek bir tur daha
+    sırayla denenir (`_hakla_yeniden`): bekleyip tamamlanan eksik sayılmaz; yine düşen atlanmıştır
+    (kayıtta "· hak") ve eksik sayılır."""
     adaylar, hatalar = {}, []
     varyant = butce.planla(sorgu, sozluk(), siralama.varyantlar(sorgu, sozluk(), guclu=guclu))
     ara = [
         functools.partial(gh_oku, "search/repositories", {"q": q, "per_page": GITHUB_AZAMI} | sira)
         for q, sira in ((q, {"sort": s} if s else {}) for q, s in varyant)
     ]
-    cevaplar = eszamanli(ara)
+    cevaplar = _hakla_yeniden(ara, eszamanli(ara))
     for (q, _), cevap in zip(varyant, cevaplar, strict=True):
         try:
+            if hak_doldu(cevap.exception()):
+                butce.yaz("atlanan", f"{q} · hak")
             sayfa = json_oku(cevap.result())
             butce.yaz("kullanilan", q)
             iyi, bozuk = temel.repo_listesi(sayfa.get("items", []))
@@ -147,6 +152,23 @@ def github_ara(
     if hatalar and not adaylar:
         raise Taranamadi("; ".join(hatalar)[:300])
     return list(adaylar.values()), hatalar
+
+
+def hak_doldu(hata: BaseException | None) -> bool:
+    """GitHub arama hakkı doldu mu (403 ya da 429, iletide "rate limit"; ikincil sınır da)."""
+    if not isinstance(hata, Taranamadi) or hata.http.durum not in (403, 429):
+        return False
+    return "rate limit" in f"{hata} {hata.http.ileti}".lower()
+
+
+def _hakla_yeniden[T](isler: Sequence[Callable[[], T]], ilk: list[Future[T]]) -> list[Future[T]]:
+    """Hakkı dolduğu için düşen işler sırayla bir kez daha (`omurga.ag` hakkın açılmasını en çok
+    `KOTA_TAVANI` bekler); öteki sonuçlar olduğu gibi."""
+    sonuc = list(ilk)
+    for i, gelecek in enumerate(ilk):
+        if hak_doldu(gelecek.exception()):
+            sonuc[i] = eszamanli([isler[i]])[0]
+    return sonuc
 
 
 def komsu_ara(sorgu: str, konu: str) -> list[temel.Aday]:

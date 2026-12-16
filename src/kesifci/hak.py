@@ -51,8 +51,13 @@ def acilis() -> str:
 
 
 def isle(sonuc: dict) -> None:
-    """Hak bitmesinden düşen notlar silinir, yerine tek eksik nedeni (`sonuc["eksik_ek"]`)."""
-    bitenler = [ad for ad, not_ in sonuc["taranamadi"].items() if bitti_mi(str(not_))]
+    """Çekirdek hak bitmesinden düşen notlar (depo, README, liste) silinir, yerine tek eksik nedeni
+    (`sonuc["eksik_ek"]`). Arama hakkı ayrıdır (30/dk): `kaynaklari.github_ara` bekler, atlanırsa
+    "github-arama taranamadı" kalır."""
+    bitenler = [
+        ad for ad, not_ in sonuc["taranamadi"].items()
+        if not ad.startswith("github-arama") and bitti_mi(str(not_))
+    ]  # fmt: skip
     if not bitenler:
         return
     for ad in bitenler:

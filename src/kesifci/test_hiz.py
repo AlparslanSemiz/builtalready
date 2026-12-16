@@ -223,7 +223,7 @@ def test_hak_bitince_tek_satir_eksik_cikis_3(monkeypatch, capsys):
     out = capsys.readouterr().out
     saat = time.strftime("%H:%M", time.localtime(1797433035))
     assert out.startswith(f"SONUÇ EKSİK: GitHub hakkı bitti, {saat}'de açılır")
-    assert "rate limit" not in out  # aday aday "Taranamadı" satırı yok
+    assert "rate limit" not in out, out  # aday aday "Taranamadı" satırı yok
 
 
 def test_ikincil_sinir_ya_da_baska_hata_hak_bitti_sayilmaz():
@@ -298,3 +298,61 @@ def test_tarada_olu_aday_geriye(bos_ag, monkeypatch):
         monkeypatch.setattr(modul, "github", lambda *a, **k: json.dumps({"items": ogeler}))
     adlar = [a["ad"] for a in ovm.tara("disk usage", model=False)["adaylar"]]
     assert adlar[-1] == "o/disk-usage"  # puanda 7. iken ardından gelen canlıların arkasına
+
+
+def test_readme_toplu_ad_cesitleri_bulunamayan_rest_e(kalici, monkeypatch):
+    sorgular, rest = [], []
+    monkeypatch.setattr(ag, "kurulu", lambda: True)
+
+    def gh(*arg, **_k):
+        sorgular.append(arg[-1])
+        veri = {"r0": {"k0": None, "k1": {"text": "# kucuk readme"}}, "r1": {"k0": None}}
+        return json.dumps({"data": veri})
+
+    monkeypatch.setattr(toplu.gh_baglayici, "gh", gh)
+    monkeypatch.setattr(kk, "github", lambda yol, *a, **k: rest.append(yol) or "# rest")
+    with onbellek.kosu():
+        toplu.readme_onoku(["o/a", "o/b"])
+        assert kk.gh_oku("repos/o/a/readme", ham=True) == "# kucuk readme"
+        assert kk.gh_oku("repos/o/b/readme", ham=True) == "# rest"  # docs/README vb.: REST
+    assert len(sorgular) == 1 and "HEAD:readme.md" in sorgular[0] and rest == ["repos/o/b/readme"]
+    with onbellek.kosu():  # ikinci koşu diskten
+        toplu.readme_onoku(["o/a", "o/b"])
+    assert len(sorgular) == 1
+
+
+def test_havuz_adlari_ilk_adaylar_web_ve_kanallar():
+    sonuc = {
+        "adaylar": [{"ad": f"o/a{i}"} for i in range(40)],
+        "web": {"adaylar": [{"ad": "w/x"}]},
+        "dizin_komsu": ["d/y"],
+        "kanal_havuz": ["k/z"],
+    }
+    adlar = ovm.havuz_adlari(sonuc)
+    assert adlar[: ovm.kh.HAVUZ] == [f"o/a{i}" for i in range(ovm.kh.HAVUZ)]
+    assert adlar[ovm.kh.HAVUZ :] == ["w/x", "d/y", "k/z"]
+
+
+ARAMA_HAKKI = Taranamadi("API rate limit exceeded", None, ag.Http(403, {}, "rate limit"))
+
+
+@pytest.mark.parametrize(("dusus", "eksik"), [(1, False), (9, True)])
+def test_arama_hakki_beklenip_tamamlanirsa_eksik_degil_atlanirsa_eksik(
+    bos_ag, monkeypatch, dusus, eksik
+):
+    sayac: dict[str, int] = {}
+
+    def github(yol, parametre=None, ham=False):
+        if yol.startswith("search/"):
+            q = repr(sorted((parametre or {}).items()))
+            sayac[q] = sayac.get(q, 0) + 1
+            if sayac[q] <= dusus:
+                raise ARAMA_HAKKI
+        return json.dumps({"items": [{"full_name": "o/disk", "stargazers_count": 5}]})
+
+    for modul in (ovm, kk):
+        monkeypatch.setattr(modul, "github", github)
+    sonuc = ovm.tara("disk usage", model=False)
+    assert sonuc["eksik"] is eksik
+    atlanan = [a for a in sonuc["arama"]["atlanan"] if a.endswith(" · hak")]
+    assert bool(atlanan) is eksik and set(sayac.values()) == {min(dusus, 1) + 1}

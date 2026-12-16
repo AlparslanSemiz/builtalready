@@ -93,22 +93,33 @@ def rest_bicimi(r: dict) -> dict:
     }
 
 
-def sorgu(adlar: Sequence[str]) -> str:
-    """Adların (`temel.depo_mu`'dan geçmiş) tek GraphQL sorgusu: `r<i>` takma adlı düğümler."""
+README_ADLARI = ("README.md", "readme.md", "README.rst", "README")  # REST /readme gibi: ilk bulunan
+README_PARCASI = " ".join(
+    f'k{i}: object(expression: "HEAD:{ad}") {{ ... on Blob {{ text }} }}'
+    for i, ad in enumerate(README_ADLARI)
+)
+README_TOPLU = 25  # depo: README gövdeleri büyük, istek başına daha az
+
+
+def sorgu(adlar: Sequence[str], govde: str | None = None) -> str:
+    """Adların (`temel.depo_mu`'dan geçmiş) tek GraphQL sorgusu: `r<i>` takma adlı düğümler;
+    `govde` verilmezse depo ölçüleri (`ALANLAR`), verilirse o alanlar (README nesneleri)."""
     parcalar = []
     for i, ad in enumerate(adlar):
         sahip, isim = ad.split("/")
         parcalar.append(f"r{i}: repository(owner: {json.dumps(sahip)}, name: {json.dumps(isim)})")
-    govde = " ".join(f"{p} {{ ...d }}" for p in parcalar)
-    return f"query {{ {govde} }} fragment d on Repository {{ {ALANLAR} }}"
+    if govde is not None:
+        return "query { " + " ".join(f"{p} {{ {govde} }}" for p in parcalar) + " }"
+    dugumler = " ".join(f"{p} {{ ...d }}" for p in parcalar)
+    return f"query {{ {dugumler} }} fragment d on Repository {{ {ALANLAR} }}"
 
 
-def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
-    """Tek GraphQL isteği: ad → REST biçimli JSON metni (düğümü gelmeyen ya da bozuk ad yok)."""
+def _graphql(metin_sorgu: str) -> dict:
+    """Tek GraphQL isteği; `data` (kısmi hatada da gelir) ya da boş sözlük (istek düştü)."""
     with ag.sirayla():
         try:
             metin = gh_baglayici.gh(
-                "api", "graphql", "-f", f"query={sorgu(adlar)}", zaman_asimi=ag.ZAMAN_ASIMI
+                "api", "graphql", "-f", f"query={metin_sorgu}", zaman_asimi=ag.ZAMAN_ASIMI
             )
         except (OSError, subprocess.SubprocessError) as hata:  # kısmi hatada `data` yine gelir
             metin = str(getattr(hata, "output", "") or "")
@@ -117,7 +128,12 @@ def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
         veri = json_oku(metin)["data"]
     except (Taranamadi, *BICIM_HATASI):
         return {}
-    cikti = {}
+    return veri if isinstance(veri, dict) else {}
+
+
+def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
+    """Depo ölçüleri: ad → REST biçimli JSON metni (düğümü gelmeyen ya da bozuk ad yok)."""
+    veri, cikti = _graphql(sorgu(adlar)), {}
     for i, ad in enumerate(adlar):
         try:
             cikti[ad] = json.dumps(rest_bicimi(veri[f"r{i}"]), ensure_ascii=False)
@@ -126,25 +142,65 @@ def _toplu_oku(adlar: Sequence[str]) -> dict[str, str]:
     return cikti
 
 
+def readme_metni(dugum: object) -> str | None:
+    """Depo düğümünün README nesnelerinden ilk metin (`README_ADLARI` sırasıyla); yoksa None."""
+    if not isinstance(dugum, dict):
+        return None
+    for i in range(len(README_ADLARI)):
+        nesne = dugum.get(f"k{i}")
+        if isinstance(nesne, dict) and isinstance(metin := nesne.get("text"), str):
+            return metin
+    return None
+
+
+def _eksikler(adlar: Sequence[str], ham: bool) -> list[str]:
+    """Diskte tazesi olanlar koşu belleğine konur; kalan adlar döner. Diskte "yok" (404) olan
+    dönmez: REST yolu diskten 404'ü yeniden verir."""
+    eksik = []
+    for ad in dict.fromkeys(a for a in adlar if temel.depo_mu(a)):
+        yol = f"repos/{ad}" + ("/readme" if ham else "")
+        try:
+            onbellek.koy(anahtar(yol, None, ham), kalici(yol, ham, _yok))
+        except Taranamadi as hata:
+            if hata.http.durum != 404:
+                eksik.append(ad)
+    return eksik
+
+
+def _koy(yol: str, ham: bool, metin: str) -> None:
+    kalici(yol, ham, lambda: metin)  # diske yazar
+    onbellek.koy(anahtar(yol, None, ham), metin)
+
+
 def onoku(adlar: Sequence[str]) -> None:
     """Depoların ölçüleri koşu belleğine önceden (açıksa): diskte tazesi diskten, kalanı
     `TOPLU`'luk GraphQL istekleriyle; gelen diske de yazılır. Kapalıysa, `gh` yoksa ya da GraphQL
     düşerse hiçbir şey yapmaz (çağıran tek tek REST'le okur)."""
     if KALICI["dizin"] is None or onbellek.DURUM["dizin"] is not None:
         return
-    eksik = []
-    for ad in dict.fromkeys(a for a in adlar if temel.depo_mu(a)):
-        try:
-            onbellek.koy(anahtar(f"repos/{ad}", None, False), kalici(f"repos/{ad}", False, _yok))
-        except Taranamadi as hata:
-            if hata.http.durum != 404:  # diskte "yok" olan: REST yolu diskten 404'ü yeniden verir
-                eksik.append(ad)
+    eksik = _eksikler(adlar, False)
     if not ag.kurulu():
         return
     for i in range(0, len(eksik), TOPLU):
         for ad, metin in _toplu_oku(eksik[i : i + TOPLU]).items():
-            kalici(f"repos/{ad}", False, lambda m=metin: m)  # diske yazar
-            onbellek.koy(anahtar(f"repos/{ad}", None, False), metin)
+            _koy(f"repos/{ad}", False, metin)
+
+
+def readme_onoku(adlar: Sequence[str]) -> None:
+    """README'ler koşu belleğine önceden (açıksa; `onoku` gibi): `README_TOPLU`'luk GraphQL
+    istekleri, ad çeşitleri `README_ADLARI`; hiçbiri bulunmayan (docs/README, README.markdown,
+    depo yok) tek tek REST `/readme` yoluna kalır (404 anlamı orada)."""
+    if KALICI["dizin"] is None or onbellek.DURUM["dizin"] is not None:
+        return
+    eksik = _eksikler(adlar, True)
+    if not ag.kurulu():
+        return
+    for i in range(0, len(eksik), README_TOPLU):
+        parca = eksik[i : i + README_TOPLU]
+        veri = _graphql(sorgu(parca, README_PARCASI))
+        for j, ad in enumerate(parca):
+            if (metin := readme_metni(veri.get(f"r{j}"))) is not None:
+                _koy(f"repos/{ad}/readme", True, metin)
 
 
 def _yok() -> str:

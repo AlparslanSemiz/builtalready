@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from omurga.kesif import butce, hak, hakem, kayit, komut, kucuk, sinav, web
+from omurga.kesif import butce, hak, hakem, kayit, komut, kucuk, sinav, toplu, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynak_yuva as ky
@@ -31,6 +31,7 @@ from omurga.kesif._dis import (
     cocuklari_oldur,
     kaynaklar,
 )
+from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import kosul
 from omurga.kesif.kurallar import tablo as kt
 from omurga.kesif.kurallar.siralama import kumeler, olu_geriye, sirala
@@ -110,8 +111,14 @@ def tara(
         yan = functools.partial(zg.puanla, *puan) if depsdev else None  # I-408: dizinle eşzamanlı
         ky.ekle(sonuc, sorgu, "derin" if on.derin else "havuz" if hakemli else "", yan)  # I-409
         if hakemli:
+            toplu.readme_onoku(havuz_adlari(sonuc))  # hakemin README'leri tek tek değil, toplu
             hakem.degerlendir(sonuc, derin=on.derin)
         kayit.isaretle(veri, sonuc)
+    return _kapanis(sonuc, sorgu, arama)
+
+
+def _kapanis(sonuc: Sonuc, sorgu: str, arama: dict[str, list[str]]) -> Sonuc:
+    """Arama sayısı, hak bitmesi (tek neden), Türkçe modelsiz uyarısı ve eksik nedenleri."""
     if arama["kullanilan"] or arama["atlanan"]:
         sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)
     hak.isle(sonuc)  # hak bittiyse aday aday notlar yerine tek neden
@@ -120,6 +127,16 @@ def tara(
     sonuc["eksik_nedenleri"] = kt.eksik_nedenleri(sonuc)
     sonuc["eksik"] = bool(sonuc["eksik_nedenleri"])
     return sonuc
+
+
+def havuz_adlari(sonuc: Sonuc) -> list[str]:
+    """Hakem havuzunun önceden okunacak adları: ilk `kh.HAVUZ` aday, web, dizin ve kanal adları
+    (havuzun kesin kuruluşu `hakem`'de; burada yalnız README toplu okunur)."""
+    ekler = [w["ad"] for w in (sonuc.get("web") or {}).get("adaylar", [])]
+    ekler += [*sonuc.get("dizin_komsu", []), *sonuc.get("kanal_havuz", [])]
+    return [a["ad"] for a in sonuc["adaylar"][: kh.HAVUZ]] + [
+        e for e in ekler if isinstance(e, str)
+    ]
 
 
 def _kaynaklardan(

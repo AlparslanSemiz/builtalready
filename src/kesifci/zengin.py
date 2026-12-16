@@ -90,6 +90,7 @@ def readme_oku(
     ]
     eksik.sort(key=lambda a: -a["yildiz"] if isinstance(a["yildiz"], int) else 0)
     eksik = eksik[:README_AZAMI]
+    toplu.readme_onoku([a["ad"] for a in eksik])  # açıksa GraphQL'le toplu (çekirdek hak yemez)
     oku = [functools.partial(kk.gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]
     for a, cevap in zip(eksik, kk.eszamanli(oku), strict=True):
         try:
