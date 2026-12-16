@@ -10,6 +10,7 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 from typing import Any
 
 from omurga.kesif.kurallar.amac import varsayim_satiri
+from omurga.kesif.kurallar.hukum import ozet_satiri
 from omurga.kesif.kurallar.olcum import kaynak_notu
 from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
 
@@ -20,7 +21,7 @@ ZORUNLU = ("github-arama", "model-sorgu")  # taranamazsa aday olsa da sonuç eks
 # `--json` adayında yalnız bunlar (açık izdüşüm): iç alanlar (`metin`, `rrf`, `readme*`,
 # `katalog*`; güvenilmeyen tarif ve README metni) çıktıya girmez
 JSON_ALANLARI = ("ad", "link", "aciklama", *OLCULER, "kalite", "kaynak", "bizde", "tarif", "dil")
-JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi")
+JSON_ALANLARI += ("konular", "arsiv", "awesome", "indirme_ay", "bagimli", "tasindi", "hakem")
 
 
 def json_izdusumu(sonuc: dict[str, Any]) -> dict[str, Any]:
@@ -80,7 +81,7 @@ def bulunamayani_cikar(sonuc: dict[str, Any]) -> None:
     sonuc["adaylar"] = [a for a in sonuc["adaylar"] if str(a["ad"]).lower() not in yok]
 
 
-def _satir(a: Aday) -> str:
+def _satir(a: Aday, hakemli: bool) -> str:
     degerler = (
         f"[{a['ad']}]({a['link']})",
         kisa_aciklama(a),
@@ -88,6 +89,7 @@ def _satir(a: Aday) -> str:
         a.get("kalite", ""),
         ", ".join(a["kaynak"]),
         a.get("bizde", ""),
+        *([a.get("hakem", "")] if hakemli else []),
     )
     return "| " + " | ".join(hucre(d) for d in degerler) + " |"
 
@@ -130,8 +132,13 @@ def tablo(sonuc: dict[str, Any], atiflar: list[str], hepsi: bool = False) -> str
     adaylar = sonuc["adaylar"] if hepsi else sonuc["adaylar"][:GOSTERILEN]
     if varsayim := varsayim_satiri(sonuc.get("varsayimlar") or []):  # araç sormaz, yazar
         satirlar += ["", hucre(varsayim)]
-    satirlar += ["", "| " + " | ".join(SUTUNLAR) + " |", "|" + "---|" * len(SUTUNLAR)]
-    satirlar += [_satir(a) for a in adaylar] or ["| (aday yok) |" + " |" * (len(SUTUNLAR) - 1)]
+    hakemli = "hakem" in sonuc  # deney T4: hüküm satırı ve hakem sütunu
+    satirlar += ["", ozet_satiri(sonuc["hakem"])] if hakemli else []
+    sutun = (*SUTUNLAR, "hakem") if hakemli else SUTUNLAR
+    satirlar += ["", "| " + " | ".join(sutun) + " |", "|" + "---|" * len(sutun)]
+    satirlar += [_satir(a, hakemli) for a in adaylar] or [
+        "| (aday yok) |" + " |" * (len(sutun) - 1)
+    ]
     if len(adaylar) < len(sonuc["adaylar"]):
         satirlar.append(
             f"\nİlk {len(adaylar)} / {len(sonuc['adaylar'])} aday; tamamı: --hepsi ya da --json"

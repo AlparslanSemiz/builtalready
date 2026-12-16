@@ -41,9 +41,11 @@ def suz(veri: dict, sema_adi: str = "kesif_model") -> dict:
     reddeder."""
     if not isinstance(veri, dict):
         return veri
-    suzulen = dict(veri)
+    suzulen, ozellik = dict(veri), sema.oku(sema_adi)["properties"]
     for alan in ("queries", "names"):
-        kalip = re.compile(sema.oku(sema_adi)["properties"][alan]["items"]["pattern"])
+        if alan not in ozellik:  # sorgu ve ad taşımayan şema (hakem)
+            continue
+        kalip = re.compile(ozellik[alan]["items"]["pattern"])
         if isinstance(ogeler := veri.get(alan), list):
             suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or _gecerli(o, kalip)]
     return suzulen
@@ -60,7 +62,7 @@ def _denetleyici(sema_adi: str = "kesif_model") -> Callable[[dict], list[str]]:
     return lambda veri: denetle(suz(veri, sema_adi))
 
 
-def _sor(istem: str, sema_adi: str = "kesif_model") -> dict:
+def codex_sor(istem: str, sema_adi: str = "kesif_model") -> dict:
     """Codex'e tek soru; cevap yoksa `ModelYok` (göz bağdaştırıcısının hata nedeniyle)."""
     olcum: list[dict] = []
     sarmalayici = bilesim.codex_sarmalayici(toml_oku("omurga/ayar.toml"))
@@ -109,7 +111,7 @@ def onbellekli(
     denetle = _denetleyici(soru.sema)
     if not taze and (veri := _onbellek_oku(yol, denetle)) is not None:
         return suz(veri, soru.sema), ""
-    sor = functools.partial(_sor, sema_adi=soru.sema) if sor in (None, _sor) else sor
+    sor = functools.partial(codex_sor, sema_adi=soru.sema) if sor in (None, codex_sor) else sor
     veri = suz(sor(soru.istem), soru.sema)
     if denetle(veri):
         raise ModelYok("cevap şemaya uymuyor")

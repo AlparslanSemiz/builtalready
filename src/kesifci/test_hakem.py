@@ -1,0 +1,122 @@
+"""Hakem bağdaştırıcısı (T4; sahte model, ağsız): havuzun README'si okunur, cevap önbellekten
+ikinci kez sorulmaz, hakem düşerse sıra aynı ve hüküm yok (sonuç eksik sayılmaz); Claude yolu
+araçsız, ayarsız, oturumsuz, süre kutulu ve modeli ortamdan; tabloda hüküm satırı ve sütun."""
+
+import json
+
+import pytest
+
+from omurga.kesif import hakem
+from omurga.kesif import model as km
+from omurga.kesif import once_var_mi as ovm
+from omurga.kesif._dis import claude_cli
+from omurga.kesif.kurallar import amac as kam
+from omurga.kesif.kurallar import tablo as kt
+
+AMAC = kam.birlestir(
+    {"is": "Lint markdown.", "must": [{"metin": "lint markdown", "kaynak": "girdi"}],
+     "must_not": [{"metin": "Node.js", "kaynak": "girdi"}]}, None,
+)  # fmt: skip
+CEVAP = {"items": []}
+
+
+def sonuc():
+    adaylar = [{"ad": ad, "link": f"https://github.com/{ad}", "aciklama": "markdown linter",
+                "yildiz": 5, "kaynak": ["hn"]} for ad in ("o/node", "o/iyi")]  # fmt: skip
+    return {"aranan": "markdown linter please", "adaylar": adaylar, "amac": AMAC,
+            "bakilan_kaynaklar": ["github-arama", "model"], "taranamadi": {}, "uygulanamaz": {},
+            "kayitta": [], "ad_tahmini": {"verilen": ["o/iyi"], "bulunan": ["o/iyi"]}}  # fmt: skip
+
+
+@pytest.fixture
+def hakemli(modelli, monkeypatch):
+    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    okunan = []
+
+    def gh(yol, parametre=None, ham=False):
+        okunan.append(yol)
+        return "# node\nUses Node.js runtime." if "o/node" in yol else "# iyi\nA markdown linter."
+
+    monkeypatch.setattr(ovm.kk, "github", gh)
+    return okunan
+
+
+def sor_sahte(sorulan):
+    def sor(istem):
+        sorulan.append(istem)
+        veri = json.loads(istem.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
+        kimlik = {v["name"]: v["id"] for v in veri}
+        return {"items": [
+            {"id": kimlik["o/node"], "checks": [{"c": 3, "s": "violated", "q": "uses node.js"}],
+             "why": "node"},
+            {"id": kimlik["o/iyi"], "checks": [{"c": 1, "s": "met", "q": "a markdown linter"},
+                                               {"c": 3, "s": "met", "q": "uydurma alıntı"}],
+             "why": "iyi"}]}  # fmt: skip
+
+    return sor
+
+
+def test_readme_okunur_elenen_sona_onbellek_ikinci_kez_sormaz(hakemli):
+    sorulan = []
+    s = sonuc()
+    hakem.degerlendir(s, sor_sahte(sorulan))
+    assert sorted(hakemli) == ["repos/o/iyi/readme", "repos/o/node/readme"]
+    assert [a["ad"] for a in s["adaylar"]] == ["o/iyi", "o/node"]
+    assert s["hakem"]["hukum"] == "kullan" and s["hakem"]["bagdastirici"] == "codex/-"
+    assert "Uses Node.js runtime." in sorulan[0]  # README hakeme gider, yıldız gitmez
+    hakem.degerlendir(sonuc(), sor_sahte(sorulan))
+    assert len(sorulan) == 1  # aynı istem önbellekten
+
+
+def test_hakem_duserse_sira_ayni_hukum_yok_sonuc_eksik_degil(hakemli):
+    s = sonuc()
+    hakem.degerlendir(s, lambda _: (_ for _ in ()).throw(km.ModelYok("codex 3")))
+    assert [a["ad"] for a in s["adaylar"]] == ["o/node", "o/iyi"]
+    assert s["hakem"] == {"hukum": None, "neden": "hakem kullanılamadı (codex): codex 3"}
+    assert kt.eksik_nedenleri(s) == []
+    tablo = ovm.tablo(s)
+    assert "Hüküm: yok (hakem kullanılamadı" in tablo and "| hakem |" in tablo
+    bos = sonuc() | {"amac": None}
+    hakem.degerlendir(bos, lambda _: pytest.fail("amaçsız hakem çağrıldı"))
+    assert bos["hakem"] == {"hukum": None, "neden": "amaç belirtimi yok"}
+
+
+def test_claude_yolu_aracsiz_ayarsiz_sure_kutulu_model_ortamdan(monkeypatch):
+    kosulan = []
+
+    def kos(komut, ortam):
+        kosulan.append((komut, ortam))
+        sonuc_ = {"type": "result", "structured_output": CEVAP, "num_turns": 1}
+        return 0, json.dumps(sonuc_), ""
+
+    monkeypatch.setattr(claude_cli, "kos", kos)
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "claude")
+    monkeypatch.delenv(hakem.MODEL, raising=False)
+    aile, model = hakem.bagdastirici()
+    assert hakem.sorucu(aile, model)("istem") == CEVAP and model == "sonnet"
+    komut, ortam = kosulan[0]
+    assert komut[komut.index("--tools") + 1] == "" and komut[komut.index("--model") + 1] == "sonnet"
+    assert komut[komut.index("--setting-sources") + 1] == "" and "--no-session-persistence" in komut
+    assert ortam.girdi == "istem" and ortam.zaman_asimi == hakem.SURE == 45
+    assert set(ortam.degiskenler) <= {"PATH", "HOME", "LANG", "USER"}
+    monkeypatch.setenv(hakem.MODEL, "opus")
+    assert hakem.bagdastirici() == ("claude", "opus")
+    monkeypatch.setattr(claude_cli, "kos", lambda *_: (1, "", "kimlik TOKEN=gizli"))
+    with pytest.raises(km.ModelYok) as hata:
+        hakem.claude_sor("istem", "sonnet")
+    assert "gizli" not in str(hata.value)
+    monkeypatch.setenv(hakem.BAGDASTIRICI, "baska")
+    assert hakem.bagdastirici()[0] == "codex"
+
+
+def test_tara_hakemi_yalniz_anahtarla_ve_model_acikken_cagirir(bos_ag, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(ovm.hakem, "degerlendir", lambda s: cagri.append(s["aranan"]))
+    monkeypatch.delenv(hakem.ANAHTAR, raising=False)
+    ovm.tara("disk usage")
+    assert cagri == []
+    monkeypatch.setenv(hakem.ANAHTAR, "1")
+    ovm.tara("disk usage", model=False)
+    assert cagri == []
+    ovm.tara("disk usage")
+    assert cagri == ["disk usage"]

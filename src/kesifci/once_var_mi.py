@@ -1,15 +1,13 @@
 """`uv run python -m omurga once-var-mi "<sorgu>" | --yazilan <ad> | --olc | --sinav <dosya>
-[--kol <ad>] [--json] [--yildizli] [--modelsiz]`: yazmadan önce, iş büyüyünce ve yazdıktan sonra
-dönemsel olarak hazır aracı arar (yetenekler §7, I-358, I-360, I-366). Tarama modelsizdir ve
-yalnız anahtarsız uçları okur (kaynaklar `omurga/kaynaklar.toml`; okumalar `kaynaklari.py`):
-GitHub arama (sorgu varyantlarıyla), npm, crates.io, awesome listelerinde başlık araması, Hacker
-News, yerel katalog; zenginleştirme ecosyste.ms ve deps.dev. Uzun cümlede model yolu (`model`:
-abonelikteki Codex CLI kısa sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır).
-`--yildizli` sahibin GitHub yıldızlarını da tarar (isteğe bağlı; `--olc` hiç kullanmaz). Sıralama
-yalnız yıldız değildir (`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren kaynak
-"taranamadı" olur; değer uydurulmaz, bilinmeyen hücre "?". Kararı (kullan · fork · parca · yaz)
-model verir: `.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın sorgu setinde isabet
-(`sinav.altin`, `olcum`); `--sinav`: kalıcı sınav (`sinav`)."""
+[--kol <ad>] [--json] [--yildizli] [--modelsiz] [--amac … --kisit … --haric … --bicim …
+--ihtiyac-json <dosya|->]`: yazmadan önce hazır aracı arar (yetenekler §7, I-358, I-360, I-366).
+Tarama modelsiz, yalnız anahtarsız uçlar (kaynaklar `omurga/kaynaklar.toml`, okumalar
+`kaynaklari.py`; zenginleştirme `zengin.py`). Uzun cümlede model yolu (`model.py`: Codex kısa
+sorgu ve ad tahmini verir, aday uyduramaz; `--modelsiz` kapatır); çağıranın amacı `amac.py`,
+deney anahtarları (`LONCA_DENEY_*`: bütçe, kota, amaç, dil, hakem) kapalıyken davranış aynı.
+Sıralama yalnız yıldız değildir (`kurallar/siralama.py`). Depoya yazmaz, kabuk açmaz. Hata veren
+kaynak "taranamadı" olur; değer uydurulmaz. Kararı model verir:
+`.claude/skills/once-var-mi/SKILL.md`. `--olc`: altın set; `--sinav`: kalıcı sınav (`sinav`)."""
 
 import argparse
 import functools
@@ -20,7 +18,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga.kesif import butce, kayit, kota, sinav
+from omurga.kesif import butce, hakem, kayit, kota, sinav
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
@@ -105,6 +103,8 @@ def tara(
         kk.ilerle("deps.dev puanı")
         if any(k["tarama"] == "depsdev" for k in kaynaklari_sec(veri, kol)):
             zg.puanla(sonuc["adaylar"], sonuc["bakilan_kaynaklar"], sonuc["taranamadi"])
+        if not on.kapali and hakem.acik():  # deney T4: hakem (düşerse hüküm yok, sonuç tam)
+            hakem.degerlendir(sonuc)
         kayit.isaretle(veri, sonuc)
     if butce.butce() is not None or arama["atlanan"]:
         sonuc["arama"] = {"ozet": butce.ozet(arama), **arama}  # sayı ve sorgular (JSON)

@@ -15,7 +15,7 @@ import pytest
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import ag, codex_cli, kaynaklar
+from omurga.kesif._dis import ag, claude_cli, codex_cli, kaynaklar
 
 
 def _kaynak(ad: str, tarama: str, alan: str = "genel") -> dict[str, Any]:
@@ -49,13 +49,14 @@ def _yasak(ne: str) -> Callable[..., NoReturn]:
 
 @pytest.fixture(autouse=True)
 def agsiz(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Her Keşifçi testinde ağ ve Codex kapalı; GitHub çağrısı CLI'a değil (kapalı) HTTPS'e."""
+    """Her Keşifçi testinde ağ, Codex ve Claude kapalı; GitHub çağrısı CLI'a değil HTTPS'e."""
     monkeypatch.setattr(urllib.request, "urlopen", _yasak("https"))
     monkeypatch.setattr(ag.ACICI, "open", _yasak("https"))
     monkeypatch.setattr(socket.socket, "connect", _yasak("soket"))
     monkeypatch.setattr(socket, "getaddrinfo", _yasak("dns"))  # bağlantıdan önce ad çözümü de
     monkeypatch.setattr(ag, "kurulu", lambda: False)  # GitHub çağrısı `gh` yerine HTTPS'e
     monkeypatch.setattr(codex_cli, "kos", _yasak("codex"))
+    monkeypatch.setattr(claude_cli, "kos", _yasak("claude"))  # hakemin Claude yolu
 
 
 @pytest.fixture

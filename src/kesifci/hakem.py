@@ -1,0 +1,99 @@
+"""Keşifçi hakemi (tur 10 T4; açma `LONCA_DENEY_HAKEM=1`, amaç belirtimini de açar): amaç
+belirtimi olan sonuçta aday havuzu (`kurallar/hakem.havuz`) README girişleriyle tek model
+çağrısında koşullara göre yargılanır; kurallar `kurallar/hakem.py`, hüküm `kurallar/hukum.py`.
+Bağdaştırıcı `LONCA_HAKEM=codex|claude` (varsayılan codex: arayanla aynı aile). Claude yolu
+`claude -p` ARAÇSIZ (`--tools ""`, göz kipi), ayar kaynağı ve oturum kalıcılığı kapalı, boş
+geçici dizinde, en küçük ortamda, istem stdin'den yazılıp kapanır, model `LONCA_HAKEM_MODEL`
+(varsayılan sonnet), süre kutusu `SURE` sn. Cevap model önbelleğinde (istem, bağdaştırıcı ve
+model karması). Hakem düşerse sıra değişmez, hüküm yok ve nedeni yazılır; sonucun tamlığı ve
+çıkış kodu etkilenmez."""
+
+import dataclasses
+import functools
+import os
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from omurga.kesif import kaynaklari as kk
+from omurga.kesif import model_cagri as mc
+from omurga.kesif import zengin as zg
+from omurga.kesif._dis import bilesim, sema, toml_oku
+from omurga.kesif.kurallar import amac as kam
+from omurga.kesif.kurallar import hakem as kh
+from omurga.kesif.kurallar import hukum
+from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
+
+SURUM, SURE = "1", 45
+ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
+Sorucu = Callable[[str], dict]
+
+
+def acik() -> bool:
+    """Hakem deneyi açık mı."""
+    return os.environ.get(ANAHTAR) == "1"
+
+
+def bagdastirici() -> tuple[str, str]:
+    """(aile, model): `LONCA_HAKEM` (codex | claude; başka değer codex) ve Claude modeli."""
+    aile = "claude" if os.environ.get(BAGDASTIRICI) == "claude" else "codex"
+    return aile, (os.environ.get(MODEL) or "sonnet") if aile == "claude" else "-"
+
+
+def degerlendir(sonuc: dict[str, Any], sor: Sorucu | None = None) -> None:
+    """Sonucun adaylarını hakeme sorar, etiketler, yeniden sıralar; özet `sonuc["hakem"]`."""
+    if not sonuc.get("amac"):
+        sonuc["hakem"] = {"hukum": None, "neden": "amaç belirtimi yok"}
+        return
+    is_varsayim = any(v["alan"] == "is" for v in sonuc.get("varsayimlar") or [])
+    kosul = [kh.is_kosulu(sonuc["amac"], sonuc["aranan"], is_varsayim)]
+    kosul += kam.kosullar(sonuc["amac"])
+    havuz = kh.havuz(sonuc["adaylar"], (sonuc.get("ad_tahmini") or {}).get("bulunan", []))
+    okunamadi = readme_oku([a for _, a in havuz])
+    istem = kh.istem(sonuc["amac"], kosul, havuz, sonuc["aranan"])
+    aile, model = bagdastirici()
+    soru = mc.Soru(f"hakem{SURUM}\n{aile}\n{model}\n{istem}", istem, "kesif_hakem")
+    try:
+        veri, _ = mc.onbellekli(soru, sor or sorucu(aile, model))
+    except mc.ModelYok as yok:
+        sonuc["hakem"] = {"hukum": None, "neden": f"hakem kullanılamadı ({aile}): {yok}"}
+        return
+    sonuc["hakem"] = hukum.uygula(sonuc, havuz, kosul, hukum.Cevap(veri, okunamadi))
+    sonuc["hakem"]["bagdastirici"] = f"{aile}/{model}"
+
+
+def readme_oku(adaylar: list[dict[str, Any]]) -> int:
+    """Havuzdaki depoların README girişi (`readme_hakem`, en çok `kh.README_AZAMI` harf;
+    eşzamanlı, koşu içi tekil okuma). README'si olmayan (404) eksik sayılmaz; öteki hata sayısı
+    döner (kapsam: "hiçbiri" hükmünü engeller)."""
+    eksik = [a for a in adaylar if depo_mu(a["ad"]) and not a.get("readme_hakem")]
+    oku = [functools.partial(kk.gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]
+    hata = 0
+    for a, cevap in zip(eksik, kk.eszamanli(oku), strict=True):
+        try:
+            a["readme_hakem"] = readme_girisi(cevap.result(), kh.README_AZAMI)
+        except kk.HATA as h:
+            hata += not zg.bulunamadi(h)
+    return hata
+
+
+def sorucu(aile: str, model: str) -> Sorucu:
+    """Bağdaştırıcının tek soru işlevi (şema `kesif_hakem`)."""
+    if aile == "codex":
+        return functools.partial(mc.codex_sor, sema_adi="kesif_hakem")
+    return functools.partial(claude_sor, model=model)
+
+
+def claude_sor(istem: str, model: str) -> dict:
+    """Claude'a araçsız tek soru (`ClaudeKosucu.goz`: araç çağrısı görülürse çıktı atılır);
+    cevap yoksa `ModelYok` (yalnız hata sınıfı; ham stderr tabloya girmez)."""
+    olcum: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="kesif-hakem-") as dizin:
+        kosucu = bilesim.claude_kosucu(toml_oku("omurga/ayar.toml"), Path(dizin), olcum, araclar="")
+        ortam = dataclasses.replace(kosucu.ortam, zaman_asimi=SURE)
+        kosucu = dataclasses.replace(kosucu, model=model, ortam=ortam)
+        cikti, olcu = kosucu.goz(istem, sema.oku("kesif_hakem"))
+    if cikti is None:
+        raise mc.ModelYok(f"claude: {str(olcu.get('hata') or 'cevap yok').split(':', 1)[0][:80]}")
+    return cikti
