@@ -102,7 +102,7 @@ class _SureliBaglanti(http.client.HTTPSConnection):
 
     def __init__(self, *arg: Any, **ad: Any) -> None:
         super().__init__(*arg, **ad)
-        self._create_connection = _baglan
+        vars(self)["_create_connection"] = _baglan  # `HTTPConnection.connect` bununla bağlanır
 
     def connect(self) -> None:
         super().connect()
