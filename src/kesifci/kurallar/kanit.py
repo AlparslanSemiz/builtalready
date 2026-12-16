@@ -19,9 +19,9 @@ DUZELTME = ((r"n['’]t\b", " not"), (r"\bnot only\b", "only"), (r"(?<=\w)-free\
             (r"\bfree of\b", "without"))  # fmt: skip  # "no longer" "no"yu taşır
 DOLGU = frozenset({"with", "that", "from", "this", "into", "have", "does", "your", "their",
                    "they", "them", "than", "will", "also", "only", "some", "such", "which",
-                   "when", "what",
-                   "requires", "required", "require", "requiring", "needs", "need", "uses",
-                   "using", "built", "based", "running", "runs"})  # fmt: skip  # anlamlı sayılmayan ≥ 4 harfli sözcükler
+                   "when", "what", "requires", "required", "require", "requiring", "needs", "need",
+                   "uses", "using", "built", "based", "running", "runs"})  # fmt: skip
+# anlamlı sayılmayan ≥ 4 harfli sözcükler; koşulun yüklemi de ("requires Docker"da yalnız Docker)
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 AYRAC = "\x00"  # açıklama ile README arasında: alıntı ikisini birden kapsayamaz
 UC_NOKTA = re.compile(r"\.\.\.|…")

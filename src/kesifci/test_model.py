@@ -15,7 +15,7 @@ from omurga.kesif import katalog as kc
 from omurga.kesif import model as km
 from omurga.kesif import model_cagri as mc
 from omurga.kesif import once_var_mi as ovm
-from omurga.kesif._dis import claude_cli, codex_cli
+from omurga.kesif._dis import claude_cli, codex_cli, sema
 
 CUMLE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 ONERI = {"queries": ["reverse proxy automatic https"], "names": ["caddy", "uydurma-arac", "../x"]}
@@ -390,3 +390,25 @@ def test_dil_kapisi_turkce_ve_kosullu_kisa_sorgu_modele_ingilizce_kisa_gitmez(mo
     assert not any(km.cumle_mi(m) for m in kisa)
     monkeypatch.setenv("LONCA_DENEY_DIL", "1")
     assert all(km.cumle_mi(m) for m in kisa) and not km.cumle_mi("reverse proxy")
+
+
+@pytest.mark.parametrize("ad", ["kesif_model", "kesif_amac", "kesif_hakem", "kesif_web"])
+def test_modele_giden_sema_codexin_kati_bicimine_uyar(ad):
+    """Codex `--output-schema` katıdır (gerçek koşu, 16.12: HTTP 400): `$ref` yanında başka anahtar
+    olmaz, her nesnenin bütün alanları zorunludur ve fazla alan kapalıdır. Uymayan şemada aile her
+    soruda düşer ve bu kullanım sınırı sanılır."""
+
+    def kusurlar(dugum, yol=""):
+        if isinstance(dugum, list):
+            return [k for i, d in enumerate(dugum) for k in kusurlar(d, f"{yol}/{i}")]
+        if not isinstance(dugum, dict):
+            return []
+        bulunan = [f"{yol}: $ref yanında anahtar"] if "$ref" in dugum and len(dugum) > 1 else []
+        if "properties" in dugum:
+            eksik = set(dugum["properties"]) - set(dugum.get("required", []))
+            bulunan += [f"{yol}: zorunlu değil {sorted(eksik)}"] if eksik else []
+            kapali = dugum.get("additionalProperties") is False
+            bulunan += [] if kapali else [f"{yol}: fazla alan açık"]
+        return bulunan + [k for a, d in dugum.items() for k in kusurlar(d, f"{yol}/{a}")]
+
+    assert kusurlar(sema.oku(ad)) == []
