@@ -6,6 +6,7 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +16,7 @@ ZamanAsimi = subprocess.TimeoutExpired
 ORTAM_ADLARI = ("PATH", "HOME", "LANG", "USER")  # model CLI'ına geçen tek değişkenler (kimlik yok)
 SONLANMA_BEKLEMESI = 2.0  # saniye: SIGTERM'den sonra SIGKILL'e dek
 CANLI: set[subprocess.Popen[str]] = set()  # koşan alt süreçler (kesintide grupları kapanır)
-CANLI_KILIDI = threading.Lock()  # başlatma + kayıt ve kapanış bayrağı aynı kilit altında
+CANLI_KILIDI = threading.Lock()  # kayıt ve kapanış bayrağı (bloklayan başlatma kilit dışında)
 KAPANIS = {"var": False}  # `cocuklari_oldur` açar: bundan sonra yeni süreç başlamaz
 
 
@@ -57,15 +58,31 @@ def cocuklari_oldur() -> None:
     _gruplari_kapat(canli)
 
 
-def _grupta_kos(
-    komut: list[str], girdi: str | None, zaman_asimi: float | None, ortam: "Ortam | None" = None
-) -> tuple[int, str, str]:
-    """Kabuksuz, kendi süreç grubunda (yeni oturum) koşar: (kod, stdout, stderr). Süre dolunca ya
-    da kesilince bütün grup kapanır, sonra TimeoutExpired (ya da kesinti) yeniden çıkar. Başlatma ve
-    `CANLI` kaydı tek kilit altında; kapanış başladıysa süreç başlamaz (`Kapaniyor`)."""
+@contextlib.contextmanager
+def _sigint_ertele() -> Iterator[None]:
+    """Ana iş parçacığında SIGINT'i blok bitene dek erteler, sonra yeniden yollar (başlatma ile
+    kayıt arasında gelen Ctrl-C süreci öksüz bırakmasın). `pthread_sigmask` yetmez: Python
+    işleyicisi sinyali hangi iş parçacığı alırsa alsın ana iş parçacığında koşar."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    gelen: list[int] = []
+    eski = signal.signal(signal.SIGINT, lambda numara, _cerceve: gelen.append(numara))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_DFL if eski is None else eski)
+        if gelen:
+            signal.raise_signal(signal.SIGINT)
+
+
+def _baslat(komut: list[str], girdi: str | None, ortam: "Ortam | None") -> subprocess.Popen[str]:
+    """Süreci başlatır ve `CANLI`'ya kaydeder. Bloklayabilen `Popen` kilit dışında (kapanış
+    beklemesin); kayıt anında kapanış başlamışsa geç doğan süreç kapatılır (`Kapaniyor`)."""
     with CANLI_KILIDI:
         if KAPANIS["var"]:
             raise Kapaniyor("komut kapanıyor: yeni süreç başlatılmadı")
+    with _sigint_ertele():
         surec = subprocess.Popen(
             komut,
             stdin=subprocess.PIPE if girdi is not None else None,
@@ -76,7 +93,24 @@ def _grupta_kos(
             cwd=ortam.dizin if ortam else None,
             env=ortam.degiskenler if ortam else None,
         )
-        CANLI.add(surec)
+        with CANLI_KILIDI:
+            gec = KAPANIS["var"]
+            if not gec:
+                CANLI.add(surec)
+    if gec:
+        with surec:
+            _gruplari_kapat([surec])
+        raise Kapaniyor("komut kapanıyor: geç başlayan süreç kapatıldı")
+    return surec
+
+
+def _grupta_kos(
+    komut: list[str], girdi: str | None, zaman_asimi: float | None, ortam: "Ortam | None" = None
+) -> tuple[int, str, str]:
+    """Kabuksuz, kendi süreç grubunda (yeni oturum) koşar: (kod, stdout, stderr). Süre dolunca ya
+    da kesilince bütün grup kapanır, sonra TimeoutExpired (ya da kesinti) yeniden çıkar. Başlatma
+    ve kayıt `_baslat`'ta; kapanış başladıysa süreç başlamaz ya da kapatılır (`Kapaniyor`)."""
+    surec = _baslat(komut, girdi, ortam)
     with surec:
         try:
             cikti, hata = surec.communicate(girdi, timeout=zaman_asimi)
