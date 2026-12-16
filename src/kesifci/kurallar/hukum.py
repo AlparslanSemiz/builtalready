@@ -58,6 +58,8 @@ def ayrinti(ad: str, kosul: list[Kosul], durum: dict[int, str]) -> dict[str, Any
         sonuc[grup[s]].append(kosul[i - 1]["metin"])
     sonuc["dogrula"] = [kosul[i - 1]["metin"] for i in kh.girdi_zorunlu(kosul)
                         if durum[i] == "unknown"]  # fmt: skip
+    sonuc["haric_bilinmiyor"] = [kosul[i - 1]["metin"] for i in kh.girdi_haric(kosul)
+                                 if durum[i] == "unknown"]  # fmt: skip
     return sonuc
 
 
@@ -121,8 +123,10 @@ def ozet_satiri(h: dict[str, Any]) -> str:
     if not h.get("hukum"):
         return f"Hüküm: yok ({hucre(h.get('neden') or 'hakem çalışmadı')})"
     say, k, ay = h["sayilar"], h["kapsam"], h.get("ayrinti") or {}
+    haric = ", ".join(ay.get("haric_bilinmiyor", []))
     bas = {
-        "kullan": f"KULLAN ({say.get('uygun', 0)} adayda iş ve bütün girdi koşulları kanıtlı)",
+        "kullan": f"KULLAN ({say.get('uygun', 0)} adayda iş ve bütün girdi koşulları kanıtlı"
+        + (f"; öndekinde istenmeyen için bilgi yok: {haric})" if haric else ")"),
         "dogrula": f"ADAY VAR, ŞUNU DOĞRULA: {ay.get('aday')}: {', '.join(ay.get('dogrula', []))}"
         + (" (README'nin tamamında kanıtı yok)" if ay.get("tam_readme") else ""),
         "parca": "PARÇASINI AL YA DA ÇATALLA (işi kanıtlı aday yok, kısmen uyan var)",

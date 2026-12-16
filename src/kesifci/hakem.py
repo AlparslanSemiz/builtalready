@@ -136,15 +136,17 @@ def ikinci_bakis(
     sonuc: dict[str, Any], kosul: list[kam.Kosul], yargi: hukum.Yargi, sorucu_: tuple[str, Sorucu]
 ) -> tuple[hukum.Yargi, str]:
     """İkinci bakış (yalnız `--derin`, I-406): işi kanıtlı ilk `IKINCI_ADAY` adayın bilinmeyen
-    "girdi" zorunluları TEK ek hakem çağrısıyla (süre kutusu `IKINCI_SURE`), tam README'yle
-    (`kh.odakli_readme`, aday başına en çok `kh.TAM_README` harf), ad karmasıyla karışık sırada
-    sorulur; aynı alıntı kuralı, kanıtlı durum ezilmez. Kanıtlanan koşul ilk yargıyı
-    günceller. Çağrı düşerse ilk yargı kalır; (yargı, not)."""
+    "girdi" koşulları (zorunlular ve istenmeyenler: ihlal README'nin sonunda olabilir) TEK ek
+    hakem çağrısıyla (süre kutusu `IKINCI_SURE`), tam README'yle (`kh.odakli_readme`, aday başına
+    en çok `kh.TAM_README` harf), ad karmasıyla karışık sırada sorulur; aynı alıntı kuralı,
+    kanıtlı durum ezilmez. Kanıtlanan koşul ilk yargıyı günceller. Çağrı düşerse ilk yargı kalır;
+    (yargı, not)."""
     etiketler, durumlar = yargi
+    girdi = [*kh.girdi_zorunlu(kosul), *kh.girdi_haric(kosul)]
     secilen = [a for a in sonuc["adaylar"]
-               if etiketler.get(a["ad"], ("",))[0] == "is_kanitli"][:IKINCI_ADAY]  # fmt: skip
-    sorulan = sorted({i for a in secilen for i in kh.girdi_zorunlu(kosul)
-                      if durumlar[a["ad"]][i] == "unknown"})  # fmt: skip
+               if etiketler.get(a["ad"], ("",))[0] in ("uygun", "is_kanitli")
+               and "unknown" in {durumlar[a["ad"]][i] for i in girdi}][:IKINCI_ADAY]  # fmt: skip
+    sorulan = sorted({i for a in secilen for i in girdi if durumlar[a["ad"]][i] == "unknown"})
     if not sorulan:
         return yargi, "ikinci bakış: doğrulanacak aday yok"
     alt = [kosul[i - 1] for i in sorulan]

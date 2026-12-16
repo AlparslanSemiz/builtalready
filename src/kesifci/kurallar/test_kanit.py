@@ -195,3 +195,32 @@ def test_lisans_kosulu_hakemin_sozunu_ezer_ve_eler():
     denetim = [{"c": 1, "s": "met", "q": "PDF text extraction library"}]
     durum = kh.dogrulanan(aday, kosul, denetim)
     assert durum == {1: "met", 2: "violated"} and kh.etiket(kosul, durum)[0] == "elendi"
+
+
+@pytest.mark.parametrize(
+    ("metin", "dil", "konular", "ihlal"),
+    [
+        ("built with Electron", "TypeScript", ["electron", "macos"], True),
+        ("built with Electron", "Rust", ["tauri", "macos"], False),
+        ("written in Python", "Python", ["typing"], True),
+        ("written in Python", "Rust", ["python", "typechecker"], False),  # Python'un aracı
+        ("built with Node.js", "JavaScript", [], True),
+        ("written in C++", "C", [], False),
+        ("requires Docker", "Go", ["docker"], False),  # konu gerektirme demek değil
+        ("based on the Electron framework.", "JavaScript", ["electron"], True),
+        ("cloud only", "Go", ["cloud"], False),
+    ],
+)
+def test_yapim_dislamasi_github_dil_ve_konusundan(metin, dil, konular, ihlal):
+    """Gerçek koşu (16.12): "Electron kullanmayan" aranırken Electron'lu uygulama birinciydi;
+    README'si söylemiyor, konusu söylüyor."""
+    assert kanit.yapim_ihlali(metin, dil, konular) is ihlal
+
+
+def test_yapim_ihlali_adayi_eler():
+    kosul = [{"tur": "is", "metin": "screen recorder", "kaynak": "girdi"},
+             {"tur": "must_not", "metin": "built with Electron", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/kayit", "aciklama": "An open source screen recorder.", "dil": "TypeScript",
+            "konular": ["electron"], "readme_hakem": ""}  # fmt: skip
+    durum = kh.dogrulanan(aday, kosul, [{"c": 1, "s": "met", "q": "open source screen recorder"}])
+    assert kh.etiket(kosul, durum)[0] == "elendi"

@@ -113,8 +113,8 @@ def istem(amac: Amac, kosul: list[Kosul], havuz_: list[tuple[int, Aday]], ihtiya
 
 def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) -> dict[int, str]:
     """Koşul başına kanıtlı durum: alıntısı adayın açıklama ya da README'sinde kurala ve yön
-    tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil ve lisans koşulu GitHub alanından;
-    öteki her şey "unknown"."""
+    tablosuna uygun geçen (`kanit.yonlu`) met/violated; dil, lisans ve yapım dışlaması
+    ("built with Electron") GitHub alanlarından; öteki her şey "unknown"."""
     v = aday_verisi(a)
     dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
@@ -126,12 +126,19 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
             durum[i] = kanit.dil_durumu(k["deger"], v["language"])
         elif k["tur"] != "is" and (s := kanit.lisans_durumu(k["metin"], k["tur"], a.get("lisans"))):
             durum[i] = s
+        elif k["tur"] == "must_not" and kanit.yapim_ihlali(k["metin"], v["language"], v["topics"]):
+            durum[i] = "violated"
     return durum
 
 
 def girdi_zorunlu(kosul: list[Kosul]) -> list[int]:
     """Kaynağı "girdi" olan zorunluların (olmazsa olmaz, biçim, dil, ortam) numaraları."""
     return [i for i, k in enumerate(kosul, 1) if k["tur"] == "must" and k["kaynak"] == "girdi"]
+
+
+def girdi_haric(kosul: list[Kosul]) -> list[int]:
+    """Kaynağı "girdi" olan istenmeyenlerin numaraları."""
+    return [i for i, k in enumerate(kosul, 1) if k["tur"] == "must_not" and k["kaynak"] == "girdi"]
 
 
 def etiket(kosul: list[Kosul], durum: dict[int, str]) -> tuple[str, int]:

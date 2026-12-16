@@ -373,3 +373,25 @@ def test_havuzun_en_buyugunde_her_kimlik_semaya_uyar():
     azami = kh.HAVUZ + 8 + hakem.WEB_HAVUZ + ky.KOMSU_ONDE * ky.KOMSU_BASI + kucuk.HAVUZ_AZAMI
     denetle = sema.denetleyici("kesif_hakem")
     assert not denetle({"items": [{"id": azami, "checks": [], "why": "x"}]})
+
+
+def test_ikinci_bakis_uygun_adayin_bilinmeyen_istenmeyenini_de_sorar(modelli, monkeypatch):
+    """İlk bakış README'nin başını görür; istenmeyen sonda geçiyorsa aday "uygun" kalıp öne
+    geçerdi. İkinci bakış tam README'de ihlali bulunca aday elenir."""
+    son = "# x\nA markdown linter.\n\n" + "dolgu metni. " * 300 + "\n\nIt uses Node.js runtime."
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: son)
+
+    def sor(istem):
+        veri = json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", istem)[1])
+        if '"text": "Lint markdown."' in istem:
+            d = [{"c": c, "s": "met", "q": "a markdown linter"} for c in (1, 2)]
+            return {"items": [{"id": v["id"], "checks": d, "why": "ilk"} for v in veri]}
+        assert '"text": "Node.js"' in istem and '"text": "lint markdown"' not in istem
+        d = [{"c": 1, "s": "violated", "q": "it uses node.js runtime"}]
+        return {"items": [{"id": v["id"], "checks": d, "why": "node"}
+                          for v in veri if v["name"] == "o/node"]}  # fmt: skip
+
+    s = sonuc()
+    hakem.degerlendir(s, sor, derin=True)
+    etiketler = s["hakem"]["etiketler"]
+    assert etiketler == {"o/node": "elendi", "o/iyi": "uygun"} and s["adaylar"][0]["ad"] == "o/iyi"
