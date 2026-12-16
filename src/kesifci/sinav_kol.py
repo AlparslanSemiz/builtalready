@@ -136,6 +136,7 @@ class Olcer:
         sonuc = copy.deepcopy(self._tara(metin, False))
         kt.birlestir(sonuc, ekler)
         sonuc["adaylar"] = siralama.kaynastir(sonuc["adaylar"], [e["adaylar"] for e in ekler], [])
+        kt.bulunamayani_cikar(sonuc)  # ürünle aynı süzme (`model.genislet`)
         return sonuc
 
 

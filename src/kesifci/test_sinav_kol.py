@@ -72,6 +72,19 @@ def test_yalniz_sorgu_ad_katmaz_ozgun_yarim_oy_taranamadi_birlesir(oneri):
     assert sorted(cagrilar) == [(CUMLE, False), ("q1", False)]
 
 
+def test_yalniz_sorgu_alt_sorguda_404_donen_depoyu_urun_gibi_suzer(oneri, monkeypatch):
+    """Özgün listedeki depo alt sorgunun zenginleştirmesinde 404 döndü: ürün (`genislet`) gibi
+    taban da onu çıkarır (ürün yolu `test_model`), yoksa var olmayan depo isabet sayılırdı (X10)."""
+    asil = tara_kaydi([])
+
+    def tara(metin, acik):
+        return asil(metin, acik) | ({"bulunamayan": ["o/ozgun"]} if metin == "q1" else {})
+
+    o = sinav_kol.Olcer(tara, {"https": 0, "gh": 0, "model": 0})
+    monkeypatch.setattr(sinav_kol.kc, "ad_coz", lambda *_: [])
+    assert [a["ad"] for a in o.sonuc("cumle-sorgu", CUMLE)["adaylar"]] == ["o/sorgu"]
+
+
 def test_model_duserse_taban_olculemez_unutulunca_yeniden_sorulur_taze_sayilir(oneri):
     oneri["dus"] = 1
     o = olcer(oneri, [], taze=True)
