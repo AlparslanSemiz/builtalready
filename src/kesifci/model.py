@@ -61,17 +61,23 @@ def cumle_mi(sorgu: str) -> bool:
 
 
 def suz(veri: dict) -> dict:
-    """Şemanın öğe kalıbına uymayan metin öğeleri (denetim karakteri, `:` ile GitHub niteleyicisi,
-    boş ya da yalnız noktalama) koşudan önce düşer; öteki şema ihlali (tür, sayı, uzunluk) kalır
-    ve şema cevabı reddeder."""
+    """Şemanın öğe kalıbına uymayan ya da harf veya rakam (Unicode: "çığ" da) taşımayan metin
+    öğeleri (denetim karakteri, `:` ile GitHub niteleyicisi, boş ya da yalnız noktalama veya
+    simge) koşudan önce düşer; öteki şema ihlali (tür, sayı, uzunluk) kalır ve şema cevabı
+    reddeder."""
     if not isinstance(veri, dict):
         return veri
     suzulen = dict(veri)
     for alan in ("queries", "names"):
         kalip = re.compile(sema.oku("kesif_model")["properties"][alan]["items"]["pattern"])
         if isinstance(ogeler := veri.get(alan), list):
-            suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or kalip.search(o)]
+            suzulen[alan] = [o for o in ogeler if not isinstance(o, str) or _gecerli(o, kalip)]
     return suzulen
+
+
+def _gecerli(oge: str, kalip: re.Pattern[str]) -> bool:
+    """Öğe şema kalıbına uyar ve en az bir Unicode harf ya da rakam taşır."""
+    return bool(kalip.search(oge)) and any(h.isalnum() for h in oge)
 
 
 def _denetleyici() -> Callable[[dict], list[str]]:

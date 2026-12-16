@@ -204,14 +204,16 @@ def test_a06_isteme_yalniz_ihtiyac_girer(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "oge", ["\x1b]52;c;ZXZpbA==\x07lint", "", "!!!", "   ", "stars:>1 user:torvalds", "a\x85b"]
+    "oge", ["\x1b]52;c;ZXZpbA==\x07lint", "", "!!!", "   ", "user:torvalds", "a\x85b", "\u200b"]
 )
 def test_a06_sema_kontrol_niteleyici_ve_bos_ogeyi_reddeder(oge):
     """Şema öğesi: denetim karakteri (C0, C1), GitHub niteleyicisi (`:`) ve terimsiz metin yok."""
     denetle = sema.denetleyici("kesif_model")
     assert denetle({"queries": [oge], "names": []}), "sorgu geçti"
     assert denetle({"queries": [], "names": [oge]}), "ad geçti"
-    assert not denetle({"queries": ["markdown lint"], "names": ["ripgrep"]})
+    assert not denetle({"queries": ["markdown lint", "çığ"], "names": ["ripgrep", "ığ"]})
+    assert km.suz({"queries": ["çığ", "→→"], "names": ["ığdır"]}) == {
+        "queries": ["çığ"], "names": ["ığdır"]}  # fmt: skip  # Türkçe kalır, yalnız simge düşer
 
 
 def test_a06_sema_disi_oge_kosudan_once_duser():
