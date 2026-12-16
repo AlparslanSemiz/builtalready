@@ -2,8 +2,10 @@
 (`ihlal`, `yakin`: "owner/name: neden" dizeleri; `not = "belirsiz"`; `amac`:
 insan yazımı belirtim, kâhin kolu) denetlenir, yalnız verilenler taşınır. Kip başına: koşulu
 çiğneyen depo ilk 3'te mi (`ihlal_ilk3`), "yok" sorusunda yakın ama uymayan depo ilk 3'te mi
-(`yakin_ilk3`) ve hakem hükmünün dağılımı (aracı olan soruda yanlış `hicbiri`/`belirsiz`, "yok"
-sorusunda doğru `hicbiri`); `not = "belirsiz"` sorular ayrı satır, öteki paydalara girmez.
+(`yakin_ilk3`) ve hakem hükmünün dağılımı (aracı olan soruda `kullan`, `dogrula`, yanlış
+`guclu-aday-yok`, `belirsiz` ve kabul edilen aracın etiketi; "yok" sorusunda doğru
+`guclu-aday-yok`, `dogrula`, yanlış `kullan`), hakemi düşen soru; `not = "belirsiz"` sorular ayrı
+satır, öteki paydalara girmez.
 Metin ve ad yazılmaz."""
 
 import re
@@ -38,14 +40,18 @@ def alanlar(no: int, soru: dict[str, Any]) -> dict[str, Any]:
 
 def olcum_ekleri(soru: dict[str, Any], sonuc: dict[str, Any], eksik: bool) -> dict[str, Any]:
     """Tek ölçümün koşul ekleri: ilk 3'te ihlal ve yakın depo (soru listesi boşsa ya da ölçüm
-    eksikse None) ve hakem hükmü (hakem yoksa None)."""
+    eksikse None), hakem hükmü (hakem yoksa None), hakem düştü mü ve kabul edilen ilk aracın
+    hakem etiketi (yargılanmadıysa None)."""
     ilk3 = {str(a["ad"]).lower() for a in sonuc["adaylar"][:3]}
 
     def var(alan: str) -> bool | None:
         return None if eksik or not soru.get(alan) else bool(ilk3 & set(soru[alan]))
 
-    hukum = (sonuc.get("hakem") or {}).get("hukum")
-    return {"ihlal_ilk3": var("ihlal"), "yakin_ilk3": var("yakin"), "hukum": hukum,
+    hakem = sonuc.get("hakem") or {}
+    etiket = {str(ad).lower(): e for ad, e in (hakem.get("etiketler") or {}).items()}
+    kabul = next((etiket[k.lower()] for k in soru.get("kabul") or [] if k.lower() in etiket), None)
+    return {"ihlal_ilk3": var("ihlal"), "yakin_ilk3": var("yakin"), "hukum": hakem.get("hukum"),
+            "hakem_dustu": "hakem" in sonuc and not hakem.get("hukum"), "kabul_etiket": kabul,
             "belirsiz": bool(soru.get("belirsiz"))}  # fmt: skip
 
 
@@ -58,16 +64,25 @@ def sayilar(grup: list[dict[str, Any]]) -> dict[str, Any]:
         var = [o[alan] for o in asil if o.get(alan) is not None]
         return {"n": len(var), "ilk3": sum(var)}
 
-    def dagilim(secilen: list[dict[str, Any]]) -> dict[str, int]:
-        return dict(Counter(str(o["hukum"]) for o in secilen if o.get("hukum")))
+    def dagilim(secilen: list[dict[str, Any]], alan: str = "hukum") -> dict[str, int]:
+        return dict(Counter(str(o[alan]) for o in secilen if o.get(alan)))
 
+    arac = [o for o in asil if not o["yok"]]
     return {
         "ihlal": oran("ihlal_ilk3"),
         "yakin": oran("yakin_ilk3"),
-        "hukum_arac": dagilim([o for o in asil if not o["yok"]]),
+        "hukum_arac": dagilim(arac),
+        "kabul_etiket": dagilim(arac, "kabul_etiket"),
         "hukum_yok": dagilim([o for o in asil if o["yok"]]),
         "hukum_belirsiz_not": dagilim([o for o in olculen if o.get("belirsiz")]),
+        "hakem_dustu": sum(bool(o.get("hakem_dustu")) for o in olculen),
     }
+
+
+ALANLAR = ("hukum_arac", "hukum_yok", "hukum_belirsiz_not", "hakem_dustu")
+BASLIK = ("| kip | ihlal ilk 3 | yakın ilk 3 (yok) | aracı olan: kullan / doğrula / yanlış güçlü "
+          "aday yok / belirsiz / hükümlü | kabul edilenin etiketi | yok: doğru güçlü aday yok / "
+          "doğrula / yanlış kullan / hükümlü | hakemi düşen | not=belirsiz |")  # fmt: skip
 
 
 def tablo(simdi: dict[str, dict[str, Any]]) -> str:
@@ -76,23 +91,25 @@ def tablo(simdi: dict[str, dict[str, Any]]) -> str:
     for kip, s in simdi.items():
         k = s.get("kosul") or {}
         if not any(k.get(a, {}).get("n") for a in ("ihlal", "yakin")) and not any(
-            k.get(a) for a in ("hukum_arac", "hukum_yok", "hukum_belirsiz_not")
+            k.get(a) for a in ALANLAR
         ):
             continue
         arac, yok = k["hukum_arac"], k["hukum_yok"]
         hucreler = [
             f"{k['ihlal']['ilk3']}/{k['ihlal']['n']}",
             f"{k['yakin']['ilk3']}/{k['yakin']['n']}",
-            f"{arac.get('hicbiri', 0)} / {arac.get('belirsiz', 0)} / {sum(arac.values())}",
-            f"{yok.get('hicbiri', 0)}/{sum(yok.values())}",
+            " / ".join(str(arac.get(h, 0)) for h in ("kullan", "dogrula", "guclu-aday-yok",
+                                                      "belirsiz")) + f" / {sum(arac.values())}",
+            _dagilim(k["kabul_etiket"]),
+            " / ".join(str(yok.get(h, 0)) for h in ("guclu-aday-yok", "dogrula", "kullan"))
+            + f" / {sum(yok.values())}",
+            str(k["hakem_dustu"]),
             _dagilim(k["hukum_belirsiz_not"]),
-        ]
+        ]  # fmt: skip
         satirlar.append(f"| {hucre(kip)} | " + " | ".join(hucreler) + " |")
     if not satirlar:
         return ""
-    baslik = ("| kip | ihlal ilk 3 | yakın ilk 3 (yok) | aracı olan: yanlış hiçbiri / belirsiz "
-              "/ hükümlü | yok: doğru hiçbiri | not=belirsiz |")  # fmt: skip
-    return "Koşul ve hüküm:\n\n" + "\n".join([baslik, "|---|---|---|---|---|---|", *satirlar])
+    return "Koşul ve hüküm:\n\n" + "\n".join([BASLIK, "|---" * 8 + "|", *satirlar])
 
 
 def _dagilim(d: dict[str, int]) -> str:

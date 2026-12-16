@@ -31,7 +31,7 @@ cumle = "{C3}"
 kabul = ["o/dogru"]
 not = "belirsiz"
 """
-HUKUM = {C1: "hicbiri", C2: "hicbiri", C3: "belirsiz"}
+HUKUM = {C1: "guclu-aday-yok", C2: "guclu-aday-yok", C3: None}  # C3: hakem düştü
 
 
 def sahte_tara(cagrilar):
@@ -40,10 +40,11 @@ def sahte_tara(cagrilar):
         kahin = isinstance(model, km.Hazir)
         adlar = {C1: ["o/kotu", "o/dogru"], C2: ["o/yakin"], C3: ["o/dogru"]}[metin]
         adlar = ["o/dogru"] if kahin else adlar
-        hukum = "kullan" if kahin else HUKUM[metin] if model else None
+        hukum = "kullan" if kahin else HUKUM[metin]
+        etiket = {"o/DOGRU": "uygun" if kahin else "bilinmiyor"}
         sonuc = {"adaylar": [temel.bos_aday(a, "") for a in adlar], "bakilan_kaynaklar": ["hn"],
                  "taranamadi": {}, "model": ""}  # fmt: skip
-        return sonuc | ({"hakem": {"hukum": hukum}} if hukum else {})
+        return sonuc | ({"hakem": {"hukum": hukum, "etiketler": etiket}} if model else {})
 
     return tara
 
@@ -68,9 +69,10 @@ def test_ihlal_yakin_hukum_dagilimi_ve_kahin_kolu(ortam, capsys):
     sinav.kos(ortam / "s.toml", sahte_tara(cagrilar))
     cikti = capsys.readouterr().out
     acik = _satir(cikti, "cumle-acik")
-    assert acik[:4] == ["1/1", "1/1", "1 / 0 / 1", "1/1"] and acik[4].startswith("belirsiz 1")
+    assert acik == ["1/1", "1/1", "0 / 0 / 1 / 0 / 1", "bilinmiyor 1", "1 / 0 / 0 / 1", "1", "- |"]
     kahin = _satir(cikti, "cumle-kahin")
-    assert kahin[:3] == ["0/1", "0/0", "0 / 0 / 1"]  # yalnız amaçlı soru, ihlal ilk 3'te değil
+    assert kahin[:4] == ["0/1", "0/0", "1 / 0 / 0 / 0 / 1", "uygun 1"]  # yalnız amaçlı soru
+    assert _satir(cikti, "cumle-kapali")[2:6] == ["0 / 0 / 0 / 0 / 0", "-", "0 / 0 / 0 / 0", "0"]
     hazir = [m for _, m in cagrilar if isinstance(m, km.Hazir)]
     girdi = hazir[0].girdi or {}
     assert len(hazir) == 1 and girdi["is"] == "Lint markdown files." and not hazir[0].kapali
