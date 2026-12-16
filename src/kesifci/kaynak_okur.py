@@ -40,6 +40,9 @@ GENEL = frozenset({  # araç adı olmayan bağlantı yazıları (dizindeki en s�
     "documentation", "homepage", "home", "download", "app store", "play store", "blog", "video",
     "slides", "project", "official", "官网", "地址", "web", "site", "more", "details",
 })  # fmt: skip
+# Kişisel yıldız dökümü (`starred` gibi araçların "Awesome Stars" çıktısı): bağımsız liste sayılmaz
+YILDIZ_ADI = re.compile(r"(?:^|[-_.])(?:stars?|starred)(?:$|[-_.])", re.I)
+YILDIZ_BASLIGI = re.compile(r"^\W*(?:awesome\s+|my\s+)?(?:github\s+)?stars\b|\bstarred\b", re.I)
 GURULTU = ("shields.io", "badge", "stackexchange.com", "stackoverflow.com", "sstatic.net",
            "imgur.com", "wikipedia.org", "web.archive.org")  # fmt: skip
 
@@ -169,6 +172,14 @@ def _ilk_bag(satir: str) -> tuple[str, str] | None:
         if http_mi(adres) and yazi and not genel_mi(yazi):
             return yazi, adres
     return None
+
+
+def yildiz_dokumu_mu(hub: str, kokler: dict[str, int]) -> bool:
+    """Hub kişisel yıldız dökümü mü (bağımsız liste sayılmaz; genel kural, ad listesi yok): depo
+    adında stars/starred sözü ya da araç satırlarının çoğu "Awesome Stars", "… Starred …" gibi bir
+    kök başlık altında (`kokler`: kök başlık → satır sayısı)."""
+    yildizli = sum(n for kok, n in kokler.items() if YILDIZ_BASLIGI.search(kok))
+    return bool(YILDIZ_ADI.search(hub.rsplit("/", 1)[-1])) or 2 * yildizli > sum(kokler.values())
 
 
 def genel_mi(yazi: str) -> bool:

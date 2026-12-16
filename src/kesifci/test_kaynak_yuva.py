@@ -9,6 +9,7 @@ import threading
 import pytest
 
 from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle as dz
 from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import kaynak_yuva as ky
 from omurga.kesif import once_var_mi as ovm
@@ -39,7 +40,7 @@ def _kucuk_dizin(tmp_path, satirlar):
     yol = tmp_path / "k.db"
     with contextlib.closing(kur.ac(yol)) as b:
         kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     return yol
 
 
@@ -230,7 +231,8 @@ def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkey
     yol = tmp_path / "k.db"
     eski, yeni = "https://github.com/11ty/eleventy", "https://github.com/11ty/buildawesome"
     with contextlib.closing(kur.ac(yol)) as b:
-        for hub, adres, ortak in (("h1", eski, ORTAK), ("h2", eski, ORTAK), ("h3", yeni, [])):
+        hublar = (("h1", eski, ORTAK), ("h2", eski, ORTAK), ("h3", yeni, []), ("x/stars", yeni, []))
+        for hub, adres, ortak in hublar:  # x/stars: yıldız dökümü, sayılmaz
             satirlar = [
                 *ortak,
                 _s("SSG", "e", adres, "static site generator"),
@@ -239,7 +241,7 @@ def test_yeniden_adlandirilan_depo_iki_kez_gorunmez_liste_sayisi_birlesir(monkey
             kd.yaz(b, hub, kd.Hub(hub, "https://h", "k", ""), satirlar)  # fmt: skip
         maden = Satir("SSG", eski, "e", eski, "static site generator")
         kd.yaz(b, "h4", kd.Hub("h4", "https://h", "k", ""), [maden])
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     monkeypatch.setenv("LONCA_KAYNAK_DOSYA", str(yol))
     _github(monkeypatch, yeni_ad={"11ty/eleventy": "11ty/buildawesome"})
     sonuc = _sonuc(0)

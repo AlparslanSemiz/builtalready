@@ -88,8 +88,8 @@ KOMSULAR = (  # aracın dar bölümlerindeki öteki araçlar; birlikte geçtikle
 
 LISTEDE = "SELECT anahtar, hub_sayisi FROM arac WHERE anahtar IN (SELECT value FROM json_each(?))"
 BIRLESIK = (  # birkaç adın (yeniden adlandırılan depo) bağımsız hub sayısı, `arac` kuralıyla
-    "SELECT count(DISTINCT coalesce(k.kume, s.hub)) FROM tam s "
-    "LEFT JOIN hub_kume k ON k.hub = s.hub "
+    "SELECT count(DISTINCT CASE WHEN s.hub NOT IN (SELECT hub FROM cop_hub) "
+    "THEN coalesce(k.kume, s.hub) END) FROM tam s LEFT JOIN hub_kume k ON k.hub = s.hub "
     "WHERE s.anahtar IN (SELECT value FROM json_each(?)) AND s.adres != s.bolum_adres"
 )
 

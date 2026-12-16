@@ -12,6 +12,7 @@ import sqlite3
 import pytest
 
 from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle as dz
 from omurga.kesif import kaynak_kur as kur
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif import web
@@ -71,7 +72,7 @@ def test_dosya_yoksa_ya_da_kuruluyorsa_uygulanamaz(tmp_path, dizin):
 
 
 def test_kopya_kumeleri_birlesim():
-    kumeler = kur.kopya_kumeleri([("b", "c"), ("a", "b"), ("x", "y")])
+    kumeler = dz.kopya_kumeleri([("b", "c"), ("a", "b"), ("x", "y")])
     assert kumeler == {"a": "a", "b": "a", "c": "a", "x": "x", "y": "x"}
 
 
@@ -83,7 +84,7 @@ def test_yaz_ayni_parcayi_yerinde_tazeler(tmp_path):
         kd.yaz(b, "p", hub, [_s("B", "yeni", "https://y.example")])
         assert [r[0] for r in b.execute("SELECT ad FROM satir")] == ["yeni"]
         b.execute("UPDATE satir SET anahtar = 'eski-kural'")
-        kur.dizinle(b, tmp_path / "katalog-yok.db")  # katalogsuz da kurulur
+        dz.dizinle(b, tmp_path / "katalog-yok.db")  # katalogsuz da kurulur
         assert b.execute("SELECT anahtar FROM satir").fetchone()[0] == "y.example"  # yeniden
     assert kd.aday_listesi("yeni", yol=yol)[0]["katalogda"] is False
 
@@ -121,7 +122,7 @@ def test_en_iyi_satir_cok_listede_zayif_geceni_gecer(tmp_path):
             kd.yaz(b, f"h{i}", kd.Hub(f"h{i}", "https://h", "k", ""), [satir])
         dar = [_s("Backup", "yedek", "https://github.com/o/yedek", "backup tool")]
         kd.yaz(b, "dar", kd.Hub("dar", "https://d", "k", ""), dar)
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     assert [a["ad"] for a in kd.aday_listesi("backup", yol=yol)] == ["o/yedek", "o/unlu"]
 
 
@@ -131,7 +132,7 @@ def test_bolum_adi_aracin_kendi_sozunden_hafif(tmp_path):
         satirlar = [_s("Backup", "aaa", "https://a.example", "file sync tool"),
                     _s("Misc", "bbb", "https://b.example", "backup sync tool")]  # fmt: skip
         kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     assert [a["ad"] for a in kd.aday_listesi("backup", yol=yol)] == ["b.example", "a.example"]
 
 
@@ -177,7 +178,7 @@ def test_cok_sik_terim_atilir_en_seyregi_kalir(tmp_path):
         satirlar += [_s("A", "parlak", "https://p.example", "awesome widget"),
                      _s("A", "yedek", "https://y.example", "awesome backup")]  # fmt: skip
         kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), satirlar)
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     assert [a["ad"] for a in kd.aday_listesi("awesome backup", yol=yol)] == ["y.example"]
     assert {a["ad"] for a in kd.aday_listesi("awesome widget", yol=yol)} == {
         "p.example",
@@ -193,7 +194,7 @@ def test_github_disi_adin_gorunen_hali_host_ve_yol(tmp_path):
     with contextlib.closing(kur.ac(yol)) as b:
         satir = _s("Backup", kotu, "https://www.x.example/tools/fast/", "backup")
         kd.yaz(b, "h", kd.Hub("h", "https://h", "k", ""), [satir])
-        kur.dizinle(b, tmp_path / "katalog-yok.db")
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
     aday = kd.aday_listesi("backup", yol=yol)[0]
     assert (
         aday["ad"] == "x.example/tools/fast/"

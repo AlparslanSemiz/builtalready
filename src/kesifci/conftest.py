@@ -18,7 +18,7 @@ import pytest
 from omurga.kesif import katalog as kc
 from omurga.kesif import katalog_kur as kur
 from omurga.kesif import kaynak_dizini as kd
-from omurga.kesif import kaynak_kur
+from omurga.kesif import kaynak_dizinle, kaynak_kur
 from omurga.kesif import once_var_mi as ovm
 from omurga.kesif._dis import ag, claude_cli, codex_cli, kaynaklar
 from omurga.kesif.kaynak_okur import Satir
@@ -142,5 +142,5 @@ def dizin(tmp_path: Path) -> Path:
         for hub, satirlar in HUBLAR.items():
             adres = HUB_ADRESI.get(hub, "https://h.example")
             kd.yaz(b, hub, kd.Hub(hub, adres, "kayit", "CC-BY-SA-4.0"), satirlar)
-        kaynak_kur.dizinle(b, katalog)
+        kaynak_dizinle.dizinle(b, katalog)
     return yol

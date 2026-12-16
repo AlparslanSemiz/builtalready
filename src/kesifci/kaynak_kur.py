@@ -7,8 +7,8 @@ bozmaz. Her parça indirilince kopyaya yazılır ve commit edilir; yarıda kalan
 bütçesi, ağ hatası, Ctrl-C) aynı komutla kopyadan, kaldığı yerden sürer. Artımlı: bitmiş parça
 yalnız deposu indirildiği günden sonra itildiyse yeniden çekilir (`Parca.itme`; haftalık tarama
 bu komutu koşar); `--tazele` seçilen hub'ların bütün parçalarını yeniden çeker (satırlar parça
-parça yerinde değişir). Koşu sonunda dizin kurulur: katalogdaki depolara yıldız (yoksa "katalogda
-yok"), araç başına bağımsız hub sayısı, FTS5. Son dosya `BOYUT_AZAMI`'yı geçecekse indirme durur,
+parça yerinde değişir). Koşu sonunda dizin kurulur (`kaynak_dizinle`: yıldız, kopya kümeleri,
+yıldız dökümleri, bağımsız hub sayısı, FTS5). Son dosya `BOYUT_AZAMI`'yı geçecekse indirme durur,
 geçtiyse yerine konmaz. İndirilen her şey güvenilmeyen veridir: yalnız ayrıştırılır
 (`kaynak_okur`)."""
 
@@ -21,8 +21,8 @@ import sqlite3
 import sys
 
 from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle as dz
 from omurga.kesif import kaynak_indir as ki
-from omurga.kesif import kaynak_okur as ko
 from omurga.kesif import yigin_dokum as yd
 from omurga.kesif._dis import Taranamadi, toml_oku
 from omurga.kesif.katalog import katalog_yolu
@@ -31,42 +31,6 @@ KAYIT = pathlib.Path(__file__).with_name("hublar.toml")
 ISTEK, BOYUT_AZAMI = 1500, 450 << 20  # awesome.ecosyste.ms isteği (koşu başına), son dosya baytı
 KOPYA_PAYI = 64 << 20  # kopyanın büyümesi ve FTS'nin yeniden kurulması için ek boş yer (bayt)
 TAHMIN = 1.5  # son dosya / dizinlenmemiş satırlar (16.12 dizini: FTS, arac ve sira ≈ %50 ekler)
-# `sira`: araç satırının dar kopyası (araç no, log yıldız × log bağımsız hub): aday sırası geniş
-# satırı okumadan bulunur (`kaynak_dizini.ARACLAR`)
-DIZIN = """
-DROP TABLE IF EXISTS arac; DROP TABLE IF EXISTS sira;
-CREATE TABLE arac(id INTEGER PRIMARY KEY, anahtar TEXT UNIQUE, hub_sayisi INT);
-INSERT INTO arac(anahtar, hub_sayisi) SELECT s.anahtar, count(DISTINCT coalesce(k.kume, s.hub))
-  FROM tam s LEFT JOIN hub_kume k ON k.hub = s.hub WHERE s.adres != s.bolum_adres
-  GROUP BY s.anahtar;
-CREATE TABLE sira(id INTEGER PRIMARY KEY, arac INT, carpan REAL);
-INSERT INTO sira SELECT s.id, a.id, log10(coalesce(s.yildiz, 0) + 10) * log10(a.hub_sayisi + 9)
-  FROM tam s JOIN arac a ON a.anahtar = s.anahtar WHERE s.adres != s.bolum_adres;
-CREATE VIRTUAL TABLE ara USING fts5(ad, aciklama, bolum_yolu, content='tam', content_rowid='id',
-  tokenize='porter unicode61');
-INSERT INTO ara(ara) VALUES('rebuild');
-INSERT INTO ara(ara) VALUES('optimize');
-"""
-KOPYA_EN_AZ, KOPYA_ORAN = 30, 0.6  # en az araç satırı; küçük listenin ötekinde geçen payı
-UYELIK = """
-DROP TABLE IF EXISTS temp.ha; DROP TABLE IF EXISTS temp.hb;
-CREATE TEMP TABLE ha AS SELECT DISTINCT hub, anahtar FROM tam WHERE adres != bolum_adres;
-CREATE TEMP TABLE hb AS SELECT hub, count(*) AS n FROM temp.ha GROUP BY hub;
-DELETE FROM temp.ha WHERE hub IN (SELECT hub FROM temp.hb WHERE n < {en_az});
-CREATE INDEX temp.ha_anahtar ON ha(anahtar, hub);
-"""
-CIFTLER = (  # örtüşen liste çiftleri: ortak araç ≥ oran × küçük listenin araç sayısı
-    "SELECT x.hub, y.hub FROM temp.ha x JOIN temp.ha y ON y.anahtar = x.anahtar AND x.hub < y.hub "
-    "JOIN temp.hb bx ON bx.hub = x.hub JOIN temp.hb bz ON bz.hub = y.hub "
-    "GROUP BY x.hub, y.hub HAVING count(*) >= ? * min(bx.n, bz.n)"
-)
-YILDIZ = """
-UPDATE satir SET yildiz = NULL;
-CREATE TEMP TABLE kat(anahtar TEXT PRIMARY KEY, yildiz INT);
-INSERT OR IGNORE INTO kat SELECT lower(ad), yildiz FROM k.repo;
-UPDATE satir SET yildiz = (SELECT yildiz FROM temp.kat WHERE kat.anahtar = satir.depo)
-  WHERE depo IS NOT NULL;
-"""
 
 
 def hublar(secilen: list[str] | None = None, kayit: pathlib.Path = KAYIT) -> list[dict]:
@@ -115,7 +79,8 @@ def ac(yol: pathlib.Path) -> sqlite3.Connection:
     yol.parent.mkdir(parents=True, exist_ok=True)
     b = sqlite3.connect(yol.resolve().as_uri(), uri=True)
     b.executescript(kd.SEMA + "DROP TABLE IF EXISTS ara; DROP TABLE IF EXISTS arac; "
-                    "DROP TABLE IF EXISTS sira; DROP TABLE IF EXISTS hub_kume;")  # fmt: skip
+                    "DROP TABLE IF EXISTS sira; DROP TABLE IF EXISTS hub_kume; "
+                    "DROP TABLE IF EXISTS cop_hub;")  # fmt: skip
     return b
 
 
@@ -186,52 +151,6 @@ def bayat_sil(b: sqlite3.Connection, kayitlar: list[str], kalan: set[str] | None
     return len(silinen)
 
 
-def kopya_kumeleri(ciftler: list[tuple[str, str]]) -> dict[str, str]:
-    """Örtüşen çiftlerden kopya kümeleri (birleşim-bul): hub → kümenin en küçük adlı üyesi;
-    hiçbir çiftte olmayan hub yer almaz."""
-    ata: dict[str, str] = {}
-
-    def kok(h: str) -> str:
-        while ata.setdefault(h, h) != h:
-            h = ata[h]
-        return h
-
-    for x, y in ciftler:
-        a, c = sorted((kok(x), kok(y)))
-        ata[c] = a
-    return {h: kok(h) for h in list(ata)}
-
-
-def kumele(b: sqlite3.Connection) -> int:
-    """Kopya ya da çeviri listeleri kurulumda bulur (örtüşme kuralı, elle ad yok): `hub_kume`;
-    bağımsız hub sayımında küme tek sayılır. Küme sayısını döner."""
-    b.executescript(UYELIK.format(en_az=KOPYA_EN_AZ))
-    kumeler = kopya_kumeleri(b.execute(CIFTLER, (KOPYA_ORAN,)).fetchall())
-    b.executescript("DROP TABLE IF EXISTS hub_kume; CREATE TABLE hub_kume(hub TEXT PRIMARY KEY,"
-                    " kume TEXT); DROP TABLE temp.ha; DROP TABLE temp.hb;")  # fmt: skip
-    b.executemany("INSERT INTO hub_kume VALUES (?, ?)", kumeler.items())
-    return len(set(kumeler.values()))
-
-
-def dizinle(b: sqlite3.Connection, katalog: pathlib.Path) -> str:
-    """Yıldız (katalog varsa), kopya kümeleri, bağımsız hub sayısı ve FTS5; özet döner."""
-    if katalog.is_file():
-        b.execute("ATTACH DATABASE ? AS k", (f"{katalog.resolve().as_uri()}?mode=ro",))
-        b.executescript(YILDIZ)
-    b.create_function("anahtar_", 1, ko.anahtar, deterministic=True)  # kural değişince yerinde
-    b.execute("UPDATE satir SET anahtar = anahtar_(adres)")
-    kume = kumele(b)
-    b.executescript(DIZIN)
-    b.commit()
-    satir, hub, arac, katalogda, disi = b.execute(
-        "SELECT count(*), (SELECT count(*) FROM hub), (SELECT count(*) FROM arac), "
-        "count(DISTINCT depo) FILTER (WHERE yildiz IS NOT NULL), "
-        "count(DISTINCT depo) FILTER (WHERE depo IS NOT NULL AND yildiz IS NULL) FROM satir"
-    ).fetchone()
-    return (f"{satir} satır, {hub} hub ({kume} kopya kümesi), {arac} araç; katalogdaki depo "
-            f"{katalogda}, katalog dışı depo {disi}")  # fmt: skip
-
-
 def _hub_topla(
     b: sqlite3.Connection, hub: dict, butce: ki.Butce, arg: argparse.Namespace
 ) -> list[str]:
@@ -262,7 +181,7 @@ def kur(arg: argparse.Namespace) -> str:
         kayitsiz = [k for (k,) in b.execute("SELECT DISTINCT kayit FROM hub") if k not in alinan]
         if silinen := bayat_sil(b, kayitsiz):
             notlar.append(f"kayıtta olmayan hub: bayat {silinen} parça silindi")
-        ozet = dizinle(b, arg.katalog)
+        ozet = dz.dizinle(b, arg.katalog)
     if yerlesmedi := yerine_koy(kopya, arg.cikis):
         notlar.append(yerlesmedi)
     boyut = arg.cikis.stat().st_size >> 20 if arg.cikis.is_file() else 0

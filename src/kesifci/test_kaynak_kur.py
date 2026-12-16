@@ -11,8 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 from omurga.kesif import kaynak_dizini as kd
+from omurga.kesif import kaynak_dizinle as dz
 from omurga.kesif import kaynak_kur as kur
 from omurga.kesif.conftest import kaynak_satiri as _s
+from omurga.kesif.kaynak_okur import Satir
 
 
 def _hublar(*adlar):
@@ -161,3 +163,26 @@ def test_secimden_dusen_ya_da_kayitta_olmayan_hubun_satirlari_silinir(monkeypatc
     assert _parcalari(arg.cikis) == ["a1", "l1", "l3", "l4"]  # aile listelenemedi: dokunulmaz
     assert "secim: bayat 1 parça" in notlar and "kayıtta olmayan hub: bayat 1 parça" in notlar
     assert "4 hub" in notlar
+
+
+def test_kisisel_yildiz_dokumu_bagimsiz_liste_sayilmaz(tmp_path):
+    """Genel kural (ad yazılmaz): depo adında stars/starred sözü ya da satırlarının çoğu "Awesome
+    Stars" gibi bir kök başlık altında olan hub (`starred` aracının dökümü) "N listede"de sayılmaz;
+    tek bir sorusu "Starred" geçen hub sayılır."""
+    restic = "https://github.com/restic/restic"
+    hublar = {
+        "u/awesome-starred": [_s("Backup", "r", restic, "backup")],
+        "v/awesome": [_s("Awesome Stars ![A](https://a) › Go", "r", restic, "backup"),
+                      _s("Awesome Stars ![A](https://a) › C", "k", "https://github.com/k/k", "")],
+        "w/awesome-backup": [_s("Awesome Backup › Tools", "r", restic, "backup")],
+        "soru": [_s("Need backup", "r", restic, "backup"), _s("Backup", "b", "https://b.x", ""),
+                 _s("Starred items manager", "s", "https://s.x", ""),
+                 *(Satir(f"Starred q{i}", f"https://q.x/{i}", "q", f"https://q.x/{i}", "")
+                   for i in range(3))],  # soru satırı araç değil: kuralda sayılmaz
+    }  # fmt: skip
+    yol = tmp_path / "d.db"
+    with contextlib.closing(kur.ac(yol)) as b:
+        for hub, satirlar in hublar.items():
+            kd.yaz(b, hub, kd.Hub(hub, "https://h", "k", ""), satirlar)
+        dz.dizinle(b, tmp_path / "katalog-yok.db")
+    assert kd.aday_listesi("backup", yol=yol)[0]["listede"] == 2
