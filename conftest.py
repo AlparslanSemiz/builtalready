@@ -28,10 +28,11 @@ def pytest_ignore_collect(collection_path, config):
 
 
 def pytest_configure(config):
-    """`duman` işaretini tanıtır. Yerel katalog (`kesif_katalog`) makinede olsa da
+    """`duman` işaretini tanıtır. Yerel katalog ve taze katalog makinede olsa da
     sınama onu görmez (yolu olmayan dosyaya çevrilir); Keşifçi'nin model yolu kapalıdır (gerçek
     Codex çağrılmaz); isteyen kendi kurar ya da sahtesini verir."""
     os.environ["LONCA_KATALOG"] = "/var/empty/lonca-katalog-yok.db"
+    os.environ["LONCA_TAZE"] = "/var/empty/lonca-taze-yok.db"  # küçük araç kanalının taze katalogu
     os.environ["LONCA_MODELSIZ"] = "1"
     config.addinivalue_line("markers", "duman: gerçek model CLI çağrısı; yalnız `-m duman` ile")
 

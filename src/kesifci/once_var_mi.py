@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from omurga.kesif import butce, hakem, kayit, sinav, web
+from omurga.kesif import butce, hakem, kayit, kucuk, sinav, web
 from omurga.kesif import ihtiyac as ki
 from omurga.kesif import katalog as kc
 from omurga.kesif import kaynaklari as kk
@@ -164,7 +164,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
         "bulunamayan": yok,
         "uygulanamaz": uygulanamaz,
         "komsu": komsu,
-        "adaylar": sirali,
+        "adaylar": kucuk.yuvala(sirali, kucuk.tara(sorgu)),  # küçük araç kanalı (t12)
         "model": "",
     }
 
