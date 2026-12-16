@@ -8,6 +8,7 @@ satırı hatası (çıkış 2). Araç soru sorup beklemez."""
 import argparse
 import json
 import os
+import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -38,6 +39,7 @@ ISTEM = (
     "use tools; answer from knowledge.\n\n"
 )
 ANAHTAR = "LONCA_DENEY_AMAC"
+JSON_AZAMI = 64 * 1024  # bayt: `--ihtiyac-json` tavanı
 
 
 def acik() -> bool:
@@ -60,8 +62,8 @@ def girdi_coz(veri: object) -> kam.Amac:
     if not isinstance(veri, dict):
         raise TypeError("amaç bir JSON nesnesi olmalı")
     bilinen = set(kam.bos())
-    if fazla := sorted(set(veri) - bilinen):
-        raise ValueError(f"bilinmeyen alan: {', '.join(map(str, fazla))[:80]}")
+    if fazla := set(veri) - bilinen:  # ad yazılmaz (girdi metni iletiye taşınmaz)
+        raise ValueError(f"bilinmeyen alan: {len(fazla)}")
     amac = kam.girdiden(veri)
     if sorunlar := sema.denetleyici("kesif_amac")(amac):
         raise ValueError(f"amaç şemaya uymuyor: {'; '.join(sorunlar)[:200]}")
@@ -96,9 +98,20 @@ def arguman(ayr: argparse.ArgumentParser, arg: argparse.Namespace) -> kam.Amac |
 
 
 def _json(yol: str) -> dict[str, Any]:
+    """`--ihtiyac-json`: yalnız normal dosya ya da stdin; en çok `JSON_AZAMI` bayt (okumadan önce
+    boyut, okurken tavan: FIFO, aygıt ve dev dosya okunmaz)."""
     try:
-        metin = sys.stdin.read() if yol == "-" else Path(yol).read_text(encoding="utf-8")
-        return json_oku(metin)
+        if yol == "-":
+            bayt = sys.stdin.read(JSON_AZAMI + 1).encode()
+        else:
+            dosya = Path(yol)
+            if not stat.S_ISREG((bilgi := dosya.stat()).st_mode) or bilgi.st_size > JSON_AZAMI:
+                raise ValueError("--ihtiyac-json normal dosya ve en çok 64 KB olmalı")
+            with dosya.open("rb") as okunan:
+                bayt = okunan.read(JSON_AZAMI + 1)
+        if len(bayt) > JSON_AZAMI:
+            raise ValueError("--ihtiyac-json en çok 64 KB olmalı")
+        return json_oku(bayt.decode("utf-8"))
     except (OSError, UnicodeDecodeError, Taranamadi) as hata:
         raise ValueError(f"--ihtiyac-json okunamadı ({type(hata).__name__})") from hata
 
@@ -112,9 +125,21 @@ def yaz(sonuc: dict[str, Any], a: kam.Amac, girdi: kam.Amac | None) -> kam.Amac:
     """Belirtim sonuca (`amac`, `varsayimlar`, `sorgular`); model sorgularından istenmeyen
     sözcükler ayıklanır (`kosul.temiz_sorgular`). Belirtim döner."""
     a["queries"] = kosul.temiz_sorgular(a["queries"], kam.dislanan(a))
+    a, dusen = kam.sigdir(a, _sinirlar())  # çağıranınki kesilmez; modelinkiler sondan düşer
+    if sorunlar := sema.denetleyici("kesif_amac")(a):  # birleşik belirtim de şemaya uyar
+        raise ValueError(f"birleşik amaç şemaya uymuyor: {'; '.join(sorunlar)[:200]}")
     is_girdi = girdi is not None and kam.verildi_mi(girdi, "is")
-    sonuc |= {"amac": a, "varsayimlar": kam.varsayimlar(a, is_girdi), "sorgular": a["queries"]}
+    varsayim = kam.varsayimlar(a, is_girdi)
+    if dusen:
+        varsayim.append({"alan": "not", "metin": f"modelin {dusen} koşulu sınırdan düştü"})
+    sonuc |= {"amac": a, "varsayimlar": varsayim, "sorgular": a["queries"]}
     return a
+
+
+def _sinirlar() -> dict[str, int]:
+    """Belirtim listelerinin şemadaki tavanı (`kesif_amac`)."""
+    ozellik = sema.oku("kesif_amac")["properties"]
+    return {a: ozellik[a]["maxItems"] for a in (*kam.LISTELER, "anchors", "queries", "names")}
 
 
 def modelsiz(

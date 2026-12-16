@@ -57,8 +57,8 @@ def girdiden(veri: dict[str, Any]) -> Amac:
 def verildi_mi(girdi: Amac, alan: str) -> bool:
     """Çağıran bu alanı verdi mi (boş değer verilmemiş sayılır)."""
     deger = girdi[alan]
-    if alan == "bicim":
-        return deger["kaynak"] == "girdi" and deger["deger"] != "fark_etmez"
+    if alan == "bicim":  # "fark_etmez" de çağıranın kararıdır: model biçim varsayamaz
+        return deger["kaynak"] == "girdi"
     if alan in SECIMLER:
         return bool(deger["deger"])
     return bool(deger)
@@ -84,6 +84,25 @@ def norm(metin: str) -> str:
     """Karşılaştırma biçimi: küçük harf, noktalama ve biçim işaretleri boşluk, tek boşluk
     (koşul tekrarı ve hakemin alıntı denetimi aynı biçimde)."""
     return " ".join(re.sub(r"[\W_]+", " ", metin.casefold()).split())
+
+
+def sigdir(amac: Amac, sinir: dict[str, int]) -> tuple[Amac, int]:
+    """Listeleri şema tavanına sığdırır: çağıranın ("girdi") öğeleri kesilmez, öteki öğeler
+    sondan düşer; (belirtim, düşen koşul sayısı: `must`, `must_not`)."""
+    sonuc, dusen = dict(amac), 0
+    for alan, azami in sinir.items():
+        liste = amac[alan]
+        if len(liste) <= azami:
+            continue
+        if alan in LISTELER:
+            girdi = [k for k in liste if k["kaynak"] == "girdi"]
+            yer = max(0, azami - len(girdi))
+            model = [k for k in liste if k["kaynak"] != "girdi"]
+            sonuc[alan] = [k for k in liste if k["kaynak"] == "girdi" or k in model[:yer]]
+            dusen += len(liste) - len(sonuc[alan])
+        else:
+            sonuc[alan] = liste[:azami]
+    return sonuc, dusen
 
 
 def dislanan(amac: Amac) -> list[str]:
@@ -119,7 +138,7 @@ def varsayimlar(amac: Amac, is_girdi: bool = False) -> list[dict[str, str]]:
 
 
 ETIKET = {"is": "iş", "bicim": "biçim", "dil": "dil", "ortam": "ortam", "must": "olmalı",
-          "must_not": "olmamalı"}  # fmt: skip
+          "must_not": "olmamalı", "not": "not"}  # fmt: skip
 
 
 def varsayim_satiri(varsayim: list[dict[str, str]]) -> str:

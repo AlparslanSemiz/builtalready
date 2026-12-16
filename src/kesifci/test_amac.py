@@ -151,3 +151,55 @@ def test_modelsiz_tarama_da_istenmeyeni_aramaz_belirtimi_yazar(bos_ag, monkeypat
 def test_sahibi_tutmayan_ad_depo_adiyla_cozulur_yalniz_amacta(modelli):
     assert [a["ad"] for a in amac.ad_coz(["yanlis/caddy"], [], True)] == ["caddyserver/caddy"]
     assert amac.ad_coz(["yanlis/caddy"], []) == []  # kapalıyken eski çözüm
+
+
+def test_hakem_anahtari_amac_belirtimini_acar(monkeypatch):
+    monkeypatch.delenv(amac.ANAHTAR, raising=False)
+    monkeypatch.delenv("LONCA_DENEY_HAKEM", raising=False)
+    assert not amac.acik()
+    monkeypatch.setenv("LONCA_DENEY_HAKEM", "1")
+    assert amac.acik()
+
+
+def test_ihtiyac_json_ozel_secenekle_birlikte_verilmez_bozuk_json_cikis_2(monkeypatch, capsys):
+    with pytest.raises(SystemExit) as cikis:  # geçerli JSON, ama --kisit ile birlikte
+        _komut(monkeypatch, ["x y", "--ihtiyac-json", "-", "--kisit", "a"], '{"is": "x y"}')
+    assert cikis.value.code == 2 and "birlikte verilmez" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as cikis:  # bozuk JSON (Taranamadi) da komut satırı hatası
+        _komut(monkeypatch, ["x y", "--ihtiyac-json", "-"], "{bozuk")
+    assert cikis.value.code == 2 and "okunamadı" in capsys.readouterr().err
+
+
+def test_ihtiyac_json_yalniz_normal_dosya_64_kb_alan_adi_yazilmaz(monkeypatch, tmp_path, capsys):
+    buyuk = tmp_path / "b.json"
+    buyuk.write_text('{"is": "' + "x" * amac.JSON_AZAMI + '"}', encoding="utf-8")
+    for yol in (str(buyuk), str(tmp_path)):  # tavanı aşan dosya; dizin (normal dosya değil)
+        with pytest.raises(SystemExit):
+            _komut(monkeypatch, ["x y", "--ihtiyac-json", yol])
+        assert "64 KB" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _komut(monkeypatch, ["x y", "--ihtiyac-json", "-"], "x" * (amac.JSON_AZAMI + 5))
+    assert "64 KB" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="bilinmeyen alan: 2") as hata:
+        amac.girdi_coz({"gizli_alan": 1, "baska": 2})
+    assert "gizli" not in str(hata.value)
+
+
+def test_cagiranin_fark_etmez_bicimi_modelin_varsayimini_ezer():
+    g = amac.girdi_coz({"bicim": "fark_etmez"})
+    b = amac.kam.birlestir(CEVAP, g)
+    assert b["bicim"] == {"deger": "fark_etmez", "kaynak": "girdi"}
+    assert not any(v["alan"] == "bicim" for v in amac.kam.varsayimlar(b))
+    assert amac.kam.BICIM_METNI["servis"] not in str(amac.kam.kosullar(b))
+
+
+def test_birlesik_kosullar_sigdirilir_cagiraninki_kesilmez(monkeypatch):
+    g = amac.girdi_coz({"must": [f"g{i}" for i in range(6)]})
+    model = CEVAP | {"must": [{"metin": f"m{i}", "kaynak": "varsayim"} for i in range(5)],
+                     "names": ["caddyserver/caddy"]}  # fmt: skip
+    sonuc_: dict = {}
+    a = amac.yaz(sonuc_, amac.kam.birlestir(model, g), g)
+    assert [k["metin"] for k in a["must"]] == [*(f"g{i}" for i in range(6)), "m0", "m1"]
+    assert {"alan": "not", "metin": "modelin 3 koşulu sınırdan düştü"} in sonuc_["varsayimlar"]
+    with pytest.raises(ValueError, match="şema"):  # çağıranın kendisi tavanı aşarsa
+        amac.girdi_coz({"must": [f"g{i}" for i in range(9)]})

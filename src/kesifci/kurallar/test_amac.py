@@ -56,3 +56,28 @@ def test_varsayim_yalniz_modelin_varsaydigi_satir_tek():
     assert kam.varsayimlar(MODEL, is_girdi=True)[0]["alan"] == "bicim"
     assert kam.varsayim_satiri(v).startswith("Varsayım: iş: Lint") and "\n" not in str(v)
     assert kam.varsayim_satiri([]) == ""
+
+
+def test_dil_ortam_varsayimi_varsayim_kalir_elemez():
+    from omurga.kesif.kurallar import hakem as kh
+
+    m = dict(MODEL, dil={"deger": "Rust", "kaynak": "varsayim"})
+    k = kam.kosullar(m)
+    dil = next(x for x in k if x.get("alan") == "dil")
+    assert dil["kaynak"] == "varsayim" and next(x for x in k if "Linux" in x["metin"])[
+        "kaynak"
+    ] == ("girdi")
+    durum = dict.fromkeys(range(1, len(k) + 1), "unknown") | {k.index(dil) + 1: "violated"}
+    assert kh.etiket(k, durum)[0] == "varsayim_ihlal"  # varsayılan dil çiğnense de elenmez
+
+
+def test_fark_etmez_varsayimi_varsayim_satirina_girmez():
+    m = dict(MODEL, bicim={"deger": "fark_etmez", "kaynak": "varsayim"})
+    assert not any(v["alan"] == "bicim" for v in kam.varsayimlar(m))
+
+
+def test_sigdir_cagiraninkini_sira_ne_olursa_olsun_kesmez():
+    liste = [{"metin": f"m{i}", "kaynak": "varsayim"} for i in range(3)]
+    liste += [{"metin": "g", "kaynak": "girdi"}]
+    a, dusen = kam.sigdir(dict(MODEL, must=liste), {"must": 2})
+    assert [k["metin"] for k in a["must"]] == ["m0", "g"] and dusen == 2

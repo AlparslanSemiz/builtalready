@@ -190,3 +190,15 @@ def test_ayni_aile_secilirse_hukumde_not(hakemli, monkeypatch):
     hakem.degerlendir(s, sor_sahte([]))
     assert s["hakem"]["notlar"] == ["arayan ve yargılayan aynı aile (codex)"]
     assert "arayan ve yargılayan aynı aile (codex)" in kt.tablo(s, [])
+
+
+def test_okunamayan_readme_sayilir_404_sayilmaz(monkeypatch):
+    def gh_oku(yol, parametre=None, ham=False):
+        durum = {"repos/o/yok/readme": 404, "repos/o/kota/readme": 503}.get(yol)
+        if durum:
+            raise ovm.Taranamadi("HTTP", None, ag.Http(durum))
+        return "# ok\nfine"
+
+    monkeypatch.setattr(ovm.kk, "gh_oku", gh_oku)
+    adaylar = [{"ad": a} for a in ("o/yok", "o/kota", "o/ok", "yalniz-ad")]
+    assert hakem.readme_oku(adaylar) == 1 and adaylar[2]["readme_hakem"] == "ok fine"
