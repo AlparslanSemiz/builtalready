@@ -33,7 +33,10 @@ SORGU = (  # bm25 × log yıldız: denemenin S2 sıralaması (alanlar eşit ağ�
     "WHERE ara MATCH ? AND (? IS NULL OR lower(r.dil) = ?) "
     "ORDER BY bm25(ara) * log10(r.yildiz + 10) LIMIT ?"
 )
-YILDIZSIZ = SORGU.replace(" * log10(r.yildiz + 10)", "")  # küçük araç kanalı (`kucuk`): saf bm25
+YILDIZSIZ = (  # ek kanallar (`kucuk`): saf bm25, 5 × `KATALOG_AZAMI` (küçük araç puanına havuz)
+    SORGU.replace(" * log10(r.yildiz + 10)", "").replace("LIMIT ?", "LIMIT 5 * ?")
+)
+DONMA = "2026-10-22"  # dökümün donduğu gün (güncellik buna göre; `kurallar.kucuk_puan`)
 
 
 def katalog_yolu() -> pathlib.Path:

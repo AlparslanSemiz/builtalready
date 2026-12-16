@@ -20,7 +20,7 @@ from omurga.kesif import kaynak_dizini as kd
 from omurga.kesif import kaynaklari as kk
 from omurga.kesif._dis import Uygulanamaz
 from omurga.kesif.kurallar import hakem as kh
-from omurga.kesif.kurallar import siralama
+from omurga.kesif.kurallar import kucuk_puan, siralama
 from omurga.kesif.kurallar.temel import Aday
 
 KOTA = {"katalog": 0, "taze": 1, "dizin": 2}  # kanal başına yuva (ölçüldü); sıra eşitlikte öncelik
@@ -30,13 +30,16 @@ TAZE_YAS = 90  # gün: taze katalog bundan eskiyse tabloda yenileme uyarısı (k
 
 
 def _liste(sorgu: str, yol: pathlib.Path | None) -> list[Aday]:
-    """Tek katalog dosyasında yıldızsız arama; dosya yoksa ya da bozuksa boş."""
+    """Tek katalog dosyasında yıldızsız arama, küçük araç puanıyla sıralı (`kurallar.kucuk_puan`;
+    güncellik dosyanın donma ya da son görüntü tarihine göre); dosya yoksa ya da bozuksa boş."""
     sozluk = kk.sozluk()
-    dil = siralama.terimler(sorgu, sozluk)[1]
+    dil, kumeler = siralama.terimler(sorgu, sozluk)[1], siralama.kumeler(sorgu, sozluk)
     try:
-        return kc.katalog_ara(siralama.kumeler(sorgu, sozluk), dil, yol, kc.YILDIZSIZ)
+        adaylar = kc.katalog_ara(kumeler, dil, yol, kc.YILDIZSIZ)
     except Uygulanamaz:
         return []
+    donma = kc.meta(yol).get("son_goruntu", kc.DONMA) if yol else kc.DONMA
+    return kucuk_puan.sirala(adaylar, kumeler, date.fromisoformat(donma[:10]))
 
 
 def kanallar(sorgu: str, sonuc: dict[str, Any], derin: bool = False) -> dict[str, list[Aday]]:
