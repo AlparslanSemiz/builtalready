@@ -258,6 +258,7 @@ def test_ikinci_bakis_yalniz_derinde_tam_readme_ile_bilinmeyeni_sorar(modelli, m
     assert "It can lint markdown deeply." in sorulan[-1]  # ilk bakış önbellekten
     assert s["hakem"]["hukum"] == "kullan" and s["adaylar"][0]["ad"] == "o/iyi"
     assert "ikinci bakış: 2 aday, 1 koşul kanıtlandı" in s["hakem"]["notlar"]
+    assert s["adaylar"][0]["hakem"].startswith("uygun:")  # not ikinci bakışla güncellenir
     monkeypatch.setattr(ovm.kk, "gh_oku", lambda yol, *a, **k: uzun + " v2")  # önbellek ıskası
     s = sonuc()
     hakem.degerlendir(s, _ikinci_sahte([], ikinci_dusur=True), derin=True)

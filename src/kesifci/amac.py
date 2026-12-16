@@ -19,7 +19,7 @@ from omurga.kesif._dis import Taranamadi, json_oku, sema
 from omurga.kesif.kurallar import amac as kam
 from omurga.kesif.kurallar import kosul
 
-SURUM = "2"  # istem değişince artar (model önbelleği anahtarı)
+SURUM = "3"  # istem değişince artar (model önbelleği anahtarı)
 ISTEM = (
     "For the software need below (it may be Turkish or English; write every field in English), "
     "return ONLY a JSON object (no prose, no code fence) with: "
@@ -31,8 +31,9 @@ ISTEM = (
     'none, "kaynak"}; "must": [up to 5 {"metin": a required capability beyond the core job, short '
     'phrase, "kaynak"}]; state each requirement once (an exclusion only in must_not, not also as '
     '"without X" in must); '
-    '"must_not": [up to 5 {"metin": something the user explicitly excludes, e.g. a runtime, '
-    'language or dependency, "kaynak"}]; "anchors": [tools the user wants an alternative to, '
+    '"must_not": [up to 5 {"metin": something the user explicitly excludes, as a phrase that says '
+    'what would break the wish, e.g. "requires Docker", "built with Electron", "cloud only", '
+    '"kaynak"}]; "anchors": [tools the user wants an alternative to, '
     'GitHub "owner/repo" or name; empty if none]; "queries": [up to 3 short search queries, 2-4 '
     "words each, in the vocabulary a tool's own GitHub description/topics would use; never "
     'mention excluded things, no search qualifiers]; "names": [up to 8 existing open-source '

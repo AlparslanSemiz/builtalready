@@ -25,7 +25,7 @@ from omurga.kesif.kurallar import hakem as kh
 from omurga.kesif.kurallar import hukum
 from omurga.kesif.kurallar.temel import depo_mu, readme_girisi
 
-SURUM, SURE, IKINCI_SURE = "1", 90, 120
+SURUM, SURE, IKINCI_SURE = "2", 90, 120
 PARCA = 12  # tek çağrıda aday: havuz bölünür, parçalar aynı anda (46 aday tek çağrıda 58 sn)
 ANAHTAR, BAGDASTIRICI, MODEL = "LONCA_DENEY_HAKEM", "LONCA_HAKEM", "LONCA_HAKEM_MODEL"
 Sorucu = Callable[[str], dict]
@@ -166,6 +166,8 @@ def ikinci_bakis(
             if s != "unknown" and durumlar[a["ad"]][sorulan[j - 1]] == "unknown":
                 durumlar[a["ad"]][sorulan[j - 1]], kanitlanan = s, kanitlanan + 1
         etiketler[a["ad"]] = kh.etiket(kosul, durumlar[a["ad"]])
+        asil = next(x for x in secilen if x["ad"] == a["ad"])  # tablo notu ilk bakışta kalmasın
+        asil["hakem"] = f"{etiketler[a['ad']][0]}: {' '.join(oge['why'].split())[:100]}"
     return (etiketler, durumlar), f"ikinci bakış: {len(tam)} aday, {kanitlanan} koşul kanıtlandı"
 
 

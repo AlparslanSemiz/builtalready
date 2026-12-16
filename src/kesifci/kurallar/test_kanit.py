@@ -145,3 +145,15 @@ def test_dil_kosulu_github_dilinden_yalniz_met_takma_adlar_eslenir():
                          ("Python", "Jupyter Notebook"), ("Bash", "Shell")):  # fmt: skip
         assert kanit.dil_durumu(istenen, dil) == "met", (istenen, dil)
     assert kanit.dil_durumu("Go", "Rust") == kanit.dil_durumu("Python", "Shell") == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("alinti", "durum"),
+    [("requires Go 1.22 or newer", "unknown"), ("requires Docker to run it", "violated")],
+)
+def test_istenmeyenin_kanidi_yasak_seyin_kendisini_anar(alinti, durum):
+    """ "requires Docker" koşulunda ortak sözcük "requires" kanıt değildir: alıntı Docker'ı anmalı."""
+    kosul = [{"tur": "must_not", "metin": "requires Docker", "kaynak": "girdi"}]
+    aday = {"ad": "o/x", "aciklama": "", "konular": [], "dil": "Go",
+            "readme_hakem": f"A monitor. It {alinti}."}  # fmt: skip
+    assert kh.dogrulanan(aday, kosul, [{"c": 1, "s": "violated", "q": alinti}]) == {1: durum}
