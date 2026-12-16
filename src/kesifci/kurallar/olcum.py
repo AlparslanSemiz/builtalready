@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from omurga.kesif.kurallar.temel import Aday, hucre, kaynak_notu, temizle
+from omurga.kesif.kurallar.temel import Aday, hucre, temizle
 
 
 def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[int, Aday] | None:
@@ -16,8 +16,16 @@ def isabet(adaylar: list[Aday], kabul: Iterable[str], ilk: int = 10) -> tuple[in
     return None
 
 
+def kaynak_notu(ad: str) -> bool:
+    """`taranamadi` anahtarı kaynak düzeyinde mi (sonucu eksik kılabilir; tablo ve sınav aynı
+    kural): parantezli ayrıntıdan önceki ad "/" taşımaz. Aday ve yan notların adı "/" taşır
+    (`repos/…`, `ecosyste.ms/…`, `deps.dev/…`, `…/önbellek`, `ihtiyaç-metni/dosya`); parantezdeki
+    serbest metin (model sorgusu) türü değiştirmez."""
+    return "/" not in ad.split(" (", 1)[0]
+
+
 def eksik_kaynaklar(sonuc: dict[str, Any]) -> list[str]:
-    """Taranamayan kaynaklar (`temel.kaynak_notu`; "repos/x" gibi aday notu değil): varsa
+    """Taranamayan kaynaklar (`kaynak_notu`; "repos/x" gibi aday notu değil): varsa
     ölçülemez."""
     return [k for k in sonuc["taranamadi"] if kaynak_notu(k)]
 

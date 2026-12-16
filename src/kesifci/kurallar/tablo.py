@@ -9,7 +9,8 @@ aday kümesi `once_var_mi.tara`'nındır, burada değişmez."""
 
 from typing import Any
 
-from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, kaynak_notu, temiz_veri
+from omurga.kesif.kurallar.olcum import kaynak_notu
+from omurga.kesif.kurallar.temel import OLCULER, Aday, hucre, temiz_veri
 
 GOSTERILEN, ACIKLAMA_SINIRI = 15, 70
 SUTUNLAR = ("aday", "ne yapar", "yıldız", "son itme", "son sürüm", "lisans", "kullanım")
@@ -32,7 +33,7 @@ def eksik_nedenleri(sonuc: dict[str, Any]) -> list[str]:
     """Sonucu eksik kılan nedenler (boşsa tam): ana kaynak GitHub araması ya da bir varyantı
     taranamadı ya da eksik döndü; model yolunun istenen bir alt sorgusu taranamadı; cümlede model
     yolu istendi ama kullanılamadı (kapatılması eksik değil); aday yokken bir kaynak taranamadı
-    (`temel.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz). Aday bulunması tamlık ölçütü
+    (`olcum.kaynak_notu`: sınavla aynı kural; aday notu sayılmaz). Aday bulunması tamlık ölçütü
     değildir. Çağıran "yok" ile "bakılamadı"yı ayırsın: tablonun başına, JSON'a ve çıkış koduna
     gider."""
     taranamadi = sonuc["taranamadi"]
