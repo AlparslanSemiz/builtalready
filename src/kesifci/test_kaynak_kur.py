@@ -127,3 +127,37 @@ def test_yarim_kopyalama_kopya_birakmaz_acilis_dizinleme_tablolarini_duser(monke
     with contextlib.closing(kur.ac(arg.cikis)) as b:  # boyut tahmini yalnız satırları görür
         tablolar = {t for (t,) in b.execute("SELECT name FROM sqlite_master")}
     assert not {"ara", "arac", "sira", "hub_kume"} & tablolar
+
+
+def _parcalar(monkeypatch, parcalar):
+    """Sahte parça listesi: kayıt → parça anahtarları (her parça tek satır); `None`: liste
+    alınamadı."""
+
+    def listele(hub, _butce):
+        anahtarlar = parcalar[hub["ad"]]
+        if anahtarlar is None:
+            raise kur.ki.Durdu("429")
+        return [kur.ki.Parca(a, a, "https://h", lambda a=a: [_s("B", a, f"https://{a}.example")])
+                for a in anahtarlar]  # fmt: skip
+
+    monkeypatch.setattr(kur.ki, "parcalar", listele)
+    monkeypatch.setattr(kur, "hublar", lambda *_: [{"ad": k, "bicim": "x", "lisans": ""}
+                                                   for k in parcalar])  # fmt: skip
+
+
+def _parcalari(yol):
+    with contextlib.closing(sqlite3.connect(yol)) as b:
+        return sorted(
+            p for (p,) in b.execute("SELECT parca FROM bolum UNION SELECT parca FROM bitti")
+        )
+
+
+def test_secimden_dusen_ya_da_kayitta_olmayan_hubun_satirlari_silinir(monkeypatch, tmp_path):
+    arg = _arg(tmp_path)
+    _parcalar(monkeypatch, {"secim": ["l1", "l2", "l3"], "aile": ["a1"], "eski": ["e1"]})
+    kur.kur(arg)
+    _parcalar(monkeypatch, {"secim": ["l1", "l3", "l4"], "aile": None})  # eski: kayıttan çıktı
+    notlar = kur.kur(arg)
+    assert _parcalari(arg.cikis) == ["a1", "l1", "l3", "l4"]  # aile listelenemedi: dokunulmaz
+    assert "secim: bayat 1 parça" in notlar and "kayıtta olmayan hub: bayat 1 parça" in notlar
+    assert "4 hub" in notlar

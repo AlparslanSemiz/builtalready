@@ -6,7 +6,8 @@ resmî API ya da ham repo dosyası: awesome.ecosyste.ms API (anonim saatte 5.000
 arama kotası kullanılmaz), CNCF landscape veri dosyası. Her parça deposunun son itme tarihini
 taşır (`Parca.itme`; awesome listelerinde liste dizininden bedava, ötekilerde depo başına tek
 çekirdek istek): artımlı koşu yalnız indirildiğinden sonra itilen parçayı yeniden çeker. Nötr
-istemci adı; ham cevap diske yazılmaz. Stack Exchange ayrı modülde (`yigin_dokum`)."""
+istemci adı; ham cevap diske yazılmaz. İtme tarihi olmayan CNCF verisi haftada bir yeniden
+çekilir (`TAZE_GUN`). Stack Exchange ayrı modülde (`yigin_dokum`)."""
 
 import csv
 import dataclasses
@@ -16,6 +17,7 @@ import re
 import time
 import urllib.parse
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 from omurga.kesif import kaynak_okur as ko
@@ -28,6 +30,7 @@ CNCF = "https://landscape.cncf.io/data/full.json"
 BASLIK = {"User-Agent": "need-index/1", "Accept": "application/json"}  # tarayıcı UA'sı 402 döner
 SAYFA_AZAMI, DOSYA_AZAMI = 64 << 20, 16 << 20  # liste dizini sayfası 10+ MB olabiliyor
 BEKLEME, HAM_BEKLEME, CSV_AZAMI = 0.4, 0.15, 20_000  # sn, sn, satır
+TAZE_GUN = 7  # itme tarihi olmayan parça (CNCF) bu kadar günden eskiyse yeniden çekilir
 uyu = time.sleep  # sınamada sahtesi konur
 
 
@@ -164,6 +167,11 @@ def agac_dosyasi(depo: str, dosya: str, isim: str, sayfa: str) -> list[ko.Satir]
     return ko.koleksiyon(metin, sayfa.format(isim), isim) if sayfa else [ko.konu(metin, isim)]
 
 
+def _gun_once(gun: int) -> str:
+    """`gun` gün önceki tarih (ISO): itme tarihi olmayan parçanın yerine (`TAZE_GUN`)."""
+    return (datetime.now(UTC).date() - timedelta(days=gun)).isoformat()
+
+
 def _liste(yol: str, itme_: str) -> Parca:
     adres = f"https://github.com/{yol}"
     return Parca(f"liste:{yol}", yol, adres, functools.partial(liste, yol), itme_)
@@ -198,6 +206,6 @@ def parcalar(hub: dict[str, Any], butce: Butce) -> list[Parca]:
     if bicim in ("awesome", "awesome-aile"):
         yollar = aile(hub["ad"], hub["desen"]) if bicim == "awesome-aile" else [hub["ad"]]
         return [_liste(y, itme(y)) for y in yollar]
-    if bicim == "cncf":
-        return [Parca(hub["ad"], hub["ad"], hub["adres"], cncf)]
+    if bicim == "cncf":  # veri her gün yeniden üretilir, itme tarihi yok: `TAZE_GUN`de bir
+        return [Parca(hub["ad"], hub["ad"], hub["adres"], cncf, _gun_once(TAZE_GUN))]
     return _dosyali(hub)

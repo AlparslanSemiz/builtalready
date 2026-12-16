@@ -4,6 +4,7 @@ not eder, kaldığı yerden sürer. Ağ sahte."""
 
 import contextlib
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -118,3 +119,12 @@ def test_artimli_yalniz_indirildikten_sonra_itileni_ceker_tazele_hepsini(monkeyp
         cagrilan.clear()
         kur.topla(b, hub, ki.Butce(0), tazele=True)
         assert cagrilan == ["eski", "yeni", "bilinmez"]
+
+
+def test_cncf_parcasi_haftada_bir_tazelenir():
+    """CNCF verisi her gün yeniden üretilir, itme tarihi yok: bir haftadan eski parça yeniden
+    çekilir."""
+    p = ki.parcalar({"ad": "cncf/landscape", "bicim": "cncf", "adres": "https://l"}, ki.Butce(0))[0]
+    bugun = datetime.now(UTC).date()
+    assert not kur.guncel(p, (bugun - timedelta(days=ki.TAZE_GUN)).isoformat())
+    assert kur.guncel(p, (bugun - timedelta(days=ki.TAZE_GUN - 1)).isoformat())

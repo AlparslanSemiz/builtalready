@@ -116,8 +116,7 @@ def yaz(b: sqlite3.Connection, parca: str, hub: Hub, satirlar: list[ko.Satir]) -
     parçayı bitti işler. Commit çağıranda."""
     tarih = datetime.now(UTC).date().isoformat()
     b.execute("INSERT OR REPLACE INTO hub VALUES (?, ?, ?, ?, ?)", (*hub, tarih))
-    b.execute("DELETE FROM satir WHERE bolum IN (SELECT id FROM bolum WHERE parca = ?)", (parca,))
-    b.execute("DELETE FROM bolum WHERE parca = ?", (parca,))
+    parca_sil(b, parca)
     no: dict[tuple[str, str], int] = {}
     for s in satirlar:
         if (s.bolum, s.bolum_adres) not in no:
@@ -134,6 +133,13 @@ def yaz(b: sqlite3.Connection, parca: str, hub: Hub, satirlar: list[ko.Satir]) -
           github_adi(s.adres)) for s in satirlar],
     )  # fmt: skip
     b.execute("INSERT OR REPLACE INTO bitti VALUES (?, ?, ?)", (parca, len(satirlar), tarih))
+
+
+def parca_sil(b: sqlite3.Connection, parca: str) -> None:
+    """Parçanın satırları, bölümleri ve bitti işareti silinir. Commit çağıranda."""
+    b.execute("DELETE FROM satir WHERE bolum IN (SELECT id FROM bolum WHERE parca = ?)", (parca,))
+    b.execute("DELETE FROM bolum WHERE parca = ?", (parca,))
+    b.execute("DELETE FROM bitti WHERE parca = ?", (parca,))
 
 
 @contextlib.contextmanager

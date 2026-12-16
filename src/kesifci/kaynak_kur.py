@@ -14,6 +14,7 @@ geçtiyse yerine konmaz. İndirilen her şey güvenilmeyen veridir: yalnız ayr�
 
 import argparse
 import contextlib
+import json
 import pathlib
 import shutil
 import sqlite3
@@ -147,9 +148,16 @@ def guncel(p: ki.Parca, indirilen: str | None) -> bool:
 
 def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = False) -> list[str]:
     """Hub'ın güncel olmayan (`guncel`; `tazele` ile bütün) parçalarını indirir ve yazar; alınamayan
-    parça atlanır ve döner. Bütçe, 429 ya da boyut sınırında `ki.Durdu`."""
+    parça atlanır ve döner. Parça listesi alınınca listede olmayan eski parça silinir
+    (`bayat_sil`: seçimden düşen liste, aileden çıkan ya da silinen dosya). Bütçe, 429 ya da boyut
+    sınırında `ki.Durdu`."""
     atlanan, bitti = [], dict(b.execute("SELECT parca, tarih FROM bitti").fetchall())
-    for p in ki.parcalar(hub, butce):
+    parcalar = ki.parcalar(hub, butce)
+    if silinen := bayat_sil(b, [hub["ad"]], {p.anahtar for p in parcalar}):
+        atlanan.append(
+            f"{hub['ad']}: bayat {silinen} parça silindi (seçimden ya da kaynaktan düştü)"
+        )
+    for p in parcalar:
         if not tazele and guncel(p, bitti.get(p.anahtar)):
             continue
         boyut_denetle(b)
@@ -161,6 +169,21 @@ def topla(b: sqlite3.Connection, hub: dict, butce: ki.Butce, tazele: bool = Fals
         kd.yaz(b, p.anahtar, kd.Hub(p.hub, p.adres, hub["ad"], hub["lisans"]), satirlar)
         b.commit()
     return atlanan
+
+
+def bayat_sil(b: sqlite3.Connection, kayitlar: list[str], kalan: set[str] | None = None) -> int:
+    """`kayitlar`daki (hub kaydı adı) hub'ların `kalan` dışındaki parçaları silinir (`kalan` yoksa
+    hepsi: kayıttan çıkan ya da elenen hub); silinen parça sayısı. Commit edilir."""
+    parcalar = {p for (p,) in b.execute(
+        "SELECT DISTINCT b.parca FROM bolum b JOIN hub h ON h.ad = b.hub "
+        "WHERE h.kayit IN (SELECT value FROM json_each(?))", (json.dumps(kayitlar),))}  # fmt: skip
+    silinen = sorted(parcalar - (kalan or set()))
+    for parca in silinen:
+        kd.parca_sil(b, parca)
+    b.execute("DELETE FROM hub WHERE kayit IN (SELECT value FROM json_each(?)) "
+              "AND ad NOT IN (SELECT hub FROM bolum)", (json.dumps(kayitlar),))  # fmt: skip
+    b.commit()
+    return len(silinen)
 
 
 def kopya_kumeleri(ciftler: list[tuple[str, str]]) -> dict[str, str]:
@@ -235,6 +258,10 @@ def kur(arg: argparse.Namespace) -> str:
         butce, notlar = ki.Butce(arg.istek), []
         for hub in secilen:
             notlar += _hub_topla(b, hub, butce, arg)
+        alinan = {h["ad"] for h in hublar()}  # kayıttan çıkan ya da elenen hub'ın satırı kalmaz
+        kayitsiz = [k for (k,) in b.execute("SELECT DISTINCT kayit FROM hub") if k not in alinan]
+        if silinen := bayat_sil(b, kayitsiz):
+            notlar.append(f"kayıtta olmayan hub: bayat {silinen} parça silindi")
         ozet = dizinle(b, arg.katalog)
     if yerlesmedi := yerine_koy(kopya, arg.cikis):
         notlar.append(yerlesmedi)
