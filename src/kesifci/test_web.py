@@ -56,14 +56,18 @@ def test_claude_yalniz_web_araclariyla_codex_search_ve_salt_okur(monkeypatch):
         return 0, json.dumps(cikti), ""
 
     monkeypatch.setattr(claude_cli, "kos", claude_kos)
+    monkeypatch.setattr(_dis.bilesim, "sarici_sec", lambda *_, **__: None)  # yalıtım yok
     with pytest.raises(web.WebYok, match="yalıtım kapalı"):  # bileşim koruyucusu: model çağrılmaz
         web._claude("ihtiyaç", 5)
     assert komutlar == []
-    monkeypatch.setattr(_dis.bilesim, "sarici", lambda *_: lambda komut, _dizin: komut)
+    secilen = []
+    monkeypatch.setattr(_dis.bilesim, "sarici_sec", lambda *_, web: secilen.append(web) or (
+        lambda komut, _dizin: komut))  # fmt: skip
     assert web._claude("ihtiyaç", 5) == {"candidates": []}
     tools = komutlar[0][komutlar[0].index("--tools") + 1]
     ayar = json.loads(komutlar[0][komutlar[0].index("--settings") + 1])["permissions"]
     assert tools == "WebSearch,WebFetch" and ayar["allow"] == ["WebSearch", "WebFetch"]
+    assert secilen == [True]  # web koşusu kendi yalıtımını seçer (Mac'te Seatbelt)
     assert "Read(~/.ssh/**)" in ayar["deny"]  # bileşimin sır yolu yasakları korunur
     assert "--permission-mode" in komutlar[0]
     arac = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
