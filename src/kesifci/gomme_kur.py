@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from omurga.kesif import gomme
+from omurga.kesif import gomme, gomme_ara
 
 PARCA, HARF = 8192, 256
 BELGELER = "SELECT id, ad, aciklama, konular, brew, yildiz FROM repo WHERE yildiz >= ? ORDER BY id"
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> None:
     dizin.mkdir(parents=True, exist_ok=True)
     parcalar = sorted(dizin.glob("p-[0-9]*.npz"))
     var = {int(i) for p in parcalar for i in np.load(p)["id"]}
-    satirlar, kodla = eksikler(arg.esik, var), gomme.kodlayici()
+    satirlar, kodla = eksikler(arg.esik, var), gomme_ara.kodlayici()
     no = len(parcalar)
     for b in range(0, len(satirlar), PARCA):
         parca = satirlar[b : b + PARCA]

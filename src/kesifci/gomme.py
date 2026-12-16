@@ -1,28 +1,20 @@
 """Gömme kanalı (deney t12, I-409): yalnız `--derin`'de, isteğe bağlı. Katalogun (yıldız ≥ 50,
 tarifliler) `bge-small-en` gömmeleri `gomme_yolu()` altında parça dosyalarında (`p-NNNN.npz`:
-`vek` float16 birim, `id` katalog satırı, `yildiz`); üretimi `gomme_kur`. Sorgu kaba taramadır:
-kosinüs + `BETA`·log10(yıldız + 10). Bağımlılık isteğe bağlı grup (`uv sync --group gomme`),
-yalnız kullanılınca yüklenir (`_modul`); dizin yoksa kanal kapalı (`acik`, sonuç gömmesizle
-aynı), dizin varken paket ya da model yoksa `Uygulanamaz` (çağıran nedeni yazar, sessiz
-atlanmaz). Bellek: dizin ≈ 650 MB, süreçte bir kez yüklenir. Az bilinen sette hakem havuzuna
-D'de 7 → 11 doğru cevap (40 satır), doğrulama setinin C katmanında 11 → 13; A, B ve E'de
+`vek` float16 birim, `id` katalog satırı, `yildiz`); üretimi `gomme_kur`, araması ayrı süreçte
+(`gomme_ara`). Dizin yoksa kanal kapalı (`acik`, sonuç gömmesizle aynı); dizin varken paket yoksa ya
+da arama düşerse `Uygulanamaz` (çağıran nedeni yazar, sessiz atlanmaz). Az bilinen sette hakem
+havuzuna D'de 7 → 11 doğru cevap (40 satır), doğrulama setinin C katmanında 11 → 13; A, B ve E'de
 değişmedi."""
 
 import contextlib
-import functools
-import importlib
 import pathlib
 import sqlite3
-from collections.abc import Callable
-from typing import Any
+import sys
 
 from omurga.kesif import katalog as kc
-from omurga.kesif._dis import Uygulanamaz
+from omurga.kesif._dis import Hata, Taranamadi, Uygulanamaz, ZamanAsimi, calistir, json_oku
 
-MODEL = "BAAI/bge-small-en-v1.5"
-ONEK = "Represent this sentence for searching relevant passages: "
-BETA, PARCA = 0.03, 50_000
-Kodla = Callable[[list[str]], Any]  # metinler → (n, boyut) birim vektörler
+SURE = 60  # arama süreci (sn): dizin ve model yükleme ≈ 3-5 sn
 
 
 def gomme_yolu() -> pathlib.Path:
@@ -36,50 +28,14 @@ def acik() -> bool:
     return any(gomme_yolu().glob("p-[0-9]*.npz"))
 
 
-def _modul(ad: str) -> Any:
-    """İsteğe bağlı paket yalnız gömme gerçekten kullanılınca yüklenir (hızlı kip yavaşlamaz);
-    yoksa `Uygulanamaz`."""
+def ara(sorgu: str, azami: int) -> list[int]:
+    """`gomme_ara`'nın ayrı süreçteki cevabı: katalog satır numaraları, puan sırasıyla."""
+    komut = [sys.executable, "-m", "omurga", "gomme-ara", f"--azami={azami}", "--", sorgu]
     try:
-        return importlib.import_module(ad)
-    except ImportError as hata:
-        raise Uygulanamaz("gömme paketi kurulu değil (uv sync --group gomme)") from hata
-
-
-@functools.cache
-def kodlayici() -> Kodla:
-    """fastembed kodlayıcısı; paket yoksa `Uygulanamaz`."""
-    np, fastembed = _modul("numpy"), _modul("fastembed")
-    gomucu = fastembed.TextEmbedding(MODEL, cache_dir=str(gomme_yolu() / "model"), threads=4)
-
-    def kodla(metinler: list[str]) -> Any:
-        v = np.stack(list(gomucu.embed(metinler, batch_size=64))).astype(np.float32)
-        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
-
-    return kodla
-
-
-@functools.cache
-def dizin(yol: pathlib.Path) -> tuple[list[Any], Any, Any]:
-    """(vektör parçaları, katalog satır no, log10(yıldız + 10)); parça yoksa `Uygulanamaz`."""
-    parcalar = sorted(yol.glob("p-[0-9]*.npz"))
-    if not parcalar:
-        raise Uygulanamaz(f"gömme dizini bu makinede yok ({yol}; kur: omurga gomme-kur)")
-    np = _modul("numpy")
-    yuklu = [np.load(p) for p in parcalar]
-    idler = np.concatenate([z["id"] for z in yuklu])
-    yildiz = np.concatenate([z["yildiz"] for z in yuklu]).astype(np.float32)
-    return [z["vek"] for z in yuklu], idler, np.log10(yildiz + 10)
-
-
-def ara(sorgu: str, azami: int, kodla: Kodla | None = None) -> list[int]:
-    """Puanı en yüksek `azami` katalog satırının no'su, puan sırasıyla."""
-    vek, idler, logy = dizin(gomme_yolu())
-    np = _modul("numpy")
-    q = (kodla or kodlayici())([ONEK + sorgu])[0]
-    puan = np.concatenate([v[b : b + PARCA].astype(np.float32) @ q for v in vek
-                           for b in range(0, len(v), PARCA)]) + BETA * logy  # fmt: skip
-    en = np.argsort(-puan)[:azami]
-    return [int(idler[i]) for i in en]
+        return [int(i) for i in json_oku(calistir(komut, zaman_asimi=SURE), tur=list)]
+    except (Hata, ZamanAsimi, Taranamadi) as hata:
+        neden = str(getattr(hata, "stderr", None) or "gömme araması cevap vermedi").splitlines()
+        raise Uygulanamaz(neden[-1][:120]) from hata
 
 
 SATIR = (  # katalog.katalog_adayi'nin beklediği sütunlar
