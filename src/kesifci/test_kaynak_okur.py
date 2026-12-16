@@ -100,3 +100,13 @@ def test_genel_bag_yazisi_ad_olmaz_sorgu_ayri_sayfa():
     md = "## R\n- [[Paper](https://p.example/x)] [Tool](https://t.example) - d\n- [GitHub](https://g.example)\n"
     assert [(s.ad, s.adres) for s in ko.markdown(md, "k")] == [("Tool", "https://t.example")]
     assert ko.anahtar("https://o.example/f?id=1") != ko.anahtar("https://o.example/f?id=2")
+
+
+def test_best_of_html_satiri():
+    md = (
+        '## Data\n<details><summary><b><a href="https://github.com/ijl/orjson">orjson</a></b> '
+        '(🥈34) - Fast JSON. <code><a href="http://bit.ly/x">Apache-2</a></code></summary>\n'
+    )
+    (s,) = ko.markdown(md, "https://github.com/o/best-of-python")
+    assert (s.ad, s.adres, s.bolum) == ("orjson", "https://github.com/ijl/orjson", "Data")
+    assert s.aciklama.startswith("orjson (🥈34) - Fast JSON")

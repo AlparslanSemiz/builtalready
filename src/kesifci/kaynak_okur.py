@@ -17,7 +17,7 @@ from omurga.kesif.tarif import github_adi
 
 METIN_AZAMI, SATIR_AZAMI, BAYT_AZAMI = 400, 50_000, 4 << 20  # tek alan, tek belge
 BASLIK = re.compile(r"^(#{1,6})\s+(.*?)[\s#]*$")
-MADDE = re.compile(r"^\s*(?:[-*+]|\d+\.|\|)\s")
+MADDE = re.compile(r"^\s*(?:(?:[-*+]|\d+\.|\|)\s|<(?:details|li|tr|td)\b)")  # HTML: best-of
 BAG = re.compile(r"!?\[([^\]]*)\]\(\s*<?(https?://[^)\s>]+)>?[^)]*\)")
 ISARET = re.compile(r"<[^>]*>|[*_`|]+|\s/\s*$")
 ETIKET = re.compile(r"<[^>]+>")
@@ -104,7 +104,7 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
             if dislanan is None or not dislanan.search(bolum):
                 adres = f"https://github.com/{d}" if (d := github_adi(satir)) else bag[1]
                 son = next((b for b in reversed(yol) if b), "")
-                kalan = satir[satir.find(bag[1]) + len(bag[1]) :].lstrip(")*>")
+                kalan = satir[satir.find(bag[1]) + len(bag[1]) :].lstrip(')*>"')
                 yield Satir(bolum, f"{kok}#{capa(son)}" if son else kok, duz(bag[0], 120),
                             adres, duz(kalan))  # fmt: skip
 
@@ -112,10 +112,13 @@ def markdown(metin: str, kok: str, dislanan: re.Pattern[str] | None = None) -> I
 def _ilk_bag(satir: str) -> tuple[str, str] | None:
     """Satırın adlı ilk http(s) bağlantısı (yazı, adres); rozet, görsel ve genel yazılı ("paper",
     "GitHub", "PyPI") bağlantı değil: o satır araç adı taşımıyorsa alınmaz."""
-    for m in BAG.finditer(satir):
-        yazi = m.group(1).strip().lstrip("[").strip()
-        if not m.group(0).startswith("!") and http_mi(m.group(2)) and yazi and not genel_mi(yazi):
-            return yazi, m.group(2)
+    baglar = [(m.start(), m.group(1), m.group(2)) for m in BAG.finditer(satir)
+              if not m.group(0).startswith("!")]  # fmt: skip
+    baglar += [(m.start(), duz(m.group(2), 120), m.group(1)) for m in HTML_BAG.finditer(satir)]
+    for _, ham_yazi, adres in sorted(baglar):
+        yazi = ham_yazi.strip().lstrip("[").strip()
+        if http_mi(adres) and yazi and not genel_mi(yazi):
+            return yazi, adres
     return None
 
 
