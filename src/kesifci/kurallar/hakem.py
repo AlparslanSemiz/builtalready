@@ -10,6 +10,7 @@ etkileyemez); dil koşulu GitHub'ın `language` alanından. İlk koşul işin ke
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,6 +19,11 @@ from omurga.kesif.kurallar.amac import Amac, Kosul
 from omurga.kesif.kurallar.temel import Aday
 
 HAVUZ, README_AZAMI, TAM_README, BAS_README = 25, 1200, 20_000, 8_000
+SINIR_AZAMI, ALINTI_SATIRI = 400, 20  # harf: sınırlama cümleleri toplamı; en kısa satır
+SINIRLAMA = re.compile(
+    r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
+    r"(?:is|are) not supported|(?:does|do)(?: not|n['’]t) support|kapsam dışı\w*|"
+    r"desteklenm(?:ez|iyor))\b", re.I)  # fmt: skip
 SIRA = {"uygun": 0, "is_kanitli": 1, "kismen": 2, "bilinmiyor": 3, "": 3, "varsayim_ihlal": 4,
         "elendi": 6}  # fmt: skip
 ISTEM = """You review whether existing open-source tools satisfy a software need.
@@ -65,8 +71,23 @@ def aday_verisi(a: Aday) -> dict[str, Any]:
         "description": "" if aciklama == "?" else aciklama[:300],
         "topics": list(a.get("konular") or [])[:15],
         "language": str(a.get("dil") or ""),
-        "readme": str(readme)[:azami],
+        "readme": str(readme)[: azami + SINIR_AZAMI],
     }
+
+
+def sinirlamalar(metin: str) -> str:
+    """README'nin "desteklenmiyor, kapsam dışı, sınırlamalar" cümleleri (en çok `SINIR_AZAMI` harf,
+    düz metin): sonda duran bu not hakemin gördüğü girişe girmezse şartı çiğneyen araç "uygun"
+    kalıyordu (kilitli L2, 16.12: "kanunlar kapsam dışıdır")."""
+    secilen, boy = [], 0
+    for satir in metin[: TAM_README * 5].splitlines():
+        duz = " ".join(re.sub(r"[#*_`>|]", "", satir[:400]).split())
+        if SINIRLAMA.search(duz) and len(duz) >= ALINTI_SATIRI and duz not in secilen:
+            secilen.append(duz[: SINIR_AZAMI // 2])
+            boy += len(secilen[-1]) + 1
+            if boy >= SINIR_AZAMI:
+                break
+    return " ".join(secilen)[:SINIR_AZAMI]
 
 
 def odakli_readme(metin: str, terimler: set[str]) -> str:
@@ -120,7 +141,12 @@ def dogrulanan(a: Aday, kosul: list[Kosul], denetimler: list[dict[str, Any]]) ->
     dizi = kanit.metin(v["description"], v["readme"])
     durum = dict.fromkeys(range(1, len(kosul) + 1), "unknown")
     for d in denetimler:
-        if d["c"] in durum and kanit.yonlu(kosul[d["c"] - 1], d, dizi, v["name"]):
+        if d["c"] not in durum:
+            continue
+        k = kosul[d["c"] - 1]
+        if kanit.yonlu(k, d, dizi, v["name"]) or (
+            (k["tur"], d["s"]) == ("is", "met") and kanit.metinde_gecer(k["metin"], dizi)
+        ):
             durum[d["c"]] = d["s"]
     for i, k in enumerate(kosul, 1):
         if k.get("alan") == "dil":

@@ -138,6 +138,16 @@ def olumlu_kosul(kosul_metni: str) -> bool:
     )
 
 
+def metinde_gecer(is_metni: str, dizi: list[str]) -> bool:
+    """İşin bütün anlamlı sözcükleri (en az iki) adayın metninde olumsuzlanmadan geçiyor mu: hakem
+    işi doğrulayıp alıntıyı eksik kopyaladıysa (umami) ikinci, sözcüğe dayalı tanık."""
+    sozler = _anlamli(is_metni)
+    return len(sozler) >= 2 and all(
+        any(_ayni_kok(a, _govde(s)) and not _olumsuz_mu(dizi, i) for i, s in enumerate(dizi))
+        for a in sozler
+    )
+
+
 class Anis(NamedTuple):
     """Alıntının koşulun sözcüğünü anışı: `var` en az bir kez olumsuzlanmadan; `yok` anıyor ve
     alıntıda olumsuzluk var. Uzun alıntıda ikisi birden olabilir; hiç anmıyorsa ikisi de False."""

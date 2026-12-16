@@ -425,3 +425,21 @@ def test_ikinci_bakis_kisa_readmeli_tanidik_araci_geri_getirir_parcali(modelli, 
     uygun = {ad for ad, e in etiketler.items() if e == "uygun"}
     assert uygun == next(p for p in ikinciler if "o/d0" in p)
     assert any("cevapsız 5" in n for n in s["hakem"]["notlar"])
+
+
+def test_eski_adla_tahmin_listedeki_depoyu_ikinci_kez_eklemez(modelli, monkeypatch):
+    depo = {"full_name": "o/iyi", "html_url": "https://github.com/o/iyi", "stargazers_count": 5}
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: json.dumps(depo))
+    s = sonuc() | {"ad_tahmini": {"verilen": ["eski/iyi"], "bulunan": []}}
+    assert hakem.ad_tahminleri(s) == (["o/iyi"], 0, 0)
+    assert [a["ad"] for a in s["adaylar"]] == ["o/node", "o/iyi"]
+
+
+def test_readme_okunurken_sondaki_sinirlama_isteme_girer(modelli, monkeypatch):
+    uzun = (
+        "# x\n" + "A markdown linter for everyone. " * 60 + "\n\nHTML is not supported here at all."
+    )
+    monkeypatch.setattr(ovm.kk, "gh_oku", lambda *a, **k: uzun)
+    adaylar = [{"ad": "o/x", "aciklama": "x"}]
+    assert hakem.readme_oku(adaylar) == 0
+    assert kh.aday_verisi(adaylar[0])["readme"].endswith("HTML is not supported here at all.")

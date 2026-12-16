@@ -312,3 +312,16 @@ def test_is_tek_konudan_kanitlanir_dagilmis_konulardan_degil():
     assert kanit.is_konusu("static site generation", ["go", "static-site-generator"])  # hugo
     assert not kanit.is_konusu("static site generation", ["static", "site", "generator"])
     assert not kanit.is_konusu("monitoring", ["monitoring"])  # tek sözcük fazla genel
+
+
+def test_is_alintisi_eksik_kopyalansa_da_sozcukleri_metindeyse_kanitli():
+    """umami (gerçek koşu): hakem "met" dedi, alıntıyı birebir kopyalamadı."""
+    kosul = [{"tur": "is", "metin": "self-hosted web analytics", "kaynak": "girdi"},
+             {"tur": "must", "metin": "self-hosted web analytics", "kaynak": "girdi"}]  # fmt: skip
+    aday = {"ad": "o/x", "aciklama": "Web and product analytics platform.", "konular": [],
+            "dil": "", "readme_hakem": "Self-hosted on your server, or in the cloud."}  # fmt: skip
+    denetim = [{"c": c, "s": "met", "q": "self-hosted or in the cloud"} for c in (1, 2)]
+    assert kh.dogrulanan(aday, kosul, denetim) == {1: "met", 2: "unknown"}  # yalnız iş
+    assert kh.dogrulanan(aday, kosul, []) == {1: "unknown", 2: "unknown"}  # hakem demediyse yok
+    yok = aday | {"readme_hakem": "It is not self-hosted."}
+    assert kh.dogrulanan(yok, kosul, denetim)[1] == "unknown"

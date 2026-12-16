@@ -196,21 +196,25 @@ def ad_tahminleri(sonuc: dict[str, Any]) -> tuple[list[str], int, int]:
     web_aday = [{"ad": a, "kayit": "github", "urller": [], "gerekce": ""} for a in disarida]
     dogru, sayac = web_dogrula.dogrula(web_aday)
     for w in dogru:
-        sonuc["adaylar"].append(w["aday"] | {"kaynak": ["model"]})
+        if w["ad"].lower() not in gorulen:  # eski adla tahmin: depo listede yeni adıyla var
+            sonuc["adaylar"].append(w["aday"] | {"kaynak": ["model"]})
         bulunan.append(w["ad"])
     return bulunan, sayac["okunamadi"], len(disarida) - len(dogru)  # doğrulanan havuzda sayılır
 
 
 def readme_oku(adaylar: list[dict[str, Any]]) -> int:
-    """Havuzdaki depoların README girişi (`readme_hakem`, en çok `kh.README_AZAMI` harf;
-    eşzamanlı, koşu içi tekil okuma). README'si olmayan (404) eksik sayılmaz; öteki hata sayısı
-    döner (kapsam oranına girer, `kurallar/hukum.kapsam`)."""
+    """Havuzdaki depoların README girişi (`readme_hakem`, en çok `kh.README_AZAMI` harf) ve
+    README'nin kendi sınırlama cümleleri (`kh.sinirlamalar`); eşzamanlı, koşu içi tekil okuma.
+    README'si olmayan (404) eksik sayılmaz; öteki hata sayısı döner (kapsam oranına girer,
+    `kurallar/hukum.kapsam`)."""
     eksik = [a for a in adaylar if depo_mu(a["ad"]) and not a.get("readme_hakem")]
     oku = [functools.partial(kk.gh_oku, f"repos/{a['ad']}/readme", ham=True) for a in eksik]
     hata = 0
     for a, cevap in zip(eksik, kk.eszamanli(oku), strict=True):
         try:
-            a["readme_hakem"] = readme_girisi(cevap.result(), kh.README_AZAMI)
+            metin = cevap.result()
+            giris, sinir = readme_girisi(metin, kh.README_AZAMI), kh.sinirlamalar(metin)
+            a["readme_hakem"] = f"{giris} {sinir}" if sinir and sinir not in giris else giris
         except kk.HATA as h:
             hata += not zg.bulunamadi(h)
     return hata
