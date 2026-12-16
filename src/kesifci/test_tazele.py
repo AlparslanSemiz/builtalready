@@ -15,12 +15,8 @@ def _aday(ad, *kaynak, **ek):
     return temel.bos_aday(ad, f"https://github.com/{ad}") | {"kaynak": list(kaynak)} | ek
 
 
-@pytest.fixture
-def rest_yok(monkeypatch):
+def test_tasinan_depo_tek_satir_bayat_olcu_yenilenir(tmp_path, monkeypatch):
     monkeypatch.setattr(kk, "github", lambda yol, *a, **k: pytest.fail(f"REST okuması: {yol}"))
-
-
-def test_tasinan_depo_tek_satir_bayat_olcu_yenilenir(tmp_path, monkeypatch, rest_yok):
     monkeypatch.setitem(toplu.KALICI, "dizin", tmp_path)
     cagri = []
     sahte_gh(monkeypatch, {"facebook/pyrefly": dugum("pyrefly-org/pyrefly"), "o/yok": None,
@@ -46,7 +42,8 @@ def test_tasinan_depo_tek_satir_bayat_olcu_yenilenir(tmp_path, monkeypatch, rest
     assert sonuc["kanal_havuz"] == ["pyrefly-org/pyrefly"]
 
 
-def test_toplu_okuma_kapaliyken_liste_aynen_kalir(rest_yok):
+def test_toplu_okuma_kapaliyken_liste_aynen_kalir(monkeypatch):
+    monkeypatch.setattr(kk, "github", lambda yol, *a, **k: pytest.fail(f"REST okuması: {yol}"))
     adaylar = [_aday("o/a", "hn"), _aday("o/b", "hn", yildiz=3)]
     sonuc = {"adaylar": [dict(a) for a in adaylar]}
     with onbellek.kosu():
