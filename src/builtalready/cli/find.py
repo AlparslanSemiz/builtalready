@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from builtalready.cli import options
-from builtalready.core import render
+from builtalready.core import json_view, render
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
 from builtalready.infra import errors, paths, progress
@@ -84,7 +84,8 @@ def _run(argv: list[str] | None) -> None:
     # The spec from the caller (without a query, its job becomes the query).
     given = need_spec.from_arguments(parser, args)
     options.verify(parser, args)
-    progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
+    if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
+        progress.PROGRESS["head"] = time.monotonic()
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
     _enable_speedups()
     extra: dict[str, Any] = {"starred": True} if args.starred else {}
@@ -97,8 +98,8 @@ def _run(argv: list[str] | None) -> None:
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
     if args.json:
-        output = [render.json_view(item) for item in results]
-        print(json.dumps(output if args.in_house else output[0], ensure_ascii=False, indent=2))
+        output = [json_view.build(item, args.all) for item in results]
+        print(json.dumps(output if args.in_house else output[0], ensure_ascii=False, indent=1))
     else:
         print("\n\n".join(table(item, args.all) for item in results))
     if not all(item["sources_checked"] for item in results):

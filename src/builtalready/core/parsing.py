@@ -276,26 +276,30 @@ def _top(packages: list[dict[str, Any]], field: str) -> int | None:
     return max(counts) if counts else None
 
 
-def _number_text(count: int | None) -> str:
-    return "?" if count is None else f"{count:,}"
+def usage_text(monthly: int | None, dependents: int | None, total: int | None = None) -> str:
+    """The usage cell: downloads (of a month if known, else in total) and dependents."""
+    if monthly is None and dependents is None and total is None:
+        return "?"
+    months = "?/month" if monthly is None else f"{monthly:,}/month"
+    downloads = f"{total:,} in total" if monthly is None and total is not None else months
+    return f"{downloads} · {'?' if dependents is None else f'{dependents:,}'} dependents"
 
 
 def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize ecosyste.ms package records (one repository, one ecosystem): last release date,
-    most monthly downloads and dependent repositories ("?" if unknown), the most downloaded
-    package with its version, and the record's license (`package_license`, for display only).
-    Empty input gives an empty dict."""
+    most downloads and dependent repositories, the most downloaded package with its version, and
+    the record's license (`package_license`, for display only). crates.io counts downloads in
+    total, not per month (`total_downloads`). Empty input gives an empty dict."""
     if not packages:
         return {}
     dates = [package["latest_release_published_at"] or "" for package in packages]
     download, dependents = _top(packages, "downloads"), _top(packages, "dependent_repos_count")
     licenses = packages[0].get("normalized_licenses") or []
-    usage = f"{_number_text(download)}/month · {_number_text(dependents)} dependents"
+    in_total = packages[0].get("downloads_period") == "total"
     return {
         "last_release": max(dates)[:10] or "?",
-        "monthly_downloads": download,
+        "total_downloads" if in_total else "monthly_downloads": download,
         "dependents": dependents,
-        "usage": "?" if download is None and dependents is None else usage,
         "package": (packages[0].get("name"), packages[0].get("latest_release_number")),
     } | ({"package_license": " OR ".join(map(str, licenses))} if licenses else {})
 

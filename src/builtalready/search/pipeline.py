@@ -21,11 +21,13 @@ from builtalready.llm import expansion, judge, need_spec, web_search
 from builtalready.search import registry_match, slots
 from builtalready.sources import (
     catalog,
+    deps_dev,
     enrich,
     github_allowance,
     github_batch,
     homebrew,
     needs,
+    package_names,
     registry,
     remote_search,
     search_budget,
@@ -94,23 +96,32 @@ def scan(
             result = need_spec.without_model(query, single, plan.given)
             if expansion.needs_model(query):
                 result["model"] = "model unavailable: off (--no-model)"
-        web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
-        enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
-        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
-        judged = not plan.off and need_spec.is_enabled(plan.deep)
-        progress.progress("scoring: deps.dev, quality")
-        depsdev = any(source["scanner"] == "depsdev" for source in select_sources(data, area))
-        score_args = (result["candidates"], result["sources_checked"], result["unavailable"])
-        # the deps.dev score runs together with the hub index slots (`beside`)
-        scoring = functools.partial(enrich.score_all, *score_args) if depsdev else None
-        mode = "deep" if plan.deep else "pool" if judged else ""
-        slots.add(result, need_spec.channel_query(query, result), mode, scoring)
-        if judged:
-            enrich.refresh(result, pool_names(result))  # channel candidates added later show once
-            github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
-            judge.evaluate(result, deep=plan.deep)
+        sources = select_sources(data, area)
+        _verify(result, plan, any(source["scanner"] == "depsdev" for source in sources))
         registry_match.mark(data, result)
     return _finish(result, query, budget)
+
+
+def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
+    """The steps after the search: web search and judge (if asked for), today's measures, extra
+    channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
+    query = result["query"]
+    web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
+    enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
+    result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
+    judged = not plan.off and need_spec.is_enabled(plan.deep)
+    progress.progress("scoring: deps.dev, quality")
+    score_args = (result["candidates"], result["sources_checked"], result["unavailable"])
+    # the deps.dev score runs together with the hub index slots (`beside`)
+    scoring = functools.partial(deps_dev.score_all, *score_args) if depsdev else None
+    mode = "deep" if plan.deep else "pool" if judged else ""
+    slots.add(result, need_spec.channel_query(query, result), mode, scoring)
+    if judged:
+        enrich.refresh(result, pool_names(result))  # channel candidates added later show once
+        github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
+        judge.evaluate(result, deep=plan.deep)
+    if depsdev:
+        package_names.add(result["candidates"], result["unavailable"])
 
 
 def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:

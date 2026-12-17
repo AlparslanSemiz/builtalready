@@ -11,7 +11,7 @@ from builtalready.core import parsing, render
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import enrich, remote_search
+from builtalready.sources import deps_dev, enrich, remote_search
 
 QUERY = "markdown link checker"
 
@@ -55,9 +55,9 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
     assert "ecosyste.ms/o/a" in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record
     with pytest.raises(Unavailable):
-        enrich.scorecard("o/a")
+        deps_dev.scorecard("o/a")
     monkeypatch.setattr(remote_search, "fetch", lambda url: fetch("awesome"))
-    assert enrich.scorecard("o/a") == "none"
+    assert deps_dev.scorecard("o/a") == "none"
 
 
 def test_github_search_skips_a_rejected_variant_without_counting_it_missing(monkeypatch):

@@ -8,6 +8,7 @@ import json
 import pytest
 
 from builtalready.cli import find
+from builtalready.core import json_view
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, launcher, web_search
@@ -136,7 +137,7 @@ def test_auto_tries_codex_first_then_claude_once(monkeypatch):
     web_search.add(result, "need", "auto")  # one call per family, in order
     assert asked == ["codex", "claude"] and result["web"]["family"] == "claude"
     assert "claude, single call; failed: codex: usage limit" in result["web"]["note"]
-    assert pipeline.render.json_view(result | {"query": "x"})["web"]["family"] == "claude"
+    assert json_view.build(result | {"query": "x"})["web"]["family"] == "claude"
     monkeypatch.setitem(web_search.ASKERS, "claude", fake("claude", None))
     empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
     web_search.add(empty, "another need", "auto")

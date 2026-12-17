@@ -217,5 +217,24 @@ def prefetch_readmes(names: Sequence[str]) -> None:
                 _put(f"repos/{name}/readme", True, text)
 
 
+def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str, str]]:
+    """Repo name → {file: text} of small files in the root, by GraphQL (if on, like `prefetch`);
+    a file that does not exist is absent."""
+    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not names:
+        return {}
+    if not net.is_installed():
+        return {}
+    body = " ".join(
+        f"f{i}: object(expression: {json.dumps(f'HEAD:{file}')}) {{ ... on Blob {{ text }} }}"
+        for i, file in enumerate(files)
+    )
+    data, found = graphql(query(names, body)), {}
+    for i, name in enumerate(names):
+        blobs = data.get(f"r{i}") or {}
+        texts = {file: (blobs.get(f"f{j}") or {}).get("text") for j, file in enumerate(files)}
+        found[name] = {file: text for file, text in texts.items() if isinstance(text, str)}
+    return found
+
+
 def _not_on_disk() -> str:
     raise Unavailable("not on disk")

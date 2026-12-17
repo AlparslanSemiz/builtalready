@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 
 import pytest
@@ -284,6 +285,7 @@ def test_the_command_prints_its_first_line_at_once_and_stdout_stays_clean(monkey
     monkeypatch.setitem(progress.PROGRESS, "head", None)
     monkeypatch.setitem(progress.PROGRESS, "last", None)
     monkeypatch.setattr(pipeline, "scan", lambda *a, **k: pytest.fail("done"))
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True, raising=False)
     with pytest.raises(pytest.fail.Exception):
         find.main(["markdown link checker", "--json"])
     output = capsys.readouterr()
@@ -396,3 +398,11 @@ def test_a_search_allowance_that_is_waited_for_is_not_a_gap_and_a_skipped_one_is
     assert result["incomplete"] is missing
     skipped = [a for a in result["searches"]["skipped"] if a.endswith(" · allowance")]
     assert bool(skipped) is missing and set(counter.values()) == {min(drop, 1) + 1}
+
+
+def test_small_files_of_several_repositories_come_in_one_request(persistent, monkeypatch):
+    call = []
+    nodes = {"o/a": {"f0": {"text": "{}"}, "f1": None}, "o/b": None}
+    fake_gh(monkeypatch, nodes, call)
+    files = github_batch.read_files(["o/a", "o/b"], ("package.json", "go.mod"))
+    assert files == {"o/a": {"package.json": "{}"}, "o/b": {}} and len(call) == 1

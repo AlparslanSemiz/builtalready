@@ -7,7 +7,6 @@ against the conditions, in parallel calls of `CHUNK` candidates (`judge_calls`);
 order stays, there is no verdict, and the result is incomplete (`render.incomplete_reasons`).
 """
 
-import contextlib
 import functools
 from datetime import UTC, datetime
 from typing import Any
@@ -16,7 +15,14 @@ from builtalready.core import judging, spec_rules, verdict
 from builtalready.core.parsing import is_repo, readme_intro
 from builtalready.infra import concurrency, errors
 from builtalready.llm import calls, judge_calls, routing, second_look
-from builtalready.sources import enrich, extra_evidence, remote_search, search_budget, web_verify
+from builtalready.sources import (
+    enrich,
+    extra_evidence,
+    package_names,
+    remote_search,
+    search_budget,
+    web_verify,
+)
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
 WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused list
@@ -91,9 +97,7 @@ def _risk(result: dict[str, Any]) -> None:
             for candidate in result["candidates"]
             if candidate["name"] == details["candidate"]
         )
-        if "advisories" not in leading:  # not among the first that deps.dev was asked about
-            with contextlib.suppress(*errors.ERRORS):
-                leading["advisories"] = enrich.advisories(leading)
+        package_names.add([leading], result["unavailable"])  # with its known vulnerabilities
         readme = second_look.full_readme(leading)
         details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
 

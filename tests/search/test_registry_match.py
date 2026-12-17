@@ -9,7 +9,7 @@ from builtalready.cli import find
 from builtalready.core import parsing
 from builtalready.infra.net import Unavailable
 from builtalready.search import registry_match
-from builtalready.sources import catalog, enrich, remote_search
+from builtalready.sources import catalog, deps_dev, enrich, remote_search
 
 
 def _repo(name, **extra):
@@ -61,14 +61,14 @@ def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examine
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     candidates, examined, unavailable = _repos(2), [], {}
-    enrich.score_all(candidates, examined, unavailable)
+    deps_dev.score_all(candidates, examined, unavailable)
     assert candidates[1]["scorecard"] == "7.5" and examined == ["deps.dev"]
     assert list(unavailable) == ["deps.dev/o/r0"]  # a key with "/": the source did not fail
     monkeypatch.setattr(
         remote_search, "fetch", lambda *_a, **_k: (_ for _ in ()).throw(Unavailable("503"))
     )
     examined, unavailable = [], {}
-    enrich.score_all(_repos(2), examined, unavailable)
+    deps_dev.score_all(_repos(2), examined, unavailable)
     assert examined == [] and unavailable == {"deps.dev": "503"}
 
 

@@ -4,8 +4,10 @@ missing on GitHub only as a count."""
 import json
 import unicodedata
 
-from builtalready.core import render
-from builtalready.core.parsing import METRICS, empty_candidate, package_summary
+import pytest
+
+from builtalready.core import json_view, render
+from builtalready.core.parsing import METRICS, empty_candidate, package_summary, usage_text
 
 
 def result(n, unavailable=None):
@@ -57,15 +59,27 @@ def test_missing_github_repository_is_only_counted_other_errors_get_a_line():
         assert remaining in text
 
 
-def test_package_record_unknown_usage_is_a_question_mark_and_license_is_separate():
+@pytest.mark.parametrize(
+    ("monthly", "dependents", "total", "text"),
+    [
+        (None, None, None, "?"),
+        (None, 2, None, "?/month · 2 dependents"),
+        (1500, None, 9, "1,500/month · ? dependents"),
+        (None, 0, 263456, "263,456 in total · 0 dependents"),
+    ],
+)
+def test_usage_says_whether_downloads_are_of_a_month_or_in_total(monthly, dependents, total, text):
+    assert usage_text(monthly, dependents, total) == text
+
+
+def test_a_package_record_keeps_total_downloads_apart_and_the_license_separate():
     record = {"latest_release_published_at": "2026-11-01", "downloads": None}
     go = package_summary([record | {"dependent_repos_count": None, "normalized_licenses": ["MIT"]}])
-    assert go["usage"] == "?" and go["monthly_downloads"] is None and go["dependents"] is None
+    assert go["monthly_downloads"] is None and go["dependents"] is None
     assert go["package_license"] == "MIT"
-    half = package_summary(
-        [{"latest_release_published_at": None, "downloads": None, "dependent_repos_count": 2}]
-    )
-    assert half["usage"] == "?/month · 2 dependents" and "package_license" not in half
+    crate = package_summary([{**record, "downloads": 9, "downloads_period": "total"}])
+    assert crate["total_downloads"] == 9 and "monthly_downloads" not in crate
+    assert "package_license" not in crate
 
 
 def test_json_view_drops_internal_fields_and_untrusted_text():
@@ -77,9 +91,28 @@ def test_json_view_drops_internal_fields_and_untrusted_text():
         | internal
         | {"catalog_stale": True, "language": "Go"}
     )
-    output = render.json_view({"query": "x", "candidates": [candidate]})
+    output = json_view.build({"query": "x", "candidates": [candidate]}, everything=True)
     assert "IGNORE" not in json.dumps(output) and output["query"] == "x"
-    assert set(output["candidates"][0]) == {"name", "url", *METRICS, "sources", "language"}
+    fields = {"name", "url", "description", *METRICS, "sources", "language"}
+    assert set(output["candidates"][0]) == fields
+
+
+def test_the_default_json_is_short_enough_for_an_agent():
+    """A deep result had 190,000 characters; agents cut it and saw only the first candidate."""
+    quotes = [{"condition": "c", "state": "met", "quote": "q" * 240, "source": "readme"}] * 8
+    many = [
+        empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}")
+        | {"description": "d" * 5000, "topics": ["t"] * 20, "evidence": quotes, "advisories": []}
+        for i in range(150)
+    ]
+    labels = {candidate["name"]: "fit" for candidate in many}
+    whole = {"query": "x", "candidates": many, "judge": {"verdict": "use", "labels": labels}}
+    short, full = json_view.build(whole), json_view.build(whole, everything=True)
+    assert len(json.dumps(short, indent=1)) < 30_000 < len(json.dumps(full))
+    assert (len(short["candidates"]), short["candidates_total"]) == (json_view.SHOWN, 150)
+    assert short["judge"] == {"verdict": "use"} and full["judge"]["labels"] == labels
+    assert "advisories" not in short["candidates"][0]  # empty
+    assert "evidence" in short["candidates"][0] and "evidence" not in short["candidates"][9]
 
 
 def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():
@@ -95,7 +128,7 @@ def test_json_view_cleans_text():
     """`--json` (ensure_ascii=False) never prints raw C1 or format characters."""
     candidate = empty_candidate("o/a", "https://github.com/o/a") | {"description": "\u009b2J\u200b"}
     s = result(1) | {"query": "q\u202e", "model": "m\x9b", "candidates": [candidate]}
-    text = json.dumps(render.json_view(s), ensure_ascii=False)
+    text = json.dumps(json_view.build(s), ensure_ascii=False)
     assert '"description": "2J"' in text
     assert not any(unicodedata.category(k) in {"Cc", "Cf"} for k in text.replace("\n", ""))
 
@@ -106,7 +139,7 @@ def test_list_count_shows_in_the_usage_cell_and_json():
     rows = render.table(s, []).splitlines()
     assert "| ? · 7 lists |" in next(x for x in rows if "[o/a0]" in x)
     assert "listed_in" not in next(x for x in rows if "[o/a1]" in x)
-    assert render.json_view(s)["candidates"][0]["listed_in"] == 7
+    assert json_view.build(s)["candidates"][0]["listed_in"] == 7
 
 
 def test_free_text_cannot_become_a_link_or_markup_other_output_is_unchanged():

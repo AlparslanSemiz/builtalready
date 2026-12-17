@@ -1,0 +1,63 @@
+"""The `--json` view of a result (pure).
+
+Only the fields listed here reach the output; internal ones (`text`, `rrf`, `readme*`, `catalog*`;
+untrusted recipe and README text) never do. docs/json-output.md describes every field; tests
+compare the two. The default is short: coding agents cut a long output (about 30,000 characters),
+and the whole result of a deep search had 190,000."""
+
+from typing import Any
+
+from builtalready.core import render
+from builtalready.core.parsing import METRICS, sanitize_data
+
+SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
+SHOWN, PROVEN = 10, 5  # candidates in the short form; with quotes
+DESCRIPTION, TOPICS = 300, 8  # characters; topics in the short form
+RESULT_FIELDS = (
+    "schema_version", "query", "candidates", "candidates_total", "incomplete",
+    "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
+    "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
+    "assumptions", "web", "judge",
+)  # fmt: skip
+FIELDS = (
+    "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
+    "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
+    "judge", "evidence", "listed_in", "advisories", "packages",
+)  # fmt: skip
+LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
+
+
+def build(result: dict[str, Any], everything: bool = False) -> dict[str, Any]:
+    """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `FIELDS`), every
+    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`."""
+    candidates = [
+        {field: candidate[field] for field in FIELDS if field in candidate}
+        | {"description": str(candidate.get("description") or "?")[:DESCRIPTION]}
+        for candidate in result["candidates"]
+    ]
+    view = result | {
+        "schema_version": SCHEMA_VERSION,
+        "candidates": candidates,
+        "candidates_total": len(candidates),
+    }
+    view = {field: view[field] for field in RESULT_FIELDS if field in view}
+    if not render.models(result):
+        view.pop("models", None)
+    return sanitize_data(view if everything else _short(view))
+
+
+def _short(view: dict[str, Any]) -> dict[str, Any]:
+    """The first `SHOWN` candidates without empty fields (quotes for the first `PROVEN`), and no
+    lists about the other candidates."""
+    chosen = []
+    for rank, candidate in enumerate(view["candidates"][:SHOWN]):
+        kept = {key: value for key, value in candidate.items() if value not in ("", None, [], {})}
+        kept |= {"topics": kept["topics"][:TOPICS]} if "topics" in kept else {}
+        if rank >= PROVEN:
+            kept.pop("evidence", None)
+        chosen.append(kept)
+    short = view | {"candidates": chosen}
+    for field, long_lists in LONG_LISTS.items():
+        if isinstance(part := view.get(field), dict):
+            short[field] = {key: value for key, value in part.items() if key not in long_lists}
+    return short

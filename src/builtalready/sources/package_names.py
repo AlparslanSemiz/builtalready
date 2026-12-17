@@ -1,0 +1,148 @@
+"""The packages that install the first candidates, and whether each is confirmed (network).
+
+`packages` of a candidate is a list of {manager, name, confirmed_by}; `confirmed_by` is None when
+the repository does not name the package and its origin is not signed. The rules are in
+`core.ownership`; manifests and READMEs come from GitHub, the registry's side from deps.dev."""
+
+import functools
+from collections.abc import Sequence
+from typing import Any
+
+from builtalready.core import ownership, parsing
+from builtalready.core.ownership import Stated
+from builtalready.infra import concurrency, errors
+from builtalready.infra.net import Unavailable, read_json
+from builtalready.sources import deps_dev, enrich, github_batch, homebrew, remote_search
+
+CHECKED = 10  # first candidates
+DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
+    "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
+    "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),
+}
+Packages = list[dict[str, str | None]]
+
+
+def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) -> None:
+    """Write `packages` to the first `CHECKED` candidates; their confirmed package also renews
+    the release date, known vulnerabilities and downloads. A read that fails is a note."""
+    chosen = [
+        candidate
+        for candidate in candidates[:CHECKED]
+        if parsing.is_repo(candidate["name"]) and "packages" not in candidate
+    ]
+    names = [candidate["name"] for candidate in chosen]
+    manifests = github_batch.read_files(names, tuple(ownership.MANIFESTS))
+    github_batch.prefetch_readmes(names)
+    brewed = _homebrew_names() if chosen else {}
+    answers = concurrency.run_concurrently(
+        [
+            functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
+            for candidate in chosen
+        ]
+    )
+    for candidate, answer in zip(chosen, answers, strict=True):
+        found: Packages = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
+        try:
+            found += answer.result()
+        except errors.ERRORS as error:
+            unavailable[f"packages/{candidate['name']}"] = errors.reason_of(error)[:120]
+        if found:
+            candidate["packages"] = found
+
+
+def _homebrew_names() -> dict[str, dict[str, str | None]]:
+    """Repository (lower case) → its most installed formula or cask."""
+    try:
+        records, _ = homebrew.brew_index()
+    except Unavailable:
+        return {}
+    return {
+        repo.lower(): {
+            "manager": "brew" if kind == "formula" else "brew --cask",
+            "name": name.split()[0],  # a cask record also holds its display names
+            "confirmed_by": "homebrew",
+        }
+        for name, _, repo, _, kind in sorted(records, key=lambda record: record[3])
+        if repo
+    }
+
+
+def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> Packages:
+    """One package per ecosystem that the repository states and its registry confirms; without
+    any, the most downloaded package that claims the repository (confirmed only if signed)."""
+    confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
+    for item in ownership.stated(manifests, _readme(candidate["name"])):
+        if item.ecosystem not in confirmed:
+            record = deps_dev.latest(item.ecosystem, item.name)
+            if _origin(record, candidate["name"]) is not None:
+                confirmed[item.ecosystem] = (item, record)
+    if confirmed:
+        _renew(candidate, *next(iter(confirmed.values())))
+        return [
+            {"manager": item.ecosystem, "name": item.name, "confirmed_by": item.source}
+            for item, _ in confirmed.values()
+        ]
+    name = (candidate.get("package") or (None,))[0]
+    if not name:
+        return []
+    record = deps_dev.version_record(candidate)
+    candidate["advisories"] = _advisories(record)
+    signed = _origin(record, candidate["name"])
+    proof = "attestation" if signed else None
+    return [{"manager": candidate["ecosystem"], "name": name, "confirmed_by": proof}]
+
+
+def _readme(repo: str) -> str:
+    try:
+        return remote_search.read_github(f"repos/{repo}/readme", raw=True)
+    except Unavailable as error:
+        if enrich.is_not_found(error):
+            return ""
+        raise
+
+
+def _origin(record: dict[str, Any], repo: str) -> bool | None:
+    """Is the repository the signed origin of the version (None: the record does not name it)? An
+    old name of the repository counts, if GitHub redirects it."""
+    origins = ownership.origins(record)
+    if (signed := origins.get(repo.lower())) is not None:
+        return signed
+    parts = set(repo.lower().split("/"))
+    for other, is_signed in origins.items():
+        if parts & set(other.split("/")) and enrich.current_name(other).lower() == repo.lower():
+            return is_signed
+    return None
+
+
+def _advisories(record: dict[str, Any]) -> list[str]:
+    """Ids of the known vulnerabilities in this version (deps.dev, from OSV)."""
+    return [entry["id"] for entry in record.get("advisoryKeys") or []]
+
+
+def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -> None:
+    """Facts of the confirmed package. The downloads are asked only if the known ones are missing
+    or belong to another package of the repository; the larger number stays."""
+    candidate["advisories"] = _advisories(record)
+    candidate["last_release"] = str(record.get("publishedAt") or candidate["last_release"])[:10]
+    known = (candidate.get("package") or (None,))[0]
+    same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])
+    if same and candidate.get("monthly_downloads") is not None:
+        return
+    count = _downloads(item)
+    if count is not None and count > (candidate.get("monthly_downloads") or 0):
+        candidate["monthly_downloads"] = count
+        candidate["usage"] = parsing.usage_text(count, candidate.get("dependents"))
+
+
+def _downloads(item: Stated) -> int | None:
+    """Downloads of the last month from the registry's own statistics; None if not available."""
+    if item.ecosystem not in DOWNLOADS:
+        return None
+    address, path = DOWNLOADS[item.ecosystem]
+    try:
+        data: Any = read_json(remote_search.read_https(address.format(item.name)))
+        for key in path:
+            data = data[key]
+    except (*errors.ERRORS, KeyError, TypeError):
+        return None
+    return data if isinstance(data, int) else None

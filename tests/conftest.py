@@ -25,7 +25,7 @@ from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, routing
 from builtalready.search import channels, pipeline
 from builtalready.sources import catalog as catalog_source
-from builtalready.sources import hub_index, registry, remote_search
+from builtalready.sources import homebrew, hub_index, registry, remote_search
 
 
 def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:
@@ -91,6 +91,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         socket, "getaddrinfo", _forbidden("dns")
     )  # the name lookup before the connection too
     monkeypatch.setattr(net, "is_installed", lambda: False)  # GitHub calls go to HTTPS, not to `gh`
+    monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))  # 50 MB; an empty index
     monkeypatch.setattr(codex_cli, "execute", _forbidden("codex"))
     monkeypatch.setattr(
         claude_cli, "execute", _forbidden("claude")

@@ -3,15 +3,21 @@
 The command line and this JSON are the interface of builtalready. The Python modules are not: they may change in any version.
 
 `builtalready "<need>" --json` prints one object; `--in-house <name>` prints a list with one object per saved query. All texts
-are cleaned of control characters. Adding a field is compatible; removing or renaming one is listed in the
-[changelog](../CHANGELOG.md).
+are cleaned of control characters. Adding a field is compatible; removing a field, renaming it or changing its meaning raises
+`schema_version` and is listed in the [changelog](../CHANGELOG.md).
+
+The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
+output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
+every field, the list of the web search and the label of every judged candidate.
 
 ## Result
 
 | Field | Type | Meaning |
 |---|---|---|
+| `schema_version` | number | version of this format, now 1 |
 | `query` | string | what was searched |
 | `candidates` | list | ranked candidates, see below |
+| `candidates_total` | number | how many were found; `--all` shows them |
 | `incomplete` | bool | something important was unavailable (exit code 3) |
 | `incomplete_reasons` | list of strings | why |
 | `sources_checked` | list of strings | sources that answered |
@@ -35,7 +41,8 @@ are cleaned of control characters. Adding a field is compatible; removing or ren
 | `description`, `topics`, `language` | as given by the source |
 | `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
 | `license` | SPDX id, `none` or `NOASSERTION` |
-| `usage`, `monthly_downloads`, `dependents` | how much it is used |
+| `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
+| `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard, if deps.dev has one |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
@@ -46,9 +53,21 @@ are cleaned of control characters. Adding a field is compatible; removing or ren
 | `moved_to` | the new name, if the repository moved |
 | `in_registry` | its status in your registry |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `homepage or list` or `github` (language, license or topics, no quote) |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote) |
 
 A value that is not known is `?` or missing. Nothing is made up.
+
+## Packages
+
+A package can name any repository as its source, so a similar name is not proof. `confirmed_by` says why the package belongs to
+the repository (first 10 candidates):
+
+| `confirmed_by` | Meaning |
+|---|---|
+| `manifest`, `readme` | the repository names the package in its own manifest or in an install command, and the registry points back |
+| `homebrew` | the formula or cask is in the reviewed Homebrew index |
+| `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
+| null | nothing on the repository's side names it; check before you install it |
 
 ## Judge
 

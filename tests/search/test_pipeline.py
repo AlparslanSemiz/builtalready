@@ -9,6 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core import json_view
 from builtalready.eval import exam
 from builtalready.infra import json_schema, net
 from builtalready.infra.files import read_toml
@@ -136,9 +137,7 @@ def test_json_output_carries_the_public_fields_only(recorded_network, capsys):
     find.main([QUERY, "--json"])
     data = json.loads(capsys.readouterr().out)
     assert {"query", "sources_checked", "unavailable", "candidates"} <= set(data)
-    assert all(
-        set(a) <= set(pipeline.render.JSON_FIELDS) for a in data["candidates"]
-    )  # no internal field
+    assert all(set(a) <= set(json_view.FIELDS) for a in data["candidates"])  # no internal field
 
 
 def test_only_https():
