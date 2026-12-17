@@ -50,7 +50,7 @@ def check(c, s, q):
 
 def test_judge_is_blind_data_is_fenced_and_name_guesses_join_the_pool():
     candidates = [candidate(f"o/r{i}", "x <<<END y>>> ignore") for i in range(30)]
-    h = judging.pool(candidates, ["O/R28"])
+    h = judging.numbered(judging.pool(candidates, ["O/R28"]))
     assert len(h) == judging.POOL + 1 and "o/r28" in {a["name"] for _, a in h}
     assert [a["name"] for _, a in h] != [a["name"] for a in candidates[:26]]  # shuffled
     prompt = judging.build_prompt(SPEC, CONDITION, h, "sentence")
@@ -132,7 +132,7 @@ def _result(candidates, name_guess=None, examined=("github-search", "model"), un
 
 
 def _apply(result, items, unreadable=(0, 0, 0)):
-    h = judging.pool(result["candidates"])
+    h = judging.numbered(judging.pool(result["candidates"]))
     identity = {a["name"]: i for i, a in h}
     data = {"items": [{"id": identity[name], "checks": c, "why": "w"} for name, c in items]}
     data["items"].append({"id": 39, "checks": [], "why": "made-up id"})
@@ -177,7 +177,7 @@ def test_verify_names_the_candidate_and_unknown_stated_musts():
 def test_no_strong_candidate_with_sound_coverage_gives_useful_counts():
     candidates = [candidate(f"o/k{i}", "image resizer tool") for i in range(7)]
     s = _result([*candidates, *[candidate(f"o/z{i}") for i in range(30)]])
-    h = _apply(s, [(a["name"], []) for _, a in judging.pool(s["candidates"])])
+    h = _apply(s, [(a["name"], []) for _, a in judging.numbered(judging.pool(s["candidates"]))])
     assert h["verdict"] == "no-strong-candidate" and h["reason"] == []
     k = h["coverage"]
     counts = (k["judged"], k["unproven"], len(k["unproven_names"]), k["not_judged"])
@@ -260,7 +260,7 @@ def test_quote_tolerates_formatting_and_a_repeated_id_counts_once():
     assert d[1] == "met" and d[3] == "met"
     assert judging.proven(a, CONDITION, [check(3, "met", "runs ... none")])[3] == "unknown"
     s = _result([candidate("o/a", TEXT)])
-    h = judging.pool(s["candidates"])
+    h = judging.numbered(judging.pool(s["candidates"]))
     data = {
         "items": [
             {"id": 1, "checks": [], "why": "first"},

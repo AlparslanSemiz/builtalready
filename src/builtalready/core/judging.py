@@ -130,15 +130,18 @@ def focused_text(
     return PARAGRAPH.join(parts[i] for i in sorted(chosen))
 
 
-def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[tuple[int, Candidate]]:
+def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[Candidate]:
     """Return the first `POOL` candidates plus name guesses outside them (the model's own guesses
-    are judged too), shuffled by name hash and numbered from 1, so rank does not leak to the
-    judge."""
-    selected = list(candidates[:POOL])
+    are judged too)."""
     requested = {entry.lower() for entry in names}
-    selected += [entry for entry in candidates[POOL:] if entry["name"].lower() in requested]
+    others = [entry for entry in candidates[POOL:] if entry["name"].lower() in requested]
+    return [*candidates[:POOL], *others]
+
+
+def numbered(candidates: Sequence[Candidate]) -> list[tuple[int, Candidate]]:
+    """Shuffle by name hash and number from 1, so rank does not leak to the judge."""
     shuffled = sorted(
-        selected, key=lambda entry: hashlib.sha256(entry["name"].encode()).hexdigest()
+        candidates, key=lambda entry: hashlib.sha256(entry["name"].encode()).hexdigest()
     )
     return list(enumerate(shuffled, 1))
 

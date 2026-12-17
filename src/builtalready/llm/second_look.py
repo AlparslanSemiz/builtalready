@@ -55,7 +55,7 @@ def run(
         }
         for candidate in selected
     ]
-    pool = judging.pool(full)
+    pool = judging.numbered(full)
     prompts = [
         judging.build_prompt(
             result["spec"], asked_conditions, pool[start : start + CHUNK], result["query"]
