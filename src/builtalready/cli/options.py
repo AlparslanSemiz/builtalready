@@ -25,6 +25,7 @@ other commands (each has its own --help):
   news               new tools of the last days
   chose <owner/name> note which tool you took (`none`: you build it yourself)
   history            your searches and choices; they stay on this machine
+  mcp                serve the search to agents over MCP (stdio)
   exam <file>        measure the hit rate on your own questions
 
 exit codes: 0 complete

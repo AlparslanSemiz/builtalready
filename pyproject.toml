@@ -18,6 +18,7 @@ dependencies = ["jsonschema>=4.26,<5"]
 
 [project.optional-dependencies]
 build = ["duckdb>=2.0,<3"]             # `builtalready setup`: build the local catalog
+mcp = ["mcp>=2.3,<3"]                  # `builtalready mcp`: server for agents without a shell
 embeddings = ["fastembed>=0.10,<0.11", "numpy>=2"]  # semantic channel of `--deep`
 
 [project.scripts]
@@ -31,6 +32,7 @@ build-backend = "uv_build"
 dev = [
     "basedpyright==1.40.2",
     "import-linter==2.17",
+    "mcp==2.3.0",
     "numpy==2.5.5",
     "pytest==9.2.0",
     "ruff==0.17.7",
@@ -81,7 +83,7 @@ include = ["src", "tests"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@pytest.fixture*"]
+ignore_decorators = ["@pytest.fixture*", "@server.tool*"]
 ignore_names = ["handle_*", "https_open", "pytest_*", "response_class"]  # called by the framework
 
 [tool.importlinter]

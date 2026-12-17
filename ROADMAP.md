@@ -43,7 +43,6 @@ Found with builtalready itself on 17 December 2026; all of them are young and ha
 ## Easy to set up
 - [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
 - [ ] Smaller data: measure which files and rows are worth their size
-- [ ] MCP server, so that agents can search without a shell
 - [ ] Configuration file for defaults (language, platform, license rules, own registry)
 - [ ] Claude's web search on Linux: verify the bubblewrap sandbox on a real machine
 - [ ] Windows: find out what is missing, then support it or say so

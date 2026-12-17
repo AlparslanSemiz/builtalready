@@ -9,7 +9,7 @@ Imports only point downwards. `lint-imports` enforces this in CI.
 
 ```mermaid
 flowchart TD
-    cli["<b>cli</b><br>commands, options, setup, status, local history"]
+    cli["<b>cli</b><br>commands, options, setup, status, local history, MCP server"]
     eval["<b>eval</b><br>exams and statistics"]
     builders["<b>builders</b><br>build the local data files"]
     news["<b>news</b><br>weekly scan for new tools"]
