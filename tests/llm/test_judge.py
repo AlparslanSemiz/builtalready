@@ -30,7 +30,7 @@ def result() -> dict[str, Any]:
             "name": name,
             "url": f"https://github.com/{name}",
             "description": "markdown linter",
-            "stars": 5,
+            "stars": 50,
             "sources": ["hn"],
         }
         for name in ("o/node", "o/good")

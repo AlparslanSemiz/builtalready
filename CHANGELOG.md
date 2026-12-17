@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Changed
+- "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the
+  verdict is "verify" and says why.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
