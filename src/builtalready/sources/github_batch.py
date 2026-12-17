@@ -221,10 +221,9 @@ def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str
     """Repo name → {file: text} of small files, by GraphQL requests of `README_BATCH` repos (if on,
     like `prefetch`); a file that does not exist is absent. There is no REST path behind it, so a
     failed request is sent once more."""
-    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not names:
+    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not net.is_installed():
         return {}
-    if not net.is_installed():
-        return {}
+    names = [name for name in names if parsing.is_repo(name)]  # a web candidate may have no repo
     body = " ".join(
         f"f{i}: object(expression: {json.dumps(f'HEAD:{file}')}) {{ ... on Blob {{ text }} }}"
         for i, file in enumerate(files)

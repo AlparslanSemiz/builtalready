@@ -404,5 +404,6 @@ def test_small_files_of_several_repositories_come_in_one_request(persistent, mon
     call = []
     nodes = {"o/a": {"f0": {"text": "{}"}, "f1": None}, "o/b": None}
     fake_gh(monkeypatch, nodes, call)
-    files = github_batch.read_files(["o/a", "o/b"], ("package.json", "go.mod"))
+    names = ["o/a", "a-package-without-a-repository", "o/b"]
+    files = github_batch.read_files(names, ("package.json", "go.mod"))
     assert files == {"o/a": {"package.json": "{}"}, "o/b": {}} and len(call) == 1
