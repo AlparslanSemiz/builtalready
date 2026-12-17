@@ -52,6 +52,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
 | `in_registry` | its status in your registry |
+| `match` | quick search with a model, about 60 candidates: does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |
 | `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote) |
 

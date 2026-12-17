@@ -92,6 +92,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         socket, "getaddrinfo", _forbidden("dns")
     )  # the name lookup before the connection too
     monkeypatch.setattr(net, "is_installed", lambda: False)  # GitHub calls go to HTTPS, not to `gh`
+    monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")  # a model call; it has its own tests
     monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))  # 50 MB; an empty index
     monkeypatch.setattr(codex_cli, "execute", _forbidden("codex"))
     monkeypatch.setattr(

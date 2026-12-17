@@ -13,8 +13,20 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   so that clients do not give up.
 
 ### Changed
+- **Quick search orders by what does the job.** After the search, one short model question (about 4 seconds) sorts about 60
+  candidates by name and description: the first 25 and the best of the small-tool and semantic channels. `match` in the JSON
+  says `yes`, `part` or `no`. A tool that the model names outright counts twice. On the recorded lists of 45 lesser-known
+  tools the right one is now first 38 times instead of 25. For 24 queries that agents really typed, the first five hold 78 %
+  of the fitting tools they could hold instead of 37 %. `BUILTALREADY_RELEVANCE=0` turns it off.
+- Without a model the semantic index, if it was built, takes part in a quick search: 10 of 22 lesser-known tools in the top 10
+  instead of 6.
 - "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the
   verdict is "verify" and says why.
+
+### Fixed
+- Search terms: every word that ends in -ly was dropped as an adverb (Calendly, Plotly, anomaly, weekly); "open source" was
+  searched as two words and brought the most starred repositories of GitHub; words with a hyphen (self-hosted, real-time)
+  never matched the text of a candidate.
 
 ## [0.6.0] - 2026-12-17
 

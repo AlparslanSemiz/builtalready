@@ -42,9 +42,12 @@ sequenceDiagram
     S->>P: candidates, merged by repository
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels
+    P->>M: which of about 60 candidates do the job? (name and description only)
     P->>S: package names of the first candidates (manifest, README, then the registry's side)
     P->>U: table or JSON, with everything that was unavailable
 ```
+
+Without a model the semantic index (if it was built) takes part in the ranking instead of the two model questions.
 
 ## A deep search adds
 

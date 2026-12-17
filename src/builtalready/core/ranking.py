@@ -21,18 +21,27 @@ Dictionary = dict[str, Any]  # `data/dictionary.toml`: filler, languages, synony
 Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_groups`)
 
 
+# Adverbs say how, not what. Only safe endings: a rule for every -ly dropped calendly, plotly,
+# anomaly, assembly and weekly from the search.
+ADVERB = re.compile(
+    r"\w{3,}ally|\w+(?:ively|ously|ently|antly|ably|ibly|edly|ingly|fully|lessly|ately|etely|ectly|"
+    r"actly|ickly|urely|afely|arely)|"
+    r"fully|easily|readily|heavily|really|mostly|nearly|only|simply|properly|remotely|early|likely"
+)
+
+
 def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | None]:
-    """Return the words to search for and a language filter. Filler words and -ly adverbs are
-    dropped; a language name becomes the filter."""
+    """Return the words to search for and a language filter. Filler words and adverbs are dropped,
+    phrases are written as one word ("command line" → cli; "open source" → nothing); a language
+    name becomes the filter."""
     terms, language, filler = [], None, set(dictionary["filler"])
-    for word in re.findall(r"[\w-]+", small(query)):
+    text = small(query)
+    for phrase, word in dictionary.get("phrases", {}).items():
+        text = re.sub(rf"\b{re.escape(phrase)}\b", word, text)
+    for word in re.findall(r"[\w-]+", text):
         if word in dictionary["languages"] and language is None:
             language = dictionary["languages"][word]
-        elif (
-            {word, singular(word)} & filler
-            or (word.endswith("ly") and len(word) > 4)
-            or word in terms
-        ):
+        elif {word, singular(word)} & filler or ADVERB.fullmatch(word) or word in terms:
             continue
         else:
             terms.append(word)
@@ -124,9 +133,10 @@ def relevance(candidate: Candidate, term_groups: Groups) -> float:
         return 0.0
     text = f"{candidate.get('text') or candidate['name']} {candidate.get('readme_intro', '')}"
     text = re.sub(r"[-_/]", " ", text)
-    return sum(any(matched([term], text) for term in group) for group in term_groups) / len(
-        term_groups
+    found = (
+        any(matched([term.replace("-", " ")], text) for term in group) for group in term_groups
     )
+    return sum(found) / len(term_groups)
 
 
 def rrf(rank: int, k: int = 10) -> float:
@@ -151,6 +161,10 @@ def rrf_order(lists: Iterable[Sequence[str]], weights: Sequence[float] = ()) -> 
 # measured (development set top 10: sentence 16/20, short query 18/20; for a Turkish sentence the
 # top 5 were unrelated). With an equal vote it hides what a short query found in one list.
 ORIGINAL_WEIGHT = 0.5
+# A tool that the model names outright is the strongest single sign. Offline on recorded lists:
+# share of fitting tools in the first 5 for queries of real agents 0.42 → 0.50, for everyday needs
+# 0.68 → 0.75; for 45 lesser-known tools first place 25 → 29.
+NAMES_WEIGHT = 2.0
 
 
 def fuse(
@@ -179,7 +193,7 @@ def fuse(
                 merged = [*kept.get("recipes", []), *candidate["recipes"]]
                 kept["recipes"] = list(dict.fromkeys(merged))
     lowered = [[candidate["name"].lower() for candidate in ranked] for _, ranked in labelled]
-    order = rrf_order(lowered, [ORIGINAL_WEIGHT])
+    order = rrf_order(lowered, [ORIGINAL_WEIGHT, *[1.0] * len(extras), NAMES_WEIGHT])
     return [by_name[name] for name in order]
 
 

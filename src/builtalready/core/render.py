@@ -24,7 +24,12 @@ COLUMNS += ("open issues", "owner", "scorecard", "quality notes", "sources", "in
 REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
-STEPS = (("suggestion", "suggestion"), ("web", "web"), ("judge", "judge"))  # model steps, in order
+STEPS = (  # model steps, in order
+    ("suggestion", "suggestion"),
+    ("relevance", "relevance check"),
+    ("web", "web"),
+    ("judge", "judge"),
+)
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -46,7 +51,7 @@ def models(result: dict[str, Any]) -> dict[str, Any] | None:
     """Return the model families to show (recorded by `llm/routing.py`) if more than one model
     step ran or a family failed; None if only the suggestion answered (the model line names it)."""
     families = result.get("models") or {}
-    return families if set(families) - {"suggestion"} else None
+    return families if set(families) - {"suggestion", "relevance"} else None
 
 
 def incomplete_reasons(result: dict[str, Any]) -> list[str]:

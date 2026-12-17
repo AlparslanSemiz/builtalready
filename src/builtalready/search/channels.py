@@ -26,6 +26,9 @@ QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); or
 FIRST = 10  # measured window: the slots take the last places of the first FIRST rows
 POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
 POOL_MAX = 20  # new candidates of all extra channels together
+# The relevance check of a quick search looks at names and descriptions only, so it can see more.
+# Measured: with 30 of the embeddings a lesser-known tool is first 38 times of 45 instead of 36.
+CHECK_PER_CHANNEL, CHECK_MAX = {"embeddings": 30}, 45
 LABEL = "extra channel"
 NOTE_NAME = {
     "dir": "hub-index"
@@ -115,21 +118,24 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
     return remaining[:spot] + moved + remaining[spot:]
 
 
-def into_pool(result: dict[str, Any], lists: dict[str, list[Candidate]]) -> None:
+def into_pool(
+    result: dict[str, Any], lists: dict[str, list[Candidate]], for_check: bool = False
+) -> None:
     """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
-    (`channel_pool`). A candidate that is already further down keeps its row. Above `POOL_MAX`
-    the tail of the last channels is cut, never the main list."""
+    (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). A candidate
+    that is already further down keeps its row. Above the maximum the tail of the last channels is
+    cut, never the main list."""
+    share, most = (CHECK_PER_CHANNEL, CHECK_MAX) if for_check else ({}, POOL_MAX)
     in_pool = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
     listed = {candidate["name"].lower() for candidate in result["candidates"]}
     extras: list[Candidate] = []
-    for candidates in lists.values():
-        new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool][
-            :POOL_PER_CHANNEL
-        ]
+    for channel, candidates in lists.items():
+        new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
+        new = new[: share.get(channel, POOL_PER_CHANNEL)]
         in_pool |= {candidate["name"].lower() for candidate in new}
         extras += new
-    extras = extras[:POOL_MAX]
+    extras = extras[:most]
     result["candidates"] += [
         candidate | {"sources": [*candidate["sources"], LABEL]}
         for candidate in extras

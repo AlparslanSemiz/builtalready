@@ -6,27 +6,15 @@ maintainer has reviewed and approved it.
 ## Next: verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case (in progress: needs that are not in English,
       tools whose README does not say what they do *not* need)
-- [ ] Measure the effect of the latest changes: full README before "use", homepage and list texts as evidence, context no
-      longer counted as a condition
 - [ ] Packages: container images (for self-hosted services the image is what you install; only 5 of 25 READMEs name it, so
       another source is needed), Hex and pub.dev
 - [ ] More requests for the comparison "agent with and without the skill" (five so far), with the size of the own code as the
       result
 
-- [ ] Quick search for the way agents ask ("open source Calendly alternative, self-hosted"): rare words must count more than
-      common ones, and famous but unrelated repositories must not lead (in progress, with a new exam of 64 such needs)
-
-## Ideas from similar tools
-Found with builtalready itself on 17 December 2026; all of them are young and have fewer than 50 stars.
-- [ ] A local re-ranker for the first candidates when no model is free
-      ([RepoRadar](https://github.com/Panther114/RepoRadar) does this after its embedding search)
-- [ ] How others use a library, from code search ([fossick](https://github.com/Lipdog/fossick-mcp))
-
 ## Works when a model is busy
 - [ ] Third model family when Codex and Claude have reached their limits. The Gemini CLI no longer serves personal accounts;
       its successor, the Antigravity CLI, returns structured answers. First prove that its tools can be switched off
-- [ ] Better results without any model: other languages, rare words, synonyms (on 45 lesser-known tools the top 10 has the
-      right one 7 times without a model and 23 times with one)
+- [ ] Better results without any model in other languages than English (the semantic index is English)
 
 ## Finds more
 - [ ] Cover more small repositories: the fresh catalog has about half of those with 10 to 49 stars
