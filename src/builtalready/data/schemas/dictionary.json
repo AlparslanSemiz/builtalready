@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "builtalready/schemas/dictionary.json",
-  "title": "Query dictionary: filler words, languages, generic topics and synonyms (`data/dictionary.toml`)",
+  "title": "Query dictionary: filler words, languages, generic topics, synonyms and phrases (`data/dictionary.toml`)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -38,6 +38,13 @@
           "type": "string",
           "pattern": "^[a-z0-9 -]+$"
         }
+      }
+    },
+    "phrases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]*$"
       }
     }
   },
