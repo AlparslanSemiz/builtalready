@@ -43,3 +43,12 @@ Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m s
 
 `main` is always releasable. Add a line to `CHANGELOG.md` under "Unreleased" with every change a user can notice. A release
 is a tag `vX.Y.Z` that matches the version in `pyproject.toml` and the two `plugin.json` files; the release workflow builds and publishes it.
+
+**What users may rely on:** commands, flags, exit codes, the JSON fields in [docs/json-output.md](docs/json-output.md), the
+environment variables in [docs/configuration.md](docs/configuration.md) and the place of the local files. Python modules are
+not part of it.
+
+- Before 1.0 a minor version may change any of this; the changelog says so in bold.
+- From 1.0 on, something is first marked as deprecated (a line on standard error that names the replacement), stays for at
+  least one minor version and six months, and goes only in a major version.
+- A JSON field that is removed, renamed or gets another meaning raises `schema_version`. New fields do not.

@@ -1,15 +1,30 @@
-name: Missed tool
-description: builtalready did not find a tool that fits
+name: A tool was missed or ranked too low
+description: The most useful report. Every miss becomes a question of the next exam.
 labels: [missed-tool]
 body:
   - type: input
-    id: query
-    attributes: { label: Your query, placeholder: "find broken links in markdown files" }
-    validations: { required: true }
+    id: need
+    attributes:
+      label: What did you search for?
+      description: The exact text, and whether it was a quick or a --deep search.
+    validations:
+      required: true
   - type: input
     id: tool
-    attributes: { label: The tool it should have found, placeholder: "https://github.com/owner/name" }
-    validations: { required: true }
+    attributes:
+      label: Which tool should have been there?
+      placeholder: https://github.com/owner/name
+    validations:
+      required: true
   - type: textarea
-    id: output
-    attributes: { label: Output, description: "Output of the same query with --json, if you can share it" }
+    id: why
+    attributes:
+      label: Why does it fit?
+      description: One or two sentences. If it is your own tool, please say so.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `builtalready --version` and `builtalready status`
+      render: text

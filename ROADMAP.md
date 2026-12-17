@@ -45,10 +45,9 @@ Found with builtalready itself on 17 December 2026; all of them are young and ha
 
 ## Ready for other people
 - [ ] Typed result objects instead of plain dictionaries; a JSON Schema for the output (it has a version field)
-- [ ] Deprecation policy for commands, flags and JSON fields
 - [ ] Choose a license; check names, trademarks and the licenses of all bundled lists
 - [ ] Publish on PyPI with trusted publishing; signed releases
-- [ ] Issue templates, a short video or recording, a comparison with similar tools
+- [ ] A short video or recording
 - [ ] At least three people who are not the author use it for two weeks
 
 ## 1.0: stable
