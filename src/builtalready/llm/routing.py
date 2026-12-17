@@ -10,6 +10,7 @@ answered each step, and why others failed, goes to `result["models"]` (`record`)
 """
 
 import json
+import os
 import re
 import threading
 import time
@@ -23,8 +24,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from builtalready.infra import concurrency, disk_cache, errors, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import cancel, cancellable
+from builtalready.llm import gemini_cli
 
 FAMILIES = ("codex", "claude")  # order for the suggestion and the quick web search
+RESERVE = "gemini"  # suggestions only, when both families fail (why: `gemini_cli`)
 OPPOSITE = {"codex": "claude", "claude": "codex"}
 JUDGE = ("claude", "codex")  # judge order when both families searched
 DEFAULT_S, MAX_S, LATENESS = 15 * 60, 7 * 24 * 3600, 150
@@ -42,7 +45,9 @@ HOUR = re.compile(
     r"\s*(?P<meridiem>[ap]\.?m\b\.?)?(?:\s*\((?P<zone>[\w/+-]+)\))?",
     re.I,
 )
-INSIDE = re.compile(r"try again in\s+(?P<duration>(?:\d+\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I)
+INSIDE = re.compile(
+    r"(?:try again|resets) in\s+(?P<duration>(?:\d+\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I
+)
 UNIT = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTHS = {name: i for i, name in enumerate(MONTH_NAMES, 1)}
@@ -50,8 +55,12 @@ STAMP = re.compile(r"limit reached\|(\d{10})")  # old Claude message: "…|<epoc
 
 
 def in_order(step: str, searcher: Iterable[str] = ()) -> tuple[str, ...]:
-    """The step's families in order: Codex then Claude for suggestion and web; for the judge
-    the searcher's opposite first, then the `JUDGE` order."""
+    """The step's families in order: Codex then Claude for suggestion and web (then the reserve
+    for the suggestion, if it is installed); for the judge the searcher's opposite first, then the
+    `JUDGE` order."""
+    reserve = os.environ.get("BUILTALREADY_RESERVE") != "0" and gemini_cli.is_installed()
+    if step == "suggestion" and reserve:
+        return (*FAMILIES, RESERVE)
     if step != "judge":
         return FAMILIES
     searcher = set(searcher)

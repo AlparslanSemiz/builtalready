@@ -24,7 +24,7 @@ from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.files import read_toml
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
-from builtalready.llm import launcher, routing
+from builtalready.llm import gemini_cli, launcher, routing
 from builtalready.llm.claude_cli import ClaudeRunner
 from builtalready.llm.codex_cli import CodexRunner
 
@@ -124,6 +124,18 @@ def ask_claude(
     return output
 
 
+def ask_gemini(
+    prompt: str, schema_name: str = "suggestion", seconds: float = DEFAULT_TIMEOUT
+) -> dict:
+    """Ask the reserve family one question (only text of the user); without an answer raise
+    `ModelUnavailable`."""
+    data, reason = gemini_cli.ask(prompt, json_schema.read(schema_name), seconds)
+    if data is None or _validator(schema_name)(data):
+        reason = reason or "gemini: the answer does not match the schema"
+        raise ModelUnavailable(routing.reason_of(routing.RESERVE, reason))
+    return data
+
+
 def asker(
     family: str, schema_name: str, seconds: float | None = None, model: str = CLAUDE_MODEL
 ) -> Asker:
@@ -132,6 +144,10 @@ def asker(
     if family == "codex":
         return functools.partial(
             ask_codex, schema_name=schema_name, seconds=seconds or DEFAULT_TIMEOUT
+        )
+    if family == routing.RESERVE:
+        return functools.partial(
+            ask_gemini, schema_name=schema_name, seconds=seconds or DEFAULT_TIMEOUT
         )
     return functools.partial(
         ask_claude, schema_name=schema_name, model=model, seconds=seconds or CLAUDE_TIMEOUT

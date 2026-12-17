@@ -32,6 +32,7 @@ Optional, but each one makes the results better:
 |---|---|
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
+| [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | local data files (about 1.4 GB). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and

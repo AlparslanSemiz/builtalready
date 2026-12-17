@@ -21,8 +21,9 @@ Only the latest version gets fixes.
 |---|---|
 | GitHub, Hacker News, npm, crates.io | the query or search terms made from it |
 | GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, Packagist | names of candidate repositories and packages |
-| the homepage of a candidate whose README says too little (deep mode) | a normal page request, respecting robots.txt |
-| OpenAI or Anthropic, through their CLI, if you use a model | the query and, for the judge, public texts of candidates |
+| the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
+| OpenAI or Anthropic, through their CLI, if you use a model | the query and, for the relevance check and the judge, public texts of candidates |
+| Google, through the Antigravity CLI, if it is installed and both others fail | the query, never text of candidates |
 
 There is no telemetry. The user agent is neutral. Only `PATH`, `HOME`, `LANG` and `USER` are passed to a model CLI. Logins
 stay in the official CLIs; builtalready never reads or stores a token.
@@ -35,6 +36,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 - Candidate texts are fenced with a random-looking marker derived from the text itself.
 - A condition counts as met only if the quoted words really occur in that candidate's own text; the verdict is computed
   by code, not taken from the model.
+- The tools of the Antigravity CLI cannot all be switched off (`search_web` ran in spite of its deny rule in a test). It only
+  gets your own words, never text from outside, and an answer is dropped if a tool ran.
 - Web search is the only step with tools. For Claude it runs inside Seatbelt on macOS: no shell, no home directory
   except the login keychain, HTTPS only. Without a working sandbox Claude gets no web tools. Codex runs read-only with its
   shell switched off.
