@@ -63,9 +63,11 @@ class Unavailable(Exception):
     """The source could not be reached or its answer could not be parsed. `wait` is the server's
     Retry-After in seconds; `http` is the core of the HTTP error, if there was one (`Http`)."""
 
-    def __init__(self, message: str, wait: float | None = None, http: Http | None = None) -> None:
+    def __init__(
+        self, message: str, retry_after: float | None = None, core: Http | None = None
+    ) -> None:
         super().__init__(message)
-        self.wait, self.http = wait, http or Http()
+        self.wait, self.http = retry_after, core or Http()
 
 
 class NotApplicable(Unavailable):
@@ -132,12 +134,12 @@ def _request_error(error: BaseException) -> Unavailable:
     message = str(error)[:120] or type(error).__name__
     if not isinstance(error, urllib.error.HTTPError):
         return Unavailable(message)
-    headers = {k.lower(): str(v) for k, v in (error.headers or {}).items()}
+    headers = {name.lower(): str(value) for name, value in (error.headers or {}).items()}
     try:
         body = error.read(ERROR_BODY).decode("utf-8", "replace")
     except (OSError, ValueError, http.client.HTTPException):
         body = ""
-    quota = {k: headers[k] for k in QUOTA_HEADERS if k in headers}
+    quota = {name: headers[name] for name in QUOTA_HEADERS if name in headers}
     core = Http(error.code, quota, " ".join(f"{error.reason} {body}".split()))
     kind = NotApplicable if error.code in REJECTED else Unavailable
     return kind(message, _retry_after(error), core)
@@ -254,31 +256,31 @@ def _github(path: str, param: dict[str, str | int], raw: bool) -> str:
     permission = _await_search_slot if path.startswith("search/") else None
     accepted = "application/vnd.github.raw" if raw else "application/vnd.github+json"
     if is_installed():
-        arg = ["api", "-X", "GET", path, "-H", f"Accept: {accepted}"]
+        args = ["api", "-X", "GET", path, "-H", f"Accept: {accepted}"]
         for name, value in param.items():
-            arg += ["-f", f"{name}={value}"]
-        return _gh_api(arg, permission)
+            args += ["-f", f"{name}={value}"]
+        return _gh_api(args, permission)
     query = f"?{urllib.parse.urlencode(param)}" if param else ""
     return fetch(
         f"https://api.github.com/{path}{query}", {"Accept": accepted}, permission=permission
     )
 
 
-def _gh_api(arg: list[str], permission: Callable[[], None] | None) -> str:
+def _gh_api(args: list[str], permission: Callable[[], None] | None) -> str:
     """Call `gh api`. An error becomes `Unavailable` (an HTTP 400 or 422 reported by gh becomes
     `NotApplicable`); the HTTP status is read from stderr (`Http`)."""
     try:
         with in_turn():
             if permission:
                 permission()
-            return gh(*arg, timeout=DEFAULT_TIMEOUT)
+            return gh(*args, timeout=DEFAULT_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as error:
         reason = _gh_reason(error)
         codes = re.findall(r"\bHTTP (\d{3})\b", reason)
         state = int(codes[-1]) if codes else None  # the last one
         kind = NotApplicable if state in REJECTED else Unavailable
         core = Http(state, {}, reason[:ERROR_BODY])
-        raise kind(f"{reason} (gh api {arg[3]})"[:160], None, core) from error  # reason first
+        raise kind(f"{reason} (gh api {args[3]})"[:160], None, core) from error  # reason first
 
 
 def _gh_reason(error: BaseException) -> str:

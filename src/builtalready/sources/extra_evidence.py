@@ -53,20 +53,20 @@ def plain_text(html: str) -> str:
     """Plain text of the page: non-empty lines joined with ". ", at most `PAGE_MAX` characters."""
     extractor = _PlainText()
     extractor.feed(html)
-    rows = (" ".join(s.split()) for s in "".join(extractor.chunks).split("\n"))
-    return ". ".join(dict.fromkeys(s for s in rows if s))[:PAGE_MAX]
+    rows = (" ".join(line.split()) for line in "".join(extractor.chunks).split("\n"))
+    return ". ".join(dict.fromkeys(line for line in rows if line))[:PAGE_MAX]
 
 
 def address(raw: object) -> str | None:
     """The home page address to read (http becomes https), or None. Not read: IP addresses, names
     without a dot, addresses with a port or a user, and GitHub itself."""
-    chunk = urllib.parse.urlsplit(str(raw or "").strip())
-    host = chunk.hostname or ""
-    if chunk.scheme not in ("http", "https") or chunk.netloc != host or "." not in host:
+    parts = urllib.parse.urlsplit(str(raw or "").strip())
+    host = parts.hostname or ""
+    if parts.scheme not in ("http", "https") or parts.netloc != host or "." not in host:
         return None
     if host.removeprefix("www.") == "github.com" or _is_ip(host):
         return None
-    return urllib.parse.urlunsplit(("https", host, chunk.path or "/", chunk.query, ""))
+    return urllib.parse.urlunsplit(("https", host, parts.path or "/", parts.query, ""))
 
 
 def _is_ip(host: str) -> bool:
@@ -79,14 +79,14 @@ def _is_ip(host: str) -> bool:
 
 def _allowed(target: str) -> bool:
     """Does robots.txt allow this page? Missing or 4xx: yes; unreadable: no."""
-    rule = urllib.robotparser.RobotFileParser()
+    robots = urllib.robotparser.RobotFileParser()
     try:
-        rule.parse(
+        robots.parse(
             remote_search.read_https(urllib.parse.urljoin(target, "/robots.txt")).splitlines()
         )
     except Unavailable as error:
         return 400 <= (error.http.state or 0) < 500
-    return rule.can_fetch(net.USER_AGENT, target)
+    return robots.can_fetch(net.USER_AGENT, target)
 
 
 def homepage(candidate: Candidate) -> str:
@@ -103,19 +103,25 @@ def add(candidates: list[Candidate], page: bool) -> int:
     """Write `extra_evidence` (the list description, and the home page if `page`) to repos with a
     short README. Returns how many candidates have extra evidence."""
     short = [
-        a for a in candidates if is_repo(a["name"]) and len(a.get("judge_readme") or "") < SHORT
+        candidate
+        for candidate in candidates
+        if is_repo(candidate["name"]) and len(candidate.get("judge_readme") or "") < SHORT
     ]
     try:
         listed = (
-            hub_index.descriptions([a["name"] for a in short])
+            hub_index.descriptions([candidate["name"] for candidate in short])
             if short and hub_index.is_enabled()
             else {}
         )
     except NotApplicable:
         listed = {}
-    read = [functools.partial(homepage, a) for a in short[:PAGE_COUNT]] if page else []
-    pages = [g.result() for g in concurrency.run_concurrently(read)]
+    reads = (
+        [functools.partial(homepage, candidate) for candidate in short[:PAGE_COUNT]] if page else []
+    )
+    pages = [future.result() for future in concurrency.run_concurrently(reads)]
     pages += [""] * (len(short) - len(pages))
-    for a, text in zip(short, pages, strict=True):
-        a["extra_evidence"] = "\n".join(m for m in (listed.get(a["name"].lower()), text) if m)
-    return sum(bool(a["extra_evidence"]) for a in short)
+    for candidate, text in zip(short, pages, strict=True):
+        candidate["extra_evidence"] = "\n".join(
+            part for part in (listed.get(candidate["name"].lower()), text) if part
+        )
+    return sum(bool(candidate["extra_evidence"]) for candidate in short)

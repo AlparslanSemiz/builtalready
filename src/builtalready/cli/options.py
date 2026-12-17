@@ -83,11 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def verify(parser: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
+def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Check the command line: exactly one of a query and `--in-house`; the query has at most
     `QUERY_MAX` characters and contains a search term; `--area` is an area of the registry."""
-    query = (arg.query or "").strip()
-    if bool(arg.in_house) == bool(query):
+    query = (args.query or "").strip()
+    if bool(args.in_house) == bool(query):
         parser.error("give a query or --in-house (exactly one)")
     if query.startswith("--"):  # argparse takes a single argument with spaces for the query
         parser.error(f"a query cannot start with '--' (is it an option?): {sanitize(query)[:60]}")
@@ -96,9 +96,11 @@ def verify(parser: argparse.ArgumentParser, arg: argparse.Namespace) -> None:
     terms, language = ranking.parse_terms(query, remote_search.dictionary())
     if query and not terms and language is None:
         parser.error("the query has no search term (only punctuation or filler words)")
-    areas = {a for k in registry.load()["sources"] for a in registry.areas(k)} - {"general"}
-    if arg.area is not None and arg.area not in areas:
-        parser.error(f"unknown area: {sanitize(arg.area)} (known: {', '.join(sorted(areas))})")
+    areas = {area for source in registry.load()["sources"] for area in registry.areas(source)} - {
+        "general"
+    }
+    if args.area is not None and args.area not in areas:
+        parser.error(f"unknown area: {sanitize(args.area)} (known: {', '.join(sorted(areas))})")
 
 
 def enable_speedups() -> None:

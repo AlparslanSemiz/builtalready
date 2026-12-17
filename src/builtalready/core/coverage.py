@@ -14,10 +14,10 @@ def hit(
     candidates: list[Candidate], accepted: Iterable[str], first: int = 10
 ) -> tuple[int, Candidate] | None:
     """Return (rank, candidate) of the first accepted answer in the top `first`, or None."""
-    accepted_names = {k.lower() for k in accepted}
-    for rank, a in enumerate(candidates[:first], 1):
-        if a["name"].lower() in accepted_names:
-            return rank, a
+    accepted_names = {name.lower() for name in accepted}
+    for rank, candidate in enumerate(candidates[:first], 1):
+        if candidate["name"].lower() in accepted_names:
+            return rank, candidate
     return None
 
 
@@ -33,7 +33,7 @@ def source_note(name: str) -> bool:
 def missing_sources(result: dict[str, Any]) -> list[str]:
     """Return the sources that could not be searched (see `source_note`); any makes a query
     unmeasured."""
-    return [k for k in result["unavailable"] if source_note(k)]
+    return [name for name in result["unavailable"] if source_note(name)]
 
 
 def _source_name(label: str) -> str:
@@ -47,16 +47,16 @@ def evaluate(query: dict[str, Any], result: dict[str, Any]) -> tuple[str, bool, 
     unavailable; otherwise `unmeasured` if any source was unavailable, else `missed`. A source
     found the answer if the answer is among its candidates at any rank. The first accepted name
     is the best answer."""
-    accepted_names = {k.lower() for k in query["accepted"]}
-    finder = {
-        _source_name(e)
-        for a in result["candidates"]
-        if a["name"].lower() in accepted_names
-        for e in a["sources"]
+    accepted_names = {name.lower() for name in query["accepted"]}
+    found_by = {
+        _source_name(source)
+        for candidate in result["candidates"]
+        if candidate["name"].lower() in accepted_names
+        for source in candidate["sources"]
     }
-    holder = hit(result["candidates"], query["accepted"])
-    state = "passed" if holder else ("unmeasured" if missing_sources(result) else "missed")
-    names = [a["name"].lower() for a in result["candidates"]]
+    first_hit = hit(result["candidates"], query["accepted"])
+    state = "passed" if first_hit else ("unmeasured" if missing_sources(result) else "missed")
+    names = [candidate["name"].lower() for candidate in result["candidates"]]
     best = query["accepted"][0].lower()
     rank = names.index(best) + 1 if best in names else None
     return (
@@ -64,10 +64,10 @@ def evaluate(query: dict[str, Any], result: dict[str, Any]) -> tuple[str, bool, 
         bool(rank and rank <= 3),
         [
             query["text"],
-            f"✓ {holder[0]}. {holder[1]['name']}" if holder else STATE[state],
+            f"✓ {first_hit[0]}. {first_hit[1]['name']}" if first_hit else STATE[state],
             f"{rank}." if rank else "-",
-            ", ".join(sorted(finder)) or "-",
-            ", ".join(k for k in result["sources_checked"] if k not in finder) or "-",
+            ", ".join(sorted(found_by)) or "-",
+            ", ".join(name for name in result["sources_checked"] if name not in found_by) or "-",
             ", ".join(result["unavailable"]) or "-",
         ],
     )
@@ -79,28 +79,32 @@ def measurement_report(results: Iterable[tuple[dict[str, Any], dict[str, Any]]])
     Only core queries decide: PASSED (0) if all passed, FAILED (1) if any missed or there are
     none, UNMEASURED (2, run again) if none missed but some were unmeasured. Queries outside the
     core get their own section."""
-    text, decision = [], ("PASSED", 0)
+    lines, decision = [], ("PASSED", 0)
     for title, core in (("Core", True), ("Outside the core (does not decide)", False)):
-        group = [evaluate(s, r) for s, r in results if s["core"] is core]
-        count = {d: sum(g[0] == d for g in group) for d in STATE}
-        summary = ", ".join(f"{n} {STATE[d]}" for d, n in count.items() if n and d != "passed")
-        top3 = sum(g[1] for g in group)
-        text += [
+        group = [evaluate(query, result) for query, result in results if query["core"] is core]
+        count = {state: sum(outcome[0] == state for outcome in group) for state in STATE}
+        summary = ", ".join(
+            f"{n} {STATE[state]}" for state, n in count.items() if n and state != "passed"
+        )
+        top3 = sum(outcome[1] for outcome in group)
+        lines += [
             f"### {title}: top 10: {count['passed']}/{len(group)} · top 3 (best answer): "
             f"{top3}/{len(group)}" + (f" ({summary})" if summary else "")
         ]
-        text += ["", TITLE, "|---|---|---|---|---|---|"]
-        text += ["| " + " | ".join(cell(h) for h in g[2]) + " |" for g in group]
-        text.append("")
+        lines += ["", TITLE, "|---|---|---|---|---|---|"]
+        lines += [
+            "| " + " | ".join(cell(value) for value in outcome[2]) + " |" for outcome in group
+        ]
+        lines.append("")
         if core:
-            missed = [g[2][0] for g in group if g[0] != "passed"]
+            missed = [outcome[2][0] for outcome in group if outcome[0] != "passed"]
             if count["missed"] or not group:
                 decision = ("FAILED", 1)
             elif count["unmeasured"]:
                 decision = ("UNMEASURED", 2)
             extra = f" (not passed: {sanitize('; '.join(missed))})" if missed else ""
-            text.insert(0, f"Decision: {decision[0]}{extra}\n")
-    return "\n".join(text).rstrip(), decision[1]
+            lines.insert(0, f"Decision: {decision[0]}{extra}\n")
+    return "\n".join(lines).rstrip(), decision[1]
 
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
@@ -112,16 +116,16 @@ FAILED = "model unavailable: "
 
 def model_state(results: Iterable[dict[str, Any]]) -> tuple[int, list[str]]:
     """Count the sentences where the model was used and list why it failed in the others."""
-    states = [str(s.get("model") or "") for s in results]
-    used = sum(d.startswith("model (") for d in states)
-    return used, [d.removeprefix(FAILED) for d in states if d.startswith(FAILED)]
+    states = [str(result.get("model") or "") for result in results]
+    used = sum(state.startswith("model (") for state in states)
+    return used, [state.removeprefix(FAILED) for state in states if state.startswith(FAILED)]
 
 
-def model_summary(results: Iterable[dict[str, Any]], is_open: bool) -> str:
+def model_summary(results: Iterable[dict[str, Any]], model_on: bool) -> str:
     """Return the exam header line on the model: how many sentences used it, how many failed and
     why. If it was on but failed everywhere, say so, so a baseline result does not pass for one
     with the model."""
-    if not is_open:
+    if not model_on:
         return "Model: off"
     used, failed = model_state(results)
     reasons = f" ({sanitize('; '.join(sorted(set(failed))))[:200]})" if failed else ""

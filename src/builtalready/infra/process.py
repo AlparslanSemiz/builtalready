@@ -47,8 +47,10 @@ def _close_groups(processes: list[subprocess.Popen[str]]) -> None:
     for process in processes:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGTERM)
-    last = time.monotonic() + TERMINATION_WAIT
-    while (remaining := [s for s in processes if _group_alive(s)]) and time.monotonic() < last:
+    deadline = time.monotonic() + TERMINATION_WAIT
+    while (
+        remaining := [child for child in processes if _group_alive(child)]
+    ) and time.monotonic() < deadline:
         time.sleep(0.02)
     for process in remaining:
         with contextlib.suppress(ProcessLookupError, PermissionError):
@@ -81,7 +83,7 @@ def cancel(token: threading.Event) -> None:
     that block afterwards."""
     with LIVE_LOCK:
         token.set()
-        target = [s for s, t in WITH_TOKEN.items() if t is token]
+        target = [child for child, event in WITH_TOKEN.items() if event is token]
     _close_groups(target)
 
 
@@ -111,11 +113,11 @@ def _defer_sigint() -> Iterator[None]:
         yield
         return
     incoming: list[int] = []
-    old = signal.signal(signal.SIGINT, lambda number, _frame: incoming.append(number))
+    previous = signal.signal(signal.SIGINT, lambda number, _frame: incoming.append(number))
     try:
         yield
     finally:
-        signal.signal(signal.SIGINT, signal.SIG_DFL if old is None else old)
+        signal.signal(signal.SIGINT, signal.SIG_DFL if previous is None else previous)
         if incoming:
             signal.raise_signal(signal.SIGINT)
 

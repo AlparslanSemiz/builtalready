@@ -52,7 +52,9 @@ def modes(model: bool, oracle: bool = False, web: bool = False) -> list[str]:
     With the model off (`--no-model`) the arms with the model and the baselines drop. The oracle
     arm runs only if a question has a `spec` (`oracle`), the web arm only if asked (`web`)."""
     requested = {ORACLE: oracle, WEB: web}
-    return [k for k in MODES if (model or k.endswith("-off")) and requested.get(k, True)]
+    return [
+        mode for mode in MODES if (model or mode.endswith("-off")) and requested.get(mode, True)
+    ]
 
 
 def is_fit(question: Question, mode: str) -> bool:
@@ -70,13 +72,17 @@ def questions(data: dict[str, Any]) -> list[Question]:
     `kind`, `accepted`): a short and a sentence row in a row with the same `accepted` make one
     question. A "no tool exists" question has `accepted = []` and `expected = "none"`. A
     malformed or empty file raises `ValueError`; the message holds no query text."""
-    if isinstance(data.get("query"), list) and all("kind" in s for s in data["query"]):
+    if isinstance(data.get("query"), list) and all("kind" in row for row in data["query"]):
         result = _golden_layout(data["query"])
     else:
-        tables = [v for v in data.values() if isinstance(v, list) and v and isinstance(v[0], dict)]
+        tables = [
+            value
+            for value in data.values()
+            if isinstance(value, list) and value and isinstance(value[0], dict)
+        ]
         if len(tables) != 1:
             raise ValueError("the exam file must have exactly one question table")
-        result = [_verify(i, s) for i, s in enumerate(tables[0], 1)]
+        result = [_verify(i, row) for i, row in enumerate(tables[0], 1)]
     if not result:
         raise ValueError("the exam file has no questions")
     return result
@@ -85,35 +91,42 @@ def questions(data: dict[str, Any]) -> list[Question]:
 def _golden_layout(rows: list[dict[str, Any]]) -> list[Question]:
     merged: list[Question] = []
     for i, row in enumerate(rows, 1):
-        if (kind_ := row.get("kind")) not in KINDS:
+        if (row_kind := row.get("kind")) not in KINDS:
             raise ValueError(f"row {i}: kind is neither short nor sentence")
         last = merged[-1] if merged else None
-        if not last or last["accepted"] != row.get("accepted") or kind_ in last:
+        if not last or last["accepted"] != row.get("accepted") or row_kind in last:
             last = {
-                a: row.get(a) for a in ("accepted", "difficulty", "tier", "expected", *EXTRA_FIELDS)
+                field: row.get(field)
+                for field in ("accepted", "difficulty", "tier", "expected", *EXTRA_FIELDS)
             }
             merged.append(last)
-        last[str(kind_)] = row.get("text")
-        last |= {a: row[a] for a in EXTRA_FIELDS if row.get(a) is not None}  # on either row
-    return [_verify(i, s) for i, s in enumerate(merged, 1)]
+        last[str(row_kind)] = row.get("text")
+        last |= {
+            field: row[field] for field in EXTRA_FIELDS if row.get(field) is not None
+        }  # on either row
+    return [_verify(i, question) for i, question in enumerate(merged, 1)]
 
 
-def _verify(no: int, question: dict[str, Any]) -> Question:
+def _verify(number: int, question: dict[str, Any]) -> Question:
     accepted, absent = question.get("accepted"), question.get("expected") == "none"
-    texts = {t: question.get(t) for t in KINDS}
+    texts = {text_kind: question.get(text_kind) for text_kind in KINDS}
     if question.get("expected") not in (None, "none"):
-        raise ValueError(f'question {no}: expected can only be "none"')
-    if not (isinstance(accepted, list) and all(isinstance(k, str) for k in accepted)):
-        raise ValueError(f"question {no}: accepted is not a list of strings")
+        raise ValueError(f'question {number}: expected can only be "none"')
+    if not (isinstance(accepted, list) and all(isinstance(name, str) for name in accepted)):
+        raise ValueError(f"question {number}: accepted is not a list of strings")
     if bool(accepted) == absent:
-        raise ValueError(f'question {no}: accepted is empty if and only if expected is "none"')
-    if not any(texts.values()) or not all(m is None or isinstance(m, str) for m in texts.values()):
-        raise ValueError(f"question {no}: no short or sentence string")
+        raise ValueError(f'question {number}: accepted is empty if and only if expected is "none"')
+    if not any(texts.values()) or not all(
+        text is None or isinstance(text, str) for text in texts.values()
+    ):
+        raise ValueError(f"question {number}: no short or sentence string")
     for field in ("difficulty", "tier"):
         if (value := question.get(field)) is not None and not isinstance(value, str | int):
-            raise ValueError(f"question {no}: {field} is neither a string nor a number")
-    extra = {a: question.get(a) for a in ("difficulty", "tier")} | conditions.fields(no, question)
-    return {"no": no, "accepted": accepted, **extra, "none": absent, **texts}
+            raise ValueError(f"question {number}: {field} is neither a string nor a number")
+    extra = {key: question.get(key) for key in ("difficulty", "tier")} | conditions.fields(
+        number, question
+    )
+    return {"no": number, "accepted": accepted, **extra, "none": absent, **texts}
 
 
 def model_enabled(mode: str) -> bool:
@@ -161,31 +174,36 @@ def measurement(question: Question, mode: str, result: dict[str, Any]) -> Measur
     }
 
 
-def counts(measurements: Iterable[Measurement], modes_: Iterable[str]) -> dict[str, dict]:
+def counts(measurements: Iterable[Measurement], arms: Iterable[str]) -> dict[str, dict]:
     """Count per arm.
 
     The counts are `n` (questions that are not no-tool), `unmeasured`, top 10 and top 3 (both
     over `n` - `unmeasured`) and `mrr` (MRR@10, same denominator). No-tool questions are counted
     apart (`n`, `shown` in the top 3, `unmeasured`) and stay out of the hit denominator."""
-    groups: dict[str, list[Measurement]] = {k: [] for k in modes_}
-    for m in measurements:
-        groups[m["mode"]].append(m)
-    return {k: _mode_counts(g) for k, g in groups.items()}
+    groups: dict[str, list[Measurement]] = {mode: [] for mode in arms}
+    for measurement in measurements:
+        groups[measurement["mode"]].append(measurement)
+    return {mode: _mode_counts(group) for mode, group in groups.items()}
 
 
 def _mode_counts(group: list[Measurement]) -> dict[str, Any]:
-    ordinary, no_tool = [m for m in group if not m["none"]], [m for m in group if m["none"]]
-    measured = [m for m in ordinary if m["status"] != "unmeasured"]
+    ordinary, no_tool = (
+        [measurement for measurement in group if not measurement["none"]],
+        [measurement for measurement in group if measurement["none"]],
+    )
+    measured = [measurement for measurement in ordinary if measurement["status"] != "unmeasured"]
     return {
         "n": len(ordinary),
         "unmeasured": len(ordinary) - len(measured),
-        "top10": sum(m["status"] == "passed" for m in measured),
-        "top3": sum(bool(m["top3"]) for m in measured),
-        "mrr": round(mrr((m["rank"] for m in measured), len(measured)), 4),
+        "top10": sum(measurement["status"] == "passed" for measurement in measured),
+        "top3": sum(bool(measurement["top3"]) for measurement in measured),
+        "mrr": round(mrr((measurement["rank"] for measurement in measured), len(measured)), 4),
         "none": {
             "n": len(no_tool),
-            "shown": sum(m["shown"] for m in no_tool if m["status"] == "none"),
-            "unmeasured": sum(m["status"] == "unmeasured" for m in no_tool),
+            "shown": sum(
+                measurement["shown"] for measurement in no_tool if measurement["status"] == "none"
+            ),
+            "unmeasured": sum(measurement["status"] == "unmeasured" for measurement in no_tool),
         },
         "conditions": conditions.counts(group),
     }
@@ -197,15 +215,17 @@ def hit_counts(measurements: Iterable[Measurement]) -> dict[str, dict[str, list[
 
     The history stores them for the paired comparison; they hold no text and no names."""
     result: dict[str, dict[str, list[int]]] = {}
-    for m in measurements:
-        numbers = result.setdefault(m["mode"], {"top10": [], "top3": [], "unmeasured": []})
+    for measurement in measurements:
+        numbers = result.setdefault(
+            measurement["mode"], {"top10": [], "top3": [], "unmeasured": []}
+        )
         for field, flag in (
-            ("top10", m["status"] == "passed"),
-            ("top3", bool(m["top3"])),
-            ("unmeasured", m["status"] == "unmeasured"),
+            ("top10", measurement["status"] == "passed"),
+            ("top3", bool(measurement["top3"])),
+            ("unmeasured", measurement["status"] == "unmeasured"),
         ):
             if flag:
-                numbers[field].append(m["no"])
+                numbers[field].append(measurement["no"])
     return result
 
 
@@ -215,7 +235,7 @@ def family_condition(family: dict[str, int]) -> dict[str, str]:
     If a family other than Codex was used (for example "claude" or "claude+codex") the field is
     set. With only Codex or no suggestion there is no field, like in records from before this
     condition existed: those still compare. Exams run with different families are not compared."""
-    used = sorted(a for a, n in family.items() if a and n)
+    used = sorted(name for name, n in family.items() if name and n)
     return {"suggestion_family": "+".join(used)} if set(used) - {"codex"} else {}
 
 
@@ -225,7 +245,9 @@ def family_breakdown(answer: dict[str, Any]) -> str:
     It is empty if the answer has no family."""
     family = answer.get("family") or {}
     return (
-        " · family: " + ", ".join(f"{a} {n}" for a, n in sorted(family.items())) if family else ""
+        " · family: " + ", ".join(f"{name} {n}" for name, n in sorted(family.items()))
+        if family
+        else ""
     )
 
 
@@ -237,24 +259,25 @@ def comparison(record: dict[str, Any], previous: dict[str, Any] | None) -> tuple
     the baselines drop."""
     if not previous:
         return None, "Diff: no previous run of this exam"
-    day, version = (sanitize(previous.get(a, "?"))[:40] for a in ("date", "version"))
+    day, version = (sanitize(previous.get(key, "?"))[:40] for key in ("date", "version"))
     current, earlier = record["conditions"], previous.get("conditions")
     earlier = earlier if isinstance(earlier, dict) else {}
-    if different := [a for a in CONDITION if earlier.get(a) != current.get(a)]:
+    if different := [key for key in CONDITION if earlier.get(key) != current.get(key)]:
         return None, (
             f"Diff: the previous run ({day}, version {version}) ran under other "
             f"conditions ({', '.join(different)}): not comparable"
         )
-    chunk = {
-        a: dict(previous[a]) if isinstance(previous.get(a), dict) else {} for a in ("counts", "hit")
+    comparable = {
+        key: dict(previous[key]) if isinstance(previous.get(key), dict) else {}
+        for key in ("counts", "hit")
     }
     note = f"Diff from the previous run ({day}, version {version})"
     if previous.get("model") != record["model"]:
-        for mode in [k for k in MODES if model_enabled(k)]:
-            for section in chunk.values():
+        for mode in [name for name in MODES if model_enabled(name)]:
+            for section in comparable.values():
                 section.pop(mode, None)
         note += "; model state differs, arms with the model are not comparable"
-    return chunk, note
+    return comparable, note
 
 
 def paired(now: dict[str, list[int]], before: object, field: str) -> tuple[int, int] | None:
@@ -263,10 +286,10 @@ def paired(now: dict[str, list[int]], before: object, field: str) -> tuple[int, 
     Return (hits only before, hits only now). Return None if either run has an unmeasured
     question or the record is incomplete."""
     if not isinstance(before, dict) or not all(
-        isinstance(before.get(a), list) for a in (field, "unmeasured")
+        isinstance(before.get(key), list) for key in (field, "unmeasured")
     ):
         return None
     if before["unmeasured"] or now["unmeasured"]:
         return None
-    a, b = set(before[field]), set(now[field])
-    return len(a - b), len(b - a)
+    old, new = set(before[field]), set(now[field])
+    return len(old - new), len(new - old)

@@ -22,6 +22,8 @@ def validator(name: str) -> Callable[[dict], list[str]]:
 
     def problems(data: dict) -> list[str]:
         errors = verifier.iter_errors(data)
-        return sorted(f"{'/'.join(map(str, e.absolute_path)) or '.'}: {e.message}" for e in errors)
+        return sorted(
+            f"{'/'.join(map(str, error.absolute_path)) or '.'}: {error.message}" for error in errors
+        )
 
     return problems

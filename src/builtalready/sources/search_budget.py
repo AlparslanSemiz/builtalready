@@ -55,15 +55,15 @@ def select(variants: Sequence[Variant], share: int) -> tuple[list[Variant], list
 @contextlib.contextmanager
 def sub_queries(queries: Sequence[str]) -> Iterator[None]:
     """During the block the model sub-queries are known: their share and light scan (`is_light`)."""
-    share = dict.fromkeys(queries, shares(BUDGET)[1])
+    share_of = dict.fromkeys(queries, shares(BUDGET)[1])
     with LOCK:
-        SUB.update(share)
+        SUB.update(share_of)
     try:
         yield
     finally:
         with LOCK:
-            for q in share:
-                SUB.pop(q, None)
+            for sub_query in share_of:
+                SUB.pop(sub_query, None)
 
 
 @contextlib.contextmanager
@@ -85,7 +85,7 @@ def record() -> Iterator[dict[str, list[str]]]:
     previous = dict(RECORD)
     if RECORD["used"] is None:
         RECORD.update(used=[], skipped=[])
-    collected = {a: list_ for a, list_ in RECORD.items() if list_ is not None}
+    collected = {field: queries for field, queries in RECORD.items() if queries is not None}
     try:
         yield collected
     finally:
@@ -100,17 +100,17 @@ def skipped_count() -> int:
 def write(field: str, query: str) -> None:
     """Add a search to the open record: `field` is "used" or "skipped" (`query · reason`)."""
     with LOCK:
-        if (list_ := RECORD[field]) is not None:
-            list_.append(query)
+        if (queries := RECORD[field]) is not None:
+            queries.append(query)
 
 
 def summary(collected: dict[str, list[str]]) -> str:
     """Table line: the number of searches that ran and that were skipped (with the reasons)."""
     reasons: dict[str, int] = {}
-    for a in collected["skipped"]:
-        reason = a.rsplit(" · ", 1)[-1]
+    for entry in collected["skipped"]:
+        reason = entry.rsplit(" · ", 1)[-1]
         reasons[reason] = reasons.get(reason, 0) + 1
-    extra = ", ".join(f"{n} {reason}" for reason, n in reasons.items())
+    extra = ", ".join(f"{count} {reason}" for reason, count in reasons.items())
     return f"GitHub searches: {len(collected['used'])} run" + (
         f", {len(collected['skipped'])} skipped ({extra})" if extra else ""
     )
@@ -122,6 +122,6 @@ def plan_searches(
     """The variants that fit the budget (`select`); the dropped ones are recorded with "budget"."""
     term_count = len(ranking.parse_terms(query, dictionary)[0])
     selected, skipped = select(variants, variant_share(query, term_count))
-    for q, _ in skipped:
-        write("skipped", f"{q} · budget")
+    for variant_query, _ in skipped:
+        write("skipped", f"{variant_query} · budget")
     return selected

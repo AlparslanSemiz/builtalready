@@ -98,7 +98,7 @@ def collect_debian(raw: sqlite3.Connection) -> dict[str, str]:
     """Add the long Debian descriptions to `raw`; return the binary package to repository map.
 
     The map is used to match tldr pages."""
-    pair = recipe_text.pair_repos(
+    package_repos = recipe_text.pair_repos(
         needs_archive.unpack(
             fetch_bytes(SOURCE, HEADERS, ARCHIVE_MAX),
             lzma.LZMADecompressor(memlimit=needs_archive.XZ_MEMORY),
@@ -108,17 +108,18 @@ def collect_debian(raw: sqlite3.Connection) -> dict[str, str]:
         fetch_bytes(TRANSLATION, HEADERS, ARCHIVE_MAX), bz2.BZ2Decompressor()
     )
     recipes = (
-        (repo, "debian", text) for repo, text in recipe_text.debian_recipes(translation, pair)
+        (repo, "debian", text)
+        for repo, text in recipe_text.debian_recipes(translation, package_repos)
     )
     raw.executemany("INSERT OR IGNORE INTO raw VALUES (?, ?, ?)", recipes)
-    return pair
+    return package_repos
 
 
-def collect_tldr(raw: sqlite3.Connection, names: list[dict[str, str]], data: bytes) -> None:
+def collect_tldr(raw: sqlite3.Connection, name_maps: list[dict[str, str]], data: bytes) -> None:
     """Add the tldr recipes to `raw` (matching: `recipe_text.tldr_repo`)."""
     for command, text in needs_archive.tldr_pages(data):
         link, recipe = recipe_text.tldr_page(text)
-        if (repo := recipe_text.tldr_repo(command, link, names)) and recipe:
+        if (repo := recipe_text.tldr_repo(command, link, name_maps)) and recipe:
             raw.execute("INSERT OR IGNORE INTO raw VALUES (?, 'tldr', ?)", (repo, recipe))
 
 
@@ -129,8 +130,8 @@ def brew_names(catalog: pathlib.Path) -> dict[str, str]:
     formulas: dict[str, str | None] = {}
     with contextlib.closing(
         sqlite3.connect(f"{catalog.resolve().as_uri()}?mode=ro", uri=True)
-    ) as db_file:
-        for name, brew in db_file.execute(
+    ) as connection:
+        for name, brew in connection.execute(
             "SELECT name, brew FROM repo WHERE brew IS NOT NULL AND brew != ''"
         ):
             formula, repo = brew.split()[0], name.lower()
@@ -146,14 +147,14 @@ def write(output: pathlib.Path, raw: pathlib.Path, catalog: pathlib.Path, metada
     and its target is not overwritten). Return the number of (repository, source) rows."""
     temp = _temp(output, ".tmp")
     try:
-        with contextlib.closing(sqlite3.connect(temp.resolve().as_uri(), uri=True)) as db_file:
-            db_file.executescript(SCHEMA)
-            db_file.execute("ATTACH DATABASE ? AS y", (f"{raw.resolve().as_uri()}?mode=ro",))
-            db_file.execute("ATTACH DATABASE ? AS k", (f"{catalog.resolve().as_uri()}?mode=ro",))
-            db_file.executescript(MERGE)
-            db_file.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
-            db_file.commit()
-            count = db_file.execute("SELECT count(*) FROM text").fetchone()[0]
+        with contextlib.closing(sqlite3.connect(temp.resolve().as_uri(), uri=True)) as connection:
+            connection.executescript(SCHEMA)
+            connection.execute("ATTACH DATABASE ? AS y", (f"{raw.resolve().as_uri()}?mode=ro",))
+            connection.execute("ATTACH DATABASE ? AS k", (f"{catalog.resolve().as_uri()}?mode=ro",))
+            connection.executescript(MERGE)
+            connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
+            connection.commit()
+            count = connection.execute("SELECT count(*) FROM text").fetchone()[0]
         temp.replace(output)
     finally:
         temp.unlink(missing_ok=True)
@@ -177,11 +178,13 @@ def build(output: pathlib.Path, catalog: pathlib.Path, index: pathlib.Path) -> s
         with contextlib.closing(sqlite3.connect(raw_file)) as raw:
             raw.executescript(RAW)
             collect_from_index(raw, index)
-            pair = collect_debian(raw)
-            collect_tldr(raw, [pair, brew_names(catalog)], fetch_bytes(TLDR, HEADERS, ARCHIVE_MAX))
+            package_repos = collect_debian(raw)
+            collect_tldr(
+                raw, [package_repos, brew_names(catalog)], fetch_bytes(TLDR, HEADERS, ARCHIVE_MAX)
+            )
             raw.commit()
-        day = datetime.now(UTC).date().isoformat()
-        count = write(output, raw_file, catalog, {"attribution": needs.ATTRIBUTION, "date": day})
+        today = datetime.now(UTC).date().isoformat()
+        count = write(output, raw_file, catalog, {"attribution": needs.ATTRIBUTION, "date": today})
     finally:
         raw_file.unlink(missing_ok=True)
     return f"{output}: {count} (repository, source) rows"
@@ -195,9 +198,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--output", type=pathlib.Path, default=needs.needs_path())
     parser.add_argument("--catalog", type=pathlib.Path, default=catalog_source.catalog_path())
     parser.add_argument("--index", type=pathlib.Path, default=hub_index.index_path())
-    arg = parser.parse_args(argv)
+    args = parser.parse_args(argv)
     try:
-        print(build(arg.output, arg.catalog, arg.index))
+        print(build(args.output, args.catalog, args.index))
     except Unavailable as error:
         sys.exit(f"download failed: {error}; run the same command again")
     print(

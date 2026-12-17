@@ -34,7 +34,7 @@ JSON_FIELDS = ("name", "url", "description", *METRICS, "quality_notes", "sources
                "recipes", "language", "topics", "archived", "awesome", "monthly_downloads",
                "dependents", "moved_to", "judge", "listed_in", "advisories")  # fmt: skip
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
-ADDRESS_ESCAPES = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
+ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (("suggestion", "suggestion"), ("web", "web"), ("judge", "judge"))  # model steps, in order
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
@@ -56,18 +56,21 @@ def address_cell(address: object) -> str:
 def json_view(result: dict[str, Any]) -> dict[str, Any]:
     """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `JSON_FIELDS`),
     every text cleaned by `parsing.sanitize_data`."""
-    shown = {k: result[k] for k in RESULT_FIELDS if k in result}
+    shown = {field: result[field] for field in RESULT_FIELDS if field in result}
     if not models(result):
         shown.pop("models", None)
-    candidates = [{k: a[k] for k in JSON_FIELDS if k in a} for a in result["candidates"]]
+    candidates = [
+        {field: candidate[field] for field in JSON_FIELDS if field in candidate}
+        for candidate in result["candidates"]
+    ]
     return sanitize_data(shown | {"candidates": candidates})
 
 
 def models(result: dict[str, Any]) -> dict[str, Any] | None:
     """Return the model families to show (recorded by `llm/routing.py`) if more than one model
     step ran or a family failed; None if only the suggestion answered (the model line names it)."""
-    m = result.get("models") or {}
-    return m if set(m) - {"suggestion"} else None
+    families = result.get("models") or {}
+    return families if set(families) - {"suggestion"} else None
 
 
 def incomplete_reasons(result: dict[str, Any]) -> list[str]:
@@ -80,18 +83,21 @@ def incomplete_reasons(result: dict[str, Any]) -> list[str]:
     make a result complete. The caller can tell "none" from "not checked": this goes to the table
     header, the JSON and the exit code."""
     unavailable = result["unavailable"]
-    github = [name for name in unavailable if name.split(" (")[0] in REQUIRED]
-    reasons = [*result.get("extra_incomplete", []), *(f"{name} unavailable" for name in github)]
+    required_missing = [name for name in unavailable if name.split(" (")[0] in REQUIRED]
+    reasons = [
+        *result.get("extra_incomplete", []),
+        *(f"{name} unavailable" for name in required_missing),
+    ]
     model = result.get("model") or ""
     if model.startswith("model unavailable") and "off" not in model:
         reasons.append(model)
     if (web := result.get("web")) and web.get("incomplete"):
         reasons.append(f"web search incomplete: {web['note']}")
-    if not [a for a in result["candidates"] if not a.get("extra_channel")]:
+    if not [candidate for candidate in result["candidates"] if not candidate.get("extra_channel")]:
         reasons += [
             f"{name} unavailable"
             for name in unavailable
-            if source_note(name) and name not in [*github, "web"]  # web is handled above
+            if source_note(name) and name not in [*required_missing, "web"]  # web is handled above
         ]
     return reasons
 
@@ -116,7 +122,10 @@ def merge(result: dict[str, Any], extras: list[dict[str, Any]]) -> None:
     for extra in extras:
         for name, reason in extra["unavailable"].items():
             result["unavailable"].setdefault(name, reason)
-    absent = {*not_found(result), *(y for e in extras for y in not_found(e))}
+    absent = {
+        *not_found(result),
+        *(repo for sub_result in extras for repo in not_found(sub_result)),
+    }
     result["not_found"] = sorted(absent)
 
 
@@ -124,20 +133,24 @@ def drop_not_found(result: dict[str, Any]) -> None:
     """Drop verified-missing repositories from `result["candidates"]` (merged sub-queries
     included)."""
     absent = set(not_found(result))
-    result["candidates"] = [a for a in result["candidates"] if str(a["name"]).lower() not in absent]
+    result["candidates"] = [
+        candidate
+        for candidate in result["candidates"]
+        if str(candidate["name"]).lower() not in absent
+    ]
 
 
-def _row(a: Candidate, judged: bool) -> str:
+def _row(candidate: Candidate, judged: bool) -> str:
     """Return a candidate row: name, description and source labels are free text (`free_text`),
     other cells go through `cell`."""
     values = (
-        _link(a["name"], a["url"]),
-        free_text(short_description(a)),
-        *(cell(_metric(a, k)) for k in METRICS),
-        cell(a.get("quality_notes", "")),
-        free_text(", ".join(a["sources"])),
-        cell(a.get("in_registry", "")),
-        *([cell(a.get("judge", ""))] if judged else []),
+        _link(candidate["name"], candidate["url"]),
+        free_text(short_description(candidate)),
+        *(cell(_metric(candidate, field)) for field in METRICS),
+        cell(candidate.get("quality_notes", "")),
+        free_text(", ".join(candidate["sources"])),
+        cell(candidate.get("in_registry", "")),
+        *([cell(candidate.get("judge", ""))] if judged else []),
     )
     return "| " + " | ".join(values) + " |"
 
@@ -147,10 +160,14 @@ def _link(name: str, link: str) -> str:
     return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
 
 
-def _metric(a: Candidate, field: str) -> object:
+def _metric(candidate: Candidate, field: str) -> object:
     """Return a metric cell; usage also shows the number of hub lists ("N lists")."""
-    value = a.get(field, "?")
-    return f"{value} · {a['listed_in']} lists" if field == "usage" and a.get("listed_in") else value
+    value = candidate.get(field, "?")
+    return (
+        f"{value} · {candidate['listed_in']} lists"
+        if field == "usage" and candidate.get("listed_in")
+        else value
+    )
 
 
 def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
@@ -161,10 +178,10 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
         "Sources checked: " + cell(", ".join(result["sources_checked"]) or "none"),
         *attributions,
         "Also checked (neighbor topics): "
-        + cell(", ".join(f"topic:{k}" for k in result.get("neighbors", [])) or "none"),
+        + cell(", ".join(f"topic:{topic}" for topic in result.get("neighbors", [])) or "none"),
     ]
     rows += [cell(result["model"])] if result.get("model") else []
-    rows += [models_line(m)] if (m := models(result)) else []
+    rows += [models_line(families)] if (families := models(result)) else []
     rows += [cell(result["searches"]["summary"])] if result.get("searches") else []
     rows += [
         f"Unavailable: {cell(name)} ({cell(reason)})"
@@ -179,12 +196,14 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
     ]
 
 
-def models_line(models: dict[str, Any]) -> str:
+def models_line(families: dict[str, Any]) -> str:
     """Return one line with the model family that answered each step and why others failed."""
-    row = "Models: " + " · ".join(f"{name} {models[a]}" for a, name in STEPS if a in models)
-    if failed := models.get("failed"):
+    row = "Models: " + " · ".join(
+        f"{name} {families[step]}" for step, name in STEPS if step in families
+    )
+    if failed := families.get("failed"):
         row += " · failed: " + "; ".join(
-            f"{name} ({failed[a]})" for a, name in STEPS if a in failed
+            f"{name} ({failed[step]})" for step, name in STEPS if step in failed
         )
     return cell(row)
 
@@ -193,29 +212,30 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     """Return the Markdown table (first `SHOWN` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
     result starts with "INCOMPLETE RESULT: …"."""
-    missing = incomplete_reasons(result)
-    rows = [f"INCOMPLETE RESULT: {cell('; '.join(missing))}", ""] if missing else []
+    reasons = incomplete_reasons(result)
+    rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
-            f"- {cell(m['status'])}: [{cell(m['name'])}]({cell(m['url'])}) {cell(m['note'])}"
-            for m in matches
+            f"- {cell(entry['status'])}: [{cell(entry['name'])}]({cell(entry['url'])}) "
+            f"{cell(entry['note'])}"
+            for entry in matches
         ]
     candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
     if assumed := assumptions_line(result.get("assumptions") or []):  # write it, do not ask
         rows += ["", cell(assumed)]
     judged = "judge" in result  # verdict line and judge column
     rows += ["", summary_line(result["judge"])] if judged else []
-    column = (*COLUMNS, "judge") if judged else COLUMNS
-    rows += ["", "| " + " | ".join(column) + " |", "|" + "---|" * len(column)]
-    rows += [_row(a, judged) for a in candidates] or [
-        "| (no candidates) |" + " |" * (len(column) - 1)
+    columns = (*COLUMNS, "judge") if judged else COLUMNS
+    rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    rows += [_row(candidate, judged) for candidate in candidates] or [
+        "| (no candidates) |" + " |" * (len(columns) - 1)
     ]
     if len(candidates) < len(result["candidates"]):
         shown, total = len(candidates), len(result["candidates"])
         rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all or --json")
     if unverified := result.get("unverified"):  # only verified candidates get a slot
-        rows.append(UNVERIFIED + ", ".join(_link(d["name"], d["url"]) for d in unverified))
+        rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
     web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
     return "\n".join(rows + _footer(result, attributions) + web)

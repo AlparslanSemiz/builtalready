@@ -34,24 +34,26 @@ def _record_link(data: dict[str, Any]) -> str:
     return link if URL.fullmatch(link) else ""
 
 
-def _repo_from_package(a: WebCandidate) -> tuple[str | None, str, str]:
+def _repo_from_package(suggestion: WebCandidate) -> tuple[str | None, str, str]:
     """(GitHub `owner/name` or None, state, record link): `package_missing` if the package is not
     in the registry; `not_a_repo` if it is there but its repository is not on GitHub."""
-    record = ECO_RECORD.get(a["record"])
+    record = ECO_RECORD.get(suggestion["record"])
     if record is None:  # "other": a name in the form `owner/name` counts as a repo
         return (
-            (a["name"], "repo", "") if parsing.is_repo(a["name"]) else (None, "package_missing", "")
+            (suggestion["name"], "repo", "")
+            if parsing.is_repo(suggestion["name"])
+            else (None, "package_missing", "")
         )
-    address = ECO.format(record=record, name=urllib.parse.quote(a["name"], safe=""))
+    address = ECO.format(record=record, name=urllib.parse.quote(suggestion["name"], safe=""))
     try:
         data = read_json(remote_search.read_https(address))
     except errors.ERRORS as error:
         return None, "package_missing" if enrich.is_not_found(error) else "unreadable", ""
     if not isinstance(data, dict):
         return None, "unreadable", ""
-    m = parsing.GITHUB_LINK.fullmatch(str(data.get("repository_url") or ""))
-    if m and parsing.is_repo(m.group(1)):
-        return m.group(1), "repo", ""
+    match = parsing.GITHUB_LINK.fullmatch(str(data.get("repository_url") or ""))
+    if match and parsing.is_repo(match.group(1)):
+        return match.group(1), "repo", ""
     return None, "not_a_repo", _record_link(data)
 
 
@@ -65,18 +67,20 @@ def _repo(name: str) -> tuple[dict[str, Any] | None, str]:
     return (data, "repo") if isinstance(data, dict) else (None, "unreadable")
 
 
-def _one(a: WebCandidate) -> tuple[WebCandidate | None, str]:
+def _one(suggestion: WebCandidate) -> tuple[WebCandidate | None, str]:
     """One candidate: (verified candidate or None, state). The link comes only from the
     verification: for a repo the `html_url` of the `repos/` answer (`parsing.candidate_from_repo`),
     for a package the page of the record; the addresses of the model stay in its own URL list."""
     name, state, link = (
-        (a["name"], "repo", "") if a["record"] == "github" else _repo_from_package(a)
+        (suggestion["name"], "repo", "")
+        if suggestion["record"] == "github"
+        else _repo_from_package(suggestion)
     )
     if name is None:
         if state != "not_a_repo":
             return None, state
-        empty = parsing.empty_candidate(a["name"], link) | {"sources": ["web"]}
-        return a | {
+        empty = parsing.empty_candidate(suggestion["name"], link) | {"sources": ["web"]}
+        return suggestion | {
             "candidate": empty,
             "flag": ["a package whose repository is not on GitHub"],
         }, state
@@ -94,7 +98,7 @@ def _one(a: WebCandidate) -> tuple[WebCandidate | None, str]:
     )
     flag = [text for text, present in marks if present]
     candidate["sources"] = ["web"]
-    return a | {"name": candidate["name"], "candidate": candidate, "flag": flag}, "repo"
+    return suggestion | {"name": candidate["name"], "candidate": candidate, "flag": flag}, "repo"
 
 
 def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str, int]]:
@@ -109,13 +113,16 @@ def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str
         "extra": len(candidates) - len(selected),
     }
     result: dict[str, WebCandidate] = {}
-    for future in concurrency.run_concurrently([functools.partial(_one, a) for a in selected]):
+    for future in concurrency.run_concurrently(
+        [functools.partial(_one, suggestion) for suggestion in selected]
+    ):
         try:
-            a, state = future.result()
+            suggestion, state = future.result()
         except errors.ERRORS:
-            a, state = None, "unreadable"
-        if a is None:
+            suggestion, state = None, "unreadable"
+        if suggestion is None:
             counter[state] = counter.get(state, 0) + 1
-        elif a["name"].lower() not in result:  # two moved names can lead to the same repo
-            result[a["name"].lower()] = a
+        elif suggestion["name"].lower() not in result:
+            # two moved names can lead to the same repo
+            result[suggestion["name"].lower()] = suggestion
     return list(result.values()), counter

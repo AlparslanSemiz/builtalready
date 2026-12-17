@@ -61,7 +61,7 @@ def channels(
     if hub_index.is_enabled():
         scanners["dir"] = hub_index.candidate_list
     if deep and embeddings.is_enabled():
-        scanners["embeddings"] = lambda s: embeddings.scan(s, FIRST + judging.POOL)
+        scanners["embeddings"] = lambda text: embeddings.scan(text, FIRST + judging.POOL)
     for name, scan in scanners.items():
         try:
             lists[name] = scan(query)
@@ -71,39 +71,46 @@ def channels(
 
 
 def select(
-    extra_flags: set[str], lists: dict[str, list[Candidate]], quota: dict[str, int]
+    top_names: set[str], lists: dict[str, list[Candidate]], quota: dict[str, int]
 ) -> list[Candidate]:
     """Slot candidates: the first `quota` candidates of every channel that are not in
-    `extra_flags` (the top of the main list). A candidate that another channel already took uses
+    `top_names` (the top of the main list). A candidate that another channel already took uses
     no new place (the channel fills its quota with the next candidate). Candidates from several
     channels come first; ties keep channel order and own rank. `sources` names the channels."""
     selected: dict[str, tuple[Candidate, list[str]]] = {}
-    for channel, list_ in lists.items():
+    for channel, candidates in lists.items():
         taken = 0
-        for a in list_:
-            key = a["name"].lower()
+        for candidate in candidates:
+            key = candidate["name"].lower()
             if taken == quota.get(channel, 0):
                 break
             if key in selected:
                 selected[key][1].append(channel)
-            elif key not in extra_flags:
-                selected[key] = (a, [channel])
+            elif key not in top_names:
+                selected[key] = (candidate, [channel])
                 taken += 1
-    ranked = sorted(selected.values(), key=lambda s: -len(s[1]))  # stable sort
-    return [a | {"sources": [*a["sources"], f"{LABEL}: {', '.join(k)}"]} for a, k in ranked]
+    ranked = sorted(selected.values(), key=lambda pair: -len(pair[1]))  # stable sort
+    return [
+        candidate | {"sources": [*candidate["sources"], f"{LABEL}: {', '.join(channel_names)}"]}
+        for candidate, channel_names in ranked
+    ]
 
 
 def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
     """Put the slot candidates into the last places of the first `FIRST` rows (at the end if the
     list is shorter). A candidate that is already further down moves up with its richer row and
     gets the channel note in `sources`."""
-    lower = {a["name"].lower(): a for a in in_order[FIRST:]}
+    below = {candidate["name"].lower(): candidate for candidate in in_order[FIRST:]}
     moved = []
-    for a in slot:
-        old = lower.get(a["name"].lower())
-        moved.append(old | {"sources": [*old["sources"], a["sources"][-1]]} if old else a)
-    names = {a["name"].lower() for a in slot}
-    remaining = [a for a in in_order if a["name"].lower() not in names]
+    for candidate in slot:
+        found = below.get(candidate["name"].lower())
+        moved.append(
+            found | {"sources": [*found["sources"], candidate["sources"][-1]]}
+            if found
+            else candidate
+        )
+    names = {candidate["name"].lower() for candidate in slot}
+    remaining = [candidate for candidate in in_order if candidate["name"].lower() not in names]
     spot = min(len(remaining), FIRST - len(slot))
     return remaining[:spot] + moved + remaining[spot:]
 
@@ -113,19 +120,23 @@ def into_pool(result: dict[str, Any], lists: dict[str, list[Candidate]]) -> None
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
     (`channel_pool`). A candidate that is already further down keeps its row. Above `POOL_MAX`
     the tail of the last channels is cut, never the main list."""
-    in_pool = {a["name"].lower() for a in result["candidates"][: judging.POOL]}
-    listed = {a["name"].lower() for a in result["candidates"]}
+    in_pool = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
+    listed = {candidate["name"].lower() for candidate in result["candidates"]}
     extras: list[Candidate] = []
-    for list_ in lists.values():
-        new = [a for a in list_ if a["name"].lower() not in in_pool][:POOL_PER_CHANNEL]
-        in_pool |= {a["name"].lower() for a in new}
+    for candidates in lists.values():
+        new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool][
+            :POOL_PER_CHANNEL
+        ]
+        in_pool |= {candidate["name"].lower() for candidate in new}
         extras += new
     extras = extras[:POOL_MAX]
     result["candidates"] += [
-        a | {"sources": [*a["sources"], LABEL]} for a in extras if a["name"].lower() not in listed
+        candidate | {"sources": [*candidate["sources"], LABEL]}
+        for candidate in extras
+        if candidate["name"].lower() not in listed
     ]
     if extras:  # no candidate: the result equals one without extra channels
-        result["channel_pool"] = [a["name"] for a in extras]
+        result["channel_pool"] = [candidate["name"] for candidate in extras]
 
 
 def fresh_note(today: date | None = None) -> list[str]:

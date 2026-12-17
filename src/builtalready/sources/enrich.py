@@ -40,26 +40,41 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     `repos/owner/name` stays)."""
     absent = []
     missing = [
-        (k, a) for k, a in candidates.items() if a["stars"] == "?" and parsing.is_repo(a["name"])
+        (key, candidate)
+        for key, candidate in candidates.items()
+        if candidate["stars"] == "?" and parsing.is_repo(candidate["name"])
     ]
     missing = missing[:ENRICH_MAX]
     github_batch.prefetch(
-        [a["name"] for _, a in missing]
+        [candidate["name"] for _, candidate in missing]
     )  # one GraphQL request if on (uses no core allowance)
-    read = [functools.partial(remote_search.read_github, f"repos/{a['name']}") for _, a in missing]
-    for (key, a), answer in zip(missing, concurrency.run_concurrently(read), strict=True):
+    reads = [
+        functools.partial(remote_search.read_github, f"repos/{candidate['name']}")
+        for _, candidate in missing
+    ]
+    for (candidate_key, candidate), answer in zip(
+        missing, concurrency.run_concurrently(reads), strict=True
+    ):
         try:
-            full = parsing.candidate_from_repo(read_json(answer.result()))
-            a.update({k: v for k, v in full.items() if k not in ("sources", "scorecard", "text")})
-            a["description"] = (
-                full["description"] if full["description"] != "?" else a.get("description", "?")
+            fresh = parsing.candidate_from_repo(read_json(answer.result()))
+            candidate.update(
+                {
+                    key: value
+                    for key, value in fresh.items()
+                    if key not in ("sources", "scorecard", "text")
+                }
             )
-            a["text"] = f"{full['text']} {a.get('text') or ''}"
+            candidate["description"] = (
+                fresh["description"]
+                if fresh["description"] != "?"
+                else candidate.get("description", "?")
+            )
+            candidate["text"] = f"{fresh['text']} {candidate.get('text') or ''}"
         except errors.ERRORS as error:
-            unavailable[f"repos/{a['name']}"] = errors.reason_of(error)
+            unavailable[f"repos/{candidate['name']}"] = errors.reason_of(error)
             if is_not_found(error):
-                absent.append(a["name"].lower())
-                del candidates[key]
+                absent.append(candidate["name"].lower())
+                del candidates[candidate_key]
     return absent
 
 
@@ -79,20 +94,22 @@ def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
     single REST calls). A moved repo merges with its earlier row (one repo takes one place), and a
     stale catalog measure and archived flag are renewed. An unreadable candidate stays as it is."""
     web = (result.get("web") or {}).get("candidates", [])
-    names = [a["name"] for a in [*result["candidates"][:REFRESHED], *web]] + list(extra_names)
+    names = [candidate["name"] for candidate in [*result["candidates"][:REFRESHED], *web]] + list(
+        extra_names
+    )
     names = [name for name in names if parsing.is_repo(name)]
     github_batch.prefetch(names)
     requested, rows = {name.lower() for name in names}, {}
-    for a in result["candidates"]:
-        if a["name"].lower() in requested and (live := _live(a["name"])):
-            a.update({k: live[k] for k in FRESH_FIELDS if live[k] != "?"})
-            a.pop("catalog_stale", None)
-        first = rows.setdefault(a["name"].lower(), a)
-        if first is not a:
-            first["sources"] = list(dict.fromkeys([*first["sources"], *a["sources"]]))
+    for candidate in result["candidates"]:
+        if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
+            candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
+            candidate.pop("catalog_stale", None)
+        first = rows.setdefault(candidate["name"].lower(), candidate)
+        if first is not candidate:
+            first["sources"] = list(dict.fromkeys([*first["sources"], *candidate["sources"]]))
     result["candidates"] = list(rows.values())
-    for w in web:
-        w["name"] = live["name"] if (live := _live(w["name"])) else w["name"]
+    for entry in web:
+        entry["name"] = live["name"] if (live := _live(entry["name"])) else entry["name"]
     for carrier, field in ((result.get("name_guesses"), "found"), (result, "hub_neighbors"),
                           (result, "channel_pool")):  # fmt: skip
         if carrier and carrier.get(field):
@@ -108,19 +125,22 @@ def moved_repos(candidates: Sequence[parsing.Candidate]) -> list[tuple[parsing.C
     """(candidate, new `owner/name`) for candidates from the stale catalog whose repo moved (GitHub
     redirects the old name to the new repo). An unreadable candidate is skipped. Used only to match
     the registry."""
-    candidates = [a for a in candidates if parsing.is_repo(a["name"])]
-    github_batch.prefetch([a["name"] for a in candidates])
+    candidates = [candidate for candidate in candidates if parsing.is_repo(candidate["name"])]
+    github_batch.prefetch([candidate["name"] for candidate in candidates])
     answers = concurrency.run_concurrently(
-        [functools.partial(remote_search.read_github, f"repos/{a['name']}") for a in candidates]
+        [
+            functools.partial(remote_search.read_github, f"repos/{candidate['name']}")
+            for candidate in candidates
+        ]
     )
     moved = []
-    for a, answer in zip(candidates, answers, strict=True):
+    for candidate, answer in zip(candidates, answers, strict=True):
         try:
-            new = str(read_json(answer.result())["full_name"])
+            new_name = str(read_json(answer.result())["full_name"])
         except errors.ERRORS:
             continue
-        if new.lower() != a["name"].lower() and parsing.is_repo(new):
-            moved.append((a, new))
+        if new_name.lower() != candidate["name"].lower() and parsing.is_repo(new_name):
+            moved.append((candidate, new_name))
     return moved
 
 
@@ -136,24 +156,28 @@ def read_readmes(
     if github_allowance.is_throttled():
         return
     missing = [
-        a
-        for a in candidates.values()
-        if a.get("readme") and parsing.is_repo(a["name"]) and ranking.relevance(a, groups) < 1
+        candidate
+        for candidate in candidates.values()
+        if candidate.get("readme")
+        and parsing.is_repo(candidate["name"])
+        and ranking.relevance(candidate, groups) < 1
     ]
-    missing.sort(key=lambda a: -a["stars"] if isinstance(a["stars"], int) else 0)
+    missing.sort(
+        key=lambda candidate: -candidate["stars"] if isinstance(candidate["stars"], int) else 0
+    )
     missing = missing[:README_MAX]
     github_batch.prefetch_readmes(
-        [a["name"] for a in missing]
+        [candidate["name"] for candidate in missing]
     )  # batched by GraphQL if on (uses no core allowance)
-    read = [
-        functools.partial(remote_search.read_github, f"repos/{a['name']}/readme", raw=True)
-        for a in missing
+    reads = [
+        functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
+        for candidate in missing
     ]
-    for a, answer in zip(missing, concurrency.run_concurrently(read), strict=True):
+    for candidate, answer in zip(missing, concurrency.run_concurrently(reads), strict=True):
         try:
-            a["readme_intro"] = parsing.readme_intro(answer.result())
+            candidate["readme_intro"] = parsing.readme_intro(answer.result())
         except errors.ERRORS as error:
-            unavailable[f"repos/{a['name']}/readme"] = errors.reason_of(error)[:120]
+            unavailable[f"repos/{candidate['name']}/readme"] = errors.reason_of(error)[:120]
 
 
 def _ecosystems(address: str, kind: type = dict) -> Any:  # the JSON body
@@ -171,40 +195,48 @@ def ecosystem(candidates: Iterable[parsing.Candidate], unavailable: dict[str, st
     and dependents of the most downloaded package of their language, and the number of awesome list
     sections (not asked if `awesome` came from the local index: `slots.local_list_counts`). An
     error becomes a note per candidate; the data of the other candidates is kept."""
-    selected = [a for a in candidates if isinstance(a["stars"], int)][:ECOSYSTEM_MAX]
+    selected = [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
+        :ECOSYSTEM_MAX
+    ]
     jobs: list[Callable[[], Any]] = []
-    for a in selected:
-        repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{a['name']}"})
-        eco = ECOSYSTEM.get(a.get("language") or "")
-        package = f"{ECO}{repo}&ecosystem={eco}&{ECO_ORDER}"
+    for candidate in selected:
+        repo_query = urllib.parse.urlencode(
+            {"repository_url": f"https://github.com/{candidate['name']}"}
+        )
+        system = ECOSYSTEM.get(candidate.get("language") or "")
+        package = f"{ECO}{repo_query}&ecosystem={system}&{ECO_ORDER}"
         jobs += [
-            functools.partial(_ecosystems, package, list) if eco else lambda: None,
-            functools.partial(_ecosystems, AWESOME + urllib.parse.urlencode({"url": a["url"]}))
-            if "awesome" not in a
+            functools.partial(_ecosystems, package, list) if system else lambda: None,
+            functools.partial(
+                _ecosystems, AWESOME + urllib.parse.urlencode({"url": candidate["url"]})
+            )
+            if "awesome" not in candidate
             else lambda: None,
         ]
     answers = concurrency.run_concurrently(jobs)
-    for a, package_answer, awesome in zip(selected, answers[::2], answers[1::2], strict=True):
+    for candidate, package_answer, awesome_answer in zip(
+        selected, answers[::2], answers[1::2], strict=True
+    ):
         try:
-            if eco := ECOSYSTEM.get(a.get("language") or ""):
+            if system := ECOSYSTEM.get(candidate.get("language") or ""):
                 summary = parsing.package_summary(package_answer.result() or [])
-                a.update(summary | ({"ecosystem": eco} if summary else {}))
-            if (project := awesome.result()) is not None:
-                a["awesome"] = len(set(project.get("categories") or []))
+                candidate.update(summary | ({"ecosystem": system} if summary else {}))
+            if (project := awesome_answer.result()) is not None:
+                candidate["awesome"] = len(set(project.get("categories") or []))
         except errors.ERRORS as error:
-            unavailable[f"ecosyste.ms/{a['name']}"] = errors.reason_of(error)[:120]
+            unavailable[f"ecosyste.ms/{candidate['name']}"] = errors.reason_of(error)[:120]
 
 
 def scorecard(repo: str) -> str:
     """The OpenSSF Scorecard score in the deps.dev project record; "none" if there is no record."""
     try:
         project = urllib.parse.quote(f"github.com/{repo}", safe="")
-        data = read_json(remote_search.read_https(f"https://api.deps.dev/v3/projects/{project}"))
+        record = read_json(remote_search.read_https(f"https://api.deps.dev/v3/projects/{project}"))
     except Unavailable as error:
         if is_not_found(error):
             return "none"
         raise
-    score = (data.get("scorecard") or {}).get("overallScore")
+    score = (record.get("scorecard") or {}).get("overallScore")
     return "none" if score is None else str(score)
 
 
@@ -218,7 +250,10 @@ def advisories(candidate: parsing.Candidate) -> list[str]:
     system = candidate.get("ecosystem")
     url = f"https://api.deps.dev/v3/systems/{system}/packages/{name}/versions/{version}"
     try:
-        return [a["id"] for a in read_json(remote_search.read_https(url)).get("advisoryKeys", [])]
+        return [
+            advisory["id"]
+            for advisory in read_json(remote_search.read_https(url)).get("advisoryKeys", [])
+        ]
     except Unavailable as error:
         if is_not_found(error):
             return []
@@ -231,19 +266,23 @@ def score_all(
     """deps.dev data for the first GitHub candidates in order (concurrent): Scorecard score and
     known vulnerabilities. An error is a note per candidate ("deps.dev/owner/name"). If at least
     one answer arrives, deps.dev counts as examined; if none does, the source is unavailable."""
-    repos = [a for a in candidates if isinstance(a["stars"], int)][:SCORECARD_MAX]
+    repos = [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
+        :SCORECARD_MAX
+    ]
     if not repos:
         return  # nothing to look at: deps.dev does not count as examined
-    jobs: list[Callable[[], Any]] = [functools.partial(scorecard, a["name"]) for a in repos]
-    jobs += [functools.partial(advisories, a) for a in repos]
+    jobs: list[Callable[[], Any]] = [
+        functools.partial(scorecard, candidate["name"]) for candidate in repos
+    ]
+    jobs += [functools.partial(advisories, candidate) for candidate in repos]
     answers = concurrency.run_concurrently(jobs)
     failures = {}
-    for a, score, known in zip(repos, answers, answers[len(repos) :], strict=False):
+    for candidate, score, known in zip(repos, answers, answers[len(repos) :], strict=False):
         try:
-            a["scorecard"] = score.result()
-            a["advisories"] = known.result()
+            candidate["scorecard"] = score.result()
+            candidate["advisories"] = known.result()
         except errors.ERRORS as error:
-            failures[f"deps.dev/{a['name']}"] = errors.reason_of(error)
+            failures[f"deps.dev/{candidate['name']}"] = errors.reason_of(error)
     if len(failures) == len(repos):
         unavailable["deps.dev"] = next(iter(failures.values()))
     else:

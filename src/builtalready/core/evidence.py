@@ -42,8 +42,8 @@ def words_of(text: str) -> list[str]:
     """Return the lower-case words. "n't" becomes "not" and "free of" becomes "without" so
     negations show as words; "not only" is not a negation."""
     text = text.casefold()
-    for pattern, into_place in FIXES:
-        text = re.sub(pattern, into_place, text)
+    for pattern, replacement in FIXES:
+        text = re.sub(pattern, replacement, text)
     return re.findall(r"[^\W_]+", text)
 
 
@@ -57,56 +57,56 @@ class Tokens(NamedTuple):
 
 def tokens(text: str) -> Tokens:
     """Split a text into words with `CLAUSE` boundaries."""
-    phrases: list[str] = []
-    head: list[int] = []
+    words: list[str] = []
+    clause_starts: list[int] = []
     for chunk in CLAUSE.split(text):
-        new = words_of(chunk)
-        head += [len(phrases)] * len(new)
-        phrases += new
-    return Tokens(phrases, head)
+        clause_words = words_of(chunk)
+        clause_starts += [len(words)] * len(clause_words)
+        words += clause_words
+    return Tokens(words, clause_starts)
 
 
 def text(*chunks: str) -> Tokens:
     """Build the words a quote is searched in: description, README and extra evidence only (not
     name, topics or language), joined by `SEPARATOR` so a quote cannot span two parts."""
     result = Tokens([], [])
-    for p in chunks:
-        n, d = len(result.phrases), tokens(p)
-        result.phrases.extend([*d.phrases, SEPARATOR])
-        result.head.extend([*(b + n for b in d.head), n + len(d.phrases)])
+    for chunk in chunks:
+        offset, part = len(result.phrases), tokens(chunk)
+        result.phrases.extend([*part.phrases, SEPARATOR])
+        result.head.extend([*(start + offset for start in part.head), offset + len(part.phrases)])
     return result
 
 
-def _negated(d: Tokens, i: int) -> bool:
-    return bool(NEGATED & set(d.phrases[max(d.head[i], i - NEGATION_WINDOW) : i]))
+def _negated(haystack: Tokens, i: int) -> bool:
+    return bool(NEGATED & set(haystack.phrases[max(haystack.head[i], i - NEGATION_WINDOW) : i]))
 
 
-def _find(chunk: list[str], d: Tokens, head: int, window: bool) -> int | None:
-    """Return where the chunk's first match from `head` ends (un-negated if `window`), or None."""
+def _find(chunk: list[str], haystack: Tokens, start: int, window: bool) -> int | None:
+    """Return where the chunk's first match from `start` ends (un-negated if `window`), or None."""
     n = len(chunk)
-    for i in range(head, len(d.phrases) - n + 1):
-        if d.phrases[i : i + n] == chunk and not (window and _negated(d, i)):
+    for i in range(start, len(haystack.phrases) - n + 1):
+        if haystack.phrases[i : i + n] == chunk and not (window and _negated(haystack, i)):
             return i + n
     return None
 
 
-def is_valid(quote: str, d: Tokens, name: str = "", conditional: bool = False) -> bool:
+def is_valid(quote: str, haystack: Tokens, name: str = "", conditional: bool = False) -> bool:
     """Tell whether a quote is evidence (module docstring); `conditional`: names the condition."""
     if CJK.search(quote):
         joined = "".join(words_of(quote))
-        return len(joined) >= CJK_MIN and joined in "".join(d.phrases)
-    chunks = [p for p in (words_of(p) for p in ELLIPSIS.split(quote)) if p]
-    everything = [s for p in chunks for s in p]
+        return len(joined) >= CJK_MIN and joined in "".join(haystack.phrases)
+    chunks = [part for part in (words_of(part) for part in ELLIPSIS.split(quote)) if part]
+    everything = [word for part in chunks for word in part]
     short = len(everything) < PHRASE_MIN and len("".join(everything)) < CHARS_MIN
     if len(everything) < 2 or (short and not conditional):
         return False
     if set(everything) <= set(words_of(name)) or (
-        len(chunks) > 1 and any(len(p) < CHUNK_MIN for p in chunks)
+        len(chunks) > 1 and any(len(part) < CHUNK_MIN for part in chunks)
     ):
         return False
     position, window = 0, not NEGATED & set(everything)
     for chunk in chunks:
-        if (last := _find(chunk, d, position, window)) is None:
+        if (last := _find(chunk, haystack, position, window)) is None:
             return False
         position = last
     return True
@@ -116,65 +116,91 @@ def topic_satisfies(condition_text: str, topics: Sequence[str]) -> bool:
     """Tell whether every meaningful word of a must condition is in the GitHub topics ("runs on
     Linux" → linux). The repository owner sets topics, so they are proof for a tool with a short
     README. Not used for the job."""
-    phrases = [s for s in words_of(condition_text) if len(s) >= MEANINGFUL_MIN and s not in FILLER]
-    topic = {s for k in topics for s in words_of(k)}
-    return bool(phrases) and all(any(_same_stem(s, k) for k in topic) for s in phrases)
+    wanted = [
+        word
+        for word in words_of(condition_text)
+        if len(word) >= MEANINGFUL_MIN and word not in FILLER
+    ]
+    topic_words = {word for tag in topics for word in words_of(tag)}
+    return bool(wanted) and all(
+        any(_same_stem(word, tag) for tag in topic_words) for word in wanted
+    )
 
 
 def topic_is_job(job_text: str, topics: Sequence[str]) -> bool:
     """Tell whether all meaningful words of the job (at least two) are in ONE GitHub topic:
     "static site generation" → `static-site-generator`. Words spread over topics are no proof."""
-    phrases = _meaningful(job_text)
-    return len(phrases) >= 2 and any(
-        all(any(_same_stem(s, k) for k in words_of(topic)) for s in phrases) for topic in topics
+    wanted = _meaningful(job_text)
+    return len(wanted) >= 2 and any(
+        all(any(_same_stem(word, tag) for tag in words_of(topic)) for word in wanted)
+        for topic in topics
     )
 
 
-def _same_stem(a: str, b: str) -> bool:
+def _same_stem(left: str, right: str) -> bool:
     """Tell whether two words share a prefix of `MEANINGFUL_MIN`+ letters, shorter word minus 2."""
-    n = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
-    return n >= max(MEANINGFUL_MIN, min(len(a), len(b)) - 2)
+    shared = next(
+        (
+            i
+            for i, (left_char, right_char) in enumerate(zip(left, right, strict=False))
+            if left_char != right_char
+        ),
+        min(len(left), len(right)),
+    )
+    return shared >= max(MEANINGFUL_MIN, min(len(left), len(right)) - 2)
 
 
-def _stem(phrase: str) -> str:
+def _stem(word: str) -> str:
     """Strip a negating "-less": "cookieless" → "cookie" (not in short words)."""
-    return phrase[:-4] if phrase.endswith("less") and len(phrase) >= MEANINGFUL_MIN + 4 else phrase
+    return word[:-4] if word.endswith("less") and len(word) >= MEANINGFUL_MIN + 4 else word
 
 
-def _is_negated(d: Tokens, i: int) -> bool:
+def _is_negated(haystack: Tokens, i: int) -> bool:
     """Tell whether a word is negated in its clause: a negation in the window before it ("no
     tracking cookies"), "free"/"less" right after it ("cookie-free"), a negated predicate within
     two words ("Docker is not required", Turkish "Docker kurulumu gerektirmez") or "-less"."""
-    following = [s for s, b in zip(d.phrases[i + 1 : i + 3], d.head[i + 1 : i + 3], strict=True)
-           if b == d.head[i]]  # fmt: skip
-    extra = _stem(d.phrases[i]) != d.phrases[i] or bool(TRAILING_NEGATED & set(following[:1]))
-    return extra or _negated(d, i) or bool(PREDICATE_NEGATED & set(following))
+    following = [
+        word
+        for word, start in zip(
+            haystack.phrases[i + 1 : i + 3], haystack.head[i + 1 : i + 3], strict=True
+        )
+        if start == haystack.head[i]
+    ]
+    affix_negated = _stem(haystack.phrases[i]) != haystack.phrases[i] or bool(
+        TRAILING_NEGATED & set(following[:1])
+    )
+    return affix_negated or _negated(haystack, i) or bool(PREDICATE_NEGATED & set(following))
 
 
 def _meaningful(condition_text: str) -> list[str]:
     """Return the condition's meaningful words, stemmed."""
     ignored = FILLER | NEGATED | TRAILING_NEGATED
     return [
-        _stem(s) for s in words_of(condition_text) if len(s) >= MEANINGFUL_MIN and s not in ignored
+        _stem(word)
+        for word in words_of(condition_text)
+        if len(word) >= MEANINGFUL_MIN and word not in ignored
     ]
 
 
 def positive_condition(condition_text: str) -> bool:
     """Tell whether the condition wants something present ("no telemetry" wants absence)."""
-    phrases = words_of(condition_text)
-    return not (NEGATED & set(phrases)) and not any(
-        _stem(s) != s or TRAILING_NEGATED & set(phrases[i + 1 : i + 2])
-        for i, s in enumerate(phrases)
+    words = words_of(condition_text)
+    return not (NEGATED & set(words)) and not any(
+        _stem(word) != word or TRAILING_NEGATED & set(words[i + 1 : i + 2])
+        for i, word in enumerate(words)
     )
 
 
-def text_mentions(job_text: str, d: Tokens) -> bool:
+def text_mentions(job_text: str, haystack: Tokens) -> bool:
     """Tell whether all meaningful job words (two or more) appear un-negated in the text: a second
     witness when the judge said "met" but copied the quote badly."""
     wanted = _meaningful(job_text)
     return len(wanted) >= 2 and all(
-        any(_same_stem(a, _stem(s)) and not _is_negated(d, i) for i, s in enumerate(d.phrases))
-        for a in wanted
+        any(
+            _same_stem(wanted_word, _stem(word)) and not _is_negated(haystack, i)
+            for i, word in enumerate(haystack.phrases)
+        )
+        for wanted_word in wanted
     )
 
 
@@ -188,17 +214,20 @@ class Mention(NamedTuple):
 
 def mention(condition_text: str, quote: str) -> Mention:
     """Return how the quote mentions the condition's words (stem-tolerant; substring in CJK)."""
-    d, wanted = tokens(quote), _meaningful(condition_text)
-    negated = bool(NEGATED & set(d.phrases))
+    quote_tokens, wanted = tokens(quote), _meaningful(condition_text)
+    negated = bool(NEGATED & set(quote_tokens.phrases))
     if CJK.search(quote):
-        passes = any(s in "".join(d.phrases) for s in wanted)
-        return Mention(passes and not negated, passes and negated)
-    matched = [_is_negated(d, i) for i, s in enumerate(d.phrases)
-             if any(_same_stem(a, _stem(s)) for a in wanted)]  # fmt: skip
-    return Mention(not all(matched), bool(matched) and (negated or any(matched)))
+        found = any(word in "".join(quote_tokens.phrases) for word in wanted)
+        return Mention(found and not negated, found and negated)
+    negations = [
+        _is_negated(quote_tokens, i)
+        for i, word in enumerate(quote_tokens.phrases)
+        if any(_same_stem(wanted_word, _stem(word)) for wanted_word in wanted)
+    ]
+    return Mention(not all(negations), bool(negations) and (negated or any(negations)))
 
 
-def directed(condition: dict[str, str], check: dict[str, str], d: Tokens, name: str) -> bool:
+def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str) -> bool:
     """Tell whether the judge's met/violated is proven: a valid quote (`is_valid`) pointing the
     right way. Must "met" and must_not "violated" need a quote saying what the condition says, the
     other two the opposite. A quote not naming the condition proves only a positive must or the
@@ -207,13 +236,15 @@ def directed(condition: dict[str, str], check: dict[str, str], d: Tokens, name: 
     if state not in ("met", "violated"):
         return False
     if (kind, state) == ("job", "violated"):
-        return is_valid(quote, d, name)
-    positive, a = positive_condition(condition["text"]), mention(condition["text"], quote)
-    if a == Mention(existing=False, absent=False):
+        return is_valid(quote, haystack, name)
+    positive, mentioned = positive_condition(condition["text"]), mention(condition["text"], quote)
+    if mentioned == Mention(existing=False, absent=False):
         simple = positive and not NEGATED & set(words_of(quote))
-        return kind != "must_not" and state == "met" and simple and is_valid(quote, d, name)
-    has_need = positive == ((kind != "must_not") == (state == "met"))
-    return (a.existing if has_need else a.absent) and is_valid(quote, d, name, conditional=True)
+        return kind != "must_not" and state == "met" and simple and is_valid(quote, haystack, name)
+    same_direction = positive == ((kind != "must_not") == (state == "met"))
+    return (mentioned.existing if same_direction else mentioned.absent) and is_valid(
+        quote, haystack, name, conditional=True
+    )
 
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
@@ -251,15 +282,17 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     topics is "violated". A named language equal to GitHub's language is only `SUSPECT`: GitHub
     says Python for pyright and ty, yet neither is written in Python. Otherwise "unknown". Language
     names are not looked up in topics: a Python checker written in Rust has the topic "python"."""
-    if not (m := BUILD.search(text)):
+    if not (build := BUILD.search(text)):
         return "unknown"
-    phrases = {s.strip(".,;") for s in text[m.end() :].casefold().split()}
-    if {s for s in phrases - LANGUAGES if len(s) >= MEANINGFUL_MIN} & {
-        k.casefold() for k in topics
+    following = {word.strip(".,;") for word in text[build.end() :].casefold().split()}
+    if {word for word in following - LANGUAGES if len(word) >= MEANINGFUL_MIN} & {
+        topic.casefold() for topic in topics
     }:
         return "violated"
-    same = any(_language(s) == _language(str(language or "")) for s in phrases & LANGUAGES)
-    return SUSPECT if same else "unknown"
+    same_language = any(
+        _language(word) == _language(str(language or "")) for word in following & LANGUAGES
+    )
+    return SUSPECT if same_language else "unknown"
 
 
 # License conditions come from GitHub's license field (SPDX), not from text: that is exact data.
@@ -275,13 +308,15 @@ EXACT_NAME = frozenset({"agpl", "gpl", "lgpl"})  # mean a license even without t
 
 def _requested_families(text: str) -> set[str]:
     """Return the license families a condition names; empty if not about licenses ("Apache")."""
-    small = text.casefold()
-    families = {m[1] for m in re.finditer(r"(?<![a-z0-9])" + LICENSE_FAMILY.pattern, small)}
-    if "licen" not in small and "copyleft" not in small:
+    lowered = text.casefold()
+    families = {
+        found[1] for found in re.finditer(r"(?<![a-z0-9])" + LICENSE_FAMILY.pattern, lowered)
+    }
+    if "licen" not in lowered and "copyleft" not in lowered:
         families &= EXACT_NAME
-    elif re.search(r"permissive|liberal", small):
+    elif re.search(r"permissive|liberal", lowered):
         families |= FREE
-    if "copyleft" in small:
+    if "copyleft" in lowered:
         families |= COPYLEFT
     return families | ({"agpl"} if "gpl" in families else set())  # no GPL means no AGPL either
 

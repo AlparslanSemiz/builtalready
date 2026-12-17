@@ -125,8 +125,10 @@ def _scan(db: sqlite3.Connection, hub: hub_index.Hub, cursor: str, quota: Quota)
             break  # the end: the next run continues from this date
 
 
-def download(db: sqlite3.Connection, max_: int, hub: hub_index.Hub, now: int | None = None) -> str:
-    """Send at most `max_` requests and return a summary.
+def download(
+    db: sqlite3.Connection, max_requests: int, hub: hub_index.Hub, now: int | None = None
+) -> str:
+    """Send at most `max_requests` requests and return a summary.
 
     Today's counter counts too: the total stays at most `DAILY_MAX`.
 
@@ -141,15 +143,15 @@ def download(db: sqlite3.Connection, max_: int, hub: hub_index.Hub, now: int | N
     if not (active := int(_read(db, "stack_active", "0"))):
         _write(db, active=now)
     elif now - active >= ACTIVE_INTERVAL:
-        quota.limit = min(max_, ACTIVE_MAX)
+        quota.limit = min(max_requests, ACTIVE_MAX)
         _scan(db, hub, "active", quota)
-    quota.limit = max_
+    quota.limit = max_requests
     _scan(db, hub, "last", quota)
     db.commit()
-    questions = db.execute("SELECT count(*) FROM done WHERE part LIKE 'stack:%'").fetchone()[0]
+    question_count = db.execute("SELECT count(*) FROM done WHERE part LIKE 'stack:%'").fetchone()[0]
     remaining = quota.remaining if quota.remaining is not None else "?"
     return (
         f"Stack Exchange: this run {quota.request} requests "
         f"(today {quota.counter}/{DAILY_MAX}, remaining quota {remaining}); "
-        f"{questions} questions in the index"
+        f"{question_count} questions in the index"
     )

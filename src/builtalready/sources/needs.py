@@ -58,9 +58,9 @@ def _connect(path: pathlib.Path, catalog: pathlib.Path) -> Iterator[sqlite3.Conn
     try:
         with contextlib.closing(
             sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-        ) as b:
-            b.execute("ATTACH DATABASE ? AS k", (f"{catalog.resolve().as_uri()}?mode=ro",))
-            yield b
+        ) as connection:
+            connection.execute("ATTACH DATABASE ? AS k", (f"{catalog.resolve().as_uri()}?mode=ro",))
+            yield connection
     except sqlite3.Error as error:  # a SQLite message can carry text of the file: class name only
         reason = type(error).__name__
         raise NotApplicable(
@@ -69,40 +69,46 @@ def _connect(path: pathlib.Path, catalog: pathlib.Path) -> Iterator[sqlite3.Conn
 
 
 def _lists(
-    b: sqlite3.Connection, expression: str, language: str | None
+    connection: sqlite3.Connection, expression: str, language: str | None
 ) -> tuple[dict, list[list[str]]]:
     """The catalog list and the recipe list of each source (lower-case names), and a map from name
     to catalog row or catalog id."""
     rows: dict[str, tuple | int] = {}
-    catalog = [
-        s for s in b.execute(QUERY, (expression, language, language, DEEP)) if isinstance(s[0], str)
+    catalog_rows = [
+        row
+        for row in connection.execute(QUERY, (expression, language, language, DEEP))
+        if isinstance(row[0], str)
     ]
-    lists = [[s[0].lower() for s in catalog]]
-    rows.update((s[0].lower(), s) for s in catalog)
+    lists = [[row[0].lower() for row in catalog_rows]]
+    rows.update((row[0].lower(), row) for row in catalog_rows)
     for source in SOURCES:  # a row of the wrong type (a broken or edited file) is dropped
         found = [
-            (k, name)
-            for k, name in b.execute(RECIPE, (expression, source, language, language, DEEP))
-            if isinstance(k, int) and isinstance(name, str)
+            (catalog_id, name)
+            for catalog_id, name in connection.execute(
+                RECIPE, (expression, source, language, language, DEEP)
+            )
+            if isinstance(catalog_id, int) and isinstance(name, str)
         ]
         lists.append([name.lower() for _, name in found])
-        for identity, name in found:
-            rows.setdefault(name.lower(), identity)
+        for row_id, name in found:
+            rows.setdefault(name.lower(), row_id)
     return rows, lists
 
 
 def _candidate(
-    b: sqlite3.Connection, row: tuple | int, rank: int, recipe: list[str]
+    connection: sqlite3.Connection, row: tuple | int, rank: int, recipe: list[str]
 ) -> dict | None:
     """Candidate of the fused order, from the catalog row (`catalog_candidate`); if it came from a
     recipe list, its row is read by id. The recipe text counts for relevance and `recipes` says in
     which recipe sources it was found."""
-    record = b.execute(CATALOG_ROW, (row,)).fetchone() if isinstance(row, int) else row
+    record = connection.execute(CATALOG_ROW, (row,)).fetchone() if isinstance(row, int) else row
     candidate = catalog_candidate(record, rank) if record else None
     if candidate and recipe:
-        texts = b.execute(TEXTS, (candidate["name"],)).fetchall()
+        texts = connection.execute(TEXTS, (candidate["name"],)).fetchall()
         extra = " ".join(
-            m[: parsing.DESCRIPTION_MAX] for k, m in texts if k in recipe and isinstance(m, str)
+            text[: parsing.DESCRIPTION_MAX]
+            for source, text in texts
+            if source in recipe and isinstance(text, str)
         )
         candidate |= {"text": f"{candidate['text']} {extra}".strip(), "recipes": recipe}
     return candidate
@@ -117,14 +123,18 @@ def search_needs(
     """RRF of the catalog and recipe lists: the first `CATALOG_MAX` candidates. A missing or broken
     file raises `NotApplicable`."""
     expression = fts_expression(groups)
-    with _connect(path or needs_path(), catalog or catalog_path()) as b:
+    with _connect(path or needs_path(), catalog or catalog_path()) as connection:
         if not expression:
             return []
-        rows, lists = _lists(b, expression, language)
+        rows, lists = _lists(connection, expression, language)
         candidates = []
         for rank, name in enumerate(ranking.rrf_order(lists), 1):
-            recipe = [k for k, list_ in zip(SOURCES, lists[1:], strict=True) if name in list_]
-            if candidate := _candidate(b, rows[name], rank, recipe):
+            recipe = [
+                source
+                for source, source_names in zip(SOURCES, lists[1:], strict=True)
+                if name in source_names
+            ]
+            if candidate := _candidate(connection, rows[name], rank, recipe):
                 candidates.append(candidate)
             if len(candidates) == CATALOG_MAX:
                 break

@@ -48,14 +48,14 @@ def read_seen() -> tuple[dict[str, str], str]:
         return {}, ""
     try:
         data = read_json(record[0])["seen"]
-        return {str(k): str(v)[:10] for k, v in data.items()}, ""
+        return {str(name): str(day)[:10] for name, day in data.items()}, ""
     except (Unavailable, KeyError, TypeError, AttributeError):
         return {}, "the record of seen items is broken, ignored"
 
 
-def _read(day: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
+def _read(days: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
     """Read the sources concurrently; a source that fails leaves its error text."""
-    jobs = [functools.partial(f, day, now) for f in SOURCES.values()]
+    jobs = [functools.partial(feed, days, now) for feed in SOURCES.values()]
     result: dict[str, feeds.FeedResult | str] = {}
     for name, future in zip(SOURCES, concurrency.run_concurrently(jobs), strict=True):
         try:
@@ -82,71 +82,82 @@ def _candidates(
     """Candidates that were measured, merged (by new name) and not rejected; counts of the
     rejection reasons (also per source as `source:reason`); number of repositories that could not
     be measured."""
-    source: dict[str, dict[str, Any]] = {}
-    for name, o in read.items():
-        for d in o.repos if isinstance(o, feeds.FeedResult) else []:
-            source.setdefault(d.lower(), {"name": d, "sources": set()})["sources"].add(name)
-    metric, combined, rejected = measure([k["name"] for k in source.values()]), {}, Counter()
-    for key, k in source.items():
+    listed: dict[str, dict[str, Any]] = {}
+    for name, outcome in read.items():
+        for full_name in outcome.repos if isinstance(outcome, feeds.FeedResult) else []:
+            listed.setdefault(full_name.lower(), {"name": full_name, "sources": set()})[
+                "sources"
+            ].add(name)
+    metric, combined, rejected = measure([repo["name"] for repo in listed.values()]), {}, Counter()
+    for key, repo in listed.items():
         try:
-            a = rules.candidate(node) if (node := metric.get(key)) else None
+            candidate = rules.candidate(node) if (node := metric.get(key)) else None
         except (ValueError, *errors.ERRORS):
-            a = None
-        if key in metric and a is None:
-            rejected.update(["not on GitHub", *(f"{s}:not on GitHub" for s in k["sources"])])
-        if a is not None:
-            existing = combined.setdefault(a["name"].lower(), a | {"sources": set()})
-            existing["sources"] |= k["sources"]
+            candidate = None
+        if key in metric and candidate is None:
+            rejected.update(
+                ["not on GitHub", *(f"{source}:not on GitHub" for source in repo["sources"])]
+            )
+        if candidate is not None:
+            merged = combined.setdefault(candidate["name"].lower(), candidate | {"sources": set()})
+            merged["sources"] |= repo["sources"]
     remaining = []
-    for a in combined.values():
-        if reason := rules.reason_of(a, today):
-            rejected.update([reason, *(f"{s}:{reason}" for s in a["sources"])])
+    for candidate in combined.values():
+        if reason := rules.reason_of(candidate, today):
+            rejected.update([reason, *(f"{source}:{reason}" for source in candidate["sources"])])
         else:
-            remaining.append(a | {"sources": sorted(a["sources"])})
-    return remaining, rejected, sum(k not in metric for k in source)
+            remaining.append(candidate | {"sources": sorted(candidate["sources"])})
+    return remaining, rejected, sum(repo not in metric for repo in listed)
 
 
-def scan(day: int, now: datetime) -> dict[str, Any]:
+def scan(days: int, now: datetime) -> dict[str, Any]:
     """Full run: the result dictionary (ready for JSON); what is shown goes to the seen record."""
-    today, read = now.date(), _read(day, now)
+    today, read = now.date(), _read(days, now)
     remaining, rejected, unmeasured = _candidates(read, today)
-    seen, remark = read_seen()
+    seen, seen_note = read_seen()
     limit = (today - timedelta(days=SEEN_DAYS)).isoformat()  # older entries are forgotten
-    seen = {k: v for k, v in seen.items() if v >= limit}
-    new = [a for a in remaining if a["name"].lower() not in seen]
+    seen = {key: value for key, value in seen.items() if value >= limit}
+    new = [candidate for candidate in remaining if candidate["name"].lower() not in seen]
     in_house = registry.load()["in_house"]
     relevance = rules.relevant_to(new, in_house, remote_search.dictionary())
     best = rules.rank_all(new, today)[:FIRST]
-    shown = {a["name"].lower() for a in best} | {i["name"].lower() for i in relevance}
+    shown = {candidate["name"].lower() for candidate in best} | {
+        hit["name"].lower() for hit in relevance
+    }
     seen |= dict.fromkeys(shown, today.isoformat())
     write_note = disk_cache.write(seen_path(), json.dumps({"seen": seen}, sort_keys=True))
-    outside = [d for o in read.values() if isinstance(o, feeds.FeedResult) for d in o.outside]
+    outside = [
+        tool
+        for outcome in read.values()
+        if isinstance(outcome, feeds.FeedResult)
+        for tool in outcome.outside
+    ]
     return {
         "date": today.isoformat(),
-        "day": day,
+        "day": days,
         "sources": _source_summary(read, rejected),
-        "rejected": {k: v for k, v in rejected.items() if ":" not in k},
+        "rejected": {key: value for key, value in rejected.items() if ":" not in key},
         "unmeasured": unmeasured,
         "previously_shown": len(remaining) - len(new),
         "relevant": relevance,
         "best": best,
         "outside_github": outside,
-        "notes": [n for n in (remark, write_note) if n],
+        "notes": [note for note in (seen_note, write_note) if note],
     }
 
 
 def _source_summary(read: dict[str, feeds.FeedResult | str], rejected: Counter) -> dict[str, dict]:
     summary = {}
-    for name, o in read.items():
-        if isinstance(o, str):
-            summary[name] = {"stated": 0, "repo": 0, "rejected": 0, "failed": True, "note": o}
+    for name, outcome in read.items():
+        if isinstance(outcome, str):
+            summary[name] = {"stated": 0, "repo": 0, "rejected": 0, "failed": True, "note": outcome}
             continue
-        count = sum(v for k, v in rejected.items() if k.startswith(f"{name}:"))
-        outside = f"outside GitHub {len(o.outside)}" if o.outside else ""
-        note = "; ".join(n for n in (o.remark, outside) if n)
+        count = sum(n for reason, n in rejected.items() if reason.startswith(f"{name}:"))
+        outside = f"outside GitHub {len(outcome.outside)}" if outcome.outside else ""
+        note = "; ".join(part for part in (outcome.note, outside) if part)
         summary[name] = {
-            "stated": o.given,
-            "repo": len(o.repos),
+            "stated": outcome.given,
+            "repo": len(outcome.repos),
             "rejected": count,
             "failed": False,
             "note": note,
@@ -158,45 +169,48 @@ def _link(name: str, link: str) -> str:
     return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
 
 
-def _row(n: int, a: Candidate) -> str:
+def _row(rank: int, candidate: Candidate) -> str:
     cells = [
-        str(n),
-        _link(a["name"], a["url"]),
-        free_text(a["description"][:90]),
-        ", ".join(a["sources"]),
-        str(a["stars"]),
-        a["last_push"],
-        free_text(a["license"]),
+        str(rank),
+        _link(candidate["name"], candidate["url"]),
+        free_text(candidate["description"][:90]),
+        ", ".join(candidate["sources"]),
+        str(candidate["stars"]),
+        candidate["last_push"],
+        free_text(candidate["license"]),
     ]
     return f"| {' | '.join(cells)} |"
 
 
-def markdown(s: dict[str, Any]) -> str:
+def markdown(result: dict[str, Any]) -> str:
     """One-screen report: the source table, rejected, relevant to your own tools, best `FIRST`."""
     lines = [
-        f"# What is new · {s['date']} (last {s['day']} days)",
+        f"# What is new · {result['date']} (last {result['day']} days)",
         "",
         "| source | entries | repos | rejected | note |",
         "|---|---|---|---|---|",
     ]
     lines += [
-        f"| {k} | {o['stated']} | {o['repo']} | {o['rejected']} | "
-        f"{'failed: ' * o['failed']}{free_text(o['note'])} |"
-        for k, o in s["sources"].items()
+        f"| {name} | {source['stated']} | {source['repo']} | {source['rejected']} | "
+        f"{'failed: ' * source['failed']}{free_text(source['note'])} |"
+        for name, source in result["sources"].items()
     ]
-    rejected = " · ".join(f"{k} {v}" for k, v in sorted(s["rejected"].items(), key=lambda x: -x[1]))
+    rejected = " · ".join(
+        f"{name} {count}"
+        for name, count in sorted(result["rejected"].items(), key=lambda pair: -pair[1])
+    )
     lines += [
         "",
-        f"Rejected: {rejected or 'none'}; unmeasured {s['unmeasured']}; "
-        f"shown before {s['previously_shown']}",
+        f"Rejected: {rejected or 'none'}; unmeasured {result['unmeasured']}; "
+        f"shown before {result['previously_shown']}",
         "",
         "## Relevant to your own tools",
     ]
     lines += [
-        f"- {_link(i['name'], i['url'])}: {free_text(i['in_house'])} "
-        f'(query "{free_text(i["query"])}"); you built this yourself, '
+        f"- {_link(hit['name'], hit['url'])}: {free_text(hit['in_house'])} "
+        f'(query "{free_text(hit["query"])}"); you built this yourself, '
         "an existing tool may be out now"
-        for i in s["relevant"]
+        for hit in result["relevant"]
     ] or ["- none"]
     lines += [
         "",
@@ -204,10 +218,10 @@ def markdown(s: dict[str, Any]) -> str:
         "| # | repository | what | sources | stars | push | license |",
         "|---|---|---|---|---|---|---|",
     ]
-    lines += [_row(n, a) for n, a in enumerate(s["best"], 1)]
-    outside = [_link(d["name"], d["url"]) for d in s["outside_github"][:OUTSIDE_MAX]]
+    lines += [_row(rank, candidate) for rank, candidate in enumerate(result["best"], 1)]
+    outside = [_link(tool["name"], tool["url"]) for tool in result["outside_github"][:OUTSIDE_MAX]]
     lines += [f"\nOutside GitHub (not measured): {' · '.join(outside)}"] if outside else []
-    return "\n".join(lines + [f"\nNote: {free_text(n)}" for n in s["notes"]]) + "\n"
+    return "\n".join(lines + [f"\nNote: {free_text(note)}" for note in result["notes"]]) + "\n"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -225,14 +239,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--output", type=Path, help="write the output to this file")
-    arg = parser.parse_args(argv)
-    result = sanitize_data(scan(arg.days, datetime.now(UTC)))
-    text = json.dumps(result, ensure_ascii=False, indent=1) if arg.json else markdown(result)
-    if arg.output:
-        arg.output.write_text(text, encoding="utf-8")
+    args = parser.parse_args(argv)
+    result = sanitize_data(scan(args.days, datetime.now(UTC)))
+    text = json.dumps(result, ensure_ascii=False, indent=1) if args.json else markdown(result)
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
     else:
         sys.stdout.write(text)
-    failed = [o for o in result["sources"].values() if o["failed"]]
+    failed = [source for source in result["sources"].values() if source["failed"]]
     if len(failed) == len(SOURCES):
         sys.exit(1)
     if failed or result["unmeasured"]:

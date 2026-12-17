@@ -23,7 +23,7 @@ def mrr(ranks: Iterable[int | None], n: int, first: int = 10) -> float:
     """Return the mean reciprocal rank (MRR@`first`): 1/rank for a rank in the top `first`, else 0.
 
     `n` is the denominator."""
-    total = sum(1 / s for s in ranks if s is not None and 0 < s <= first)
+    total = sum(1 / rank for rank in ranks if rank is not None and 0 < rank <= first)
     return total / n if n > 0 else 0.0
 
 

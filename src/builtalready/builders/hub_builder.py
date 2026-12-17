@@ -44,10 +44,10 @@ def hubs(selected: list[str] | None = None, record: pathlib.Path = RECORD) -> li
     """Return the indexed hubs of the record, or only the `selected` ones.
 
     An unknown name raises `SystemExit`."""
-    everything = [h for h in read_toml(record)["hub"] if h["status"] == "indexed"]
-    if unknown := set(selected or []) - {h["name"] for h in everything}:
+    everything = [hub for hub in read_toml(record)["hub"] if hub["status"] == "indexed"]
+    if unknown := set(selected or []) - {hub["name"] for hub in everything}:
         raise SystemExit(f"no such indexed hub in hubs.toml: {', '.join(sorted(unknown))}")
-    return [h for h in everything if not selected or h["name"] in selected]
+    return [hub for hub in everything if not selected or hub["name"] in selected]
 
 
 def copy_path(target: pathlib.Path) -> pathlib.Path:
@@ -106,8 +106,8 @@ def check_size(connection: sqlite3.Connection) -> None:
     The size is estimated from the used pages (`GUESS` allows for the index tables). Pages freed
     by a refresh are reused and not counted."""
     pages, free, page_size = (
-        connection.execute(f"PRAGMA {p}").fetchone()[0]
-        for p in ("page_count", "freelist_count", "page_size")
+        connection.execute(f"PRAGMA {pragma}").fetchone()[0]
+        for pragma in ("page_count", "freelist_count", "page_size")
     )
     if (pages - free) * page_size * GUESS > SIZE_MAX:
         raise hub_fetch.Stopped(f"the index would exceed {SIZE_MAX >> 20} MB")
@@ -146,7 +146,7 @@ def collect(
     a 429 or the size limit."""
     skipped, done = [], dict(connection.execute("SELECT part, date FROM done").fetchall())
     parts = hub_fetch.chunks(hub, budget)
-    if (deleted := delete_stale(connection, [hub["name"]], {p.key for p in parts})) < 0:
+    if (deleted := delete_stale(connection, [hub["name"]], {item.key for item in parts})) < 0:
         skipped.append(
             f"{hub['name']}: the selection is empty or shrank too much; old parts were not deleted"
         )
@@ -184,8 +184,8 @@ def delete_stale(
     change is committed. If the share to delete is above `DELETION_SHARE`, the selection counts
     as broken (an empty or cut answer): nothing is deleted and -1 is returned."""
     parts = {
-        p
-        for (p,) in connection.execute(
+        key
+        for (key,) in connection.execute(
             "SELECT DISTINCT b.part FROM section b JOIN hub h ON h.name = b.hub "
             "WHERE h.record IN (SELECT value FROM json_each(?))",
             (json.dumps(records),),
@@ -206,7 +206,7 @@ def delete_stale(
 
 
 def _collect_hub(
-    connection: sqlite3.Connection, hub: dict, budget: hub_fetch.Budget, arg: argparse.Namespace
+    connection: sqlite3.Connection, hub: dict, budget: hub_fetch.Budget, args: argparse.Namespace
 ) -> list[str]:
     """Collect one hub. A stop (budget, 429, network) does not stop the other hubs; it becomes a
     note."""
@@ -214,8 +214,8 @@ def _collect_hub(
         if hub["form"] == "stack-exchange":
             check_size(connection)  # a run adds at most about 280 pages
             stack_hub = hub_index.Hub(stack_exchange.HUB, hub["url"], hub["name"], hub["license"])
-            return [stack_exchange.download(connection, arg.stack_exchange, stack_hub)]
-        return collect(connection, hub, budget, arg.refresh)
+            return [stack_exchange.download(connection, args.stack_exchange, stack_hub)]
+        return collect(connection, hub, budget, args.refresh)
     except (hub_fetch.Stopped, Unavailable) as error:
         return [
             f"{hub['name']}: stopped ({type(error).__name__}: {str(error)[:80]}); "
@@ -223,30 +223,32 @@ def _collect_hub(
         ]
 
 
-def build(arg: argparse.Namespace) -> str:
+def build(args: argparse.Namespace) -> str:
     """Download into the copy (resumable), index it, put it in place and return the summary.
 
     A hub that stops (budget, 429, network) becomes a note, and the index is still built. Ctrl-C
     and an unexpected error leave the copy: the index in use stays as it is and the next run
     resumes."""
-    selected = hubs(arg.hub)
-    copy = prepare_copy(arg.output)
+    selected = hubs(args.hub)
+    copy = prepare_copy(args.output)
     with contextlib.closing(open_copy(copy)) as connection:
-        budget, notes = hub_fetch.Budget(arg.requests), []
+        budget, notes = hub_fetch.Budget(args.requests), []
         for hub in selected:
-            notes += _collect_hub(connection, hub, budget, arg)
-        recorded = {h["name"] for h in hubs()}  # a hub that left the record keeps no rows
+            notes += _collect_hub(connection, hub, budget, args)
+        recorded = {entry["name"] for entry in hubs()}  # a hub that left the record keeps no rows
         unrecorded = [
-            r for (r,) in connection.execute("SELECT DISTINCT record FROM hub") if r not in recorded
+            record
+            for (record,) in connection.execute("SELECT DISTINCT record FROM hub")
+            if record not in recorded
         ]
         if deleted := delete_stale(connection, unrecorded):
             notes.append(f"hub not in the registry: stale parts deleted: {deleted}")
-        summary = hub_indexing.index_hubs(connection, arg.catalog)
-    if not_placed := replace_file(copy, arg.output):
+        summary = hub_indexing.index_hubs(connection, args.catalog)
+    if not_placed := replace_file(copy, args.output):
         notes.append(not_placed)
-    size = arg.output.stat().st_size >> 20 if arg.output.is_file() else 0
+    size = args.output.stat().st_size >> 20 if args.output.is_file() else 0
     return "\n".join(
-        [*notes, f"{arg.output}: {summary}; {budget.counter} awesome requests; {size} MB"]
+        [*notes, f"{args.output}: {summary}; {budget.counter} awesome requests; {size} MB"]
     )
 
 

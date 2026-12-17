@@ -27,20 +27,21 @@ def find_in_registry(data: registry.Registry, query: str) -> list[dict[str, str]
     """Your own registry first: the tools, rejected ones too, whose name, url or note
     matches the query. Common words (`STOPWORDS` and the filler of the dictionary) do not count;
     if no meaningful word is left, nothing matches."""
-    stopword = STOPWORDS | set(remote_search.dictionary()["filler"])
-    phrases = [s for s in words(query) if s not in stopword and singular(s) not in stopword]
-    if not phrases:
+    ignored = STOPWORDS | set(remote_search.dictionary()["filler"])
+    terms = [word for word in words(query) if word not in ignored and singular(word) not in ignored]
+    if not terms:
         return []
-    threshold = (len(phrases) + 1) // 2
+    threshold = (len(terms) + 1) // 2
     return [
-        _row(e)
-        for e in data["tools"]
-        if matched(phrases, f"{e['name']} {e['url']} {e['note']}".replace("-", " ")) >= threshold
+        _row(entry)
+        for entry in data["tools"]
+        if matched(terms, f"{entry['name']} {entry['url']} {entry['note']}".replace("-", " "))
+        >= threshold
     ]
 
 
 def _row(tool: dict[str, str]) -> dict[str, str]:
-    return {k: tool[k] for k in ("status", "name", "url", "note")}
+    return {key: tool[key] for key in ("status", "name", "url", "note")}
 
 
 def mark(data: registry.Registry, result: Result) -> None:
@@ -50,32 +51,42 @@ def mark(data: registry.Registry, result: Result) -> None:
     `render.SHOWN` candidates), the license of the package record for an unclear license, and
     the quality note. Order and names do not change."""
     state = registry.record_state(data)
-    row = {registry.key(e["url"]): _row(e) for e in data["tools"]}
-    first = [a for a in result["candidates"][: render.SHOWN] if not _matching(a, state)]
-    for a, new in enrich.moved_repos([a for a in first if a.get("catalog_stale")]):
-        a["moved_to"] = new
-    today, seen = datetime.now(UTC).date(), {m["url"] for m in result["registry_matches"]}
-    for rank, a in enumerate(result["candidates"]):
-        if a["license"] == "NOASSERTION" and a.get("package_license"):
-            a["license"] = f"{a['package_license']} (package record)"
+    rows = {registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
+    first = [
+        candidate
+        for candidate in result["candidates"][: render.SHOWN]
+        if not _matching(candidate, state)
+    ]
+    for candidate, new_name in enrich.moved_repos(
+        [candidate for candidate in first if candidate.get("catalog_stale")]
+    ):
+        candidate["moved_to"] = new_name
+    today, seen = datetime.now(UTC).date(), {row["url"] for row in result["registry_matches"]}
+    for rank, candidate in enumerate(result["candidates"]):
+        if candidate["license"] == "NOASSERTION" and candidate.get("package_license"):
+            candidate["license"] = f"{candidate['package_license']} (package record)"
         notes = (
-            quality_notes(a, today)
-            + advisory_note(a)
-            + package_note(a)
-            + catalog.catalog_note(a)
-            + needs.recipe_note(a)
+            quality_notes(candidate, today)
+            + advisory_note(candidate)
+            + package_note(candidate)
+            + catalog.catalog_note(candidate)
+            + needs.recipe_note(candidate)
         )
-        a["quality_notes"] = ", ".join(
-            notes + ([f"moved: {a['moved_to']}"] if a.get("moved_to") else [])
+        candidate["quality_notes"] = ", ".join(
+            notes + ([f"moved: {candidate['moved_to']}"] if candidate.get("moved_to") else [])
         )
-        key = next(iter(_matching(a, state)), None)
-        a["in_registry"] = state[key] if key else ""
-        if key and rank < render.SHOWN and row[key]["url"] not in seen:
-            result["registry_matches"].append(row[key])
-            seen.add(row[key]["url"])
+        key = next(iter(_matching(candidate, state)), None)
+        candidate["in_registry"] = state[key] if key else ""
+        if key and rank < render.SHOWN and rows[key]["url"] not in seen:
+            result["registry_matches"].append(rows[key])
+            seen.add(rows[key]["url"])
 
 
-def _matching(a: Candidate, state: dict[str, str]) -> list[str]:
+def _matching(candidate: Candidate, state: dict[str, str]) -> list[str]:
     """Keys of the candidate that are in the registry: name, link and (if it moved) new name."""
-    new = [a["moved_to"].lower()] if a.get("moved_to") else []
-    return [k for k in (a["name"].lower(), registry.key(a["url"]), *new) if k in state]
+    moved = [candidate["moved_to"].lower()] if candidate.get("moved_to") else []
+    return [
+        key
+        for key in (candidate["name"].lower(), registry.key(candidate["url"]), *moved)
+        if key in state
+    ]

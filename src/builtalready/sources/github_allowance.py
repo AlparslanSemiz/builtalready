@@ -37,11 +37,11 @@ def throttled_line() -> str:
     )
 
 
-def is_exhausted(remark: str) -> bool:
+def is_exhausted(note: str) -> bool:
     """Is the note GitHub's primary quota message ("API rate limit exceeded")? The message of the
     secondary limit ("exceeded a secondary rate limit") does not count: that one waits briefly and
     `builtalready.infra.net` retries."""
-    return "rate limit exceeded" in remark.lower()
+    return "rate limit exceeded" in note.lower()
 
 
 def reset_note() -> str:
@@ -58,8 +58,8 @@ def process(result: dict) -> None:
     (30/min): `remote_search.search_github` waits for it, and if it is skipped the note
     "github-search unavailable" stays."""
     exhausted = [
-        name for name, remark in result["unavailable"].items()
-        if not name.startswith("github-search") and is_exhausted(str(remark))
+        name for name, note in result["unavailable"].items()
+        if not name.startswith("github-search") and is_exhausted(str(note))
     ]  # fmt: skip
     if not exhausted:
         return

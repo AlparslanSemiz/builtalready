@@ -45,19 +45,21 @@ def filter_rows(data: dict, schema_name: str = "suggestion") -> dict:
     Other schema problems (type, count, length) stay, so the schema rejects the answer."""
     if not isinstance(data, dict):
         return data
-    filtered, feature = dict(data), json_schema.read(schema_name)["properties"]
+    filtered, properties = dict(data), json_schema.read(schema_name)["properties"]
     for field in ("queries", "names"):
-        if field not in feature:  # schema without queries and names (judge)
+        if field not in properties:  # schema without queries and names (judge)
             continue
-        pattern = re.compile(feature[field]["items"]["pattern"])
+        pattern = re.compile(properties[field]["items"]["pattern"])
         if isinstance(items := data.get(field), list):
-            filtered[field] = [o for o in items if not isinstance(o, str) or _valid(o, pattern)]
+            filtered[field] = [
+                item for item in items if not isinstance(item, str) or _valid(item, pattern)
+            ]
     return filtered
 
 
 def _valid(item: str, pattern: re.Pattern[str]) -> bool:
     """The item matches the schema pattern and holds at least one Unicode letter or digit."""
-    return bool(pattern.search(item)) and any(h.isalnum() for h in item)
+    return bool(pattern.search(item)) and any(char.isalnum() for char in item)
 
 
 def _validator(schema_name: str = "suggestion") -> Callable[[dict], list[str]]:
@@ -91,9 +93,9 @@ def ask_codex(
     prompt: str, schema_name: str = "suggestion", seconds: float = DEFAULT_TIMEOUT
 ) -> dict:
     """Ask Codex one question within `seconds`; without an answer raise `ModelUnavailable`."""
-    reviewer = codex_runner(schema_name, seconds)
-    measurement = reviewer.measurement
-    data = reviewer.ask(prompt)
+    runner = codex_runner(schema_name, seconds)
+    measurement = runner.measurement
+    data = runner.ask(prompt)
     if data is None:  # the raw error never reaches the table: only its class ("codex 3")
         raise ModelUnavailable(
             routing.reason_of("codex", str(measurement[-1].get("error", "no answer")))
@@ -112,22 +114,22 @@ def ask_claude(
     error class, or the usage limit and its end)."""
     with tempfile.TemporaryDirectory(prefix="builtalready-claude-") as directory:
         runner = claude_runner(Path(directory), "", model, seconds)
-        output, metric = runner.reviewer(prompt, json_schema.read(schema_name))
+        output, measurement = runner.reviewer(prompt, json_schema.read(schema_name))
     if output is None:
         raise ModelUnavailable(
             routing.reason_of(
-                "claude", str(metric.get("error") or "no answer"), metric.get("quota")
+                "claude", str(measurement.get("error") or "no answer"), measurement.get("quota")
             )
         )
     return output
 
 
 def asker(
-    family_: str, schema_name: str, seconds: float | None = None, model: str = CLAUDE_MODEL
+    family: str, schema_name: str, seconds: float | None = None, model: str = CLAUDE_MODEL
 ) -> Asker:
     """The family's one-question function for `schema_name`; the family's default time box
     unless `seconds` is given."""
-    if family_ == "codex":
+    if family == "codex":
         return functools.partial(
             ask_codex, schema_name=schema_name, seconds=seconds or DEFAULT_TIMEOUT
         )
@@ -163,15 +165,15 @@ class Answer(NamedTuple):
     the families that failed."""
 
     data: dict
-    remark: str
+    note: str
     family: str
     failed: list[str]
 
 
-def family_question(question: Question, family_: str) -> Question:
+def family_question(question: Question, family: str) -> Question:
     """The cache key for the family: Codex keeps the old format (existing entries and exam
     history stay valid), other families get their name in front."""
-    return question if family_ == "codex" else question._replace(key=f"{family_}\n{question.key}")
+    return question if family == "codex" else question._replace(key=f"{family}\n{question.key}")
 
 
 def _path(question: Question) -> Path:
@@ -216,12 +218,12 @@ def ask_family(
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
         raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
-    for a in () if fresh else families:
-        if (data := from_cache(question(a))) is not None:
-            return Answer(data, "", a, [])
+    for family in () if fresh else families:
+        if (data := from_cache(question(family))) is not None:
+            return Answer(data, "", family, [])
 
-    def invoke(a: str) -> tuple[dict, str]:
-        return cached(question(a), ask(a), fresh=True)
+    def invoke(family: str) -> tuple[dict, str]:
+        return cached(question(family), ask(family), fresh=True)
 
-    (data, remark), a, failed = routing.attempt(families, invoke, ModelUnavailable)
-    return Answer(data, remark, a, failed)
+    (data, note), family, failed = routing.attempt(families, invoke, ModelUnavailable)
+    return Answer(data, note, family, failed)

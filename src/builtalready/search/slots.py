@@ -47,10 +47,12 @@ class Prepared(NamedTuple):
     not_applicable: dict[str, str]
 
 
-def identity(a: Candidate) -> str:
+def identity(candidate: Candidate) -> str:
     """Identity of a candidate for deduplication: the lower-case name of a GitHub repository,
     else the key of its address."""
-    return a["name"].lower() if is_repo(a["name"]) else hub_text.key(a["url"])
+    return (
+        candidate["name"].lower() if is_repo(candidate["name"]) else hub_text.key(candidate["url"])
+    )
 
 
 class Verification:
@@ -58,8 +60,8 @@ class Verification:
     candidate (name and link as GitHub returns them; `old_name` if it moved) or None (404,
     unreadable or budget used up)."""
 
-    def __init__(self, max_: int = TO_VERIFY) -> None:
-        self.max_ = max_
+    def __init__(self, limit: int = TO_VERIFY) -> None:
+        self.max_ = limit
         self.result: dict[str, Candidate | None] = {}
         self.unreadable: set[str] = set()
         self.notes: dict[str, str] = {}
@@ -70,43 +72,46 @@ class Verification:
         """Read the candidates within the budget concurrently (`enrich.enrich_all`); the rest
         drops without being examined."""
         remaining = max(0, self.max_ - len(self.result))
-        examined = {a["name"].lower(): a for a in candidates[:remaining]}
-        live = {old: a | {"stars": "?"} for old, a in examined.items()}
-        self.result |= dict.fromkeys((a["name"].lower() for a in candidates), None)
+        examined = {candidate["name"].lower(): candidate for candidate in candidates[:remaining]}
+        live = {old: candidate | {"stars": "?"} for old, candidate in examined.items()}
+        self.result |= dict.fromkeys((candidate["name"].lower() for candidate in candidates), None)
         self.absent += enrich.enrich_all(live, self.notes)
-        for old, a in live.items():
-            if not isinstance(a["stars"], int):
+        for old, candidate in live.items():
+            if not isinstance(candidate["stars"], int):
                 self.unreadable.add(old)
                 continue
-            a.pop("catalog", None)  # live metrics came: the stale catalog value is not needed
-            if a["description"] == "?":  # no description on GitHub: the channel's stays
-                a["description"] = examined[old].get("description", "?")
-            if a["name"].lower() != old:
-                a["old_name"] = old
-                self.alias.setdefault(a["name"].lower(), set()).add(old)
-            self.result[old] = a
+            # live metrics came: the stale catalog value is not needed
+            candidate.pop("catalog", None)
+            if candidate["description"] == "?":  # no description on GitHub: the channel's stays
+                candidate["description"] = examined[old].get("description", "?")
+            if candidate["name"].lower() != old:
+                candidate["old_name"] = old
+                self.alias.setdefault(candidate["name"].lower(), set()).add(old)
+            self.result[old] = candidate
 
     def verified_names(self) -> set[str]:
         """Lower-case (new) names of the verified candidates."""
-        return {a["name"].lower() for a in self.result.values() if a}
+        return {candidate["name"].lower() for candidate in self.result.values() if candidate}
 
-    def apply(self, list_: list[Candidate], slot: bool, listed: set[str]) -> list[Candidate]:
+    def apply(self, candidates: list[Candidate], slot: bool, listed: set[str]) -> list[Candidate]:
         """A channel list after verification: an examined candidate in its verified form or
         dropped, the same name once. With `slot`, a non-GitHub candidate that is not in the
         list drops too, because it cannot be verified."""
         output, names = [], set()
-        for a in list_:
-            examined = a["name"].lower() in self.result
-            new = self.result[a["name"].lower()] if examined else a
-            remote = slot and not is_repo(a["name"]) and a["name"].lower() not in listed
-            if new and not remote and new["name"].lower() not in names:
-                names.add(new["name"].lower())
-                output.append(new)
+        for candidate in candidates:
+            examined = candidate["name"].lower() in self.result
+            verified = self.result[candidate["name"].lower()] if examined else candidate
+            unverifiable = (
+                slot and not is_repo(candidate["name"]) and candidate["name"].lower() not in listed
+            )
+            if verified and not unverifiable and verified["name"].lower() not in names:
+                names.add(verified["name"].lower())
+                output.append(verified)
         return output
 
 
 def _select(
-    extra_flags: set[str],
+    top_names: set[str],
     listed: set[str],
     lists: dict[str, list[Candidate]],
     verification: Verification,
@@ -114,14 +119,25 @@ def _select(
     """The selection of the single slot rule (`channels.select`) with verified or listed
     candidates only: verify round by round until the selection holds no unexamined candidate."""
     while True:
-        fits = {k: verification.apply(v, True, listed) for k, v in lists.items()}
-        choice = channels.select(extra_flags, fits, channels.QUOTA)
+        verified_lists = {
+            channel: verification.apply(candidates, True, listed)
+            for channel, candidates in lists.items()
+        }
+        selection = channels.select(top_names, verified_lists, channels.QUOTA)
         complete = listed | verification.verified_names()
-        to_examine = [a["name"].lower() for a in choice if a["name"].lower() not in complete]
+        to_examine = [
+            candidate["name"].lower()
+            for candidate in selection
+            if candidate["name"].lower() not in complete
+        ]
         if not to_examine:
-            return choice
+            return selection
         # the selected rows carry a channel label: verify the original rows
-        from_channel = {a["name"].lower(): a for v in fits.values() for a in v}
+        from_channel = {
+            candidate["name"].lower(): candidate
+            for candidates in verified_lists.values()
+            for candidate in candidates
+        }
         verification.verify([from_channel[name] for name in to_examine])
 
 
@@ -131,16 +147,21 @@ def prepare(query: str, candidates: list[Candidate], deep: bool = False) -> Prep
     metrics of the catalog (no network)."""
     not_applicable: dict[str, str] = {}
     lists = {
-        k: [a | {"extra_channel": True} for a in v]
-        for k, v in channels.channels(query, not_applicable, deep).items()
+        channel: [candidate | {"extra_channel": True} for candidate in channel_list]
+        for channel, channel_list in channels.channels(query, not_applicable, deep).items()
     }
-    listed, verification = {a["name"].lower() for a in candidates}, Verification()
-    top = {a["name"].lower() for a in candidates[: channels.FIRST]}
+    listed, verification = {candidate["name"].lower() for candidate in candidates}, Verification()
+    top = {candidate["name"].lower() for candidate in candidates[: channels.FIRST]}
     selected = _select(top, listed, lists, verification)
-    visible = _visible(lists, verification, {identity(a) for a in candidates})
-    pool = {k: verification.apply(v, False, listed) for k, v in lists.items()}
-    for v in pool.values():
-        catalog.fill_from_catalog({a["name"].lower(): a for a in v}, ())
+    visible = _visible(lists, verification, {identity(candidate) for candidate in candidates})
+    pool = {
+        channel: verification.apply(channel_list, False, listed)
+        for channel, channel_list in lists.items()
+    }
+    for channel_list in pool.values():
+        catalog.fill_from_catalog(
+            {candidate["name"].lower(): candidate for candidate in channel_list}, ()
+        )
     return Prepared(
         pool,
         selected,
@@ -160,20 +181,30 @@ def _visible(
     candidates that are not in the list (only with a safe `https` link, `hub_text.safe_address`);
     at most `UNSEEN`."""
     visible: dict[str, dict[str, str]] = {}
-    for list_ in lists.values():
-        examined = [i for i, a in enumerate(list_) if a["name"].lower() in verification.result]
-        for a in list_[: examined[-1] + 1] if examined else []:
-            if a["name"].lower() in verification.unreadable:
-                visible.setdefault(a["name"].lower(), {"name": a["name"], "url": ""})
-            elif _outside(a, identities):
-                visible.setdefault(identity(a), {"name": a["name"], "url": a["url"]})
+    for candidates in lists.values():
+        examined = [
+            i
+            for i, candidate in enumerate(candidates)
+            if candidate["name"].lower() in verification.result
+        ]
+        for candidate in candidates[: examined[-1] + 1] if examined else []:
+            if candidate["name"].lower() in verification.unreadable:
+                visible.setdefault(
+                    candidate["name"].lower(), {"name": candidate["name"], "url": ""}
+                )
+            elif _outside(candidate, identities):
+                visible.setdefault(
+                    identity(candidate), {"name": candidate["name"], "url": candidate["url"]}
+                )
     return list(visible.values())[:UNSEEN]
 
 
-def _outside(a: Candidate, identities: set[str]) -> bool:
+def _outside(candidate: Candidate, identities: set[str]) -> bool:
     """A non-GitHub candidate that is not in the list, with a safe `https` link."""
     return (
-        not is_repo(a["name"]) and identity(a) not in identities and hub_text.safe_address(a["url"])
+        not is_repo(candidate["name"])
+        and identity(candidate) not in identities
+        and hub_text.safe_address(candidate["url"])
     )
 
 
@@ -184,17 +215,18 @@ def add(
     enrichment of the product; its error goes to the caller). In `pool` or `deep` mode the
     channel candidates and the hub neighbors also go to the judge pool, and in `deep` mode the
     embeddings channel too."""
-    ready_, side = concurrency.run_concurrently(
+    prepare_future, beside_future = concurrency.run_concurrently(
         [
             functools.partial(prepare, query, list(result["candidates"]), mode == "deep"),
             beside or _empty,
         ]
     )
-    side.result()
-    ready = cast("Prepared", ready_.result())  # the two jobs share only the type `object`
-    _place(result, ready)
+    beside_future.result()
+    # the two jobs share only the type `object`
+    prepared = cast("Prepared", prepare_future.result())
+    _place(result, prepared)
     if mode:
-        channels.into_pool(result, ready.lists)
+        channels.into_pool(result, prepared.lists)
         add_neighbors(result)
 
 
@@ -202,22 +234,22 @@ def _empty() -> None:
     """Nothing to run beside."""
 
 
-def _place(result: dict[str, Any], ready: Prepared) -> None:
+def _place(result: dict[str, Any], prepared: Prepared) -> None:
     """Put the selected candidates into the list (`channels.place`) and the notes into the
     result; if the hub index was read, add "listed in N lists" to every candidate."""
-    result["unavailable"].update(ready.notes)
-    if ready.absent:
-        result["not_found"] = sorted({*result.get("not_found", []), *ready.absent})
-    if ready.unverified:
-        result["unverified"] = ready.unverified
-    not_applicable = dict(ready.not_applicable)
-    result["candidates"] = channels.place(result["candidates"], ready.selected)
-    if "dir" in ready.lists:
+    result["unavailable"].update(prepared.notes)
+    if prepared.absent:
+        result["not_found"] = sorted({*result.get("not_found", []), *prepared.absent})
+    if prepared.unverified:
+        result["unverified"] = prepared.unverified
+    not_applicable = dict(prepared.not_applicable)
+    result["candidates"] = channels.place(result["candidates"], prepared.selected)
+    if "dir" in prepared.lists:
         try:
-            hub_index.list_counts(result["candidates"], alias=ready.alias)
+            hub_index.list_counts(result["candidates"], alias=prepared.alias)
             result["sources_checked"].append("hub-index")
-        except NotApplicable as e:
-            not_applicable["hub-index"] = str(e)[:120]
+        except NotApplicable as error:
+            not_applicable["hub-index"] = str(error)[:120]
     if not_applicable:
         result.setdefault("not_applicable", {}).update(not_applicable)
 
@@ -231,8 +263,8 @@ def local_list_counts(candidates: list[Candidate]) -> None:
         return
     with contextlib.suppress(NotApplicable):
         hub_index.list_counts(candidates)
-        for a in candidates:
-            a["awesome"] = a.get("listed_in", 0)
+        for candidate in candidates:
+            candidate["awesome"] = candidate.get("listed_in", 0)
 
 
 def add_neighbors(result: dict[str, Any]) -> None:
@@ -242,13 +274,13 @@ def add_neighbors(result: dict[str, Any]) -> None:
     (`hub_neighbors`). Nothing happens when the index is off or broken."""
     if not hub_index.is_enabled():
         return
-    existing, added = {a["name"].lower() for a in result["candidates"]}, []
+    listed, added = {candidate["name"].lower() for candidate in result["candidates"]}, []
     try:
         for leading in result["candidates"][:NEIGHBORS_OF_TOP]:
             tool = leading["name"] if is_repo(leading["name"]) else leading["url"]
-            repos = [d for d in hub_index.neighbors(tool) if d not in existing]
+            repos = [name for name in hub_index.neighbors(tool) if name not in listed]
             for repo in repos[:NEIGHBORS_PER]:
-                existing.add(repo)
+                listed.add(repo)
                 label = f"hub neighbor: {leading['name']}"[:90]
                 added.append(
                     empty_candidate(repo, f"https://github.com/{repo}")
@@ -258,9 +290,13 @@ def add_neighbors(result: dict[str, Any]) -> None:
         return
     verification = Verification(len(added))
     verification.verify(added)
-    identities = {identity(a) for a in result["candidates"]}
-    proven = [a for a in verification.apply(added, True, set()) if identity(a) not in identities]
+    identities = {identity(candidate) for candidate in result["candidates"]}
+    proven = [
+        candidate
+        for candidate in verification.apply(added, True, set())
+        if identity(candidate) not in identities
+    ]
     result["unavailable"].update(verification.notes)
     result["not_found"] = sorted({*result.get("not_found", []), *verification.absent})
     result["candidates"] += proven
-    result["hub_neighbors"] = [a["name"] for a in proven]
+    result["hub_neighbors"] = [candidate["name"] for candidate in proven]

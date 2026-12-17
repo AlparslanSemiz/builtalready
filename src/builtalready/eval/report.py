@@ -43,8 +43,9 @@ def summary_table(now: Counts, before: Counts | None) -> str:
             continue
         earlier = (before or {}).get(mode)
         cells = [
-            _ratio(counted[a], counted["n"], counted["unmeasured"]) + _diff(counted, earlier, a)
-            for a in ("top10", "top3")
+            _ratio(counted[field], counted["n"], counted["unmeasured"])
+            + _diff(counted, earlier, field)
+            for field in ("top10", "top3")
         ]
         cells += [
             f"{counted['mrr']:.2f}{_diff(counted, earlier, 'mrr')}",
@@ -75,17 +76,22 @@ def tier_table(questions: list[rules.Question], measurements: list[rules.Measure
     """Return the top 10 and top 3 per tier and arm for the questions that have a tier.
 
     It is empty if no question has one."""
-    tiers = sorted({str(s["tier"]) for s in questions if s["tier"] is not None})
+    tiers = sorted(
+        {str(question["tier"]) for question in questions if question["tier"] is not None}
+    )
     if not tiers:
         return ""
     rows = ["| tier | arm | top 10 | top 3 |", "|---|---|---|---|"]
-    arms = list(dict.fromkeys(m["mode"] for m in measurements))
+    arms = list(dict.fromkeys(measurement["mode"] for measurement in measurements))
     for tier in tiers:
-        numbers = {s["no"] for s in questions if str(s["tier"]) == tier}
-        by_tier = rules.counts([m for m in measurements if m["no"] in numbers], arms)
+        numbers = {question["no"] for question in questions if str(question["tier"]) == tier}
+        by_tier = rules.counts(
+            [measurement for measurement in measurements if measurement["no"] in numbers], arms
+        )
         for mode, counted in by_tier.items():
             cells = [
-                _ratio(counted[a], counted["n"], counted["unmeasured"]) for a in ("top10", "top3")
+                _ratio(counted[field], counted["n"], counted["unmeasured"])
+                for field in ("top10", "top3")
             ]
             rows.append(f"| {clean(tier)} | {mode} | " + " | ".join(cells) + " |")
     return "\n".join(rows)
@@ -97,10 +103,13 @@ def none_line(now: Counts) -> str:
     Per arm it gives the candidates shown in the top 3. The tool cannot say "none" with
     confidence yet, and these questions stay out of the hit denominator. It is empty if there is
     no such question."""
-    absent = {k: s["none"] for k, s in now.items() if s["none"]["n"]}
+    absent = {mode: counted["none"] for mode, counted in now.items() if counted["none"]["n"]}
     if not absent:
         return ""
-    cells = [f"{k} {y['shown']}/{3 * (y['n'] - y['unmeasured'])}" for k, y in absent.items()]
+    cells = [
+        f"{mode} {no_tool['shown']}/{3 * (no_tool['n'] - no_tool['unmeasured'])}"
+        for mode, no_tool in absent.items()
+    ]
     n = next(iter(absent.values()))["n"]
     return (
         f"No-tool questions ({n}; not part of the hit rate), candidates shown in the top 3: "
@@ -115,23 +124,31 @@ def question_table(questions: list[rules.Question], measurements: list[rules.Mea
     In a cell, `-` means no accepted answer in the top 10, `?` unmeasured, `*` the best answer
     is in the top 3, and `none:k` that k candidates were shown in the top 3 of a no-tool
     question."""
-    existing = {m["mode"] for m in measurements}
-    arms = [k for k in rules.MODES if k in existing]
-    ranks = {(m["no"], m["mode"]): _rank_cell(m) for m in measurements}
+    used_modes = {measurement["mode"] for measurement in measurements}
+    arms = [mode for mode in rules.MODES if mode in used_modes]
+    ranks = {
+        (measurement["no"], measurement["mode"]): _rank_cell(measurement)
+        for measurement in measurements
+    }
     rows = [
         "| question | difficulty | tier | " + " | ".join(arms) + " |",
         "|---|---|---|" + "---|" * len(arms),
     ]
-    for s in questions:
-        values = [ranks.get((s["no"], k), "") for k in arms]
-        extra = " | ".join(clean(s[a]) if s[a] is not None else "" for a in ("difficulty", "tier"))
-        rows.append(f"| {s['no']} | {extra} | " + " | ".join(values) + " |")
+    for question in questions:
+        values = [ranks.get((question["no"], mode), "") for mode in arms]
+        extra = " | ".join(
+            clean(question[field]) if question[field] is not None else ""
+            for field in ("difficulty", "tier")
+        )
+        rows.append(f"| {question['no']} | {extra} | " + " | ".join(values) + " |")
     return "\n".join(rows)
 
 
-def _rank_cell(m: rules.Measurement) -> str:
-    if m["status"] == "unmeasured":
+def _rank_cell(measurement: rules.Measurement) -> str:
+    if measurement["status"] == "unmeasured":
         return "?"
-    if m["none"]:
-        return f"none:{m['shown']}"
-    return f"{m['rank']}{'*' if m['top3'] else ''}" if m["rank"] else "-"
+    if measurement["none"]:
+        return f"none:{measurement['shown']}"
+    return (
+        f"{measurement['rank']}{'*' if measurement['top3'] else ''}" if measurement["rank"] else "-"
+    )

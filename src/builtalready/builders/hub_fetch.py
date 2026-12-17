@@ -91,10 +91,10 @@ def ecosystems_selection(budget: Budget, first: int, large: int) -> dict[str, st
 
     The result maps the repository path to the last push date."""
     selected: dict[str, str] = {}
-    for rank, count_ in (("stars", first), ("projects_count", large)):
-        for page in range(1, -(-count_ // 100) + 1):
-            q = {"per_page": 100, "sort": rank, "order": "desc", "page": page}
-            selected |= list_paths(budget.json(f"{ECO}/lists?{urllib.parse.urlencode(q)}"))
+    for sort_key, top in (("stars", first), ("projects_count", large)):
+        for page in range(1, -(-top // 100) + 1):
+            query = {"per_page": 100, "sort": sort_key, "order": "desc", "page": page}
+            selected |= list_paths(budget.json(f"{ECO}/lists?{urllib.parse.urlencode(query)}"))
     return selected
 
 
@@ -103,12 +103,14 @@ def list_paths(answer: list) -> dict[str, str]:
 
     The date is empty if missing. A malformed entry is dropped."""
     paths = {}
-    for x in answer:
-        url, repo = (x.get("url"), x.get("repository")) if isinstance(x, dict) else (None, None)
+    for entry in answer:
+        url, repo = (
+            (entry.get("url"), entry.get("repository")) if isinstance(entry, dict) else (None, None)
+        )
         path = urllib.parse.urlsplit(url).path.strip("/") if isinstance(url, str) else ""
-        push_ = repo.get("pushed_at") if isinstance(repo, dict) else None
+        pushed_at = repo.get("pushed_at") if isinstance(repo, dict) else None
         if REPO_NAME.fullmatch(path):
-            paths[path] = push_ if isinstance(push_, str) else ""
+            paths[path] = pushed_at if isinstance(pushed_at, str) else ""
     return paths
 
 
@@ -146,8 +148,8 @@ def tree(repo: str, pattern: str) -> list[str]:
     """Return the file paths in the repository tree that match `pattern` (one core request)."""
     data = read_json(github(f"repos/{repo}/git/trees/HEAD", {"recursive": 1}))
     nodes = data.get("tree") if isinstance(data.get("tree"), list) else []
-    paths = (d.get("path") for d in nodes if isinstance(d, dict))
-    return [y for y in paths if isinstance(y, str) and re.fullmatch(pattern, y)]
+    paths = (node.get("path") for node in nodes if isinstance(node, dict))
+    return [path for path in paths if isinstance(path, str) and re.fullmatch(pattern, path)]
 
 
 def family(repo: str, pattern: str) -> list[str]:
@@ -155,21 +157,21 @@ def family(repo: str, pattern: str) -> list[str]:
     found = re.findall(
         rf"github\.com/([\w.-]+/{re.escape(pattern)}[\w.-]*)", raw(repo, "README.md")
     )
-    return list(dict.fromkeys(d for d in found if REPO_NAME.fullmatch(d)))
+    return list(dict.fromkeys(name for name in found if REPO_NAME.fullmatch(name)))
 
 
 def cncf() -> list[hub_text.Row]:
     """Return the items of the CNCF landscape."""
     data = read_json(fetch(CNCF, HEADERS, FILE_MAX))
     items = data.get("items") if isinstance(data.get("items"), list) else []
-    return [s for m in items if (s := hub_text.cncf(m))]
+    return [row for item in items if (row := hub_text.cncf(item))]
 
 
 def csv_file(repo: str, path: str, root: str) -> list[hub_text.Row]:
     """Return the rows of a CSV collection (with a header line), at most `CSV_MAX` rows."""
     reader = csv.DictReader(io.StringIO(raw(repo, path)))
-    rows = (hub_text.csv_row(s, root) for _, s in zip(range(CSV_MAX), reader, strict=False))
-    return [s for s in rows if s]
+    rows = (hub_text.csv_row(row, root) for _, row in zip(range(CSV_MAX), reader, strict=False))
+    return [row for row in rows if row]
 
 
 def md_page(repo: str, page: str, root: str, excluded: str) -> list[hub_text.Row]:
@@ -179,27 +181,25 @@ def md_page(repo: str, page: str, root: str, excluded: str) -> list[hub_text.Row
     return list(hub_text.markdown(raw(repo, f"docs/{page}.md"), f"{root}{page}", pattern))
 
 
-def tree_file(repo: str, file: str, given_name: str, page: str) -> list[hub_text.Row]:
+def tree_file(repo: str, path: str, name: str, page: str) -> list[hub_text.Row]:
     """Return the rows of one file from the tree.
 
     It is a topic if `page` is empty, else a collection (`page` is the pattern of the section
     address)."""
-    text = raw(repo, file)
+    text = raw(repo, path)
     return (
-        hub_text.collection(text, page.format(given_name), given_name)
-        if page
-        else [hub_text.topic(text, given_name)]
+        hub_text.collection(text, page.format(name), name) if page else [hub_text.topic(text, name)]
     )
 
 
-def _days_ago(day: int) -> str:
-    """Return the date `day` days ago (ISO), as the push date of a part that has none."""
-    return (datetime.now(UTC).date() - timedelta(days=day)).isoformat()
+def _days_ago(days: int) -> str:
+    """Return the date `days` days ago (ISO), as the push date of a part that has none."""
+    return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
 
 
-def _list(path: str, push_: str) -> Part:
+def _list(path: str, pushed_at: str) -> Part:
     address = f"https://github.com/{path}"
-    return Part(f"list:{path}", path, address, functools.partial(list_, path), push_)
+    return Part(f"list:{path}", path, address, functools.partial(list_, path), pushed_at)
 
 
 def _with_file(hub: dict[str, Any]) -> list[Part]:
@@ -243,12 +243,14 @@ def chunks(hub: dict[str, Any], budget: Budget) -> list[Part]:
     form = hub["form"]
     if form == "awesome-selection":
         return [
-            _list(y, t)
-            for y, t in ecosystems_selection(budget, hub["by_stars"], hub["by_size"]).items()
+            _list(path, pushed_at)
+            for path, pushed_at in ecosystems_selection(
+                budget, hub["by_stars"], hub["by_size"]
+            ).items()
         ]
     if form in ("awesome", "awesome-family"):
         paths = family(hub["name"], hub["pattern"]) if form == "awesome-family" else [hub["name"]]
-        return [_list(y, push(y)) for y in paths]
+        return [_list(path, push(path)) for path in paths]
     if (
         form == "cncf"
     ):  # the data is rebuilt every day and has no push date: fetch again every `FRESH_DAYS`

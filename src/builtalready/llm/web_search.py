@@ -63,9 +63,9 @@ def choice(requested: str | None = None) -> str:
     return os.environ.get(KEY, "").strip().lower() or (requested or "")
 
 
-def deep(is_open: bool) -> str | None:
+def deep(enabled: bool) -> str | None:
     """The web choice of `--deep`: both families at once (`BUILTALREADY_WEB` still wins)."""
-    return BOTH if is_open else None
+    return BOTH if enabled else None
 
 
 def families(requested: str | None = None) -> tuple[str, ...]:
@@ -81,11 +81,11 @@ def build_prompt(need: str, spec: dict[str, Any] | None = None) -> str:
     if not spec:
         return PROMPT.format(need=need) + hub_map(need)
     rows = [spec.get("job") or need]
-    if must := [k["text"] for k in spec.get("must") or []]:
+    if must := [condition["text"] for condition in spec.get("must") or []]:
         rows.append("Must have: " + "; ".join(must))
     if (form := (spec.get("form") or {}).get("value")) in FORM_TEXT:
         rows.append(f"Form: it {FORM_TEXT[form]}")
-    if excluded := [k["text"] for k in spec.get("must_not") or []]:
+    if excluded := [condition["text"] for condition in spec.get("must_not") or []]:
         rows.append(
             "Do not return candidates that have, use or require any of these (a "
             "rejection rule only, never search for these terms): " + "; ".join(excluded)
@@ -102,16 +102,18 @@ def hub_map(need: str) -> str:
         addresses = hub_index.hub_map(need, MAP_MAX)
     except NotApplicable:
         return ""
-    return MAP_TEXT + "\n".join(f"- {a}" for a in addresses) if addresses else ""
+    return MAP_TEXT + "\n".join(f"- {address}" for address in addresses) if addresses else ""
 
 
-def _claude(prompt_: str, seconds: float) -> dict:
+def _claude(prompt: str, seconds: float) -> dict:
     """Claude CLI with web tools only, from the one Claude setup (`calls.claude_runner`).
     Without a sandbox web tools are refused (`WebUnavailable`); any other tool call drops the
     answer."""
-    with tempfile.TemporaryDirectory(prefix="builtalready-web-") as empty:
+    with tempfile.TemporaryDirectory(prefix="builtalready-web-") as directory:
         try:
-            runner = calls.claude_runner(Path(empty), ",".join(WEB_TOOLS), CLAUDE_MODEL, seconds)
+            runner = calls.claude_runner(
+                Path(directory), ",".join(WEB_TOOLS), CLAUDE_MODEL, seconds
+            )
         except SandboxError as error:
             raise WebUnavailable(
                 "sandbox off: web tools are never allowed without a sandbox"
@@ -121,23 +123,25 @@ def _claude(prompt_: str, seconds: float) -> dict:
             runner, settings=runner.settings | {"permissions": permission}, max_turns=TURNS
         )
         try:
-            data = runner.execute(prompt_, json_schema.read("web"))
+            data = runner.execute(prompt, json_schema.read("web"))
         except ModelError as error:
             raise WebUnavailable(
                 routing.reason_of("claude", str(error), runner.measurement[-1].get("quota"))
             ) from error
-    if outside := set(runner.measurement[-1].get("read") or []) - {f"<{a}>" for a in WEB_TOOLS}:
+    if outside := set(runner.measurement[-1].get("read") or []) - {
+        f"<{tool}>" for tool in WEB_TOOLS
+    }:
         raise WebUnavailable(f"called a tool other than web: {sorted(outside)[:3]}")
     return data
 
 
-def _codex(prompt_: str, seconds: float) -> dict:
+def _codex(prompt: str, seconds: float) -> dict:
     """Codex CLI with `--search` in the read-only sandbox (shell off), from the one Codex setup
     (`calls.codex_runner`)."""
-    reviewer = calls.codex_runner("web", seconds, ("--search",))
-    if (data := reviewer.ask(prompt_)) is None:
+    runner = calls.codex_runner("web", seconds, ("--search",))
+    if (data := runner.ask(prompt)) is None:
         raise WebUnavailable(
-            routing.reason_of("codex", str(reviewer.measurement[-1].get("error", "no answer")))
+            routing.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
         )
     return data
 
@@ -150,12 +154,12 @@ def cache_dir() -> Path:
     return Path(os.environ.get("BUILTALREADY_WEB_CACHE") or paths.cache_dir() / "web")
 
 
-def ask(family_: str, prompt_: str, seconds: float) -> tuple[dict, dict[str, Any]]:
+def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]:
     """(schema-checked answer, info: duration, from cache), disk cache first. No answer raises
     `WebUnavailable`; only a valid answer is cached."""
     validate = json_schema.validator("web")
-    key = hashlib.sha256(f"{VERSION}\n{family_}\n{prompt_}".encode()).hexdigest()[:32]
-    path = cache_dir() / family_ / f"{key}.json"
+    key = hashlib.sha256(f"{VERSION}\n{family}\n{prompt}".encode()).hexdigest()[:32]
+    path = cache_dir() / family / f"{key}.json"
 
     def valid(text: str) -> bool:
         try:
@@ -165,50 +169,50 @@ def ask(family_: str, prompt_: str, seconds: float) -> tuple[dict, dict[str, Any
         return isinstance(record, dict) and not validate(record.get("data") or {})
 
     if (record := disk_cache.read(path, TTL, valid)) is not None:
-        old = read_json(record[0])
-        return old["data"], {"duration_s": old.get("duration_s", 0), "cache": True}
-    head = time.monotonic()
-    data = ASKERS[family_](prompt_, seconds)
+        stored = read_json(record[0])
+        return stored["data"], {"duration_s": stored.get("duration_s", 0), "cache": True}
+    start = time.monotonic()
+    data = ASKERS[family](prompt, seconds)
     if problems := validate(data):
         raise WebUnavailable(f"the answer does not match the schema: {problems[:1]}"[:80])
-    duration_s = round(time.monotonic() - head, 1)
+    duration_s = round(time.monotonic() - start, 1)
     disk_cache.write(path, json.dumps({"data": data, "duration_s": duration_s}, ensure_ascii=False))
     return data, {"duration_s": duration_s, "cache": False}
 
 
-def _round(family_: str, prompt_: str) -> tuple[list[web_candidates.WebCandidate], dict[str, Any]]:
+def _round(family: str, prompt: str) -> tuple[list[web_candidates.WebCandidate], dict[str, Any]]:
     """One call of the family (may run concurrently): filtered candidates and info (duration,
     cache, raw count, dropped by the filter). The caller verifies the merged list once."""
-    data, info = ask(family_, prompt_, CALL_TIMEOUT)
+    data, info = ask(family, prompt, CALL_TIMEOUT)
     candidates, failed = web_candidates.parse(data)
     return candidates, info | {"raw": len(data["candidates"]), "failed": failed}
 
 
-def _call(families_: tuple[str, ...], prompt_: str, paired: bool) -> tuple[dict, list[str]]:
+def _call(order: tuple[str, ...], prompt: str, paired: bool) -> tuple[dict, list[str]]:
     """The families' answers ({family: (candidates, info)}) and failures: both at once if
     `paired` (`routing.paired`), else the first to answer (`routing.attempt`). None:
     `WebUnavailable`."""
-    if paired and len(families_) > 1:
+    if paired and len(order) > 1:
         ready, failed = routing.paired(
-            families_, functools.partial(_round, prompt_=prompt_), WebUnavailable
+            order, functools.partial(_round, prompt=prompt), WebUnavailable
         )
         if not ready:
             raise WebUnavailable("; ".join(failed))
         return ready, failed
-    answer, family_, failed = routing.attempt(
-        families_, functools.partial(_round, prompt_=prompt_), WebUnavailable
+    answer, family, failed = routing.attempt(
+        order, functools.partial(_round, prompt=prompt), WebUnavailable
     )
-    return {family_: answer}, failed
+    return {family: answer}, failed
 
 
-def generate(first: str, families_: tuple[str, ...], paired: bool = False) -> dict[str, Any]:
+def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[str, Any]:
     """Web candidates: one call per family (`_call`), the merged list verified once. Returns
     the family (both: "claude+codex"), candidates, counters, duration, note and `incomplete`
     (always False: a family answers or `WebUnavailable` is raised)."""
-    head = time.monotonic()
-    ready, failed_family = _call(families_, first, paired)
-    in_order = [ready[a] for a in families_ if a in ready]
-    correct, failed2 = web_verify.verify(
+    start = time.monotonic()
+    ready, failed_family = _call(order, prompt, paired)
+    in_order = [ready[family] for family in order if family in ready]
+    verified, counts = web_verify.verify(
         web_candidates.merge(*(candidates for candidates, _ in in_order))
     )
     state: dict[str, Any] = {
@@ -216,7 +220,7 @@ def generate(first: str, families_: tuple[str, ...], paired: bool = False) -> di
         "model_s": 0.0,
         "cache": 0,
         "raw": 0,
-        "failed": dict(failed2),
+        "failed": dict(counts),
     }
     for _, info in in_order:
         state["model_s"] += info["duration_s"]
@@ -225,20 +229,20 @@ def generate(first: str, families_: tuple[str, ...], paired: bool = False) -> di
         for name, count in info["failed"].items():
             state["failed"][name] = state["failed"].get(name, 0) + count
     state["family"] = "+".join(sorted(ready))
-    remark = f"{state['family']}, " + ("concurrent" if len(ready) > 1 else "single call")
-    remark += f"; failed: {'; '.join(failed_family)}" if failed_family else ""
-    state["duration_s"], state["failed_family"] = round(time.monotonic() - head, 1), failed_family
-    return state | {"candidates": correct, "incomplete": False, "note": remark}
+    note = f"{state['family']}, " + ("concurrent" if len(ready) > 1 else "single call")
+    note += f"; failed: {'; '.join(failed_family)}" if failed_family else ""
+    state["duration_s"], state["failed_family"] = round(time.monotonic() - start, 1), failed_family
+    return state | {"candidates": verified, "incomplete": False, "note": note}
 
 
 def add(result: dict[str, Any], need: str, requested: str | None = None) -> None:
     """With web on (`families`), fuse the verified candidates into the list with RRF (equal
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
     search is unavailable the result is incomplete. Does nothing when off."""
-    if not (families_ := families(requested)):
+    if not (order := families(requested)):
         return
     try:
-        web = generate(build_prompt(need, result.get("spec")), families_, choice(requested) == BOTH)
+        web = generate(build_prompt(need, result.get("spec")), order, choice(requested) == BOTH)
     except WebUnavailable as error:
         routing.record(result, "web", "-", [str(error)])
         result["unavailable"]["web"] = str(error)
@@ -249,17 +253,22 @@ def add(result: dict[str, Any], need: str, requested: str | None = None) -> None
             "incomplete": True,
         }
         return
-    row = {a["name"].lower(): a for a in result["candidates"]}
-    for w in web["candidates"]:
-        existing = row.setdefault(w["name"].lower(), w["candidate"])
-        if "web" not in existing["sources"]:
-            existing["sources"].append("web")
-    rank = ranking.rrf_order(
-        [list(row)[: len(result["candidates"])], [w["name"].lower() for w in web["candidates"]]]
+    by_name = {candidate["name"].lower(): candidate for candidate in result["candidates"]}
+    for entry in web["candidates"]:
+        row = by_name.setdefault(entry["name"].lower(), entry["candidate"])
+        if "web" not in row["sources"]:
+            row["sources"].append("web")
+    ranked = ranking.rrf_order(
+        [
+            list(by_name)[: len(result["candidates"])],
+            [entry["name"].lower() for entry in web["candidates"]],
+        ]
     )
-    result["candidates"] = [row[k] for k in rank]
+    result["candidates"] = [by_name[key] for key in ranked]
     result["sources_checked"].append("web")
     routing.record(result, "web", web["family"], web["failed_family"])
     fields = ("name", "urls", "reason", "flag")
-    result["web"] = {k: web[k] for k in ("family", "note", "incomplete")}
-    result["web"]["candidates"] = [{k: w.get(k) for k in fields} for w in web["candidates"]]
+    result["web"] = {key: web[key] for key in ("family", "note", "incomplete")}
+    result["web"]["candidates"] = [
+        {key: entry.get(key) for key in fields} for entry in web["candidates"]
+    ]

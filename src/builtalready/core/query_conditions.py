@@ -36,21 +36,21 @@ def is_non_english(text: str) -> bool:
     """Tell whether the need is probably not in English: at least a third of its words have a
     non-ASCII letter, or one is a common Turkish word or (6+ letters) has a Turkish suffix. A
     single borrowed word ("naïve bayes classifier library") does not count."""
-    words = [_root(s) for s in WORD.findall(text)]
-    foreign = sum(any(h.isalpha() and not h.isascii() for h in s) for s in words)
+    words = [_root(word) for word in WORD.findall(text)]
+    foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
         return True
-    return any(s in TR_WORDS or (len(s) >= 6 and s.endswith(TR_SUFFIX)) for s in words)
+    return any(word in TR_WORDS or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)
 
 
 def is_conditional(text: str) -> bool:
     """Tell whether the text has a negative condition: without, no, a Turkish negation word or
     "-siz" suffix, or "x-free"."""
     for raw in WORD.findall(text):
-        s, lower = _root(raw), raw.casefold()
+        base, lower = _root(raw), raw.casefold()
         if (
-            s in NEGATED
-            or s.endswith("-free")
+            base in NEGATED
+            or base.endswith("-free")
             or (len(lower) >= 6 and lower.endswith(NEGATING_SUFFIX))
         ):
             return True
@@ -63,9 +63,9 @@ def excluded_phrases(excluded: Iterable[str]) -> set[str]:
     words: set[str] = set()
     for item in excluded:
         for raw in WORD.findall(item):
-            s = _root(raw)
-            parts = [p for p in re.split(r"[.+#-]", s) if len(p) >= 2]
-            words |= {s, "".join(parts), *parts}
+            base = _root(raw)
+            parts = [part for part in re.split(r"[.+#-]", base) if len(part) >= 2]
+            words |= {base, "".join(parts), *parts}
     return words - {""}
 
 
@@ -74,12 +74,12 @@ def without_exclusions(text: str, excluded: Iterable[str]) -> str:
     forbidden = excluded_phrases(excluded)
     if not forbidden:
         return text
-    remaining = [s for s in WORD.findall(text) if _root(s) not in forbidden | NEGATED]
+    remaining = [word for word in WORD.findall(text) if _root(word) not in forbidden | NEGATED]
     return " ".join(remaining)
 
 
 def clean_queries(queries: Iterable[str], excluded: Iterable[str]) -> list[str]:
     """Remove excluded words from the model's queries; drop empty and repeated queries."""
     excluded = list(excluded)
-    clean = (" ".join(without_exclusions(q, excluded).split()) for q in queries)
-    return list(dict.fromkeys(q for q in clean if q))
+    clean = (" ".join(without_exclusions(query, excluded).split()) for query in queries)
+    return list(dict.fromkeys(query for query in clean if query))

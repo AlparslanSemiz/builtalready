@@ -41,32 +41,32 @@ Result = dict[str, Any]
 
 def select_sources(data: registry.Registry, area: str | None = None) -> list[dict[str, Any]]:
     """The sources to scan: the general ones and those of `--area`."""
-    return [k for k in data["sources"] if {"general", area} & set(registry.areas(k))]
+    return [source for source in data["sources"] if {"general", area} & set(registry.areas(source))]
 
 
-def scan_source(k: dict[str, Any], query: str, unavailable: dict[str, str]) -> list[Candidate]:
+def scan_source(source: dict[str, Any], query: str, unavailable: dict[str, str]) -> list[Candidate]:
     """Candidates of one source, by its `scanner` kind; query variants that failed are noted in
     `unavailable`."""
-    if k["scanner"] == "github-search":
-        candidates, errors = remote_search.search_github(query, catalog.strong_pairs(query))
-        if errors:
-            unavailable[f"{k['name']} ({len(errors)} variants)"] = "; ".join(errors)[:300]
+    if source["scanner"] == "github-search":
+        candidates, failures = remote_search.search_github(query, catalog.strong_pairs(query))
+        if failures:
+            unavailable[f"{source['name']} ({len(failures)} variants)"] = "; ".join(failures)[:300]
         return candidates
     scanner = {
         "hn": remote_search.search_hn,
-        "catalog": lambda s: needs.scan_catalog(s, unavailable),  # + need texts (RRF)
+        "catalog": lambda text: needs.scan_catalog(text, unavailable),  # + need texts (RRF)
         "starred": remote_search.search_starred,
-        "npm": lambda s: remote_search.search_packages(s, "npm"),
-        "crates": lambda s: remote_search.search_packages(s, "crates"),
-    }.get(k["scanner"])
+        "npm": lambda text: remote_search.search_packages(text, "npm"),
+        "crates": lambda text: remote_search.search_packages(text, "crates"),
+    }.get(source["scanner"])
     if scanner:
         return scanner(query)
-    if k["scanner"] == "brew":
-        candidates, remark = homebrew.search_brew(term_groups(query, remote_search.dictionary()))
-        if remark:  # key with "/": a note, not "unavailable" in the measurement (stale cache)
-            unavailable[f"{k['name']}/cache"] = remark
+    if source["scanner"] == "brew":
+        candidates, note = homebrew.search_brew(term_groups(query, remote_search.dictionary()))
+        if note:  # key with "/": a note, not "unavailable" in the measurement (stale cache)
+            unavailable[f"{source['name']}/cache"] = note
         return candidates
-    path = f"repos/{github_urls.repo_name(k['url'])}/readme"
+    path = f"repos/{github_urls.repo_name(source['url'])}/readme"
     return search_list(once(repr(("list", path)), lambda: github(path, raw=True)), query)
 
 
@@ -79,10 +79,10 @@ def scan(
     unavailable, candidates, model, ... Inside one run the same network request goes out once."""
     data, plan = registry.load(), expansion.ModelPlan.build(model)
 
-    def single(q: str) -> Result:
-        return _scan(data, q, area, starred)
+    def single(variant: str) -> Result:
+        return _scan(data, variant, area, starred)
 
-    with run_scope(), search_budget.record() as search:
+    with run_scope(), search_budget.record() as budget:
         if not plan.off and (plan.given is not None or expansion.needs_model(query)):
             # the original query leaves a share of the search budget to the sub-queries
             with search_budget.with_model(query):
@@ -100,24 +100,24 @@ def scan(
         # without a judge there is no verdict, and the result is still complete
         judged = not plan.off and need_spec.is_enabled(plan.deep)
         progress.progress("scoring: deps.dev, quality")
-        depsdev = any(k["scanner"] == "depsdev" for k in select_sources(data, area))
-        score = (result["candidates"], result["sources_checked"], result["unavailable"])
+        depsdev = any(source["scanner"] == "depsdev" for source in select_sources(data, area))
+        score_args = (result["candidates"], result["sources_checked"], result["unavailable"])
         # the deps.dev score runs together with the hub index slots (`beside`)
-        side = functools.partial(enrich.score_all, *score) if depsdev else None
-        slots.add(result, query, "deep" if plan.deep else "pool" if judged else "", side)
+        scoring = functools.partial(enrich.score_all, *score_args) if depsdev else None
+        slots.add(result, query, "deep" if plan.deep else "pool" if judged else "", scoring)
         if judged:
             enrich.refresh(result, pool_names(result))  # channel candidates added later show once
             github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
             judge.evaluate(result, deep=plan.deep)
         registry_match.mark(data, result)
-    return _finish(result, query, search)
+    return _finish(result, query, budget)
 
 
-def _finish(result: Result, query: str, search: dict[str, list[str]]) -> Result:
+def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     """Search counts, GitHub allowance (one reason), the warning for a non-English query without a
     model, and the reasons why the result is incomplete."""
-    if search["used"] or search["skipped"]:
-        result["searches"] = {"summary": search_budget.summary(search), **search}  # to JSON
+    if budget["used"] or budget["skipped"]:
+        result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
@@ -130,10 +130,12 @@ def _finish(result: Result, query: str, search: dict[str, list[str]]) -> Result:
 def pool_names(result: Result) -> list[str]:
     """Names in the judge pool whose READMEs are read ahead: the first `judging.POOL` candidates
     and the web, hub and channel names (the exact pool is built in `judge`)."""
-    extras = [w["name"] for w in (result.get("web") or {}).get("candidates", [])]
+    extras = [
+        web_candidate["name"] for web_candidate in (result.get("web") or {}).get("candidates", [])
+    ]
     extras += [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
-    return [a["name"] for a in result["candidates"][: judging.POOL]] + [
-        e for e in extras if isinstance(e, str)
+    return [candidate["name"] for candidate in result["candidates"][: judging.POOL]] + [
+        name for name in extras if isinstance(name, str)
     ]
 
 
@@ -145,22 +147,25 @@ def _from_sources(
     source, even an unexpected one, drops only that source."""
     candidates, examined, unavailable, not_applicable = {}, [], {}, {}
     notes: list[dict[str, str]] = [{} for _ in scanned]
-    results = concurrency.run_concurrently(
-        [functools.partial(scan_source, k, query, n) for k, n in zip(scanned, notes, strict=True)]
+    futures = concurrency.run_concurrently(
+        [
+            functools.partial(scan_source, source, query, source_notes)
+            for source, source_notes in zip(scanned, notes, strict=True)
+        ]
     )
-    for k, result, remark in zip(scanned, results, notes, strict=True):
-        unavailable |= remark
+    for source, future, added in zip(scanned, futures, notes, strict=True):
+        unavailable |= added
         try:
-            add_candidates(candidates, result.result(), k["name"])
-            examined.append(k["name"])
+            add_candidates(candidates, future.result(), source["name"])
+            examined.append(source["name"])
         except NotApplicable as error:  # the source rejected this query: not a failure
-            not_applicable[k["name"]] = str(error)[:120]
+            not_applicable[source["name"]] = str(error)[:120]
         except Unavailable as error:
-            unavailable[k["name"]] = str(error)
+            unavailable[source["name"]] = str(error)
         except FORMAT_ERRORS as error:
-            unavailable[k["name"]] = f"unexpected response format ({type(error).__name__})"
+            unavailable[source["name"]] = f"unexpected response format ({type(error).__name__})"
         except errors.INTERNAL_ERRORS as error:
-            unavailable[k["name"]] = errors.reason_of(error)
+            unavailable[source["name"]] = errors.reason_of(error)
     return candidates, examined, unavailable, not_applicable
 
 
@@ -170,7 +175,9 @@ def _scan(data: dict[str, Any], query: str, area: str | None, starred: bool) -> 
     progress.progress(f"searching: {query[:60]}")
     selected = select_sources(data, area)
     extras = [{"name": "starred", "scanner": "starred"}] if starred else []
-    scanned = [k for k in selected if k["scanner"] not in ("depsdev", "ecosystems")] + extras
+    scanned = [
+        source for source in selected if source["scanner"] not in ("depsdev", "ecosystems")
+    ] + extras
     candidates, examined, unavailable, not_applicable = _from_sources(scanned, query)
     progress.progress(f"enriching: {len(candidates)} candidates")
     light = search_budget.is_light(query)  # a model sub-query only collects candidates
@@ -180,18 +187,18 @@ def _scan(data: dict[str, Any], query: str, area: str | None, starred: bool) -> 
         else enrich.enrich_all(candidates, unavailable)
     )
     catalog.fill_from_catalog(candidates, absent)
-    term, today = term_groups(query, remote_search.dictionary()), datetime.now(UTC).date()
-    enrich.read_readmes({} if light else candidates, term, unavailable)
-    neighbor = (
+    groups, today = term_groups(query, remote_search.dictionary()), datetime.now(UTC).date()
+    enrich.read_readmes({} if light else candidates, groups, unavailable)
+    neighbors = (
         []
         if light
-        else catalog.scan_neighbors(query, candidates, term, (examined, unavailable, absent))
+        else catalog.scan_neighbors(query, candidates, groups, (examined, unavailable, absent))
     )
-    in_order = rank_all(candidates.values(), term, today)
-    if not light and any(k["scanner"] == "ecosystems" for k in selected):
+    in_order = rank_all(candidates.values(), groups, today)
+    if not light and any(source["scanner"] == "ecosystems" for source in selected):
         slots.local_list_counts(in_order)
         enrich.ecosystem(in_order, unavailable)
-        in_order = rank_all(in_order, term, today)
+        in_order = rank_all(in_order, groups, today)
     return {
         "query": query,
         "registry_matches": registry_match.find_in_registry(data, query),
@@ -199,7 +206,7 @@ def _scan(data: dict[str, Any], query: str, area: str | None, starred: bool) -> 
         "unavailable": unavailable,
         "not_found": absent,
         "not_applicable": not_applicable,
-        "neighbors": neighbor,
+        "neighbors": neighbors,
         "candidates": in_order,
         "model": "",
     }

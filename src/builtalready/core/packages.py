@@ -20,13 +20,13 @@ BREW = "https://formulae.brew.sh"
 def _repo(repo_parse: parsing.RepoResolver, *addresses: object) -> str | None:
     """Return `owner/name` of the first GitHub repository address (`repo_parse` checks the real
     host), or None."""
-    return next((d for d in map(repo_parse, addresses) if d), None)
+    return next((repo for repo in map(repo_parse, addresses) if repo), None)
 
 
 def _number(text: object) -> int:
     """Return an analytics count ("120,345") as an integer, or 0 if it cannot be read."""
-    digit = re.sub(r"[,.]", "", str(text))
-    return int(digit) if digit.isdigit() else 0
+    digits = re.sub(r"[,.]", "", str(text))
+    return int(digits) if digits.isdigit() else 0
 
 
 def brew_records(
@@ -35,25 +35,27 @@ def brew_records(
     """Build plain records from formula.json and cask.json: (name, description, repository,
     installs in 30 days, kind). `installs` is {"formula": analytics, "cask": analytics}, each with
     an `items` list; `repo_parse` resolves repository addresses."""
-    count = {
+    counts = {
         kind: {
-            i.get(kind): _number(i.get("count"))
-            for i in (installs.get(kind) or {}).get("items", [])
+            item.get(kind): _number(item.get("count"))
+            for item in (installs.get(kind) or {}).get("items", [])
         }
         for kind in ("formula", "cask")
     }
     records = []
-    for f in formulas:
-        urls = f.get("urls") or {}
-        addresses = ((urls.get("head") or {}).get("url"), f.get("homepage"))
+    for formula in formulas:
+        urls = formula.get("urls") or {}
+        addresses = ((urls.get("head") or {}).get("url"), formula.get("homepage"))
         repo = _repo(repo_parse, *addresses, (urls.get("stable") or {}).get("url"))
-        built = count["formula"].get(f["name"], 0)
-        records.append([f["name"], f.get("desc") or "", repo, built, "formula"])
-    for c in casks:
-        repo = _repo(repo_parse, c.get("homepage"), c.get("url"))
-        its_name = " ".join([c["token"], *(c.get("name") or [])])
+        formula_installs = counts["formula"].get(formula["name"], 0)
         records.append(
-            [its_name, c.get("desc") or "", repo, count["cask"].get(c["token"], 0), "cask"]
+            [formula["name"], formula.get("desc") or "", repo, formula_installs, "formula"]
+        )
+    for cask in casks:
+        repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
+        cask_name = " ".join([cask["token"], *(cask.get("name") or [])])
+        records.append(
+            [cask_name, cask.get("desc") or "", repo, counts["cask"].get(cask["token"], 0), "cask"]
         )
     return records
 
@@ -70,20 +72,21 @@ def search_local(
     relevance, then installs."""
     if not term_groups or not records:
         return []
-    match = [
-        [any(parsing.matched([t], m) for t in k) for k in term_groups] for m in map(_text, records)
+    group_hits = [
+        [any(parsing.matched([term], text) for term in group) for group in term_groups]
+        for text in map(_text, records)
     ]
-    df = [sum(e[i] for e in match) for i in range(len(term_groups))]
-    weight = [math.log((1 + len(records)) / (1 + d)) for d in df]
-    total = sum(weight) or 1.0
-    long = len(term_groups) > 3  # long sentence: lower threshold, but two terms must match
-    threshold, minimum = (LONG_THRESHOLD, 2) if long else (THRESHOLD, 1)
+    doc_freq = [sum(row[i] for row in group_hits) for i in range(len(term_groups))]
+    weights = [math.log((1 + len(records)) / (1 + freq)) for freq in doc_freq]
+    total = sum(weights) or 1.0
+    is_long = len(term_groups) > 3  # long sentence: lower threshold, but two terms must match
+    threshold, minimum = (LONG_THRESHOLD, 2) if is_long else (THRESHOLD, 1)
     found = []
-    for record, e in zip(records, match, strict=True):
-        relevance = sum(w for w, existing in zip(weight, e, strict=True) if existing) / total
-        if relevance >= threshold and sum(e) >= minimum:
+    for record, row in zip(records, group_hits, strict=True):
+        relevance = sum(weight for weight, hit in zip(weights, row, strict=True) if hit) / total
+        if relevance >= threshold and sum(row) >= minimum:
             found.append((relevance, record))
-    found.sort(key=lambda b: (-b[0], -b[1][3]))
+    found.sort(key=lambda pair: (-pair[0], -pair[1][3]))
     return found[:max_]
 
 

@@ -48,46 +48,47 @@ def _reason(raw: object) -> str:
 def parse(data: dict[str, Any]) -> tuple[list[WebCandidate], dict[str, int]]:
     """Return candidates from schema-valid model output (same names and their URLs merge) and
     drop counts: `no_url` (no valid https URL) and `form` (name does not fit the registry)."""
-    counter = {"no_url": 0, "form": 0}
+    dropped = {"no_url": 0, "form": 0}
     candidates: dict[str, WebCandidate] = {}
     for item in data.get("candidates", []):
         record = item.get("registry") if item.get("registry") in RECORDS else "other"
-        urls = [u for u in map(_url, item.get("seen_at") or []) if u]
+        urls = [url for url in map(_url, item.get("seen_at") or []) if url]
         if not urls:
-            counter["no_url"] += 1
+            dropped["no_url"] += 1
             continue
         if (name := _name(item.get("name"), record)) is None:
-            counter["form"] += 1
+            dropped["form"] += 1
             continue
-        existing = candidates.setdefault(
+        candidate = candidates.setdefault(
             name.lower(),
             {"name": name, "record": record, "urls": [], "reason": _reason(item.get("why"))},
         )
-        existing["urls"] = list(dict.fromkeys([*existing["urls"], *urls]))[:URL_MAX]
-    return list(candidates.values()), counter
+        candidate["urls"] = list(dict.fromkeys([*candidate["urls"], *urls]))[:URL_MAX]
+    return list(candidates.values()), dropped
 
 
-def merge(*lists: list[WebCandidate]) -> list[WebCandidate]:
+def merge(*families: list[WebCandidate]) -> list[WebCandidate]:
     """Merge the families' candidates into one list: each name once (URLs merge). Names in more
     lists (families) come first; ties follow RRF (`ranking.rrf_order`; one list stays as it is)."""
     result: dict[str, WebCandidate] = {}
-    count: Counter[str] = Counter()
-    for list_ in lists:
-        for a in list_:
-            count[key := a["name"].lower()] += 1
-            existing = result.setdefault(key, dict(a))
-            existing["urls"] = list(dict.fromkeys([*existing["urls"], *a["urls"]]))[:URL_MAX]
-    rank = rrf_order([[a["name"].lower() for a in list_] for list_ in lists])
-    return [result[k] for k in sorted(rank, key=lambda k: -count[k])]
+    appearances: Counter[str] = Counter()
+    for family in families:
+        for candidate in family:
+            appearances[key := candidate["name"].lower()] += 1
+            merged = result.setdefault(key, dict(candidate))
+            merged["urls"] = list(dict.fromkeys([*merged["urls"], *candidate["urls"]]))[:URL_MAX]
+    order = rrf_order([[candidate["name"].lower() for candidate in family] for family in families])
+    return [result[name] for name in sorted(order, key=lambda name: -appearances[name])]
 
 
 def table_section(web: dict[str, Any]) -> str:
     """Return the section below the result table: verified web candidates, where they were seen
     and their flags."""
     rows = [
-        f"| {cell(a['name'])} | {cell(', '.join(a['urls']))} | {cell(a.get('reason') or '-')} "
-        f"| {cell(', '.join(a.get('flag', [])) or '-')} |"
-        for a in web["candidates"]
+        f"| {cell(candidate['name'])} | {cell(', '.join(candidate['urls']))} "
+        f"| {cell(candidate.get('reason') or '-')} "
+        f"| {cell(', '.join(candidate.get('flag', [])) or '-')} |"
+        for candidate in web["candidates"]
     ]
     title = f"Candidates from the web ({cell(web['note'])})"  # `note`: the family that answered
     if not rows:

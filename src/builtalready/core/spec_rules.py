@@ -29,8 +29,8 @@ def empty() -> Spec:
     return {
         "job": "",
         "form": {"value": "any", "origin": "assumed"},
-        **{a: {"value": "", "origin": "assumed"} for a in CHOICES},
-        **{a: [] for a in (*LISTS, "anchors", "queries", "names")},
+        **{field: {"value": "", "origin": "assumed"} for field in CHOICES},
+        **{field: [] for field in (*LISTS, "anchors", "queries", "names")},
     }
 
 
@@ -47,8 +47,8 @@ def from_input(data: dict[str, Any]) -> Spec:
             result[field] = {"value": value, "origin": "stated"}
     for field in LISTS:
         result[field] = [
-            {"text": k.get("text") if isinstance(k, dict) else k, "origin": "stated"}
-            for k in data.get(field) or []
+            {"text": item.get("text") if isinstance(item, dict) else item, "origin": "stated"}
+            for item in data.get(field) or []
         ]
     for field in ("anchors", "queries", "names"):
         result[field] = list(data.get(field) or [])
@@ -69,16 +69,16 @@ def merge(model: dict[str, Any] | None, given: Spec | None) -> Spec:
     """Merge the model's spec (only queries and names in the old schema) with the caller's. A
     single field the caller gave overrides the model's; lists hold the caller's items first, then
     the model's new ones."""
-    result = empty() | {k: v for k, v in (model or {}).items() if k in empty()}
+    result = empty() | {name: value for name, value in (model or {}).items() if name in empty()}
     if given is None:
         return result
     for field in ("job", "form", *CHOICES):
         if is_given(given, field):
             result[field] = given[field]
     for field in (*LISTS, "anchors", "queries", "names"):
-        key = (lambda o: norm(o["text"])) if field in LISTS else norm
-        seen = {key(o) for o in given[field]}
-        result[field] = given[field] + [o for o in result[field] if key(o) not in seen]
+        key = (lambda item: norm(item["text"])) if field in LISTS else norm
+        seen = {key(item) for item in given[field]}
+        result[field] = given[field] + [item for item in result[field] if key(item) not in seen]
     return result
 
 
@@ -93,14 +93,14 @@ def fit_within(spec: Spec, limit: dict[str, int]) -> tuple[Spec, int]:
     and `must_not` conditions). `merge` puts the caller's items first and they cannot exceed the
     limit (`need_spec.parse_input`), so only the model's items are cut, even ones marked
     "stated"."""
-    result = {**spec, **{field: spec[field][:max_] for field, max_ in limit.items()}}
-    return result, sum(len(spec[a]) - len(result[a]) for a in LISTS if a in limit)
+    result = {**spec, **{field: spec[field][:size] for field, size in limit.items()}}
+    return result, sum(len(spec[name]) - len(result[name]) for name in LISTS if name in limit)
 
 
 def excluded(spec: Spec) -> list[str]:
     """Return the exclusions' texts (removed from search queries,
     `query_conditions.without_exclusions`)."""
-    return [k["text"] for k in spec["must_not"]]
+    return [condition["text"] for condition in spec["must_not"]]
 
 
 def _unwanted(value: str, must_not: list[Condition]) -> bool:
@@ -108,30 +108,32 @@ def _unwanted(value: str, must_not: list[Condition]) -> bool:
     model writes Python as both the wanted language and an exclusion; the explicit exclusion
     wins."""
     pattern = rf"(?<!\w){re.escape(value.casefold())}(?!\w)"
-    return any(re.search(pattern, k["text"].casefold()) for k in must_not)
+    return any(re.search(pattern, condition["text"].casefold()) for condition in must_not)
 
 
 def conditions(spec: Spec) -> list[Condition]:
     """Return the judge's conditions with their origins: musts, form (unless "any"), language,
     platform, exclusions. Nothing is cut; no spec means no conditions (the sentence does not become
     one condition)."""
-    required = [k | {"kind": "must"} for k in spec["must"]]
-    if (b := spec["form"])["value"] in FORM_TEXT:
-        required.append({"kind": "must", "text": FORM_TEXT[b["value"]], "origin": b["origin"]})
+    required = [condition | {"kind": "must"} for condition in spec["must"]]
+    if (form := spec["form"])["value"] in FORM_TEXT:
+        required.append(
+            {"kind": "must", "text": FORM_TEXT[form["value"]], "origin": form["origin"]}
+        )
     for field, pattern in (("language", "written in {}"), ("platform", "runs on {}")):
-        if (s := spec[field])["value"] and not _unwanted(s["value"], spec["must_not"]):
-            text = pattern.format(s["value"])
-            origin = s["origin"]
+        if (choice := spec[field])["value"] and not _unwanted(choice["value"], spec["must_not"]):
+            text = pattern.format(choice["value"])
+            origin = choice["origin"]
             required.append(
                 {
                     "kind": "must",
                     "text": text,
                     "origin": origin,
                     "field": field,
-                    "value": s["value"],
+                    "value": choice["value"],
                 }
             )
-    return required + [k | {"kind": "must_not"} for k in spec["must_not"]]
+    return required + [condition | {"kind": "must_not"} for condition in spec["must_not"]]
 
 
 def assumptions(spec: Spec, job_stated: bool = False) -> list[dict[str, str]]:
@@ -139,12 +141,14 @@ def assumptions(spec: Spec, job_stated: bool = False) -> list[dict[str, str]]:
     the caller gave it), form, language, platform, musts and exclusions; each {"field", "text"}."""
     result = [{"field": "job", "text": spec["job"]}] if spec["job"] and not job_stated else []
     for field in ("form", *CHOICES):
-        s = spec[field]
-        if s["origin"] == "assumed" and s["value"] not in ("", "any"):
-            result.append({"field": field, "text": s["value"]})
+        choice = spec[field]
+        if choice["origin"] == "assumed" and choice["value"] not in ("", "any"):
+            result.append({"field": field, "text": choice["value"]})
     for field in LISTS:
         result += [
-            {"field": field, "text": k["text"]} for k in spec[field] if k["origin"] != "stated"
+            {"field": field, "text": condition["text"]}
+            for condition in spec[field]
+            if condition["origin"] != "stated"
         ]
     return result
 
@@ -157,4 +161,4 @@ def assumptions_line(assumed: list[dict[str, str]]) -> str:
     """Return the one line above the table; empty if nothing was assumed."""
     if not assumed:
         return ""
-    return "Assumed: " + "; ".join(f"{LABEL[v['field']]}: {v['text']}" for v in assumed)
+    return "Assumed: " + "; ".join(f"{LABEL[entry['field']]}: {entry['text']}" for entry in assumed)
