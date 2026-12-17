@@ -13,16 +13,19 @@ the job itself (`job_condition`). Labels come from evidence (`label`); the overa
 """
 
 import hashlib
+import itertools
 import json
 import re
 from collections.abc import Sequence
 from typing import Any
 
 from builtalready.core import evidence, github_facts
-from builtalready.core.parsing import Candidate
+from builtalready.core.parsing import Candidate, paragraphs
 from builtalready.core.spec_rules import Condition, Spec
 
-POOL, README_MAX, FULL_README, HEAD_README = 25, 1200, 20_000, 8_000
+POOL, README_MAX, FULL_README, HEAD_README = 25, 1200, 14_000, 5_000  # plain characters
+PARAGRAPH = ". "  # ends a clause, so a quote or a negation does not reach into the next one
+SCAN_MAX = 300_000  # characters of a README that are looked at
 EXTRA_MAX = 3500  # characters of extra evidence for a short README (list text, homepage)
 TEXT_FIELDS = ("description", "readme", "homepage_and_lists")  # quotes come only from these
 LIMIT_MAX, QUOTE_ROW = 400, 20  # characters: total of limitation sentences; shortest line
@@ -90,7 +93,7 @@ def limitations(text: str) -> str:
     most `LIMIT_MAX` characters). Such a note at the end of a README misses the intro the judge
     sees, and a tool that breaks a condition stayed "fit" (a real run: "laws are out of scope")."""
     selected, length = [], 0
-    for line in text[: FULL_README * 5].splitlines():
+    for line in text[:SCAN_MAX].splitlines():
         plain = " ".join(re.sub(r"[#*_`>|]", "", line[:400]).split())
         if LIMITATION.search(plain) and len(plain) >= QUOTE_ROW and plain not in selected:
             selected.append(plain[: LIMIT_MAX // 2])
@@ -101,19 +104,23 @@ def limitations(text: str) -> str:
 
 
 def focused_readme(text: str, terms: set[str]) -> str:
-    """Return at most `FULL_README` characters: a short README as it is; a long one as its first
-    `HEAD_README` characters plus, in order and as space allows, paragraphs with condition
-    words."""
-    if len(text) <= FULL_README:
-        return text
-    chunks = [text[:HEAD_README]]
-    length = HEAD_README
-    for paragraph in text[HEAD_README:].split("\n\n"):
-        lowered = paragraph.casefold()
-        if any(term in lowered for term in terms) and length + len(paragraph) + 2 <= FULL_README:
-            chunks.append(paragraph)
-            length += len(paragraph) + 2
-    return "\n\n".join(chunks)
+    """Return at most `FULL_README` characters of plain text: a short README as it is; a long one
+    as its start (`HEAD_README`) plus the paragraphs with condition words, in order. Rare words
+    count most: in the README of a link checker "offline" says more than "link"."""
+    parts = paragraphs(text[:SCAN_MAX])
+    lengths = list(itertools.accumulate(len(part) + 2 for part in parts))
+    if not parts or lengths[-1] <= FULL_README:
+        return PARAGRAPH.join(parts)
+    head = sum(length <= HEAD_README for length in lengths)
+    lowered = [part.casefold() for part in parts]
+    weight = {term: 1 / max(1, sum(term in part for part in lowered)) for term in terms}
+    value = [sum(weight[term] for term in terms if term in part) for part in lowered]
+    chosen, length = set(range(head)), lengths[head - 1] if head else 0
+    for i in sorted(range(head, len(parts)), key=lambda i: -value[i]):
+        if value[i] and length + len(parts[i]) + 2 <= FULL_README:
+            chosen.add(i)
+            length += len(parts[i]) + 2
+    return PARAGRAPH.join(parts[i] for i in sorted(chosen))
 
 
 def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[tuple[int, Candidate]]:

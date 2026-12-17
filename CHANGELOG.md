@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- The quotes behind a verdict: every judged candidate has `evidence` in the JSON (condition, state, quote and whether it
+  stands in the README, the description, the homepage or a list, or is GitHub data); the table shows it for the first one.
+
+### Fixed
+- The second look missed facts in long READMEs: option lists in code blocks were dropped, and common words of the need
+  filled the space before rare ones. The README of lychee, for example, says `--offline` in line 714.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

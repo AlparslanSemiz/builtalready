@@ -5,8 +5,7 @@ is seen before a candidate gets "use"."""
 
 from typing import Any
 
-from builtalready.core import evidence, judging, spec_rules, verdict
-from builtalready.core.parsing import readme_intro
+from builtalready.core import evidence, judging, proof, spec_rules, verdict
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import remote_search
@@ -44,7 +43,10 @@ def run(
     }
     full = [
         candidate
-        | {"judge_readme": _focused_intro(candidate, terms), "readme_max": judging.FULL_README}
+        | {
+            "judge_readme": judging.focused_readme(full_readme(candidate), terms),
+            "readme_max": judging.FULL_README,
+        }
         for candidate in selected
     ]
     pool = judging.pool(full)
@@ -62,7 +64,8 @@ def run(
     items = [(by_id[entry["id"]], entry) for entry in answer.data["items"] if entry["id"] in by_id]
     proven = 0
     for candidate, item in items:
-        for number, text in judging.proven(candidate, asked_conditions, item["checks"]).items():
+        fresh = judging.proven(candidate, asked_conditions, item["checks"])
+        for number, text in fresh.items():
             new = _merged_state(
                 states[candidate["name"]][asked[number - 1]], text, asked[number - 1]
             )
@@ -73,14 +76,17 @@ def run(
         original = next(chosen for chosen in selected if chosen["name"] == candidate["name"])
         original["judge"] = f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
         original["full_readme"] = True
+        original["evidence"] = proof.merge(
+            original.get("evidence", []),
+            proof.of(candidate, asked_conditions, item["checks"], fresh),
+            {
+                condition["text"]: states[candidate["name"]][i]
+                for i, condition in enumerate(conditions, 1)
+            },
+        )
     summary = f"second look: {len(full)} candidates, {proven} conditions proven"
     missing = len(full) - len(items)
     return (labels, states), summary + (f"; unanswered {missing}" if missing else "")
-
-
-def _focused_intro(candidate: dict[str, Any], terms: set[str]) -> str:
-    """The full README cut to its start and the paragraphs that name a condition term."""
-    return readme_intro(judging.focused_readme(full_readme(candidate), terms), judging.FULL_README)
 
 
 def _selection(

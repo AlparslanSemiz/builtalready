@@ -11,6 +11,7 @@ not change here."""
 import re
 from typing import Any
 
+from builtalready.core import proof
 from builtalready.core.coverage import source_note
 from builtalready.core.parsing import METRICS, Candidate, cell, sanitize, sanitize_data
 from builtalready.core.spec_rules import assumptions_line
@@ -32,7 +33,8 @@ RESULT_FIELDS = (
 )  # fmt: skip
 JSON_FIELDS = ("name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry",
                "recipes", "language", "topics", "archived", "awesome", "monthly_downloads",
-               "dependents", "moved_to", "judge", "listed_in", "advisories")  # fmt: skip
+               "dependents", "moved_to", "judge", "evidence", "listed_in",
+               "advisories")  # fmt: skip
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (("suggestion", "suggestion"), ("web", "web"), ("judge", "judge"))  # model steps, in order
@@ -212,6 +214,15 @@ def models_line(families: dict[str, Any]) -> str:
     return cell(row)
 
 
+def _evidence(result: dict[str, Any]) -> list[str]:
+    """Return the quotes behind the verdict on the first judged candidate."""
+    name = ((result.get("judge") or {}).get("details") or {}).get("candidate")
+    entries = next(
+        (item.get("evidence", []) for item in result["candidates"] if item["name"] == name), []
+    )
+    return ["", f"Evidence for {cell(name)}:", *proof.lines(entries)] if entries else []
+
+
 def table(result: dict[str, Any], attributions: list[str], everything: bool = False) -> str:
     """Return the Markdown table (first `SHOWN` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
@@ -231,6 +242,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
         rows += ["", cell(assumed)]
     judged = "judge" in result  # verdict line and judge column
     rows += ["", summary_line(result["judge"])] if judged else []
+    rows += _evidence(result)
     columns = (*COLUMNS, "judge") if judged else COLUMNS
     rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     rows += [_row(candidate, judged) for candidate in candidates] or [

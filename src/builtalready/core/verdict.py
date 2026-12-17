@@ -18,7 +18,7 @@ from code, not from what the model says:
 from datetime import date
 from typing import Any, NamedTuple
 
-from builtalready.core import evidence, judging
+from builtalready.core import evidence, judging, proof
 from builtalready.core.coverage import missing_sources
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
@@ -50,7 +50,7 @@ def judge_all(
 ) -> Judgment:
     """Return proven labels and condition states from the judge's schema-valid answer. Unknown or
     repeated ids are ignored, so the judge cannot invent candidates. Each candidate gets a table
-    note (`judge`)."""
+    note (`judge`) and the quotes behind its states (`evidence`)."""
     by_id, labels, states = dict(pool), {}, {}
     for item in data["items"]:
         candidate = by_id.get(item["id"])
@@ -58,6 +58,9 @@ def judge_all(
             continue
         states[candidate["name"]] = judging.proven(candidate, conditions, item["checks"])
         labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
+        candidate["evidence"] = proof.of(
+            candidate, conditions, item["checks"], states[candidate["name"]]
+        )
         candidate["judge"] = (
             f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
         )

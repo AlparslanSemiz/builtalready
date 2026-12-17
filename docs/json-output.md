@@ -46,6 +46,7 @@ are cleaned of control characters. Adding a field is compatible; removing or ren
 | `moved_to` | the new name, if the repository moved |
 | `in_registry` | its status in your registry |
 | `judge` | label and one line from the judge |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `homepage or list` or `github` (language, license or topics, no quote) |
 
 A value that is not known is `?` or missing. Nothing is made up.
 
