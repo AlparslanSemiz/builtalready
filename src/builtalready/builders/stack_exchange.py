@@ -1,0 +1,155 @@
+"""Download of the Stack Exchange `softwarerecs` site into the hub index.
+
+It uses the official API 2.3 `/questions` without a key: 300 requests per day per IP, 100
+questions per page, answers in the same request. The filter (`FILTERS`, made with filters/create)
+includes the question body and the answer bodies and scores, and leaves out the question and
+answer owners and the last editor, so no user name or personal field arrives. The plain text of
+the question title and body is the need text. The links in answers with a score of at least 1
+are the tools (`hub_text.question`).
+
+The download is resumable: it goes up by creation date, the last date is kept in the `progress`
+table, and the same command continues where it stopped (at the end, the next run takes the new
+questions). Once a month it scans again by last activity date, for old questions that got an
+answer later (`ACTIVE_INTERVAL`, `ACTIVE_MAX`). It sends at most `DAILY_MAX` requests per day
+(the counter is written to the file before the request), obeys the `backoff` field, and stops
+when the remaining quota falls below `QUOTA_SHARE`. License CC BY-SA 4.0: the attribution is in
+the candidate label and in the hub registry (hub license)."""
+
+import dataclasses
+import sqlite3
+import time
+import urllib.parse
+from datetime import UTC, datetime
+from typing import Any
+
+from builtalready.core import hub_text
+from builtalready.infra.net import fetch, read_json
+from builtalready.sources import hub_index
+
+ROOT = "https://api.stackexchange.com/2.3/questions"
+SITE, HUB = "softwarerecs", "softwarerecs.stackexchange.com"
+# Adds question.body, answers and answer.body/score; removes owner and editor.
+FILTERS = "!FuhdUmAz2O0QhWsN-hULrqFBHu"
+DAILY_MAX, QUOTA_SHARE, PAGE = 280, 10, 100
+ACTIVE_INTERVAL, ACTIVE_MAX = (
+    30 * 86_400,
+    20,
+)  # seconds the activity cursor may lag; requests per run
+RANK = {"last": ("creation", "creation_date"), "active": ("activity", "last_activity_date")}
+BODY_MAX, INTERVAL = 16 << 20, 0.5  # bytes; least wait between requests (seconds)
+sleep = time.sleep  # tests replace it with a fake
+
+
+def _read(db: sqlite3.Connection, key: str, default: str = "") -> str:
+    row = db.execute("SELECT value FROM progress WHERE key = ?", (key,)).fetchone()
+    return str(row[0]) if row else default
+
+
+def _write(db: sqlite3.Connection, **values: object) -> None:
+    db.executemany(
+        "INSERT OR REPLACE INTO progress VALUES (?, ?)",
+        [(f"stack_{name}", str(value)) for name, value in values.items()],
+    )
+
+
+def address(last: int, rank: str = "creation") -> str:
+    """Return the address of the page that starts at the date `last`, ordered by `rank`.
+
+    `rank` is the creation or the activity date, ascending. `last` is included: a question of
+    the same second is written again, which makes no duplicate."""
+    query = {
+        "site": SITE,
+        "sort": rank,
+        "order": "asc",
+        "min": last,
+        "pagesize": PAGE,
+        "filter": FILTERS,
+    }
+    return f"{ROOT}?{urllib.parse.urlencode(query)}"
+
+
+def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub, field: str) -> int:
+    """Write the questions of a page to the index, one part per question.
+
+    A question that is written again is refreshed in place. Return the largest value of `field`
+    (creation or last activity date)."""
+    questions = data.get("items")
+    last = 0
+    for question in questions if isinstance(questions, list) else []:
+        if not isinstance(question, dict):
+            continue
+        identity, day = question.get("question_id"), question.get(field)
+        if isinstance(identity, int) and isinstance(day, int):
+            hub_index.write(db, f"stack:{identity}", hub, hub_text.question(question))
+            last = max(last, day)
+    return last
+
+
+@dataclasses.dataclass
+class Quota:
+    """Request state of a run.
+
+    It has today's counter (kept in the file), the requests of this run and their limit (per scan),
+    the wait, and the remaining quota."""
+
+    day: str
+    counter: int
+    limit: int = 0
+    request: int = 0
+    wait: float = 0.0
+    remaining: object = None
+
+    def has_room(self) -> bool:
+        """Tell whether the limits and the remaining quota allow one more request."""
+        low = isinstance(self.remaining, int) and self.remaining < QUOTA_SHARE
+        return self.request < self.limit and self.counter < DAILY_MAX and not low
+
+
+def _scan(db: sqlite3.Connection, hub: hub_index.Hub, cursor: str, quota: Quota) -> None:
+    """Read page by page from the date of `cursor` (a key of `RANK`: creation or activity).
+
+    It goes on while `quota` allows, commits after each page and stops at the end."""
+    rank, field = RANK[cursor]
+    last = int(_read(db, f"stack_{cursor}", "0"))
+    while quota.has_room():
+        sleep(max(quota.wait, INTERVAL))
+        quota.request, quota.counter = quota.request + 1, quota.counter + 1
+        _write(db, day=quota.day, counter=quota.counter)  # a failed request still counts
+        db.commit()
+        data = read_json(fetch(address(last, rank), None, BODY_MAX))
+        last = max(last, write_page(db, data, hub, field))
+        _write(db, **{cursor: last})
+        db.commit()
+        quota.remaining, quota.wait = data.get("quota_remaining"), float(data.get("backoff") or 0)
+        if not data.get("has_more"):
+            break  # the end: the next run continues from this date
+
+
+def download(db: sqlite3.Connection, max_: int, hub: hub_index.Hub, now: int | None = None) -> str:
+    """Send at most `max_` requests and return a summary.
+
+    Today's counter counts too: the total stays at most `DAILY_MAX`.
+
+    If the activity cursor is older than `ACTIVE_INTERVAL`, it scans again first (at most
+    `ACTIVE_MAX` requests), then takes the new questions. The first run sets the cursor to now:
+    what it downloads is current."""
+    now = now or int(time.time())
+    today = datetime.now(UTC).date().isoformat()
+    quota = Quota(
+        today, int(_read(db, "stack_counter", "0")) if _read(db, "stack_day") == today else 0
+    )
+    if not (active := int(_read(db, "stack_active", "0"))):
+        _write(db, active=now)
+    elif now - active >= ACTIVE_INTERVAL:
+        quota.limit = min(max_, ACTIVE_MAX)
+        _scan(db, hub, "active", quota)
+    quota.limit = max_
+    _scan(db, hub, "last", quota)
+    db.commit()
+    questions = db.execute("SELECT count(*) FROM done WHERE part LIKE 'stack:%'").fetchone()[0]
+    remaining = quota.remaining if quota.remaining is not None else "?"
+    return (
+        f"Stack Exchange: this run {quota.request} requests "
+        f"(today {quota.counter}/{DAILY_MAX}, remaining quota {remaining}); "
+        f"{questions} questions in the index"
+    )

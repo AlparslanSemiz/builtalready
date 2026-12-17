@@ -1,0 +1,56 @@
+"""Conditions in the need (pure): excluded words and negation markers leave the search.
+
+The Turkish samples are on purpose: the module parses Turkish queries."""
+
+from builtalready.core import query_conditions
+
+
+def test_excluded_words_and_negation_markers_are_removed():
+    assert query_conditions.without_exclusions(
+        "static site generator without Node.js", ["Node.js"]
+    ) == ("static site generator")
+    assert query_conditions.without_exclusions(
+        "Docker's\u0131z çal\u0131şan, Docker kullanmadan kurulan", ["Docker"]
+    ) == ("çal\u0131şan kurulan")
+    assert (
+        query_conditions.without_exclusions("no change without exclusions", [])
+        == "no change without exclusions"
+    )
+
+
+def test_clean_queries_drops_empty_and_repeated_queries():
+    queries = ["nodejs linter", "node", "markdown linter", "linter node"]
+    assert query_conditions.clean_queries(queries, ["node.js"]) == ["linter", "markdown linter"]
+
+
+def test_turkish_gate_uses_letters_function_words_and_suffixes():
+    for text in (
+        "pdf birleştirme",
+        "markdown linter ve formatter",
+        "dosyalari esitleyen",
+        "resim kucultmek icin",
+    ):
+        assert query_conditions.is_turkish(text), text
+    for text in (
+        "reverse proxy",
+        "markdown linter",
+        "terminal multiplexer session recorder",
+        "golden file testing",
+        "hidden files finder",
+    ):
+        assert not query_conditions.is_turkish(text), text
+
+
+def test_negative_condition_markers():
+    for text in (
+        "linter without node",
+        "no-docker? no docker",
+        "dependency-free parser",
+        "Docker's\u0131z",
+        "bağ\u0131ml\u0131l\u0131ks\u0131z kurulum",
+        "node olmas\u0131n",
+    ):
+        assert query_conditions.is_conditional(text), text
+    assert not query_conditions.is_conditional(
+        "notebook viewer"
+    ) and not query_conditions.is_conditional("annotation tool")

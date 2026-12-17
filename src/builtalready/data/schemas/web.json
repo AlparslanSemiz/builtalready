@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/web.json",
+  "title": "The web search candidate source of builtalready: candidates that the model saw on the web, and where it saw them (untrusted data)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "candidates"
+  ],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "maxItems": 30,
+      "description": "up to 30 candidates; code filters each one (without a source or with a malformed name it is dropped) and checks it against GitHub or a package registry",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "registry",
+          "seen_at",
+          "why"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "GitHub owner/name or package name"
+          },
+          "registry": {
+            "type": "string",
+            "enum": [
+              "github",
+              "pypi",
+              "npm",
+              "crates",
+              "go",
+              "other"
+            ]
+          },
+          "seen_at": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "addresses (https) of the pages where the candidate was really seen",
+            "items": {
+              "type": "string",
+              "maxLength": 400
+            }
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/suggestion.json",
+  "title": "The model path: short queries and tool name guesses from a long need sentence (untrusted data)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "queries",
+    "names"
+  ],
+  "properties": {
+    "queries": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "up to 3 short queries; each goes through the search pipeline of builtalready. An item has no control or format characters and no `:` (GitHub qualifier, for example user:), and at least one letter or digit (Unicode letters too: the non-ASCII range; the exact letter check is in `calls.filter_rows`)",
+      "items": {
+        "type": "string",
+        "maxLength": 80,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*$"
+      }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "up to 8 guesses of tool names; only a repository found in the local catalog becomes a candidate. The rule for an item is the same as for the queries",
+      "items": {
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*$"
+      }
+    }
+  }
+}

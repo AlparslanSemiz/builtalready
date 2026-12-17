@@ -1,0 +1,85 @@
+"""Embedding search (`builtalready embedding-search`; a deep search runs `embeddings.scan` in this
+separate process). The index and the model load only here (about 0.9 GB) and the memory is freed
+when the process ends, so the quick search never imports numpy or fastembed. The query is a coarse
+scan: cosine + `BETA` * log10(stars + 10). The output is a JSON list of catalog row numbers. The
+package is optional (`builtalready[embeddings]`); if it or the index is missing, the reason goes to
+stderr and the exit code is 1."""
+
+import argparse
+import functools
+import json
+import pathlib
+import sys
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+
+from builtalready.infra.net import NotApplicable
+from builtalready.sources import embeddings
+
+try:  # optional dependency group
+    import fastembed
+except ImportError:
+    fastembed = None
+
+MODEL = "BAAI/bge-small-en-v1.5"
+PREFIX = "Represent this sentence for searching relevant passages: "
+BETA, CHUNK = 0.03, 50_000
+Encode = Callable[[list[str]], Any]  # texts -> (n, dimensions) unit vectors
+
+
+@functools.cache
+def encoder() -> Encode:
+    """The fastembed encoder; `NotApplicable` if the package is missing."""
+    if fastembed is None:
+        raise NotApplicable("fastembed is not installed (install builtalready[embeddings])")
+    embedder = fastembed.TextEmbedding(
+        MODEL, cache_dir=str(embeddings.embeddings_path() / "model"), threads=4
+    )
+
+    def encode(texts: list[str]) -> Any:
+        v = np.stack(list(embedder.embed(texts, batch_size=64))).astype(np.float32)
+        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+    return encode
+
+
+@functools.cache
+def index(path: pathlib.Path) -> tuple[list[Any], Any, Any]:
+    """(vector chunks, catalog row numbers, log10(stars + 10)); no chunk raises `NotApplicable`."""
+    chunks = sorted(path.glob("p-[0-9]*.npz"))
+    if not chunks:
+        raise NotApplicable(
+            f"no embedding index on this machine ({path}; build it: builtalready build-embeddings)"
+        )
+    loaded = [np.load(p) for p in chunks]
+    ids = np.concatenate([z["id"] for z in loaded])
+    stars = np.concatenate([z["stars"] for z in loaded]).astype(np.float32)
+    return [z["vectors"] for z in loaded], ids, np.log10(stars + 10)
+
+
+def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
+    """Row numbers of the `max_` best-scoring catalog rows, best first."""
+    vectors, ids, logy = index(embeddings.embeddings_path())
+    q = (encode or encoder())([PREFIX + query])[0]
+    scores = [
+        v[b : b + CHUNK].astype(np.float32) @ q for v in vectors for b in range(0, len(v), CHUNK)
+    ]
+    score = np.concatenate(scores) + BETA * logy
+    best = np.argsort(-score)[:max_]
+    return [int(ids[i]) for i in best]
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Command line: the catalog rows nearest to the query."""
+    parser = argparse.ArgumentParser(
+        prog="builtalready embedding-search", description="Embedding search (internal command)."
+    )
+    parser.add_argument("query")
+    parser.add_argument("--max", type=int, default=35)
+    arg = parser.parse_args(argv)
+    try:
+        print(json.dumps(search(arg.query, arg.max)))
+    except NotApplicable as error:
+        sys.exit(str(error))

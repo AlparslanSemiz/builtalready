@@ -1,0 +1,79 @@
+# Architecture
+
+builtalready is a Python package with a command line. There is no server and no shared state; every run reads some local
+SQLite files, asks a few public services, and prints a result.
+
+## Layers
+
+Imports only point downwards. `lint-imports` enforces this in CI.
+
+```mermaid
+flowchart TD
+    cli["<b>cli</b><br>commands, options, setup, status"]
+    eval["<b>eval</b><br>exams and statistics"]
+    builders["<b>builders</b><br>build the local data files"]
+    news["<b>news</b><br>weekly scan for new tools"]
+    search["<b>search</b><br>the pipeline, channels and slots, own registry"]
+    llm["<b>llm</b><br>model families, query expansion, spec, web search, judge"]
+    sources["<b>sources</b><br>GitHub, registries, catalog, hub index, enrichment"]
+    infra["<b>infra</b><br>network, processes, sandbox, cache, paths, schemas"]
+    core["<b>core</b><br>pure rules: parsing, ranking, spec, evidence, verdict, rendering"]
+    cli --> eval & builders & news
+    eval & builders & news --> search --> llm --> sources --> infra --> core
+```
+
+`core` contains every decision (what counts as a match, how candidates are ranked, when a condition is proven) and has no
+network, files, processes or clock. That makes the rules fast to test and easy to read in one place.
+
+## A quick search
+
+```mermaid
+sequenceDiagram
+    participant U as you or an agent
+    participant P as search.pipeline
+    participant M as llm.expansion
+    participant S as sources
+    U->>P: need
+    par
+        P->>M: one question: search terms and tool names
+        P->>S: GitHub search, Hacker News, npm, crates.io, Homebrew, catalog, need texts
+    end
+    M->>S: the suggested search terms; suggested names are looked up, never trusted
+    S->>P: candidates, merged by repository
+    P->>S: fresh metrics, downloads, dependents, scorecard
+    P->>P: rank, fill the last slots from small-tool channels
+    P->>U: table or JSON, with everything that was unavailable
+```
+
+## A deep search adds
+
+1. **Spec.** The same model call also returns the job, conditions (`must`) and exclusions (`must_not`), each marked as
+   *stated* by the user or *assumed* by the model. Only stated conditions can eliminate a tool.
+2. **Web search** by both model families at the same time. Every tool they name must exist on GitHub or in a registry.
+3. **Judge.** Up to 45 candidates are shuffled and shown without stars or rank. For every condition the model must quote
+   the candidate's own text. Code checks that the quote exists, that it talks about the condition and that it is not
+   negated; GitHub fields (license, topics, language) are checked directly.
+4. **Second look.** Open conditions and the first candidates that fit are checked again with the full README.
+5. **Verdict**, computed from the proven conditions: `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`.
+
+## Principles
+
+- **Nothing is made up.** Unknown values stay `?`. A failed source is named in the result and changes the exit code.
+- **The model proposes, code decides.** Names are verified, quotes are checked, verdicts are computed.
+- **Budgets everywhere.** GitHub searches per need, time per model call, size per download, rows per file.
+- **Cheap first.** Local files before the network, one batched request before many small ones, cache before both.
+- **Two families.** Every model step works with Codex or Claude; if one is at its limit the other one answers. The judge is
+  preferably not the family that searched.
+
+## Local files
+
+`builtalready status` shows them; `infra/paths.py` defines them.
+
+| File | Content | Built by |
+|---|---|---|
+| `catalog.db` | GitHub repositories with 50 or more stars, full-text index | `build-catalog` |
+| `fresh-catalog.db` | newer and smaller repositories | `build-fresh-catalog` |
+| `hubs.db` | entries of curated lists and other hubs, with the number of independent lists per tool | `build-hubs` |
+| `needs.db` | how other people describe the tools (lists, tldr pages, Debian) | `build-needs` |
+| `embeddings-en/` | optional vectors for deep mode | `build-embeddings` |
+| `cache/` | answers of GitHub, models, web searches and Homebrew | every run |

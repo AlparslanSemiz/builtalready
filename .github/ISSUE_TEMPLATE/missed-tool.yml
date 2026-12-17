@@ -1,0 +1,15 @@
+name: Missed tool
+description: builtalready did not find a tool that fits
+labels: [missed-tool]
+body:
+  - type: input
+    id: query
+    attributes: { label: Your query, placeholder: "find broken links in markdown files" }
+    validations: { required: true }
+  - type: input
+    id: tool
+    attributes: { label: The tool it should have found, placeholder: "https://github.com/owner/name" }
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes: { label: Output, description: "Output of the same query with --json, if you can share it" }

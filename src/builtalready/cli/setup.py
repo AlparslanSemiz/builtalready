@@ -1,0 +1,121 @@
+"""`builtalready setup` builds or updates the local data files in order; `builtalready status` shows
+which ones exist, how old and how big they are, and whether the model CLIs and `gh` are available.
+The builders themselves live in `builtalready.builders`."""
+
+import argparse
+import importlib
+import importlib.util
+import json
+import shutil
+import subprocess
+import time
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import NamedTuple
+
+from builtalready.infra import paths
+
+
+class Step(NamedTuple):
+    """One build step: data file, builder, the extra it needs, and whether it runs every time."""
+
+    file: str
+    module: str
+    function: str
+    package: str = ""
+    extra: str = ""
+    always: bool = False
+
+
+STEPS = (  # order matters: need texts are joined with the catalog and the hub index
+    Step("catalog", "builtalready.builders.catalog_builder", "main", "duckdb", "build"),
+    Step("fresh-catalog", "builtalready.builders.catalog_builder", "fresh", always=True),
+    Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
+    Step("needs", "builtalready.builders.needs_builder", "main"),
+    Step(
+        "embeddings", "builtalready.builders.embedding_builder", "main", "fastembed", "embeddings"
+    ),
+)
+
+
+def plan(renew: bool, embeddings: bool, exists: Callable[[str], bool]) -> list[Step]:
+    """The steps to run: incremental ones always, the others when missing or with `--renew`;
+    embeddings only on request."""
+    return [
+        s
+        for s in STEPS
+        if (s.file != "embeddings" or embeddings) and (s.always or renew or not exists(s.file))
+    ]
+
+
+def setup(argv: Sequence[str]) -> None:
+    """Run the plan; stop at the first failing step, later ones depend on it."""
+    parser = argparse.ArgumentParser(
+        prog="builtalready setup", description="Build or update the local data files."
+    )
+    parser.add_argument("--renew", action="store_true", help="rebuild the files that already exist")
+    parser.add_argument(
+        "--embeddings", action="store_true", help="also build the embedding index of deep mode"
+    )
+    parser.add_argument("--dry-run", action="store_true", help="only print the plan")
+    arg = parser.parse_args(argv)
+    steps = plan(arg.renew, arg.embeddings, lambda name: paths.FILES[name].path().exists())
+    print("builtalready setup: " + " → ".join(s.file for s in steps))
+    if arg.dry_run:
+        return
+    for step in steps:
+        if step.package and importlib.util.find_spec(step.package) is None:
+            raise SystemExit(
+                f"builtalready setup: {step.file} needs {step.package}: "
+                f"install builtalready[{step.extra}]"
+            )
+        start = time.monotonic()
+        getattr(importlib.import_module(step.module), step.function)([])
+        print(
+            f"builtalready setup: {step.file} done ({time.monotonic() - start:.0f} s)", flush=True
+        )
+
+
+def _size(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def _file_state(file: paths.DataFile) -> dict[str, object]:
+    path = file.path()
+    state: dict[str, object] = {"name": file.name, "path": str(path), "exists": path.exists()}
+    if path.exists():
+        age = (time.time() - path.stat().st_mtime) / 86_400
+        state |= {"megabytes": round(_size(path) / 2**20, 1), "age_days": round(age, 1)}
+    return state | {"description": file.description}
+
+
+def _access() -> dict[str, str]:
+    """Which CLIs are installed; for `gh` also whether it is logged in (exit code only)."""
+    access = {
+        name: "installed" if shutil.which(name) else "missing" for name in ("codex", "claude", "gh")
+    }
+    if access["gh"] == "installed":
+        gh = subprocess.run(["gh", "auth", "status"], capture_output=True, timeout=20, check=False)
+        access["gh"] = "logged in" if gh.returncode == 0 else "not logged in (60 requests an hour)"
+    return access
+
+
+def status(argv: Sequence[str]) -> None:
+    """Print the state of the data files and the CLI access, as text or `--json`."""
+    parser = argparse.ArgumentParser(
+        prog="builtalready status", description="Show data files and access."
+    )
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    arg = parser.parse_args(argv)
+    files, access = [_file_state(f) for f in paths.FILES.values()], _access()
+    if arg.json:
+        print(json.dumps({"files": files, "access": access}, ensure_ascii=False, indent=2))
+        return
+    for f in files:
+        detail = f"{f['megabytes']} MB, {f['age_days']} days old" if f["exists"] else "missing"
+        print(f"{f['name']:<14} {detail:<26} {f['path']}")
+    print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
+    if any(not paths.FILES[s.file].path().exists() for s in STEPS[:-1]):
+        print("build the missing files with: builtalready setup")

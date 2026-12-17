@@ -1,0 +1,289 @@
+#:schema schemas/golden_queries.json
+# Golden query set of builtalready, run with `builtalready --golden` (a hit is an accepted answer in the
+# top 10 candidates).
+# Pass: all 20 core queries (`core = true`) hit in the top 10. The queries that are not core
+# (natural sentences and the second block below) are reported on their own and do not decide.
+# Quality: the first accepted answer is the best known one; the top-3 measure looks at it.
+# Rules: the name of the answer is not in the query; the set is not made easier; the accepted list
+# is not inflated; accepted = the current full name of the repository.
+# Audit: the archived bors-ng, the non-tool Mergifyio/mergify and the repository sweepai/sweep,
+# whose job changed, were removed. The question "systemd sandbox" became "linux process sandbox":
+# bubblewrap and firejail are not specific to systemd, and the question did not ask for what they do.
+# The second block is 20 rows (10 short and sentence pairs), written by a model of the other
+# family (codex) without seeing the output of the tool or this set. Its accepted repositories were
+# checked with the GitHub API. Later tuning looked at these numbers and a word of its pattern
+# entered the stop list, so the block is TUNED (seen) data, not a measure on unseen questions. A
+# new measure needs 10 NEW, unseen questions, written by someone other than the one who changes the
+# tool (another agent or the other family, without seeing the output).
+
+[[query]]
+text = "junit xml parser"
+accepted = ["weiwei/junitparser"]
+kind = "short"
+core = true
+
+[[query]]
+text = "task runner python"
+accepted = ["pyinvoke/invoke", "nat-n/poethepoet", "wntrblm/nox"]
+kind = "short"
+core = true
+
+[[query]]
+text = "import boundary linter"
+accepted = ["import-linter/import-linter", "tach-org/tach"]
+kind = "short"
+core = true
+
+[[query]]
+text = "secret scanner"
+accepted = ["gitleaks/gitleaks", "trufflesecurity/trufflehog", "Yelp/detect-secrets"]
+kind = "short"
+core = true
+
+[[query]]
+text = "llm eval"
+accepted = ["promptfoo/promptfoo", "UKGovernmentBEIS/inspect_ai", "confident-ai/deepeval"]
+kind = "short"
+core = true
+
+[[query]]
+text = "pr merge bot"
+accepted = ["chdsbd/kodiak"]
+kind = "short"
+core = true
+
+[[query]]
+text = "linux process sandbox"
+accepted = ["containers/bubblewrap", "netblue30/firejail"]
+kind = "short"
+core = true
+
+[[query]]
+text = "safe delete"
+accepted = ["arsenetar/send2trash"]
+kind = "short"
+core = true
+
+[[query]]
+text = "github app manifest"
+accepted = ["gr2m/register-github-app-cli"]
+kind = "short"
+core = true
+
+[[query]]
+text = "issue to pr agent"
+accepted = ["OpenHands/OpenHands", "SWE-agent/SWE-agent"]
+kind = "short"
+core = true
+
+[[query]]
+text = "toml formatter"
+accepted = ["tamasfe/taplo", "tombi-toml/tombi"]
+kind = "short"
+core = true
+
+[[query]]
+text = "markdown linter"
+accepted = ["DavidAnson/markdownlint", "rvben/rumdl"]
+kind = "short"
+core = true
+
+[[query]]
+text = "workflow linter"
+accepted = ["rhysd/actionlint", "zizmorcore/zizmor"]
+kind = "short"
+core = true
+
+[[query]]
+text = "infra as code python"
+accepted = ["pyinfra-dev/pyinfra"]
+kind = "short"
+core = true
+
+[[query]]
+text = "dead code python"
+accepted = ["jendrikseipp/vulture"]
+kind = "short"
+core = true
+
+[[query]]
+text = "json schema validator python"
+accepted = ["python-jsonschema/jsonschema", "python-jsonschema/check-jsonschema"]
+kind = "short"
+core = true
+
+[[query]]
+text = "retry library python"
+accepted = ["jd/tenacity"]
+kind = "short"
+core = true
+
+[[query]]
+text = "git hooks manager"
+accepted = ["pre-commit/pre-commit", "evilmartians/lefthook", "j178/prek"]
+kind = "short"
+core = true
+
+[[query]]
+text = "terminal recorder"
+accepted = ["asciinema/asciinema"]
+kind = "short"
+core = true
+
+[[query]]
+text = "type checker python"
+accepted = ["python/mypy", "microsoft/pyright", "DetachHead/basedpyright"]
+kind = "short"
+core = true
+
+[[query]]
+text = "python library to parse junit xml test reports"
+accepted = ["weiwei/junitparser"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "tool that automatically merges pull requests when ci is green"
+accepted = ["chdsbd/kodiak"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "find secrets accidentally committed to a git repository"
+accepted = ["gitleaks/gitleaks", "trufflesecurity/trufflehog", "Yelp/detect-secrets"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "check that python modules respect architecture layer boundaries"
+accepted = ["import-linter/import-linter", "tach-org/tach"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "record terminal sessions and share them"
+accepted = ["asciinema/asciinema"]
+kind = "sentence"
+core = false
+
+# Second block: each short query has its natural sentence in the next row.
+
+[[query]]
+text = "test assertion effectiveness"
+accepted = ["boxed/mutmut", "sixty-north/cosmic-ray"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that deliberately changes Python code and checks whether my tests catch the resulting bugs?"
+accepted = ["boxed/mutmut", "sixty-north/cosmic-ray"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "committed credential detection"
+accepted = ["trufflesecurity/trufflehog", "gitleaks/gitleaks"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that searches my repository history for accidentally committed passwords and API keys?"
+accepted = ["trufflesecurity/trufflehog", "gitleaks/gitleaks"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "container vulnerability scanning"
+accepted = ["aquasecurity/trivy", "anchore/grype"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that identifies known vulnerabilities in operating-system and application packages inside a container image?"
+accepted = ["aquasecurity/trivy", "anchore/grype"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "kubernetes development loop"
+accepted = ["GoogleContainerTools/skaffold", "tilt-dev/tilt"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that watches source changes and automatically rebuilds and redeploys my application during Kubernetes development?"
+accepted = ["GoogleContainerTools/skaffold", "tilt-dev/tilt"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "pdf layout extraction"
+accepted = ["docling-project/docling", "Unstructured-IO/unstructured"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that converts PDFs into machine-readable document elements while recognizing tables and reading order?"
+accepted = ["docling-project/docling", "Unstructured-IO/unstructured"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "circular import detection"
+accepted = ["pahen/madge", "sverweij/dependency-cruiser"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that finds circular imports across my TypeScript modules and shows the dependency paths involved?"
+accepted = ["pahen/madge", "sverweij/dependency-cruiser"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "terminal demo recording"
+accepted = ["asciinema/asciinema", "charmbracelet/vhs"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that records a terminal demonstration so I can share how my command-line application works?"
+accepted = ["asciinema/asciinema", "charmbracelet/vhs"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "distributed signal routing"
+accepted = ["open-telemetry/opentelemetry-collector", "grafana/alloy"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that receives application traces and metrics, batches them, and forwards them to configurable monitoring backends?"
+accepted = ["open-telemetry/opentelemetry-collector", "grafana/alloy"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "encrypted incremental backups"
+accepted = ["restic/restic", "kopia/kopia"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that backs up a directory to object storage using client-side encryption and deduplication?"
+accepted = ["restic/restic", "kopia/kopia"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "batched model inference"
+accepted = ["vllm-project/vllm", "sgl-project/sglang"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there an existing open-source tool that serves a supported language model on my GPU and dynamically batches concurrent generation requests?"
+accepted = ["vllm-project/vllm", "sgl-project/sglang"]
+kind = "sentence"
+core = false

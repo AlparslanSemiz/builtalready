@@ -1,0 +1,107 @@
+"""`builtalready "<need>"`: the search command."""
+
+import json
+import os
+import signal
+import sys
+import time
+from typing import Any
+
+from builtalready.cli import options
+from builtalready.core import render
+from builtalready.core.parsing import sanitize
+from builtalready.eval import exam
+from builtalready.infra import progress
+from builtalready.infra.process import kill_children
+from builtalready.llm import expansion, web_search
+from builtalready.search import channels, pipeline
+from builtalready.search.pipeline import Result
+from builtalready.sources import catalog, needs, registry
+
+INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
+INTERRUPTED = (
+    "builtalready: INTERRUPTED, no result "
+    "(the scan did not finish; this does not mean that no tool exists)"
+)
+INCOMPLETE_EXIT = 3  # a search or a requested model path failed, or there is no candidate
+
+
+def table(result: Result, everything: bool = False) -> str:
+    """The Markdown table (`render.table`) and the attributions of the data sources."""
+    from_catalog = any("catalog" in k for k in result["sources_checked"])
+    attributions = ["Catalog data: " + catalog.ATTRIBUTION] if from_catalog else []
+    attributions += (
+        ["Need texts: " + needs.ATTRIBUTION]
+        if any(a.get("recipes") for a in result["candidates"])
+        else []
+    )
+    return render.table(result, attributions + channels.fresh_note(), everything)
+
+
+def in_house_queries(name: str) -> list[str]:
+    """The stored queries of an in-house tool (`[[in_house]]` in the registry)."""
+    for y in registry.load()["in_house"]:
+        if y["name"] == name:
+            return y["queries"]
+    raise SystemExit(f"builtalready: the registry has no such in-house tool: {sanitize(name)}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Entry point of the command line. On Ctrl-C or SIGTERM (for example from a time box): the
+    child process groups (gh, Codex) are closed, no traceback is printed, stdout says
+    INTERRUPTED (so that empty output is not taken for "no candidate"), the exit code is 130 or
+    143, and running network reads are not waited for."""
+    previous = signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
+    try:
+        _run(argv)
+    except KeyboardInterrupt:
+        _abort(INTERRUPT_EXIT)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _abort(code: int) -> None:
+    kill_children()
+    print(INTERRUPTED, flush=True)
+    print("builtalready: interrupted", file=sys.stderr)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)  # do not wait for the running reads of the thread pools
+
+
+def _run(argv: list[str] | None) -> None:
+    parser = options.build_parser()
+    arg = parser.parse_args(argv)
+    if arg.exam:
+        exam.execute(arg.exam, lambda s, m: pipeline.scan(s, arg.area, model=m), exam.settings(arg))
+        return
+    if arg.golden:
+        exam.golden(lambda s, m: pipeline.scan(s, model=m), model=not arg.no_model)
+    # The spec from the caller (without a query, its job becomes the query).
+    given = expansion.need_spec.from_arguments(parser, arg)
+    options.verify(parser, arg)
+    progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
+    progress.progress(f"started: {sanitize(arg.query or arg.in_house)[:60]}")
+    options.enable_speedups()
+    extra: dict[str, Any] = {"starred": True} if arg.starred else {}
+    if given or arg.deep:  # `--deep` turns the web search on
+        extra["model"] = expansion.Prepared(
+            None, given, arg.no_model, web_search.deep(arg.deep), arg.deep
+        )
+    elif arg.no_model:
+        extra["model"] = False
+    queries = in_house_queries(arg.in_house) if arg.in_house else [arg.query]
+    results = [pipeline.scan(s, arg.area, **extra) for s in queries]
+    if arg.json:
+        output = [render.json_view(s) for s in results]
+        print(json.dumps(output if arg.in_house else output[0], ensure_ascii=False, indent=2))
+    else:
+        print("\n\n".join(table(s, arg.all) for s in results))
+    if not all(s["sources_checked"] for s in results):
+        sys.exit("builtalready: no source could be scanned; ignore this result")
+    if any(render.incomplete_reasons(s) for s in results):  # "could not look", not "none"
+        print(
+            "builtalready: INCOMPLETE RESULT (exit 3); see the reasons above the table",
+            file=sys.stderr,
+        )
+        sys.exit(INCOMPLETE_EXIT)

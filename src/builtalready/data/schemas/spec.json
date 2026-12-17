@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/spec.json",
+  "title": "Need spec: the output of a single model call, and the spec that the caller gives (`--spec-json`, same schema). Every condition has an origin (stated or assumed). Untrusted data: `must_not` never enters a search query; it is used only to eliminate and to judge",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "job",
+    "form",
+    "language",
+    "platform",
+    "must",
+    "must_not",
+    "anchors",
+    "queries",
+    "names"
+  ],
+  "properties": {
+    "job": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*$",
+      "description": "the job to be done, one sentence, in English (if the caller did not give it, the model's reading of the need: assumed)"
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "origin"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "enum": [
+            "cli",
+            "library",
+            "service",
+            "action",
+            "app",
+            "any"
+          ]
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        }
+      }
+    },
+    "language": {
+      "$ref": "#/$defs/choice"
+    },
+    "platform": {
+      "$ref": "#/$defs/choice"
+    },
+    "must": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/conditions"
+      },
+      "description": "capabilities the tool must have"
+    },
+    "must_not": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/conditions"
+      },
+      "description": "what the user does not want; it is never searched for"
+    },
+    "anchors": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)?$"
+      },
+      "description": "name of the tool that an alternative is wanted for (\"alternative to X\")"
+    },
+    "queries": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "up to 3 short English search queries; nothing the user does not want, no `:` qualifier (same pattern as in suggestion.json)",
+      "items": {
+        "type": "string",
+        "maxLength": 80,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff:]*$"
+      }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "up to 8 guesses of GitHub owner/name; an item that does not match the pattern is dropped before the run (`calls.filter_rows`), and only a repository found in the catalog becomes a candidate",
+      "items": {
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+      }
+    }
+  },
+  "$defs": {
+    "origin": {
+      "type": "string",
+      "enum": [
+        "stated",
+        "assumed"
+      ],
+      "description": "stated: written explicitly in the need text or given by the caller; assumed: inferred by the model (it only affects the order, it never eliminates)"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*[0-9A-Za-z\\u00c0-\\u200a\\u2010-\\u2029\\u202f-\\u2065\\u206a-\\ufefe\\uff00-\\uffff][^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*$"
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "origin"
+      ],
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/text"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "origin"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[^\\u0000-\\u001f\\u007f:]*$"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        }
+      }
+    }
+  }
+}

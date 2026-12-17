@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/judge.json",
+  "title": "The judge: a check of the conditions for each candidate, with a verbatim quote from the candidate's text (untrusted data: code checks the quote, and the verdict comes from code)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "checks",
+          "why"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "checks": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "c",
+                "s",
+                "q"
+              ],
+              "properties": {
+                "c": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                },
+                "s": {
+                  "type": "string",
+                  "enum": [
+                    "met",
+                    "violated",
+                    "unknown"
+                  ]
+                },
+                "q": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 160
+          }
+        }
+      }
+    }
+  }
+}

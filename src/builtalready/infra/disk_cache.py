@@ -1,0 +1,279 @@
+"""Disk cache and in-run memory.
+
+Disk (`read`, `write`): used by the Homebrew index, the model suggestions and, when switched on
+(`builtalready exam <file> --cache`, to run an exam again without spending the quota), GitHub
+answers (`github`, `is_enabled`). Writes are atomic and directories are 0700; reads do not
+follow links. A record that cannot be read or checked is deleted and counts as a miss, a record
+dated in the future is stale, and a disk error becomes a note, not a failed run.
+In-run memory (`run_scope`, `once`): during one scan the same request goes out only once
+(sub-queries enrich the same repository); a concurrent identical request waits for the first,
+and an error is not remembered."""
+
+import contextlib
+import dataclasses
+import hashlib
+import json
+import os
+import stat
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future
+from pathlib import Path
+
+from builtalready.infra import net
+
+TTL = 7 * 24 * 3600  # seconds: an older record is ignored and fetched again from the network
+DISK_MAX = 50 * 1024 * 1024  # bytes: cap of the GitHub disk cache (the oldest go first)
+PARTIAL_AGE = 60  # seconds: an older `.write-*.tmp` file is an unfinished write
+LOW = 0.8  # past the cap, prune down to this share (so that not every write scans the directory)
+STATE: dict[str, Path | None] = {"dir": None}
+COUNTER = {"disk": 0, "network": 0, "unwritable": 0}
+LOCK = threading.Lock()  # the counters and the in-run memory are written by concurrent threads
+
+
+@dataclasses.dataclass
+class Run:
+    """The in-run memory and the number of open blocks that keep it alive (`run_scope`)."""
+
+    memory: dict[str, Future[str]] | None = None
+    is_open: int = 0
+
+
+RUN = Run()
+BUDGET = {"total": 0}  # size estimate of the open GitHub cache in this process (bytes)
+# The budget, pruning and GitHub writes share one lock (no pruning between reserving and
+# writing). It is re-entrant: `write` calls `delete_partials`, which takes the same lock.
+BUDGET_LOCK = threading.RLock()
+CLEANED_DIRS: set[Path] = set()  # directories already cleaned of unfinished writes (this process)
+
+
+@contextlib.contextmanager
+def run_scope() -> Iterator[None]:
+    """Keep the in-run memory open during the block. Nested or concurrent blocks share the same
+    memory. It is counted: the memory closes when the last open block exits, in whatever order
+    the blocks exit."""
+    with LOCK:
+        RUN.is_open += 1
+        if RUN.is_open == 1:
+            RUN.memory = {}
+    try:
+        yield
+    finally:
+        with LOCK:
+            RUN.is_open -= 1
+            if not RUN.is_open:
+                RUN.memory = None
+
+
+def once(key: str, fetch: Callable[[], str]) -> str:
+    """If the in-run memory is open, `fetch` is called once for the same `key`; a concurrent
+    second call waits for the result of the first. An error is not remembered (the next call
+    tries again)."""
+    memory = RUN.memory
+    if memory is None:
+        return fetch()
+    with LOCK:
+        future, owner = memory.get(key), False
+        if future is None:
+            future, owner = memory.setdefault(key, Future()), True
+    if not owner:
+        return future.result()
+    try:
+        result = fetch()
+    except BaseException as error:
+        with LOCK:
+            memory.pop(key, None)
+        future.set_exception(error)
+        raise
+    future.set_result(result)
+    return result
+
+
+def put(key: str, text: str) -> None:
+    """If the in-run memory is open, store the answer for `key` in advance (batch reads). An
+    existing answer is left alone."""
+    if (memory := RUN.memory) is None:
+        return
+    with LOCK:
+        if key not in memory:
+            memory[key] = future = Future()
+            future.set_result(text)
+
+
+def peek(key: str) -> str | None:
+    """The finished answer in the in-run memory; None if there is none, it is still running or
+    it failed (nothing goes to the network)."""
+    future = (RUN.memory or {}).get(key)
+    if future is None or not future.done() or future.exception():
+        return None
+    return future.result()
+
+
+def _count(name: str) -> None:
+    with LOCK:
+        COUNTER[name] += 1
+
+
+def ensure_dir(directory: Path) -> None:
+    """Create the cache directory and its missing parents with mode 0700. An existing directory
+    is not touched."""
+    for d in reversed([d for d in (directory, *directory.parents) if not d.exists()]):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
+def _delete(path: Path) -> None:
+    with contextlib.suppress(OSError):
+        path.unlink()
+
+
+def read(
+    path: Path, ttl: float | None, valid: Callable[[str], bool] | None = None
+) -> tuple[str, float] | None:
+    """The record text and its age in seconds, or None for a miss. A symlink, an unusual file,
+    a record dated in the future and one older than `ttl` are misses. A record that cannot be
+    read, is not UTF-8 or fails `valid` is deleted (the next read downloads it again)."""
+    delete_partials(path.parent)
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    age = time.time() - info.st_mtime
+    if not stat.S_ISREG(info.st_mode) or age < 0 or (ttl is not None and age >= ttl):
+        return None
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:  # deleted while reading (pruning, another run): a miss; keep what
+        return None  # replaced it
+    except (OSError, ValueError):  # including UnicodeDecodeError
+        text = None
+    if text is None or (valid is not None and not valid(text)):
+        _delete(path)
+        return None
+    return text, age
+
+
+def write(path: Path, text: str) -> str:
+    """Atomic write: directory 0700, an exclusive temporary file in the same directory, then
+    `replace` (a link at the target is not followed; a file takes its place). A failure is not
+    fatal: it returns a note (empty on success)."""
+    temp = None
+    try:
+        ensure_dir(path.parent)
+        delete_partials(path.parent)
+        descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".write-", suffix=".tmp")
+        temp = Path(name)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+            f.write(text)
+        temp.replace(path)
+    except OSError as error:
+        if temp is not None:
+            _delete(temp)
+        return f"could not write the cache ({type(error).__name__})"
+    return ""
+
+
+def is_storable(text: str) -> bool:
+    """Whether an answer may go into the cache: it must parse as JSON (not broken or cut off) and
+    must not be a search that GitHub reports as incomplete (`incomplete_results: true`; such a
+    record on disk is a miss too and is deleted)."""
+    try:
+        data = net.read_json(text, kind=object)
+    except net.Unavailable:
+        return False
+    return not (isinstance(data, dict) and data.get("incomplete_results") is True)
+
+
+def _stale_partial(entry: os.DirEntry[str]) -> bool:
+    try:
+        age = time.time() - entry.stat(follow_symlinks=False).st_mtime
+    except OSError:
+        return False
+    return entry.name.startswith(".write-") and entry.name.endswith(".tmp") and age > PARTIAL_AGE
+
+
+def delete_partials(directory: Path) -> None:
+    """Delete the unfinished writes (`.write-*.tmp`) in the directory that are older than
+    `PARTIAL_AGE`. It runs once per directory in this process (`read` and `write` call it)."""
+    with BUDGET_LOCK:
+        if directory in CLEANED_DIRS:
+            return
+        CLEANED_DIRS.add(directory)
+    with contextlib.suppress(OSError):
+        for entry in [e for e in os.scandir(directory) if _stale_partial(e)]:
+            _delete(Path(entry.path))
+
+
+def prune(directory: Path, ttl: float, max_: int) -> int:
+    """Delete expired and future-dated records and unfinished temporary files. If what remains
+    is larger than `max_` bytes, delete the oldest first. Returns the remaining total (0 if the
+    directory cannot be scanned). Errors are not fatal."""
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        return 0
+    now, remaining = time.time(), []
+    for entry in entries:
+        with contextlib.suppress(OSError):
+            info = entry.stat(follow_symlinks=False)
+            age, partial = now - info.st_mtime, entry.name.startswith(".write-")
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            if (age > PARTIAL_AGE) if partial else (age < 0 or age >= ttl):
+                _delete(Path(entry.path))
+            elif not partial:
+                remaining.append((info.st_mtime, info.st_size, Path(entry.path)))
+    total = sum(size for _, size, _ in remaining)
+    for _, size, path in sorted(remaining):
+        if total <= max_:
+            break
+        _delete(path)
+        total -= size
+    return total
+
+
+def _write_within_budget(directory: Path, file: Path, text: str) -> str:
+    """Reserve space in the budget. If that passes the cap, scan the directory once and prune
+    the oldest records down to `LOW` of the cap. Then write. All three steps run under one lock
+    (space reserved by another writer that has not written yet is not lost in the pruning; the
+    scan happens only on overflow). Returns what `write` returns."""
+    size = len(text.encode())
+    with BUDGET_LOCK:
+        BUDGET["total"] += size
+        if BUDGET["total"] > DISK_MAX:
+            target = max(0, int(DISK_MAX * LOW) - size)
+            BUDGET["total"] = prune(directory, TTL, target) + size
+        return write(file, text)
+
+
+@contextlib.contextmanager
+def is_enabled(directory: Path | None) -> Iterator[dict[str, int]]:
+    """With a `directory`, the cache is on during the block. Yields the counts of calls that came
+    from disk, from the network and that could not be written to disk."""
+    if directory is not None:
+        BUDGET["total"] = prune(directory, TTL, DISK_MAX)
+    STATE["dir"] = directory
+    COUNTER.update(disk=0, network=0, unwritable=0)
+    try:
+        yield COUNTER
+    finally:
+        STATE["dir"] = None
+
+
+def github(path: str, param: dict[str, str | int] | None = None, raw: bool = False) -> str:
+    """Same signature as `net.github`; with the cache on, it looks on disk first."""
+    directory = STATE["dir"]
+    if directory is None:
+        return net.github(path, param, raw)
+    key = json.dumps([path, param or {}, raw], sort_keys=True, ensure_ascii=False)
+    file = directory / f"{hashlib.sha256(key.encode()).hexdigest()}.txt"
+    if (record := read(file, TTL, None if raw else is_storable)) is not None:
+        _count("disk")
+        return record[0]
+    text = net.github(path, param, raw)
+    _count("network")
+    if (raw or is_storable(text)) and _write_within_budget(directory, file, text):
+        _count("unwritable")
+    return text

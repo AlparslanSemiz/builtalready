@@ -1,0 +1,47 @@
+{
+ "total_count": 1174,
+ "items": [
+  {
+   "full_name": "Dicklesworthstone/destructive_command_guard",
+   "html_url": "https://github.com/Dicklesworthstone/destructive_command_guard",
+   "stargazers_count": 6435,
+   "pushed_at": "2026-12-12T03:02:17Z",
+   "license": {
+    "spdx_id": "NOASSERTION"
+   },
+   "open_issues_count": 35,
+   "owner": {
+    "type": "User"
+   },
+   "archived": false
+  },
+  {
+   "full_name": "minorun365/claude-code-japanese-guard",
+   "html_url": "https://github.com/minorun365/claude-code-japanese-guard",
+   "stargazers_count": 314,
+   "pushed_at": "2026-12-10T16:28:57Z",
+   "license": {
+    "spdx_id": "Apache-2.0"
+   },
+   "open_issues_count": 2,
+   "owner": {
+    "type": "User"
+   },
+   "archived": false
+  },
+  {
+   "full_name": "cso1z/claude-ip-guard",
+   "html_url": "https://github.com/cso1z/claude-ip-guard",
+   "stargazers_count": 255,
+   "pushed_at": "2026-07-17T09:23:01Z",
+   "license": {
+    "spdx_id": "MIT"
+   },
+   "open_issues_count": 2,
+   "owner": {
+    "type": "User"
+   },
+   "archived": false
+  }
+ ]
+}

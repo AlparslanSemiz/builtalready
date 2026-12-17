@@ -1,0 +1,102 @@
+[project]
+name = "builtalready"
+version = "0.2.0"
+description = "Find the existing open-source tool before you write your own."
+readme = "README.md"
+requires-python = ">=3.12"
+keywords = ["open-source", "search", "developer-tools", "agents", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
+    "Typing :: Typed",
+]
+dependencies = ["jsonschema>=4.26,<5"]
+
+[project.optional-dependencies]
+build = ["duckdb>=2.0,<3"]             # `builtalready setup`: build the local catalog
+embeddings = ["fastembed>=0.10,<0.11"]  # semantic channel of `--deep`
+
+[project.scripts]
+builtalready = "builtalready.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright==1.40.2",
+    "import-linter==2.17",
+    "numpy==2.5.5",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+    "vulture==2.16",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-rs", "--import-mode=importlib", "--strict-markers"]
+markers = ["smoke: calls a real model CLI; runs only with `-m smoke`"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = [
+    "A", "ANN0", "ANN2", "ARG", "B", "BLE", "C4", "C90", "D100", "D101", "D102", "D103", "D104", "DTZ",
+    "E", "ERA", "F", "FIX", "I", "N", "PGH", "PL", "PLR0904", "PLR0916", "PLR1702", "PTH", "RET", "RUF",
+    "S", "SIM", "TRY", "UP", "W",
+]
+ignore = ["N818", "PLR2004", "S603", "S607", "TRY003", "TRY300"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-statements = 30
+max-args = 4
+max-positional-args = 4
+max-branches = 12
+max-returns = 6
+max-nested-blocks = 3
+max-public-methods = 25
+max-bool-expr = 5
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "ARG001", "ARG002", "ARG005", "D1", "PLC0415", "PLR0913", "PLR0915", "S101", "S108"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+include = ["src", "tests"]
+
+[tool.vulture]
+paths = ["src", "tests"]
+min_confidence = 60
+ignore_decorators = ["@pytest.fixture*"]
+ignore_names = ["handle_*", "https_open", "pytest_*", "response_class"]  # called by the framework
+
+[tool.importlinter]
+root_packages = ["builtalready"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "layers: cli > eval, builders, news > search > llm > sources > infra > core"
+type = "layers"
+containers = ["builtalready"]
+layers = ["cli", "eval | builders | news", "search", "llm", "sources", "infra", "core"]
+
+[[tool.importlinter.contracts]]
+name = "core is pure: no process, network, file system, clock or randomness"
+type = "forbidden"
+source_modules = ["builtalready.core"]
+forbidden_modules = ["subprocess", "socket", "http", "pathlib", "os", "time", "random", "shutil", "sqlite3", "tempfile"]

@@ -1,0 +1,203 @@
+"""Feeds of the weekly scan for new tools (used by `news.scan`): the GitHub Trending RSS
+mirror, Show HN (Algolia), the Console.dev tools feed, the weekly issue of selfh.st, This Week
+in Rust and the last week of the fresh catalog (a local file). Only official feeds or APIs
+(robots allow them), with a neutral client name (`infra.net.fetch`). Feed text is untrusted
+data: there is no XML parser (a feed with a DTD or entity definition is rejected and entities
+are not expanded; only the fixed HTML escapes are opened). Bounded regular expressions read
+title, link, date and repository address; a body has at most `MAX` bytes, a feed `ITEM_MAX`
+items, a page `REPO_MAX` repositories. A source that fails raises `Unavailable` (the caller
+writes the note)."""
+
+import contextlib
+import html
+import re
+import sqlite3
+import urllib.parse
+from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from typing import NamedTuple
+
+from builtalready.core.hub_text import safe_address
+from builtalready.core.parsing import is_repo
+from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
+from builtalready.sources import catalog
+
+MAX, ITEM_MAX, CHUNK_MAX, REPO_MAX = 4 << 20, 100, 200_000, 150  # bytes, items, characters, repos
+TREND = "https://mshibanami.github.io/GitHubTrendingRSS/{period}/{language}.xml"
+TREND_LANGUAGES = ("all", "python", "typescript", "go", "rust")
+HN = "https://hn.algolia.com/api/v1/search?"
+HN_SCORE, HN_MAX = 20, 200
+CONSOLE = "https://console.dev/tools/rss.xml"
+SELFHST, SELFHST_COUNT = "https://selfh.st/rss/", re.compile(r"https://selfh\.st/weekly/[\d-]{10}/")
+TWIR = "https://this-week-in-rust.org/atom.xml"
+FRESH_MAX, FRESH_STALE = 25, 14  # repositories; days: an older last snapshot is "stale"
+REPO_ADDRESS = re.compile(  # root address: no pull request, commit or file path after it
+    r"https?://github\.com/([A-Za-z\d-]{1,39})/([\w.-]{1,100})/?(?=[\"'<>\s)#?&]|$)"
+)
+FORGES = re.compile(
+    r"https://(github\.com|gitlab\.com|codeberg\.org)/([\w.-]{1,100})/([\w.-]{1,100})"
+)
+RESERVED = frozenset(  # GitHub's own paths: not a repository owner
+    {"about", "apps", "collections", "features", "marketplace", "orgs", "settings", "sponsors"}
+    | {"topics", "trending", "users"}
+)
+
+
+class FeedResult(NamedTuple):
+    """Result of one source in this run: the number of entries, GitHub repositories
+    (`owner/name`), tools outside GitHub (`{name, url, description}`; the link only if
+    `safe_address` accepts it) and a note."""
+
+    given: int
+    repos: list[str]
+    outside: list[dict[str, str]]
+    remark: str = ""
+
+
+def items(text: str) -> list[str]:
+    """RSS `item` or Atom `entry` chunks (at most `ITEM_MAX`, each at most `CHUNK_MAX`)."""
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)", text, re.IGNORECASE):
+        raise Unavailable("the feed carries a DTD or entity definition: not read")
+    chunks = re.split(r"<(?:item|entry)[\s>]", text)[1:]
+    return [p[:CHUNK_MAX] for p in chunks[:ITEM_MAX]]
+
+
+def field(chunk: str, name: str) -> str:
+    """Text of the first `<name>` element of the chunk (CDATA stripped, HTML escapes opened);
+    empty if there is none."""
+    m = re.search(rf"<{name}\b[^>]{{0,200}}>(.{{0,{CHUNK_MAX}}}?)</{name}>", chunk, re.DOTALL)
+    if not m:
+        return ""
+    return html.unescape(re.sub(r"^\s*<!\[CDATA\[(.*)\]\]>\s*$", r"\1", m.group(1), flags=re.S))
+
+
+def connection(chunk: str) -> str:
+    """The link of an item: RSS `<link>text</link>` or Atom `<link href="...">`."""
+    if link := field(chunk, "link").strip():
+        return link
+    m = re.search(r'<link\b[^>]{0,200}?href="([^"]{1,500})"', chunk)
+    return html.unescape(m.group(1)) if m else ""
+
+
+def iso_date(chunk: str) -> datetime | None:
+    """`pubDate` (RFC 822) or `published`/`updated` (ISO); None if it cannot be read."""
+    try:
+        if value := field(chunk, "pubDate").strip():
+            moment = parsedate_to_datetime(value)
+        else:
+            moment = datetime.fromisoformat(
+                field(chunk, "published").strip() or field(chunk, "updated")
+            )
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def repos_from_text(text: str) -> list[str]:
+    """GitHub repository root addresses in the text (`owner/name`; not a pull request, commit
+    or file address), unique in first-seen order, at most `REPO_MAX`."""
+    found = []
+    for m in REPO_ADDRESS.finditer(html.unescape(text)):
+        name = f"{m.group(1)}/{m.group(2).rstrip('.').removesuffix('.git')}"
+        if m.group(1).lower() not in RESERVED and is_repo(name):
+            found.append(name)
+    return list(dict.fromkeys(found))[:REPO_MAX]
+
+
+def _new(moment: datetime | None, now: datetime, days: int) -> bool:
+    """Is the entry inside the window? Compared by day, so a weekly issue does not slip out
+    because of its time of day."""
+    return moment is not None and moment.date() >= (now - timedelta(days=days)).date()
+
+
+def trending(days: int, _now: datetime) -> FeedResult:
+    """Trending mirror (the period follows `days`); a language that fails goes to the note, and
+    `Unavailable` is raised if all fail."""
+    period = "daily" if days <= 1 else "weekly" if days <= 7 else "monthly"
+    given, repos, notes = 0, [], []
+    for language in TREND_LANGUAGES:
+        try:
+            chunks = items(fetch(TREND.format(period=period, language=language), max_=MAX))
+        except Unavailable as error:
+            notes.append(f"{language}: {error}"[:80])
+            continue
+        given += len(chunks)
+        repos += [d for p in chunks for d in repos_from_text(connection(p))[:1]]
+    if len(notes) == len(TREND_LANGUAGES):
+        raise Unavailable("; ".join(notes))
+    return FeedResult(given, list(dict.fromkeys(repos)), [], "; ".join(notes))
+
+
+def hn(days: int, now: datetime) -> FeedResult:
+    """Show HN (Algolia): GitHub, GitLab or Codeberg repositories with `HN_SCORE`+ points in the
+    last `days` days."""
+    filter_expr = f"created_at_i>{int(now.timestamp()) - days * 86400},points>={HN_SCORE}"
+    query = {"tags": "show_hn", "numericFilters": filter_expr, "hitsPerPage": HN_MAX}
+    hits = read_json(fetch(HN + urllib.parse.urlencode(query))).get("hits")
+    hits = hits[:HN_MAX] if isinstance(hits, list) else []
+    repos, outside = [], []
+    for h in (h for h in hits if isinstance(h, dict)):
+        m = FORGES.match(str(h.get("url") or ""))
+        if not m:
+            continue
+        name = f"{m.group(2)}/{m.group(3).removesuffix('.git')}"
+        if m.group(1) == "github.com" and is_repo(name):
+            repos.append(name)
+        elif m.group(1) != "github.com":  # the address is built only from the matched safe parts
+            title = str(h.get("title") or "").removeprefix("Show HN:").strip()
+            root = f"https://{m.group(1)}/{name}"
+            outside.append({"name": f"{m.group(1)}/{name}", "url": root, "description": title})
+    return FeedResult(len(hits), list(dict.fromkeys(repos)), outside)
+
+
+def console(days: int, now: datetime) -> FeedResult:
+    """Console.dev tool selection (no sponsors): the link goes to the product site, the
+    repository is not resolved."""
+    outside = []
+    for p in items(fetch(CONSOLE, max_=MAX)):
+        title = field(p, "title").strip()
+        if not _new(iso_date(p), now, days) or "Sponsor" in f"{title} {field(p, 'category')}":
+            continue
+        first = re.search(r"<p>(.{0,400}?)</p>", field(p, "description"), re.DOTALL)
+        description = re.sub(r"<[^<>]{0,200}>", "", first.group(1)) if first else ""
+        link = connection(p)
+        url = link if safe_address(link) else ""
+        outside.append({"name": title, "url": url, "description": description})
+    return FeedResult(len(outside), [], outside)
+
+
+def selfhst(days: int, now: datetime) -> FeedResult:
+    """selfh.st: repositories on the pages of the weekly issues in the window (at most two
+    issues)."""
+    chunks = items(fetch(SELFHST, max_=MAX))
+    counts = [connection(p).strip() for p in chunks if _new(iso_date(p), now, days)]
+    counts = [s for s in counts if SELFHST_COUNT.fullmatch(s)]
+    repos = [d for s in counts[:2] for d in repos_from_text(fetch(s, max_=MAX))]
+    return FeedResult(len(counts), list(dict.fromkeys(repos)), [])
+
+
+def twir(days: int, now: datetime) -> FeedResult:
+    """This Week in Rust: repositories of the issues in the window. A link in more than half of
+    the issues of the feed is a template (it does not change per issue) and does not count."""
+    chunks = items(fetch(TWIR, max_=MAX))
+    each = [set(repos_from_text(field(p, "content") or field(p, "summary"))) for p in chunks]
+    template = {d for d in set().union(*each) if sum(d in h for h in each) * 2 > len(each) > 2}
+    selected = [h for p, h in zip(chunks, each, strict=True) if _new(iso_date(p), now, days)]
+    return FeedResult(len(selected), sorted(set().union(*selected) - template), [])
+
+
+def fresh(days: int, now: datetime) -> FeedResult:
+    """Fresh catalog (`builtalready build-fresh-catalog`): the `FRESH_MAX` most starred repositories
+    that are not archived and were pushed in the `days` days before the last snapshot (outside
+    the catalog: newborn or growing). Not applicable when the file is missing."""
+    path = catalog.fresh_path()
+    last = catalog.metadata(path).get("last_snapshot", "")[:10]
+    if not path.is_file() or not last:
+        raise NotApplicable("no fresh catalog (builtalready build-fresh-catalog)")
+    limit = (date.fromisoformat(last) - timedelta(days=days)).isoformat()
+    sql = "SELECT name FROM repo WHERE pushed_at >= ? AND NOT archived ORDER BY stars DESC LIMIT ?"
+    with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as b:
+        names = [str(s[0]) for s in b.execute(sql, (limit, FRESH_MAX))]
+    stale = (now.date() - date.fromisoformat(last)).days > FRESH_STALE
+    remark = f"latest snapshot {last}" + (" (stale)" if stale else "")
+    return FeedResult(len(names), [a for a in names if is_repo(a)], [], remark)

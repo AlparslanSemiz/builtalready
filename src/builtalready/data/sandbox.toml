@@ -1,0 +1,35 @@
+# Permissions and sandbox profiles for the model CLIs. Everything that is not listed is closed.
+# Adding a path, a tool or a port loosens the sandbox; removing one tightens it.
+
+[common]
+permission_mode = "dontAsk"
+denied_reads = [
+  "Read(//proc/**)", "Read(//sys/**)", "Read(~/.ssh/**)", "Read(~/.config/gh/**)", "Read(~/.git-credentials)",
+  "Read(~/.codex/**)", "Read(//**/.env)",
+]
+
+# Linux: bubblewrap around the whole `claude` process. Off until it has been verified on a real
+# machine; while it is off, Claude gets no web tools on Linux.
+[linux]
+on = false
+tool = "/usr/bin/bwrap"
+min_version = "0.12.0"  # CVE-2026-87766 is fixed here
+readable = [
+  "/usr", "/etc/claude-code", "/etc/ssl", "/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/hosts", "/etc/passwd",
+  "/etc/group", "/etc/alternatives", "/etc/ld.so.cache", "/etc/localtime",
+]
+
+# macOS: Seatbelt around Claude's web search. The home directory is closed except for the login
+# keychain, there is no shell, and the only way out is HTTPS.
+[macos]
+on = true
+tool = "/usr/bin/sandbox-exec"
+readable = [
+  "/System", "/usr/lib", "/usr/share", "/private/var/db/timezone", "/private/etc/localtime", "/private/etc/ssl",
+  "/private/etc/hosts", "/private/etc/resolv.conf", "/private/var/run/resolv.conf", "/dev/null", "/dev/urandom",
+  "/dev/random", "/dev/zero",
+]
+executable = ["/usr/bin/security"]          # the CLI reads its own login from the keychain with it
+mach = ["com.apple.SecurityServer"]         # keychain access
+sockets = ["/private/var/run/mDNSResponder"]  # name resolution
+port = 443

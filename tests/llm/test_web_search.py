@@ -1,0 +1,270 @@
+"""Web search candidates (no real CLI or network; fakes): Claude runs with web tools only, Codex
+with `--search` read-only; a cached answer is not asked again, an off-schema answer is rejected;
+verification drops made-up names (404), marks archived repos and resolves packages to their repo;
+the families can run one after the other or both at once; when off, nothing changes."""
+
+import json
+
+import pytest
+
+from builtalready.cli import find
+from builtalready.infra import net
+from builtalready.infra.net import Unavailable
+from builtalready.llm import claude_cli, codex_cli, launcher, web_search
+from builtalready.search import pipeline
+from builtalready.sources import web_verify
+
+CANDIDATE = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycombinator.com/x"],
+        "why": "good"}  # fmt: skip
+
+
+def _repo(name, **extra):
+    return json.dumps({"full_name": name, "html_url": f"https://github.com/{name}",
+                       "stargazers_count": 5, **extra})  # fmt: skip
+
+
+@pytest.fixture
+def web_network(monkeypatch, tmp_path):
+    """Fake GitHub (`o/a`, archived `o/b`, `p/q`) and ecosyste.ms (`pypi q` → `p/q`; `npm
+    outside` and `bad-record` without a repo; `quota` → 429; anything else 404); the model
+    cache is in a temp dir."""
+    monkeypatch.setenv("BUILTALREADY_WEB_CACHE", str(tmp_path))
+    repos = {"o/a": _repo("o/a"), "o/b": _repo("o/b", archived=True), "p/q": _repo("p/q")}
+
+    def gh(path, *_, **__):
+        if (name := path.removeprefix("repos/")) in repos:
+            return repos[name]
+        raise Unavailable("gh: Not Found", None, net.Http(404))
+
+    def https(address):
+        if address.endswith("/pypi.org/packages/q"):
+            return '{"repository_url": "https://github.com/p/q"}'
+        if address.endswith("/npmjs.org/packages/outside"):  # repo not on GitHub
+            return ('{"repository_url": "https://git.example/x", '
+                    '"registry_url": "https://www.npmjs.com/package/outside"}')  # fmt: skip
+        if address.endswith("/npmjs.org/packages/bad-record"):  # registry link is not https
+            return '{"registry_url": "javascript:alert(1)"}'
+        raise Unavailable("HTTP", None, net.Http(429 if "quota" in address else 404))
+
+    monkeypatch.setattr(pipeline.remote_search, "read_github", gh)
+    monkeypatch.setattr(pipeline.remote_search, "read_https", https)
+    return tmp_path
+
+
+def test_claude_gets_only_web_tools_and_codex_runs_search_read_only(monkeypatch):
+    commands = []
+    output = {"type": "result", "structured_output": {"candidates": []}, "usage": {}}
+
+    def run_claude(command, _env):
+        commands.append(command)
+        return 0, json.dumps(output), ""
+
+    monkeypatch.setattr(claude_cli, "execute", run_claude)
+    monkeypatch.setattr(launcher, "select_wrapper", lambda *_, **__: None)  # no sandbox
+    with pytest.raises(web_search.WebUnavailable, match="sandbox off"):  # model is not called
+        web_search._claude("need", 5)
+    assert commands == []
+    selected = []
+    monkeypatch.setattr(launcher, "select_wrapper", lambda *_, web: selected.append(web) or (
+        lambda command, _directory: command))  # fmt: skip
+    assert web_search._claude("need", 5) == {"candidates": []}
+    tools = commands[0][commands[0].index("--tools") + 1]
+    settings = json.loads(commands[0][commands[0].index("--settings") + 1])["permissions"]
+    assert tools == "WebSearch,WebFetch" and settings["allow"] == ["WebSearch", "WebFetch"]
+    assert selected == [True]  # the web run picks its own sandbox (Seatbelt on macOS)
+    assert "Read(~/.ssh/**)" in settings["deny"]  # denied secret paths stay
+    assert "--permission-mode" in commands[0]
+    tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
+    monkeypatch.setattr(claude_cli, "execute", lambda *_: (0, f"{json.dumps(tool)}\n"
+                                                         f"{json.dumps(output)}", ""))  # fmt: skip
+    with pytest.raises(web_search.WebUnavailable, match="called a tool other than web"):
+        web_search._claude("need", 5)
+
+    def run_codex(command, _env):
+        commands.append(command)
+        return 1, "", "not logged in"
+
+    monkeypatch.setattr(codex_cli, "execute", run_codex)
+    with pytest.raises(web_search.WebUnavailable, match="codex 1"):
+        web_search._codex("need", 5)
+    k = commands[-1]
+    assert k[:3] == ["codex", "--search", "exec"]
+    assert k[k.index("-s") + 1] == "read-only"
+    assert "features.shell_tool=false" in k
+
+
+def test_cached_answer_is_not_asked_again_and_off_schema_is_rejected(monkeypatch, web_network):
+    answers = iter([{"candidates": "broken"}, {"candidates": [CANDIDATE]}])  # no third
+    monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: next(answers))
+    with pytest.raises(web_search.WebUnavailable, match="does not match the schema"):
+        web_search.ask("claude", "x", 5)  # not cached
+    assert web_search.ask("claude", "x", 5)[1]["cache"] is False
+    data, info = web_search.ask("claude", "x", 5)  # a model call would raise StopIteration
+    assert (data, info["cache"]) == ({"candidates": [CANDIDATE]}, True)
+    assert len(list(web_network.glob("claude/*.json"))) == 1
+
+
+@pytest.mark.usefixtures("web_network")
+def test_verification_drops_made_up_marks_archived_resolves_packages():
+    candidates = [{"name": name, "record": record, "urls": ["https://a.example"], "reason": ""}
+               for name, record in (("o/a", "github"), ("o/b", "github"), ("no/such", "github"),
+                                 ("q", "pypi"), ("nope", "npm"), ("quota", "npm"))]  # fmt: skip
+    correct, counter = web_verify.verify(candidates)
+    assert [a["name"] for a in correct] == ["o/a", "o/b", "p/q"]
+    assert correct[1]["flag"] == ["archived"]
+    assert counter == {"fabricated": 1, "package_missing": 1, "unreadable": 1, "extra": 0}
+
+
+@pytest.mark.usefixtures("web_network")
+def test_auto_tries_codex_first_then_claude_once(monkeypatch):
+    asked = []
+
+    def fake(family, answer):
+        def ask(prompt, _duration):
+            asked.append(family)
+            if answer is None:
+                raise web_search.WebUnavailable("usage limit")
+            return {"candidates": answer}
+
+        return ask
+
+    monkeypatch.setitem(web_search.ASKERS, "codex", fake("codex", None))
+    monkeypatch.setitem(
+        web_search.ASKERS, "claude", fake("claude", [CANDIDATE, CANDIDATE | {"name": "o/b"}])
+    )
+    result = {"candidates": [], "unavailable": {}, "sources_checked": []}
+    web_search.add(result, "need", "auto")  # one call per family, in order
+    assert asked == ["codex", "claude"] and result["web"]["family"] == "claude"
+    assert "claude, single call; failed: codex: usage limit" in result["web"]["note"]
+    assert pipeline.render.json_view(result | {"query": "x"})["web"]["family"] == "claude"
+    monkeypatch.setitem(web_search.ASKERS, "claude", fake("claude", None))
+    empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
+    web_search.add(empty, "another need", "auto")
+    assert (
+        empty["web"]["family"] is None
+        and empty["web"]["incomplete"]
+        and "codex" in empty["unavailable"]["web"]
+    )
+    assert any("web search incomplete" in n for n in pipeline.render.incomplete_reasons(empty))
+
+
+def test_family_choice_variable_wins_over_the_request(monkeypatch):
+    assert web_search.families() == () and web_search.families("auto") == ("codex", "claude")
+    monkeypatch.setenv(web_search.KEY, "claude")
+    assert web_search.families("auto") == ("claude",)
+    monkeypatch.setenv(web_search.KEY, "other")
+    assert web_search.families() == ()
+
+
+def test_prompt_with_spec_has_job_must_form_and_exclusions_only_as_rejection():
+    assert web_search.build_prompt("raw need") == web_search.PROMPT.format(need="raw need")
+    spec = {"job": "Lint markdown files.", "must": [{"text": "checks links"}],
+            "must_not": [{"text": "Electron"}], "form": {"value": "cli"}}  # fmt: skip
+    text = web_search.build_prompt("raw need", spec)
+    need = text.split("Need: ", 1)[1]
+    assert need.startswith("Lint markdown files.\nMust have: checks links\nForm: it is a com")
+    assert text.count("Electron") == 1 and "never search for these terms): Electron" in text
+    assert "raw need" not in text
+
+
+def test_deep_option_asks_for_both_families(monkeypatch):
+    taken = []
+    monkeypatch.setattr(pipeline, "scan", lambda s, area=None, **extra: taken.append(extra) or {
+        "candidates": [], "sources_checked": ["x"], "unavailable": {}, "model": ""})  # fmt: skip
+    monkeypatch.setattr(find, "table", lambda *_: "")
+    monkeypatch.setattr(pipeline.render, "incomplete_reasons", lambda _s: [])
+    find.main(["markdown link checker", "--deep"])
+    find.main(["markdown link checker"])
+    assert taken[0]["model"].web == "both" and taken[0]["model"].deep
+    assert "model" not in taken[1]
+
+
+@pytest.mark.usefixtures("web_network")
+def test_add_changes_nothing_when_off_and_fuses_with_web_source_when_on(monkeypatch):
+    result = {"candidates": [{"name": "x/y", "sources": ["github-search"]}], "unavailable": {},
+             "sources_checked": ["github-search"]}  # fmt: skip
+    web_search.add(result, "need")
+    assert "web" not in result and len(result["candidates"]) == 1  # off: nothing changes
+    monkeypatch.setenv("BUILTALREADY_WEB", "claude")
+    monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": [CANDIDATE]})
+    web_search.add(result, "need")
+    assert [a["name"] for a in result["candidates"]] == ["x/y", "o/a"]
+    assert result["candidates"][1]["sources"] == ["web"]
+    assert result["web"]["candidates"][0]["urls"] == ["https://news.ycombinator.com/x"]
+    monkeypatch.setitem(
+        web_search.ASKERS,
+        "claude",
+        lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("y")),
+    )
+    web_search.add(result | {"unavailable": {}}, "another need")
+
+
+@pytest.mark.usefixtures("web_network")
+def test_candidate_link_comes_from_the_verified_record_not_the_model():
+    """Security finding: the model's "seen at" address never becomes the candidate's main link.
+    A repo link comes from the `repos/` answer, a package without a repo gets its registry page
+    (or nothing)."""
+    attacker = "https://evil.example/download"
+    candidates = [{"name": name, "record": record, "urls": [attacker], "reason": ""}
+               for name, record in (("o/a", "github"), ("q", "pypi"), ("outside", "npm"),
+                                 ("bad-record", "npm"))]  # fmt: skip
+    correct, _ = web_verify.verify(candidates)
+    links = [a["candidate"]["url"] for a in correct]
+    assert links == ["https://github.com/o/a", "https://github.com/p/q",
+                       "https://www.npmjs.com/package/outside", ""]  # fmt: skip
+    assert all(a["urls"] == [attacker] for a in correct)  # only in the "seen at" field
+
+
+def test_scan_passes_the_web_family_and_runs_web_before_the_judge(empty_network, monkeypatch):
+    rank = []
+    monkeypatch.setattr(
+        pipeline.web_search, "add", lambda s, q, requested=None: rank.append(("web", requested))
+    )
+    monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
+    monkeypatch.setattr(pipeline.judge, "evaluate", lambda s, deep: rank.append(("judge", None)))
+    pipeline.scan("disk usage", model=pipeline.expansion.Prepared(None, None, False, "auto"))
+    assert rank == [("web", "auto"), ("judge", None)]
+
+
+@pytest.mark.usefixtures("web_network")
+def test_both_families_run_at_once_shared_finds_first_one_failing_is_enough(monkeypatch):
+    b = CANDIDATE | {"name": "o/b"}
+    pq = {"name": "q", "registry": "pypi", "seen_at": ["https://pypi.org/q"], "why": ""}
+    answer = {
+        "codex": [b, CANDIDATE],
+        "claude": [pq, CANDIDATE | {"seen_at": ["https://reddit.com/r"]}],
+    }
+    monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: {"candidates": answer["codex"]})
+    monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": answer["claude"]})
+    result = {"candidates": [], "unavailable": {}, "sources_checked": []}
+    web_search.add(result, "need", web_search.deep(True))
+    assert [a["name"] for a in result["web"]["candidates"]] == [
+        "o/a",
+        "o/b",
+        "p/q",
+    ]  # found by both: first
+    assert result["web"]["candidates"][0]["urls"] == [
+        "https://news.ycombinator.com/x", "https://reddit.com/r"]  # fmt: skip
+    assert (
+        result["web"]["family"] == "claude+codex"
+        and result["web"]["note"] == "claude+codex, concurrent"
+    )
+    assert result["models"] == {"web": "claude+codex"}
+    monkeypatch.setitem(
+        web_search.ASKERS, "codex", lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("x"))
+    )
+    single = {"candidates": [], "unavailable": {}, "sources_checked": []}
+    web_search.add(single, "another need", web_search.deep(True))
+    assert (
+        single["web"]["family"] == "claude"
+        and single["web"]["note"] == "claude, single call; failed: codex: x"
+    )
+    assert single["models"] == {"web": "claude", "failed": {"web": "codex: x"}}
+    monkeypatch.setitem(
+        web_search.ASKERS,
+        "claude",
+        lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("y")),
+    )
+    empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
+    web_search.add(empty, "a third need", web_search.deep(True))
+    assert empty["web"]["incomplete"] and empty["unavailable"]["web"] == "codex: x; claude: y"

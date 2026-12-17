@@ -1,0 +1,160 @@
+"""The spec of a need (pure; schema `data/schemas/spec.json`).
+
+Merges the spec from one model call with the spec the caller gave, lists the assumptions and
+builds the judge's conditions. Every condition from the caller has `origin = "stated"`; the model
+marks its own as "stated" (the text says it) or "assumed" (it inferred it). Exclusions
+(`must_not`) never enter a search (`excluded`); they only eliminate and judge. There is no "for
+whom" or "success criterion" field: the tool does not ask and wait, it writes down its
+assumptions."""
+
+import re
+from typing import Any
+
+FORMS = ("cli", "library", "service", "action", "app", "any")
+FORM_TEXT = {  # the judge's condition, compared with the candidate's text
+    "cli": "is a command-line tool",
+    "library": "is a library used from code",
+    "service": "is a long-running service or server",
+    "action": "is a CI action (e.g. a GitHub Action)",
+    "app": "is an end-user application",
+}
+LISTS = ("must", "must_not")
+CHOICES = ("language", "platform")
+Spec = dict[str, Any]
+Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin
+
+
+def empty() -> Spec:
+    """Return the spec when nothing is known: any form, no conditions."""
+    return {
+        "job": "",
+        "form": {"value": "any", "origin": "assumed"},
+        **{a: {"value": "", "origin": "assumed"} for a in CHOICES},
+        **{a: [] for a in (*LISTS, "anchors", "queries", "names")},
+    }
+
+
+def from_input(data: dict[str, Any]) -> Spec:
+    """Bring the caller's (partial) spec into schema shape: missing fields empty, string
+    conditions as objects, every condition's origin "stated" (what the caller says is never an
+    assumption). The schema check is in `need_spec.parse_input`; no type checks here."""
+    result = empty()
+    if isinstance(data.get("job"), str):
+        result["job"] = data["job"]
+    for field in ("form", *CHOICES):
+        if (value := data.get(field)) is not None:
+            value = value.get("value") if isinstance(value, dict) else value
+            result[field] = {"value": value, "origin": "stated"}
+    for field in LISTS:
+        result[field] = [
+            {"text": k.get("text") if isinstance(k, dict) else k, "origin": "stated"}
+            for k in data.get(field) or []
+        ]
+    for field in ("anchors", "queries", "names"):
+        result[field] = list(data.get(field) or [])
+    return result
+
+
+def is_given(given: Spec, field: str) -> bool:
+    """Tell whether the caller gave this field (an empty value counts as not given)."""
+    value = given[field]
+    if field == "form":  # "any" is the caller's choice too: the model may not assume a form
+        return value["origin"] == "stated"
+    if field in CHOICES:
+        return bool(value["value"])
+    return bool(value)
+
+
+def merge(model: dict[str, Any] | None, given: Spec | None) -> Spec:
+    """Merge the model's spec (only queries and names in the old schema) with the caller's. A
+    single field the caller gave overrides the model's; lists hold the caller's items first, then
+    the model's new ones."""
+    result = empty() | {k: v for k, v in (model or {}).items() if k in empty()}
+    if given is None:
+        return result
+    for field in ("job", "form", *CHOICES):
+        if is_given(given, field):
+            result[field] = given[field]
+    for field in (*LISTS, "anchors", "queries", "names"):
+        key = (lambda o: norm(o["text"])) if field in LISTS else norm
+        seen = {key(o) for o in given[field]}
+        result[field] = given[field] + [o for o in result[field] if key(o) not in seen]
+    return result
+
+
+def norm(text: str) -> str:
+    """Return the comparison form: lower case, punctuation and marks as single spaces (used for
+    repeated conditions and the judge's quote check alike)."""
+    return " ".join(re.sub(r"[\W_]+", " ", text.casefold()).split())
+
+
+def fit_within(spec: Spec, limit: dict[str, int]) -> tuple[Spec, int]:
+    """Cut the lists from the end to the schema's limits; return (spec, number of dropped `must`
+    and `must_not` conditions). `merge` puts the caller's items first and they cannot exceed the
+    limit (`need_spec.parse_input`), so only the model's items are cut, even ones marked
+    "stated"."""
+    result = {**spec, **{field: spec[field][:max_] for field, max_ in limit.items()}}
+    return result, sum(len(spec[a]) - len(result[a]) for a in LISTS if a in limit)
+
+
+def excluded(spec: Spec) -> list[str]:
+    """Return the exclusions' texts (removed from search queries,
+    `query_conditions.without_exclusions`)."""
+    return [k["text"] for k in spec["must_not"]]
+
+
+def _unwanted(value: str, must_not: list[Condition]) -> bool:
+    """Tell whether the value is also excluded. For "a Python checker not written in Python" the
+    model writes Python as both the wanted language and an exclusion; the explicit exclusion
+    wins."""
+    pattern = rf"(?<!\w){re.escape(value.casefold())}(?!\w)"
+    return any(re.search(pattern, k["text"].casefold()) for k in must_not)
+
+
+def conditions(spec: Spec) -> list[Condition]:
+    """Return the judge's conditions with their origins: musts, form (unless "any"), language,
+    platform, exclusions. Nothing is cut; no spec means no conditions (the sentence does not become
+    one condition)."""
+    required = [k | {"kind": "must"} for k in spec["must"]]
+    if (b := spec["form"])["value"] in FORM_TEXT:
+        required.append({"kind": "must", "text": FORM_TEXT[b["value"]], "origin": b["origin"]})
+    for field, pattern in (("language", "written in {}"), ("platform", "runs on {}")):
+        if (s := spec[field])["value"] and not _unwanted(s["value"], spec["must_not"]):
+            text = pattern.format(s["value"])
+            origin = s["origin"]
+            required.append(
+                {
+                    "kind": "must",
+                    "text": text,
+                    "origin": origin,
+                    "field": field,
+                    "value": s["value"],
+                }
+            )
+    return required + [k | {"kind": "must_not"} for k in spec["must_not"]]
+
+
+def assumptions(spec: Spec, job_stated: bool = False) -> list[dict[str, str]]:
+    """Return what the model assumed (`assumptions` in `--json`): its reading of the job (unless
+    the caller gave it), form, language, platform, musts and exclusions; each {"field", "text"}."""
+    result = [{"field": "job", "text": spec["job"]}] if spec["job"] and not job_stated else []
+    for field in ("form", *CHOICES):
+        s = spec[field]
+        if s["origin"] == "assumed" and s["value"] not in ("", "any"):
+            result.append({"field": field, "text": s["value"]})
+    for field in LISTS:
+        result += [
+            {"field": field, "text": k["text"]} for k in spec[field] if k["origin"] != "stated"
+        ]
+    return result
+
+
+LABEL = {"job": "job", "form": "form", "language": "language", "platform": "platform",
+         "must": "must", "must_not": "must not", "note": "note"}  # fmt: skip
+
+
+def assumptions_line(assumed: list[dict[str, str]]) -> str:
+    """Return the one line above the table; empty if nothing was assumed."""
+    if not assumed:
+        return ""
+    return "Assumed: " + "; ".join(f"{LABEL[v['field']]}: {v['text']}" for v in assumed)

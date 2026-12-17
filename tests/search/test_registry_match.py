@@ -1,0 +1,189 @@
+"""Enrichment and registry matching of the search (the network is fake): ecosyste.ms and deps.dev
+do not stop at the first errors, the "In your registry" heading counts only the shown candidates
+and does not match on common words, and the license note says "no license detected"."""
+
+import datetime
+import json
+
+from builtalready.cli import find
+from builtalready.core import parsing
+from builtalready.infra.net import Unavailable
+from builtalready.search import registry_match
+from builtalready.sources import catalog, enrich, remote_search
+
+
+def _repo(name, **extra):
+    return {
+        "full_name": name,
+        "stargazers_count": 50,
+        "description": "markdown link checker",
+    } | extra
+
+
+def _live(name):
+    return parsing.empty_candidate(name, f"https://github.com/{name}") | {
+        "stars": 10,
+        "sources": ["hn"],
+    }
+
+
+def unreachable(*_, **__):
+    raise Unavailable("<urlopen error [Errno 8] nodename nor servname provided>")
+
+
+def _repos(n):
+    return [parsing.candidate_from_repo(_repo(f"o/r{i}", language="Python")) for i in range(n)]
+
+
+def test_ecosystem_does_not_stop_at_the_first_errors_and_later_candidates_get_data(monkeypatch):
+    def fetch(url, *_a, **_k):
+        if any(f"o%2Fr{i}" in url for i in range(3)):
+            raise Unavailable("HTTP Error 503")
+        if "awesome" in url:
+            return json.dumps({"categories": ["a", "b"]})
+        return json.dumps([{"latest_release_published_at": "2026-12-01", "downloads": 7}])
+
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    candidates, unavailable = _repos(4), {}
+    enrich.ecosystem(candidates, unavailable)
+    assert (
+        len(unavailable) == 3
+        and candidates[3]["awesome"] == 2
+        and candidates[3]["monthly_downloads"] == 7
+    )
+
+
+def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examined(monkeypatch):
+    def fetch(url, *_a, **_k):
+        if "o%2Fr0" in url:
+            raise Unavailable("HTTP Error 503")
+        return json.dumps({"scorecard": {"overallScore": 7.5}})
+
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    candidates, examined, unavailable = _repos(2), [], {}
+    enrich.score_all(candidates, examined, unavailable)
+    assert candidates[1]["scorecard"] == "7.5" and examined == ["deps.dev"]
+    assert list(unavailable) == ["deps.dev/o/r0"]  # a key with "/": the source did not fail
+    monkeypatch.setattr(
+        remote_search, "fetch", lambda *_a, **_k: (_ for _ in ()).throw(Unavailable("503"))
+    )
+    examined, unavailable = [], {}
+    enrich.score_all(_repos(2), examined, unavailable)
+    assert examined == [] and unavailable == {"deps.dev": "503"}
+
+
+def _tool(name, note, status="in_use"):
+    return {"name": name, "url": f"https://github.com/o/{name}", "status": status, "note": note}
+
+
+def test_registry_heading_counts_only_the_shown_candidates():
+    data = {"tools": [_tool("ten", "x"), _tool("twenty", "y")]}
+    candidates = [
+        parsing.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(25)
+    ]
+    candidates[3] = parsing.empty_candidate("o/ten", "https://github.com/o/ten")
+    candidates[20] = parsing.empty_candidate("o/twenty", "https://github.com/o/twenty")
+    result = {
+        "candidates": candidates,
+        "registry_matches": [],
+        "sources_checked": [],
+        "unavailable": {},
+    }
+    registry_match.mark(data, result)
+    assert [m["name"] for m in result["registry_matches"]] == ["ten"]  # no 21st row
+    assert candidates[20]["in_registry"] == "in_use"  # the mark is still set (--all, JSON)
+
+
+def test_registry_search_does_not_match_on_common_words():
+    data = {
+        "tools": [
+            _tool("runner", "Tool that runs a command when files change"),
+            _tool("lychee", "Markdown link checker"),
+        ]
+    }
+    common = "I need a tool that watches files and re-runs a command"
+    assert registry_match.find_in_registry(data, common) == []
+    assert [m["name"] for m in registry_match.find_in_registry(data, "markdown link checker")] == [
+        "lychee"
+    ]
+
+
+def test_license_note_says_no_license_detected():
+    candidate = parsing.candidate_from_repo(_repo("o/r"))
+    assert candidate["license"] == "none"
+    notes = registry_match.quality_notes(candidate, datetime.date(2026, 12, 15))
+    assert notes == ["no license detected"]
+
+
+def test_move_check_reads_only_catalog_candidates_among_the_shown_ones(monkeypatch):
+    """The move check (a GitHub request) goes only to a catalog candidate among the first rows
+    of the table; a catalog candidate further down is not read."""
+    read = []
+    monkeypatch.setattr(enrich, "moved_repos", lambda candidates: read.extend(candidates) or [])
+    candidates = [
+        parsing.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(20)
+    ]
+    for i in (2, 16):
+        candidates[i]["catalog_stale"] = True
+    result = {
+        "candidates": candidates,
+        "registry_matches": [],
+        "sources_checked": [],
+        "unavailable": {},
+    }
+    registry_match.mark({"tools": []}, result)
+    assert [a["name"] for a in read] == ["o/a2"]
+
+
+def test_marking_matches_the_table_and_a_moved_repo_and_license_come_from_the_package(monkeypatch):
+    """After the ranking, display only: if the table says "in registry", the heading does too;
+    an old catalog name that redirects to its new name matches the registry; an unclear license
+    comes from the package record; the order does not change."""
+    record = {
+        "name": "import-linter",
+        "url": "https://github.com/import-linter/import-linter",
+        "status": "in_use",
+        "note": "layer rules",
+    }
+    data = {"tools": [record]}
+    old: dict = _live("seddonym/import-linter")
+    old |= {"catalog_stale": True, "license": "NOASSERTION", "package_license": "BSD-2-Clause"}
+    live = _live("import-linter/import-linter")
+    read = []
+
+    def github(path, param=None, raw=False):
+        read.append(path)
+        return json.dumps({"full_name": "import-linter/import-linter"})
+
+    monkeypatch.setattr(remote_search, "github", github)
+    result = {
+        "candidates": [old, live],
+        "registry_matches": [],
+        "sources_checked": [],
+        "unavailable": {},
+    }
+    registry_match.mark(data, result)
+    assert read == ["repos/seddonym/import-linter"]  # the live (not stale) candidate is not read
+    assert [a["name"] for a in result["candidates"]] == ["seddonym/import-linter", live["name"]]
+    assert old["in_registry"] == live["in_registry"] == "in_use"
+    assert "moved: import-linter/import-linter" in old["quality_notes"]
+    assert (
+        old["license"] == "BSD-2-Clause (package record)"
+        and "unclear license" not in old["quality_notes"]
+    )
+    assert [m["name"] for m in result["registry_matches"]] == ["import-linter"]  # once
+    assert "In your registry:" in find.table(result | {"query": "x", "model": ""})
+
+
+def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_topics(monkeypatch):
+    record = {"name": "k", "url": "https://k.dev", "status": "in_use", "note": "alpha bravo"}
+    data = {"tools": [record]}
+    assert (
+        registry_match.find_in_registry(data, "alpha charlie delta") == []
+    )  # one term of three is not enough
+    assert [m["name"] for m in registry_match.find_in_registry(data, "alpha bravo delta")] == ["k"]
+    monkeypatch.setattr(catalog.ranking, "neighbor_topics", lambda *_: ["sandbox"])
+    monkeypatch.setattr(catalog, "scan_topic", unreachable)
+    unavailable: dict = {}
+    assert catalog.scan_neighbors("q", {}, [{"q"}], ([], unavailable, [])) == ["sandbox"]
+    assert "neighbor" in unavailable

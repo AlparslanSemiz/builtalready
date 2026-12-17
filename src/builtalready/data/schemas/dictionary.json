@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/dictionary.json",
+  "title": "Query dictionary: filler words, languages, generic topics and synonyms (`data/dictionary.toml`)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "filler",
+    "languages",
+    "generic_topics",
+    "synonyms"
+  ],
+  "properties": {
+    "filler": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/phrase"
+      }
+    },
+    "generic_topics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/phrase"
+      }
+    },
+    "languages": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/phrase"
+      }
+    },
+    "synonyms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "pattern": "^[a-z0-9 -]+$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "phrase": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    }
+  }
+}

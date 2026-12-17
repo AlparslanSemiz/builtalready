@@ -1,0 +1,63 @@
+#:schema ./schemas/dictionary.json
+# Query expansion dictionary of the search (no model; `core.ranking.variants`). General English
+# and software terms; no tool name is ever written here (that would make the golden set easy).
+# A new synonym comes from a real miss and is measured with `--exam`.
+
+# filler words that stay out of the search (adverbs ending in -ly drop too)
+filler = [
+  # Snowball English stop word list (snowballstem.org/algorithms/english/stop.txt, BSD-3;
+  # without the words that have an apostrophe)
+  "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as", "at", "be",
+  "because", "been", "before", "being", "below", "between", "both", "but", "by", "cannot", "could", "did", "do",
+  "does", "doing", "down", "during", "each", "few", "for", "from", "further", "had", "has", "have", "having", "he",
+  "her", "here", "hers", "herself", "him", "himself", "his", "how", "i", "if", "in", "into", "is", "it", "its",
+  "itself", "me", "more", "most", "my", "myself", "no", "nor", "not", "of", "off", "on", "once", "only", "or", "other",
+  "ought", "our", "ours", "ourselves", "out", "over", "own", "same", "she", "should", "so", "some", "such", "than",
+  "that", "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those", "through",
+  "to", "too", "under", "until", "up", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who",
+  "whom", "why", "with", "would", "you", "your", "yours", "yourself", "yourselves",
+  # the common frame of a request and general words that do not tell software queries apart
+  # (no tool names)
+  "can", "find", "check", "tool", "tools", "library", "libraries", "lib", "package", "utility", "program", "simple",
+  "good", "best", "existing", "open-source", "opensource", "free", "software", "whether", "something", "anything",
+  "use", "uses", "using", "lets", "allows", "want", "need", "like", "also", "just", "able", "way", "inside", "within",
+  "without", "across", "via", "per", "upon", "among", "onto",
+]
+
+# a language name in the query becomes the GitHub `language:` filter (and leaves the word
+# search)
+languages = { python = "python", rust = "rust", go = "go", golang = "go", javascript = "javascript", typescript = "typescript", node = "javascript", java = "java", ruby = "ruby", elixir = "elixir" }
+
+# very general GitHub topics that the neighbor topic search does not use: language, ecosystem,
+# form, label
+generic_topics = [
+  "python", "python3", "rust", "go", "golang", "javascript", "typescript", "nodejs", "java", "ruby", "c", "cpp", "shell",
+  "bash", "linux", "macos", "windows", "cli", "tool", "tools", "library", "framework", "awesome", "awesome-list",
+  "hacktoberfest", "open-source", "opensource", "github", "developer-tools", "devtools", "ai", "llm", "docker",
+  "security", "productivity", "automation", "api", "rust-lang", "rustlang", "npm", "pypi", "terminal",
+]
+
+# synonyms: word -> word(s) to try instead; the first one is used in the synonym variant
+[synonyms]
+eval = ["evaluation"]
+evaluation = ["eval"]
+scanner = ["scanning"]
+scanning = ["scanner"]
+linter = ["lint", "linting"]
+lint = ["linter"]
+validator = ["validation"]
+validate = ["validation"]
+parser = ["parse", "parsing"]
+parse = ["parser"]
+formatter = ["format"]
+recorder = ["recording"]
+record = ["recorder"]
+delete = ["remove"]
+remove = ["delete"]
+pr = ["pull request"]
+prs = ["pull requests"]
+infra = ["infrastructure"]
+manager = ["management"]
+secrets = ["secret"]
+hooks = ["hook"]
+sandbox = ["sandboxing"]

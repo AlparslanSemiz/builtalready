@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/golden_queries.json",
+  "title": "Golden queries: queries with a known answer (measured with `builtalready --golden`)",
+  "description": "The data is in `data/golden_queries.toml`. The core is exactly 20 queries (a test checks it); pass = 20/20. A hit: one of the accepted answers is in the top 10 candidates. The name of the answer does not appear in the query; the set is not made easier and the accepted list is not inflated.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "query"
+  ],
+  "properties": {
+    "query": {
+      "type": "array",
+      "minItems": 20,
+      "items": {
+        "$ref": "#/$defs/query"
+      }
+    }
+  },
+  "$defs": {
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "accepted",
+        "kind",
+        "core"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "accepted": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[\\w.-]+/[\\w.-]+$"
+          },
+          "description": "accepted answers: the current full name of a GitHub repository (owner/name); the first one is the best known and best answer, and the top 3 measure looks at it"
+        },
+        "kind": {
+          "enum": [
+            "short",
+            "sentence"
+          ],
+          "description": "a short keyword query or a natural sentence"
+        },
+        "core": {
+          "type": "boolean",
+          "description": "whether it is one of the 20 core queries that decide the pass (exactly 20; pass = 20/20)"
+        }
+      }
+    }
+  }
+}

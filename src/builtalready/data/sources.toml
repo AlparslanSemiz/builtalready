@@ -1,0 +1,154 @@
+# The sources that builtalready scans. `area = "general"` is always scanned, the others only with
+# `--area <name>`. Add your own lists in a registry file (docs/registry.md), not here.
+
+[[sources]]
+name = "github-search"
+url = "https://api.github.com/search/repositories"
+area = "general"
+purpose = "Repository search by keyword; trending has no API"
+license = ""
+scanner = "github-search"
+
+[[sources]]
+name = "hn"
+url = "https://hn.algolia.com/api"
+area = "general"
+purpose = "Search for tools and discussions on Hacker News (Algolia, keyless JSON)"
+license = ""
+scanner = "hn"
+
+[[sources]]
+name = "npm"
+url = "https://registry.npmjs.org/-/v1/search"
+area = "general"
+purpose = "npm package search (keyless JSON; monthly downloads, repository link); finds JS/TS tools where GitHub search misses them"
+license = ""
+scanner = "npm"
+
+[[sources]]
+name = "crates.io"
+url = "https://crates.io/api/v1/crates"
+area = "general"
+purpose = "Rust crate search (keyless JSON, User-Agent required; downloads of the last 90 days, repository link); CLI tools written in Rust"
+license = ""
+scanner = "crates"
+
+[[sources]]
+name = "homebrew"
+url = "https://formulae.brew.sh/api/formula.json"
+area = "general"
+purpose = "Package manager family: the Homebrew formula and cask index (name, short description written by people, repository address) and 30-day install analytics; downloaded once a day and kept in the user cache (`~/.cache/builtalready/cache`, at most 30 days, 'stale' when offline), searched locally with IDF weights. Finds built-in tools with a weak description (tmux 'source code', bubblewrap) by how the formula describes them; being packaged and the install count are quality signals"
+license = "BSD-2-Clause"
+scanner = "brew"
+
+[[sources]]
+name = "ossinsight-catalog"
+url = "https://huggingface.co/datasets/ossinsight/github-repos"
+area = "general"
+purpose = "Local catalog: the OSSInsight (PingCAP) GitHub repository dump (ODC-BY; attribution required: 'OSSInsight (PingCAP)'; frozen on 2026-10-22, not updated), filtered to stars >= 50 and no forks, then indexed with topics and Homebrew descriptions into SQLite FTS5 (787,554 repositories, 430 MB). The file lives outside the repository (`~/.cache/builtalready/catalog.db`); build it with `uv run --extra build builtalready build-catalog` (about 30 min, because of the anonymous Hugging Face rate limit; this manual command is the one place where the network is used outside `infra.net`: DuckDB downloads its `httpfs` extension and reads Hugging Face with its own client). No network, no quota at search time; bm25 x log stars. Finds built-in tools with a weak description by their topics or Homebrew description. Stars and pushes are stale: live data comes first"
+license = "ODC-By-1.0"
+scanner = "catalog"
+
+[[sources]]
+name = "ecosyste.ms"
+url = "https://ecosyste.ms/api"
+area = "general"
+purpose = "Candidate enrichment (keyless, 5000 requests/hour): latest release, monthly downloads and dependent repositories from the package record; in how many sections of awesome lists a tool appears. There is no free text search (the keywords endpoint is noisy; tried). Once it answered 429 'blocked for excessive use' (requests of other agents; not worked around), and a single request a little later measured 200. Limited to the first 20 candidates; an error becomes an 'unavailable' note per candidate (three errors do not stop it, data that arrived is kept); the ranking goes on with stars and Homebrew evidence"
+license = "CC-BY-SA-4.0"
+scanner = "ecosystems"
+
+[[sources]]
+name = "deps.dev"
+url = "https://deps.dev"
+area = "general"
+purpose = "Package and project health, OpenSSF Scorecard score (keyless API)"
+license = ""
+scanner = "depsdev"
+
+[[sources]]
+name = "awesome"
+url = "https://github.com/sindresorhus/awesome"
+area = "general"
+purpose = "Root of all awesome sub-lists"
+license = "CC0-1.0"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-claude-code"
+url = "https://github.com/hesreallyhim/awesome-claude-code"
+area = "dev"
+purpose = "Claude Code tools, hooks, skills"
+license = "NOASSERTION"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-python"
+url = "https://github.com/vinta/awesome-python"
+area = "dev"
+purpose = "Python libraries"
+license = "NOASSERTION"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-selfhosted"
+url = "https://github.com/awesome-selfhosted/awesome-selfhosted"
+area = "selfhosted"
+purpose = "Services that run on your own server"
+license = "NOASSERTION"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-godot"
+url = "https://github.com/Calinou/awesome-godot"
+area = "game"
+purpose = "Godot add-ons and examples"
+license = "CC-BY-4.0"
+scanner = "awesome"
+
+[[sources]]
+name = "magictools"
+url = "https://github.com/ellisonleao/magictools"
+area = "game"
+purpose = "Game development tools"
+license = "MIT"
+scanner = "awesome"
+
+[[sources]]
+name = "gamedev-skills"
+url = "https://github.com/gamedev-skills/awesome-gamedev-agent-skills"
+area = "game"
+purpose = "Game development agent skills"
+license = "Apache-2.0"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-video"
+url = "https://github.com/krzemienski/awesome-video"
+area = "video"
+purpose = "Video tools"
+license = "CC0-1.0"
+scanner = "awesome"
+
+[[sources]]
+name = "ossu"
+url = "https://github.com/ossu/computer-science"
+area = "learning"
+purpose = "Computer science curriculum and resources"
+license = "MIT"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-jailbreak"
+url = "https://github.com/yueliu1999/Awesome-Jailbreak-on-LLMs"
+area = "safety"
+purpose = "List of chat model jailbreak papers and code (2k stars, MIT, last push 2026-11); few attacks target agents and tool use, so nothing here is directly useful; look again when agent-focused jailbreak results appear"
+license = "MIT"
+scanner = "awesome"
+
+[[sources]]
+name = "awesome-mllm-guardrails"
+url = "https://github.com/ant-research/awesome-mllm-guardrails"
+area = "safety"
+purpose = "LLM/MLLM/agent guardrail list (Apache-2.0, pushed 2026-12); the part to take: only the 'Agent Safety' (AgentHarm, ASB, Pre-Exec Bench), 'Agent Guards' and 'Red Teaming Tools' tables, to look for trap sets and hook candidates; the multimodal sections are not needed"
+license = "Apache-2.0"
+scanner = "awesome"

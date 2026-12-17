@@ -1,0 +1,245 @@
+# Development set of builtalready: TUNED. Ranking experiments were chosen by looking at this set, so
+# it is not a measure on unseen questions. Written by the session that changes the tool. The
+# accepted repositories were checked with the GitHub API. The format is the same as that of
+# `golden_queries.toml` (`schemas/golden_queries.json`); `builtalready --golden` does not run it
+# (core and second-block numbers are kept apart).
+
+[[query]]
+text = "reverse proxy automatic https"
+accepted = ["caddyserver/caddy", "traefik/traefik"]
+kind = "short"
+core = false
+
+[[query]]
+text = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
+accepted = ["caddyserver/caddy", "traefik/traefik"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "search engine api"
+accepted = ["meilisearch/meilisearch", "typesense/typesense"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Something I can self-host to add fast typo-tolerant search to my website"
+accepted = ["meilisearch/meilisearch", "typesense/typesense"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "time series database"
+accepted = ["influxdata/influxdb", "timescale/timescaledb"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Where should I store sensor metrics that arrive every second and query them by time range?"
+accepted = ["influxdata/influxdb", "timescale/timescaledb"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "s3 compatible object storage"
+accepted = ["seaweedfs/seaweedfs", "minio/minio"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Self-hosted server that speaks the Amazon S3 protocol for storing files"
+accepted = ["seaweedfs/seaweedfs", "minio/minio"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "fuzzy finder"
+accepted = ["junegunn/fzf"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Interactive filter for picking a file or command history entry in the terminal by typing a few letters"
+accepted = ["junegunn/fzf"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "javascript code formatter"
+accepted = ["prettier/prettier", "biomejs/biome"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Is there a tool that rewrites my JavaScript and TypeScript files into one consistent style automatically?"
+accepted = ["prettier/prettier", "biomejs/biome"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "python web api framework"
+accepted = ["fastapi/fastapi"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Which Python library should I use to build a REST backend with automatic OpenAPI docs and type hints?"
+accepted = ["fastapi/fastapi"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "browser automation testing"
+accepted = ["microsoft/playwright", "puppeteer/puppeteer"]
+kind = "short"
+core = false
+
+[[query]]
+text = "I want to write end-to-end tests that click through my web app in Chromium, Firefox and WebKit"
+accepted = ["microsoft/playwright", "puppeteer/puppeteer"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "dotfiles manager"
+accepted = ["twpayne/chezmoi"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Keep my shell and editor configuration in sync across several laptops"
+accepted = ["twpayne/chezmoi"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "network packet analyzer"
+accepted = ["wireshark/wireshark"]
+kind = "short"
+core = false
+
+[[query]]
+text = "A program that captures network traffic and lets me inspect each protocol layer"
+accepted = ["wireshark/wireshark"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "markdown documentation site"
+accepted = ["mkdocs/mkdocs", "squidfunk/mkdocs-material"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Turn a folder of Markdown files into a static documentation website for my project"
+accepted = ["mkdocs/mkdocs", "squidfunk/mkdocs-material"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "feature flag service"
+accepted = ["Unleash/unleash", "growthbook/growthbook"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Self-hosted service to toggle features on and off for some users without redeploying"
+accepted = ["Unleash/unleash", "growthbook/growthbook"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "workflow orchestration"
+accepted = ["apache/airflow", "PrefectHQ/prefect", "dagster-io/dagster"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Schedule and monitor dependent data pipeline tasks written in Python"
+accepted = ["apache/airflow", "PrefectHQ/prefect", "dagster-io/dagster"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "command line http client"
+accepted = ["httpie/cli", "curl/curl"]
+kind = "short"
+core = false
+
+[[query]]
+text = "A friendlier way to send HTTP requests to my API from the terminal"
+accepted = ["httpie/cli", "curl/curl"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "disk usage analyzer"
+accepted = ["bootandy/dust", "dundee/gdu"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Show me which folders are eating my disk space, from the console"
+accepted = ["bootandy/dust", "dundee/gdu"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "self hosted password manager"
+accepted = ["dani-garcia/vaultwarden"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Run my own server for a password vault that works with the Bitwarden apps"
+accepted = ["dani-garcia/vaultwarden"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "log aggregation"
+accepted = ["grafana/loki"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Collect logs from all my containers in one place and query them from my metrics dashboards"
+accepted = ["grafana/loki"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "http mock server"
+accepted = ["wiremock/wiremock"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Fake a third-party REST API in my integration tests by stubbing responses"
+accepted = ["wiremock/wiremock"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "javascript bundler"
+accepted = ["vitejs/vite", "webpack/webpack", "evanw/esbuild"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Combine many frontend modules into a few files for the browser, quickly"
+accepted = ["vitejs/vite", "webpack/webpack", "evanw/esbuild"]
+kind = "sentence"
+core = false
+
+[[query]]
+text = "expose local server"
+accepted = ["fatedier/frp"]
+kind = "short"
+core = false
+
+[[query]]
+text = "Make a service running on my laptop reachable from the internet even though I'm behind NAT"
+accepted = ["fatedier/frp"]
+kind = "sentence"
+core = false

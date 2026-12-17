@@ -1,0 +1,58 @@
+"""Command routing, file locations, the setup plan and the status report."""
+
+import json
+
+import pytest
+
+from builtalready.__main__ import route
+from builtalready.cli import setup
+from builtalready.infra import paths
+
+
+def test_commands_are_routed_and_anything_else_is_a_search():
+    assert route(["setup", "--dry-run"]) == ("builtalready.cli.setup", "setup", ["--dry-run"])
+    assert route(["exam", "e.toml", "--details"])[2] == ["--exam", "e.toml", "--details"]
+    assert route(["markdown link checker", "--json"])[2] == ["markdown link checker", "--json"]
+    assert route(["find", "setup"]) == ("builtalready.cli.find", "main", ["setup"])
+
+
+def test_file_locations_single_variable_beats_home_beats_xdg(tmp_path, monkeypatch):
+    catalog = paths.FILES["catalog"]
+    for name in ("BUILTALREADY_CATALOG", "BUILTALREADY_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert catalog.path() == tmp_path / "builtalready" / "catalog.db"
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path / "home"))
+    assert catalog.path() == tmp_path / "home" / "catalog.db"
+    monkeypatch.setenv("BUILTALREADY_CATALOG", "/elsewhere.db")
+    assert str(catalog.path()) == "/elsewhere.db"
+
+
+def test_plan_skips_existing_files_but_always_updates_incremental_ones():
+    def files(*args):
+        return [s.file for s in setup.plan(*args)]
+
+    assert files(False, False, lambda _: True) == ["fresh-catalog", "hubs"]
+    assert files(True, False, lambda _: True) == ["catalog", "fresh-catalog", "hubs", "needs"]
+    assert files(False, True, lambda _: False)[-1] == "embeddings"
+
+
+def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch):
+    monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
+    with pytest.raises(SystemExit, match=r"install builtalready\[build\]"):
+        setup.setup([])
+
+
+def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    monkeypatch.delenv("BUILTALREADY_CATALOG")
+    (tmp_path / "catalog.db").write_bytes(b"x" * 2**20)
+    setup.status(["--json"])
+    report = json.loads(capsys.readouterr().out)
+    files = {f["name"]: f for f in report["files"]}
+    assert files["catalog"]["megabytes"] == 1.0 and files["needs"]["exists"] is False
+    assert report["access"] == {"gh": "logged in"}
+    setup.status([])
+    out = capsys.readouterr().out
+    assert "builtalready setup" in out and "missing" in out

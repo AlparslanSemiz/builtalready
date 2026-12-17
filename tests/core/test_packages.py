@@ -1,0 +1,89 @@
+"""Local search in a package manager index (pure, no network)."""
+
+import re
+
+from builtalready.core import packages, parsing, ranking
+
+DICTIONARY = {"filler": ["a", "for"], "languages": {}, "synonyms": {}}
+FORMULAS = [
+    {
+        "name": "tmux",
+        "desc": "Terminal multiplexer",
+        "homepage": "https://tmux.github.io/",
+        "urls": {"head": {"url": "https://github.com/tmux/tmux.git"}},
+    },
+    {"name": "kapp", "desc": "Deploy application packages", "homepage": "https://x.dev"},
+    {
+        "name": "scan",
+        "desc": "Vulnerability scanner for container images",
+        "urls": {"stable": {"url": "https://github.com/o/scan/archive/v1.tar.gz"}},
+    },
+] + [{"name": f"app{i}", "desc": "an application", "homepage": ""} for i in range(20)]
+INSTALLS = {"formula": {"items": [{"formula": "tmux", "count": "120,345"}]}, "cask": {}}
+
+
+def _parse(address):
+    """A test resolver (the real one, `github_urls.github_repo`, is tested with the I/O layer)."""
+    m = re.search(r"github\.com/([\w-]+/[\w-]+)", address) if isinstance(address, str) else None
+    return m.group(1) if m else None
+
+
+def records():
+    return packages.brew_records(
+        FORMULAS, [{"token": "t", "desc": "Terminal app"}], INSTALLS, _parse
+    )
+
+
+def test_brew_record_resolves_its_repository_and_reads_the_install_count():
+    tmux, kapp, scan = records()[:3]
+    assert tmux[2:4] == ["tmux/tmux", 120345] and kapp[2] is None and scan[2] == "o/scan"
+
+
+def test_selective_term_outweighs_a_general_term():
+    """In a long sentence a rare term (container) weighs more than a common one (application):
+    records with only the general term do not pass the threshold."""
+    groups = ranking.term_groups("application vulnerabilities container image", DICTIONARY)
+    found = [k[0] for _, k in packages.search_local(records(), groups)]
+    assert found == ["scan"]
+
+
+def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_description():
+    """An established tool with a weak description ("source code") gains relevance from the
+    Homebrew description."""
+    groups = ranking.term_groups("terminal multiplexer", DICTIONARY)
+    (_, record), *_ = packages.search_local(records(), groups)
+    github = {"full_name": "tmux/tmux", "description": "tmux source code", "topics": []}
+    candidates = {}
+    parsing.add_candidates(candidates, [parsing.candidate_from_repo(github)], "github-search")
+    assert ranking.relevance(candidates["tmux/tmux"], groups) == 0
+    parsing.add_candidates(candidates, [packages.brew_candidate(record, 1)], "homebrew")
+    tmux = candidates["tmux/tmux"]
+    assert tmux["sources"] == ["github-search", "homebrew"] and tmux["packaged_in"] == [
+        "brew formula"
+    ]
+    assert ranking.relevance(tmux, groups) == 1 and tmux["brew_installs"] == 120345
+    assert packages.package_note(tmux) == ["brew formula: 120.345 installs/30 days"]
+
+
+def _search(records, query):
+    return [k[0] for _, k in packages.search_local(records, ranking.term_groups(query, DICTIONARY))]
+
+
+def _k(name, description, installs=0):
+    return [name, description, None, installs, "formula"]
+
+
+def test_short_query_half_relevance_passes_and_ties_go_to_more_installs():
+    """Two equally weighted terms: a record with one of them (relevance 0.5) is at the threshold;
+    on equal relevance more installs come first."""
+    filler = [_k(f"f{i}", "filler") for i in range(10)]
+    records = [_k("both", "alpha beta", 1), _k("few", "alpha", 10), _k("many", "beta", 500)]
+    assert _search(records + filler, "alpha beta") == ["both", "many", "few"]
+
+
+def test_long_sentence_needs_two_terms_and_has_a_lower_threshold():
+    """With more than three terms: a record with one selective term is dropped (two terms needed);
+    a record with two common terms but low relevance is dropped too (threshold)."""
+    filler = [_k(f"f{i}", "apple banana") for i in range(10)]
+    records = [_k("single", "quantum"), _k("good", "quantum zebra"), _k("common", "apple banana")]
+    assert _search(records + filler, "quantum zebra apple banana") == ["good"]

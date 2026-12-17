@@ -1,0 +1,219 @@
+"""Batched and persistent GitHub repo reads (speed and core allowance). Repo measures and READMEs
+are kept in the user cache (`METRIC_TTL`, `README_TTL`; `MISSING_TTL` for GitHub's 404 "missing"
+answer). Measures are read first in batches by GraphQL (`prefetch`: `BATCH` repos per request, with
+its own point allowance, so the REST core allowance is not used) and converted to the shape of a
+REST repo object (`rest_shape`), so callers see the same parsing. A repo that GraphQL does not give
+(not found, error, no `gh`) is read the usual way, one by one by REST: 404, a move (GraphQL
+resolves the old name to the new repo) and "unavailable" keep their meaning. Only the command turns
+this on (`enable`); the exam cache (`--cache`) and the tests see the old path."""
+
+import hashlib
+import json
+import re
+import subprocess
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from builtalready.core import parsing
+from builtalready.infra import disk_cache, github_cli, net
+from builtalready.infra.net import FORMAT_ERRORS, Unavailable, read_json
+
+DAY = 24 * 3600
+METRIC_TTL, README_TTL, MISSING_TTL = 7 * DAY, 30 * DAY, DAY  # seconds
+BATCH = 50  # repos per GraphQL request (about 1 point)
+DISK_MAX = 50 * 1024 * 1024  # bytes: pruned at start (oldest first)
+REPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
+FIELDS = (
+    "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
+    "owner { __typename } "
+    "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
+    "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
+)
+PERSISTENT: dict[str, Path | None] = {"dir": None}
+COUNTER = {"graphql": 0, "disk": 0}
+
+
+def enable(directory: Path) -> None:
+    """Turn on the persistent cache and batch reads (the command calls this); prune old records."""
+    disk_cache.ensure_dir(directory)
+    disk_cache.prune(directory, README_TTL, DISK_MAX)
+    PERSISTENT["dir"] = directory
+
+
+def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
+    """Run cache key (`remote_search.read_github` and the batch read use the same key)."""
+    return repr(("github", path, sorted((param or {}).items()), raw))
+
+
+def _file(path: str, raw: bool) -> Path | None:
+    directory = PERSISTENT["dir"]
+    if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
+        return None
+    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
+
+
+def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
+    """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
+    kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
+    stored."""
+    if (file := _file(path, raw)) is None:
+        return fetch()
+    ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
+    if (record := disk_cache.read(file.with_suffix(".txt"), ttl)) is not None:
+        COUNTER["disk"] += 1
+        return record[0]
+    if disk_cache.read(file.with_suffix(".missing"), MISSING_TTL) is not None:
+        COUNTER["disk"] += 1
+        raise Unavailable("not on GitHub (cached for 1 day)", None, net.Http(404))
+    try:
+        text = fetch()
+    except Unavailable as error:
+        if error.http.state == 404:
+            disk_cache.write(file.with_suffix(".missing"), "")
+        raise
+    disk_cache.write(file.with_suffix(".txt"), text)
+    return text
+
+
+def rest_shape(r: dict) -> dict:
+    """GraphQL repo node to the fields of a REST repo object that `parsing.candidate_from_repo`
+    reads (as in REST: the open count is open issues + open PRs, topics are sorted by name)."""
+    topics = [n["topic"]["name"] for n in (r.get("repositoryTopics") or {}).get("nodes", [])]
+    license_ = r.get("licenseInfo")
+    return {
+        "full_name": r.get("nameWithOwner"),
+        "html_url": r.get("url"),
+        "description": r.get("description"),
+        "stargazers_count": r.get("stargazerCount"),
+        "pushed_at": r.get("pushedAt"),
+        "created_at": r.get("createdAt"),
+        "homepage": r.get("homepageUrl"),
+        "archived": r.get("isArchived"),
+        "owner": {"type": (r.get("owner") or {}).get("__typename")},
+        "license": {"spdx_id": license_.get("spdxId")} if isinstance(license_, dict) else None,
+        "language": (r.get("primaryLanguage") or {}).get("name"),
+        "topics": sorted(topics),
+        "open_issues_count": r["issues"]["totalCount"] + r["pullRequests"]["totalCount"],
+    }
+
+
+README_NAMES = ("README.md", "readme.md", "README.rst", "README")  # like REST /readme: first found
+README_FRAGMENT = " ".join(
+    f'k{i}: object(expression: "HEAD:{name}") {{ ... on Blob {{ text }} }}'
+    for i, name in enumerate(README_NAMES)
+)
+README_BATCH = 25  # repos: README bodies are big, so fewer per request
+
+
+def query(names: Sequence[str], body: str | None = None) -> str:
+    """One GraphQL query for names (already checked by `parsing.is_repo`): nodes with the alias
+    `r<i>`. Without `body` it asks for the repo measures (`FIELDS`), with `body` for those fields
+    (README objects)."""
+    chunks = []
+    for i, name in enumerate(names):
+        owner, given_name = name.split("/")
+        chunks.append(
+            f"r{i}: repository(owner: {json.dumps(owner)}, name: {json.dumps(given_name)})"
+        )
+    if body is not None:
+        return "query { " + " ".join(f"{p} {{ {body} }}" for p in chunks) + " }"
+    nodes = " ".join(f"{p} {{ ...d }}" for p in chunks)
+    return f"query {{ {nodes} }} fragment d on Repository {{ {FIELDS} }}"
+
+
+def graphql(text_query: str) -> dict:
+    """One GraphQL request: `data` (also on a partial error) or {} if the request failed."""
+    with net.in_turn():
+        try:
+            text = github_cli.gh(
+                "api", "graphql", "-f", f"query={text_query}", timeout=net.DEFAULT_TIMEOUT
+            )
+        except (
+            OSError,
+            subprocess.SubprocessError,
+        ) as error:  # on a partial error `data` still comes
+            text = str(getattr(error, "output", "") or "")
+    COUNTER["graphql"] += 1
+    try:
+        data = read_json(text)["data"]
+    except (Unavailable, *FORMAT_ERRORS):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _batch_read(names: Sequence[str]) -> dict[str, str]:
+    """Repo measures: name to JSON text in REST shape (no or broken node: name is absent)."""
+    data, output = graphql(query(names)), {}
+    for i, name in enumerate(names):
+        try:
+            output[name] = json.dumps(rest_shape(data[f"r{i}"]), ensure_ascii=False)
+        except (*FORMAT_ERRORS, TypeError):
+            continue  # missing (null) or malformed: the REST path reads it
+    return output
+
+
+def readme_text(node: object) -> str | None:
+    """The first text of the README objects of a repo node (`README_NAMES` order), else None."""
+    if not isinstance(node, dict):
+        return None
+    for i in range(len(README_NAMES)):
+        object_ = node.get(f"k{i}")
+        if isinstance(object_, dict) and isinstance(text := object_.get("text"), str):
+            return text
+    return None
+
+
+def _missing(names: Sequence[str], raw: bool) -> list[str]:
+    """Names with a fresh disk record go to the run cache; the other names are returned. A name
+    that is "missing" (404) on disk is not returned: the REST path raises that 404 again."""
+    missing = []
+    for name in dict.fromkeys(a for a in names if parsing.is_repo(a)):
+        path = f"repos/{name}" + ("/readme" if raw else "")
+        try:
+            disk_cache.put(key(path, None, raw), persistent(path, raw, _not_on_disk))
+        except Unavailable as error:
+            if error.http.state != 404:
+                missing.append(name)
+    return missing
+
+
+def _put(path: str, raw: bool, text: str) -> None:
+    persistent(path, raw, lambda: text)  # writes to disk
+    disk_cache.put(key(path, None, raw), text)
+
+
+def prefetch(names: Sequence[str]) -> None:
+    """Put the measures of the repos into the run cache ahead of time (if on): fresh ones from
+    disk, the rest by GraphQL requests of `BATCH` repos; what arrives is also written to disk. If
+    it is off, `gh` is missing or GraphQL fails, nothing happens (the caller reads one by one by
+    REST)."""
+    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
+        return
+    missing = _missing(names, False)
+    if not net.is_installed():
+        return
+    for i in range(0, len(missing), BATCH):
+        for name, text in _batch_read(missing[i : i + BATCH]).items():
+            _put(f"repos/{name}", False, text)
+
+
+def prefetch_readmes(names: Sequence[str]) -> None:
+    """Put the READMEs into the run cache ahead of time (if on, like `prefetch`): GraphQL requests
+    of `README_BATCH` repos with the name variants of `README_NAMES`. A repo where none is found
+    (docs/README, README.markdown, no repo) is left to the single REST `/readme` path, where the
+    404 gets its meaning."""
+    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
+        return
+    missing = _missing(names, True)
+    if not net.is_installed():
+        return
+    for i in range(0, len(missing), README_BATCH):
+        chunk = missing[i : i + README_BATCH]
+        data = graphql(query(chunk, README_FRAGMENT))
+        for j, name in enumerate(chunk):
+            if (text := readme_text(data.get(f"r{j}"))) is not None:
+                _put(f"repos/{name}/readme", True, text)
+
+
+def _not_on_disk() -> str:
+    raise Unavailable("not on disk")

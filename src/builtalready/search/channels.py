@@ -1,0 +1,145 @@
+"""Extra channels and the single-slot rule (pure selection, no network).
+
+The main list (GitHub, catalog bm25 x log stars, model) buries small and new tools. Three extra
+channels only add candidates: the main catalog without stars (`catalog`), the fresh catalog
+(`fresh`: repositories with 10+ stars that the frozen catalog lacks, `catalog.fresh_path`) and
+the hub index (`dir`). One quota table (`QUOTA`) puts them into the last places of the first
+`FIRST` rows (`select`, `place`): the first 3 rows and the top of the list do not change; a
+candidate that several channels bring takes one place and goes first; the place of a channel
+without candidates stays with the main list. In a judged or deep run, the first
+`POOL_PER_CHANNEL` new candidates of every channel also enter the judge pool (`into_pool`; at
+most `POOL_MAX`, the tail of the extra channels is cut). Live verification, incompleteness and
+the product gate are in `slots`. A channel without its file is empty and never makes a query
+unmeasurable."""
+
+import pathlib
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from typing import Any
+
+from builtalready.core import judging, ranking, small_tool_score
+from builtalready.core.parsing import Candidate
+from builtalready.infra.net import NotApplicable
+from builtalready.sources import catalog, embeddings, hub_index, remote_search
+
+QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); order breaks ties
+FIRST = 10  # measured window: the slots take the last places of the first FIRST rows
+POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
+POOL_MAX = 20  # new candidates of all extra channels together
+LABEL = "extra channel"
+NOTE_NAME = {
+    "dir": "hub-index"
+}  # key of the channel in `not_applicable` (others: "channel <name>")
+FRESH_AGE = 90  # days: an older fresh catalog gets a renewal warning (the tool works without it)
+
+
+def _list(query: str, path: pathlib.Path | None) -> list[Candidate]:
+    """Search one catalog file without stars, ranked by the small-tool score
+    (`small_tool_score`; recency counts from the day the file froze or its last snapshot).
+    A missing or broken file gives an empty list."""
+    dictionary = remote_search.dictionary()
+    language, groups = (
+        ranking.parse_terms(query, dictionary)[1],
+        ranking.term_groups(query, dictionary),
+    )
+    try:
+        candidates = catalog.search_catalog(groups, language, path, catalog.STARLESS)
+    except NotApplicable:
+        return []
+    frozen = catalog.metadata(path).get("last_snapshot", catalog.FROZEN) if path else catalog.FROZEN
+    return small_tool_score.rank_all(candidates, groups, date.fromisoformat(frozen[:10]))
+
+
+def channels(
+    query: str, not_applicable: dict[str, str], deep: bool = False
+) -> dict[str, list[Candidate]]:
+    """Channel name -> ranked candidate list (in `QUOTA` order); no `dir` when the hub index is
+    off. A deep run adds the embeddings channel (judge pool only). A broken or missing channel
+    goes to `not_applicable` with a note (the hub index as "hub-index")."""
+    lists = {"catalog": _list(query, None), "fresh": _list(query, catalog.fresh_path())}
+    scanners: dict[str, Callable[[str], list[Candidate]]] = {}
+    if hub_index.is_enabled():
+        scanners["dir"] = hub_index.candidate_list
+    if deep and embeddings.is_enabled():
+        scanners["embeddings"] = lambda s: embeddings.scan(s, FIRST + judging.POOL)
+    for name, scan in scanners.items():
+        try:
+            lists[name] = scan(query)
+        except NotApplicable as error:
+            not_applicable[NOTE_NAME.get(name, f"channel {name}")] = str(error)[:120]
+    return lists
+
+
+def select(
+    extra_flags: set[str], lists: dict[str, list[Candidate]], quota: dict[str, int]
+) -> list[Candidate]:
+    """Slot candidates: the first `quota` candidates of every channel that are not in
+    `extra_flags` (the top of the main list). A candidate that another channel already took uses
+    no new place (the channel fills its quota with the next candidate). Candidates from several
+    channels come first; ties keep channel order and own rank. `sources` names the channels."""
+    selected: dict[str, tuple[Candidate, list[str]]] = {}
+    for channel, list_ in lists.items():
+        taken = 0
+        for a in list_:
+            key = a["name"].lower()
+            if taken == quota.get(channel, 0):
+                break
+            if key in selected:
+                selected[key][1].append(channel)
+            elif key not in extra_flags:
+                selected[key] = (a, [channel])
+                taken += 1
+    ranked = sorted(selected.values(), key=lambda s: -len(s[1]))  # stable sort
+    return [a | {"sources": [*a["sources"], f"{LABEL}: {', '.join(k)}"]} for a, k in ranked]
+
+
+def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
+    """Put the slot candidates into the last places of the first `FIRST` rows (at the end if the
+    list is shorter). A candidate that is already further down moves up with its richer row and
+    gets the channel note in `sources`."""
+    lower = {a["name"].lower(): a for a in in_order[FIRST:]}
+    moved = []
+    for a in slot:
+        old = lower.get(a["name"].lower())
+        moved.append(old | {"sources": [*old["sources"], a["sources"][-1]]} if old else a)
+    names = {a["name"].lower() for a in slot}
+    remaining = [a for a in in_order if a["name"].lower() not in names]
+    spot = min(len(remaining), FIRST - len(slot))
+    return remaining[:spot] + moved + remaining[spot:]
+
+
+def into_pool(result: dict[str, Any], lists: dict[str, list[Candidate]]) -> None:
+    """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
+    of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
+    (`channel_pool`). A candidate that is already further down keeps its row. Above `POOL_MAX`
+    the tail of the last channels is cut, never the main list."""
+    in_pool = {a["name"].lower() for a in result["candidates"][: judging.POOL]}
+    listed = {a["name"].lower() for a in result["candidates"]}
+    extras: list[Candidate] = []
+    for list_ in lists.values():
+        new = [a for a in list_ if a["name"].lower() not in in_pool][:POOL_PER_CHANNEL]
+        in_pool |= {a["name"].lower() for a in new}
+        extras += new
+    extras = extras[:POOL_MAX]
+    result["candidates"] += [
+        a | {"sources": [*a["sources"], LABEL]} for a in extras if a["name"].lower() not in listed
+    ]
+    if extras:  # no candidate: the result equals one without extra channels
+        result["channel_pool"] = [a["name"] for a in extras]
+
+
+def fresh_note(today: date | None = None) -> list[str]:
+    """Table line with the build day and age of the fresh catalog, with a warning when it is
+    older than `FRESH_AGE` days. If the source (ClickHouse play) closes, the tool keeps working
+    with the old file. No file, no line."""
+    try:
+        day = date.fromisoformat(catalog.metadata(catalog.fresh_path()).get("date", ""))
+    except ValueError:
+        return []
+    age = ((today or datetime.now(UTC).date()) - day).days
+    warning = (
+        f"; older than {FRESH_AGE} days, renew it: builtalready build-fresh-catalog"
+        if age > FRESH_AGE
+        else ""
+    )
+    return [f"Fresh catalog: {day} ({age} days{warning}); data: {catalog.FRESH_ATTRIBUTION}"]

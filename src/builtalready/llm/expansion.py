@@ -1,0 +1,229 @@
+"""The model path: ask a model for search queries and tool names for a need.
+
+A need with at least two terms, or in Turkish (`needs_model`), goes in one call to the official
+Codex CLI; if Codex fails (e.g. usage limit), the same prompt goes once to Claude without tools
+(`routing`; the cache key carries the family, and a fresh answer from one family means the other
+is not asked). The model gives at most 3 short queries and 8 tool names. Its output is untrusted:
+it is checked against the schema, the queries run through our own search, and a name only becomes
+a candidate if it resolves to a repo in the local catalog. Lists are fused with RRF
+(`ranking.fuse`). Only the need text goes into the prompt. If the model path cannot be used (no
+CLI, error, time box, `--no-model`, `BUILTALREADY_NO_MODEL`), search goes on and says why.
+"""
+
+import functools
+from collections.abc import Callable
+from concurrent.futures import Future, wait
+from typing import Any, NamedTuple
+
+from builtalready.core import query_conditions, ranking, render, spec_rules
+from builtalready.infra import concurrency, errors, progress
+from builtalready.infra.net import NotApplicable
+from builtalready.llm import calls, need_spec, routing
+from builtalready.llm.calls import DEFAULT_TIMEOUT, Answer, ModelUnavailable, Question
+from builtalready.sources import catalog, remote_search, search_budget
+
+PROMPT = (  # bump VERSION when this changes
+    "For the software need below, return ONLY a JSON object (no prose, no code fence): "
+    '{"queries": [up to 3 short search queries, 2-4 words each, in the vocabulary a tool\'s own '
+    "GitHub description/topics would use: canonical category, technical mechanism, alternative "
+    'reading], "names": [up to 8 existing open-source tool or library names that satisfy the '
+    "need, best first]}. Do not use tools; answer from knowledge.\n\nNeed: "
+)
+VERSION = "1"
+MODEL_MIN_TERMS = 2  # search terms; one word is a name search and skips the model
+WAIT_INTERVAL = 10  # seconds between progress lines while waiting for the model
+Result = dict[str, Any]
+
+
+def needs_model(query: str) -> bool:
+    """True for at least `MODEL_MIN_TERMS` search terms or a Turkish query (the dictionary is
+    English only). One English word is a name search. The limit used to be 5 terms, but
+    "find duplicate files" put `fzf` first, while the model found the right tools."""
+    terms = ranking.parse_terms(query, remote_search.dictionary())[0]
+    return len(terms) >= MODEL_MIN_TERMS or query_conditions.is_turkish(query)
+
+
+def suggest(
+    query: str, ask: Callable[[str], dict] | None = None, fresh: bool = False,
+    given: spec_rules.Spec | bool | None = None,
+) -> Answer:  # fmt: skip
+    """The model's suggestion {"queries", "names"}, a note, the answering family and the failed
+    ones (`calls.ask_family`: Codex, then Claude; a given `ask` replaces only the first family).
+    If `given` is the caller's spec or True (default: `need_spec.is_enabled()`), the same call
+    also returns the spec (schema `spec`, caller's spec in the prompt)."""
+    if given or (given is None and need_spec.is_enabled()):
+        prompt = need_spec.build_prompt(query, given if isinstance(given, dict) else None)
+        question = Question(f"spec{need_spec.VERSION}\n{prompt}", prompt, "spec")
+    else:
+        question = Question(f"{VERSION}\n{query}", PROMPT + query, "suggestion")
+    families = routing.in_order("suggestion")
+
+    def asker(a: str) -> Callable[[str], dict]:
+        return ask or calls.asker(a, question.schema, DEFAULT_TIMEOUT)
+
+    rank = families[:1] if ask else families
+    return calls.ask_family(rank, functools.partial(calls.family_question, question), asker, fresh)
+
+
+def _sub_queries(
+    queries: list[str], scan: Callable[[str], Result], unavailable: dict[str, str]
+) -> list[Result]:
+    """Scan the model queries concurrently; one failing sub-query does not stop the model path."""
+    extras = []
+    futures = concurrency.run_concurrently([functools.partial(scan, q) for q in queries])
+    for q, extra in zip(queries, futures, strict=True):
+        try:
+            extras.append(extra.result())
+        except errors.ERRORS as error:
+            unavailable[f"model-query ({q[:40]})"] = errors.reason_of(error)
+    return extras
+
+
+def _original_and_suggestion(
+    query: str,
+    scan: Callable[[str], Result],
+    ask: Callable[[str], dict] | None,
+    provided: dict | None,
+) -> tuple[Result, Future[Answer]]:
+    """Run the original scan and the model suggestion concurrently (a `provided` suggestion
+    skips the model); print a progress line every `WAIT_INTERVAL` s while waiting."""
+    if provided is None:
+        progress.progress("model: asking for suggestions (Codex, then Claude)")
+    with concurrency.pool(2) as pool:
+        original = pool.submit(scan, query)
+        suggestion = pool.submit(suggest, query, ask) if provided is None else _prepare(provided)
+        result = original.result()
+        _wait(suggestion)
+    return result, suggestion
+
+
+def _wait(suggestion: Future[Answer]) -> None:
+    while not wait([suggestion], timeout=WAIT_INTERVAL).done:
+        progress.progress(f"waiting for the model (time box per family {DEFAULT_TIMEOUT} s)", True)
+
+
+class Prepared(NamedTuple):
+    """Input from outside: a suggestion taken earlier (all exam arms share one), the caller's
+    spec (`--job`, `--spec-json`; the exam's oracle arm) and the requested web family."""
+
+    suggestion: dict | None = None
+    given: spec_rules.Spec | None = None
+    off: bool = False  # model path off (`--no-model`); the caller's spec still applies
+    web: str | None = None  # web search family (`--deep`: both; the exam's web arm)
+    deep: bool = False  # `--deep`: the judge's second look
+
+    @classmethod
+    def build(cls, model: "Model") -> "Prepared":
+        """From the `model` argument of `pipeline.scan`: on, off, a suggestion or `Prepared`."""
+        if isinstance(model, Prepared):
+            return model
+        return cls(model if isinstance(model, dict) else None, None, not model)
+
+
+Model = bool | dict[str, Any] | Prepared  # model on/off, a suggestion, or prepared input
+
+
+def _with_spec(
+    query: str, scan: Callable[[str], Result], ask: Callable[[str], dict] | None, on: Prepared
+) -> tuple[Result, Future[Answer]]:
+    """With the spec on: first the suggestion (with the spec), then a scan of the need without
+    the exclusions, so no exclusion reaches a search query; `query` stays the original text."""
+    if on.suggestion is not None:
+        suggestion = _prepare(on.suggestion)
+    else:
+        progress.progress("model: asking for a spec and suggestions (Codex, then Claude)")
+        with concurrency.pool(1) as pool:
+            suggestion = pool.submit(suggest, query, ask, False, on.given or True)
+            _wait(suggestion)
+    try:
+        o: dict | None = suggestion.result().data
+    except ModelUnavailable:
+        o = None
+    text = need_spec.query_for(query, spec_rules.merge(o, on.given))
+    return scan(text) | {"query": query}, suggestion
+
+
+def _name_guess(query: str, o: dict, result: Result, with_spec: bool) -> list:
+    """Name guesses resolved in the catalog; without a catalog a `not_applicable` note."""
+    try:
+        # on a name clash, prefer the repo that overlaps the need and the model queries
+        dictionary = remote_search.dictionary()
+        groups = [k for q in (query, *o["queries"]) for k in ranking.term_groups(q, dictionary)]
+        return need_spec.resolve_names(o["names"], groups, with_spec)
+    except NotApplicable as absent:
+        result["not_applicable"]["model-name"] = str(absent)[:120]
+        return []
+
+
+def _prepare(provided: dict) -> Future[Answer]:
+    """A suggestion taken earlier (family unknown, so not written to `models`)."""
+    future: Future[Answer] = Future()
+    future.set_result(Answer(provided, "", "", []))
+    return future
+
+
+def expand(
+    query: str, scan: Callable[[str], Result], ask: Callable[[str], dict] | None = None,
+    on: Prepared | None = None,
+) -> Result:  # fmt: skip
+    """The model path: the original scan and the suggestion (or `on.suggestion`) run together;
+    the suggested queries go through `scan`, the names through the catalog, and the lists are
+    fused with RRF. With the spec on (`need_spec.is_enabled` or `on.given`) the suggestion comes
+    first, then a scan without the exclusions (`_with_spec`). If the model is unavailable, the
+    original list is returned and `result["model"]` says why. Sub-queries are light
+    (`search_budget.sub_queries`); the caller enriches the fused list once."""
+    on = on or Prepared()
+    with_spec = on.given is not None or need_spec.is_enabled(on.deep)
+    if with_spec:
+        result, suggestion = _with_spec(query, scan, ask, on)
+    else:
+        result, suggestion = _original_and_suggestion(query, scan, ask, on.suggestion)
+    try:
+        o, remark, family_, failed = suggestion.result()
+    except ModelUnavailable as absent:
+        return _failed(result, str(absent), on.given)
+    o = need_spec.write(result, spec_rules.merge(o, on.given), on.given) if with_spec else o
+    progress.progress(f"model: {len(o['queries'])} model queries running")
+    with search_budget.sub_queries(o["queries"]):
+        extras = _sub_queries(o["queries"], scan, result["unavailable"])
+    names = _name_guess(query, o, result, with_spec)
+    render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
+    found = {a["name"].lower(): a for a in names}
+    catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out
+    names = list(found.values())
+    lists = [e["candidates"] for e in extras]
+    result["candidates"] = ranking.fuse(result["candidates"], lists, names)
+    render.drop_not_found(result)  # also repos that only a sub-query found missing
+    if with_spec:  # the judge also judges the model's own name guesses
+        result["name_guesses"] = {"given": o["names"], "found": [a["name"] for a in names]}
+    _finish(result, extras, o, (len(names), remark, family_, failed))
+    return result
+
+
+def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Result:
+    """The model path failed: the reason goes to the note and to `models` (turning it off is
+    not a failure); the caller's spec still applies."""
+    result["model"] = f"model unavailable: {reason}"
+    if not reason.startswith("off"):
+        routing.record(result, "suggestion", "-", [reason])
+    if given is not None:
+        need_spec.write(result, spec_rules.merge(None, given), given)
+    return result
+
+
+def _finish(
+    result: Result, extras: list[Result], o: dict, extra: tuple[int, str, str, list[str]]
+) -> None:
+    """Neighbours of the sub-queries, the checked source, the model note with the answering
+    family, and `models` (skipped for a suggestion taken earlier: family unknown)."""
+    found, remark, family_, failed = extra
+    if family_:
+        routing.record(result, "suggestion", family_, failed)
+    family_ = family_ or "codex"
+    neighbor = [k for e in [result, *extras] for k in e.get("neighbors", [])]
+    result["neighbors"] = list(dict.fromkeys(neighbor))
+    result["sources_checked"].append("model")
+    result["model"] = (
+        f"model ({family_}): queries {'; '.join(o['queries']) or '-'}; name guesses "
+        f"{found}/{len(o['names'])} found in the catalog" + (f"; {remark}" if remark else "")
+    )

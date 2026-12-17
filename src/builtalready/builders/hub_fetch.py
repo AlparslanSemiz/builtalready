@@ -1,0 +1,256 @@
+"""Network reads of the hub index (`hub_builder` calls them).
+
+Each indexed hub of the hub record (`hubs.toml`) is split into parts (`Part`: an awesome list, an
+fmhy page, a collection file). Each part is downloaded on its own and turned into rows
+(`core.hub_text`). Only official APIs and raw repository files are used: the awesome.ecosyste.ms
+API (anonymous 5,000 per hour; a `Budget` per run, `Stopped` on a 429), raw.githubusercontent.com,
+the GitHub content and tree endpoints (core quota; the search quota is not used) and the CNCF
+landscape data file. Each part carries the last push date of its repository (`Part.push`; for
+awesome lists it comes free from the list index, for the others it costs one core request per
+repository), so an incremental run fetches again only parts pushed after the download. The client
+name is neutral and no raw answer is written to disk. CNCF data has no push date and is fetched
+again once a week (`FRESH_DAYS`). Stack Exchange has its own module (`stack_exchange`)."""
+
+import csv
+import dataclasses
+import functools
+import io
+import re
+import time
+import urllib.parse
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
+
+from builtalready.core import hub_text
+from builtalready.core.parsing import REPO_NAME
+from builtalready.infra.net import Unavailable, fetch, github, read_json
+
+ECO = "https://awesome.ecosyste.ms/api/v1"
+RAW = "https://raw.githubusercontent.com"
+CNCF = "https://landscape.cncf.io/data/full.json"
+HEADERS = {
+    "User-Agent": "need-index/1",
+    "Accept": "application/json",
+}  # a browser user agent gets 402
+PAGE_MAX, FILE_MAX = 64 << 20, 16 << 20  # a page of the list index can be over 10 MB
+WAIT, RAW_WAIT, CSV_MAX = 0.4, 0.15, 20_000  # seconds, seconds, rows
+FRESH_DAYS = 7  # a part without a push date (CNCF) older than this many days is fetched again
+sleep = time.sleep  # tests replace it with a fake
+
+
+class Stopped(Exception):
+    """awesome.ecosyste.ms returned 429 or the request budget of the run is used up.
+
+    Progress is kept."""
+
+
+class Part(NamedTuple):
+    """A unit that is downloaded on its own.
+
+    It has the progress key, the hub name and address in the index, the reader, and the last push
+    date of its repository (ISO; empty if unknown)."""
+
+    key: str
+    hub: str
+    address: str
+    read: Callable[[], list[hub_text.Row]]
+    push: str = ""
+
+
+@dataclasses.dataclass
+class Budget:
+    """Request counter of one run for awesome.ecosyste.ms; it waits `WAIT` after each request."""
+
+    max_: int
+    counter: int = 0
+    stopped: str = ""  # once stopped, no other request goes out in this run
+
+    def json(self, url: str, kind: type = list) -> Any:
+        """Return the JSON answer (untrusted: the caller checks its shape).
+
+        Raise `Stopped` if the budget is used up or on a 429, and on later calls too."""
+        if self.counter >= self.max_ and not self.stopped:
+            self.stopped = f"request budget used up ({self.max_})"
+        if self.stopped:
+            raise Stopped(self.stopped)
+        self.counter += 1
+        try:
+            return read_json(fetch(url, HEADERS, PAGE_MAX), kind)
+        except Unavailable as error:
+            if "429" in str(error):
+                self.stopped = f"429 (request {self.counter})"
+                raise Stopped(self.stopped) from error
+            raise
+        finally:
+            sleep(WAIT)
+
+
+def ecosystems_selection(budget: Budget, first: int, large: int) -> dict[str, str]:
+    """Return the top `first` awesome lists by stars and the top `large` by number of items.
+
+    The result maps the repository path to the last push date."""
+    selected: dict[str, str] = {}
+    for rank, count_ in (("stars", first), ("projects_count", large)):
+        for page in range(1, -(-count_ // 100) + 1):
+            q = {"per_page": 100, "sort": rank, "order": "desc", "page": page}
+            selected |= list_paths(budget.json(f"{ECO}/lists?{urllib.parse.urlencode(q)}"))
+    return selected
+
+
+def list_paths(answer: list) -> dict[str, str]:
+    """Return the valid repository paths of a list index answer, mapped to the last push date.
+
+    The date is empty if missing. A malformed entry is dropped."""
+    paths = {}
+    for x in answer:
+        url, repo = (x.get("url"), x.get("repository")) if isinstance(x, dict) else (None, None)
+        path = urllib.parse.urlsplit(url).path.strip("/") if isinstance(url, str) else ""
+        push_ = repo.get("pushed_at") if isinstance(repo, dict) else None
+        if REPO_NAME.fullmatch(path):
+            paths[path] = push_ if isinstance(push_, str) else ""
+    return paths
+
+
+def push(repo: str) -> str:
+    """Return the last push date of a repository (one core request).
+
+    If it cannot be read, return "" and the part stays as it is."""
+    try:
+        return str(read_json(github(f"repos/{repo}")).get("pushed_at") or "")
+    except Unavailable:
+        return ""
+
+
+def list_(repo: str) -> list[hub_text.Row]:
+    """Return the rows of the README of an awesome list (GitHub content endpoint, core quota)."""
+    try:
+        return list(
+            hub_text.markdown(
+                github(f"repos/{repo}/readme", raw=True), f"https://github.com/{repo}"
+            )
+        )
+    finally:
+        sleep(RAW_WAIT)
+
+
+def raw(repo: str, path: str) -> str:
+    """Return the raw text of a file in the repository (default branch)."""
+    try:
+        return fetch(f"{RAW}/{repo}/HEAD/{urllib.parse.quote(path)}", None, FILE_MAX)
+    finally:
+        sleep(RAW_WAIT)
+
+
+def tree(repo: str, pattern: str) -> list[str]:
+    """Return the file paths in the repository tree that match `pattern` (one core request)."""
+    data = read_json(github(f"repos/{repo}/git/trees/HEAD", {"recursive": 1}))
+    nodes = data.get("tree") if isinstance(data.get("tree"), list) else []
+    paths = (d.get("path") for d in nodes if isinstance(d, dict))
+    return [y for y in paths if isinstance(y, str) and re.fullmatch(pattern, y)]
+
+
+def family(repo: str, pattern: str) -> list[str]:
+    """Return the `owner/<pattern>…` repositories that the root README of a family links."""
+    found = re.findall(
+        rf"github\.com/([\w.-]+/{re.escape(pattern)}[\w.-]*)", raw(repo, "README.md")
+    )
+    return list(dict.fromkeys(d for d in found if REPO_NAME.fullmatch(d)))
+
+
+def cncf() -> list[hub_text.Row]:
+    """Return the items of the CNCF landscape."""
+    data = read_json(fetch(CNCF, HEADERS, FILE_MAX))
+    items = data.get("items") if isinstance(data.get("items"), list) else []
+    return [s for m in items if (s := hub_text.cncf(m))]
+
+
+def csv_file(repo: str, path: str, root: str) -> list[hub_text.Row]:
+    """Return the rows of a CSV collection (with a header line), at most `CSV_MAX` rows."""
+    reader = csv.DictReader(io.StringIO(raw(repo, path)))
+    rows = (hub_text.csv_row(s, root) for _, s in zip(range(CSV_MAX), reader, strict=False))
+    return [s for s in rows if s]
+
+
+def md_page(repo: str, page: str, root: str, excluded: str) -> list[hub_text.Row]:
+    """Return the rows of the Markdown collection `docs/<page>.md`, without sections that match
+    `excluded`."""
+    pattern = re.compile(excluded) if excluded else None
+    return list(hub_text.markdown(raw(repo, f"docs/{page}.md"), f"{root}{page}", pattern))
+
+
+def tree_file(repo: str, file: str, given_name: str, page: str) -> list[hub_text.Row]:
+    """Return the rows of one file from the tree.
+
+    It is a topic if `page` is empty, else a collection (`page` is the pattern of the section
+    address)."""
+    text = raw(repo, file)
+    return (
+        hub_text.collection(text, page.format(given_name), given_name)
+        if page
+        else [hub_text.topic(text, given_name)]
+    )
+
+
+def _days_ago(day: int) -> str:
+    """Return the date `day` days ago (ISO), as the push date of a part that has none."""
+    return (datetime.now(UTC).date() - timedelta(days=day)).isoformat()
+
+
+def _list(path: str, push_: str) -> Part:
+    address = f"https://github.com/{path}"
+    return Part(f"list:{path}", path, address, functools.partial(list_, path), push_)
+
+
+def _with_file(hub: dict[str, Any]) -> list[Part]:
+    """Return the parts of hubs that are read from repository files.
+
+    These are Markdown pages, a CSV file, or collection or topic files in the tree. The first group
+    of `pattern` is the name of the file; `page` is the pattern of the section address."""
+    name, repo, address, last = hub["name"], hub["repo"], hub["url"], push(hub["repo"])
+    if hub["form"] == "markdown":
+        excluded = hub.get("excluded", "")
+        return [
+            Part(
+                f"{name}:{page}",
+                name,
+                address,
+                functools.partial(md_page, repo, page, address, excluded),
+                last,
+            )
+            for page in hub["files"]
+        ]
+    if hub["form"] == "csv":
+        read = functools.partial(csv_file, repo, hub["file"], address)
+        return [Part(name, name, address, read, last)]
+    page = hub.get("page", address) if hub["form"] == "collection" else ""
+    matching = map(re.compile(hub["pattern"]).fullmatch, tree(repo, hub["pattern"]))
+    return [
+        Part(
+            f"{name}:{found.group(1)}",
+            name,
+            address,
+            functools.partial(tree_file, repo, found.group(0), found.group(1), page),
+            last,
+        )
+        for found in matching
+        if found
+    ]
+
+
+def chunks(hub: dict[str, Any], budget: Budget) -> list[Part]:
+    """Return the parts of a hub record to download; a listing request, if needed, goes out here."""
+    form = hub["form"]
+    if form == "awesome-selection":
+        return [
+            _list(y, t)
+            for y, t in ecosystems_selection(budget, hub["by_stars"], hub["by_size"]).items()
+        ]
+    if form in ("awesome", "awesome-family"):
+        paths = family(hub["name"], hub["pattern"]) if form == "awesome-family" else [hub["name"]]
+        return [_list(y, push(y)) for y in paths]
+    if (
+        form == "cncf"
+    ):  # the data is rebuilt every day and has no push date: fetch again every `FRESH_DAYS`
+        return [Part(hub["name"], hub["name"], hub["url"], cncf, _days_ago(FRESH_DAYS))]
+    return _with_file(hub)

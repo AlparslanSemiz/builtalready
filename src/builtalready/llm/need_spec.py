@@ -1,0 +1,199 @@
+"""The spec: the prompt for the model's single call and the caller's own spec.
+
+The spec is on together with the judge (`is_enabled`; `BUILTALREADY_JUDGE=1`, 0 turns it off) or
+when the caller gives one (`--job`, `--must`, `--must-not`, `--form`, `--spec-json <file|->`; the
+exam's oracle arm uses the same path). When off, the model gets the plain suggestion prompt. The
+caller's spec is checked against the schema; a bad one is a command-line error (exit 2). The tool
+never asks a question and waits.
+"""
+
+import argparse
+import json
+import os
+import stat
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from builtalready.core import query_conditions, spec_rules
+from builtalready.infra import json_schema
+from builtalready.infra.net import Unavailable, read_json
+from builtalready.sources import catalog
+
+VERSION = "4"  # bump when the prompt changes (part of the model cache key)
+PROMPT = (
+    "For the software need below (it may be in any language; write every field in English), "
+    "return ONLY a JSON object (no prose, no code fence) with: "
+    '"job": only the core job as a short phrase (what kind of tool it is, e.g. "uptime '
+    'monitoring"), WITHOUT the conditions: every condition goes to must or must_not, never here; '
+    '"form": {"value": one of cli, library, service (or server), action (CI action), app '
+    '(end-user app), any (not stated), "origin"}; '
+    '"language" and "platform": {"value": required programming language / runtime or platform, '
+    'empty if none, "origin"} (platform is what the tool itself must run on, e.g. "Linux", not '
+    'where the user happens to use it: "in CI", "on my laptop" and "at home" are not platform); '
+    '"must": [up to 5 {"text": a required capability beyond the core job, short phrase, as the '
+    'tool\'s own documentation would state it, "origin"}]; who uses it, how small the team or the '
+    "server is, why or where it is used is context, not a capability: leave it out of must (never "
+    '"suitable for small teams"); state each requirement once (an exclusion only in must_not, not '
+    'also as "without X" in must); '
+    '"must_not": [up to 5 {"text": something the user explicitly excludes, as a phrase that says '
+    'what would break the wish, e.g. "requires Docker", "built with Electron", "cloud only", '
+    '"origin"}]; "anchors": [tools the user wants an alternative to, '
+    'GitHub "owner/repo" or name; empty if none]; "queries": [up to 3 short search queries, 2-4 '
+    "words each, in the vocabulary a tool's own GitHub description/topics would use; never "
+    'mention excluded things, no search qualifiers]; "names": [up to 8 existing open-source '
+    'tools that satisfy the need and none of the exclusions, ONLY as GitHub "owner/repo", best '
+    'first, not the anchors]. "origin" is "stated" if the need text states it explicitly, '
+    '"assumed" if you inferred it. Do not ask questions; infer and mark as assumed. Do not '
+    "use tools; answer from knowledge.\n\n"
+)
+KEY = "BUILTALREADY_JUDGE"  # 1 turns on, 0 off; unset means `IN_DEEP`
+IN_DEEP = False
+JSON_MAX = 64 * 1024  # bytes: limit of `--spec-json`
+
+
+def is_enabled(deep: bool = False) -> bool:
+    """Whether the spec and the judge are on: `KEY` "1" turns them on, "0" off; unset means
+    `IN_DEEP` in a deep search. The judge is experimental, so `IN_DEEP` stays False until it
+    passes the sealed exam."""
+    choice = os.environ.get(KEY)
+    return deep and IN_DEEP if choice not in ("0", "1") else choice == "1"
+
+
+def build_prompt(query: str, given: spec_rules.Spec | None) -> str:
+    """The model prompt: the need and, if any, the fields the caller fixed (as data)."""
+    fixed = ""
+    if given is not None:
+        provided = {a: given[a] for a in given if spec_rules.is_given(given, a)}
+        fixed = f"The caller fixed these fields (keep them): {json.dumps(provided)}\n\n"
+    return f"{PROMPT}{fixed}Need: {query}"
+
+
+def parse_input(data: object) -> spec_rules.Spec:
+    """Turn the caller's partial spec (conditions as strings or objects) into the schema form.
+    Raise `ValueError` with the field and a short reason if it breaks the schema, `TypeError` if
+    it is not an object."""
+    if not isinstance(data, dict):
+        raise TypeError("the spec must be a JSON object")
+    known = set(spec_rules.empty())
+    if extra := set(data) - known:  # no names: input text never reaches the message
+        raise ValueError(f"unknown fields: {len(extra)}")
+    spec = spec_rules.from_input(data)
+    for field, max_ in _limits().items():
+        if len(spec[field]) > max_:  # the caller's conditions are never cut: too many is an error
+            kind = "conditions" if field in spec_rules.LISTS else "items"
+            raise ValueError(f"{field}: at most {max_} {kind} ({len(spec[field])} given)")
+    if problems := json_schema.validator("spec")(spec):
+        raise ValueError(f"the spec does not match the schema: {'; '.join(problems)[:200]}")
+    return spec
+
+
+def flags(parser: argparse.ArgumentParser) -> None:
+    """Add the spec options to the parser (every condition the caller gives is "stated")."""
+    parser.add_argument("--job", help="the job to be done (also the query if none is given)")
+    parser.add_argument(
+        "--must", action="append", help="a condition the tool must meet (repeatable)"
+    )
+    parser.add_argument(
+        "--must-not", action="append", help="something to exclude (never searched; repeatable)"
+    )
+    parser.add_argument("--form", choices=spec_rules.FORMS, help="wanted form")
+    parser.add_argument(
+        "--spec-json", help="spec as a JSON file or '-' (stdin); see schemas/spec.json"
+    )
+
+
+def from_arguments(
+    parser: argparse.ArgumentParser, arg: argparse.Namespace
+) -> spec_rules.Spec | None:
+    """The caller's spec from the command line, or None. Without a query the job becomes the
+    query. `--spec-json` cannot be combined with the other options; a bad spec is a
+    command-line error (exit 2)."""
+    options = {"job": arg.job, "must": arg.must, "must_not": arg.must_not, "form": arg.form}
+    options = {a: d for a, d in options.items() if d}
+    if arg.spec_json is not None and options:
+        parser.error("--spec-json cannot be combined with the other spec options")
+    try:
+        given = _json(arg.spec_json) if arg.spec_json is not None else options or None
+        given = None if given is None else parse_input(given)
+    except (TypeError, ValueError) as error:
+        parser.error(str(error))
+    if given is not None and not (arg.query or arg.in_house):
+        arg.query = given["job"] or None
+    return given
+
+
+def _json(path: str) -> dict[str, Any]:
+    """Read `--spec-json`: only a regular file or stdin, at most `JSON_MAX` bytes (size checked
+    before and during the read, so FIFOs, devices and huge files are not read)."""
+    try:
+        if path == "-":
+            payload = sys.stdin.buffer.read(JSON_MAX + 1)  # counts bytes, not characters
+        else:
+            file = Path(path)
+            if not stat.S_ISREG((info := file.stat()).st_mode) or info.st_size > JSON_MAX:
+                raise ValueError("--spec-json must be a regular file of at most 64 KB")
+            with file.open("rb") as read:
+                payload = read.read(JSON_MAX + 1)
+        if len(payload) > JSON_MAX:
+            raise ValueError("--spec-json must be at most 64 KB")
+        return read_json(payload.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, Unavailable) as error:
+        raise ValueError(f"cannot read --spec-json ({type(error).__name__})") from error
+
+
+def query_for(query: str, a: spec_rules.Spec) -> str:
+    """The text to scan: the need without exclusions and their negation words (the need itself
+    if nothing is left)."""
+    return query_conditions.without_exclusions(query, spec_rules.excluded(a)) or query
+
+
+def write(
+    result: dict[str, Any], a: spec_rules.Spec, given: spec_rules.Spec | None
+) -> spec_rules.Spec:
+    """Write the spec to the result (`spec`, `assumptions`, `queries`) and return it. Excluded
+    words are removed from the model queries (`query_conditions.clean_queries`). If the merged
+    spec breaks the schema, the model's part is dropped and only the caller's stays (it passed
+    the schema); no error is raised, a note says so."""
+    a["queries"] = query_conditions.clean_queries(a["queries"], spec_rules.excluded(a))
+    a, failed = spec_rules.fit_within(a, _limits())  # only the model's items drop, from the end
+    notes = [f"{failed} of the model's conditions dropped by the limit"] if failed else []
+    if json_schema.validator("spec")(a):
+        a, notes = (
+            spec_rules.merge(None, given),
+            ["the merged spec did not match the schema; the model's part was dropped"],
+        )
+    job_stated = given is not None and spec_rules.is_given(given, "job")
+    assumed = spec_rules.assumptions(a, job_stated) + [{"field": "note", "text": n} for n in notes]
+    result |= {"spec": a, "assumptions": assumed, "queries": a["queries"]}
+    return a
+
+
+def _limits() -> dict[str, int]:
+    """Schema limits of the spec lists (`spec`)."""
+    feature = json_schema.read("spec")["properties"]
+    return {a: feature[a]["maxItems"] for a in (*spec_rules.LISTS, "anchors", "queries", "names")}
+
+
+def without_model(
+    query: str, scan: Callable[[str], dict[str, Any]], given: spec_rules.Spec | None
+) -> dict[str, Any]:
+    """Model path off: with a caller's spec, exclusions stay out of the search and the spec
+    goes to the result."""
+    if given is None:
+        return scan(query)
+    result = scan(query_for(query, given)) | {"query": query}
+    write(result, spec_rules.merge(None, given), given)
+    return result
+
+
+def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False) -> list:
+    """Resolve name guesses in the catalog (`catalog.resolve_names`). With `loose` (spec on:
+    names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner) is
+    also tried by repo name; on a clash the one that overlaps the need wins."""
+    if loose:
+        names = [
+            a if "/" not in a or catalog.resolve_names([a]) else a.rsplit("/", 1)[1] for a in names
+        ]
+    return catalog.resolve_names(names, groups)

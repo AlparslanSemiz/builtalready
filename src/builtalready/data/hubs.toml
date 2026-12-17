@@ -1,0 +1,278 @@
+# The hub record of the hub index: places where people collect good tools. A machine reads it
+# (`builders.hub_builder`); every row was tested with a real call.
+# status: indexed (enters the index), url (no legitimate machine-readable way: only an address on
+#   the map), eliminated (with the reason).
+# form: the reader (`builders.hub_fetch`): awesome-selection, awesome, awesome-family, markdown,
+#   cncf, collection, topic, csv, stack-exchange. A row whose address equals the address of its
+#   section (a topic page, a question) is a page that links to tools, not a tool.
+# An empty license means that the repository has no license: the index stays on this machine, is
+# not distributed, and the name of the source shows in the output.
+
+[[hub]]
+name = "awesome-lists"
+url = "https://awesome.ecosyste.ms"
+form = "awesome-selection"
+license = ""
+topic = "awesome lists: the first `by_stars` lists by stars and the first `by_size` lists by number of items (every list is a hub of its own; the license is per list, mostly CC0)"
+reading = "selection from https://awesome.ecosyste.ms/api/v1/lists (anonymous 5,000/hour; about 10 requests); the items come from the README of each list (the list_projects page is 5-23 MB: about 10 GB for 1,000 lists, ruled out)"
+by_stars = 800
+by_size = 200
+status = "indexed"
+
+[[hub]]
+name = "awesome-selfhosted/awesome-selfhosted"
+url = "https://github.com/awesome-selfhosted/awesome-selfhosted"
+form = "awesome"
+license = "CC-BY-SA-3.0"
+topic = "software that you host on your own server"
+reading = "GitHub README (repos/<list>/readme, core quota) -> Markdown lines (addresses outside GitHub included)"
+status = "indexed"
+
+[[hub]]
+name = "awesome-selfhosted/awesome-selfhosted-data"
+url = "https://github.com/awesome-selfhosted/awesome-selfhosted-data"
+form = "-"
+license = "NOASSERTION"
+topic = "the YAML source of awesome-selfhosted"
+reading = "software/*.yml"
+status = "eliminated"
+reason = "The source of the awesome-selfhosted list; the same items already come from its README with their section and non-GitHub addresses. Reading YAML needs a new dependency (pyyaml is only a transitive dev dependency) and 1,200+ files; no extra value"
+
+[[hub]]
+name = "best-of-lists/best-of"
+url = "https://github.com/best-of-lists/best-of"
+form = "awesome-family"
+license = "CC-BY-SA-4.0"
+topic = "the best-of-* family: the best-of lists that the root README links to"
+reading = "raw README -> github.com/<owner>/best-of-* -> the README of every list"
+pattern = "best-of-"
+status = "indexed"
+
+[[hub]]
+name = "cncf/landscape"
+url = "https://landscape.cncf.io/"
+form = "cncf"
+license = "Apache-2.0"
+topic = "cloud native tools (category > subcategory)"
+reading = "https://landscape.cncf.io/data/full.json (no robots.txt; the own data file of landscape2)"
+status = "indexed"
+
+[[hub]]
+name = "piotrkulpinski/open-source-alternatives"
+url = "https://github.com/piotrkulpinski/open-source-alternatives"
+form = "awesome"
+license = "CC0-1.0"
+topic = "open source alternatives to commercial software (the data of OpenAlternative)"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "analysis-tools-dev/static-analysis"
+url = "https://github.com/analysis-tools-dev/static-analysis"
+form = "awesome"
+license = "MIT"
+topic = "static analysis and lint tools"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "github-explore-collections"
+url = "https://github.com/collections"
+form = "collection"
+license = "CC-BY-4.0"
+topic = "GitHub Explore collections (groups of repositories picked by hand)"
+reading = "github/explore git tree (core quota, 1 request) + raw collections/<name>/index.md"
+repo = "github/explore"
+pattern = "collections/([^/]+)/index\\.md"
+page = "https://github.com/collections/{}"
+status = "indexed"
+
+[[hub]]
+name = "github-explore-topics"
+url = "https://github.com/topics"
+form = "topic"
+license = "CC-BY-4.0"
+topic = "GitHub Explore topics (a topic page links to tools, it is not a tool)"
+reading = "github/explore git tree + raw topics/<name>/index.md"
+repo = "github/explore"
+pattern = "topics/([^/]+)/index\\.md"
+status = "indexed"
+
+[[hub]]
+name = "ripienaar/free-for-dev"
+url = "https://github.com/ripienaar/free-for-dev"
+form = "awesome"
+license = ""
+topic = "services with a free tier for developers"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "serhii-londar/open-source-mac-os-apps"
+url = "https://github.com/serhii-londar/open-source-mac-os-apps"
+form = "awesome"
+license = "CC0-1.0"
+topic = "open source macOS apps"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "jnv/lists"
+url = "https://github.com/jnv/lists"
+form = "awesome"
+license = "CC0-1.0"
+topic = "a list of lists (its items are other collections: pages that link to tools)"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "sindresorhus/awesome"
+url = "https://github.com/sindresorhus/awesome"
+form = "awesome"
+license = "CC0-1.0"
+topic = "the root of the awesome lists (its items are lists)"
+reading = "GitHub README (repos/<list>/readme)"
+status = "indexed"
+
+[[hub]]
+name = "fmhy"
+url = "https://fmhy.net/"
+form = "markdown"
+license = ""
+topic = "only the software and developer tool pages of fmhy (the download, streaming, piracy and 'AI Prompts / Jailbreaking' sections are not taken)"
+reading = "raw fmhy/edit docs/<page>.md"
+repo = "fmhy/edit"
+files = ["ai", "developer-tools", "file-tools", "image-tools", "internet-tools", "linux-macos", "privacy", "system-tools", "text-tools"]
+excluded = "(?i)download|torrent|pira|crack|keygen|warez|\\brom|emulat|stream|movie|film|\\btv\\b|music|anime|manga|\\be?books?\\b|game|activat|mod(ded)? apk|paywall|bypass|jailbreak"
+status = "indexed"
+
+[[hub]]
+name = "toolleeo/cli-apps"
+url = "https://github.com/toolleeo/cli-apps"
+form = "csv"
+license = ""
+topic = "terminal apps (category, name, home page, repository, description)"
+reading = "raw data/apps.csv"
+repo = "toolleeo/cli-apps"
+file = "data/apps.csv"
+status = "indexed"
+
+[[hub]]
+name = "ossinsight-collections"
+url = "https://ossinsight.io/collections/"
+form = "collection"
+license = "Apache-2.0"
+topic = "OSS Insight collections (e.g. Google Analytics alternatives; 138 files)"
+reading = "pingcap/ossinsight git tree + raw configs/collections/*.yml"
+repo = "pingcap/ossinsight"
+pattern = "configs/collections/(.+)\\.yml"
+status = "indexed"
+
+[[hub]]
+name = "softwarerecs.stackexchange.com"
+url = "https://softwarerecs.stackexchange.com"
+form = "stack-exchange"
+license = "CC-BY-SA-4.0"
+topic = "software recommendation questions (the language of needs) and the links in answers with a score >= 1 (tools)"
+reading = "api.stackexchange.com 2.3 /questions (keyless 300/day; we use <= 280/day, which is sustainable)"
+status = "indexed"
+
+[[hub]]
+name = "alternativeto.net"
+url = "https://alternativeto.net/"
+form = "-"
+license = ""
+topic = "software alternatives"
+reading = "-"
+status = "url"
+reason = "bot blocking (403); no API. Not worked around: only an address on the map"
+
+[[hub]]
+name = "libhunt"
+url = "https://www.libhunt.com/"
+form = "-"
+license = ""
+topic = "open source libraries per language, and comparisons"
+reading = "-"
+status = "url"
+reason = "robots.txt forbids /search and there is no machine-readable feed: only an address on the map"
+
+[[hub]]
+name = "selfh.st"
+url = "https://selfh.st/apps/"
+form = "-"
+license = ""
+topic = "directory of self-hosted apps"
+reading = "-"
+status = "url"
+reason = "only HTML and a sitemap; no official data file or API (scraping pages is against the rules)"
+
+[[hub]]
+name = "opensourcealternative.to"
+url = "https://www.opensourcealternative.to/"
+form = "-"
+license = ""
+topic = "open source alternatives"
+reading = "-"
+status = "url"
+reason = "only HTML; no machine-readable feed"
+
+[[hub]]
+name = "relatedrepos.com"
+url = "https://relatedrepos.com/"
+form = "-"
+license = ""
+topic = "similar GitHub repositories"
+reading = "-"
+status = "url"
+reason = "robots.txt forbids /api/ and /search/results; a model with web search saw 25 of its candidates here: only an address on the map"
+
+[[hub]]
+name = "linuxlinks.com"
+url = "https://www.linuxlinks.com/"
+form = "-"
+license = ""
+topic = "roundup articles about Linux software"
+reading = "-"
+status = "url"
+reason = "robots.txt forbids the feeds and the site is closed to AI bots altogether; only an address on the map"
+
+[[hub]]
+name = "saashub.com"
+url = "https://www.saashub.com/"
+form = "-"
+license = ""
+topic = "software alternatives (mostly SaaS)"
+reading = "-"
+status = "url"
+reason = "only HTML and a sitemap; no API"
+
+[[hub]]
+name = "openalternative.co"
+url = "https://openalternative.co/"
+form = "-"
+license = ""
+topic = "open source alternatives"
+reading = "-"
+status = "eliminated"
+reason = "/api/alternatives gives 404; its data is already taken as piotrkulpinski/open-source-alternatives"
+
+[[hub]]
+name = "hacker-news"
+url = "https://news.ycombinator.com/"
+form = "-"
+license = ""
+topic = "Show HN and discussions"
+reading = "-"
+status = "eliminated"
+reason = "a stream, not a collection; the product already has it as a live source (`hn`, Algolia API)"
+
+[[hub]]
+name = "dev.to"
+url = "https://dev.to/"
+form = "-"
+license = ""
+topic = "articles by developers"
+reading = "-"
+status = "eliminated"
+reason = "there is an API (dev.to/api/articles) but it is a stream of articles, not a collection with sections; the model with web search already reads it (41 candidates)"

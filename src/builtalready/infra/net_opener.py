@@ -1,0 +1,160 @@
+"""An HTTPS opener with a time limit (used by `net.fetch_bytes`). It keeps urllib's default
+handlers (proxy, TLS verification with `ssl.create_default_context`) and only recomputes the
+remaining absolute time of the request (`DEADLINE`) at every step: DNS lookup, each address
+attempt, the TLS handshake, sending and each socket read (status line, headers, body). A server
+that drips bytes or a stuck DNS lookup cannot hold the request. Redirects go only to HTTPS: http
+and ftp are rejected (the time limit and TLS exist only on the HTTPS path, and the opener has no
+handler for another scheme). The opener installed with `urllib.request.install_opener` is not
+used on purpose; the proxy comes only from `urllib.request.getproxies` (environment variables,
+and the system settings on macOS)."""
+
+import functools
+import http.client
+import io
+import socket
+import ssl
+import threading
+import time
+import urllib.request
+from concurrent.futures import Future
+from typing import Any
+
+DEADLINE = threading.local()  # end time of this thread's request (monotonic; the caller sets it)
+
+
+def _remaining() -> float:
+    """Seconds left for the request; `TimeoutError` once it is over (an OSError, so it becomes
+    `Unavailable`)."""
+    remaining = getattr(DEADLINE, "value", 0.0) - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("timed out")
+    return remaining
+
+
+def _resolve(host: str, port: int) -> list[Any]:  # getaddrinfo records
+    """DNS lookup limited by the remaining time. `getaddrinfo` has no timeout, so it runs in its
+    own daemon thread; when time runs out `TimeoutError` is raised (a stuck lookup ends by
+    itself)."""
+    future: Future[list[Any]] = Future()
+
+    def resolve() -> None:
+        try:
+            future.set_result(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+        except OSError as error:
+            future.set_exception(error)
+
+    threading.Thread(target=resolve, daemon=True).start()
+    return future.result(timeout=_remaining())
+
+
+def _connect(
+    address: tuple[str, int], _duration: float | None, source: tuple[str, int] | None = None
+) -> socket.socket:
+    """Like `socket.create_connection` (the signature `HTTPConnection` expects; the timeout it
+    passes is ignored). Each address attempt is limited by the remaining time and stops when it
+    runs out. The timeout of the connected socket is reset to the time left: the TLS handshake
+    follows at once and must finish within it (CPython `_ssl`)."""
+    last_error: OSError = OSError(f"could not resolve the address: {address[0]}")
+    for family, kind, protocol, _, target in _resolve(*address):
+        seconds = _remaining()
+        sock = socket.socket(family, kind, protocol)
+        try:
+            sock.settimeout(seconds)
+            if source:
+                sock.bind(source)
+            sock.connect(target)
+        except OSError as error:
+            sock.close()
+            last_error = error
+            continue
+        sock.settimeout(_remaining())
+        return sock
+    raise last_error
+
+
+def _timed_reader(sock: Any) -> io.BufferedReader:  # a socket or an SSLSocket
+    """The socket's own reader (the close count is its), with every `recv` limited by the
+    remaining time of the request (headers and body). After a read the timeout is reset to the
+    time left too, so the TLS handshake that follows the answer of a proxy tunnel does not start
+    with the old timeout."""
+    raw = sock.makefile("rb", buffering=0)
+    original = raw.readinto
+
+    def readinto(buffer: Any) -> int | None:  # a writable memory view
+        sock.settimeout(_remaining())
+        read = original(buffer)
+        sock.settimeout(_remaining())
+        return read
+
+    raw.readinto = readinto
+    return io.BufferedReader(raw)
+
+
+class _TimedResponse(http.client.HTTPResponse):
+    """An HTTP response whose status line, headers and body are read through `_timed_reader`."""
+
+    def __init__(self, sock: Any, *args: Any, **kwargs: Any) -> None:
+        super().__init__(sock, *args, **kwargs)
+        self.fp.close()  # the socket's own reader (its close count drops; the socket stays open)
+        self.fp = _timed_reader(sock)
+
+
+class _TimedConnection(http.client.HTTPSConnection):
+    """An HTTPS connection: DNS and address attempts go through `_connect`, the handshake and
+    sending use the remaining time, and the response (also that of a proxy tunnel) is a
+    `_TimedResponse`."""
+
+    response_class = _TimedResponse
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        vars(self)["_create_connection"] = _connect  # `HTTPConnection.connect` connects with this
+
+    def connect(self) -> None:
+        super().connect()
+        self.sock.settimeout(_remaining())  # after the handshake: sending uses the time left
+
+
+class _TimedHTTPS(urllib.request.HTTPSHandler):
+    """An HTTPS handler that opens a `_TimedConnection`. TLS verification is the same as in
+    `urlopen`."""
+
+    def __init__(self) -> None:
+        self.context = ssl.create_default_context()
+        self.context.set_alpn_protocols(["http/1.1"])
+        super().__init__(context=self.context)
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_TimedConnection, req, context=self.context)
+
+
+# The defaults of `build_opener` without the http, ftp, file and data handlers: a redirect to
+# another scheme fails in `UnknownHandler` (`URLError: unknown url type`).
+HANDLERS = (
+    urllib.request.ProxyHandler,
+    urllib.request.UnknownHandler,
+    urllib.request.HTTPDefaultErrorHandler,
+    urllib.request.HTTPRedirectHandler,
+    urllib.request.HTTPErrorProcessor,
+    _TimedHTTPS,
+)
+
+
+class Opener:
+    """An opener with a time limit. The handler chain is built on the first request: reading
+    the system proxy settings on macOS starts a thread, which must not happen at import."""
+
+    @functools.cached_property
+    def director(self) -> urllib.request.OpenerDirector:
+        """The handler chain built from `HANDLERS` (not an installed opener)."""
+        director = urllib.request.OpenerDirector()
+        for handler in HANDLERS:
+            director.add_handler(handler())
+        return director
+
+    def open(self, request: urllib.request.Request, timeout: float) -> Any:  # an HTTP response
+        """Like `OpenerDirector.open` (redirects, proxy and error handlers)."""
+        return self.director.open(request, timeout=timeout)
+
+
+OPENER = Opener()

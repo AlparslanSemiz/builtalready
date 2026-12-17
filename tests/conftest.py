@@ -1,0 +1,250 @@
+"""builtalready tests cannot reach the network: a real HTTPS call (`urlopen`, socket, DNS lookup),
+a `gh` call or a Codex call fails the test with `pytest.fail`. A test that needs the network
+installs its own fake, which replaces the one of this fixture.
+Scan tests use a small fixed source list, not the real `sources.toml`; hub index tests use a
+small index file (the `index` fixture)."""
+
+import contextlib
+import copy
+import json
+import os
+import socket
+import sqlite3
+import urllib.request
+from collections.abc import Callable, Collection
+from pathlib import Path
+from typing import Any, NoReturn
+
+import pytest
+
+from builtalready.builders import catalog_builder, hub_builder, hub_indexing
+from builtalready.cli import options
+from builtalready.core.hub_text import Row
+from builtalready.infra import net
+from builtalready.infra.net import Unavailable
+from builtalready.llm import claude_cli, codex_cli, routing
+from builtalready.search import channels, pipeline
+from builtalready.sources import catalog as catalog_source
+from builtalready.sources import hub_index, registry, remote_search
+
+
+def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:
+    url = f"https://github.com/example/{name}" if scan == "awesome" else f"https://{name}.example"
+    return {
+        "name": name,
+        "url": url,
+        "area": area,
+        "purpose": name,
+        "scanner": scan,
+    }
+
+
+SOURCES = {  # a small, fixed copy of the real sources: one general source for each scanner
+    "sources": [
+        *(
+            _source(name, kind)
+            for name, kind in (
+                ("github-search", "github-search"),
+                ("hn", "hn"),
+                ("npm", "npm"),
+                ("crates.io", "crates"),
+                ("homebrew", "brew"),
+                ("ossinsight-catalog", "catalog"),
+                ("ecosyste.ms", "ecosystems"),
+                ("deps.dev", "depsdev"),
+                ("awesome", "awesome"),
+            )
+        ),
+        _source("awesome-claude-code", "awesome", "dev")
+        | {"url": "https://github.com/hesreallyhim/awesome-claude-code"},
+    ],
+    "tools": [
+        {
+            "name": "cc-safety-net",
+            "url": "https://github.com/kenryu42/cc-safety-net",
+            "status": "trial",
+            "note": "Blocks destructive commands and secret reads",
+        },
+    ],
+    "in_house": [],
+}
+
+
+def _forbidden(what: str) -> Callable[..., NoReturn]:
+    def call(*_: object, **__: object) -> NoReturn:
+        pytest.fail(f"test tried to reach the network ({what}); install a fake")
+
+    return call
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """In every test the network, Codex and Claude are off, and GitHub calls go to HTTPS, not to
+    the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
+    directory and the in-process mark is empty."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(routing, "FULL", {})
+    monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
+    monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
+    monkeypatch.setattr(socket.socket, "connect", _forbidden("socket"))
+    monkeypatch.setattr(
+        socket, "getaddrinfo", _forbidden("dns")
+    )  # the name lookup before the connection too
+    monkeypatch.setattr(net, "is_installed", lambda: False)  # GitHub calls go to HTTPS, not to `gh`
+    monkeypatch.setattr(codex_cli, "execute", _forbidden("codex"))
+    monkeypatch.setattr(
+        claude_cli, "execute", _forbidden("claude")
+    )  # the Claude path of the judge and of the web search
+    for name in (
+        "BUILTALREADY_WEB",
+        "BUILTALREADY_JUDGE_FAMILY",
+        "BUILTALREADY_EXAM_WEB",
+    ):  # off by default
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        options, "enable_speedups", lambda: None
+    )  # persistent cache and allowance read: they have their own test
+
+
+@pytest.fixture
+def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """`registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
+    data = copy.deepcopy(SOURCES)
+    monkeypatch.setattr(registry, "load", lambda: data)
+    return data
+
+
+@pytest.fixture
+def empty_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]) -> dict[str, Any]:
+    """A scan with the fixed sources (returned); GitHub and HTTPS answer empty, the Homebrew
+    index is empty."""
+    for module in (pipeline, pipeline.remote_search):
+        monkeypatch.setattr(module, "github", lambda *_, **__: '{"items": []}')
+    monkeypatch.setattr(pipeline.remote_search, "fetch", lambda *_, **__: "{}")
+    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    return fixed_sources
+
+
+ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
+    (1, "caddyserver/caddy", "web server", "https", 60000, "apache-2.0", "Go", "2026-12-01", 0),
+    (2, "baska/caddy", "copy", None, 50, "mit", "Go", "2026-01-01", 0),
+    (3, "a/b_c", "with underscore", None, 10, "mit", "Go", "2026-01-01", 0),
+    (4, "a/bxc", "similar name", None, 99999, "mit", "Go", "2026-01-01", 0),
+    (5, "z/supercaddy", "similar name ending", None, 999999, "mit", "Go", "2026-01-01", 0),
+]
+
+
+@pytest.fixture
+def with_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """The model path is on (conftest turns it off); cache and catalog are in a temporary
+    directory."""
+    monkeypatch.delenv("BUILTALREADY_NO_MODEL")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    catalog = tmp_path / "catalog.db"
+    catalog_builder.write(catalog, ROWS, {}, {"sources": catalog_source.ATTRIBUTION})
+    monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog))
+    return catalog
+
+
+def source_row(section: str, name: str, address: str, description: str = "") -> Row:
+    """A row of a hub index test (the section address is made from the section name)."""
+    return Row(section, f"https://h.example#{section}", name, address, description)
+
+
+_s = source_row
+SHARED = [_s("Misc", f"t{i}", f"https://github.com/o/t{i}", "misc tool") for i in range(45)]
+HUBS = {  # hub → rows; "copy" is a 100% copy of "list-a" (30 tools or more): counts as one
+    "list-a": [*SHARED, _s("Backup", "restic", "https://github.com/restic/restic", "fast backup"),
+                _s("Backup", "borg", "https://borgbackup.org", "dedup backup")],
+    "copy": [*SHARED, _s("Backup", "restic", "https://github.com/restic/restic", "backup")],
+    "list-b": [_s("Backup tools", "restic", "https://github.com/restic/restic", "backup"),
+                _s("Backup tools", "kopia", "https://github.com/kopia/kopia", "backup sync"),
+                _s("Backup tools", "borg", "https://www.borgbackup.org/", "backup")],
+    "by_size": [*(_s("Everything", f"m{i}", f"https://m{i}.example", "misc") for i in range(96)),
+              *(_s("Everything", f"y{i}", f"https://y{i}.example", "backup") for i in range(4))],
+    "question": [Row("Need backup", "https://q.example/1", "Need backup", "https://q.example/1",
+                   "backup question")],
+    "fake": [Row("Backup", "https://baska.example/#b", "x", "https://baska.example/#b",
+                    "backup")],
+}  # fmt: skip
+HUB_ADDRESS = {"question": "https://q.example", "fake": "https://h.example"}
+
+
+@pytest.fixture
+def index(tmp_path: Path) -> Path:
+    """A small catalog (only restic) and a hub index file made with the builder."""
+    catalog = tmp_path / "catalog.db"
+    with contextlib.closing(sqlite3.connect(catalog)) as db:
+        db.execute("CREATE TABLE repo(name TEXT, stars INT)")
+        db.execute("INSERT INTO repo VALUES ('restic/restic', 30000)")
+        db.commit()
+    path = tmp_path / "index.db"
+    with contextlib.closing(hub_builder.open_copy(path)) as b:
+        for hub, rows in HUBS.items():
+            address = HUB_ADDRESS.get(hub, "https://h.example")
+            hub_index.write(b, hub, hub_index.Hub(hub, address, "record", "CC-BY-SA-4.0"), rows)
+        hub_indexing.index_hubs(b, catalog)
+    return path
+
+
+def fake_github(
+    monkeypatch: pytest.MonkeyPatch,
+    new_name: dict[str, str] | None = None,
+    **state: Collection[str],
+) -> list[str]:
+    """A fake GitHub repository endpoint for the live check: `state["absent"]` gives 404,
+    `state["error"]` gives 502, the other repositories have 10 stars (`state["archived"]`:
+    archived; `new_name` maps old → new: a moved repository). Returns the repositories that
+    were called."""
+    call: list[str] = []
+
+    def read(path: str, *_: object, **__: object) -> str:
+        repo = path.removeprefix("repos/")
+        call.append(repo)
+        if repo in state.get("absent", ()) or repo in state.get("error", ()):
+            raise Unavailable(
+                "github", None, net.Http(404 if repo in state.get("absent", ()) else 502)
+            )
+        name = (new_name or {}).get(repo, repo)
+        archive = repo in state.get("archived", ())
+        return json.dumps({"full_name": name, "stargazers_count": 10, "archived": archive})
+
+    monkeypatch.setattr(remote_search, "read_github", read)
+    return call
+
+
+FRESH = [  # id, name, description, topics, stars, license, language, push date, archived
+    (1, "t/one", "split pdf pages fast", None, 12, "mit", "Go", "2026-11-01", 0),
+    (2, "t/two", "split pdf pages tool", None, 11, "mit", "Go", "2026-11-01", 0),
+    (3, "t/three", "split pdf pages cli", None, 10, "mit", "Go", "2026-11-01", 0),
+]
+
+
+@pytest.fixture
+def fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The fresh catalog file (`FRESH`: not in the frozen catalog). Returns the order of the
+    channel for the query "split pdf" (small tool score)."""
+    path = tmp_path / "fresh.db"
+    catalog_builder.write(path, FRESH, {}, {"date": "2026-12-01"})
+    monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(path))
+    return [a["name"] for a in channels.channels("split pdf", {})["fresh"]]
+
+
+SMOKE_REASON = "real model call: run with `-m smoke`"
+
+
+def pytest_configure() -> None:
+    """No test sees the data files or model CLIs of this machine; a test that wants them installs
+    its own or a fake."""
+    for name in ("CATALOG", "FRESH_CATALOG", "HUB_INDEX"):
+        os.environ[f"BUILTALREADY_{name}"] = f"/var/empty/builtalready-no-{name.lower()}.db"
+    os.environ["BUILTALREADY_NO_MODEL"] = "1"
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """`smoke` tests are skipped unless `-m smoke` asks for them."""
+    if "smoke" in (config.getoption("markexpr") or "").replace("not smoke", ""):
+        return
+    for item in items:
+        if "smoke" in item.keywords:
+            item.add_marker(pytest.mark.skip(reason=SMOKE_REASON))
