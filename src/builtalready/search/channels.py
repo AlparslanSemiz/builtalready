@@ -12,6 +12,7 @@ most `POOL_MAX`, the tail of the extra channels is cut). Live verification, inco
 the product gate are in `slots`. A channel without its file is empty and never makes a query
 unmeasurable."""
 
+import functools
 import pathlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -19,6 +20,7 @@ from typing import Any
 
 from builtalready.core import judging, ranking, small_tool_score
 from builtalready.core.parsing import Candidate
+from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.sources import catalog, embeddings, hub_index, remote_search
 
@@ -59,15 +61,21 @@ def channels(
     """Channel name -> ranked candidate list (in `QUOTA` order); no `dir` when the hub index is
     off. A deep run adds the embeddings channel (judge pool only). A broken or missing channel
     goes to `not_applicable` with a note (the hub index as "hub-index")."""
-    lists = {"catalog": _list(query, None), "fresh": _list(query, catalog.fresh_path())}
-    scanners: dict[str, Callable[[str], list[Candidate]]] = {}
+    scanners: dict[str, Callable[[str], list[Candidate]]] = {
+        "catalog": lambda text: _list(text, None),
+        "fresh": lambda text: _list(text, catalog.fresh_path()),
+    }
     if hub_index.is_enabled():
         scanners["dir"] = hub_index.candidate_list
     if deep and embeddings.is_enabled():
         scanners["embeddings"] = lambda text: embeddings.scan(text, FIRST + judging.POOL)
-    for name, scan in scanners.items():
+    lists = {}
+    futures = concurrency.run_concurrently(
+        [functools.partial(scan, query) for scan in scanners.values()]
+    )
+    for name, future in zip(scanners, futures, strict=True):
         try:
-            lists[name] = scan(query)
+            lists[name] = future.result()
         except NotApplicable as error:
             not_applicable[NOTE_NAME.get(name, f"channel {name}")] = str(error)[:120]
     return lists

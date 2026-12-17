@@ -217,7 +217,8 @@ def scan_catalog(query: str) -> list:
 
 NAME_QUERY = (  # model name guess: full "owner/name" or only the repo name (most starred first)
     "SELECT r.name, r.description, r.topics, r.brew, r.stars, r.license, r.language, r.pushed_at, "
-    "r.archived FROM repo r WHERE lower(r.name) = ? OR (? AND lower(r.name) LIKE ? ESCAPE '\\') "
+    "r.archived FROM search JOIN repo r ON r.id = search.rowid WHERE search MATCH ? AND "
+    "(lower(r.name) = ? OR (? AND lower(r.name) LIKE ? ESCAPE '\\')) "  # the index alone is loose
     "ORDER BY r.stars DESC LIMIT 10"
 )
 NAME_PATTERN = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
@@ -251,7 +252,7 @@ def resolve_names(
         if not NAME_PATTERN.fullmatch(name):
             continue
         pattern = "%/" + re.sub(r"([\\%_])", r"\\\1", name)
-        rows = _read(path, NAME_QUERY, (name, "/" not in name, pattern))
+        rows = _read(path, NAME_QUERY, (f"name : {_quoted(name)}", name, "/" not in name, pattern))
         for row in _pick_name(rows, name, groups):
             candidate = catalog_candidate(row, len(found) + 1)
             if candidate and candidate["name"].lower() not in {
