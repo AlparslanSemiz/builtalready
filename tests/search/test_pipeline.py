@@ -368,7 +368,7 @@ def test_no_model_flag_of_the_normal_command_reaches_the_scan(monkeypatch):
 
     def scan(query, area=None, **extra):
         taken.append(extra.get("model", True))
-        return {"sources_checked": ["hn"], "unavailable": {}, "candidates": []}
+        return {"query": "x", "sources_checked": ["hn"], "unavailable": {}, "candidates": []}
 
     monkeypatch.setattr(pipeline, "scan", scan)
     monkeypatch.setattr(find, "table", lambda *_: "")

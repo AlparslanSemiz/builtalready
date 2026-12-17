@@ -9,7 +9,7 @@ Imports only point downwards. `lint-imports` enforces this in CI.
 
 ```mermaid
 flowchart TD
-    cli["<b>cli</b><br>commands, options, setup, status"]
+    cli["<b>cli</b><br>commands, options, setup, status, local history"]
     eval["<b>eval</b><br>exams and statistics"]
     builders["<b>builders</b><br>build the local data files"]
     news["<b>news</b><br>weekly scan for new tools"]
@@ -42,6 +42,7 @@ sequenceDiagram
     S->>P: candidates, merged by repository
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels
+    P->>S: package names of the first candidates (manifest, README, then the registry's side)
     P->>U: table or JSON, with everything that was unavailable
 ```
 

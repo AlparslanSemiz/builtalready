@@ -36,6 +36,8 @@ FILES = {
                  "embedding index of deep mode (optional)"),
         DataFile("exam-history", "BUILTALREADY_EXAM_HISTORY", "exam-history.jsonl",
                  "results of earlier exams"),
+        DataFile("history", "BUILTALREADY_HISTORY", "history.jsonl",
+                 "your searches and choices (stays on this machine)"),
         DataFile("cache", "BUILTALREADY_CACHE", "cache",
                  "answers of GitHub, models, the web and Homebrew"),
     )

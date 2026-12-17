@@ -1,0 +1,100 @@
+"""The local history: what was searched, what came first, and which tool was chosen.
+
+It stays on this machine and answers the question that no exam answers: does a search lead to a
+tool that is really used? `BUILTALREADY_HISTORY=/dev/null` turns it off."""
+
+import argparse
+import json
+from collections import Counter
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from builtalready.core.parsing import is_repo, sanitize
+from builtalready.infra import errors, jsonl, paths
+
+TOP, SHOWN = 5, 20  # names kept per search; searches printed
+
+
+def _now() -> str:
+    return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
+
+
+def add_search(result: dict[str, Any], deep: bool, seconds: float) -> None:
+    """Append a finished search. A history that cannot be written does not disturb the search."""
+    judge = result.get("judge") or {}
+    record = {
+        "time": _now(),
+        "query": result["query"],
+        "mode": "deep" if deep else "quick",
+        "seconds": round(seconds),
+        "verdict": judge.get("verdict"),
+        "top": [candidate["name"] for candidate in result["candidates"][:TOP]],
+        "incomplete": bool(result.get("incomplete_reasons")),
+    }
+    jsonl.append(paths.FILES["history"].path(), record)
+
+
+def chose(argv: Sequence[str]) -> None:
+    """`builtalready chose <owner/name|none>`: note what was taken after the last searches."""
+    parser = argparse.ArgumentParser(
+        prog="builtalready chose",
+        description="Note which tool you took (local; shows how often a search helps).",
+    )
+    parser.add_argument("tool", help="owner/name, or `none` if you build it yourself")
+    parser.add_argument("--for", dest="need", default="", help="the part of the project it is for")
+    parser.add_argument("--why", default="", help="one sentence, above all for `none`")
+    args = parser.parse_args(argv)
+    if args.tool != "none" and not is_repo(args.tool):
+        errors.stop(f"give owner/name or none, not: {sanitize(args.tool)}")
+    record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why}
+    if error := jsonl.append(paths.FILES["history"].path(), record):
+        errors.stop(f"could not write the history ({error})")
+    print(f"builtalready: noted {sanitize(args.tool)}")
+
+
+def summary(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts over all records: searches, verdicts, choices, and where a chosen tool stood in the
+    latest search that had found it (`found_first`, `found_top`)."""
+    searches = [record for record in records if "query" in record]
+    chosen = [record for record in records if "chose" in record]
+    ranks = []
+    for i, record in enumerate(records):
+        if record.get("chose", "none") != "none":
+            tops = [earlier.get("top") or [] for earlier in records[:i]][::-1]
+            names = [[name.lower() for name in top] for top in tops]
+            ranks += [top.index(record["chose"].lower()) for top in names
+                      if record["chose"].lower() in top][:1]  # fmt: skip
+    return {
+        "searches": len(searches),
+        "deep": sum(record.get("mode") == "deep" for record in searches),
+        "incomplete": sum(bool(record.get("incomplete")) for record in searches),
+        "verdicts": dict(Counter(str(r["verdict"]) for r in searches if r.get("verdict"))),
+        "chosen": sum(record["chose"] != "none" for record in chosen),
+        "built_own": sum(record["chose"] == "none" for record in chosen),
+        "found_first": ranks.count(0),
+        "found_top": len(ranks),
+    }
+
+
+def show(argv: Sequence[str]) -> None:
+    """`builtalready history`: the last searches and choices, and the counts over all of them."""
+    parser = argparse.ArgumentParser(
+        prog="builtalready history", description="Show your searches and choices (local file)."
+    )
+    parser.add_argument("--json", action="store_true", help="every record and the counts")
+    args = parser.parse_args(argv)
+    records = jsonl.records(paths.FILES["history"].path())
+    counts = summary(records)
+    if args.json:
+        print(json.dumps({"summary": counts, "records": records}, ensure_ascii=False, indent=1))
+        return
+    for record in records[-SHOWN:]:
+        if "chose" in record:
+            reason = " · ".join(part for part in (record.get("for"), record.get("why")) if part)
+            line = f"  chose {record['chose']}" + (f" ({reason})" if reason else "")
+        else:
+            first = next(iter(record.get("top") or []), "nothing")
+            line = f"{record['query']} → {first} ({record.get('verdict') or record.get('mode')})"
+        print(sanitize(f"{record['time'][:16].replace('T', ' ')} {line}"))
+    print(", ".join(f"{name.replace('_', ' ')}: {value}" for name, value in counts.items()))

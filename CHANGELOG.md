@@ -12,6 +12,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   vulnerabilities and usage, was right for 31.
 - The judge's second look also reads the first page of a tool's documentation in its repository. paperless-ngx was 15th for
   "document management with OCR …", because its README leaves the features to the documentation; now it is first, with quotes.
+- A local history: `builtalready history` lists your searches and what came first, `builtalready chose <owner/name>` notes
+  what you took. Nothing is sent; it answers how often a search leads to a tool that is used.
 - `--version`; `schema_version` and `candidates_total` in the JSON.
 - `builtalready status` and the first progress line say which model is at its usage limit; a deep search says at once when no
   model is free.

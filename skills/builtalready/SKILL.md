@@ -55,6 +55,9 @@ few lines, a small change to existing code, or things the standard library does.
 **Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
 means that nothing on the repository's side names it; look at the project's own install instructions first.
 
+**Note the choice** once it is made: `builtalready chose <owner/name> --for "<part>"`, or `builtalready chose none --for "<part>"
+--why "<reason>"` if you build the part yourself. It stays on this machine and shows how often a search helps.
+
 Exit codes: 0 complete, 1 no source available, 2 usage error, 3 incomplete (not the same as "nothing exists"), 130 or 143
 interrupted.
 

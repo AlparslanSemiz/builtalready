@@ -23,6 +23,7 @@ Single files can live elsewhere; `builtalready status` shows where each one is.
 | `BUILTALREADY_NEEDS` | need texts |
 | `BUILTALREADY_EMBEDDINGS` | embedding index |
 | `BUILTALREADY_EXAM_HISTORY` | exam history |
+| `BUILTALREADY_HISTORY` | your searches and choices; `/dev/null` keeps none |
 | `BUILTALREADY_CACHE` | cache |
 | `BUILTALREADY_WEB_CACHE` | cached web answers (default: inside the cache) |
 

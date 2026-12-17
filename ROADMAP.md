@@ -25,7 +25,7 @@ maintainer has reviewed and approved it.
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News
 - [ ] Weekly news: run it on a schedule, measure four weeks, keep only feeds that contribute
-- [ ] Ten new questions a week from real use, so that the exam keeps growing
+- [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
 - [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
