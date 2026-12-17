@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
 - The repository is a plugin for Claude Code and for agents that read the Agent Plugins format.
 - The agent skill: scan a little-used package with [GuardDog](https://github.com/DataDog/guarddog) before installing it, and
@@ -21,6 +23,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - 335,000 more small repositories in the fresh catalog: those of the dump with 10 to 49 stars, a description and a push in its
   last two years. Of the lesser-known tools of the exams that no local file had, half are now there. To get them, run
   `builtalready setup --renew`.
+- A reserve model for suggestions when Codex and Claude have both reached their limits: Google's Antigravity CLI, if it is
+  installed (6 to 10 seconds). It never sees text of candidates, because its tools cannot all be switched off.
 
 ### Changed
 - **Quick search orders by what does the job.** After the search, one short model question (about 4 seconds) sorts about 60
@@ -146,7 +150,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...v0.4.0

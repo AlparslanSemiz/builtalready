@@ -12,8 +12,6 @@ maintainer has reviewed and approved it.
       result
 
 ## Works when a model is busy
-- [ ] Third model family when Codex and Claude have reached their limits. The Gemini CLI no longer serves personal accounts;
-      its successor, the Antigravity CLI, returns structured answers. First prove that its tools can be switched off
 - [ ] Better results without any model in other languages than English (the semantic index is English)
 
 ## Finds more

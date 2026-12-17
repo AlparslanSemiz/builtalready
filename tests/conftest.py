@@ -22,7 +22,7 @@ from builtalready.cli import find
 from builtalready.core.hub_text import Row
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
-from builtalready.llm import claude_cli, codex_cli, routing
+from builtalready.llm import claude_cli, codex_cli, gemini_cli, routing
 from builtalready.search import channels, pipeline
 from builtalready.sources import catalog as catalog_source
 from builtalready.sources import ecosystems, homebrew, hub_index, registry, remote_search
@@ -95,6 +95,8 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")  # a model call; it has its own tests
     monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))  # 50 MB; an empty index
     monkeypatch.setattr(codex_cli, "execute", _forbidden("codex"))
+    monkeypatch.setattr(gemini_cli, "is_installed", lambda: False)  # not on every machine
+    monkeypatch.setattr(gemini_cli, "execute", _forbidden("gemini"))
     monkeypatch.setattr(
         claude_cli, "execute", _forbidden("claude")
     )  # the Claude path of the judge and of the web search
