@@ -24,6 +24,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: output
+    attributes:
+      label: Output of the same search with --json
+      description: If you can share it. It shows which sources found what.
+      render: json
+  - type: textarea
     id: status
     attributes:
       label: Output of `builtalready --version` and `builtalready status`
