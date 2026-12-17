@@ -90,6 +90,15 @@ compared rules without knowing which rule they came from (pooling). Share of fit
 could be there: 0.37 with 0.6.0, 0.78 now. The same model family answers the relevance question, so this number is friendlier
 than the exams.
 
+### Deep search: the relevance check before the judge, the code that became 0.7.0
+
+The same 20 opened questions before and after, Claude alone. Ten lesser-known tools: first 6, top 3 8, top 10 9, as before,
+with a third of the text for the judge. Ten needs with conditions: first 4 (before 5), top 3 7 (8), top 10 10 (9), tools that
+break a condition in the top 3 0 (1). Two of the questions that fell show limits of the list and of the tool: for "a wiki
+without a database server" nine other fitting wikis now stand before the only accepted one; for "a Git platform as a single
+binary" Gitea stood ninth, because its README does not say that it is light. Since then the second look follows the README's
+link to the documentation, and Gitea is second.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 
