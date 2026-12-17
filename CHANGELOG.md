@@ -23,6 +23,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the
   verdict is "verify" and says why.
 
+- With a model and the local catalog a search makes 4 GitHub searches instead of 8, so several searches at the same time wait
+  less for GitHub's limit of 30 a minute. On recorded needs the other four had found nothing that the local files lack.
+
 ### Fixed
 - Search terms: every word that ends in -ly was dropped as an adverb (Calendly, Plotly, anomaly, weekly); "open source" was
   searched as two words and brought the most starred repositories of GitHub; words with a hyphen (self-hosted, real-time)
