@@ -120,9 +120,15 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
     if judged:
         enrich.refresh(result, pool_names(result))  # channel candidates added later show once
         github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
-        judge.evaluate(result, deep=plan.deep)
+        try:
+            judge.evaluate(result, deep=plan.deep)
+        except errors.ERRORS as error:  # the list is kept; the result is incomplete
+            result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
     if depsdev:
-        package_names.add(result["candidates"], result["unavailable"])
+        try:
+            package_names.add(result["candidates"], result["unavailable"])
+        except errors.ERRORS as error:
+            result["unavailable"]["packages/names"] = errors.reason_of(error)
 
 
 def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:

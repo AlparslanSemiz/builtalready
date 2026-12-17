@@ -27,6 +27,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The agent skill: search for the whole product before its parts, run plain commands, install by the confirmed name.
 
 ### Fixed
+- An unexpected error in the judge or in the package check no longer loses the candidate list; the result is incomplete and
+  says why.
 - Downloads of Rust crates were shown as monthly, but ecosyste.ms counts them in total.
 - The hourly quota of ecosyste.ms is shared by all anonymous users and was often used up. Its facts now stay on disk for a
   week; when it is used up, older ones are used, nothing more is asked until it is renewed, one note says so, and downloads
