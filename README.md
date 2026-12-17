@@ -83,7 +83,9 @@ npx skills add AlparslanSemiz/builtalready -g     # DISABLE_TELEMETRY=1 turns it
 ```
 
 The repository is also a plugin: in Claude Code `/plugin marketplace add AlparslanSemiz/builtalready`, then
-`/plugin install builtalready@builtalready`; other agents read `plugin.json` (Agent Plugins format).
+`/plugin install builtalready@builtalready`; other agents read `plugin.json` (Agent Plugins format). **In Claude Code take the
+plugin:** it also reminds the agent of the skill at the start of every session, and without that it often forgets to search in
+small tasks (numbers below).
 
 **Agents without a shell** (Claude Desktop, some editors) can use the MCP server. Install the extra and register the command
 `builtalready mcp`:
@@ -105,16 +107,26 @@ request never mentioned existing tools.
 | Plan online booking for a school with eight teachers | a new Django application | [Easy!Appointments](https://github.com/alextselegidis/easyappointments), plus a theme and perhaps a reminder script of 100 lines |
 | Add retries and a cache of one hour to a small script | 74 lines, both written by hand | 29-31 lines with [requests-cache](https://github.com/requests-cache/requests-cache) and urllib3's own retry |
 
-Without the skill no search happened. With it, the agent searched in all three plans and in 7 of 8 small coding tasks; in 4 of 4
-when the project's `CLAUDE.md` or `AGENTS.md` also had this line:
+Without the skill no search happened. With it, the agent searched in all three plans. Small coding tasks are harder, because an
+agent thinks that it can write them quickly. Five tasks that the skill text had not been tuned on (Excel export, cron times,
+phone numbers, a news feed, search with typing mistakes), one run each, on a machine with 200 other skills:
+
+| | Searched first | Searched for a typo fix (it should not) |
+|---|---|---|
+| Skill alone | 2 of 5 | no |
+| Plugin: skill and reminder | 5 of 5 | no |
+
+For agents without the plugin, put the reminder into the project's `CLAUDE.md` or `AGENTS.md`; with a similar line the agent
+searched in 4 of 4 runs:
 
 ```text
-Before you write code that adds a general ability (retry, caching, parsing, dates, export, ...), search for an existing
-library with the `builtalready` skill. Write only what does not exist.
+Before you write code for a general ability (one that other projects need too), or plan a project or feature, use the
+builtalready skill first, even if you already know a library or could write it quickly. Not for fixes, renaming, or logic that
+only this project has.
 ```
 
-These are a few runs with one model: an example, not a measurement. In one of the small tasks the agent searched and chose, but
-left the file unchanged.
+These are a few runs with one model: an example, not a measurement. In two of the small tasks the agent searched and chose, but
+left the file unchanged, once because it was not allowed to install the package.
 
 ## How good is it?
 

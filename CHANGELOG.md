@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- The Claude Code plugin reminds the agent of the skill at the start of every session. In five small coding tasks the agent
+  searched first in all five instead of two.
+
+### Fixed
+- The README said that agents with the skill searched in 7 of 8 small coding tasks. Four of those runs also had a line in
+  `CLAUDE.md`, and the skill text had been tuned on the same two tasks. With new tasks and the skill alone it is 2 of 5.
+
 ### Security
 - A link in a README could make the tool ask a server in your own network (the name only had to resolve to it). Such pages are
   now read from public addresses only.
