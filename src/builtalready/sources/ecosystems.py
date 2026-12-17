@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import parsing
+from builtalready.core import package_records, parsing
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
@@ -68,7 +68,7 @@ def add(candidates: Iterable[parsing.Candidate], unavailable: dict[str, str]) ->
             if summary := package.result():
                 candidate.update(summary)
                 counts = ("monthly_downloads", "dependents", "total_downloads")
-                candidate["usage"] = parsing.usage_text(*map(candidate.get, counts))
+                candidate["usage"] = package_records.usage_text(*map(candidate.get, counts))
             if (count := lists.result()) is not None:
                 candidate["awesome"] = count
         except errors.ERRORS as error:
@@ -84,7 +84,7 @@ def _package(candidate: parsing.Candidate) -> dict[str, Any] | None:
     repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{candidate['name']}"})
 
     def facts(records: list[dict[str, Any]] | None) -> dict[str, Any]:
-        summary = parsing.package_summary(records or [])
+        summary = package_records.package_summary(records or [])
         return summary | ({"ecosystem": system} if summary else {})
 
     return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{ORDER}", list, facts)

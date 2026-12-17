@@ -3,7 +3,6 @@
 equals one without the index."""
 
 import contextlib
-import json
 import threading
 
 import pytest
@@ -180,28 +179,6 @@ def test_a_full_slot_verifies_no_other_candidate(monkeypatch, tmp_path):
     assert "unverified" not in result  # no non-GitHub candidate in the examined window
 
 
-def test_index_work_runs_concurrently_with_the_other_enrichment_of_the_product(monkeypatch, index):
-    """The verification of the index and `beside` (the deps.dev score) run at the same time:
-    each waits for the other."""
-    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
-    index_started, side_started = threading.Event(), threading.Event()
-    seen = []
-
-    def read(path, *_, **__):
-        index_started.set()
-        seen.append(side_started.wait(5))
-        return json.dumps({"full_name": path.removeprefix("repos/"), "stargazers_count": 1})
-
-    def side():
-        side_started.set()
-        seen.append(index_started.wait(5))
-
-    monkeypatch.setattr(slots.enrich.remote_search, "read_github", read)
-    result = _result(3)
-    slots.add(result, "backup", beside=side)
-    assert seen and all(seen) and len(result["candidates"]) == 5
-
-
 @pytest.mark.usefixtures("empty_network")
 def test_index_candidates_do_not_hide_an_incomplete_result(monkeypatch, index, tmp_path, capsys):
     """The product found no candidate and a source could not be scanned: the result is
@@ -290,25 +267,6 @@ def test_neighbors_come_from_the_first_two_candidates_at_most_three_each(monkeyp
     result = _result(3)
     slots.add_neighbors(result)
     assert result["hub_neighbors"] == ["a0/k0", "a0/k1", "a0/k2", "a1/k0", "a1/k1", "a1/k2"]
-
-
-def test_error_of_the_beside_job_goes_to_the_caller(monkeypatch, index):
-    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
-    fake_github(monkeypatch)
-
-    def broken():
-        raise ValueError("depsdev")
-
-    with pytest.raises(ValueError, match="depsdev"):
-        slots.add(_result(3), "backup", beside=broken)
-
-
-def test_beside_job_still_runs_when_the_index_is_off(monkeypatch, index):
-    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
-    monkeypatch.setenv("BUILTALREADY_HUBS", "0")
-    running = []
-    slots.add(_result(3), "backup", mode="pool", beside=lambda: running.append(1))
-    assert running == [1]
 
 
 def test_live_verification_is_at_most_four_per_query_and_the_first_round_is_concurrent(

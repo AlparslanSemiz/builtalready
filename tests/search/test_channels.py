@@ -147,7 +147,7 @@ def test_without_channel_files_the_result_equals_one_without_extra_channels(monk
         lambda *_: ([_candidate("o/a"), _candidate("o/b")], []),
     )
     with_channels, first = pipeline.scan("split pdf", model=mode), len(call)
-    monkeypatch.setattr(pipeline.slots, "add", lambda _s, _q, _k, side: side and side())
+    monkeypatch.setattr(pipeline.slots, "add", lambda *_: None)
     assert with_channels == pipeline.scan("split pdf", model=mode)
     assert call[:first] == call[first:]  # no extra live reads
 

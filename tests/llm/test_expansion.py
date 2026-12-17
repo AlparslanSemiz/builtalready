@@ -114,13 +114,13 @@ def test_queries_go_through_search_and_names_only_through_the_catalog(with_model
     expand(s, scan, counting(SUGGESTION)[0])
     assert scanned == SUGGESTION["queries"] and s["neighbors"] == ["cli", "sandbox"]
     names = [a["name"] for a in s["candidates"]]
-    assert names == ["z/w", "caddyserver/caddy", "x/y"]  # 0.5/12+1/11 > 1/11 > 0.5/11
+    assert names == ["caddyserver/caddy", "z/w", "x/y"]  # 2/11 > 0.5/12+1/11 > 0.5/11
     assert "made-up-tool" not in str(names) and "baska/caddy" not in names  # most stars
-    caddy = s["candidates"][1]
+    caddy = s["candidates"][0]
     assert (
         caddy["sources"] == ["model-name"] and caddy["stars"] == 60000
     )  # stale count from the catalog
-    assert "model-query" in s["candidates"][0]["sources"] and s["unavailable"] == {"npm": "429"}
+    assert "model-query" in s["candidates"][1]["sources"] and s["unavailable"] == {"npm": "429"}
     assert "model" in s["sources_checked"] and "1/3 found in the catalog" in s["model"]
 
 

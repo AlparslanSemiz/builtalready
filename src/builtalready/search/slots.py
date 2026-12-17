@@ -15,13 +15,10 @@ the channel files or without the embeddings package, the result equals one witho
 channels."""
 
 import contextlib
-import functools
-from collections.abc import Callable
-from typing import Any, Literal, NamedTuple, cast
+from typing import Any, Literal, NamedTuple
 
 from builtalready.core import hub_text
 from builtalready.core.parsing import Candidate, empty_candidate, is_repo
-from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels
 from builtalready.sources import catalog, enrich, hub_index
@@ -29,7 +26,8 @@ from builtalready.sources import catalog, enrich, hub_index
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table
 NEIGHBORS_OF_TOP, NEIGHBORS_PER = 2, 3  # leading candidates with neighbors; neighbors per candidate
-Mode = Literal["", "pool", "deep"]  # pool: judged run; deep: pool and the embeddings channel
+# pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
+Mode = Literal["", "pool", "deep", "check"]
 
 
 class Prepared(NamedTuple):
@@ -208,30 +206,16 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
     )
 
 
-def add(
-    result: dict[str, Any], query: str, mode: Mode = "", beside: Callable[[], object] | None = None
-) -> None:
-    """Gate of the product: the slots (the preparation runs together with `beside`, another
-    enrichment of the product; its error goes to the caller). In `pool` or `deep` mode the
-    channel candidates and the hub neighbors also go to the judge pool, and in `deep` mode the
-    embeddings channel too."""
-    prepare_future, beside_future = concurrency.run_concurrently(
-        [
-            functools.partial(prepare, query, list(result["candidates"]), mode == "deep"),
-            beside or _empty,
-        ]
-    )
-    beside_future.result()
-    # the two jobs share only the type `object`
-    prepared = cast("Prepared", prepare_future.result())
+def add(result: dict[str, Any], query: str, mode: Mode = "") -> None:
+    """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
+    neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
+    the relevance check; `deep` and `check` use the embeddings channel too."""
+    prepared = prepare(query, list(result["candidates"]), mode in ("deep", "check"))
     _place(result, prepared)
     if mode:
-        channels.into_pool(result, prepared.lists)
+        channels.into_pool(result, prepared.lists, for_check=mode == "check")
+    if mode in ("pool", "deep"):
         add_neighbors(result)
-
-
-def _empty() -> None:
-    """Nothing to run beside."""
 
 
 def _place(result: dict[str, Any], prepared: Prepared) -> None:

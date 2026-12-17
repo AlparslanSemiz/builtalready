@@ -11,6 +11,7 @@ builtalready works without any configuration. These environment variables change
 | `BUILTALREADY_JUDGE_FAMILY` | `codex`, `claude` | only this family judges (default: preferably the one that did not search) |
 | `BUILTALREADY_JUDGE_MODEL` | model name | Claude model of the judge (default: `sonnet`) |
 | `BUILTALREADY_WEB` | `codex`, `claude`, `auto`, `both`, `0` | web search in quick searches too; `auto`: one family, the other as a fallback (default: `both` in deep searches) |
+| `BUILTALREADY_RELEVANCE` | `0` | no relevance check at the end of a quick search (it takes about 4 seconds) |
 | `BUILTALREADY_HUBS` | `0` | ignore the index of curated lists |
 
 Single files can live elsewhere; `builtalready status` shows where each one is.

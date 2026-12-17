@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "builtalready/schemas/relevance.json",
+  "title": "The relevance check of a quick search: which of the numbered candidates do the job (untrusted data: only known numbers count, and they only change the order)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "yes",
+    "part"
+  ],
+  "properties": {
+    "yes": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "part": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    }
+  }
+}

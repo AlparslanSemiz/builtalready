@@ -6,7 +6,8 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import parsing, quality, ranking
+from builtalready.core import package_records, parsing, quality, ranking
+from builtalready.infra.files import read_toml
 
 DICTIONARY = {
     "filler": ["to", "a", "tool"],
@@ -61,11 +62,11 @@ def test_package_resolves_to_its_repository_and_merges_with_the_github_candidate
         candidates, [repo("o/X", 5, "x") | {"rrf": ranking.rrf(1)}], "github-search"
     )
     parsing.add_candidates(
-        candidates, [parsing.npm_candidate(npm, _parse) | {"rrf": ranking.rrf(2)}], "npm"
+        candidates, [package_records.npm_candidate(npm, _parse) | {"rrf": ranking.rrf(2)}], "npm"
     )
     parsing.add_candidates(
         candidates,
-        [parsing.crate_candidate({"name": "solo", "recent_downloads": 30}, _parse)],
+        [package_records.crate_candidate({"name": "solo", "recent_downloads": 30}, _parse)],
         "crates.io",
     )
     assert candidates["o/x"]["sources"] == ["github-search", "npm"]
@@ -278,6 +279,29 @@ def test_fuse_fills_question_mark_cells_from_later_lists_without_changing_order(
     filled = next(a for a in result if a["name"] == "o/a")
     assert filled is brew and (filled["stars"], filled["license"]) == (900, "MIT")
     assert filled["description"] == "JSON Schema CLI" and filled["last_push"] == "?"
+
+
+@pytest.mark.parametrize(
+    ("query", "terms"),
+    [
+        ("open source Calendly alternative", ["calendly", "alternative"]),
+        ("weekly anomaly detection with plotly", ["weekly", "anomaly", "detection", "plotly"]),
+        ("automatically and quickly rename files, fully offline", ["rename", "files", "offline"]),
+        ("a command line tool to send e-mails", ["cli", "send", "emails"]),
+        ("self hosted, open-source, self-hostable wiki", ["self-hosted", "wiki"]),
+    ],
+)
+def test_names_are_no_adverbs_and_phrases_are_one_term(query, terms):
+    """Queries of real agents: "Calendly" was dropped as an adverb, and "open source" as two words
+    brought the most starred repositories of GitHub."""
+    dictionary = read_toml("dictionary.toml")
+    assert ranking.parse_terms(query, dictionary)[0] == terms
+
+
+def test_a_hyphen_in_the_query_matches_text_with_and_without_it():
+    groups = ranking.term_groups("self-hosted wiki", read_toml("dictionary.toml"))
+    for text in ("a self-hosted wiki", "Self hosted wiki", "wiki selfhosted"):
+        assert ranking.relevance({"name": "o/a", "text": text}, groups) == 1
 
 
 def test_turkish_capital_dotted_i_does_not_break_search_terms():

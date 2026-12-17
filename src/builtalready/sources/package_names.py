@@ -8,7 +8,7 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import ownership, parsing
+from builtalready.core import ownership, package_records, parsing
 from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -152,7 +152,7 @@ def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -
     count = _downloads(item)
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
-        candidate["usage"] = parsing.usage_text(count, candidate.get("dependents"))
+        candidate["usage"] = package_records.usage_text(count, candidate.get("dependents"))
 
 
 def _downloads(item: Stated) -> int | None:

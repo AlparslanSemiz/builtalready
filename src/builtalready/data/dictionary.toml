@@ -3,7 +3,7 @@
 # and software terms; no tool name is ever written here (that would make the golden set easy).
 # A new synonym comes from a real miss and is measured with `--exam`.
 
-# filler words that stay out of the search (adverbs ending in -ly drop too)
+# filler words that stay out of the search (common adverbs drop too: `core.ranking.ADVERB`)
 filler = [
   # Snowball English stop word list (snowballstem.org/algorithms/english/stop.txt, BSD-3;
   # without the words that have an apostrophe)
@@ -39,6 +39,9 @@ generic_topics = [
 
 # synonyms: word -> word(s) to try instead; the first one is used in the synonym variant
 [synonyms]
+self-hosted = ["selfhosted", "self-hosting"]
+cli = ["command line"]
+email = ["mail"]
 eval = ["evaluation"]
 evaluation = ["eval"]
 scanner = ["scanning"]
@@ -61,3 +64,16 @@ manager = ["management"]
 secrets = ["secret"]
 hooks = ["hook"]
 sandbox = ["sandboxing"]
+
+# phrases that are written as one search word, or dropped (searched as two words, "open source"
+# brought the most starred repositories of GitHub)
+[phrases]
+"open source" = ""
+"open sourced" = ""
+"command line" = "cli"
+"command-line" = "cli"
+"self hosted" = "self-hosted"
+"self-hostable" = "self-hosted"
+"e-mail" = "email"
+"e-mails" = "emails"
+"real time" = "real-time"
