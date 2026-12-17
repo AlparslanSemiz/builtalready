@@ -1,6 +1,6 @@
 ---
 name: builtalready
-description: Find existing open-source tools before writing code. Use BEFORE starting or planning a project, feature, module, script, dependency or infrastructure choice; split the work into parts, search for the whole and for each part, combine good existing tools, and write only what does not exist.
+description: Find existing open-source tools and libraries before writing code. Use BEFORE you write or change code that adds a general ability (retry, caching, rate limits, parsing, dates, validation, export, e-mail, scheduling, search, login, charts, UI components, command lines, deployment …), even a small one in an existing file, before adding a dependency, and before planning a project or feature. It finds good tools to combine, so that you write only what does not exist.
 ---
 
 # builtalready: reuse before you build
@@ -16,8 +16,12 @@ command per need, without loops or variables; several commands can run at the sa
 
 ## When
 
-Before every plan, new file, module, script, dependency or service that somebody may have built already. Not needed for a
-few lines, a small change to existing code, or things the standard library does.
+- Before every plan, new project, feature, service or dependency.
+- **Before code that adds a general ability, also in an existing file.** "Retry with growing waits", "cache for an hour",
+  "parse this format", "send a mail", "show a table": somebody maintains that already. One quick search per ability takes 20
+  seconds; hand-written versions cost bugs and upkeep.
+- Not needed for logic that only this project has, for renaming, fixing or moving code, or when the standard library does
+  it in a line or two.
 
 ## A new project or a large feature: assemble it like an architect
 
