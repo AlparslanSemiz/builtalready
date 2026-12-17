@@ -19,7 +19,7 @@ COMMANDS = {  # name: (module, function)
     "mcp": ("builtalready.cli.mcp_server", "main"),
     "news": ("builtalready.news.scan", "main"),
     "build-catalog": ("builtalready.builders.catalog_builder", "main"),
-    "build-fresh-catalog": ("builtalready.builders.catalog_builder", "fresh"),
+    "build-fresh-catalog": ("builtalready.builders.fresh_builder", "main"),
     "build-needs": ("builtalready.builders.needs_builder", "main"),
     "build-hubs": ("builtalready.builders.hub_builder", "main"),
     "build-embeddings": ("builtalready.builders.embedding_builder", "main"),

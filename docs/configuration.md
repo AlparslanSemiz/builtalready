@@ -19,6 +19,7 @@ Single files can live elsewhere; `builtalready status` shows where each one is.
 |---|---|
 | `BUILTALREADY_CATALOG` | catalog |
 | `BUILTALREADY_FRESH_CATALOG` | fresh catalog |
+| `BUILTALREADY_SMALL_REPOSITORIES` | small repositories of the dump, part of the fresh catalog |
 | `BUILTALREADY_HUB_INDEX` | index of curated lists |
 | `BUILTALREADY_NEEDS` | need texts |
 | `BUILTALREADY_EMBEDDINGS` | embedding index |

@@ -5,52 +5,49 @@ Source: the OSSInsight (PingCAP) GitHub repository dump on Hugging Face, `ossins
 `builtalready build-catalog [--threshold 50]`. DuckDB is needed only here and is not a locked
 dependency. It downloads its own `httpfs` extension and reads Hugging Face with its own client,
 outside `infra.net` (this hand command is the only one with such traffic; the search uses none).
-Steps: (1) filter the 29 Parquet files remotely (stars >= threshold, no forks, no deleted; only the
-needed columns), one result file each in a work directory, an existing one is skipped so an
-interrupted run resumes, with `WAIT` seconds per file and `BACKOFF` seconds after a 429 (the
-anonymous Hugging Face limit; about 30 minutes); (2) join the topics from one file; (3) join the
-Homebrew description by repository name; (4) write SQLite FTS5 (porter) to a temporary file and
-move it into place.
-
-The fresh catalog (`fresh`, `builtalready build-fresh-catalog`) holds repositories with at least 10
-stars that the frozen catalog lacks (small tools born or grown after the dump), in the same schema
-at `catalog.fresh_path()`. Source: the public read-only ClickHouse playground (`play`, no key),
-table `github_repos_history`, timed snapshots of GitHub repository metadata (since 2024-06); the
-last snapshot of each repository counts. It is read through `infra.net` in `FRESH_CHUNK` gzip TSV
-parts split by name hash (about 1 minute, 110 MB). It is rebuilt completely every week, not
-incrementally; `meta.last_snapshot` tells how fresh the source is."""
+Steps: (1) filter the 29 Parquet files remotely (`KEPT`: no forks, no deleted; stars >= threshold,
+or a small repository that is alive; only the needed columns), one result file each in a work
+directory, an existing one is skipped so an interrupted run resumes, with `WAIT` seconds per file
+and `BACKOFF` seconds after a 429 (the anonymous Hugging Face limit; about 30 minutes); (2) join
+the topics from one file; (3) join the Homebrew description by repository name; (4) write SQLite
+FTS5 (porter) to a temporary file and move it into place; (5) write the small repositories
+(`SMALL_STARS`+ stars, pushed since `SMALL_SINCE`, with a description) as TSV for the fresh
+catalog."""
 
 import argparse
 import contextlib
+import gzip
 import pathlib
 import re
 import sqlite3
 import time
-import urllib.parse
-import zlib
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.infra.net import Unavailable, fetch_bytes
+from builtalready.infra import paths
 from builtalready.sources import catalog, homebrew
 
 DUMP = "hf://datasets/ossinsight/github-repos"
 FILE_COUNT, WAIT, BACKOFF, TRIAL = 29, 45, 120, 4
 sleep = time.sleep  # tests replace it with a fake
 CHUNK = 50_000
+SMALL_STARS, SMALL_SINCE = 10, "2024-10-22"  # two years before the dump froze
 # Threshold and address come from code (no user text); DuckDB table functions take no parameters.
+KEPT = (
+    "NOT coalesce(is_fork, false) AND NOT coalesce(is_deleted, false) AND (stars >= {threshold} "
+    f"OR (stars >= {SMALL_STARS} AND pushed_at >= '{SMALL_SINCE}' AND length(description) > 0))"
+)
 FILTERS = (
     "COPY (SELECT repo_id, repo_name, description, primary_language AS language, "
     "license AS license, stars, is_archived AS archived, pushed_at "
-    "FROM read_parquet('{address}') "
-    "WHERE stars >= {threshold} AND NOT coalesce(is_fork, false) "
-    "AND NOT coalesce(is_deleted, false)) "
+    "FROM read_parquet('{address}') WHERE " + KEPT + ") "
     "TO '{target}' (FORMAT parquet)"
 )
 # Topics are collected only for the filtered repositories (SEMI JOIN), a small part of 71 M rows.
 READ = (
-    "WITH r AS (SELECT * FROM read_parquet('{filtered}/*.parquet', union_by_name=true)), "
+    "WITH r AS (SELECT * FROM read_parquet('{filtered}/*.parquet', union_by_name=true) "
+    "WHERE stars {range}), "
     "k AS (SELECT t.repo_id, string_agg(t.topic, ' ' ORDER BY t.topic) AS topics "
     "FROM read_parquet('{topic}') t SEMI JOIN r USING (repo_id) GROUP BY 1) "
     "SELECT r.repo_id, r.repo_name, r.description, k.topics, r.stars, r.license, r.language, "
@@ -172,12 +169,26 @@ def _parts(rows: Iterable[tuple]) -> Iterator[list[tuple]]:
         yield chunk
 
 
-def _read(connection: Any, filtered: pathlib.Path) -> Iterator[tuple]:
-    cursor = connection.execute(
-        READ.format(filtered=filtered, topic=f"{DUMP}/github_repo_topics/*.parquet")
-    )
+def _read(connection: Any, filtered: pathlib.Path, stars: str) -> Iterator[tuple]:
+    """The filtered rows with their topics; `stars` is a comparison such as `>= 50`."""
+    topic = f"{DUMP}/github_repo_topics/*.parquet"
+    cursor = connection.execute(READ.format(filtered=filtered, topic=topic, range=stars))
     while chunk := cursor.fetchmany(CHUNK):
         yield from chunk
+
+
+def write_small(output: pathlib.Path, rows: Iterable[tuple]) -> int:
+    """Write the small repositories as gzip TSV, the form of the fresh catalog's source
+    (`fresh_builder.fresh_rows`); return their count."""
+    temp, count = output.with_suffix(".tmp"), 0
+    with gzip.open(temp, "wt", encoding="utf-8") as file:
+        for _, name, description, topics, stars, license_key, language, pushed, archived in rows:
+            texts = (" ".join(str(text or "").split()) for text in (description, topics))
+            cells = (name, *texts, stars, license_key or "", language or "", (pushed or "")[:10])
+            file.write("\t".join(map(str, (*cells, int(bool(archived)), catalog.FROZEN))) + "\n")
+            count += 1
+    temp.replace(output)
+    return count
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -194,82 +205,11 @@ def main(argv: list[str] | None = None) -> None:
     brew, _ = homebrew.brew_index()
     metadata = {"sources": catalog.ATTRIBUTION, "url": DUMP, "threshold": str(args.threshold)}
     metadata["date"] = datetime.now(UTC).date().isoformat()
-    count = write(args.output, _read(connection, filtered), brew_mapping(brew), metadata)
-    print(f"{args.output}: {count} repositories")
-
-
-FRESH_ADDRESS = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
-FRESH_THRESHOLD, FRESH_CHUNK = 10, 8  # minimum stars; number of parts
-FRESH_MAX, FRESH_ENABLED = 64 << 20, 256 << 20  # bytes of a part: compressed, unpacked
-# Threshold and part come from code (int). TSVRaw has no escapes, so tabs and newlines are removed
-# from the text. Aliases: d description, k topics, y stars, l license, lang language, p push date,
-# a archived, f fork, z snapshot time.
-FRESH_QUERY = (
-    "SELECT full_name, substring(replaceRegexpAll(d, '[\t\n\r]', ' '), 1, 300), "
-    "replaceRegexpAll(arrayStringConcat(k, ' '), '[\t\n\r]', ' '), y, l, lang, toString(p), "
-    "toUInt8(a), toString(z) FROM (SELECT full_name, argMax(description, time) d, "
-    "argMax(topics, time) k, argMax(stargazers_count, time) y, argMax(license_key, time) l, "
-    "argMax(language, time) lang, toDate(argMax(pushed_at, time)) p, argMax(archived, time) a, "
-    "argMax(fork, time) f, max(time) z FROM github_repos_history "
-    "WHERE cityHash64(full_name) % {chunk_count} = {chunk} GROUP BY full_name) "
-    "WHERE y >= {threshold} AND NOT f FORMAT TSVRaw"
-)
-
-
-def fresh_rows(text: str, in_catalog: Collection[str], metadata: dict[str, str]) -> Iterator[tuple]:
-    """Turn TSV lines into catalog rows (name, description, topics, stars, license, language, push,
-    archived).
-
-    A repository that is already in the catalog and a malformed line are skipped. The latest
-    snapshot time goes to `metadata["last_snapshot"]` (`write` stores it after the rows)."""
-    for cells in (row.split("\t") for row in text.splitlines()):
-        if len(cells) != 9 or not cells[3].isdigit() or cells[0].lower() in in_catalog:
-            continue
-        name, description, topics, stars, license_key, language, push, archived, snapshot = cells
-        metadata["last_snapshot"] = max(metadata.get("last_snapshot", ""), snapshot)
-        yield name, description, topics, int(stars), license_key, language, push, archived == "1"
-
-
-def _fresh_part(part: int, threshold: int) -> str:
-    """Return the TSV body of one part, unpacked."""
-    query = FRESH_QUERY.format(chunk_count=FRESH_CHUNK, chunk=int(part), threshold=int(threshold))
-    address = FRESH_ADDRESS + urllib.parse.quote(query)
-    body = fetch_bytes(address, {"Accept-Encoding": "gzip"}, FRESH_MAX)
-    if body[:2] == b"\x1f\x8b":
-        # gzip, unpacked with a limit: a compression bomb cannot eat memory
-        decoder = zlib.decompressobj(wbits=31)
-        body = decoder.decompress(body, FRESH_ENABLED)
-        if decoder.unconsumed_tail:
-            raise Unavailable(f"unpacked fresh catalog part exceeds {FRESH_ENABLED >> 20} MB")
-    return body.decode("utf-8", "replace")
-
-
-def fresh(argv: list[str] | None = None) -> None:
-    """Command line (`builtalready build-fresh-catalog`): download the parts, write the repositories
-    that the catalog lacks."""
-    parser = argparse.ArgumentParser(
-        prog="builtalready build-fresh-catalog", description="Build the fresh catalog."
-    )
-    parser.add_argument("--threshold", type=int, default=FRESH_THRESHOLD, help="minimum stars")
-    parser.add_argument("--output", type=pathlib.Path, default=catalog.fresh_path())
-    args = parser.parse_args(argv)
-    in_catalog = catalog.names()
-    metadata = {
-        "sources": catalog.FRESH_ATTRIBUTION,
-        "url": FRESH_ADDRESS,
-        "threshold": str(args.threshold),
-    }
-    metadata["date"] = datetime.now(UTC).date().isoformat()
-    rows = (
-        row
-        for part in range(FRESH_CHUNK)
-        for row in fresh_rows(_fresh_part(part, args.threshold), in_catalog, metadata)
-    )
-    count = write(args.output, ((row_id, *row) for row_id, row in enumerate(rows, 1)), {}, metadata)
-    print(
-        f"{args.output}: {count} repositories "
-        f"(latest snapshot of the source {metadata.get('last_snapshot', '?')})"
-    )
+    rows = _read(connection, filtered, f">= {args.threshold}")
+    count = write(args.output, rows, brew_mapping(brew), metadata)
+    small = paths.FILES["small-repositories"].path()
+    small_count = write_small(small, _read(connection, filtered, f"< {args.threshold}"))
+    print(f"{args.output}: {count} repositories; {small}: {small_count} small ones")
 
 
 if __name__ == "__main__":

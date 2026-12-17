@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from builtalready.builders import catalog_builder
+from builtalready.builders import catalog_builder, fresh_builder
 from builtalready.cli import find
 from builtalready.core import judging, quality, render, spec_rules
 from builtalready.core.parsing import empty_candidate
@@ -238,7 +238,7 @@ def test_fresh_rows_skip_what_the_catalog_has_and_broken_rows():
     ]
     text = "\n".join(lines)
     metadata = {}
-    rows = list(catalog_builder.fresh_rows(text, {"old/tool"}, metadata))
+    rows = list(fresh_builder.fresh_rows(text, {"old/tool"}, metadata))
     assert rows == [("new/tool", "split pdf pages", "pdf", 12, "mit", "Go", "2026-11-01", False)]
     assert metadata == {"last_snapshot": "2026-11-19 09:00:00"}
 
@@ -248,12 +248,19 @@ def test_fresh_build_writes_a_searchable_file_from_fake_parts_without_a_network(
 ):
     row = "new/pdfcut\tsplit pdf pages\tpdf\t12\tmit\tGo\t2026-11-01\t1\t2026-11-19 09:00:00"
     monkeypatch.setattr(
-        catalog_builder, "_fresh_part", lambda chunk, _threshold: row if chunk == 0 else ""
+        fresh_builder, "_fresh_part", lambda chunk, _threshold: row if chunk == 0 else ""
     )
-    output = tmp_path / "fresh.db"
-    catalog_builder.fresh(["--output", str(output)])
+    output, small = tmp_path / "fresh.db", tmp_path / "small.tsv.gz"
+    monkeypatch.setenv("BUILTALREADY_SMALL_REPOSITORIES", str(small))
+    old = (1, "New/PdfCut", "old row", None, 11, None, None, "2026-01-01 10:00:00", False)
+    tiny = (2, "o/pdftiny", "join\tpdf\nfiles", "pdf", 14, "mit", "Go", "2026-01-01", None)
+    assert catalog_builder.write_small(small, [old, tiny]) == 2
+    fresh_builder.main(["--output", str(output)])
     found = catalog.search_catalog([{"pdf"}], None, output, catalog.STARLESS)
-    assert _names(found) == ["new/pdfcut"] and found[0]["catalog"]["archived"]
+    by_name = {candidate["name"]: candidate for candidate in found}
+    assert set(by_name) == {"new/pdfcut", "o/pdftiny"}  # the newer row of a repository wins
+    assert by_name["new/pdfcut"]["catalog"]["archived"]
+    assert by_name["o/pdftiny"]["description"] == "join pdf files"
     assert catalog.metadata(output)["last_snapshot"] == "2026-11-19 09:00:00"
 
 
@@ -261,8 +268,8 @@ def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):
     """A gzip body is unpacked; if the unpacked size passes `FRESH_ENABLED` (a zip bomb) it does
     not count as read."""
     body = gzip.compress(b"a/b\tshort\n" * 100)
-    monkeypatch.setattr(catalog_builder, "fetch_bytes", lambda *_: body)
-    assert catalog_builder._fresh_part(0, 10).startswith("a/b\tshort")
-    monkeypatch.setattr(catalog_builder, "FRESH_ENABLED", 50)
+    monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body)
+    assert fresh_builder._fresh_part(0, 10).startswith("a/b\tshort")
+    monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 50)
     with pytest.raises(Unavailable, match="exceeds"):
-        catalog_builder._fresh_part(0, 10)
+        fresh_builder._fresh_part(0, 10)
