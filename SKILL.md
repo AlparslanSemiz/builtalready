@@ -32,6 +32,9 @@ Gerekmez: birkaç satırlık düzeltme, var olan modüle küçük ekleme, standa
   o yüzden anahtarla); şartı ayrı vermek istersen
   `--amac "<iş>" --kisit "<olmazsa olmaz>" --haric "<istenmeyen>"`.
 - Model CLI'ı yoksa ya da istemiyorsan `--modelsiz` (İngilizce sor: Türkçe modelsiz zayıf).
+- **Çıkış 3 ve neden "sınır dolu" ise:** iki modelin de kullanım sınırı doludur, sonuç zayıftır. İhtiyacı
+  kendin 2-5 sözcüklük İngilizce aramaya çevir, iki üç ayrı söyleyişle `--modelsiz` sor, adayları
+  README'lerinden kendin doğrula; önemli seçimi sınır açılınca `--derin` ile yinele.
 
 Aklındaki çözümü değil ihtiyacı yaz ("hook guard" değil "yıkıcı komutu çalışmadan engelle").
 
