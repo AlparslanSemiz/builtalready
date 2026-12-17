@@ -42,4 +42,4 @@ Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m s
 ## Versions
 
 `main` is always releasable. Add a line to `CHANGELOG.md` under "Unreleased" with every change a user can notice. A release
-is a tag `vX.Y.Z` that matches the version in `pyproject.toml`; the release workflow builds and publishes it.
+is a tag `vX.Y.Z` that matches the version in `pyproject.toml` and the two `plugin.json` files; the release workflow builds and publishes it.

@@ -52,12 +52,14 @@ command per need, without loops or variables; several commands can run at the sa
 |---|---|
 | `use` | The job and all conditions are proven by the tool's own text (`evidence`). Read `judge.details.risks` and `exclusions_unknown`, then try it. |
 | `verify` | It does the job; check the open points in `judge.details.verify` yourself. |
-| `partial` | Nothing proven does the whole job. Take a part or fork. |
+| `partial` | Nothing proven does the whole job. Take a part, fork, or contribute the missing piece if the project is alive and one small feature is all that is missing. |
 | `no-strong-candidate` | Nothing proven among what was checked. Ask once more in other words before you build. |
 | `inconclusive` or null | The search or the judge was incomplete (`reason`). Run it again; do not decide on this. |
 
 **Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
-means that nothing on the repository's side names it; look at the project's own install instructions first.
+means that nothing on the repository's side names it; look at the project's own install instructions first. Scan such a
+package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
+`uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
 
 **Note the choice** once it is made: `builtalready chose <owner/name> --for "<part>"`, or `builtalready chose none --for "<part>"
 --why "<reason>"` if you build the part yourself. It stays on this machine and shows how often a search helps.

@@ -1,6 +1,8 @@
 """The documentation keeps up with the code: variables, commands and links."""
 
+import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -31,3 +33,9 @@ def test_documented_commands_flags_and_links_exist(page):
             assert set(re.findall(r"(?<!\S)--[a-z-]+", line)) <= flags, line
     for link in re.findall(r"\]\((?!https?://|#)([^)#]+)", text):
         assert (page.parent / link).exists(), link
+
+
+def test_plugin_files_have_the_version_of_the_package():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    for file in ("plugin.json", ".claude-plugin/plugin.json"):
+        assert json.loads((ROOT / file).read_text())["version"] == version, file
