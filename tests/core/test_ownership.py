@@ -99,3 +99,26 @@ def test_the_table_warns_about_a_name_without_proof():
     lines = ownership.lines([{"name": "o/a", "packages": [entry]}, {"name": "o/b"}])
     assert lines == ["", "Packages:", "- o/a: x\\|y (npm, NOT confirmed)"]
     assert ownership.lines([{"name": "o/b"}]) == []
+
+
+def test_only_go_modules_inside_the_repository_are_their_own_proof():
+    def inside(ecosystem, name):
+        return ownership.is_module_of(ownership.Stated(ecosystem, name, "manifest"), "Foo/bar")
+
+    assert inside("go", "github.com/foo/bar") and inside("go", "github.com/foo/bar/v2")
+    assert not inside("go", "github.com/foo/bar-evil") and not inside("npm", "github.com/foo/bar")
+
+
+def test_casks_count_like_formulas_and_capitals_do_not_matter():
+    def order(*packages):
+        found = [{"manager": m, "name": n, "confirmed_by": "x"} for m, n in packages]
+        return [package["name"] for package in ownership.in_order(found, "org/mytool")]
+
+    assert order(("brew --cask", "other"), ("npm", "mytool")) == ["mytool", "other"]
+    assert order(("brew", "MyTool"), ("npm", "mytool")) == ["MyTool", "mytool"]
+
+
+def test_a_package_name_cannot_be_a_link():
+    package = {"name": "x[y](https://evil.example)", "manager": "go", "confirmed_by": "manifest"}
+    text = "\n".join(ownership.lines([{"name": "o/r", "packages": [package]}]))
+    assert r"x\[y\]\(https://evil.example\) (go" in text

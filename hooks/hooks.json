@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Before you write code for a general ability (one that other projects need too), or plan a project or feature, use the builtalready skill first, even if you already know a library or could write it quickly. Not for fixes, renaming, or logic that only this project has.'"
+          }
+        ]
+      }
+    ]
+  }
+}

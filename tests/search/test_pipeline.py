@@ -256,6 +256,7 @@ def test_starred_source_is_optional_and_matches_are_marked(monkeypatch):
     assert "starred" not in pipeline.scan(QUERY)["sources_checked"]
     candidates = {a["name"]: a for a in pipeline.scan(QUERY, starred=True)["candidates"]}
     assert "starred" in candidates["s/guard"]["sources"] and "s/game" not in candidates
+    assert all(star["sources"] == [] for star in pipeline.remote_search.stars_of())  # cached list
     monkeypatch.setattr(pipeline.remote_search, "github", first)  # no login: 404
     pipeline.remote_search.stars_of.cache_clear()
     assert "starred" in pipeline.scan(QUERY, starred=True)["unavailable"]

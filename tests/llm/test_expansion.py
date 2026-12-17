@@ -154,6 +154,15 @@ def test_on_a_name_clash_the_repo_matching_the_need_wins_else_none(with_model):
 def test_single_word_skips_the_model_and_no_model_reason_is_in_the_table(with_model, monkeypatch):
     monkeypatch.setattr(expansion, "suggest", lambda *a: pytest.fail("model for a single word"))
     assert pipeline.scan("traefik")["model"] == ""
+    asked = []
+
+    def suggest(query, *_, **__):
+        asked.append(query)
+        raise expansion.ModelUnavailable("none")
+
+    monkeypatch.setattr(expansion, "suggest", suggest)
+    pipeline.scan("traefik", model=expansion.ModelPlan(deep=True))
+    assert asked == ["traefik"]  # the judge needs conditions, also for one word
     result = pipeline.scan(SENTENCE, model=False)
     assert "model unavailable: off (--no-model)" in find.table(result)
 

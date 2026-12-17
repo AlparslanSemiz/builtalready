@@ -29,6 +29,22 @@ CHUNK = 12  # candidates per call; chunks run together (46 candidates in one cal
 WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused list
 
 
+def _ask(
+    result: dict[str, Any], conditions: list[spec_rules.Condition],
+    pool: list[tuple[int, dict[str, Any]]], ask: judge_calls.Asker | None,
+) -> tuple[calls.Answer, str, str]:  # fmt: skip
+    """The judge's answer, model and note; nobody is asked about an empty pool."""
+    if not pool:
+        return calls.Answer({"items": []}, "", "-", []), "-", ""
+    prompts = [
+        judging.build_prompt(
+            result["spec"], conditions, pool[start : start + CHUNK], result["query"]
+        )
+        for start in range(0, len(pool), CHUNK)
+    ]
+    return judge_calls.ask_judges(prompts, judge_calls.searchers(result), ask)
+
+
 def evaluate(
     result: dict[str, Any], ask: judge_calls.Asker | None = None, deep: bool = False
 ) -> None:
@@ -42,16 +58,8 @@ def evaluate(
     screened = relevance.screen(result, candidates) if deep else candidates
     pool = judging.numbered(screened)
     unreadable = read_readmes(screened, deep)
-    prompts = [
-        judging.build_prompt(
-            result["spec"], conditions, pool[start : start + CHUNK], result["query"]
-        )
-        for start in range(0, len(pool), CHUNK)
-    ]
     try:
-        judge, model, family_note = judge_calls.ask_judges(
-            prompts, judge_calls.searchers(result), ask
-        )
+        judge, model, family_note = _ask(result, conditions, pool, ask)
     except calls.ModelUnavailable as error:
         routing.record(result, "judge", "-", [str(error)])
         result["judge"] = {"verdict": None, "reason": f"judge unavailable: {error}"}

@@ -1,10 +1,10 @@
 """Conditions in the need (pure).
 
-Excluded terms are removed from search queries, so "without Docker" does not pull the excluded
-tool up. A language gate also sends Turkish queries and short queries with a negative condition
-to the model. The word lists hold general Turkish and English function words on purpose (they
-parse Turkish queries); no tool or exam query is named. The Turkish dotless i and the typographic
-apostrophe are written as escapes only because ruff flags them as confusable.
+Excluded terms are removed from search queries, so "without Docker" does not pull the excluded tool
+up. A language gate also sends queries in other languages and short queries with a negative
+condition to the model. The word lists hold general Turkish and English function words on purpose
+(they parse Turkish queries); no tool or exam query is named. The Turkish dotless i and the
+typographic apostrophe are written as escapes only because ruff flags them as confusable.
 """
 
 import re
@@ -20,6 +20,12 @@ TR_WORDS = frozenset(  # words that are also English ("her", "de") are left out
      "araci", "kütüphane", "kutuphane", "bana", "nas\u0131l", "nasil", "hangi", "tüm", "tum",
      "çok", "cok", "olmal\u0131", "olmali", "yerel", "dosya", "otomatik", "kendi"}
 )  # fmt: skip
+# function words and "tool", "library" of other languages; words that are also English are left out
+OTHER_WORDS = frozenset(
+    {"für", "und", "zum", "zur", "eine", "einen", "einem", "eigenen", "nicht", "ohne", "oder",
+     "werkzeug", "bibliothek", "avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una",
+     "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta"}
+)  # fmt: skip
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
              "inde")  # fmt: skip
@@ -34,13 +40,15 @@ def _root(word: str) -> str:
 
 def is_non_english(text: str) -> bool:
     """Tell whether the need is probably not in English: at least a third of its words have a
-    non-ASCII letter, or one is a common Turkish word or (6+ letters) has a Turkish suffix. A
-    single borrowed word ("naïve bayes classifier library") does not count."""
+    non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
+    word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
+    library") does not count."""
     words = [_root(word) for word in WORD.findall(text)]
     foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
         return True
-    return any(word in TR_WORDS or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)
+    common = TR_WORDS | OTHER_WORDS
+    return any(word in common or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)
 
 
 def is_conditional(text: str) -> bool:

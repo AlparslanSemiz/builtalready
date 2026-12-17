@@ -118,9 +118,13 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
         data = json.loads(prompt.split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
         violating = [{"c": c, "s": "violated", "q": "does not lint markdown or fix files"}
                  for c in (1, 2)]  # fmt: skip
-        return {"items": [{"id": v["id"], "checks": violating, "why": "w"} for v in data]}
+        answers = {v["name"]: {"id": v["id"], "checks": violating, "why": "w"} for v in data}
+        twice = answers["o/z"] | {"why": "again"}
+        del answers["o/a"]  # no answer
+        return {"items": [*answers.values(), twice]}
 
-    (labels, states), _ = second_look.run(s, condition, judgment, ask)
+    (labels, states), note = second_look.run(s, condition, judgment, ask)
+    assert note.endswith("unanswered 1") and "again" not in str(s["candidates"])
     data = json.loads(asked[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
     expected = judging.numbered(judging.pool([{"name": a} for a in ("o/z", "o/b", "o/fit", "o/a")]))
     assert [(v["id"], v["name"]) for v in data] == [(i, a["name"]) for i, a in expected]

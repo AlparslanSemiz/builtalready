@@ -23,12 +23,16 @@ def test_clean_queries_drops_empty_and_repeated_queries():
     assert query_conditions.clean_queries(queries, ["node.js"]) == ["linter", "markdown linter"]
 
 
-def test_turkish_gate_uses_letters_function_words_and_suffixes():
+def test_language_gate_uses_letters_function_words_and_suffixes():
     for text in (
         "pdf birleştirme",
         "markdown linter ve formatter",
         "dosyalari esitleyen",
         "resim kucultmek icin",
+        "Zeiterfassung für kleine Teams auf dem eigenen Server",
+        "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
+        "outil pour fusionner des fichiers avec une interface web",
+        "herramienta para comparar archivos",
     ):
         assert query_conditions.is_non_english(text), text
     for text in (
@@ -39,6 +43,8 @@ def test_turkish_gate_uses_letters_function_words_and_suffixes():
         "hidden files finder",
         "password manager for her team",
         "naïve bayes classifier library",
+        "die rolling library with MIT license",
+        "cost per user, pour over coffee timer",
     ):
         assert not query_conditions.is_non_english(text), text
 

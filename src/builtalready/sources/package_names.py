@@ -75,8 +75,8 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
     for item in ownership.stated(manifests, _readme(candidate["name"])):
         if item.ecosystem in confirmed:
             continue
-        if item.name.lower().startswith(f"github.com/{candidate['name']}".lower()):
-            confirmed[item.ecosystem] = (item, {})  # a Go module path is the repository itself
+        if ownership.is_module_of(item, candidate["name"]):
+            confirmed[item.ecosystem] = (item, {})
             continue
         try:
             record = deps_dev.latest(item.ecosystem, item.name)

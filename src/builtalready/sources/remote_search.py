@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 
 from builtalready.core import github_urls, package_records, parsing, ranking
-from builtalready.infra import disk_cache, errors, json_schema
+from builtalready.infra import disk_cache, errors, json_schema, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
@@ -44,6 +44,17 @@ def read_github(path: str, param: dict[str, str | int] | None = None, raw: bool 
 def read_https(address: str) -> str:
     """An HTTPS read; the same address is read once per run."""
     return disk_cache.once(repr(("https", address)), lambda: fetch(address))
+
+
+def read_page(address: str) -> str:
+    """A page whose address comes from a repository: read once per run, and only from the public
+    internet (`net_opener.public_only`)."""
+
+    def read() -> str:
+        with net_opener.public_only():
+            return fetch(address)
+
+    return disk_cache.once(repr(("https", address)), read)
 
 
 @functools.cache
@@ -197,4 +208,4 @@ def search_starred(query: str) -> list[parsing.Candidate]:
         candidate for candidate in stars_of() if ranking.relevance(candidate, groups) >= 2 / 3
     ]
     matching.sort(key=lambda candidate: -ranking.relevance(candidate, groups))
-    return [dict(candidate, source=[]) for candidate in matching[:STARS_MAX]]
+    return [dict(candidate, sources=[]) for candidate in matching[:STARS_MAX]]

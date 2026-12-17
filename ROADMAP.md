@@ -4,15 +4,16 @@ What is planned, in order. Finished items move to the [changelog](CHANGELOG.md).
 maintainer has reviewed and approved it.
 
 ## Next: verdicts you can trust
-- [ ] Study every miss of the finished exams and fix the cause, not the case (in progress: needs that are not in English,
-      tools whose README does not say what they do *not* need)
+- [ ] Study every miss of the finished exams and fix the cause, not the case (in progress: tools whose README does not say
+      what they do *not* need)
 - [ ] Packages: container images (for self-hosted services the image is what you install; only 5 of 25 READMEs name it, so
       another source is needed), Hex and pub.dev
 - [ ] More requests for the comparison "agent with and without the skill" (five so far), with the size of the own code as the
       result
 
 ## Works when a model is busy
-- [ ] Better results without any model in other languages than English (the semantic index is English)
+- [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
+      good as in English; without one the search only says that it is weak
 
 ## Finds more
 - [ ] Small repositories without a push in two years, and those with fewer than 10 stars: worth their size?

@@ -4,6 +4,7 @@ find`); every other command is listed in `COMMANDS` and loaded only when it is c
 import importlib
 import sys
 
+from builtalready.core.parsing import sanitize
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable, Unavailable
 
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         getattr(importlib.import_module(module), function)(rest)
     except (NotApplicable, Unavailable) as error:  # a missing file or extra, or no network
-        errors.stop(str(error))
+        errors.stop(sanitize(error))
 
 
 if __name__ == "__main__":

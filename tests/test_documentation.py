@@ -39,3 +39,11 @@ def test_plugin_files_have_the_version_of_the_package():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     for file in ("plugin.json", ".claude-plugin/plugin.json"):
         assert json.loads((ROOT / file).read_text())["version"] == version, file
+
+
+def test_the_session_reminder_of_the_plugin_is_the_line_that_the_readme_recommends():
+    hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
+    command = hooks["SessionStart"][0]["hooks"][0]["command"]
+    reminder = command.removeprefix("echo '").removesuffix("'")
+    assert "'" not in reminder  # one quoted argument, no shell syntax
+    assert reminder in " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())

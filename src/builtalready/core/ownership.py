@@ -14,7 +14,7 @@ import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from builtalready.core.parsing import Candidate, cell
+from builtalready.core.parsing import Candidate, cell, free_text
 
 MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
     "package.json": "npm",
@@ -25,6 +25,7 @@ MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosy
     "go.mod": "go",
     "composer.json": "packagist",
 }
+HOMEBREW = ("brew", "brew --cask")
 PROOF = {
     "homebrew": "Homebrew index",
     "attestation": "signed origin, may be an inner part",
@@ -167,15 +168,22 @@ def likely_names(ecosystem: str, repo: str) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def is_module_of(item: Stated, repo: str) -> bool:
+    """Is this a Go module path inside the repository? Then the path itself is the proof."""
+    path, root = item.name.lower(), f"github.com/{repo}".lower()
+    return item.ecosystem == "go" and (path == root or path.startswith(f"{root}/"))
+
+
 def in_order(packages: list[Package], repo: str) -> list[Package]:
     """Homebrew first, but last if its formula is called differently from the repository and from
     its package (django/django is the homepage of the formula `django-completion`). A Go module
     path is no name to compare with (`gh` is the formula of cli/cli)."""
-    names = {str(p["name"]).lower() for p in packages if p["manager"] not in ("brew", "go")}
+    names = {str(p["name"]).lower() for p in packages if p["manager"] not in (*HOMEBREW, "go")}
     main = {repo.split("/")[1].lower(), *names}
 
     def is_side(package: Package) -> bool:
-        return bool(names) and package["manager"] == "brew" and package["name"] not in main
+        is_brew = package["manager"] in HOMEBREW
+        return bool(names) and is_brew and str(package["name"]).lower() not in main
 
     return sorted(packages, key=is_side)
 
@@ -198,10 +206,10 @@ def lines(candidates: list[Candidate]) -> list[str]:
     rows = []
     for candidate in candidates[:SHOWN]:
         names = [
-            f"{package['name']} ({package['manager']}, "
+            f"{free_text(package['name'])} ({package['manager']}, "
             + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
             + ")"
             for package in candidate.get("packages", [])
         ]
-        rows += [f"- {cell(candidate['name'])}: {cell(' · '.join(names))}"] if names else []
+        rows += [f"- {cell(candidate['name'])}: {' · '.join(names)}"] if names else []
     return ["", "Packages:", *rows] if rows else []

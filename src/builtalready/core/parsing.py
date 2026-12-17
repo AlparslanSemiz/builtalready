@@ -23,6 +23,7 @@ SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and s
 # table columns; "?" when unknown
 METRICS = ("stars", "last_push", "last_release", "license", "usage", "open_issues", "owner",
            "scorecard")  # fmt: skip
+FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 
 
 def is_repo(name: object) -> TypeGuard[str]:
@@ -159,6 +160,13 @@ def sanitize(text: object) -> str:
 def cell(text: object) -> str:
     """Return a Markdown table cell or row: `sanitize` with `|` escaped."""
     return sanitize(text).replace("|", "\\|")
+
+
+def free_text(text: object) -> str:
+    """Free text of an outside source (name, description, quote): `sanitize` with `|`, backslash,
+    `[ ] ( ) < >` and backticks escaped, so that it cannot be a link, image, HTML or code. `cell`
+    leaves brackets alone in structured text such as the verdict line."""
+    return FREE.sub(r"\\\g<0>", sanitize(text))
 
 
 def sanitize_data(data: Any) -> Any:  # JSON-like data (dict, list, number, text)

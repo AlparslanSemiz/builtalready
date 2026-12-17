@@ -28,6 +28,10 @@ FILLER = frozenset({"with", "that", "from", "this", "into", "have", "does", "you
                    "they", "them", "than", "will", "also", "only", "some", "such", "which",
                    "when", "what", "requires", "required", "require", "requiring", "needs", "need",
                    "uses", "using", "built", "based", "running", "runs"})  # fmt: skip
+SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to", "by", "at",
+                         "as", "is", "it", "be", "can", "has", "run", "use", "any", "all", "own",
+                         "new", "via", "per", "my", "our", "its", "are", "must",
+                         "over"})  # fmt: skip
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 CLAUSE = re.compile(r"[,;:!?()\n\u2014\u2013]|\.(?=\s|$)|\s-\s")  # a negation does not cross these
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
@@ -82,6 +86,11 @@ def _negated(haystack: Tokens, i: int) -> bool:
     return bool(NEGATED & set(haystack.phrases[max(haystack.head[i], i - NEGATION_WINDOW) : i]))
 
 
+def _clause_negated(haystack: Tokens, i: int) -> bool:
+    """Is there a negation anywhere before the word in its clause?"""
+    return bool(NEGATED & set(haystack.phrases[haystack.head[i] : i]))
+
+
 def _find(chunk: list[str], haystack: Tokens, start: int, window: bool) -> int | None:
     """Return where the chunk's first match from `start` ends (un-negated if `window`), or None."""
     n = len(chunk)
@@ -131,7 +140,7 @@ def topic_satisfies(condition_text: str, topics: Sequence[str]) -> bool:
 def topic_is_job(job_text: str, topics: Sequence[str]) -> bool:
     """Tell whether all meaningful words of the job (at least two) are in ONE GitHub topic:
     "static site generation" → `static-site-generator`. Words spread over topics are no proof."""
-    wanted = _meaningful(job_text)
+    wanted = meaningful(job_text)
     return len(wanted) >= 2 and any(
         all(any(_same_stem(word, tag) for tag in words_of(topic)) for word in wanted)
         for topic in topics
@@ -139,7 +148,10 @@ def topic_is_job(job_text: str, topics: Sequence[str]) -> bool:
 
 
 def _same_stem(left: str, right: str) -> bool:
-    """Tell whether two words share a prefix of `MEANINGFUL_MIN`+ letters, shorter word minus 2."""
+    """Tell whether two words share a prefix of `MEANINGFUL_MIN`+ letters, shorter word minus 2.
+    Shorter words must be equal."""
+    if left == right:
+        return True
     shared = next(
         (
             i
@@ -173,14 +185,12 @@ def _is_negated(haystack: Tokens, i: int) -> bool:
     return affix_negated or _negated(haystack, i) or bool(PREDICATE_NEGATED & set(following))
 
 
-def _meaningful(condition_text: str) -> list[str]:
-    """Return the condition's meaningful words, stemmed."""
-    ignored = FILLER | NEGATED | TRAILING_NEGATED
-    return [
-        _stem(word)
-        for word in words_of(condition_text)
-        if len(word) >= MEANINGFUL_MIN and word not in ignored
-    ]
+def meaningful(condition_text: str) -> list[str]:
+    """Return the condition's meaningful words, stemmed. Words shorter than `MEANINGFUL_MIN` count
+    only if there is no longer one ("requires GPU", "uses S3")."""
+    ignored = FILLER | NEGATED | TRAILING_NEGATED | SHORT_FILLER
+    words = [word for word in words_of(condition_text) if len(word) > 1 and word not in ignored]
+    return [_stem(word) for word in words if len(word) >= MEANINGFUL_MIN] or words
 
 
 def positive_condition(condition_text: str) -> bool:
@@ -195,7 +205,7 @@ def positive_condition(condition_text: str) -> bool:
 def text_mentions(job_text: str, haystack: Tokens) -> bool:
     """Tell whether all meaningful job words (two or more) appear un-negated in the text: a second
     witness when the judge said "met" but copied the quote badly."""
-    wanted = _meaningful(job_text)
+    wanted = meaningful(job_text)
     return len(wanted) >= 2 and all(
         any(
             _same_stem(wanted_word, _stem(word)) and not _is_negated(haystack, i)
@@ -215,17 +225,19 @@ class Mention(NamedTuple):
 
 def mention(condition_text: str, quote: str) -> Mention:
     """Return how the quote mentions the condition's words (stem-tolerant; substring in CJK)."""
-    quote_tokens, wanted = tokens(quote), _meaningful(condition_text)
+    quote_tokens, wanted = tokens(quote), meaningful(condition_text)
     negated = bool(NEGATED & set(quote_tokens.phrases))
     if CJK.search(quote):
         found = any(word in "".join(quote_tokens.phrases) for word in wanted)
         return Mention(found and not negated, found and negated)
-    negations = [
-        _is_negated(quote_tokens, i)
+    found = [
+        i
         for i, word in enumerate(quote_tokens.phrases)
         if any(_same_stem(wanted_word, _stem(word)) for wanted_word in wanted)
     ]
-    return Mention(not all(negations), bool(negations) and (negated or any(negations)))
+    # a negation far before the word counts, but not one in another clause
+    absent = any(_is_negated(quote_tokens, i) or _clause_negated(quote_tokens, i) for i in found)
+    return Mention(not all(_is_negated(quote_tokens, i) for i in found), absent)
 
 
 def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str) -> bool:

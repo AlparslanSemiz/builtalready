@@ -38,10 +38,7 @@ def run(
         return judgment, "second look: no candidate to verify"
     asked_conditions = [conditions[i - 1] for i in asked]
     terms = {
-        text
-        for condition in asked_conditions
-        for text in condition["text"].casefold().split()
-        if len(text) > 3
+        word for condition in asked_conditions for word in evidence.meaningful(condition["text"])
     }
     readmes = {candidate["name"]: full_readme(candidate) for candidate in selected}
     docs = extra_evidence.documentation(selected, readmes)
@@ -68,7 +65,8 @@ def run(
     except calls.ModelUnavailable as error:
         return judgment, f"second look failed ({error}); the first verdict stands"
     by_id = dict(pool)
-    items = [(by_id[entry["id"]], entry) for entry in answer.data["items"] if entry["id"] in by_id]
+    answered = {entry["id"]: entry for entry in reversed(answer.data["items"])}  # the first counts
+    items = [(candidate, answered[i]) for i, candidate in by_id.items() if i in answered]
     proven = 0
     for candidate, item in items:
         fresh = judging.proven(candidate, asked_conditions, item["checks"])

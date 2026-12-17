@@ -8,18 +8,37 @@ handler for another scheme). The opener installed with `urllib.request.install_o
 used on purpose; the proxy comes only from `urllib.request.getproxies` (environment variables,
 and the system settings on macOS)."""
 
+import contextlib
 import functools
 import http.client
 import io
+import ipaddress
 import socket
 import ssl
 import threading
 import time
 import urllib.request
+from collections.abc import Iterator
 from concurrent.futures import Future
 from typing import Any
 
 DEADLINE = threading.local()  # end time of this thread's request (monotonic; the caller sets it)
+PUBLIC = threading.local()  # `only`: this thread may connect to public addresses only
+
+
+@contextlib.contextmanager
+def public_only() -> Iterator[None]:
+    """Requests of this thread (redirects too) connect only to addresses of the public internet.
+    For links from READMEs: a name can resolve to a machine in the user's own network."""
+    previous, PUBLIC.only = getattr(PUBLIC, "only", False), True
+    try:
+        yield
+    finally:
+        PUBLIC.only = previous
+
+
+def _is_public(target: tuple[Any, ...]) -> bool:
+    return ipaddress.ip_address(str(target[0]).split("%", 1)[0]).is_global
 
 
 def _remaining() -> float:
@@ -57,6 +76,9 @@ def _connect(
     last_error: OSError = OSError(f"could not resolve the address: {address[0]}")
     for family, kind, protocol, _, target in _resolve(*address):
         seconds = _remaining()
+        if getattr(PUBLIC, "direct", False) and not _is_public(target):
+            last_error = OSError("not a public address")
+            continue
         sock = socket.socket(family, kind, protocol)
         try:
             sock.settimeout(seconds)
@@ -111,6 +133,8 @@ class _TimedConnection(http.client.HTTPSConnection):
         vars(self)["_create_connection"] = _connect  # `HTTPConnection.connect` connects with this
 
     def connect(self) -> None:
+        # behind a proxy the connection goes to the proxy, which may be in the own network
+        PUBLIC.direct = getattr(PUBLIC, "only", False) and not getattr(self, "_tunnel_host", None)
         super().connect()
         self.sock.settimeout(_remaining())  # after the handshake: sending uses the time left
 
