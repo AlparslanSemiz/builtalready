@@ -20,7 +20,9 @@ from typing import Any, NamedTuple
 
 from builtalready.core import evidence, judging
 from builtalready.core.coverage import missing_sources
+from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
+from builtalready.core.prerequisites import heavy
 from builtalready.core.ranking import quality_notes
 from builtalready.core.spec_rules import Condition
 
@@ -154,13 +156,16 @@ def conclude(
     return summary | {"details": details_ | {"full_readme": bool(leading.get("full_readme"))}}
 
 
-def risks(candidate: Candidate, today: date) -> list[str]:
+def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     """Return the first candidate's risks outside the conditions (a warning, not elimination or
-    order): quality notes and a repository younger than `NEW` days (untested)."""
+    order): quality notes, known vulnerabilities, heavy prerequisites stated in the README and a
+    repository younger than `NEW` days (untested)."""
     created = str(candidate.get("created") or "?")
     age = (today - date.fromisoformat(created)).days if created != "?" else NEW
     full = {"license": "?", "stars": "?"} | candidate
-    return quality_notes(full, today) + ([f"{age}-day-old repository"] if age < NEW else [])
+    notes = quality_notes(full, today) + advisory_note(candidate)
+    notes += [f"needs {name}" for name in heavy(readme)]
+    return notes + ([f"{age}-day-old repository"] if age < NEW else [])
 
 
 def summary_line(h: dict[str, Any]) -> str:

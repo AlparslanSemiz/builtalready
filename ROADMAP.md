@@ -8,8 +8,6 @@ maintainer has reviewed and approved it.
 - [ ] Measure the effect of the latest changes: full README before "use", homepage and list texts as evidence, context no
       longer counted as a condition
 - [ ] Study every miss of the finished exams and fix the cause, not the case
-- [ ] Show heavy prerequisites (database, GPU, cloud account) as a risk next to the verdict
-- [ ] Show known vulnerabilities (OSV) as a risk
 - [ ] Check that a package really belongs to the repository it names, so that a look-alike package cannot borrow its stars
 - [ ] Say where each piece of evidence came from (README, homepage, list, GitHub field)
 

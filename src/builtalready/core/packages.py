@@ -105,11 +105,18 @@ def brew_candidate(record: list, rank: int) -> dict:
     }
 
 
+def advisory_note(candidate: dict) -> list[str]:
+    """Return the warning about known vulnerabilities in the latest release, if there are any."""
+    count = len(candidate.get("advisories") or [])
+    plural = "y" if count == 1 else "ies"
+    return [f"{count} known vulnerabilit{plural} in the latest release"] if count else []
+
+
 def package_note(candidate: dict) -> list[str]:
     """Return positive evidence for the quality notes: which package manager and how many
     installs ("brew formula: 72.620 installs/30 days"); empty if not packaged."""
     if not candidate.get("packaged_in"):
         return []
     installs = candidate.get("brew_installs")
-    count = f": {installs:,} installs/30 days".replace(",", ".") if installs else ""
+    count = f": {installs:,} installs/30 days" if installs else ""
     return [f"{', '.join(candidate['packaged_in'])}{count}"]

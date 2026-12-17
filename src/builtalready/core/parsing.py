@@ -247,13 +247,14 @@ def _top(packages: list[dict[str, Any]], field: str) -> int | None:
 
 
 def _number_text(count: int | None) -> str:
-    return "?" if count is None else f"{count:,}".replace(",", ".")
+    return "?" if count is None else f"{count:,}"
 
 
 def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize ecosyste.ms package records (one repository, one ecosystem): last release date,
-    most monthly downloads and dependent repositories ("?" if unknown), and the record's license
-    (`package_license`, for display only). Empty input gives an empty dict."""
+    most monthly downloads and dependent repositories ("?" if unknown), the most downloaded
+    package with its version, and the record's license (`package_license`, for display only).
+    Empty input gives an empty dict."""
     if not packages:
         return {}
     dates = [p["latest_release_published_at"] or "" for p in packages]
@@ -265,6 +266,7 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
         "monthly_downloads": download,
         "dependents": dependents,
         "usage": "?" if download is None and dependents is None else usage,
+        "package": (packages[0].get("name"), packages[0].get("latest_release_number")),
     } | ({"package_license": " OR ".join(map(str, licenses))} if licenses else {})
 
 

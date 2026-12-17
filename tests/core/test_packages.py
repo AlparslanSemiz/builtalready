@@ -62,7 +62,7 @@ def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_descript
         "brew formula"
     ]
     assert ranking.relevance(tmux, groups) == 1 and tmux["brew_installs"] == 120345
-    assert packages.package_note(tmux) == ["brew formula: 120.345 installs/30 days"]
+    assert packages.package_note(tmux) == ["brew formula: 120,345 installs/30 days"]
 
 
 def _search(records, query):
