@@ -82,14 +82,24 @@ npx skills add AlparslanSemiz/builtalready -g     # DISABLE_TELEMETRY=1 turns it
 ```
 
 **What it changes.** The same model got the same request in two empty folders, once with the skill and once without; the
-request did not mention existing tools.
+request never mentioned existing tools.
 
 | Request | Without the skill | With the skill |
 |---|---|---|
-| Invoice app for an office: upload, read supplier, date and amount, search, weekly e-mail | no search; a new Django application around OCR and queue libraries, with its own upload, worker, search page, review screen and field extraction | [paperless-ngx](https://github.com/paperless-ngx/paperless-ngx) and [invoice2data](https://github.com/invoice-x/invoice2data), plus 300-500 lines for the amount and the e-mail |
-| Tool that checks, builds and publishes Markdown documentation | no search; its own link checker, page renderer and templates around smaller libraries | [lychee](https://github.com/lycheeverse/lychee), hunspell, MkDocs or Zensical, rsync and watchdog, plus the code that connects them |
+| Plan an invoice app for an office: upload, read supplier, date and amount, search, weekly e-mail | a new Django application around OCR and queue libraries, with its own upload, worker, search page, review screen and field extraction | [paperless-ngx](https://github.com/paperless-ngx/paperless-ngx) and [invoice2data](https://github.com/invoice-x/invoice2data), plus 300-500 lines for the amount and the e-mail |
+| Plan a tool that checks, builds and publishes Markdown documentation | its own link checker, page renderer and templates around smaller libraries | [lychee](https://github.com/lycheeverse/lychee), hunspell, MkDocs or Zensical, rsync and watchdog, plus the code that connects them |
+| Plan online booking for a school with eight teachers | a new Django application | [Easy!Appointments](https://github.com/alextselegidis/easyappointments), plus a theme and perhaps a reminder script of 100 lines |
+| Add retries and a cache of one hour to a small script | 74 lines, both written by hand | 19-31 lines with [requests-cache](https://github.com/requests-cache/requests-cache) and urllib3's own retry |
 
-Two requests, one run each: an example, not a measurement.
+Without the skill no search happened. With it, the agent searched in all three plans and in 7 of 8 small coding tasks; in 4 of 4
+when the project's `CLAUDE.md` or `AGENTS.md` also had this line:
+
+```text
+Before you write code that adds a general ability (retry, caching, parsing, dates, export, ...), search for an existing
+library with the `builtalready` skill. Write only what does not exist.
+```
+
+These are a few runs with one model: an example, not a measurement.
 
 ## How good is it?
 

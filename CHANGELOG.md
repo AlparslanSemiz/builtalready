@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 - What to install: `packages` names the package of the first candidates for Homebrew, npm, PyPI, crates.io, Go, RubyGems,
   Packagist, NuGet and Maven, and says why it belongs to the repository (its manifest, its README, the Homebrew index, a
@@ -24,7 +26,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   16,000 for a deep search instead of up to 380,000. Agents cut the long output and saw only the first candidate.
   `--json --all` prints everything.
 - Progress lines appear only in a terminal, so that `2>&1` does not mix them into the JSON.
-- The agent skill: search for the whole product before its parts, run plain commands, install by the confirmed name.
+- The agent skill: search for the whole product before its parts, run plain commands, install by the confirmed name. It now
+  also starts before small changes that add a general ability (retry, caching, dates); the old text was ignored there.
 
 ### Fixed
 - An unexpected error in the judge or in the package check no longer loses the candidate list; the result is incomplete and
@@ -103,7 +106,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.2.0...v0.3.0

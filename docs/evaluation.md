@@ -67,6 +67,9 @@ developer of the tool, before any of them was searched, so this is weaker eviden
 With one model family: when Codex had reached its limit, 20 of the 40 lesser-known questions ran again with Claude alone.
 The right tool was in the top 10 13 times instead of 14, and in the top 3 12 times instead of 14.
 
+The same questions again with the code of 0.6.0 (every second one, Claude alone): everyday needs, first place 10 of 10
+(before 9); lesser-known tools, top 3 8 of 10 (before 7), top 10 9 (before 8). No question lost its place.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 
