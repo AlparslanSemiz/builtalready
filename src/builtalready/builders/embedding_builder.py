@@ -12,9 +12,8 @@ import contextlib
 import re
 import time
 
-import numpy as np
-
 from builtalready.sources import embedding_worker, embeddings
+from builtalready.sources.embedding_worker import np
 
 CHUNK, CHARS = 8192, 256
 DOCUMENTS = (
@@ -42,11 +41,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--threshold", type=int, default=50, help="minimum stars")
     arg = parser.parse_args(argv)
+    encode = embedding_worker.encoder()  # first: says so if the `embeddings` extra is missing
     index, started = embeddings.embeddings_path(), time.monotonic()
     index.mkdir(parents=True, exist_ok=True)
     parts = sorted(index.glob("p-[0-9]*.npz"))
     existing = {int(i) for p in parts for i in np.load(p)["id"]}
-    rows, encode = missing(arg.threshold, existing), embedding_worker.encoder()
+    rows = missing(arg.threshold, existing)
     number = len(parts)
     for start in range(0, len(rows), CHUNK):
         chunk = rows[start : start + CHUNK]

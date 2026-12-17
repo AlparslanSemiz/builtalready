@@ -1,6 +1,8 @@
 """What counts as a survivable failure of one source, and how it is reported."""
 
 import sqlite3
+import sys
+from typing import NoReturn
 
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable
 
@@ -26,3 +28,9 @@ def reason_of(error: BaseException) -> str:
         if isinstance(error, (Unavailable, *FORMAT_ERRORS))
         else f"internal error: {type(error).__name__}"
     )
+
+
+def stop(message: str) -> NoReturn:
+    """End the run because of wrong usage or a broken local file (exit code 2)."""
+    print(f"builtalready: {message}", file=sys.stderr)
+    raise SystemExit(2)

@@ -111,7 +111,7 @@ def test_comparison_needs_equal_conditions_and_drops_model_arms_if_the_model_sta
     now = _record()
     before = _record() | {
         "date": "t",
-        "commit": "c",
+        "version": "c",
         "counts": {"short-off": {}, "sentence-on": {}, "sentence-names": {}},
     }
     assert rules.comparison(now, None) == (None, "Diff: no previous run of this exam")
@@ -205,7 +205,7 @@ def test_runs_with_different_suggestion_families_are_not_compared_old_records_co
         "suggestion_family": "claude+codex"
     }
     assert rules.family_condition({"claude": 3, "codex": 0}) == {"suggestion_family": "claude"}
-    before = _record() | {"date": "t", "commit": "c", "counts": {"sentence-on": {}}}  # old record
+    before = _record() | {"date": "t", "version": "c", "counts": {"sentence-on": {}}}  # old record
     assert rules.comparison(_record(), before)[0] is not None  # only Codex: compared
     chunk, note = rules.comparison(_record(suggestion_family="claude"), before)
     assert chunk is None and "(suggestion_family): not comparable" in note

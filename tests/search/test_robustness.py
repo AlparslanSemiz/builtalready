@@ -360,6 +360,6 @@ def test_help_shows_a_sample_the_term_limit_and_the_exit_codes(capsys):
         find.main(["--help"])
     help_ = capsys.readouterr().out
     assert 'builtalready "markdown link checker"' in help_
-    assert "with two or more terms a model is asked too" in help_
-    assert "a query in Turkish needs the model" in help_ and "130 interrupted" in help_
+    assert "with two or more terms a model is asked too" in help_ and "status " in help_
+    assert "A query that is not in English needs the model" in help_ and "130 interrupted" in help_
     assert expansion.MODEL_MIN_TERMS == 2  # the same limit as in the help

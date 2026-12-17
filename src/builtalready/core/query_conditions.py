@@ -14,12 +14,11 @@ NEGATED = frozenset(
     {"without", "no", "not", "except", "excluding", "non", "avoid", "olmas\u0131n", "olmasin",
      "olmadan", "kullanmadan", "gerektirmeyen", "istemeden", "hariç", "haric", "değil", "degil"}
 )  # fmt: skip
-TR_WORDS = frozenset(
-    {"ve", "ile", "için", "icin", "bir", "bu", "şu", "olan", "gibi", "veya", "ya", "da", "de",
-     "mi", "laz\u0131m", "lazim", "istiyorum", "ar\u0131yorum", "ariyorum", "yapan", "eden",
-     "araç", "arac", "arac\u0131", "araci", "kütüphane", "kutuphane", "bana", "nas\u0131l",
-     "nasil", "hangi", "her", "tüm", "tum", "çok", "cok", "olmal\u0131", "olmali", "yerel",
-     "dosya", "otomatik", "kendi"}
+TR_WORDS = frozenset(  # words that are also English ("her", "de") are left out
+    {"ve", "ile", "için", "icin", "bir", "şu", "olan", "gibi", "veya", "laz\u0131m", "lazim",
+     "istiyorum", "ar\u0131yorum", "ariyorum", "yapan", "eden", "araç", "arac", "arac\u0131",
+     "araci", "kütüphane", "kutuphane", "bana", "nas\u0131l", "nasil", "hangi", "tüm", "tum",
+     "çok", "cok", "olmal\u0131", "olmali", "yerel", "dosya", "otomatik", "kendi"}
 )  # fmt: skip
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
@@ -33,12 +32,14 @@ def _root(word: str) -> str:
     return re.split(r"['\u2019]", word.casefold(), maxsplit=1)[0].strip(".-")
 
 
-def is_turkish(text: str) -> bool:
-    """Tell whether the text has a non-ASCII letter, a Turkish function word or (in a word of 6+
-    letters) a Turkish suffix."""
-    if any(h.isalpha() and not h.isascii() for h in text):
-        return True
+def is_non_english(text: str) -> bool:
+    """Tell whether the need is probably not in English: at least a third of its words have a
+    non-ASCII letter, or one is a common Turkish word or (6+ letters) has a Turkish suffix. A
+    single borrowed word ("naïve bayes classifier library") does not count."""
     words = [_root(s) for s in WORD.findall(text)]
+    foreign = sum(any(h.isalpha() and not h.isascii() for h in s) for s in words)
+    if foreign * 3 >= max(len(words), 1):
+        return True
     return any(s in TR_WORDS or (len(s) >= 6 and s.endswith(TR_SUFFIX)) for s in words)
 
 

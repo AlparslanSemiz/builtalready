@@ -133,7 +133,7 @@ def test_fresh_candidate_does_not_hide_an_incomplete_result_and_text_is_escaped(
 
 @pytest.mark.usefixtures("empty_network")
 @pytest.mark.parametrize(
-    "mode", [pipeline.expansion.Prepared(), pipeline.expansion.Prepared(deep=True)]
+    "mode", [pipeline.expansion.ModelPlan(), pipeline.expansion.ModelPlan(deep=True)]
 )
 def test_without_channel_files_the_result_equals_one_without_extra_channels(monkeypatch, mode):
     """No starless catalog, fresh catalog, hub index or embeddings file (conftest): `scan` gives

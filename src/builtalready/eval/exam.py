@@ -7,7 +7,7 @@ the model off and on; with the model on, the sentence also runs against both bas
 (`eval.arms`). A measurement that stays unmeasured is retried once; what remains unmeasured
 leaves the denominator (exit code 2).
 
-Each run is appended to the history file (`history_path`) with date, commit, exam digest,
+Each run is appended to the history file (`history_path`) with date, version, exam digest,
 experiment conditions (`rules.CONDITION`), duration, call counts, counts and the numbers of the
 questions that hit; it holds no query text and no repository name. The report shows the
 difference and the paired comparison with the previous run of the same exam under the same
@@ -17,6 +17,7 @@ with a note."""
 
 import argparse
 import hashlib
+import importlib.metadata
 import os
 import sys
 import time
@@ -29,9 +30,9 @@ from builtalready.core.coverage import TITLE, measurement_report, model_state, m
 from builtalready.core.parsing import cell, sanitize
 from builtalready.eval import arms, conditions, history, report, rules
 from builtalready.eval.arms import Meter, Scan
-from builtalready.infra import disk_cache, json_schema, paths
-from builtalready.infra.files import parse_toml, read_toml
-from builtalready.infra.process import DATA, ProcessError, run
+from builtalready.infra import disk_cache, errors, json_schema, paths
+from builtalready.infra.files import DATA, parse_toml, read_toml
+from builtalready.infra.process import ProcessError, run
 from builtalready.llm import need_spec
 from builtalready.sources import catalog, hub_index, needs
 
@@ -56,7 +57,7 @@ class Settings:
     model: bool = True
     fresh_model: bool = False
     area: str | None = None
-    directory: bool = False
+    index_only: bool = False
 
 
 def flags(parser: argparse.ArgumentParser) -> None:
@@ -88,7 +89,7 @@ def golden(scan: Scan, model: bool = True) -> NoReturn:
     does not call the model."""
     data = read_toml(GOLDEN)
     if problems := json_schema.validator("golden_queries")(data):
-        raise SystemExit(f"builtalready: {GOLDEN} does not match its schema: {problems}")
+        errors.stop(f"{GOLDEN} does not match its schema: {problems}")
     pairs = [(s, scan(s["text"], model)) for s in data["query"]]
     report_, code = measurement_report(pairs)
     print(f"{model_summary([r for _, r in pairs], model)}\n\n{report_}")
@@ -105,19 +106,19 @@ def execute(path: Path, scan: Scan, options: Settings | None = None) -> None:
 
     If measurements stay unmeasured, exit with code 2."""
     options, started = options or Settings(), time.monotonic()
-    scan = hub_index.exam_scan if options.directory else scan
-    summary, questions = _read(path)
+    scan = arms.index_scan if options.index_only else scan
+    digest, questions = _read(path)
     directory = paths.cache_dir() / "github" if options.cache else None
     arm_names = _modes(questions, options)
-    with disk_cache.is_enabled(directory) as github, arms.call_counter() as counter:
+    with disk_cache.enabled(directory) as github, arms.call_counter() as counter:
         meter = Meter(scan, counter, options.fresh_model)
         measurements, retried = measure(questions, meter, arm_names)
     call = counter | ({"github_cache": dict(github)} if options.cache else {})
     used, failed = model_state(meter.model_results())
     record = {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
-        "commit": _commit(),
-        "exam": summary,
+        "version": _version(),
+        "exam_digest": digest,
         "conditions": _conditions(options) | rules.family_condition(meter.model_answer["family"]),
         "model": {
             "on": options.model,
@@ -141,11 +142,11 @@ def _report(
 ) -> None:
     """Print the report, append the run to the history and exit with 2 if anything is unmeasured."""
     print(
-        f"Exam {record['exam']}: {record['question']} questions · commit {record['commit']} · "
+        f"Exam {record['exam_digest']}: {record['question']} questions · {record['version']} · "
         f"{record['duration_s']} s"
     )
     print(model_summary(model_results, record["model"]["on"]))
-    _head(record, measurement, history.last_run(history_path(), record["exam"]), details)
+    _head(record, measurement, history.last_run(history_path(), record["exam_digest"]), details)
     if error := history.add(history_path(), record):
         print(f"\nNote: could not write the history ({error}); the result is above")
     if remaining := sum(m["status"] == "unmeasured" for m in measurement[1]):
@@ -197,14 +198,14 @@ def _read(path: Path) -> tuple[str, list[rules.Question]]:
     path = (Path.cwd() / path.expanduser()).resolve()
     try:
         payload = path.read_bytes()
-    except OSError as error:
-        raise SystemExit("builtalready --exam: cannot read the exam file") from error
+    except OSError:
+        errors.stop("cannot read the exam file")
     try:  # a TOML or UTF-8 error is a ValueError too; its message holds no text
         return hashlib.sha256(payload).hexdigest()[:16], _specs(
             rules.questions(parse_toml(payload))
         )
     except ValueError as error:
-        raise SystemExit(f"builtalready --exam: malformed file: {sanitize(error)}") from error
+        errors.stop(f"malformed file: {sanitize(error)}")
 
 
 def _specs(questions: list[rules.Question]) -> list[rules.Question]:
@@ -256,8 +257,8 @@ def _conditions(options: Settings) -> dict[str, Any]:
             catalog.fresh_path()
         ),  # fresh catalog of the small-tool channel
         "need": history.file_signature(needs.needs_path()),
-        "dir": history.file_signature(hub_index.index_path()) if hub_index.is_enabled() else "off",
-        "channel": "index only" if options.directory else "product",
+        "hubs": history.file_signature(hub_index.index_path()) if hub_index.is_enabled() else "off",
+        "channel": "index only" if options.index_only else "product",
         "experiment": {a: d for a, d in sorted(os.environ.items()) if a in EXPERIMENT} or None,
     }
 
@@ -277,12 +278,16 @@ def _call_note(call: dict[str, Any], retried: int) -> str:
     return row + f" · unmeasured and retried: {retried}"
 
 
-def _commit() -> str:
-    """Return the short commit, with a `-dirty` suffix if a tracked file has uncommitted changes."""
-    git = ["git", "-C", str(DATA)]
+def _version() -> str:
+    """Return the version of the measured code; in a source checkout also its commit, with
+    `-dirty` if a tracked file has uncommitted changes."""
+    version, checkout = importlib.metadata.version("builtalready"), DATA.parents[2]
+    if not (checkout / ".git").exists() or not (checkout / "pyproject.toml").exists():
+        return version
+    git = ["git", "-C", str(checkout)]
     try:
         sha = run([*git, "rev-parse", "--short", "HEAD"], 10).strip()
         dirty = run([*git, "status", "--porcelain", "--untracked-files=no"], 10).strip()
     except (OSError, ProcessError):
-        return "?"
-    return f"{sha}-dirty" if dirty else sha
+        return version
+    return f"{version}+{sha}{'-dirty' if dirty else ''}"

@@ -98,7 +98,7 @@ def _fake_github(monkeypatch, answer):
 
 def test_a_non_json_answer_is_not_cached(monkeypatch, tmp_path):
     call = _fake_github(monkeypatch, '{"items": [')
-    with disk_cache.is_enabled(tmp_path / "gh"):
+    with disk_cache.enabled(tmp_path / "gh"):
         disk_cache.github("search/repositories", {"q": "x"})
         disk_cache.github("search/repositories", {"q": "x"})
     assert len(call) == 2 and not list((tmp_path / "gh").glob("*.txt"))
@@ -110,27 +110,27 @@ def test_an_incomplete_search_is_not_cached_and_an_old_one_is_deleted(monkeypatc
     to the network."""
     missing = '{"incomplete_results": true, "items": []}'
     call = _fake_github(monkeypatch, missing)
-    with disk_cache.is_enabled(tmp_path / "gh") as counter:
+    with disk_cache.enabled(tmp_path / "gh") as counter:
         disk_cache.github("search/repositories", {"q": "x"})
         disk_cache.github("search/repositories", {"q": "x"})
     assert len(call) == 2 and counter["disk"] == 0 and not list((tmp_path / "gh").glob("*.txt"))
     _fake_github(monkeypatch, '{"incomplete_results": false, "items": []}')
-    with disk_cache.is_enabled(tmp_path / "gh"):
+    with disk_cache.enabled(tmp_path / "gh"):
         disk_cache.github("search/repositories", {"q": "x"})
     (record,) = (tmp_path / "gh").glob("*.txt")
     record.write_text(missing, encoding="utf-8")  # an incomplete record from an older version
-    with disk_cache.is_enabled(tmp_path / "gh") as counter:
+    with disk_cache.enabled(tmp_path / "gh") as counter:
         disk_cache.github("search/repositories", {"q": "x"})
     assert counter == {"disk": 0, "network": 1, "unwritable": 0} and "false" in record.read_text()
 
 
 def test_a_broken_disk_record_is_deleted_and_read_again_from_the_network(monkeypatch, tmp_path):
     call = _fake_github(monkeypatch, '{"items": []}')
-    with disk_cache.is_enabled(tmp_path / "gh"):
+    with disk_cache.enabled(tmp_path / "gh"):
         disk_cache.github("repos/o/r")
     (record,) = (tmp_path / "gh").glob("*.txt")
     record.write_text('{"items": [', encoding="utf-8")  # a cut-off body
-    with disk_cache.is_enabled(tmp_path / "gh") as counter:
+    with disk_cache.enabled(tmp_path / "gh") as counter:
         assert disk_cache.github("repos/o/r") == '{"items": []}'
     assert len(call) == 2 and counter["network"] == 1 and record.read_text() == '{"items": []}'
 
@@ -151,7 +151,7 @@ def test_at_start_old_partial_and_over_cap_records_are_deleted(tmp_path, monkeyp
         (directory / name).write_text("x" * 10, encoding="utf-8")
         os.utime(directory / name, (clock, clock))
     monkeypatch.setattr(disk_cache, "DISK_MAX", 25)  # three records are 30 bytes: the oldest goes
-    with disk_cache.is_enabled(directory):
+    with disk_cache.enabled(directory):
         pass
     assert sorted(p.name for p in directory.iterdir()) == [".write-running.tmp", "b.txt", "c.txt"]
 
@@ -166,7 +166,7 @@ def test_github_cache_does_not_follow_links_and_does_not_store_errors(tmp_path, 
         return json.dumps([path, param, raw])
 
     monkeypatch.setattr(net, "github", github)
-    with disk_cache.is_enabled(tmp_path / "gh") as counter:
+    with disk_cache.enabled(tmp_path / "gh") as counter:
         assert (
             disk_cache.github("a", {"q": 1})
             == disk_cache.github("a", {"q": 1})
@@ -182,7 +182,7 @@ def test_github_cache_does_not_follow_links_and_does_not_store_errors(tmp_path, 
         assert disk_cache.github("a", {"q": 1}) != '"FAKE"'
     assert call == ["a", "broken", "broken", "a"] and counter["disk"] == 1
     (tmp_path / "file").write_text("", encoding="utf-8")
-    with disk_cache.is_enabled(
+    with disk_cache.enabled(
         tmp_path / "file" / "sub"
     ) as counter:  # the directory cannot be created: not fatal
         assert disk_cache.github("b") == json.dumps(["b", None, False])
@@ -197,7 +197,7 @@ def test_github_cache_keeps_a_record_per_parameters_and_refreshes_a_stale_one(
     """The same path with another query is another record. A record older than `TTL` is
     refreshed from the network; a newer one comes from disk."""
     monkeypatch.setattr(net, "github", lambda path, param=None, raw=False: json.dumps(param))
-    with disk_cache.is_enabled(tmp_path / "gh") as counter:
+    with disk_cache.enabled(tmp_path / "gh") as counter:
         assert disk_cache.github("search", {"q": 1}) != disk_cache.github("search", {"q": 2})
         assert counter["network"] == 2 and len(list((tmp_path / "gh").iterdir())) == 2
         record = next((tmp_path / "gh").iterdir())
@@ -242,7 +242,7 @@ def test_cap_is_kept_while_writing_and_the_directory_is_scanned_only_on_overflow
     monkeypatch.setattr(disk_cache, "DISK_MAX", 10_000)
     scanned, original = [], disk_cache.prune
     monkeypatch.setattr(disk_cache, "prune", lambda *a: scanned.append(1) or original(*a))
-    with disk_cache.is_enabled(tmp_path / "gh"):
+    with disk_cache.enabled(tmp_path / "gh"):
         for i in range(60):
             disk_cache.github(f"repos/o/r{i}")
             total = sum(p.stat().st_size for p in (tmp_path / "gh").iterdir())
@@ -266,7 +266,7 @@ def test_pruning_keeps_the_reservation_of_a_pending_write(tmp_path, monkeypatch)
         return original(path, text)
 
     monkeypatch.setattr(disk_cache, "write", write)
-    with disk_cache.is_enabled(tmp_path / "gh"):
+    with disk_cache.enabled(tmp_path / "gh"):
         a = threading.Thread(target=disk_cache.github, args=("repos/o/a",))
         a.start()
         a_writing.wait(2)

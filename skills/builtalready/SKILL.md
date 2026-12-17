@@ -28,7 +28,7 @@ lines, a small change to existing code, or things the standard library does.
 ## Which mode
 
 - **Quick** (10-30 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.
-- **Deep** (2-4 min): `BUILTALREADY_JUDGE=1 builtalready --deep "<need with conditions>" --json`, or name the conditions yourself:
+- **Deep** (2-4 min): `builtalready --deep "<need with conditions>" --json`, or name the conditions yourself:
   `--job "<job>" --must "<condition>" --must-not "<exclusion>"`.
 - **Exit code 3 and a reason with "usage limit reached":** both models are busy and the result is weak. Translate the need
   into 2-5 English search words, ask two or three different ways with `--no-model`, check the READMEs yourself, and repeat

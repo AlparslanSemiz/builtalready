@@ -330,14 +330,14 @@ def test_github_disk_cache_does_not_follow_links(monkeypatch, tmp_path):
     directory.mkdir()
     real = []
     monkeypatch.setattr(disk_cache.net, "github", lambda *a, **_k: real.append(a) or '"CLEAN"')
-    with disk_cache.is_enabled(directory):
+    with disk_cache.enabled(directory):
         assert disk_cache.github("repos/o/r") == '"CLEAN"'
     (file,) = list(directory.iterdir())
     poison = tmp_path / "poison.txt"
     poison.write_text('"POISON"', encoding="utf-8")
     file.unlink()
     file.symlink_to(poison)
-    with disk_cache.is_enabled(directory):
+    with disk_cache.enabled(directory):
         assert disk_cache.github("repos/o/r") == '"CLEAN"'
     assert poison.read_text(encoding="utf-8") == '"POISON"'
 

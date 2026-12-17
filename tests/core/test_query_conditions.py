@@ -30,15 +30,17 @@ def test_turkish_gate_uses_letters_function_words_and_suffixes():
         "dosyalari esitleyen",
         "resim kucultmek icin",
     ):
-        assert query_conditions.is_turkish(text), text
+        assert query_conditions.is_non_english(text), text
     for text in (
         "reverse proxy",
         "markdown linter",
         "terminal multiplexer session recorder",
         "golden file testing",
         "hidden files finder",
+        "password manager for her team",
+        "naïve bayes classifier library",
     ):
-        assert not query_conditions.is_turkish(text), text
+        assert not query_conditions.is_non_english(text), text
 
 
 def test_negative_condition_markers():

@@ -13,15 +13,18 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-import numpy as np
-
 from builtalready.infra.net import NotApplicable
 from builtalready.sources import embeddings
 
-try:  # optional dependency group
+try:  # both come with the `embeddings` extra; `encoder` says so when they are missing
+    import numpy
+except ImportError:
+    numpy = None
+try:
     import fastembed
 except ImportError:
     fastembed = None
+np: Any = numpy
 
 MODEL = "BAAI/bge-small-en-v1.5"
 PREFIX = "Represent this sentence for searching relevant passages: "
@@ -32,7 +35,7 @@ Encode = Callable[[list[str]], Any]  # texts -> (n, dimensions) unit vectors
 @functools.cache
 def encoder() -> Encode:
     """The fastembed encoder; `NotApplicable` if the package is missing."""
-    if fastembed is None:
+    if fastembed is None or np is None:
         raise NotApplicable("fastembed is not installed (install builtalready[embeddings])")
     embedder = fastembed.TextEmbedding(
         MODEL, cache_dir=str(embeddings.embeddings_path() / "model"), threads=4

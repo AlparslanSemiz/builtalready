@@ -23,7 +23,7 @@ are cleaned of control characters. Adding a field is compatible; removing or ren
 | `searches` | object | GitHub searches done and skipped |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`; what the model assumed |
 | `web`, `models` | object | web search notes; which model family answered each step |
-| `judge` | object | the verdict, see below |
+| `judge` | object | the verdict, see below; missing when no judge was asked for |
 
 ## Candidate
 
@@ -51,7 +51,7 @@ A value that is not known is `?` or missing. Nothing is made up.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge did not run |
+| `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer |
 | `reason` | why there is no verdict, or why it is inconclusive |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
 | `coverage` | how many candidates and conditions were judged |

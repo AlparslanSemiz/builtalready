@@ -50,7 +50,8 @@ sequenceDiagram
 1. **Spec.** The same model call also returns the job, conditions (`must`) and exclusions (`must_not`), each marked as
    *stated* by the user or *assumed* by the model. Only stated conditions can eliminate a tool.
 2. **Web search** by both model families at the same time. Every tool they name must exist on GitHub or in a registry.
-3. **Judge.** Up to 45 candidates are shuffled and shown without stars or rank. For every condition the model must quote
+3. **Judge.** The first 25 candidates, the model's suggestions and the best of the web search and the extra channels are shuffled and
+   shown without stars or rank, 12 per call. For every condition the model must quote
    the candidate's own text. Code checks that the quote exists, that it talks about the condition and that it is not
    negated; GitHub fields (license, topics, language) are checked directly.
 4. **Second look.** Open conditions and the first candidates that fit are checked again with the full README.

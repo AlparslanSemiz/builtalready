@@ -1,0 +1,33 @@
+"""The documentation keeps up with the code: variables, commands and links."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from builtalready.__main__ import COMMANDS
+from builtalready.cli import options
+
+ROOT = Path(__file__).parents[1]
+PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
+CODE = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
+
+
+def test_every_environment_variable_is_documented_and_exists():
+    document = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    pattern = r"BUILTALREADY_[A-Z]+(?:_[A-Z]+)*"
+    assert set(re.findall(pattern, document)) == set(re.findall(pattern, CODE))
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_documented_commands_flags_and_links_exist(page):
+    text = page.read_text(encoding="utf-8")
+    flags = {f for action in options.build_parser()._actions for f in action.option_strings}
+    blocks = "\n".join(re.findall(r"(?s)```(?:sh|console)\n(.*?)```", text))
+    for line in re.findall(r"(?m)^(?:\$ )?builtalready (.*)$", blocks):
+        first = line.split()[0]
+        assert first.startswith(('"', "-", "<")) or first in COMMANDS, line
+        if first not in COMMANDS:
+            assert set(re.findall(r"(?<!\S)--[a-z-]+", line)) <= flags, line
+    for link in re.findall(r"\]\((?!https?://|#)([^)#]+)", text):
+        assert (page.parent / link).exists(), link

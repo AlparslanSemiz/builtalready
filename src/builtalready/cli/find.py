@@ -11,9 +11,9 @@ from builtalready.cli import options
 from builtalready.core import render
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
-from builtalready.infra import progress
+from builtalready.infra import errors, progress
 from builtalready.infra.process import kill_children
-from builtalready.llm import expansion, web_search
+from builtalready.llm import expansion, need_spec, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
 from builtalready.sources import catalog, needs, registry
@@ -40,10 +40,10 @@ def table(result: Result, everything: bool = False) -> str:
 
 def in_house_queries(name: str) -> list[str]:
     """The stored queries of an in-house tool (`[[in_house]]` in the registry)."""
-    for y in registry.load()["in_house"]:
-        if y["name"] == name:
-            return y["queries"]
-    raise SystemExit(f"builtalready: the registry has no such in-house tool: {sanitize(name)}")
+    for part in registry.load()["in_house"]:
+        if part["name"] == name:
+            return part["queries"]
+    return errors.stop(f"the registry has no such in-house tool: {sanitize(name)}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -78,14 +78,14 @@ def _run(argv: list[str] | None) -> None:
     if arg.golden:
         exam.golden(lambda s, m: pipeline.scan(s, model=m), model=not arg.no_model)
     # The spec from the caller (without a query, its job becomes the query).
-    given = expansion.need_spec.from_arguments(parser, arg)
+    given = need_spec.from_arguments(parser, arg)
     options.verify(parser, arg)
     progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
     progress.progress(f"started: {sanitize(arg.query or arg.in_house)[:60]}")
     options.enable_speedups()
     extra: dict[str, Any] = {"starred": True} if arg.starred else {}
     if given or arg.deep:  # `--deep` turns the web search on
-        extra["model"] = expansion.Prepared(
+        extra["model"] = expansion.ModelPlan(
             None, given, arg.no_model, web_search.deep(arg.deep), arg.deep
         )
     elif arg.no_model:

@@ -1,4 +1,5 @@
-"""The judge (experimental; on with `BUILTALREADY_JUDGE=1`, together with the spec).
+"""The judge: on in a deep search, together with the spec (`BUILTALREADY_JUDGE=1` also turns it on
+in a quick search, `0` off).
 
 For a result with a spec, the candidate pool (`judging.pool`) and its README intros are judged in
 one model call against the conditions; the rules are in `judging`, the verdict in `verdict`. The
@@ -79,8 +80,8 @@ def _ask_judges(
     for future in concurrency.run_concurrently([functools.partial(chunk, i) for i in prompts]):
         try:
             answers.append(future.result())
-        except calls.ModelUnavailable as absent:
-            failed.append(str(absent))
+        except calls.ModelUnavailable as error:
+            failed.append(str(error))
     if not answers:
         raise calls.ModelUnavailable("; ".join(dict.fromkeys(failed)))
     family_ = answers[0].family
@@ -116,9 +117,9 @@ def evaluate(result: dict[str, Any], ask: Asker | None = None, deep: bool = Fals
     ]
     try:
         judge, model, remark = _ask_judges(prompts, searchers(result), ask)
-    except calls.ModelUnavailable as absent:
-        routing.record(result, "judge", "-", [str(absent)])
-        result["judge"] = {"verdict": None, "reason": f"judge unavailable: {absent}"}
+    except calls.ModelUnavailable as error:
+        routing.record(result, "judge", "-", [str(error)])
+        result["judge"] = {"verdict": None, "reason": f"judge unavailable: {error}"}
         return
     routing.record(result, "judge", judge.family, judge.failed)
     data, family_ = judge.data, judge.family
@@ -182,8 +183,8 @@ def second_look(
     ]
     try:
         answer, _, _ = _ask_judges(prompts, searchers(result), ask, SECOND_TIMEOUT)
-    except calls.ModelUnavailable as absent:
-        return judgment, f"second look failed ({absent}); the first verdict stands"
+    except calls.ModelUnavailable as error:
+        return judgment, f"second look failed ({error}); the first verdict stands"
     identity = dict(pool)
     items = [(identity[o["id"]], o) for o in answer.data["items"] if o["id"] in identity]
     proven = 0

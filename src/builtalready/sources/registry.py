@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core.github_urls import repo_name
-from builtalready.infra import json_schema
+from builtalready.infra import errors, json_schema
 from builtalready.infra.files import parse_toml, read_toml
 
 VARIABLE, BUNDLED = "BUILTALREADY_REGISTRY", "sources.toml"
@@ -32,11 +32,9 @@ def _read_own(path: Path) -> Registry:
     try:
         data = parse_toml(path.read_bytes())
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        raise SystemExit(f"builtalready: cannot read the registry {path}: {error}") from error
+        errors.stop(f"cannot read the registry {path}: {error}")
     if problems := json_schema.validator("registry")(data):
-        raise SystemExit(
-            f"builtalready: the registry {path} is malformed: {'; '.join(problems[:3])}"
-        )
+        errors.stop(f"the registry {path} is malformed: {'; '.join(problems[:3])}")
     return data
 
 

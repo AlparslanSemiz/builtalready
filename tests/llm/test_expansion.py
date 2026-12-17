@@ -364,7 +364,7 @@ def _counting_model(monkeypatch) -> list:
                 "names": []}  # fmt: skip
 
     original = expansion.expand
-    monkeypatch.setattr(expansion, "expand", lambda s, t, ask_=ask, on=None: original(s, t, ask_))
+    monkeypatch.setattr(expansion, "expand", lambda s, t, ask_=ask, plan=None: original(s, t, ask_))
     return call
 
 

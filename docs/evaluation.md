@@ -6,13 +6,14 @@ Ranking and prompts look fine until you measure them. Every change to them needs
 
 An exam is a TOML file with needs and accepted answers:
 
+Leave `accepted` empty and write `expected = "none"` for a need that no existing tool meets.
+
 ```toml
 [[need]]
 short = "broken link checker markdown"
 sentence = "I want to find dead links in our markdown documentation before every release."
 accepted = ["lycheeverse/lychee", "tcort/markdown-link-check"]
 violating = ["owner/name: needs a hosted service"]   # optional: breaks a condition
-expected = ""                                          # "none" if no such tool exists
 ```
 
 ```sh

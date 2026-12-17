@@ -21,10 +21,10 @@ name = "release-notes"
 queries = ["generate release notes from pull requests", "changelog generator"]
 path = "tools/release_notes.py"
 
-[[sources]]                     # extra curated lists, scanned with --area games
-name = "awesome-godot"
-url = "https://github.com/godotengine/awesome-godot"
-area = "games"
+[[sources]]                     # extra curated lists, scanned with --area robotics
+name = "awesome-robotics"
+url = "https://github.com/kiloreux/awesome-robotics"
+area = "robotics"
 scanner = "awesome"
 ```
 

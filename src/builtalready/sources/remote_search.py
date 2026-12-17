@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 
 from builtalready.core import github_urls, parsing, ranking
-from builtalready.infra import disk_cache, json_schema
+from builtalready.infra import disk_cache, errors, json_schema
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
@@ -51,7 +51,7 @@ def dictionary() -> ranking.Dictionary:
     """The query expansion dictionary (`DICTIONARY`; inside the package, checked by its schema)."""
     data = read_toml(DICTIONARY)
     if problems := json_schema.validator("dictionary")(data):
-        raise SystemExit(f"builtalready: {DICTIONARY} does not match its schema: {problems}")
+        errors.stop(f"{DICTIONARY} does not match its schema: {problems}")
     return data
 
 

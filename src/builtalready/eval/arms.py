@@ -25,8 +25,8 @@ from builtalready.core import ranking, render
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
-from builtalready.llm import expansion
-from builtalready.sources import remote_search
+from builtalready.llm import expansion, need_spec
+from builtalready.sources import hub_index, remote_search
 
 # (query, model on or off, a prepared suggestion or the caller's spec) → `pipeline.scan` result
 Scan = Callable[[str, expansion.Model], dict[str, Any]]
@@ -102,7 +102,7 @@ class Meter:
         if mode == WEB:  # full product plus web, same suggestion; family `BUILTALREADY_WEB` or auto
             if (text, WEB) not in self.memory:
                 self.memory[(text, WEB)] = self.scan(
-                    text, expansion.Prepared(suggestion, None, False, "auto")
+                    text, expansion.ModelPlan(suggestion, None, False, "auto")
                 )
             return self.memory[(text, WEB)]
         if mode not in BASELINE:
@@ -140,7 +140,7 @@ class Meter:
             return _empty({"spec": spec})
         key = (text, repr(sorted(spec.items())))
         if key not in self.oracle:
-            self.oracle[key] = self.scan(text, expansion.Prepared(None, spec, False))
+            self.oracle[key] = self.scan(text, expansion.ModelPlan(None, spec, False))
         return self.oracle[key]
 
     def _suggestion(self, text: str) -> dict[str, Any] | str:
@@ -152,8 +152,8 @@ class Meter:
                 self.model_answer["fresh" if self.counter["model"] > before else "cache"] += 1
                 family = self.model_answer["family"]
                 family[answer.family] = family.get(answer.family, 0) + 1
-            except expansion.ModelUnavailable as absent:
-                self.suggestions[text] = f"model unavailable: {absent}"
+            except expansion.ModelUnavailable as error:
+                self.suggestions[text] = f"model unavailable: {error}"
                 self.model_answer["failed"] += 1
         return self.suggestions[text]
 
@@ -165,11 +165,9 @@ class Meter:
             g for q in (text, *suggestion["queries"]) for g in ranking.term_groups(q, dictionary)
         ]
         try:
-            names = expansion.need_spec.resolve_names(
-                suggestion["names"], groups, "must" in suggestion
-            )
-        except NotApplicable as absent:  # no catalog: the baseline is unmeasured
-            return _empty({"catalog": str(absent)[:120]})
+            names = need_spec.resolve_names(suggestion["names"], groups, "must" in suggestion)
+        except NotApplicable as error:  # no catalog: the baseline is unmeasured
+            return _empty({"catalog": str(error)[:120]})
         return _empty({}) | {"candidates": names, "sources_checked": ["model-name"]}
 
     def _only_query(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
@@ -194,3 +192,17 @@ def _empty(unavailable: dict[str, str]) -> dict[str, Any]:
         "not_applicable": {},
         "model": "",
     }
+
+
+def index_scan(query: str, _model: object = None) -> dict[str, Any]:
+    """The `--index-only` channel of the exam: only the candidate list of the index (no network, no
+    model) in the result shape the exam expects. A missing or broken file makes the channel
+    unavailable (unmeasurable)."""
+    result: dict[str, Any] = {"candidates": [], "unavailable": {}, "sources_checked": [],
+                             "not_applicable": {}, "model": ""}  # fmt: skip
+    try:
+        result["candidates"] = hub_index.candidate_list(query)
+        result["sources_checked"].append("hub-index")
+    except NotApplicable as error:
+        result["unavailable"]["hub-index"] = str(error)[:120]
+    return result

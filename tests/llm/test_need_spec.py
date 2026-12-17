@@ -73,7 +73,7 @@ def test_caller_spec_is_in_the_prompt_wins_and_holds_without_model(with_model):
     given = need_spec.parse_input({"job": "Proxy.", "must_not": ["Traefik"], "form": "cli"})
     ask, asked = counting(ANSWER)
     s = expansion.expand(
-        SENTENCE, lambda q: result([]) | {"query": q}, ask, expansion.Prepared(None, given)
+        SENTENCE, lambda q: result([]) | {"query": q}, ask, expansion.ModelPlan(None, given)
     )
     assert '"must_not": [{"text": "Traefik", "origin": "stated"}]' in asked[0]
     assert s["spec"]["form"] == {"value": "cli", "origin": "stated"}
@@ -82,7 +82,7 @@ def test_caller_spec_is_in_the_prompt_wins_and_holds_without_model(with_model):
     scanned = []
     s = expansion.expand(
         "proxy without traefik for my many small apps", lambda q: scanned.append(q) or result([]),
-        counting(expansion.ModelUnavailable("codex 3"))[0], expansion.Prepared(None, given),
+        counting(expansion.ModelUnavailable("codex 3"))[0], expansion.ModelPlan(None, given),
     )  # fmt: skip
     assert scanned == ["proxy for my many small apps"] and s["spec"]["must_not"][0]["origin"] == (
         "stated"
@@ -153,7 +153,7 @@ def test_scan_without_model_skips_exclusions_and_writes_the_spec(empty_network, 
     original = pipeline._scan
     monkeypatch.setattr(pipeline, "_scan", lambda v, q, *a: scanned.append(q) or original(v, q, *a))
     given = need_spec.parse_input({"must_not": ["docker"]})
-    s = pipeline.scan("disk usage without docker", model=expansion.Prepared(None, given, off=True))
+    s = pipeline.scan("disk usage without docker", model=expansion.ModelPlan(None, given, off=True))
     assert scanned == ["disk usage"] and s["query"] == "disk usage without docker"
     assert s["spec"]["must_not"] == given["must_not"] and "model" not in s["sources_checked"]
 
@@ -168,21 +168,15 @@ def test_wrong_owner_name_resolves_by_repo_name_only_with_spec(with_model):
 def test_spec_and_judge_follow_the_key_and_deep_setting(empty_network, monkeypatch):
     called = []
     monkeypatch.setattr(pipeline.judge, "evaluate", lambda s, deep: called.append(deep))
-    monkeypatch.setattr(expansion, "expand", lambda query, single, on: single(query))
-    states = (
-        (None, False, False, False),  # judge is experimental: deep does not turn it on
-        (None, True, False, True),
-        ("1", False, True, True),
-        ("0", True, False, False),
-    )
-    for key, in_deep, fast, deep in states:
-        monkeypatch.setattr(need_spec, "IN_DEEP", in_deep)
+    monkeypatch.setattr(expansion, "expand", lambda query, single, plan: single(query))
+    states = ((None, False, True), ("1", True, True), ("0", False, False))
+    for key, fast, deep in states:
         monkeypatch.delenv(need_spec.KEY, raising=False)
         if key:
             monkeypatch.setenv(need_spec.KEY, key)
         for requested, is_open in ((False, fast), (True, deep)):
             called.clear()
-            pipeline.scan("pdf merge tool", model=expansion.Prepared(deep=requested))
+            pipeline.scan("pdf merge tool", model=expansion.ModelPlan(deep=requested))
             assert (need_spec.is_enabled(requested), bool(called)) == (is_open, is_open), (
                 key,
                 requested,
@@ -248,7 +242,7 @@ def test_model_conditions_marked_stated_also_drop_from_the_end_no_crash(with_mod
     given = need_spec.parse_input({"must": [f"g{i}" for i in range(4)]})
     answer = ANSWER | {"must": [{"text": f"m{i}", "origin": "stated"} for i in range(5)]}
     s = expansion.expand(SENTENCE, lambda q: result([]) | {"query": q}, counting(answer)[0],
-                    expansion.Prepared(None, given))  # fmt: skip
+                    expansion.ModelPlan(None, given))  # fmt: skip
     assert [k["text"] for k in s["spec"]["must"]] == [*(f"g{i}" for i in range(4)),
                                                        *(f"m{i}" for i in range(4))]  # fmt: skip
     assert {"field": "note", "text": "1 of the model's conditions dropped by the limit"} in s[
@@ -278,7 +272,6 @@ def test_too_many_caller_conditions_exit_2_with_a_clear_message(monkeypatch, cap
 
 def test_deep_search_asks_for_the_spec_quick_search_does_not(with_model, monkeypatch):
     """`expand` → `suggest`: with the judge on in deep search, the spec schema is asked for."""
-    monkeypatch.setattr(need_spec, "IN_DEEP", True)
     monkeypatch.delenv(need_spec.KEY, raising=False)
     schemas = []
 
@@ -291,6 +284,6 @@ def test_deep_search_asks_for_the_spec_quick_search_does_not(with_model, monkeyp
         expansion.expand(
             SENTENCE,
             lambda q: {"candidates": [], "unavailable": {}, "sources_checked": [], "query": q},
-            on=expansion.Prepared(deep=deep),
+            plan=expansion.ModelPlan(deep=deep),
         )
     assert schemas == ["suggestion", "spec"]

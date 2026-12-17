@@ -239,13 +239,13 @@ def add(result: dict[str, Any], need: str, requested: str | None = None) -> None
         return
     try:
         web = generate(build_prompt(need, result.get("spec")), families_, choice(requested) == BOTH)
-    except WebUnavailable as absent:
-        routing.record(result, "web", "-", [str(absent)])
-        result["unavailable"]["web"] = str(absent)
+    except WebUnavailable as error:
+        routing.record(result, "web", "-", [str(error)])
+        result["unavailable"]["web"] = str(error)
         result["web"] = {
             "family": None,
             "candidates": [],
-            "note": f"unavailable ({absent})",
+            "note": f"unavailable ({error})",
             "incomplete": True,
         }
         return

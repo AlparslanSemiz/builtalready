@@ -35,7 +35,7 @@ def test_model_summary_tells_the_real_state():
     assert summary([failed, failed, {"model": ""}], True).startswith("Model: on BUT NEVER")
     mixed = summary([failed, {"model": "model (codex): queries a"}, {"model": ""}], True)
     assert mixed == "Model: on; 1 sentences used it, 1 sentences failed (codex did not run)"
-    assert summary([failed], False) == "Model: off (--no-model)"
+    assert summary([failed], False) == "Model: off"
 
 
 def _result(names, unavailable=None):

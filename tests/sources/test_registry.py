@@ -3,6 +3,7 @@
 import pytest
 
 from builtalready.sources import registry
+from tests.conftest import stops
 
 OWN = """
 [[tools]]
@@ -58,7 +59,7 @@ def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
         ('[[unknown]]\nname = "a"\n', "unknown"),
     ],
 )
-def test_a_malformed_file_stops_the_run_with_the_reason(own, text, message):
+def test_a_malformed_file_stops_the_run_with_the_reason(own, capsys, text, message):
     own.write_text(text)
-    with pytest.raises(SystemExit, match=message):
+    with stops(capsys, message):
         registry.load()

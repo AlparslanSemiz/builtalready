@@ -89,7 +89,7 @@ def test_a_short_query_with_the_model_shares_the_budget_with_the_sub_queries(
     assert search_budget.variant_share("find duplicate files", 3) == search_budget.BUDGET
     shares = []
 
-    def expand(query, single, on):
+    def expand(query, single, plan):
         shares.append(search_budget.variant_share(query, 3))
         raise InterruptedError
 

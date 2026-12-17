@@ -14,7 +14,7 @@ import pathlib
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from builtalready.core import hub_text, ranking
 from builtalready.core.parsing import Candidate, empty_candidate, is_repo
@@ -284,17 +284,3 @@ def descriptions(names: list[str], path: pathlib.Path | None = None) -> dict[str
             if plain and len(phrases) < LIST_PHRASES and not any(plain in s for s in phrases):
                 phrases.append(plain)
     return {a: "\n".join(s) for a, s in result.items() if s}
-
-
-def exam_scan(query: str, _model: object = None) -> dict[str, Any]:
-    """The `--index-only` channel of the exam: only the candidate list of the index (no network, no
-    model) in the result shape the exam expects. A missing or broken file makes the channel
-    unavailable (unmeasurable)."""
-    result: dict[str, Any] = {"candidates": [], "unavailable": {}, "sources_checked": [],
-                             "not_applicable": {}, "model": ""}  # fmt: skip
-    try:
-        result["candidates"] = candidate_list(query)
-        result["sources_checked"].append("hub-index")
-    except NotApplicable as error:
-        result["unavailable"]["hub-index"] = str(error)[:120]
-    return result

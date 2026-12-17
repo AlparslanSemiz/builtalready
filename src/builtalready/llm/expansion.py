@@ -40,7 +40,7 @@ def needs_model(query: str) -> bool:
     English only). One English word is a name search. The limit used to be 5 terms, but
     "find duplicate files" put `fzf` first, while the model found the right tools."""
     terms = ranking.parse_terms(query, remote_search.dictionary())[0]
-    return len(terms) >= MODEL_MIN_TERMS or query_conditions.is_turkish(query)
+    return len(terms) >= MODEL_MIN_TERMS or query_conditions.is_non_english(query)
 
 
 def suggest(
@@ -102,7 +102,7 @@ def _wait(suggestion: Future[Answer]) -> None:
         progress.progress(f"waiting for the model (time box per family {DEFAULT_TIMEOUT} s)", True)
 
 
-class Prepared(NamedTuple):
+class ModelPlan(NamedTuple):
     """Input from outside: a suggestion taken earlier (all exam arms share one), the caller's
     spec (`--job`, `--spec-json`; the exam's oracle arm) and the requested web family."""
 
@@ -113,33 +113,33 @@ class Prepared(NamedTuple):
     deep: bool = False  # `--deep`: the judge's second look
 
     @classmethod
-    def build(cls, model: "Model") -> "Prepared":
-        """From the `model` argument of `pipeline.scan`: on, off, a suggestion or `Prepared`."""
-        if isinstance(model, Prepared):
+    def build(cls, model: "Model") -> "ModelPlan":
+        """From the `model` argument of `pipeline.scan`: on, off, a suggestion or `ModelPlan`."""
+        if isinstance(model, ModelPlan):
             return model
         return cls(model if isinstance(model, dict) else None, None, not model)
 
 
-Model = bool | dict[str, Any] | Prepared  # model on/off, a suggestion, or prepared input
+Model = bool | dict[str, Any] | ModelPlan  # model on/off, a suggestion, or prepared input
 
 
 def _with_spec(
-    query: str, scan: Callable[[str], Result], ask: Callable[[str], dict] | None, on: Prepared
+    query: str, scan: Callable[[str], Result], ask: Callable[[str], dict] | None, plan: ModelPlan
 ) -> tuple[Result, Future[Answer]]:
     """With the spec on: first the suggestion (with the spec), then a scan of the need without
     the exclusions, so no exclusion reaches a search query; `query` stays the original text."""
-    if on.suggestion is not None:
-        suggestion = _prepare(on.suggestion)
+    if plan.suggestion is not None:
+        suggestion = _prepare(plan.suggestion)
     else:
         progress.progress("model: asking for a spec and suggestions (Codex, then Claude)")
         with concurrency.pool(1) as pool:
-            suggestion = pool.submit(suggest, query, ask, False, on.given or True)
+            suggestion = pool.submit(suggest, query, ask, False, plan.given or True)
             _wait(suggestion)
     try:
         o: dict | None = suggestion.result().data
     except ModelUnavailable:
         o = None
-    text = need_spec.query_for(query, spec_rules.merge(o, on.given))
+    text = need_spec.query_for(query, spec_rules.merge(o, plan.given))
     return scan(text) | {"query": query}, suggestion
 
 
@@ -150,8 +150,8 @@ def _name_guess(query: str, o: dict, result: Result, with_spec: bool) -> list:
         dictionary = remote_search.dictionary()
         groups = [k for q in (query, *o["queries"]) for k in ranking.term_groups(q, dictionary)]
         return need_spec.resolve_names(o["names"], groups, with_spec)
-    except NotApplicable as absent:
-        result["not_applicable"]["model-name"] = str(absent)[:120]
+    except NotApplicable as error:
+        result["not_applicable"]["model-name"] = str(error)[:120]
         return []
 
 
@@ -164,25 +164,25 @@ def _prepare(provided: dict) -> Future[Answer]:
 
 def expand(
     query: str, scan: Callable[[str], Result], ask: Callable[[str], dict] | None = None,
-    on: Prepared | None = None,
+    plan: ModelPlan | None = None,
 ) -> Result:  # fmt: skip
-    """The model path: the original scan and the suggestion (or `on.suggestion`) run together;
+    """The model path: the original scan and the suggestion (or `plan.suggestion`) run together;
     the suggested queries go through `scan`, the names through the catalog, and the lists are
-    fused with RRF. With the spec on (`need_spec.is_enabled` or `on.given`) the suggestion comes
+    fused with RRF. With the spec on (`need_spec.is_enabled` or `plan.given`) the suggestion comes
     first, then a scan without the exclusions (`_with_spec`). If the model is unavailable, the
     original list is returned and `result["model"]` says why. Sub-queries are light
     (`search_budget.sub_queries`); the caller enriches the fused list once."""
-    on = on or Prepared()
-    with_spec = on.given is not None or need_spec.is_enabled(on.deep)
+    plan = plan or ModelPlan()
+    with_spec = plan.given is not None or need_spec.is_enabled(plan.deep)
     if with_spec:
-        result, suggestion = _with_spec(query, scan, ask, on)
+        result, suggestion = _with_spec(query, scan, ask, plan)
     else:
-        result, suggestion = _original_and_suggestion(query, scan, ask, on.suggestion)
+        result, suggestion = _original_and_suggestion(query, scan, ask, plan.suggestion)
     try:
         o, remark, family_, failed = suggestion.result()
-    except ModelUnavailable as absent:
-        return _failed(result, str(absent), on.given)
-    o = need_spec.write(result, spec_rules.merge(o, on.given), on.given) if with_spec else o
+    except ModelUnavailable as error:
+        return _failed(result, str(error), plan.given)
+    o = need_spec.write(result, spec_rules.merge(o, plan.given), plan.given) if with_spec else o
     progress.progress(f"model: {len(o['queries'])} model queries running")
     with search_budget.sub_queries(o["queries"]):
         extras = _sub_queries(o["queries"], scan, result["unavailable"])
@@ -219,7 +219,7 @@ def _finish(
     found, remark, family_, failed = extra
     if family_:
         routing.record(result, "suggestion", family_, failed)
-    family_ = family_ or "codex"
+    family_ = family_ or "earlier answer"
     neighbor = [k for e in [result, *extras] for k in e.get("neighbors", [])]
     result["neighbors"] = list(dict.fromkeys(neighbor))
     result["sources_checked"].append("model")
