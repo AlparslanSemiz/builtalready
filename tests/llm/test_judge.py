@@ -1,5 +1,5 @@
 """The judge (fake model, no network): the pool's READMEs are read, a cached answer is not asked
-again, if the judge fails the order stays and there is no verdict (the result is not incomplete);
+again, if the judge fails the order stays, there is no verdict and the result is incomplete;
 Claude runs without tools, settings or session, with a time box and the model from the
 environment; the table shows a verdict line and a judge column."""
 
@@ -88,13 +88,13 @@ def test_readmes_are_read_violator_goes_last_cached_answer_not_asked_again(judge
     assert len(asked) == 1  # same prompt: from cache
 
 
-def test_failed_judge_keeps_order_gives_no_verdict_and_result_stays_complete(judged):
+def test_failed_judge_keeps_order_gives_no_verdict_and_the_result_is_incomplete(judged):
     s = result()
     judge.evaluate(s, lambda _: (_ for _ in ()).throw(expansion.ModelUnavailable("codex 3")))
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
     assert s["judge"] == {"verdict": None, "reason": "judge unavailable: claude: codex 3"}
     assert s["models"] == {"judge": "-", "failed": {"judge": "claude: codex 3"}}
-    assert render.incomplete_reasons(s) == []
+    assert render.incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
     table = find.table(s)
     assert "Verdict: none (judge unavailable" in table and "| judge |" in table
     empty = result() | {"spec": None}
@@ -283,6 +283,29 @@ def test_pool_chunks_run_at_once_each_candidate_once_failed_chunk_stays_unjudged
     judge.evaluate(s, one_fails)
     assert s["judge"]["coverage"]["judged"] == 24
     assert s["models"]["failed"]["judge"] == "claude: timed out"
+    assert render.incomplete_reasons(s) == ["judge 24/25"]
+
+
+@pytest.mark.parametrize(("message", "judged_names"), [("claude 1", 25), ("time box used up", 24)])
+def test_a_chunk_that_fails_while_others_answer_is_asked_once_more(
+    judged, monkeypatch, message, judged_names
+):
+    """Seen in a real run: one of four calls failed, and the best-known tool stayed unjudged. A
+    used-up time box is not tried again, because the second try would double the wait."""
+    monkeypatch.setattr(judge, "read_readmes", lambda *_: 0)
+    failures = [expansion.ModelUnavailable(message)]
+
+    def ask(prompt):
+        rows = json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", prompt)[1])
+        if len(rows) == 1 and failures:
+            raise failures.pop()
+        return {"items": [{"id": row["id"], "checks": [], "why": "x"} for row in rows]}
+
+    s = result()
+    s["candidates"] = [{"name": f"o/e{i}", "url": "", "description": "x", "sources": ["hn"]}
+                    for i in range(25)]  # fmt: skip
+    judge.evaluate(s, ask)
+    assert s["judge"]["coverage"]["judged"] == judged_names
 
 
 def test_every_id_of_the_largest_pool_fits_the_schema():

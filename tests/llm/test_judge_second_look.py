@@ -167,7 +167,8 @@ def test_second_look_asks_a_fit_candidate_about_unknown_exclusions(with_model, m
 def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_model, monkeypatch):
     """Seen in a real run: a known tool whose README starts short stayed "partial" behind
     lesser-known ones. The leading candidates (order before the judge) are asked with the full
-    README; ten candidates make two chunks, and a failing chunk does not drop the other."""
+    README; ten candidates make two chunks; a failing chunk is asked once more and does not drop
+    the other."""
     last = "# x\nWelcome.\n\n" + "filler text. " * 300 + "\n\nIt is a markdown linter for everyone."
     monkeypatch.setattr(pipeline.remote_search, "read_github", lambda path, *a, **k: last)
     s = result()
@@ -188,7 +189,7 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
         return {"items": [{"id": v["id"], "checks": d, "why": "last"} for v in data]}
 
     judge.evaluate(s, ask, deep=True)
-    assert sorted(map(len, seconds)) == [judge.SECOND_CHUNK] * 2
+    assert sorted(map(len, seconds)) == [judge.SECOND_CHUNK] * 3
     assert set().union(*seconds) == {f"o/d{i}" for i in range(judge.SECOND_CANDIDATES)}
     labels = s["judge"]["labels"]
     fits = {name for name, e in labels.items() if e == "fit"}

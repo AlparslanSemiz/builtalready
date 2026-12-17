@@ -9,6 +9,7 @@ import json
 import pytest
 
 from builtalready.cli import find
+from builtalready.core import spec_rules
 from builtalready.llm import expansion, need_spec
 from builtalready.search import pipeline
 from tests.llm.test_expansion import SENTENCE, candidate, counting, result
@@ -66,7 +67,7 @@ def test_when_off_the_plain_prompt_is_used_and_no_spec_fields(with_model, monkey
     ask, asked = counting({"queries": ["reverse proxy"], "names": ["caddy"]})
     s = expansion.expand(SENTENCE, lambda q: result([candidate("x/y")]) | {"query": q}, ask)
     assert asked == [expansion.PROMPT + SENTENCE]
-    assert not {"spec", "assumptions", "name_guesses", "queries"} & set(s)
+    assert not {"spec", "assumptions", "name_guesses"} & set(s)
 
 
 def test_caller_spec_is_in_the_prompt_wins_and_holds_without_model(with_model):
@@ -287,3 +288,23 @@ def test_deep_search_asks_for_the_spec_quick_search_does_not(with_model, monkeyp
             plan=expansion.ModelPlan(deep=deep),
         )
     assert schemas == ["suggestion", "spec"]
+
+
+def test_a_need_in_another_language_is_scanned_with_the_english_job():
+    """The sources are English: the job of the spec replaces a Turkish sentence, never an English
+    one."""
+    turkish, job = "PDF birleştirmek için bir araç istiyorum", "merge PDF files"
+    spec = spec_rules.empty() | {"job": job}
+    assert need_spec.query_for(turkish, spec) == job
+    assert need_spec.query_for(turkish, spec_rules.empty()) == turkish
+    assert need_spec.query_for("join pdf documents", spec) == "join pdf documents"
+
+
+def test_the_extra_channels_get_the_first_model_query(empty_network, monkeypatch):
+    """Through the real gate: what the channels are asked with a model, and without one."""
+    asked = []
+    monkeypatch.setattr(pipeline.slots, "add", lambda _result, text, *_: asked.append(text))
+    suggestion = {"queries": ["uptime monitor", "status page"], "names": []}
+    pipeline.scan(SENTENCE, model=suggestion)
+    pipeline.scan(SENTENCE, model=False)
+    assert asked == ["uptime monitor", SENTENCE]

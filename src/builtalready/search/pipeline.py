@@ -97,14 +97,14 @@ def scan(
         web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
         enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
-        # without a judge there is no verdict, and the result is still complete
         judged = not plan.off and need_spec.is_enabled(plan.deep)
         progress.progress("scoring: deps.dev, quality")
         depsdev = any(source["scanner"] == "depsdev" for source in select_sources(data, area))
         score_args = (result["candidates"], result["sources_checked"], result["unavailable"])
         # the deps.dev score runs together with the hub index slots (`beside`)
         scoring = functools.partial(enrich.score_all, *score_args) if depsdev else None
-        slots.add(result, query, "deep" if plan.deep else "pool" if judged else "", scoring)
+        mode = "deep" if plan.deep else "pool" if judged else ""
+        slots.add(result, need_spec.channel_query(query, result), mode, scoring)
         if judged:
             enrich.refresh(result, pool_names(result))  # channel candidates added later show once
             github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch

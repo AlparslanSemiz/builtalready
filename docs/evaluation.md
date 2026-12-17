@@ -6,8 +6,6 @@ Ranking and prompts look fine until you measure them. Every change to them needs
 
 An exam is a TOML file with needs and accepted answers:
 
-Leave `accepted` empty and write `expected = "none"` for a need that no existing tool meets.
-
 ```toml
 [[need]]
 short = "broken link checker markdown"
@@ -15,6 +13,8 @@ sentence = "I want to find dead links in our markdown documentation before every
 accepted = ["lycheeverse/lychee", "tcort/markdown-link-check"]
 violating = ["owner/name: needs a hosted service"]   # optional: breaks a condition
 ```
+
+Leave `accepted` empty and write `expected = "none"` for a need that no existing tool meets.
 
 ```sh
 builtalready exam my-questions.toml             # hit rates and the difference from the last run
@@ -34,6 +34,29 @@ mean reciprocal rank, unmeasured questions, and an exact McNemar test against th
 5. Keep three kinds of sets apart: development (tune on it), validation (check often), sealed (decide once).
 6. Prefer lesser-known tools. Famous ones are in every model's memory and prove nothing.
 7. Look at the questions behind a surprising number before you believe it.
+
+## Results of the sealed exams
+
+17 December 2026, the code that became 0.2.0. Every set ran once; its limits were written down before.
+
+| Set | Questions | Measured | Result | Limit | |
+|---|---|---|---|---|---|
+| Conditions, first set | 20 | right tool in the top 10 | 18 | 18 | passed |
+| | | right tool in the top 3 | 13 | 14 | **missed** |
+| Conditions, second set (after fixing the cause) | 20 | top 10 | 20 | 18 | passed |
+| | | top 3 (first place: 16) | 18 | 16 | passed |
+| | | a tool that breaks a condition in the top 3 | 0 | at most 2 | passed |
+| | | wrong "no strong candidate" | 0 | at most 1 | passed |
+| No tool known | 30 | wrong "use" | 1 | at most 2 | passed |
+| Lesser-known tools, deep search | 40 | top 10 | 29 | 24 | passed |
+| Lesser-known tools, quick search, sentence | 45 | top 10 | 35 | 27 | passed |
+| | | top 3 | 32 | 20 | passed |
+| Lesser-known tools, quick search, a few words | 45 | top 10 (top 3: 26) | 31 | 15 | passed |
+| Speed | 110 | median of a deep search | 136 s | 180 s | passed |
+| | | 95th percentile of a quick search | 26 s | 60 s | passed |
+
+What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
+author, and a question counts as a hit only if the tool is on its accepted list.
 
 ## The sets in this repository
 
