@@ -37,7 +37,7 @@ Found with builtalready itself on 17 December 2026; all of them are young and ha
 - [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
-- [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
+- [ ] Offer the semantic index as a download too (647 MB now; first try 8-bit numbers)
 - [ ] Smaller data: measure which files and rows are worth their size
 - [ ] Configuration file for defaults (language, platform, license rules, own registry)
 - [ ] Claude's web search on Linux: verify the bubblewrap sandbox on a real machine
