@@ -32,6 +32,13 @@ BETA, CHUNK = 0.03, 50_000
 Encode = Callable[[list[str]], Any]  # texts -> (n, dimensions) unit vectors
 
 
+def pack(vectors: Any) -> tuple[Any, Any]:
+    """(8-bit vectors, scale per row): half the size of 16-bit numbers. Measured on 76 needs: the
+    same first row every time, 98 % of the same first 40 rows."""
+    scale = np.maximum(np.abs(vectors).max(axis=1), 1e-9).astype(np.float32) / 127
+    return np.round(vectors / scale[:, None]).astype(np.int8), scale
+
+
 @functools.cache
 def encoder() -> Encode:
     """The fastembed encoder; `NotApplicable` if the package is missing."""
@@ -49,8 +56,9 @@ def encoder() -> Encode:
 
 
 @functools.cache
-def index(path: pathlib.Path) -> tuple[list[Any], Any, Any]:
-    """(vector chunks, catalog row numbers, log10(stars + 10)); no chunk raises `NotApplicable`."""
+def index(path: pathlib.Path) -> tuple[list[tuple[Any, Any]], Any, Any]:
+    """([(8-bit vectors, scale)], catalog row numbers, log10(stars + 10)); no part raises
+    `NotApplicable`."""
     files = sorted(path.glob("p-[0-9]*.npz"))
     if not files:
         raise NotApplicable(
@@ -59,7 +67,13 @@ def index(path: pathlib.Path) -> tuple[list[Any], Any, Any]:
     archives = [np.load(file) for file in files]
     ids = np.concatenate([archive["id"] for archive in archives])
     stars = np.concatenate([archive["stars"] for archive in archives]).astype(np.float32)
-    return [archive["vectors"] for archive in archives], ids, np.log10(stars + 10)
+    vectors = [(archive["vectors"], _scale(archive)) for archive in archives]
+    return vectors, ids, np.log10(stars + 10)
+
+
+def _scale(archive: Any) -> Any:
+    """The scale per row; ones for a part with 16-bit numbers (an index from before 0.7.0)."""
+    return archive["scale"] if "scale" in archive else np.ones(len(archive["id"]), np.float32)
 
 
 def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
@@ -67,8 +81,9 @@ def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
     vectors, ids, log_stars = index(embeddings.embeddings_path())
     query_vector = (encode or encoder())([PREFIX + query])[0]
     block_scores = [
-        part[start : start + CHUNK].astype(np.float32) @ query_vector
-        for part in vectors
+        (part[start : start + CHUNK].astype(np.float32) @ query_vector)
+        * scale[start : start + CHUNK]
+        for part, scale in vectors
         for start in range(0, len(part), CHUNK)
     ]
     row_scores = np.concatenate(block_scores) + BETA * log_stars

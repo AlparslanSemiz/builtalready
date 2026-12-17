@@ -1,15 +1,10 @@
 """The file with the repositories of the dump: filter, write, read, download (no network)."""
 
-import gzip
-import hashlib
 import pathlib
-import subprocess
 
 import pytest
 
 from builtalready.builders import repositories
-from builtalready.infra.net import Http, Unavailable
-from tests.conftest import stops
 
 ROWS = [
     (7, "o/big", "two\tparts\nhere", "a b", 50, "mit", "Go", "2026-01-02 10:00:00", True),
@@ -27,57 +22,6 @@ def test_rows_are_split_by_stars_and_the_same_rows_give_the_same_bytes(tmp_path)
     assert list(repositories.rows(first, main_part=False)) == [
         (9, "o/small", "tiny", "", 12, "", "", "", False)
     ]
-
-
-@pytest.fixture
-def published(tmp_path, monkeypatch):
-    """The file is missing here; `body` is what was published."""
-    target, body = tmp_path / "data" / "repositories.tsv.gz", gzip.compress(b"1\to/a")
-    monkeypatch.setenv("BUILTALREADY_REPOSITORIES", str(target))
-    monkeypatch.setattr(repositories, "SHA256", hashlib.sha256(body).hexdigest())
-    return target, body
-
-
-def test_the_file_comes_from_the_release_once_and_is_checked(published, monkeypatch, capsys):
-    target, body = published
-    calls = []
-
-    def gh(*args, **_):
-        calls.append(args)
-        pathlib.Path(args[-1]).write_bytes(body)
-
-    monkeypatch.setattr(repositories.github_cli, "is_installed", lambda: True)
-    monkeypatch.setattr(repositories.github_cli, "gh", gh)
-    assert repositories.ensure() == target and target.read_bytes() == body
-    repositories.ensure()
-    assert len(calls) == 1
-    target.unlink()
-    monkeypatch.setattr(repositories, "SHA256", "0" * 64)
-    with stops(capsys, "SHA-256 differs"):
-        repositories.ensure()
-    assert list(target.parent.iterdir()) == []
-
-
-def test_without_gh_it_comes_over_https_and_a_failure_names_the_other_way(
-    published, monkeypatch, capsys
-):
-    target, body = published
-
-    def not_logged_in(*_args, **_):
-        raise subprocess.CalledProcessError(4, ["gh"])
-
-    monkeypatch.setattr(repositories.github_cli, "is_installed", lambda: True)
-    monkeypatch.setattr(repositories.github_cli, "gh", not_logged_in)
-    monkeypatch.setattr(repositories, "fetch_bytes", lambda _url, max_: body)
-    assert repositories.ensure().read_bytes() == body
-    target.unlink()
-
-    def absent(_url, max_):
-        raise Unavailable("HTTP 404", None, Http(404))
-
-    monkeypatch.setattr(repositories, "fetch_bytes", absent)
-    with stops(capsys, "build-repositories"):
-        repositories.ensure()
 
 
 class FakeDuck:

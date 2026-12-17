@@ -3,7 +3,7 @@ rows, 95 MB): the source of the main catalog and, for the small ones, of the fre
 
 Source: the OSSInsight (PingCAP) GitHub repository dump on Hugging Face, `ossinsight/github-repos`
 (ODC-BY, credit "OSSInsight (PingCAP)"). The dump is frozen, so the file never changes. `ensure`
-downloads it from the data release of builtalready and checks its SHA-256. Anyone can make the
+downloads it (`builders.release`). Anyone can make the
 same file from the dump with `builtalready build-repositories` (about 30 minutes): DuckDB (extra
 `build`) filters the 29 Parquet files remotely with its own client, outside `infra.net`, one result
 file each in a work directory, so that an interrupted run resumes (`WAIT` seconds per file,
@@ -14,19 +14,15 @@ stars with a description and a push since `SMALL_SINCE`."""
 
 import argparse
 import gzip
-import hashlib
 import pathlib
 import time
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-from builtalready.infra import errors, github_cli, paths
-from builtalready.infra.net import Unavailable, fetch_bytes
-from builtalready.infra.process import ProcessError, ProcessTimeout
+from builtalready.builders import release
+from builtalready.infra import errors, paths
+from builtalready.infra.net import Unavailable
 
-REPOSITORY, RELEASE, FILE = "AlparslanSemiz/builtalready", "data-2026-10-22", "repositories.tsv.gz"
-SHA256 = "SHA"
-SIZE_MAX, DOWNLOAD_TIMEOUT = 200 << 20, 1800  # bytes; seconds
 MAIN_STARS, SMALL_STARS = 50, 10
 SMALL_SINCE = "2024-10-22"  # two years before the dump froze
 DUMP = "hf://datasets/ossinsight/github-repos"
@@ -58,37 +54,15 @@ READ = (
 def ensure() -> pathlib.Path:
     """The file, downloaded if it is missing; if it cannot be had, the run ends and says why."""
     path = paths.FILES["repositories"].path()
-    if path.is_file():
-        return path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".part")
-    print(f"builtalready: downloading {FILE} (95 MB)", flush=True)
-    try:
-        _download(temp)
-    except Unavailable as error:
-        errors.stop(
-            f"could not download {FILE} ({error}); make it yourself: builtalready "
-            "build-repositories (30 minutes, needs the extra `build`)"
-        )
-    if hashlib.sha256(temp.read_bytes()).hexdigest() != SHA256:
-        temp.unlink()
-        errors.stop(f"the downloaded {FILE} is not the published file (SHA-256 differs)")
-    temp.replace(path)
-    return path
-
-
-def _download(target: pathlib.Path) -> None:
-    """With `gh` if it is logged in (it can also read a private copy), else over HTTPS."""
-    command = ["release", "download", RELEASE, "--repo", REPOSITORY, "--pattern", FILE]
-    if github_cli.is_installed():
+    if not path.is_file():
         try:
-            github_cli.gh(*command, "--clobber", "--output", str(target), timeout=DOWNLOAD_TIMEOUT)
-        except (ProcessError, ProcessTimeout, OSError):
-            target.unlink(missing_ok=True)
-        else:
-            return
-    url = f"https://github.com/{REPOSITORY}/releases/download/{RELEASE}/{FILE}"
-    target.write_bytes(fetch_bytes(url, max_=SIZE_MAX))
+            release.fetch(release.REPOSITORIES, path)
+        except Unavailable as error:
+            errors.stop(
+                f"could not download {release.REPOSITORIES.name} ({error}); make it yourself: "
+                "builtalready build-repositories (30 minutes, needs the extra `build`)"
+            )
+    return path
 
 
 def rows(path: pathlib.Path, main_part: bool) -> Iterator[tuple]:
