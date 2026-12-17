@@ -19,22 +19,26 @@ from builtalready.infra.process import Environment, ProcessTimeout, execute
 def usage(jsonl: str) -> dict:
     """Token counters from the `turn.completed` events of the `--json` stream; bad lines are
     skipped."""
-    given = output = cache = 0
+    input_tokens = output_tokens = cache_tokens = 0
     for row in jsonl.splitlines():
         try:
             event = json.loads(row)
         except ValueError:
             continue
-        u = (
+        counters = (
             event.get("usage")
             if isinstance(event, dict) and event.get("type") == "turn.completed"
             else None
         )
-        if isinstance(u, dict):
-            given += _number(u.get("input_tokens"))
-            cache += _number(u.get("cached_input_tokens"))
-            output += _number(u.get("output_tokens"))
-    return {"input_tokens": given - cache, "cache_tokens": cache, "output_tokens": output}
+        if isinstance(counters, dict):
+            input_tokens += _number(counters.get("input_tokens"))
+            cache_tokens += _number(counters.get("cached_input_tokens"))
+            output_tokens += _number(counters.get("output_tokens"))
+    return {
+        "input_tokens": input_tokens - cache_tokens,
+        "cache_tokens": cache_tokens,
+        "output_tokens": output_tokens,
+    }
 
 
 def stream_error(jsonl: str) -> str:
@@ -59,14 +63,14 @@ def _number(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _argv(codex: str, empty: str, schema: str, exit_info: str) -> list[str]:
+def _argv(codex: str, workdir: str, schema_file: str, answer_file: str) -> list[str]:
     """The single Codex call: read-only, in an empty directory, prompt from stdin (`-`); MCP,
     shell and image tools off."""
     return [
         codex, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
         "-c", "mcp_servers={}", "-c", "features.shell_tool=false",
-        "-c", "features.view_image=false", "-C", empty, "--output-schema", schema,
-        "-o", exit_info, "--json", "-",
+        "-c", "features.view_image=false", "-C", workdir, "--output-schema", schema_file,
+        "-o", answer_file, "--json", "-",
     ]  # fmt: skip
 
 
@@ -118,20 +122,20 @@ class CodexRunner:
     def _execute(self, prompt: str) -> tuple[int, str, str | None, str]:
         """Run `codex exec` in an empty directory; schema and output sit in another temp dir."""
         with (
-            tempfile.TemporaryDirectory(prefix="builtalready-codex-") as empty,
-            tempfile.TemporaryDirectory(prefix="builtalready-codex-out-") as outer,
+            tempfile.TemporaryDirectory(prefix="builtalready-codex-") as workdir,
+            tempfile.TemporaryDirectory(prefix="builtalready-codex-out-") as out_dir,
         ):
-            schema, exit_info = Path(outer) / "schema.json", Path(outer) / "answer.json"
-            schema.write_text(json.dumps(self.schema), encoding="utf-8")
+            schema_file, answer_file = Path(out_dir) / "schema.json", Path(out_dir) / "answer.json"
+            schema_file.write_text(json.dumps(self.schema), encoding="utf-8")
             # The prompt goes through stdin (`-`), so the argv size limit (Linux 128 KB, E2BIG)
             # does not apply; stdin is closed after writing, so `codex exec` does not wait.
-            command = _argv("codex", empty, str(schema), str(exit_info))
+            command = _argv("codex", workdir, str(schema_file), str(answer_file))
             command[1:1] = self.parent_flags
             code, jsonl, error = execute(
-                command, Environment(Path(empty), self.variables, prompt, self.timeout)
+                command, Environment(Path(workdir), self.variables, prompt, self.timeout)
             )
             try:
-                text = exit_info.read_text(encoding="utf-8") if exit_info.exists() else None
+                text = answer_file.read_text(encoding="utf-8") if answer_file.exists() else None
             except (OSError, ValueError) as broken:  # disk, permission, invalid UTF-8
                 return code, jsonl, None, f"cannot read the output: {broken}"
         return code, jsonl, text, error

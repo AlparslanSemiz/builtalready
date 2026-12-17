@@ -30,35 +30,35 @@ def is_repo(name: object) -> TypeGuard[str]:
     return isinstance(name, str) and bool(REPO_NAME.fullmatch(name))
 
 
-def candidate_from_repo(r: dict[str, Any]) -> Candidate:
+def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     """Build a candidate row from a GitHub repository object; missing fields stay "?". A
     malformed `full_name` (with `..`, say) raises `ValueError`: this is the only way a repository
     name reaches an API path."""
-    if not is_repo(name := r.get("full_name")):
+    if not is_repo(name := repo.get("full_name")):
         raise ValueError("malformed repository name")
-    owner = _typed(r.get("owner"), dict, {}).get("type")
-    link, topics = r.get("html_url"), _typed(r.get("topics"), list, [])
-    topics = [k for k in topics if isinstance(k, str)]
-    description = _typed(r.get("description"), str, "")
-    stars = r.get("stargazers_count")
+    owner = _typed(repo.get("owner"), dict, {}).get("type")
+    link, topics = repo.get("html_url"), _typed(repo.get("topics"), list, [])
+    topics = [topic for topic in topics if isinstance(topic, str)]
+    description = _typed(repo.get("description"), str, "")
+    stars = repo.get("stargazers_count")
     url = link if str(link).startswith("https://github.com/") else f"https://github.com/{name}"
     return {
         "name": name,
         "url": url,
         "stars": stars if isinstance(stars, int) and not isinstance(stars, bool) else "?",
-        "last_push": (_typed(r.get("pushed_at"), str, "") or "?")[:10],
-        "created": (_typed(r.get("created_at"), str, "") or "?")[:10],
-        "homepage": _typed(r.get("homepage"), str, "") or "?",
-        "license": _typed(_typed(r.get("license"), dict, {}).get("spdx_id"), str, "") or "none",
-        "open_issues": _typed(r.get("open_issues_count"), int, "?"),
+        "last_push": (_typed(repo.get("pushed_at"), str, "") or "?")[:10],
+        "created": (_typed(repo.get("created_at"), str, "") or "?")[:10],
+        "homepage": _typed(repo.get("homepage"), str, "") or "?",
+        "license": _typed(_typed(repo.get("license"), dict, {}).get("spdx_id"), str, "") or "none",
+        "open_issues": _typed(repo.get("open_issues_count"), int, "?"),
         "owner": {"Organization": "organization", "User": "person"}.get(str(owner), "?")
-        + (" · archived" if r.get("archived") else ""),
+        + (" · archived" if repo.get("archived") else ""),
         "scorecard": "?",
         "last_release": "?",
         "usage": "?",
         "sources": [],
-        "language": _typed(r.get("language"), str, ""),
-        "archived": bool(r.get("archived")),
+        "language": _typed(repo.get("language"), str, ""),
+        "archived": bool(repo.get("archived")),
         "text": " ".join([name, description, *topics]),
         "topics": topics,
         "description": description or "?",
@@ -77,9 +77,9 @@ def repo_list(found: object) -> tuple[list[tuple[int, Candidate]], int]:
     if not isinstance(found, list):
         raise TypeError("not a list of items")
     good, broken = [], 0
-    for rank, r in enumerate(found, 1):
+    for rank, repo in enumerate(found, 1):
         try:
-            good.append((rank, candidate_from_repo(r)))
+            good.append((rank, candidate_from_repo(repo)))
         except (ValueError, AttributeError, TypeError):
             broken += 1
     return good, broken
@@ -90,8 +90,10 @@ def readme_intro(text: str, max_: int = 400) -> str:
     targets. The input is untrusted: it is cut first and the patterns use bounded quantifiers, so
     an unclosed sequence cannot take quadratic time."""
     text = text[: max_ * 20]
-    image = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
-    text = re.sub(rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{image}", " ", text)
+    image_pattern = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
+    text = re.sub(
+        rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{image_pattern}", " ", text
+    )
     text = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", text)
     return " ".join(re.sub(r"[#*_`>|!]", " ", text).split())[:max_]
 
@@ -104,14 +106,14 @@ def empty_candidate(name: str, link: str) -> Candidate:
 def candidate_from_link(title: str, link: str) -> Candidate:
     """Build a repository candidate if the link is a GitHub repository with a valid name, else an
     empty candidate named by the title."""
-    m = GITHUB_LINK.fullmatch(link)
-    if m and REPO_NAME.fullmatch(m.group(1)):
-        return empty_candidate(m.group(1), f"https://github.com/{m.group(1)}")
+    found = GITHUB_LINK.fullmatch(link)
+    if found and REPO_NAME.fullmatch(found.group(1)):
+        return empty_candidate(found.group(1), f"https://github.com/{found.group(1)}")
     return empty_candidate(title, link)
 
 
-def _side_ok(text: str, rank: int) -> bool:
-    return 0 <= rank < len(text) and unicodedata.category(text[rank]).startswith(SIDE_CATEGORY)
+def _side_ok(text: str, i: int) -> bool:
+    return 0 <= i < len(text) and unicodedata.category(text[i]).startswith(SIDE_CATEGORY)
 
 
 def sanitize(text: object) -> str:
@@ -124,10 +126,10 @@ def sanitize(text: object) -> str:
     if plain.isascii() and plain.isprintable():
         return plain
     return "".join(
-        k
-        for i, k in enumerate(plain)
-        if unicodedata.category(k) not in DELETED_CATEGORIES
-        or (k in JOINER and _side_ok(plain, i - 1) and _side_ok(plain, i + 1))
+        char
+        for i, char in enumerate(plain)
+        if unicodedata.category(char) not in DELETED_CATEGORIES
+        or (char in JOINER and _side_ok(plain, i - 1) and _side_ok(plain, i + 1))
     )
 
 
@@ -141,9 +143,9 @@ def sanitize_data(data: Any) -> Any:  # JSON-like data (dict, list, number, text
     if isinstance(data, str):
         return sanitize(data)
     if isinstance(data, dict):
-        return {sanitize(k): sanitize_data(v) for k, v in data.items()}
+        return {sanitize(key): sanitize_data(value) for key, value in data.items()}
     if isinstance(data, list | tuple):
-        return [sanitize_data(v) for v in data]
+        return [sanitize_data(value) for value in data]
     return data
 
 
@@ -158,48 +160,51 @@ def small(text: str) -> str:
 def words(query: str) -> list[str]:
     """Return the query's words of three or more letters, unique and in order, or the query
     itself if there are none."""
-    phrases = [k for k in re.findall(r"\w+", small(query)) if len(k) >= 3]
-    return list(dict.fromkeys(phrases)) or [small(query).strip()]
+    long_words = [word for word in re.findall(r"\w+", small(query)) if len(word) >= 3]
+    return list(dict.fromkeys(long_words)) or [small(query).strip()]
 
 
 SUFFIX = re.compile(r"(?:ies|es|s|y|ing|ers|er)$")  # rough root: vulnerability ~ vulnerabilities
 ROOT_MIN = 4  # a shorter root matches wrongly: string → str (streaming), water → wat (watch)
 
 
-def root(phrase: str) -> str:
+def root(word: str) -> str:
     """Return the word's rough root: merges → merg. A root has at least `ROOT_MIN` letters (five
     when y drops: proxy → prox would match proximity); ss, us and is are not plurals (class →
     clas would match clash)."""
-    m = SUFFIX.search(phrase)
-    if not m or phrase.endswith(("ss", "us", "is")):
-        return phrase
-    remaining = len(phrase) - len(m.group())
-    return phrase[: m.start()] if remaining >= ROOT_MIN + (m.group() == "y") else phrase
+    suffix = SUFFIX.search(word)
+    if not suffix or word.endswith(("ss", "us", "is")):
+        return word
+    root_length = len(word) - len(suffix.group())
+    return word[: suffix.start()] if root_length >= ROOT_MIN + (suffix.group() == "y") else word
 
 
-def matched(phrases: Iterable[str], text: str) -> int:
+def matched(terms: Iterable[str], text: str) -> int:
     """Count the query words whose root starts a word in the text: hook in hooks, code in
     qr-code, vulnerability in vulnerabilities."""
-    return sum(bool(re.search(rf"\b{re.escape(root(s))}", small(text))) for s in phrases)
+    return sum(bool(re.search(rf"\b{re.escape(root(term))}", small(text))) for term in terms)
 
 
 def search_list(text: str, query: str) -> list[Candidate]:
     """Return the rows of an awesome README with a query word in the title, best match first."""
-    phrases, found = words(query), []
-    threshold = (len(phrases) + 1) // 2  # at least half the words in title or description
+    query_words, scored = words(query), []
+    threshold = (len(query_words) + 1) // 2  # at least half the words in title or description
     for row in text.splitlines():
-        m = LIST_ROW.match(row)
-        if not m or m.group(1).startswith("!"):
+        found = LIST_ROW.match(row)
+        if not found or found.group(1).startswith("!"):
             continue
-        title, link = m.group(1), m.group(2)
-        in_title, total = matched(phrases, title), matched(phrases, f"{title} {m.group(3)}")
+        title, link = found.group(1), found.group(2)
+        in_title, total = (
+            matched(query_words, title),
+            matched(query_words, f"{title} {found.group(3)}"),
+        )
         if in_title and total >= threshold:
-            found.append((in_title * 2 + total, title, link, m.group(3)))
-    found.sort(key=lambda b: -b[0])
+            scored.append((in_title * 2 + total, title, link, found.group(3)))
+    scored.sort(key=lambda entry: -entry[0])
     return [
         candidate_from_link(title, link)
         | {"description": description.strip(" -\u2013\u2014:") or "?"}
-        for _, title, link, description in found[:LIST_MAX]
+        for _, title, link, description in scored[:LIST_MAX]
     ]
 
 
@@ -219,30 +224,32 @@ def package_candidate(
     }
 
 
-def npm_candidate(o: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
+def npm_candidate(npm_object: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
     """Build a candidate from an npm search object (monthly downloads in `downloads.monthly`).
     `repo_parse` resolves the repository address; the real host check is in the I/O layer
     (`github_urls.github_repo`)."""
-    p = o["package"]
-    record = f"https://www.npmjs.com/package/{p['name']}"
-    repo = repo_parse((p.get("links") or {}).get("repository"))
-    monthly = (o.get("downloads") or {}).get("monthly")
-    candidate = package_candidate(p["name"], p.get("description"), repo, (record, monthly))
+    package = npm_object["package"]
+    record = f"https://www.npmjs.com/package/{package['name']}"
+    repo = repo_parse((package.get("links") or {}).get("repository"))
+    monthly = (npm_object.get("downloads") or {}).get("monthly")
+    candidate = package_candidate(
+        package["name"], package.get("description"), repo, (record, monthly)
+    )
     return candidate | {"ecosystem": "npm"}
 
 
-def crate_candidate(c: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
+def crate_candidate(crate: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
     """Build a candidate from a crates.io search object (a third of the last 90 days' downloads)."""
-    record = f"https://crates.io/crates/{c['name']}"
-    monthly = (c.get("recent_downloads") or 0) // 3
-    repo = repo_parse(c.get("repository"))
-    candidate = package_candidate(c["name"], c.get("description"), repo, (record, monthly))
+    record = f"https://crates.io/crates/{crate['name']}"
+    monthly = (crate.get("recent_downloads") or 0) // 3
+    repo = repo_parse(crate.get("repository"))
+    candidate = package_candidate(crate["name"], crate.get("description"), repo, (record, monthly))
     return candidate | {"ecosystem": "cargo"}
 
 
 def _top(packages: list[dict[str, Any]], field: str) -> int | None:
     """Return the largest count, or None if no package gives one (Go binaries report none)."""
-    counts = [p[field] for p in packages if isinstance(p.get(field), int)]
+    counts = [package[field] for package in packages if isinstance(package.get(field), int)]
     return max(counts) if counts else None
 
 
@@ -257,7 +264,7 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     Empty input gives an empty dict."""
     if not packages:
         return {}
-    dates = [p["latest_release_published_at"] or "" for p in packages]
+    dates = [package["latest_release_published_at"] or "" for package in packages]
     download, dependents = _top(packages, "downloads"), _top(packages, "dependent_repos_count")
     licenses = packages[0].get("normalized_licenses") or []
     usage = f"{_number_text(download)}/month · {_number_text(dependents)} dependents"
@@ -270,33 +277,33 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     } | ({"package_license": " OR ".join(map(str, licenses))} if licenses else {})
 
 
-def _merge(existing: Candidate, a: Candidate) -> None:
+def _merge(kept: Candidate, other: Candidate) -> None:
     """Add another source's text (for relevance: "tmux source code" + "Terminal multiplexer") and
     merge the package manager lists."""
-    if a.get("text") and a["text"] not in (existing.get("text") or ""):
-        existing["text"] = f"{existing.get('text') or ''} {a['text']}".strip()
-    for package in a.get("packaged_in", []):
-        if package not in existing.setdefault("packaged_in", []):
-            existing["packaged_in"].append(package)
+    if other.get("text") and other["text"] not in (kept.get("text") or ""):
+        kept["text"] = f"{kept.get('text') or ''} {other['text']}".strip()
+    for package in other.get("packaged_in", []):
+        if package not in kept.setdefault("packaged_in", []):
+            kept["packaged_in"].append(package)
 
 
-def fill(existing: Candidate, a: Candidate) -> None:
+def fill(kept: Candidate, other: Candidate) -> None:
     """Replace "?" or None with known values from the same candidate's row in another source."""
-    for field, value in a.items():
-        if existing.get(field, "?") in ("?", None) and value not in ("?", None):
-            existing[field] = value
+    for field, value in other.items():
+        if kept.get(field, "?") in ("?", None) and value not in ("?", None):
+            kept[field] = value
 
 
 def add_candidates(candidates: dict[str, Candidate], new: Iterable[Candidate], source: str) -> None:
     """Add candidates, one row per repository (case-insensitive): sources merge, known values
     replace "?", texts and package lists merge."""
-    for a in new:
-        existing = candidates.setdefault(a["name"].lower(), a)
-        if existing is not a and "rrf" in a:
-            existing["rrf"] = existing.get("rrf", 0.0) + a["rrf"]  # source ranks add up
-        fill(existing, a)
-        if existing is not a:
-            _merge(existing, a)
-        label = f"{source} ({a['hn']})" if "hn" in a else source
-        if label not in existing["sources"]:
-            existing["sources"].append(label)
+    for candidate in new:
+        kept = candidates.setdefault(candidate["name"].lower(), candidate)
+        if kept is not candidate and "rrf" in candidate:
+            kept["rrf"] = kept.get("rrf", 0.0) + candidate["rrf"]  # source ranks add up
+        fill(kept, candidate)
+        if kept is not candidate:
+            _merge(kept, candidate)
+        label = f"{source} ({candidate['hn']})" if "hn" in candidate else source
+        if label not in kept["sources"]:
+            kept["sources"].append(label)

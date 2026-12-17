@@ -119,8 +119,10 @@ def _count(name: str) -> None:
 def ensure_dir(directory: Path) -> None:
     """Create the cache directory and its missing parents with mode 0700. An existing directory
     is not touched."""
-    for d in reversed([d for d in (directory, *directory.parents) if not d.exists()]):
-        d.mkdir(mode=0o700, exist_ok=True)
+    for folder in reversed(
+        [folder for folder in (directory, *directory.parents) if not folder.exists()]
+    ):
+        folder.mkdir(mode=0o700, exist_ok=True)
 
 
 def _delete(path: Path) -> None:
@@ -202,7 +204,7 @@ def delete_partials(directory: Path) -> None:
             return
         CLEANED_DIRS.add(directory)
     with contextlib.suppress(OSError):
-        for entry in [e for e in os.scandir(directory) if _stale_partial(e)]:
+        for entry in [child for child in os.scandir(directory) if _stale_partial(child)]:
             _delete(Path(entry.path))
 
 

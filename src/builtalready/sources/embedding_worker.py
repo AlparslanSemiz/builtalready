@@ -42,8 +42,8 @@ def encoder() -> Encode:
     )
 
     def encode(texts: list[str]) -> Any:
-        v = np.stack(list(embedder.embed(texts, batch_size=64))).astype(np.float32)
-        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        vectors = np.stack(list(embedder.embed(texts, batch_size=64))).astype(np.float32)
+        return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
 
     return encode
 
@@ -51,26 +51,28 @@ def encoder() -> Encode:
 @functools.cache
 def index(path: pathlib.Path) -> tuple[list[Any], Any, Any]:
     """(vector chunks, catalog row numbers, log10(stars + 10)); no chunk raises `NotApplicable`."""
-    chunks = sorted(path.glob("p-[0-9]*.npz"))
-    if not chunks:
+    files = sorted(path.glob("p-[0-9]*.npz"))
+    if not files:
         raise NotApplicable(
             f"no embedding index on this machine ({path}; build it: builtalready build-embeddings)"
         )
-    loaded = [np.load(p) for p in chunks]
-    ids = np.concatenate([z["id"] for z in loaded])
-    stars = np.concatenate([z["stars"] for z in loaded]).astype(np.float32)
-    return [z["vectors"] for z in loaded], ids, np.log10(stars + 10)
+    archives = [np.load(file) for file in files]
+    ids = np.concatenate([archive["id"] for archive in archives])
+    stars = np.concatenate([archive["stars"] for archive in archives]).astype(np.float32)
+    return [archive["vectors"] for archive in archives], ids, np.log10(stars + 10)
 
 
 def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
     """Row numbers of the `max_` best-scoring catalog rows, best first."""
-    vectors, ids, logy = index(embeddings.embeddings_path())
-    q = (encode or encoder())([PREFIX + query])[0]
-    scores = [
-        v[b : b + CHUNK].astype(np.float32) @ q for v in vectors for b in range(0, len(v), CHUNK)
+    vectors, ids, log_stars = index(embeddings.embeddings_path())
+    query_vector = (encode or encoder())([PREFIX + query])[0]
+    block_scores = [
+        part[start : start + CHUNK].astype(np.float32) @ query_vector
+        for part in vectors
+        for start in range(0, len(part), CHUNK)
     ]
-    score = np.concatenate(scores) + BETA * logy
-    best = np.argsort(-score)[:max_]
+    row_scores = np.concatenate(block_scores) + BETA * log_stars
+    best = np.argsort(-row_scores)[:max_]
     return [int(ids[i]) for i in best]
 
 
@@ -81,8 +83,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("query")
     parser.add_argument("--max", type=int, default=35)
-    arg = parser.parse_args(argv)
+    args = parser.parse_args(argv)
     try:
-        print(json.dumps(search(arg.query, arg.max)))
+        print(json.dumps(search(args.query, args.max)))
     except NotApplicable as error:
         sys.exit(str(error))

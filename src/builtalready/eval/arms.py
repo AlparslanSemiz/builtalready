@@ -35,11 +35,11 @@ MODEL_CLI, WRAPPER = {"codex", "claude"}, {"sandbox-exec", "bwrap"}  # WRAPPER: 
 STATE: dict[str, Any] = {"counter": None, "hook": False}  # the open counter; the hook is set once
 
 
-def _hook(event: str, arg: tuple[Any, ...]) -> None:
+def _hook(event: str, args: tuple[Any, ...]) -> None:
     """Count an audit event: an HTTPS request or a process start."""
     if (counter := STATE["counter"]) is None or event not in ("urllib.Request", "subprocess.Popen"):
         return
-    key = "https" if event == "urllib.Request" else _process_kind(arg[1])
+    key = "https" if event == "urllib.Request" else _process_kind(args[1])
     with LOCK:
         counter[key] += 1
 
@@ -47,8 +47,8 @@ def _hook(event: str, arg: tuple[Any, ...]) -> None:
 def _process_kind(argv: object) -> str:
     """Tell a model CLI ("model": Codex or Claude, also inside a sandbox launcher) from any other
     process ("process": on the scan path only the GitHub CLI)."""
-    command = [str(a) for a in argv] if isinstance(argv, list | tuple) else [str(argv)]
-    names = [PurePath(a).name for a in command] or [""]
+    command = [str(arg) for arg in argv] if isinstance(argv, list | tuple) else [str(argv)]
+    names = [PurePath(arg).name for arg in command] or [""]
     wrapped = names[0] in WRAPPER and MODEL_CLI & set(names)  # a model CLI inside the launcher
     return "model" if names[0] in MODEL_CLI or wrapped else "process"
 
@@ -121,7 +121,7 @@ class Meter:
         queries = suggestion["queries"] if isinstance(suggestion, dict) else []
         if isinstance(suggestion, str):
             del self.suggestions[text]
-        for key in [a for a in self.memory if a[0] in (text, *queries)]:
+        for key in [pair for pair in self.memory if pair[0] in (text, *queries)]:
             del self.memory[key]
 
     def _scan(
@@ -162,7 +162,9 @@ class Meter:
         resolution as the product)."""
         dictionary = remote_search.dictionary()
         groups = [
-            g for q in (text, *suggestion["queries"]) for g in ranking.term_groups(q, dictionary)
+            group
+            for query in (text, *suggestion["queries"])
+            for group in ranking.term_groups(query, dictionary)
         ]
         try:
             names = need_spec.resolve_names(suggestion["names"], groups, "must" in suggestion)
@@ -173,12 +175,12 @@ class Meter:
     def _only_query(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
         """Name guesses off: the original list (half a vote) and the lists of the model's queries,
         fused with RRF."""
-        jobs = [functools.partial(self._scan, q, False) for q in suggestion["queries"]]
-        extras = [copy.deepcopy(e.result()) for e in concurrency.run_concurrently(jobs)]
+        jobs = [functools.partial(self._scan, query, False) for query in suggestion["queries"]]
+        extras = [copy.deepcopy(extra.result()) for extra in concurrency.run_concurrently(jobs)]
         result = copy.deepcopy(self._scan(text, False))
         render.merge(result, extras)
         result["candidates"] = ranking.fuse(
-            result["candidates"], [e["candidates"] for e in extras], []
+            result["candidates"], [extra["candidates"] for extra in extras], []
         )
         render.drop_not_found(result)  # the same filter as the product (`expansion.expand`)
         return result

@@ -10,6 +10,6 @@ def is_installed() -> bool:
     return shutil.which("gh") is not None
 
 
-def gh(*arg: str, timeout: float | None = None, given: str | None = None) -> str:
+def gh(*args: str, timeout: float | None = None, given: str | None = None) -> str:
     """Run `gh` without a shell, with a list of arguments, and return its stdout."""
-    return run(["gh", *arg], timeout, given)
+    return run(["gh", *args], timeout, given)

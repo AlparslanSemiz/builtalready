@@ -60,7 +60,9 @@ def names(path: pathlib.Path | None = None) -> set[str]:
 def metadata(path: pathlib.Path | None = None) -> dict[str, str]:
     """The `meta` table of the file (build date, source); empty if it is missing or broken."""
     try:
-        return {str(a): str(d) for a, d in _read(path, "SELECT key, value FROM meta", ())}
+        return {
+            str(key): str(value) for key, value in _read(path, "SELECT key, value FROM meta", ())
+        }
     except NotApplicable:
         return {}
 
@@ -68,8 +70,8 @@ def metadata(path: pathlib.Path | None = None) -> dict[str, str]:
 def fts_expression(groups: Iterable[set[str]]) -> str:
     """FTS5 query from term groups: OR inside and between groups. Each term is a double-quoted
     string (quotes inside are doubled), so a user term cannot become an FTS5 operator."""
-    terms = sorted({t for k in groups for t in k if t.strip()})
-    return " OR ".join(_quoted(t) for t in terms)
+    terms = sorted({term for group in groups for term in group if term.strip()})
+    return " OR ".join(_quoted(term) for term in terms)
 
 
 def _license(key: str | None) -> str:
@@ -82,19 +84,19 @@ def _license(key: str | None) -> str:
 def catalog_candidate(row: tuple, rank: int) -> dict | None:
     """Candidate from a catalog row. Live measures stay "?" (GitHub or enrichment fills them);
     the stale catalog values wait in the `catalog` field (`fill_from_catalog`)."""
-    name, description, topics, brew, stars, license_, language, push, archive = row
+    name, description, topics, brew, stars, license_, language, pushed, archived = row
     if not isinstance(name, str) or not parsing.REPO_NAME.fullmatch(name):
         return None  # untrusted dump row: no repository name, no candidate
-    stale = {"stars": stars, "last_push": (push or "?")[:10], "license": _license(license_)}
+    stale = {"stars": stars, "last_push": (pushed or "?")[:10], "license": _license(license_)}
     return parsing.empty_candidate(name, f"https://github.com/{name}") | {
         "text": " ".join(
-            m[: parsing.DESCRIPTION_MAX] for m in (name, description, topics, brew) if m
+            part[: parsing.DESCRIPTION_MAX] for part in (name, description, topics, brew) if part
         ),
         "topics": (topics or "").split(),
         "language": language or "",
         "description": description or "?",
         "rrf": ranking.rrf(rank),
-        "catalog": stale | {"archived": bool(archive)},
+        "catalog": stale | {"archived": bool(archived)},
     }
 
 
@@ -117,10 +119,10 @@ def _connect(path: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
         ) from error
 
 
-def _read(path: pathlib.Path | None, query: str, param: tuple) -> list:
+def _read(path: pathlib.Path | None, query: str, params: tuple) -> list:
     """Run a query with parameters on the read-only catalog (`_connect`)."""
     with _connect(path) as connection:
-        return connection.execute(query, param).fetchall()
+        return connection.execute(query, params).fetchall()
 
 
 def _quoted(term: str) -> str:
@@ -134,18 +136,25 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
     certificates", "amazon s3" or "disk space" come before filler pairs like "sits front". No
     model. Empty if there is no catalog or no pair (the caller keeps the sentence order)."""
     try:
-        with _connect(path) as b:
-            count = b.execute("SELECT count(*) FROM search").fetchone()[0]
-            df = {t: _number(b, t) for t in terms}
-            pairs = [(x, y, _number(b, x, y)) for x, y in itertools.combinations(terms, 2)]
+        with _connect(path) as connection:
+            total = connection.execute("SELECT count(*) FROM search").fetchone()[0]
+            single = {term: _number(connection, term) for term in terms}
+            pairs = [
+                (left, right, _number(connection, left, right))
+                for left, right in itertools.combinations(terms, 2)
+            ]
     except NotApplicable:
         return []
-    power = [(math.log(n * count / (df[x] * df[y])), x, y) for x, y, n in pairs if n >= PAIR_MIN]
-    return [(x, y) for _, x, y in sorted(power, key=lambda g: -g[0])]
+    strength = [
+        (math.log(both * total / (single[left] * single[right])), left, right)
+        for left, right, both in pairs
+        if both >= PAIR_MIN
+    ]
+    return [(left, right) for _, left, right in sorted(strength, key=lambda item: -item[0])]
 
 
 def _number(connection: sqlite3.Connection, *terms: str) -> int:
-    expression = " AND ".join(_quoted(t) for t in terms)
+    expression = " AND ".join(_quoted(term) for term in terms)
     return connection.execute(
         "SELECT count(*) FROM search WHERE search MATCH ?", (expression,)
     ).fetchone()[0]
@@ -163,8 +172,8 @@ def search_catalog(
     rows = _read(path, query, (expression or '""', language, language, CATALOG_MAX))
     if not expression:
         return []
-    candidates = (catalog_candidate(s, n) for n, s in enumerate(rows, 1))
-    return [a for a in candidates if a]
+    candidates = (catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
+    return [candidate for candidate in candidates if candidate]
 
 
 TOPIC_QUERY = (  # neighbor topic: phrase in `topics`, by stars; Python checks the exact topic
@@ -179,9 +188,9 @@ def search_topic(topic: str, language: str | None, path: pathlib.Path | None = N
     file raises `NotApplicable`."""
     expression = 'topics : "{}"'.format(" ".join(topic.replace('"', " ").replace("-", " ").split()))
     rows = _read(path, TOPIC_QUERY, (expression, language, language, 5 * CATALOG_MAX))
-    full = [s for s in rows if topic in (s[2] or "").split()][:CATALOG_MAX]
-    candidates = (catalog_candidate(s, n) for n, s in enumerate(full, 1))
-    return [a for a in candidates if a]
+    exact = [row for row in rows if topic in (row[2] or "").split()][:CATALOG_MAX]
+    candidates = (catalog_candidate(row, rank) for rank, row in enumerate(exact, 1))
+    return [candidate for candidate in candidates if candidate]
 
 
 def scan_topic(query: str, topic: str) -> list:
@@ -221,12 +230,12 @@ def _pick_name(rows: list, name: str, groups: Sequence[set[str]]) -> list[tuple]
     none overlaps or the best tie, nothing is chosen: stars do not settle a name clash."""
     if "/" in name or len(rows) <= 1 or not groups:
         return rows[:1]
-    relevance = [
-        ranking.relevance({"name": r[0], "text": " ".join(filter(None, r[:4]))}, groups)
-        for r in rows
+    scores = [
+        ranking.relevance({"name": row[0], "text": " ".join(filter(None, row[:4]))}, groups)
+        for row in rows
     ]
-    best = max(relevance)
-    return [rows[relevance.index(best)]] if best > 0 and relevance.count(best) == 1 else []
+    best = max(scores)
+    return [rows[scores.index(best)]] if best > 0 and scores.count(best) == 1 else []
 
 
 def resolve_names(
@@ -237,15 +246,17 @@ def resolve_names(
     on a name clash the term groups of the need pick the one whose description overlaps
     (`_pick_name`). A name with a bad form is skipped."""
     found = []
-    for raw in names:
-        name = "-".join(raw.strip().lower().split())
+    for guess in names:
+        name = "-".join(guess.strip().lower().split())
         if not NAME_PATTERN.fullmatch(name):
             continue
         pattern = "%/" + re.sub(r"([\\%_])", r"\\\1", name)
         rows = _read(path, NAME_QUERY, (name, "/" not in name, pattern))
         for row in _pick_name(rows, name, groups):
             candidate = catalog_candidate(row, len(found) + 1)
-            if candidate and candidate["name"].lower() not in {b["name"].lower() for b in found}:
+            if candidate and candidate["name"].lower() not in {
+                seen["name"].lower() for seen in found
+            }:
                 found.append(candidate)
     return found
 
@@ -255,18 +266,18 @@ def fill_from_catalog(candidates: dict[str, dict], absent: Collection[str]) -> N
     data with the stale catalog values (note: `catalog_note`). Live values always come first. If
     the live read did not find the repository (`absent`: confirmed by HTTP 404; deleted or
     renamed), the candidate is dropped."""
-    for key, a in list(candidates.items()):
-        stale = a.pop("catalog", None)
-        if not stale or a["stars"] != "?":
+    for key, candidate in list(candidates.items()):
+        stale = candidate.pop("catalog", None)
+        if not stale or candidate["stars"] != "?":
             continue
-        if a["name"].lower() in absent:
+        if candidate["name"].lower() in absent:
             del candidates[key]
             continue
         for field in ("stars", "last_push", "license"):
-            if a.get(field, "?") == "?":
-                a[field] = stale[field]
-        a["archived"] = a.get("archived") or stale["archived"]
-        a["catalog_stale"] = True
+            if candidate.get(field, "?") == "?":
+                candidate[field] = stale[field]
+        candidate["archived"] = candidate.get("archived") or stale["archived"]
+        candidate["catalog_stale"] = True
 
 
 def catalog_note(candidate: dict) -> list[str]:
@@ -277,16 +288,16 @@ def catalog_note(candidate: dict) -> list[str]:
 def scan_neighbors(
     query: str,
     candidates: dict[str, parsing.Candidate],
-    term: list[set[str]],
+    groups: list[set[str]],
     state: tuple[list[str], dict[str, str], list[str]],
 ) -> list[str]:
     """Look around: up to `NEIGHBOR_MAX` extra searches on the common topics of the first
     candidates (in the local catalog first, else on GitHub: `scan_topic`). Found candidates are
     marked "neighbor (topic:…)". Returns the topics searched."""
     examined, unavailable, absent = state
-    first = ranking.rank_all(candidates.values(), term, datetime.now(UTC).date())[:10]
+    first = ranking.rank_all(candidates.values(), groups, datetime.now(UTC).date())[:10]
     topics = ranking.neighbor_topics(
-        first, term, set(remote_search.dictionary()["generic_topics"]), NEIGHBOR_MAX
+        first, groups, set(remote_search.dictionary()["generic_topics"]), NEIGHBOR_MAX
     )
     try:
         for topic in topics:

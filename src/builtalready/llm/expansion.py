@@ -58,11 +58,11 @@ def suggest(
         question = Question(f"{VERSION}\n{query}", PROMPT + query, "suggestion")
     families = routing.in_order("suggestion")
 
-    def asker(a: str) -> Callable[[str], dict]:
-        return ask or calls.asker(a, question.schema, DEFAULT_TIMEOUT)
+    def asker(family: str) -> Callable[[str], dict]:
+        return ask or calls.asker(family, question.schema, DEFAULT_TIMEOUT)
 
-    rank = families[:1] if ask else families
-    return calls.ask_family(rank, functools.partial(calls.family_question, question), asker, fresh)
+    order = families[:1] if ask else families
+    return calls.ask_family(order, functools.partial(calls.family_question, question), asker, fresh)
 
 
 def _sub_queries(
@@ -70,12 +70,14 @@ def _sub_queries(
 ) -> list[Result]:
     """Scan the model queries concurrently; one failing sub-query does not stop the model path."""
     extras = []
-    futures = concurrency.run_concurrently([functools.partial(scan, q) for q in queries])
-    for q, extra in zip(queries, futures, strict=True):
+    futures = concurrency.run_concurrently(
+        [functools.partial(scan, sub_query) for sub_query in queries]
+    )
+    for sub_query, future in zip(queries, futures, strict=True):
         try:
-            extras.append(extra.result())
+            extras.append(future.result())
         except errors.ERRORS as error:
-            unavailable[f"model-query ({q[:40]})"] = errors.reason_of(error)
+            unavailable[f"model-query ({sub_query[:40]})"] = errors.reason_of(error)
     return extras
 
 
@@ -136,20 +138,24 @@ def _with_spec(
             suggestion = pool.submit(suggest, query, ask, False, plan.given or True)
             _wait(suggestion)
     try:
-        o: dict | None = suggestion.result().data
+        suggested: dict | None = suggestion.result().data
     except ModelUnavailable:
-        o = None
-    text = need_spec.query_for(query, spec_rules.merge(o, plan.given))
+        suggested = None
+    text = need_spec.query_for(query, spec_rules.merge(suggested, plan.given))
     return scan(text) | {"query": query}, suggestion
 
 
-def _name_guess(query: str, o: dict, result: Result, with_spec: bool) -> list:
+def _name_guess(query: str, suggested: dict, result: Result, with_spec: bool) -> list:
     """Name guesses resolved in the catalog; without a catalog a `not_applicable` note."""
     try:
         # on a name clash, prefer the repo that overlaps the need and the model queries
         dictionary = remote_search.dictionary()
-        groups = [k for q in (query, *o["queries"]) for k in ranking.term_groups(q, dictionary)]
-        return need_spec.resolve_names(o["names"], groups, with_spec)
+        groups = [
+            group
+            for text in (query, *suggested["queries"])
+            for group in ranking.term_groups(text, dictionary)
+        ]
+        return need_spec.resolve_names(suggested["names"], groups, with_spec)
     except NotApplicable as error:
         result["not_applicable"]["model-name"] = str(error)[:120]
         return []
@@ -179,24 +185,31 @@ def expand(
     else:
         result, suggestion = _original_and_suggestion(query, scan, ask, plan.suggestion)
     try:
-        o, remark, family_, failed = suggestion.result()
+        suggested, note, family, failed = suggestion.result()
     except ModelUnavailable as error:
         return _failed(result, str(error), plan.given)
-    o = need_spec.write(result, spec_rules.merge(o, plan.given), plan.given) if with_spec else o
-    progress.progress(f"model: {len(o['queries'])} model queries running")
-    with search_budget.sub_queries(o["queries"]):
-        extras = _sub_queries(o["queries"], scan, result["unavailable"])
-    names = _name_guess(query, o, result, with_spec)
+    suggested = (
+        need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
+        if with_spec
+        else suggested
+    )
+    progress.progress(f"model: {len(suggested['queries'])} model queries running")
+    with search_budget.sub_queries(suggested["queries"]):
+        extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
+    names = _name_guess(query, suggested, result, with_spec)
     render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
-    found = {a["name"].lower(): a for a in names}
+    found = {candidate["name"].lower(): candidate for candidate in names}
     catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out
     names = list(found.values())
-    lists = [e["candidates"] for e in extras]
+    lists = [extra["candidates"] for extra in extras]
     result["candidates"] = ranking.fuse(result["candidates"], lists, names)
     render.drop_not_found(result)  # also repos that only a sub-query found missing
     if with_spec:  # the judge also judges the model's own name guesses
-        result["name_guesses"] = {"given": o["names"], "found": [a["name"] for a in names]}
-    _finish(result, extras, o, (len(names), remark, family_, failed))
+        result["name_guesses"] = {
+            "given": suggested["names"],
+            "found": [candidate["name"] for candidate in names],
+        }
+    _finish(result, extras, suggested, (len(names), note, family, failed))
     return result
 
 
@@ -212,18 +225,18 @@ def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Resul
 
 
 def _finish(
-    result: Result, extras: list[Result], o: dict, extra: tuple[int, str, str, list[str]]
+    result: Result, extras: list[Result], suggested: dict, outcome: tuple[int, str, str, list[str]]
 ) -> None:
     """Neighbours of the sub-queries, the checked source, the model note with the answering
     family, and `models` (skipped for a suggestion taken earlier: family unknown)."""
-    found, remark, family_, failed = extra
-    if family_:
-        routing.record(result, "suggestion", family_, failed)
-    family_ = family_ or "earlier answer"
-    neighbor = [k for e in [result, *extras] for k in e.get("neighbors", [])]
-    result["neighbors"] = list(dict.fromkeys(neighbor))
+    found, note, family, failed = outcome
+    if family:
+        routing.record(result, "suggestion", family, failed)
+    family = family or "earlier answer"
+    neighbors = [name for part in [result, *extras] for name in part.get("neighbors", [])]
+    result["neighbors"] = list(dict.fromkeys(neighbors))
     result["sources_checked"].append("model")
     result["model"] = (
-        f"model ({family_}): queries {'; '.join(o['queries']) or '-'}; name guesses "
-        f"{found}/{len(o['names'])} found in the catalog" + (f"; {remark}" if remark else "")
+        f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; name guesses "
+        f"{found}/{len(suggested['names'])} found in the catalog" + (f"; {note}" if note else "")
     )

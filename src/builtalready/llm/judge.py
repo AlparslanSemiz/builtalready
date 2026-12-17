@@ -57,8 +57,8 @@ def searchers(result: dict[str, Any]) -> set[str]:
     return {suggestion if suggestion in OPPOSITE else SEARCHER}
 
 
-def _model(family_: str, model: str) -> str:
-    return model if family_ == "claude" else "-"
+def _model(family: str, model: str) -> str:
+    return model if family == "claude" else "-"
 
 
 def _ask_judges(
@@ -72,27 +72,31 @@ def _ask_judges(
     def chunk(prompt: str) -> calls.Answer:
         return calls.ask_family(
             families[:1] if ask else families,
-            lambda a: _question(prompt, a, _model(a, model)),
-            lambda a: ask or asker(a, _model(a, model), seconds),
+            lambda family: _question(prompt, family, _model(family, model)),
+            lambda family: ask or asker(family, _model(family, model), seconds),
         )
 
     answers, failed = [], []
-    for future in concurrency.run_concurrently([functools.partial(chunk, i) for i in prompts]):
+    for future in concurrency.run_concurrently(
+        [functools.partial(chunk, text) for text in prompts]
+    ):
         try:
             answers.append(future.result())
         except calls.ModelUnavailable as error:
             failed.append(str(error))
     if not answers:
         raise calls.ModelUnavailable("; ".join(dict.fromkeys(failed)))
-    family_ = answers[0].family
-    same = searcher & {c.family for c in answers}
-    remark = f"searcher and judge are the same family ({', '.join(sorted(same))})" if same else ""
-    failed += [n for c in answers for n in c.failed]
-    data = {"items": [item for c in answers for item in c.data["items"]]}
+    first_family = answers[0].family
+    same = searcher & {answer.family for answer in answers}
+    family_note = (
+        f"searcher and judge are the same family ({', '.join(sorted(same))})" if same else ""
+    )
+    failed += [note for answer in answers for note in answer.failed]
+    data = {"items": [item for answer in answers for item in answer.data["items"]]}
     return (
-        calls.Answer(data, "", family_, list(dict.fromkeys(failed))),
-        _model(family_, model),
-        remark,
+        calls.Answer(data, "", first_family, list(dict.fromkeys(failed))),
+        _model(first_family, model),
+        family_note,
     )
 
 
@@ -102,37 +106,41 @@ def evaluate(result: dict[str, Any], ask: Asker | None = None, deep: bool = Fals
     if not result.get("spec"):
         result["judge"] = {"verdict": None, "reason": "no spec"}
         return
-    job_assumed = any(v["field"] == "job" for v in result.get("assumptions") or [])
-    condition = [judging.job_condition(result["spec"], result["query"], job_assumed)]
-    condition += spec_rules.conditions(result["spec"])
+    job_assumed = any(
+        assumption["field"] == "job" for assumption in result.get("assumptions") or []
+    )
+    conditions = [judging.job_condition(result["spec"], result["query"], job_assumed)]
+    conditions += spec_rules.conditions(result["spec"])
     web = result.get("web") or {}
     names, names_unreadable, names_tried = name_guesses(result)
-    web_names = [w["name"] for w in web.get("candidates", [])[:WEB_POOL]]
+    web_names = [web_candidate["name"] for web_candidate in web.get("candidates", [])[:WEB_POOL]]
     extras = [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
     pool = judging.pool(result["candidates"], [*names, *web_names, *extras])
-    unreadable = read_readmes([a for _, a in pool], deep)
+    unreadable = read_readmes([candidate for _, candidate in pool], deep)
     prompts = [
-        judging.build_prompt(result["spec"], condition, pool[b : b + CHUNK], result["query"])
-        for b in range(0, len(pool), CHUNK)
+        judging.build_prompt(
+            result["spec"], conditions, pool[start : start + CHUNK], result["query"]
+        )
+        for start in range(0, len(pool), CHUNK)
     ]
     try:
-        judge, model, remark = _ask_judges(prompts, searchers(result), ask)
+        judge, model, family_note = _ask_judges(prompts, searchers(result), ask)
     except calls.ModelUnavailable as error:
         routing.record(result, "judge", "-", [str(error)])
         result["judge"] = {"verdict": None, "reason": f"judge unavailable: {error}"}
         return
     routing.record(result, "judge", judge.family, judge.failed)
-    data, family_ = judge.data, judge.family
+    data, family = judge.data, judge.family
     answer = verdict.Answer(data, unreadable, names_unreadable, names_tried)
-    judgment = verdict.judge_all(pool, condition, data)
+    judgment = verdict.judge_all(pool, conditions, data)
     broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
-    notes = [remark] if remark else []
+    notes = [family_note] if family_note else []
     if deep:
-        judgment, note = second_look(result, condition, judgment, ask)
+        judgment, note = second_look(result, conditions, judgment, ask)
         notes.append(note)
-    result["judge"] = verdict.conclude(result, (pool, condition), judgment, broken)
+    result["judge"] = verdict.conclude(result, (pool, conditions), judgment, broken)
     result["judge"] |= {
-        "adapter": f"{family_}/{model}",
+        "adapter": f"{family}/{model}",
         "over_budget": search_budget.skipped_count(),
         "notes": notes,
     }
@@ -142,7 +150,11 @@ def evaluate(result: dict[str, Any], ask: Asker | None = None, deep: bool = Fals
 def _risk(result: dict[str, Any]) -> None:
     """Add the leading candidate's risks outside the conditions (`verdict.risks`)."""
     if details := result["judge"].get("details"):
-        leading = next(a for a in result["candidates"] if a["name"] == details["candidate"])
+        leading = next(
+            candidate
+            for candidate in result["candidates"]
+            if candidate["name"] == details["candidate"]
+        )
         if "advisories" not in leading:  # not among the first that deps.dev was asked about
             with contextlib.suppress(*errors.ERRORS):
                 leading["advisories"] = enrich.advisories(leading)
@@ -155,7 +167,7 @@ def _question(prompt: str, family: str, model: str) -> calls.Question:
 
 def second_look(
     result: dict[str, Any],
-    condition: list[spec_rules.Condition],
+    conditions: list[spec_rules.Condition],
     judgment: verdict.Judgment,
     ask: Asker | None = None,
 ) -> tuple[verdict.Judgment, str]:
@@ -167,49 +179,60 @@ def second_look(
     (time box `SECOND_TIMEOUT`); states merge in `_second_state`. Unanswered candidates keep the
     first judgment. Returns (judgment, note)."""
     labels, states = judgment
-    selected, asked = _second_selection(result["candidates"], condition, judgment)
+    selected, asked = _second_selection(result["candidates"], conditions, judgment)
     if not asked:
         return judgment, "second look: no candidate to verify"
-    lower = [condition[i - 1] for i in asked]
-    term = {s for k in lower for s in k["text"].casefold().split() if len(s) > 3}
+    asked_conditions = [conditions[i - 1] for i in asked]
+    terms = {
+        text
+        for condition in asked_conditions
+        for text in condition["text"].casefold().split()
+        if len(text) > 3
+    }
     full = [
-        a | {"judge_readme": _focused_intro(a, term), "readme_max": judging.FULL_README}
-        for a in selected
+        candidate
+        | {"judge_readme": _focused_intro(candidate, terms), "readme_max": judging.FULL_README}
+        for candidate in selected
     ]
     pool = judging.pool(full)
     prompts = [
-        judging.build_prompt(result["spec"], lower, pool[b : b + SECOND_CHUNK], result["query"])
-        for b in range(0, len(pool), SECOND_CHUNK)
+        judging.build_prompt(
+            result["spec"], asked_conditions, pool[start : start + SECOND_CHUNK], result["query"]
+        )
+        for start in range(0, len(pool), SECOND_CHUNK)
     ]
     try:
         answer, _, _ = _ask_judges(prompts, searchers(result), ask, SECOND_TIMEOUT)
     except calls.ModelUnavailable as error:
         return judgment, f"second look failed ({error}); the first verdict stands"
-    identity = dict(pool)
-    items = [(identity[o["id"]], o) for o in answer.data["items"] if o["id"] in identity]
+    by_id = dict(pool)
+    items = [(by_id[entry["id"]], entry) for entry in answer.data["items"] if entry["id"] in by_id]
     proven = 0
-    for a, item in items:
-        for j, s in judging.proven(a, lower, item["checks"]).items():
-            new = _second_state(states[a["name"]][asked[j - 1]], s, asked[j - 1])
-            proven += new == s != states[a["name"]][asked[j - 1]]
-            states[a["name"]][asked[j - 1]] = new
-        labels[a["name"]] = judging.label(condition, states[a["name"]])
-        original = next(x for x in selected if x["name"] == a["name"])  # update the table note
-        original["judge"] = f"{labels[a['name']][0]}: {' '.join(item['why'].split())[:100]}"
+    for candidate, item in items:
+        for number, text in judging.proven(candidate, asked_conditions, item["checks"]).items():
+            new = _second_state(
+                states[candidate["name"]][asked[number - 1]], text, asked[number - 1]
+            )
+            proven += new == text != states[candidate["name"]][asked[number - 1]]
+            states[candidate["name"]][asked[number - 1]] = new
+        labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
+        # update the table note
+        original = next(chosen for chosen in selected if chosen["name"] == candidate["name"])
+        original["judge"] = f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
         original["full_readme"] = True
-    remark = f"second look: {len(full)} candidates, {proven} conditions proven"
+    summary = f"second look: {len(full)} candidates, {proven} conditions proven"
     missing = len(full) - len(items)
-    return (labels, states), remark + (f"; unanswered {missing}" if missing else "")
+    return (labels, states), summary + (f"; unanswered {missing}" if missing else "")
 
 
-def _focused_intro(a: dict[str, Any], term: set[str]) -> str:
+def _focused_intro(candidate: dict[str, Any], terms: set[str]) -> str:
     """The full README cut to its start and the paragraphs that name a condition term."""
-    return readme_intro(judging.focused_readme(_full_readme(a), term), judging.FULL_README)
+    return readme_intro(judging.focused_readme(_full_readme(candidate), terms), judging.FULL_README)
 
 
 def _second_selection(
     candidates: list[dict[str, Any]],
-    condition: list[spec_rules.Condition],
+    conditions: list[spec_rules.Condition],
     judgment: verdict.Judgment,
 ) -> tuple[list[dict[str, Any]], list[int]]:
     """(candidates for the second look, condition numbers to ask): the first `FIT_AUDIT` "fit"
@@ -218,17 +241,33 @@ def _second_selection(
     labels, states = judgment
     to_ask = [
         1,
-        *judging.stated_requirements(condition),
-        *judging.stated_exclusions(condition),
+        *judging.stated_requirements(conditions),
+        *judging.stated_exclusions(conditions),
     ]  # 1: the job itself
-    in_order = [a for a in candidates if labels.get(a["name"], ("",))[0] in SECOND_LABELS]
-    fits = [a for a in in_order if labels[a["name"]][0] == "fit"][:FIT_AUDIT]
-    is_open = {a["name"]: {i for i in to_ask if states[a["name"]][i] in OPEN} for a in in_order}
-    is_open |= {a["name"]: set(to_ask) for a in fits}
-    selected = [*fits, *(a for a in in_order if is_open[a["name"]] and a not in fits)][
-        :SECOND_CANDIDATES
+    in_order = [
+        candidate
+        for candidate in candidates
+        if labels.get(candidate["name"], ("",))[0] in SECOND_LABELS
     ]
-    return selected, sorted(set().union(*(is_open[a["name"]] for a in selected)))
+    fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"][
+        :FIT_AUDIT
+    ]
+    open_by_name = {
+        candidate["name"]: {i for i in to_ask if states[candidate["name"]][i] in OPEN}
+        for candidate in in_order
+    }
+    open_by_name |= {candidate["name"]: set(to_ask) for candidate in fits}
+    selected = [
+        *fits,
+        *(
+            candidate
+            for candidate in in_order
+            if open_by_name[candidate["name"]] and candidate not in fits
+        ),
+    ][:SECOND_CANDIDATES]
+    return selected, sorted(
+        set().union(*(open_by_name[candidate["name"]] for candidate in selected))
+    )
 
 
 def _second_state(first: str, new: str, condition_no: int) -> str:
@@ -240,12 +279,12 @@ def _second_state(first: str, new: str, condition_no: int) -> str:
     return evidence.CONFLICT if (first, new) == ("met", "violated") and condition_no > 1 else first
 
 
-def _full_readme(a: dict[str, Any]) -> str:
+def _full_readme(candidate: dict[str, Any]) -> str:
     """The candidate's full README (read once per run); the first-look intro if unreadable."""
     try:
-        return remote_search.read_github(f"repos/{a['name']}/readme", raw=True)
+        return remote_search.read_github(f"repos/{candidate['name']}/readme", raw=True)
     except errors.ERRORS:
-        return str(a.get("judge_readme") or "")
+        return str(candidate.get("judge_readme") or "")
 
 
 def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
@@ -255,17 +294,21 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
     ones count. Verified guesses count once in the coverage denominator, in the pool."""
     guess = result.get("name_guesses") or {}
     found = list(guess.get("found", []))
-    seen = {a.lower() for a in found} | {str(a["name"]).lower() for a in result["candidates"]}
-    outside = [a for a in guess.get("given", []) if is_repo(a) and a.lower() not in seen]
+    seen = {item.lower() for item in found} | {
+        str(item["name"]).lower() for item in result["candidates"]
+    }
+    outside = [
+        item for item in guess.get("given", []) if is_repo(item) and item.lower() not in seen
+    ]
     if not outside:
         return found, 0, 0
-    web_candidate = [{"name": a, "record": "github", "urls": [], "reason": ""} for a in outside]
-    correct, counter = web_verify.verify(web_candidate)
-    for w in correct:
-        if w["name"].lower() not in seen:  # an old name: the repo is listed under its new one
-            result["candidates"].append(w["candidate"] | {"sources": ["model"]})
-        found.append(w["name"])
-    return found, counter["unreadable"], len(outside) - len(correct)
+    guessed = [{"name": item, "record": "github", "urls": [], "reason": ""} for item in outside]
+    verified, counts = web_verify.verify(guessed)
+    for entry in verified:
+        if entry["name"].lower() not in seen:  # an old name: the repo is listed under its new one
+            result["candidates"].append(entry["candidate"] | {"sources": ["model"]})
+        found.append(entry["name"])
+    return found, counts["unreadable"], len(outside) - len(verified)
 
 
 def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:
@@ -273,24 +316,30 @@ def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:
     README's own limitation sentences (`judging.limitations`) of the pool's repos, concurrently.
     Short READMEs get extra evidence (`extra_evidence`; also the home page in a deep search).
     A missing README (404) is not a gap; return the count of other errors (for coverage)."""
-    missing = [a for a in candidates if is_repo(a["name"]) and not a.get("judge_readme")]
-    read = [
-        functools.partial(remote_search.read_github, f"repos/{a['name']}/readme", raw=True)
-        for a in missing
+    missing = [
+        candidate
+        for candidate in candidates
+        if is_repo(candidate["name"]) and not candidate.get("judge_readme")
     ]
-    error = 0
-    for a, answer in zip(missing, concurrency.run_concurrently(read), strict=True):
+    reads = [
+        functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
+        for candidate in missing
+    ]
+    unreadable = 0
+    for candidate, future in zip(missing, concurrency.run_concurrently(reads), strict=True):
         try:
-            text = answer.result()
+            text = future.result()
             intro, limit = readme_intro(text, judging.README_MAX), judging.limitations(text)
-            a["judge_readme"] = f"{intro} {limit}" if limit and limit not in intro else intro
-        except errors.ERRORS as h:
-            error += not enrich.is_not_found(h)
+            candidate["judge_readme"] = (
+                f"{intro} {limit}" if limit and limit not in intro else intro
+            )
+        except errors.ERRORS as error:
+            unreadable += not enrich.is_not_found(error)
     extra_evidence.add(candidates, page=deep)
-    return error
+    return unreadable
 
 
-def asker(family_: str, model: str, seconds: float | None = None) -> Asker:
+def asker(family: str, model: str, seconds: float | None = None) -> Asker:
     """The family's one-question function for the `judge` schema (`calls.asker`); time box
     `seconds`, else `TIMEOUT` (the second look uses `SECOND_TIMEOUT`)."""
-    return calls.asker(family_, "judge", seconds or TIMEOUT, model)
+    return calls.asker(family, "judge", seconds or TIMEOUT, model)

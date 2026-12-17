@@ -28,11 +28,11 @@ INCOMPLETE_EXIT = 3  # a search or a requested model path failed, or there is no
 
 def table(result: Result, everything: bool = False) -> str:
     """The Markdown table (`render.table`) and the attributions of the data sources."""
-    from_catalog = any("catalog" in k for k in result["sources_checked"])
+    from_catalog = any("catalog" in source for source in result["sources_checked"])
     attributions = ["Catalog data: " + catalog.ATTRIBUTION] if from_catalog else []
     attributions += (
         ["Need texts: " + needs.ATTRIBUTION]
-        if any(a.get("recipes") for a in result["candidates"])
+        if any(candidate.get("recipes") for candidate in result["candidates"])
         else []
     )
     return render.table(result, attributions + channels.fresh_note(), everything)
@@ -40,9 +40,9 @@ def table(result: Result, everything: bool = False) -> str:
 
 def in_house_queries(name: str) -> list[str]:
     """The stored queries of an in-house tool (`[[in_house]]` in the registry)."""
-    for part in registry.load()["in_house"]:
-        if part["name"] == name:
-            return part["queries"]
+    for entry in registry.load()["in_house"]:
+        if entry["name"] == name:
+            return entry["queries"]
     return errors.stop(f"the registry has no such in-house tool: {sanitize(name)}")
 
 
@@ -71,35 +71,39 @@ def _abort(code: int) -> None:
 
 def _run(argv: list[str] | None) -> None:
     parser = options.build_parser()
-    arg = parser.parse_args(argv)
-    if arg.exam:
-        exam.execute(arg.exam, lambda s, m: pipeline.scan(s, arg.area, model=m), exam.settings(arg))
-        return
-    if arg.golden:
-        exam.golden(lambda s, m: pipeline.scan(s, model=m), model=not arg.no_model)
-    # The spec from the caller (without a query, its job becomes the query).
-    given = need_spec.from_arguments(parser, arg)
-    options.verify(parser, arg)
-    progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
-    progress.progress(f"started: {sanitize(arg.query or arg.in_house)[:60]}")
-    options.enable_speedups()
-    extra: dict[str, Any] = {"starred": True} if arg.starred else {}
-    if given or arg.deep:  # `--deep` turns the web search on
-        extra["model"] = expansion.ModelPlan(
-            None, given, arg.no_model, web_search.deep(arg.deep), arg.deep
+    args = parser.parse_args(argv)
+    if args.exam:
+        exam.execute(
+            args.exam,
+            lambda item, model: pipeline.scan(item, args.area, model=model),
+            exam.settings(args),
         )
-    elif arg.no_model:
+        return
+    if args.golden:
+        exam.golden(lambda item, model: pipeline.scan(item, model=model), model=not args.no_model)
+    # The spec from the caller (without a query, its job becomes the query).
+    given = need_spec.from_arguments(parser, args)
+    options.verify(parser, args)
+    progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
+    progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
+    options.enable_speedups()
+    extra: dict[str, Any] = {"starred": True} if args.starred else {}
+    if given or args.deep:  # `--deep` turns the web search on
+        extra["model"] = expansion.ModelPlan(
+            None, given, args.no_model, web_search.deep(args.deep), args.deep
+        )
+    elif args.no_model:
         extra["model"] = False
-    queries = in_house_queries(arg.in_house) if arg.in_house else [arg.query]
-    results = [pipeline.scan(s, arg.area, **extra) for s in queries]
-    if arg.json:
-        output = [render.json_view(s) for s in results]
-        print(json.dumps(output if arg.in_house else output[0], ensure_ascii=False, indent=2))
+    queries = in_house_queries(args.in_house) if args.in_house else [args.query]
+    results = [pipeline.scan(item, args.area, **extra) for item in queries]
+    if args.json:
+        output = [render.json_view(item) for item in results]
+        print(json.dumps(output if args.in_house else output[0], ensure_ascii=False, indent=2))
     else:
-        print("\n\n".join(table(s, arg.all) for s in results))
-    if not all(s["sources_checked"] for s in results):
+        print("\n\n".join(table(item, args.all) for item in results))
+    if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
-    if any(render.incomplete_reasons(s) for s in results):  # "could not look", not "none"
+    if any(render.incomplete_reasons(item) for item in results):  # "could not look", not "none"
         print(
             "builtalready: INCOMPLETE RESULT (exit 3); see the reasons above the table",
             file=sys.stderr,

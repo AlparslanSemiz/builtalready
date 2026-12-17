@@ -46,7 +46,7 @@ def test_item_count_is_limited_and_cdata_and_atom_links_are_read():
     assert len(feeds.items(_rss(*[_item("a", "b")] * (feeds.ITEM_MAX + 5)))) == feeds.ITEM_MAX
     atom = '<title><![CDATA[ A &amp; B ]]></title><link href="https://x.example/a?b=1&amp;c=2"/>'
     chunk = feeds.items(f"<feed><entry>{atom}</entry></feed>")[0]
-    assert (feeds.field(chunk, "title").strip(), feeds.connection(chunk)) == (
+    assert (feeds.field(chunk, "title").strip(), feeds.item_link(chunk)) == (
         "A & B",
         "https://x.example/a?b=1&c=2",
     )
@@ -66,7 +66,7 @@ def test_trending_notes_a_failed_language_and_raises_when_all_fail(monkeypatch):
     requested = _fake(monkeypatch, {"weekly/all": _rss(item, item), "weekly/go": _rss(item)})
     o = feeds.trending(7, NOW)
     assert (o.given, o.repos) == (3, ["o/r"])
-    assert "python: HTTP 404" in o.remark and "/weekly/" in requested[0]
+    assert "python: HTTP 404" in o.note and "/weekly/" in requested[0]
     _fake(monkeypatch, {})
     with pytest.raises(Unavailable):
         feeds.trending(1, NOW)
@@ -144,7 +144,7 @@ def test_fresh_catalog_gives_the_non_archived_repos_of_the_last_week(monkeypatch
     catalog_builder.write(path, rows, {}, {"last_snapshot": "2026-11-19 09:00:00"})
     monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(path))
     o = feeds.fresh(7, NOW)
-    assert (o.repos, o.remark) == (["a/new"], "latest snapshot 2026-11-19 (stale)")
+    assert (o.repos, o.note) == (["a/new"], "latest snapshot 2026-11-19 (stale)")
     monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(tmp_path / "missing.db"))
     with pytest.raises(NotApplicable):
         feeds.fresh(7, NOW)

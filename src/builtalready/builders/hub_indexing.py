@@ -64,10 +64,10 @@ def copy_groups(pairs: list[tuple[str, str]]) -> dict[str, str]:
             hub = parent[hub]
         return hub
 
-    for x, y in pairs:
-        low, high = sorted((root(x), root(y)))
+    for left, right in pairs:
+        low, high = sorted((root(left), root(right)))
         parent[high] = low
-    return {h: root(h) for h in list(parent)}
+    return {name: root(name) for name in list(parent)}
 
 
 def group_copies(connection: sqlite3.Connection) -> int:
@@ -95,7 +95,7 @@ def mark_junk(connection: sqlite3.Connection) -> int:
         "WHERE s.url != b.url GROUP BY b.id"
     ):
         roots[hub][(path or "").split(SECTION_SEPARATOR)[0]] += n
-    junk = [(h,) for h, k in roots.items() if hub_text.is_star_dump(h, k)]
+    junk = [(name,) for name, counts in roots.items() if hub_text.is_star_dump(name, counts)]
     connection.executescript(
         "DROP TABLE IF EXISTS junk_hub; CREATE TABLE junk_hub(hub TEXT PRIMARY KEY);"
     )
@@ -112,7 +112,7 @@ def index_hubs(connection: sqlite3.Connection, catalog: pathlib.Path) -> str:
         connection.executescript(STARS)
     connection.create_function("key_of", 1, hub_text.key, deterministic=True)  # a changed rule
     connection.execute("UPDATE entry SET key = key_of(url)")  # applies in place
-    group, junk = group_copies(connection), mark_junk(connection)
+    clusters, junk = group_copies(connection), mark_junk(connection)
     connection.executescript(INDEX)
     connection.commit()
     rows, hub_count, tool_count, in_catalog, outside = connection.execute(
@@ -121,7 +121,7 @@ def index_hubs(connection: sqlite3.Connection, catalog: pathlib.Path) -> str:
         "count(DISTINCT repo) FILTER (WHERE repo IS NOT NULL AND stars IS NULL) FROM entry"
     ).fetchone()
     return (
-        f"{rows} rows, {hub_count} hubs ({group} copy clusters, {junk} star dumps), "
+        f"{rows} rows, {hub_count} hubs ({clusters} copy clusters, {junk} star dumps), "
         f"{tool_count} tools; repositories in the catalog {in_catalog}, "
         f"repositories outside the catalog {outside}"
     )

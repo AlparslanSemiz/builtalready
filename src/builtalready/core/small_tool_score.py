@@ -53,20 +53,25 @@ def score(candidate: Candidate, rank: int, groups: Sequence[set[str]], frozen: d
     years."""
     content = WEIGHT["rank"] / rank + (1 - WEIGHT["rank"]) * ranking.relevance(candidate, groups)
     age = age_years(candidate, frozen)
-    old = candidate.get("catalog", {}).get("archived") or (age is not None and age > 3)
-    current = 1 - WEIGHT["freshness"] * (1 - freshness(candidate, frozen))
+    is_old = candidate.get("catalog", {}).get("archived") or (age is not None and age > 3)
+    fresh_share = 1 - WEIGHT["freshness"] * (1 - freshness(candidate, frozen))
     quality_share = 1 - WEIGHT["quality"] * (1 - quality(candidate))
-    return content * quality_share * current * (OLD if old else 1)
+    return content * quality_share * fresh_share * (OLD if is_old else 1)
 
 
 def rank_all(
     candidates: list[Candidate], groups: Sequence[set[str]], frozen: date
 ) -> list[Candidate]:
     """Sort by score, highest first; the catalog's (stale) stars only break ties."""
-    scored = [(score(a, i, groups, frozen), a) for i, a in enumerate(candidates, 1)]
-    return [a for _, a in sorted(scored, key=lambda p: (-p[0], -_stars(p[1])))]
+    scored = [
+        (score(candidate, i, groups, frozen), candidate)
+        for i, candidate in enumerate(candidates, 1)
+    ]
+    return [
+        candidate for _, candidate in sorted(scored, key=lambda pair: (-pair[0], -_stars(pair[1])))
+    ]
 
 
 def _stars(candidate: Candidate) -> int:
-    y = candidate.get("catalog", {}).get("stars")
-    return y if isinstance(y, int) else 0
+    stars = candidate.get("catalog", {}).get("stars")
+    return stars if isinstance(stars, int) else 0

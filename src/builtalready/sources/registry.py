@@ -48,8 +48,10 @@ def key(url: str) -> str:
 def record_state(data: Registry) -> dict[str, str]:
     """{matching key: status}, for a rejected tool with the reason ("rejected: needs Java")."""
     return {
-        key(t["url"]): f"rejected: {t['note']}" if t["status"] == "rejected" else t["status"]
-        for t in data["tools"]
+        key(tool["url"]): f"rejected: {tool['note']}"
+        if tool["status"] == "rejected"
+        else tool["status"]
+        for tool in data["tools"]
     }
 
 

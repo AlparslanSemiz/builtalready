@@ -24,14 +24,14 @@ DOCUMENTS = (
 def document(name: str, description: str | None, topics: str | None, brew: str | None) -> str:
     """Return the text to embed: the name (separators as spaces), description, topics and Homebrew
     description."""
-    chunks = (re.sub(r"[/_\-.]", " ", name), description, (topics or "").replace("-", " "), brew)
-    return " ".join(p for p in chunks if p)[:CHARS]
+    pieces = (re.sub(r"[/_\-.]", " ", name), description, (topics or "").replace("-", " "), brew)
+    return " ".join(piece for piece in pieces if piece)[:CHARS]
 
 
-def missing(threshold: int, existing: set[int]) -> list[tuple]:
+def missing(threshold: int, indexed: set[int]) -> list[tuple]:
     """Return the catalog rows with at least `threshold` stars that are not in the index, by id."""
     with contextlib.closing(embeddings.catalog()) as catalog:
-        return [r for r in catalog.execute(DOCUMENTS, (threshold,)) if r[0] not in existing]
+        return [row for row in catalog.execute(DOCUMENTS, (threshold,)) if row[0] not in indexed]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -40,23 +40,23 @@ def main(argv: list[str] | None = None) -> None:
         prog="builtalready build-embeddings", description="Build the embedding index."
     )
     parser.add_argument("--threshold", type=int, default=50, help="minimum stars")
-    arg = parser.parse_args(argv)
+    args = parser.parse_args(argv)
     encode = embedding_worker.encoder()  # first: says so if the `embeddings` extra is missing
     index, started = embeddings.embeddings_path(), time.monotonic()
     index.mkdir(parents=True, exist_ok=True)
     parts = sorted(index.glob("p-[0-9]*.npz"))
-    existing = {int(i) for p in parts for i in np.load(p)["id"]}
-    rows = missing(arg.threshold, existing)
+    indexed = {int(doc_id) for part in parts for doc_id in np.load(part)["id"]}
+    rows = missing(args.threshold, indexed)
     number = len(parts)
     for start in range(0, len(rows), CHUNK):
         chunk = rows[start : start + CHUNK]
-        vectors = encode([document(*r[1:5]) for r in chunk]).astype(np.float16)
+        vectors = encode([document(*row[1:5]) for row in chunk]).astype(np.float16)
         temp = index / f"p-{number:04d}.partial.npz"
         np.savez(
             temp,
             vectors=vectors,
-            id=np.array([r[0] for r in chunk], np.int32),
-            stars=np.array([r[5] for r in chunk], np.int32),
+            id=np.array([row[0] for row in chunk], np.int32),
+            stars=np.array([row[5] for row in chunk], np.int32),
         )
         temp.rename(index / f"p-{number:04d}.npz")
         number += 1
@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
             f"embeddings: {start + len(chunk)}/{len(rows)} · {time.monotonic() - started:.0f} s",
             flush=True,
         )
-    print(f"{index}: {len(existing) + len(rows)} documents")
+    print(f"{index}: {len(indexed) + len(rows)} documents")
 
 
 if __name__ == "__main__":

@@ -72,44 +72,44 @@ def _central_directory(data: bytes) -> tuple[int, int, int]:
     The tldr archive needs no Zip64. An archive with a Zip64 locator, or with a count or size
     marked as Zip64, is refused (zipfile always looks for the Zip64 record; the two parsers must
     not read different records)."""
-    last = data.rfind(EOCD, max(0, len(data) - 22 - 0xFFFF))
-    if last < 0 or len(data) < last + 22:
+    eocd = data.rfind(EOCD, max(0, len(data) - 22 - 0xFFFF))
+    if eocd < 0 or len(data) < eocd + 22:
         raise Unavailable("broken tldr archive (no end of central directory)")
-    count, size = struct.unpack_from("<HI", data, last + 10)
+    count, size = struct.unpack_from("<HI", data, eocd + 10)
     if (
         count == 0xFFFF
         or size == 0xFFFFFFFF
-        or data[max(0, last - 20) : last - 16] == ZIP64_POSITION
+        or data[max(0, eocd - 20) : eocd - 16] == ZIP64_POSITION
     ):
         raise Unavailable(
             "the tldr archive is Zip64 (more than 65,534 members or a 4 GB central directory; "
             "not supported)"
         )
-    if size > last:
+    if size > eocd:
         raise Unavailable("broken tldr archive (central directory size)")
-    return count, last - size, size
+    return count, eocd - size, size
 
 
-def member_count(data: bytes, max_: int) -> int:
+def member_count(data: bytes, limit: int) -> int:
     """Return the zip member count without opening a `ZipFile` (no member object is built).
 
     It reads the count in the EOCD and counts the central directory headers. The headers must fill
     the region up to the EOCD exactly, and their number must equal the EOCD count. A directory
-    that exceeds `max_`, contradicts itself or is broken raises `Unavailable`."""
+    that exceeds `limit`, contradicts itself or is broken raises `Unavailable`."""
     count, position, size = _central_directory(data)
-    if count > max_:
+    if count > limit:
         raise Unavailable("the tldr archive has too many members")
-    counter, end = 0, position + size
+    headers, end = 0, position + size
     while position < end:
         if data[position : position + 4] != CENTRAL or position + 46 > end:
             raise Unavailable("broken tldr archive (central directory header)")
         name, extra, comment = struct.unpack_from("<HHH", data, position + 28)
-        position, counter = position + 46 + name + extra + comment, counter + 1
-        if counter > max_:
+        position, headers = position + 46 + name + extra + comment, headers + 1
+        if headers > limit:
             raise Unavailable("the tldr archive has too many members")
-    if position != end or counter != count:
+    if position != end or headers != count:
         raise Unavailable("broken tldr archive (central directory contradicts the EOCD)")
-    return counter
+    return headers
 
 
 def _pages(archive: zipfile.ZipFile) -> Iterator[tuple[str, str]]:

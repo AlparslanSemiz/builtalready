@@ -29,7 +29,7 @@ TURN_CAP = 15  # default `--max-turns` (an estimate)
 def cli_schema(schema: dict) -> dict:
     """Drop the root meta keys: `--json-schema` rejects `$schema` (2020-12; seen in a real run,
     2.1.346). The rules stay the same, and the output is still checked with the full schema."""
-    return {k: v for k, v in schema.items() if k not in {"$schema", "$id"}}
+    return {key: value for key, value in schema.items() if key not in {"$schema", "$id"}}
 
 
 def permission_settings(shared: dict) -> dict:
@@ -51,13 +51,15 @@ def _quota(event: dict) -> dict | None:
     """Usage percent and reset time of the fullest window in a `rate_limit_event`, or None."""
     windows = (event.get("rate_limit_info") or {}).get("unifiedWindows") or {}
     valid = [
-        (name, p) for name, p in windows.items() if isinstance(p.get("utilization"), int | float)
+        (name, window)
+        for name, window in windows.items()
+        if isinstance(window.get("utilization"), int | float)
     ]
     if not valid:
         return None
-    name, p = max(valid, key=lambda a: a[1]["utilization"])
-    reset = datetime.fromtimestamp(p["resetsAt"], UTC).isoformat()
-    return {"percent": round(p["utilization"] * 100, 1), "resets_at": reset, "window": name}
+    name, window = max(valid, key=lambda pair: pair[1]["utilization"])
+    reset = datetime.fromtimestamp(window["resetsAt"], UTC).isoformat()
+    return {"percent": round(window["utilization"] * 100, 1), "resets_at": reset, "window": name}
 
 
 def _read_count(event: dict, directory: Path) -> list[str]:
@@ -66,16 +68,18 @@ def _read_count(event: dict, directory: Path) -> list[str]:
     other tool becomes `<name>`."""
     content = (event.get("message") or {}).get("content") or []
     return [
-        _target(c.get("input") or {}, directory) if c.get("name") == READ else f"<{c.get('name')}>"
-        for c in content
-        if c.get("type") == "tool_use" and c.get("name") != STRUCTURED_OUTPUT
+        _target(block.get("input") or {}, directory)
+        if block.get("name") == READ
+        else f"<{block.get('name')}>"
+        for block in content
+        if block.get("type") == "tool_use" and block.get("name") != STRUCTURED_OUTPUT
     ]
 
 
-def _target(given: dict, directory: Path) -> str:
+def _target(tool_input: dict, directory: Path) -> str:
     """The resolved `Read` target (`..` and symlinks followed): relative inside the directory,
     absolute outside it; `<Read>` without a target."""
-    path = given.get("file_path")
+    path = tool_input.get("file_path")
     if not isinstance(path, str) or not path:
         return "<Read>"
     root = directory.resolve()
@@ -85,9 +89,9 @@ def _target(given: dict, directory: Path) -> str:
 
 def _context(event: dict) -> int:
     """Context size of one turn: input + cache write + cache read tokens."""
-    u = (event.get("message") or {}).get("usage") or {}
+    usage = (event.get("message") or {}).get("usage") or {}
     names = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-    return sum(u.get(a, 0) for a in names if isinstance(u.get(a, 0), int))
+    return sum(usage.get(name, 0) for name in names if isinstance(usage.get(name, 0), int))
 
 
 def parse_stream(jsonl: str, directory: Path) -> dict:
@@ -103,11 +107,12 @@ def parse_stream(jsonl: str, directory: Path) -> dict:
             measurement["read"] += _read_count(event, directory)
             measurement.setdefault("first_turn_tokens", _context(event))
         elif kind == "result":
-            u = event.get("usage") or {}
+            usage = event.get("usage") or {}
             measurement |= {
-                "input_tokens": u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
-                "cache_tokens": u.get("cache_read_input_tokens", 0),
-                "output_tokens": u.get("output_tokens", 0),
+                "input_tokens": usage.get("input_tokens", 0)
+                + usage.get("cache_creation_input_tokens", 0),
+                "cache_tokens": usage.get("cache_read_input_tokens", 0),
+                "output_tokens": usage.get("output_tokens", 0),
                 "cost_usd": event.get("total_cost_usd"),
                 "turns": event.get("num_turns"),
                 "denied_permission": len(event.get("permission_denials") or []),
@@ -123,8 +128,8 @@ def _result_error(event: dict) -> str | None:
     if not event.get("is_error"):
         return None
     text = event.get("result")
-    extra = f": {text}" if isinstance(text, str) and text else ""
-    return f"{event.get('subtype')}{extra}"[:ERROR_CAP]
+    suffix = f": {text}" if isinstance(text, str) and text else ""
+    return f"{event.get('subtype')}{suffix}"[:ERROR_CAP]
 
 
 @dataclass(frozen=True)
@@ -154,9 +159,9 @@ class ClaudeRunner:
         ]
         if system:
             command += ["--append-system-prompt", system]
-        head = monotonic()
+        start = monotonic()
         code, measurement = self._run(command, prompt)
-        measurement |= {"model": self.model, "duration_s": round(monotonic() - head, 1)}
+        measurement |= {"model": self.model, "duration_s": round(monotonic() - start, 1)}
         self.measurement.append(measurement)
         output = measurement.get("output")
         if code != 0 or measurement.get("error") or not isinstance(output, dict):

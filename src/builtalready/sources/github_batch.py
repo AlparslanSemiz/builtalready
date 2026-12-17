@@ -75,25 +75,27 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     return text
 
 
-def rest_shape(r: dict) -> dict:
+def rest_shape(repo: dict) -> dict:
     """GraphQL repo node to the fields of a REST repo object that `parsing.candidate_from_repo`
     reads (as in REST: the open count is open issues + open PRs, topics are sorted by name)."""
-    topics = [n["topic"]["name"] for n in (r.get("repositoryTopics") or {}).get("nodes", [])]
-    license_ = r.get("licenseInfo")
+    topics = [
+        node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
+    ]
+    license_ = repo.get("licenseInfo")
     return {
-        "full_name": r.get("nameWithOwner"),
-        "html_url": r.get("url"),
-        "description": r.get("description"),
-        "stargazers_count": r.get("stargazerCount"),
-        "pushed_at": r.get("pushedAt"),
-        "created_at": r.get("createdAt"),
-        "homepage": r.get("homepageUrl"),
-        "archived": r.get("isArchived"),
-        "owner": {"type": (r.get("owner") or {}).get("__typename")},
+        "full_name": repo.get("nameWithOwner"),
+        "html_url": repo.get("url"),
+        "description": repo.get("description"),
+        "stargazers_count": repo.get("stargazerCount"),
+        "pushed_at": repo.get("pushedAt"),
+        "created_at": repo.get("createdAt"),
+        "homepage": repo.get("homepageUrl"),
+        "archived": repo.get("isArchived"),
+        "owner": {"type": (repo.get("owner") or {}).get("__typename")},
         "license": {"spdx_id": license_.get("spdxId")} if isinstance(license_, dict) else None,
-        "language": (r.get("primaryLanguage") or {}).get("name"),
+        "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
-        "open_issues_count": r["issues"]["totalCount"] + r["pullRequests"]["totalCount"],
+        "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
     }
 
 
@@ -116,8 +118,8 @@ def query(names: Sequence[str], body: str | None = None) -> str:
             f"r{i}: repository(owner: {json.dumps(owner)}, name: {json.dumps(given_name)})"
         )
     if body is not None:
-        return "query { " + " ".join(f"{p} {{ {body} }}" for p in chunks) + " }"
-    nodes = " ".join(f"{p} {{ ...d }}" for p in chunks)
+        return "query { " + " ".join(f"{head} {{ {body} }}" for head in chunks) + " }"
+    nodes = " ".join(f"{head} {{ ...d }}" for head in chunks)
     return f"query {{ {nodes} }} fragment d on Repository {{ {FIELDS} }}"
 
 
@@ -157,8 +159,8 @@ def readme_text(node: object) -> str | None:
     if not isinstance(node, dict):
         return None
     for i in range(len(README_NAMES)):
-        object_ = node.get(f"k{i}")
-        if isinstance(object_, dict) and isinstance(text := object_.get("text"), str):
+        blob = node.get(f"k{i}")
+        if isinstance(blob, dict) and isinstance(text := blob.get("text"), str):
             return text
     return None
 
@@ -167,7 +169,7 @@ def _missing(names: Sequence[str], raw: bool) -> list[str]:
     """Names with a fresh disk record go to the run cache; the other names are returned. A name
     that is "missing" (404) on disk is not returned: the REST path raises that 404 again."""
     missing = []
-    for name in dict.fromkeys(a for a in names if parsing.is_repo(a)):
+    for name in dict.fromkeys(raw_name for raw_name in names if parsing.is_repo(raw_name)):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:
             disk_cache.put(key(path, None, raw), persistent(path, raw, _not_on_disk))

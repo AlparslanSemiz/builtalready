@@ -24,7 +24,11 @@ BWRAP_ARGS = (
     "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",  # noqa: S108  # the empty /tmp inside
 )  # fmt: skip
 # Merged `/usr` (Debian): the root links are set up again inside.
-LINKS = [a for d in ("bin", "lib", "lib64", "sbin") for a in ("--symlink", f"usr/{d}", f"/{d}")]
+LINKS = [
+    arg
+    for name in ("bin", "lib", "lib64", "sbin")
+    for arg in ("--symlink", f"usr/{name}", f"/{name}")
+]
 
 
 class SandboxError(RuntimeError):
@@ -54,7 +58,7 @@ def wrap(command: list[str], directory: Path, home: Path, profile: Profile) -> l
     git = str(directory / ".git")
     return [
         profile.tool, *BWRAP_ARGS,
-        *(a for path in profile.readable for a in ("--ro-bind", path, path)), *LINKS,
+        *(arg for path in profile.readable for arg in ("--ro-bind", path, path)), *LINKS,
         "--tmpfs", str(home), "--bind", str(directory), str(directory),
         "--tmpfs", git, "--remount-ro", git, "--remount-ro", "/",
         "--chdir", str(directory), "--", *command,
@@ -130,7 +134,7 @@ class MacProfile:
 def _sbpl(kind: str, paths: tuple[str, ...]) -> str:
     """`(kind "path") …`. A value with a quote, a backslash or a line break stays out of the
     profile."""
-    if any(c in path for path in paths for c in '"\\\n'):
+    if any(char in path for path in paths for char in '"\\\n'):
         raise SandboxError(f"character not allowed in the profile: {paths}")
     return " ".join(f'({kind} "{path}")' for path in paths)
 
@@ -140,9 +144,9 @@ def _keychain_side_files(home: Path) -> str:
     atomic save (`login.keychain-db.sb-…`). Only these name patterns match; any character of the
     path other than a letter, a digit or `/_-` is matched literally (`[.]`)."""
     path = str(home / KEYCHAIN.parent)
-    if any(c in path for c in '"\\\n[]^'):
+    if any(char in path for char in '"\\\n[]^'):
         raise SandboxError(f"character not allowed in the profile: {path}")
-    pattern = "".join(c if c.isalnum() or c in "/_-" else f"[{c}]" for c in path)
+    pattern = "".join(char if char.isalnum() or char in "/_-" else f"[{char}]" for char in path)
     return f'(regex #"^{pattern}/([.]fl[0-9A-F]+|login[.]keychain-db[.]sb-[0-9A-Za-z-]+)$")'
 
 
@@ -153,7 +157,7 @@ def mac_profile(profile: MacProfile, binary: Path, directory: Path, home: Path) 
     resolver socket. The parents of the paths get `stat` only."""
     executables, keychain = (str(binary), *profile.executables), str(home / KEYCHAIN)
     readable, writable = (*profile.readable, *executables), (str(directory), keychain)
-    parents = {str(p) for path in (*readable, *writable) for p in Path(path).parents}
+    parents = {str(parent) for path in (*readable, *writable) for parent in Path(path).parents}
     stat_only = tuple(sorted(parents | set(ROOT_LINKS)))
     outbound = f'(remote tcp "*:{profile.port}") {_sbpl("literal", profile.sockets)}'
     writing = f"{_sbpl('subpath', writable)} {_keychain_side_files(home)}"

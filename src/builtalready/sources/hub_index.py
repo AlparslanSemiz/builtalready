@@ -114,46 +114,46 @@ def index_path() -> pathlib.Path:
     return paths.FILES["hubs"].path()
 
 
-def write(b: sqlite3.Connection, chunk: str, hub: Hub, rows: list[hub_text.Row]) -> None:
+def write(connection: sqlite3.Connection, part: str, hub: Hub, rows: list[hub_text.Row]) -> None:
     """Write the rows of a part (its old rows are deleted first: renewal in place) and mark the
     part done. The caller commits."""
     day = datetime.now(UTC).date().isoformat()
-    b.execute("INSERT OR REPLACE INTO hub VALUES (?, ?, ?, ?, ?)", (*hub, day))
-    delete_part(b, chunk)
+    connection.execute("INSERT OR REPLACE INTO hub VALUES (?, ?, ?, ?, ?)", (*hub, day))
+    delete_part(connection, part)
     section_ids: dict[tuple[str, str], int] = {}
-    for s in rows:
-        if (s.section, s.section_address) not in section_ids:
-            section_ids[s.section, s.section_address] = (
-                b.execute(
+    for row in rows:
+        if (row.section, row.section_address) not in section_ids:
+            section_ids[row.section, row.section_address] = (
+                connection.execute(
                     "INSERT INTO section(part, hub, path, url) VALUES (?, ?, ?, ?)",
-                    (chunk, hub.name, s.section, s.section_address),
+                    (part, hub.name, row.section, row.section_address),
                 ).lastrowid
                 or 0
             )
-    b.executemany(
+    connection.executemany(
         "INSERT INTO entry(section, name, url, description, key, repo) VALUES (?, ?, ?, ?, ?, ?)",
         [
             (
-                section_ids[s.section, s.section_address],
-                s.name,
-                s.address,
-                s.description,
-                hub_text.key(s.address),
-                github_name(s.address),
+                section_ids[row.section, row.section_address],
+                row.name,
+                row.address,
+                row.description,
+                hub_text.key(row.address),
+                github_name(row.address),
             )
-            for s in rows
+            for row in rows
         ],
     )
-    b.execute("INSERT OR REPLACE INTO done VALUES (?, ?, ?)", (chunk, len(rows), day))
+    connection.execute("INSERT OR REPLACE INTO done VALUES (?, ?, ?)", (part, len(rows), day))
 
 
-def delete_part(b: sqlite3.Connection, chunk: str) -> None:
+def delete_part(connection: sqlite3.Connection, part: str) -> None:
     """Delete the rows, sections and done mark of a part. The caller commits."""
-    b.execute(
-        "DELETE FROM entry WHERE section IN (SELECT id FROM section WHERE part = ?)", (chunk,)
+    connection.execute(
+        "DELETE FROM entry WHERE section IN (SELECT id FROM section WHERE part = ?)", (part,)
     )
-    b.execute("DELETE FROM section WHERE part = ?", (chunk,))
-    b.execute("DELETE FROM done WHERE part = ?", (chunk,))
+    connection.execute("DELETE FROM section WHERE part = ?", (part,))
+    connection.execute("DELETE FROM done WHERE part = ?", (part,))
 
 
 @contextlib.contextmanager
@@ -164,8 +164,8 @@ def _connect(path: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
     try:
         with contextlib.closing(
             sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-        ) as b:
-            yield b
+        ) as connection:
+            yield connection
     except sqlite3.Error as error:  # a SQLite message can carry text of the file: class name only
         reason = type(error).__name__
         raise NotApplicable(f"the hub index is broken or being built ({reason})") from error
@@ -173,21 +173,31 @@ def _connect(path: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
 
 def _query(sql: str, query: str, limit: int, path: pathlib.Path | None) -> list[tuple]:
     terms = sorted(
-        {t for k in ranking.term_groups(query, remote_search.dictionary()) for t in k if t.strip()}
+        {
+            term
+            for group in ranking.term_groups(query, remote_search.dictionary())
+            for term in group
+            if term.strip()
+        }
     )
     if not terms:
         return []
-    with _connect(path) as b:
-        return b.execute(sql, (_rare_terms(b, terms), limit)).fetchall()
+    with _connect(path) as connection:
+        return connection.execute(sql, (_rare_terms(connection, terms), limit)).fetchall()
 
 
-def _rare_terms(b: sqlite3.Connection, terms: list[str]) -> str:
+def _rare_terms(connection: sqlite3.Connection, terms: list[str]) -> str:
     """FTS5 expression (OR) of the terms without those in more than `FREQUENT_RATIO` of the rows;
     if all are frequent, the rarest one stays."""
-    threshold = int(b.execute(ROW_COUNT).fetchone()[0]) * FREQUENT_RATIO
-    count = {t: b.execute(COUNT, (fts_expression([{t}]),)).fetchone()[0] for t in terms}
+    threshold = int(connection.execute(ROW_COUNT).fetchone()[0]) * FREQUENT_RATIO
+    count = {
+        term: connection.execute(COUNT, (fts_expression([{term}]),)).fetchone()[0] for term in terms
+    }
     return fts_expression(
-        [{t for t in terms if count[t] <= threshold} or {min(terms, key=lambda t: count[t])}]
+        [
+            {term for term in terms if count[term] <= threshold}
+            or {min(terms, key=lambda term: count[term])}
+        ]
     )
 
 
@@ -237,9 +247,9 @@ def neighbors(
     address) in the narrow sections of the same hub (`NARROW` tools), by the number of independent
     sections they share (a copy cluster counts once). A missing or broken file raises
     `NotApplicable`."""
-    key_ = _key(tool)
-    with _connect(path) as b:
-        rows = b.execute(NEIGHBORS, (key_, *NARROW, key_, first)).fetchall()
+    key = _key(tool)
+    with _connect(path) as connection:
+        rows = connection.execute(NEIGHBORS, (key, *NARROW, key, first)).fetchall()
     return [repo for repo, _ in rows if repo]
 
 
@@ -263,24 +273,33 @@ def list_counts(
     only: the order and the judge do not see it). For a known rename (`alias`: new name to old
     names, from the verification) the lists of both names merge; an unknown rename is counted by
     the name as it is. A missing or broken file raises `NotApplicable`."""
-    keys = {_key(a["name"] if is_repo(a["name"]) else a["url"]): a for a in candidates}
-    with _connect(path) as b:
-        for key_, count in b.execute(LISTED_IN, (json.dumps(list(keys)),)):
-            keys[key_]["listed_in"] = count
+    keys = {
+        _key(candidate["name"] if is_repo(candidate["name"]) else candidate["url"]): candidate
+        for candidate in candidates
+    }
+    with _connect(path) as connection:
+        for key, count in connection.execute(LISTED_IN, (json.dumps(list(keys)),)):
+            keys[key]["listed_in"] = count
         for new, old_names in (alias or {}).items():
             if new in keys:
                 names = json.dumps([new, *old_names])
-                keys[new]["listed_in"] = b.execute(COMBINED, (names,)).fetchone()[0]
+                keys[new]["listed_in"] = connection.execute(COMBINED, (names,)).fetchone()[0]
 
 
 def descriptions(names: list[str], path: pathlib.Path | None = None) -> dict[str, str]:
     """Tool name (lower case) to its longest `LIST_PHRASES` descriptions in independent lists (extra
     evidence for the judge, `extra_evidence`); a tool that is in no list is absent."""
     result: dict[str, list[str]] = {}
-    with _connect(path) as b:
-        for key_, text in b.execute(DESCRIPTIONS, (json.dumps([a.lower() for a in names]),)):
-            phrases = result.setdefault(key_, [])
+    with _connect(path) as connection:
+        for key, text in connection.execute(
+            DESCRIPTIONS, (json.dumps([name.lower() for name in names]),)
+        ):
+            phrases = result.setdefault(key, [])
             plain = " ".join(str(text or "").split())[:LIST_CHARS]
-            if plain and len(phrases) < LIST_PHRASES and not any(plain in s for s in phrases):
+            if (
+                plain
+                and len(phrases) < LIST_PHRASES
+                and not any(plain in known for known in phrases)
+            ):
                 phrases.append(plain)
-    return {a: "\n".join(s) for a, s in result.items() if s}
+    return {name: "\n".join(known) for name, known in result.items() if known}

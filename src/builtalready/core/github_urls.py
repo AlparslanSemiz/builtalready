@@ -14,8 +14,8 @@ GITHUB_HOSTS = frozenset({"github.com", "www.github.com"})
 
 def repo_name(url: str) -> str | None:
     """Return `owner/name` from a GitHub repository URL, or None if it is not one."""
-    m = GITHUB_REPO.fullmatch(url)
-    return m.group(1) if m else None
+    found = GITHUB_REPO.fullmatch(url)
+    return found.group(1) if found else None
 
 
 def github_repo(address: object) -> str | None:
@@ -26,16 +26,16 @@ def github_repo(address: object) -> str | None:
     dropped and a name with `..` is rejected."""
     if not isinstance(address, str):
         return None
-    text = address.strip()
-    if text.startswith("git@github.com:"):
-        text = "ssh://git@github.com/" + text.removeprefix("git@github.com:")
-    elif "://" not in text:
-        text = f"https://{text}"
+    url = address.strip()
+    if url.startswith("git@github.com:"):
+        url = "ssh://git@github.com/" + url.removeprefix("git@github.com:")
+    elif "://" not in url:
+        url = f"https://{url}"
     try:
-        chunk = urllib.parse.urlsplit(text)
-        host = chunk.hostname
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
     except ValueError:
         return None
-    owner, _, remaining = chunk.path.lstrip("/").partition("/")
-    name = f"{owner}/{remaining.split('/')[0].removesuffix('.git')}"
+    owner, _, rest = parts.path.lstrip("/").partition("/")
+    name = f"{owner}/{rest.split('/')[0].removesuffix('.git')}"
     return name if host in GITHUB_HOSTS and REPO_NAME.fullmatch(name) else None

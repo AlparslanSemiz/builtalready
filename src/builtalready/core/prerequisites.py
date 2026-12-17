@@ -23,7 +23,10 @@ COMPONENTS = {  # shown name: how a README writes it
     "a GPU": r"gpu|cuda|nvidia",
     "an API key": r"api[ -]keys?",
 }
-WORDS = {name: re.compile(rf"(?<![\w.-])(?:{p})(?![\w-])", re.I) for name, p in COMPONENTS.items()}
+WORDS = {
+    name: re.compile(rf"(?<![\w.-])(?:{pattern})(?![\w-])", re.I)
+    for name, pattern in COMPONENTS.items()
+}
 REQUIRED = re.compile(
     r"\b(?:requires?|required|depends on|you(?:'ll| will)? need)\b|^\W*prerequisites?:", re.I
 )
@@ -53,9 +56,9 @@ def heavy(readme: str) -> list[str]:
             if (listed or REQUIRED.search(sentence)) and not WEAK.search(sentence):
                 found |= {
                     name
-                    for name, word in WORDS.items()
-                    if word.search(sentence)
-                    and not any(word.search(title) for level, title in headings if level > 1)
+                    for name, pattern in WORDS.items()
+                    if pattern.search(sentence)
+                    and not any(pattern.search(title) for level, title in headings if level > 1)
                 }
     return [name for name in COMPONENTS if name in found]
 
@@ -69,8 +72,8 @@ def _lines(readme: str) -> Iterator[tuple[list[tuple[int, str]], str]]:
             fenced = not fenced
         elif fenced:
             continue
-        elif match := HEADING.match(line):
-            level = len(match[1])
-            headings = [h for h in headings if h[0] < level] + [(level, match[2])]
+        elif found := HEADING.match(line):
+            level = len(found[1])
+            headings = [heading for heading in headings if heading[0] < level] + [(level, found[2])]
         else:
             yield headings, line

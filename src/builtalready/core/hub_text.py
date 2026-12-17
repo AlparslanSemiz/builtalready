@@ -80,11 +80,15 @@ def is_http(address: object) -> bool:
     if not isinstance(address, str) or len(address) > 500:
         return False
     try:
-        chunk = urllib.parse.urlsplit(address)
+        parts = urllib.parse.urlsplit(address)
     except ValueError:
         return False
-    host = (chunk.hostname or "").lower()
-    return chunk.scheme in {"http", "https"} and bool(host) and not any(g in host for g in NOISE)
+    host = (parts.hostname or "").lower()
+    return (
+        parts.scheme in {"http", "https"}
+        and bool(host)
+        and not any(noise in host for noise in NOISE)
+    )
 
 
 def safe_address(address: object) -> bool:
@@ -93,23 +97,23 @@ def safe_address(address: object) -> bool:
     and no backslash, space, quote, bracket (they break Markdown links) or control character."""
     if not isinstance(address, str) or len(address) > 500 or not address.isprintable():
         return False
-    if any(k in address for k in '\\ <>"`()[]'):
+    if any(char in address for char in '\\ <>"`()[]'):
         return False
     try:
-        chunk = urllib.parse.urlsplit(address)
+        parts = urllib.parse.urlsplit(address)
     except ValueError:
         return False
-    host = chunk.hostname or ""  # netloc equal to host: no user info, no port
-    return (chunk.scheme == "https" and chunk.netloc.lower() == host
+    host = parts.hostname or ""  # netloc equal to host: no user info, no port
+    return (parts.scheme == "https" and parts.netloc.lower() == host
             and bool(PARENT_FIELD.search(host)) and not host.endswith(".localhost"))  # fmt: skip
 
 
 def visible_name(address: str) -> str:
     """Return a non-GitHub tool's display name: host (without www.) and path, at most 80
     characters. A path ends in "/" so it does not look like a GitHub `owner/name`."""
-    chunk = urllib.parse.urlsplit(address.strip())
-    path = chunk.path.strip("/")
-    return f"{(chunk.hostname or '').removeprefix('www.')}{f'/{path}/' if path else ''}"[:80]
+    parts = urllib.parse.urlsplit(address.strip())
+    path = parts.path.strip("/")
+    return f"{(parts.hostname or '').removeprefix('www.')}{f'/{path}/' if path else ''}"[:80]
 
 
 def key(address: str) -> str:
@@ -117,10 +121,10 @@ def key(address: str) -> str:
     (without www.), path and query (`?id=` is a different page)."""
     if repo := github_name(address):
         return repo
-    chunk = urllib.parse.urlsplit(address.strip())
-    host = (chunk.hostname or "").lower().removeprefix("www.")
-    query = f"?{chunk.query}" if chunk.query else ""
-    return f"{host}{chunk.path.rstrip('/')}{query}".lower()
+    parts = urllib.parse.urlsplit(address.strip())
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    query = f"?{parts.query}" if parts.query else ""
+    return f"{host}{parts.path.rstrip('/')}{query}".lower()
 
 
 def markdown(text: str, root: str, excluded: re.Pattern[str] | None = None) -> Iterator[Row]:
@@ -129,33 +133,33 @@ def markdown(text: str, root: str, excluded: re.Pattern[str] | None = None) -> I
     (fmhy's download sections, say). The address is the line's first http(s) link, or a GitHub
     repository on the same line if there is one."""
     path: list[str] = []
-    code = False
+    in_code = False
     for row in _rows(text):
         if row.lstrip().startswith("```"):
-            code = not code
-        elif code:
+            in_code = not in_code
+        elif in_code:
             continue
-        elif m := TITLE.match(row):
-            level = len(m.group(1))
+        elif heading := TITLE.match(row):
+            level = len(heading.group(1))
             path = [
                 *path[: level - 1],
                 *[""] * (level - 1 - len(path)),
-                PRECEDING.sub("", plain(_title(m.group(2)), 80)),
+                PRECEDING.sub("", plain(_title(heading.group(2)), 80)),
             ]
         elif ITEM.match(row) and (link := _first_link(row)):
-            section = SECTION_SEPARATOR.join(b for b in path if b)
+            section = SECTION_SEPARATOR.join(title for title in path if title)
             if excluded is None or not excluded.search(section):
-                address = f"https://github.com/{d}" if (d := github_name(row)) else link[1]
-                last = next((b for b in reversed(path) if b), "")
-                remaining = row[row.find(link[1]) + len(link[1]) :].lstrip(')*>"')
+                address = f"https://github.com/{repo}" if (repo := github_name(row)) else link[1]
+                last = next((title for title in reversed(path) if title), "")
+                after_link = row[row.find(link[1]) + len(link[1]) :].lstrip(')*>"')
                 section_address = f"{root}#{anchor(last)}" if last else root
-                yield Row(section, section_address, plain(link[0], 120), address, plain(remaining))
+                yield Row(section, section_address, plain(link[0], 120), address, plain(after_link))
 
 
 def _rows(text: str) -> list[str]:
     """Return the document's first `ROW_MAX` lines (from its first `BYTES_MAX` characters), each
     cut at `ROW_LENGTH`."""
-    return [s[:ROW_LENGTH] for s in text[:BYTES_MAX].splitlines()[:ROW_MAX]]
+    return [line[:ROW_LENGTH] for line in text[:BYTES_MAX].splitlines()[:ROW_MAX]]
 
 
 def _title(text: str) -> str:
@@ -169,9 +173,15 @@ def _title(text: str) -> str:
 def _first_link(row: str) -> tuple[str, str] | None:
     """Return the line's first named http(s) link as (text, address). Badges, images and generic
     texts ("paper", "GitHub", "PyPI") do not count: a line without a tool name is skipped."""
-    links = [(m.start(), m.group(1), m.group(2)) for m in LINK.finditer(row)
-              if not m.group(0).startswith("!")]  # fmt: skip
-    links += [(m.start(), plain(m.group(2), 120), m.group(1)) for m in HTML_LINK.finditer(row)]
+    links = [
+        (found.start(), found.group(1), found.group(2))
+        for found in LINK.finditer(row)
+        if not found.group(0).startswith("!")
+    ]
+    links += [
+        (found.start(), plain(found.group(2), 120), found.group(1))
+        for found in HTML_LINK.finditer(row)
+    ]
     for _, raw_text, address in sorted(links):
         content = raw_text.strip().lstrip("[").strip()
         if is_http(address) and content and not is_general(content):
@@ -200,11 +210,15 @@ def cncf(item: Any) -> Row | None:  # an untrusted JSON object
         return None
     repos = item.get("repositories")
     repos = repos if isinstance(repos, list) else []
-    primary = [d.get("url") for d in repos if isinstance(d, dict)]
-    address = next((a for a in [*primary, item.get("homepage_url")] if is_http(a)), None)
+    primary = [repo.get("url") for repo in repos if isinstance(repo, dict)]
+    address = next(
+        (field for field in [*primary, item.get("homepage_url")] if is_http(field)), None
+    )
     if not address:
         return None
-    section = SECTION_SEPARATOR.join(plain(item.get(a), 80) for a in ("category", "subcategory"))
+    section = SECTION_SEPARATOR.join(
+        plain(item.get(field), 80) for field in ("category", "subcategory")
+    )
     name = plain(item.get("name"), 120) or address
     return Row(section, "https://landscape.cncf.io/", name, address, plain(item.get("description")))
 
@@ -213,19 +227,19 @@ def plain_yaml(text: str) -> tuple[dict[str, str | list[str]], str]:
     """Read plain YAML or Markdown with front matter: (`key: value` and `- item` lists, body).
     Nesting, anchors and tags are not read: text only."""
     rows = _rows(text)
-    preamble = rows[:1] == ["---"]
-    last = rows.index("---", 1) if preamble and "---" in rows[1:] else len(rows)
+    front_matter = rows[:1] == ["---"]
+    end = rows.index("---", 1) if front_matter and "---" in rows[1:] else len(rows)
     fields: dict[str, str | list[str]] = {}
-    is_open = ""
-    for row in rows[int(preamble) : last]:
-        if m := YAML_KEY.match(row):
-            is_open, value = m.group(1), m.group(2).strip().strip("'\"")
-            fields[is_open] = value if value else []
-        elif (m := YAML_ITEM.match(row)) and isinstance(fields.get(is_open), list):
-            list_ = fields[is_open]
-            if isinstance(list_, list):
-                list_.append(m.group(1).strip().strip("'\""))
-    return fields, "\n".join(rows[last + 1 :]) if preamble else ""
+    open_key = ""
+    for row in rows[int(front_matter) : end]:
+        if found := YAML_KEY.match(row):
+            open_key, value = found.group(1), found.group(2).strip().strip("'\"")
+            fields[open_key] = value if value else []
+        elif (found := YAML_ITEM.match(row)) and isinstance(fields.get(open_key), list):
+            open_list = fields[open_key]
+            if isinstance(open_list, list):
+                open_list.append(found.group(1).strip().strip("'\""))
+    return fields, "\n".join(rows[end + 1 :]) if front_matter else ""
 
 
 def collection(text: str, address: str, name: str) -> list[Row]:
@@ -254,7 +268,9 @@ def topic(text: str, name: str) -> Row:
 
 def csv_row(fields: dict[str, str], root: str) -> Row | None:
     """Read a toolleeo/cli-apps CSV row (category, name, homepage, git, description)."""
-    address = next((a for a in (fields.get("git"), fields.get("homepage")) if is_http(a)), None)
+    address = next(
+        (value for value in (fields.get("git"), fields.get("homepage")) if is_http(value)), None
+    )
     if not address:
         return None
     section = plain(fields.get("category"), 80)

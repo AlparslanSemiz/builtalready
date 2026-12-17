@@ -76,7 +76,7 @@ def connect() -> tuple[Any, type[Exception]]:
 
 
 def filter_rows(
-    connection: Any, work_dir: pathlib.Path, threshold: int, error: type[Exception]
+    connection: Any, work_dir: pathlib.Path, threshold: int, error_type: type[Exception]
 ) -> None:
     """Filter the dump files one by one into `<work_dir>/<i>.parquet`; skip an existing file."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -88,13 +88,13 @@ def filter_rows(
             _attempt(
                 connection,
                 FILTERS.format(address=address, threshold=int(threshold), target=temp),
-                error,
+                error_type,
             )
             temp.replace(target)
             sleep(WAIT)
 
 
-def _attempt(connection: Any, query: str, error: type[Exception]) -> None:
+def _attempt(connection: Any, query: str, error_type: type[Exception]) -> None:
     """Run the query; on a Hugging Face rate limit (429) wait `BACKOFF` seconds and try again.
 
     It tries at most `TRIAL` times."""
@@ -102,7 +102,7 @@ def _attempt(connection: Any, query: str, error: type[Exception]) -> None:
         try:
             connection.execute(query)
             return
-        except error as failure:
+        except error_type as failure:
             if "429" not in str(failure) or trial == TRIAL - 1:
                 raise
             sleep(BACKOFF)
@@ -129,31 +129,35 @@ def brew_mapping(records: Iterable[list]) -> dict[str, str]:
     return described
 
 
-def write(db: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], metadata: dict) -> int:
+def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], metadata: dict) -> int:
     """Write the rows (id, name, description, topics, stars, license, language, push, archived)
-    to an FTS5 file; when it is complete, the temporary file replaces `db`. Return the row count."""
-    temp = db.with_suffix(".tmp")
+    to an FTS5 file; when it is complete, the temporary file replaces `output`. Return the row
+    count."""
+    temp = output.with_suffix(".tmp")
     temp.unlink(missing_ok=True)
-    db.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     count = 0
-    with contextlib.closing(sqlite3.connect(temp)) as db_file:
-        db_file.executescript(SCHEMA)
+    with contextlib.closing(sqlite3.connect(temp)) as connection:
+        connection.executescript(SCHEMA)
         for chunk in _parts(rows):
             repo = [
-                (i, name, description, topics, brew.get(name.lower()), *remaining)
-                for i, name, description, topics, *remaining in chunk
+                (repo_id, name, description, topics, brew.get(name.lower()), *remaining)
+                for repo_id, name, description, topics, *remaining in chunk
             ]
-            db_file.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?)", repo)
-            db_file.executemany(
+            connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?)", repo)
+            connection.executemany(
                 "INSERT INTO search(rowid, name, description, topics, brew) VALUES (?,?,?,?,?)",
-                [(r[0], name_text(r[1]), r[2] or "", r[3] or "", r[4] or "") for r in repo],
+                [
+                    (row[0], name_text(row[1]), row[2] or "", row[3] or "", row[4] or "")
+                    for row in repo
+                ],
             )
             count += len(chunk)
-        db_file.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
-        db_file.commit()
-        db_file.execute("INSERT INTO search(search) VALUES('optimize')")
-        db_file.commit()
-    temp.replace(db)
+        connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
+        connection.commit()
+        connection.execute("INSERT INTO search(search) VALUES('optimize')")
+        connection.commit()
+    temp.replace(output)
     return count
 
 
@@ -183,15 +187,15 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--threshold", type=int, default=50, help="minimum stars")
     parser.add_argument("--output", type=pathlib.Path, default=catalog.catalog_path())
-    arg = parser.parse_args(argv)
-    filtered = arg.output.parent / "filtered"
-    connection, error = connect()
-    filter_rows(connection, filtered, arg.threshold, error)
+    args = parser.parse_args(argv)
+    filtered = args.output.parent / "filtered"
+    connection, error_type = connect()
+    filter_rows(connection, filtered, args.threshold, error_type)
     brew, _ = homebrew.brew_index()
-    metadata = {"sources": catalog.ATTRIBUTION, "url": DUMP, "threshold": str(arg.threshold)}
+    metadata = {"sources": catalog.ATTRIBUTION, "url": DUMP, "threshold": str(args.threshold)}
     metadata["date"] = datetime.now(UTC).date().isoformat()
-    count = write(arg.output, _read(connection, filtered), brew_mapping(brew), metadata)
-    print(f"{arg.output}: {count} repositories")
+    count = write(args.output, _read(connection, filtered), brew_mapping(brew), metadata)
+    print(f"{args.output}: {count} repositories")
 
 
 FRESH_ADDRESS = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
@@ -218,24 +222,24 @@ def fresh_rows(text: str, in_catalog: Collection[str], metadata: dict[str, str])
 
     A repository that is already in the catalog and a malformed line are skipped. The latest
     snapshot time goes to `metadata["last_snapshot"]` (`write` stores it after the rows)."""
-    for field in (row.split("\t") for row in text.splitlines()):
-        if len(field) != 9 or not field[3].isdigit() or field[0].lower() in in_catalog:
+    for cells in (row.split("\t") for row in text.splitlines()):
+        if len(cells) != 9 or not cells[3].isdigit() or cells[0].lower() in in_catalog:
             continue
-        name, description, topics, stars, license_, language, push, archive, clock = field
-        metadata["last_snapshot"] = max(metadata.get("last_snapshot", ""), clock)
-        yield name, description, topics, int(stars), license_, language, push, archive == "1"
+        name, description, topics, stars, license_key, language, push, archived, snapshot = cells
+        metadata["last_snapshot"] = max(metadata.get("last_snapshot", ""), snapshot)
+        yield name, description, topics, int(stars), license_key, language, push, archived == "1"
 
 
-def _fresh_part(chunk: int, threshold: int) -> str:
+def _fresh_part(part: int, threshold: int) -> str:
     """Return the TSV body of one part, unpacked."""
-    query = FRESH_QUERY.format(chunk_count=FRESH_CHUNK, chunk=int(chunk), threshold=int(threshold))
+    query = FRESH_QUERY.format(chunk_count=FRESH_CHUNK, chunk=int(part), threshold=int(threshold))
     address = FRESH_ADDRESS + urllib.parse.quote(query)
     body = fetch_bytes(address, {"Accept-Encoding": "gzip"}, FRESH_MAX)
     if body[:2] == b"\x1f\x8b":
         # gzip, unpacked with a limit: a compression bomb cannot eat memory
-        opener = zlib.decompressobj(wbits=31)
-        body = opener.decompress(body, FRESH_ENABLED)
-        if opener.unconsumed_tail:
+        decoder = zlib.decompressobj(wbits=31)
+        body = decoder.decompress(body, FRESH_ENABLED)
+        if decoder.unconsumed_tail:
             raise Unavailable(f"unpacked fresh catalog part exceeds {FRESH_ENABLED >> 20} MB")
     return body.decode("utf-8", "replace")
 
@@ -248,22 +252,22 @@ def fresh(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--threshold", type=int, default=FRESH_THRESHOLD, help="minimum stars")
     parser.add_argument("--output", type=pathlib.Path, default=catalog.fresh_path())
-    arg = parser.parse_args(argv)
+    args = parser.parse_args(argv)
     in_catalog = catalog.names()
     metadata = {
         "sources": catalog.FRESH_ATTRIBUTION,
         "url": FRESH_ADDRESS,
-        "threshold": str(arg.threshold),
+        "threshold": str(args.threshold),
     }
     metadata["date"] = datetime.now(UTC).date().isoformat()
     rows = (
-        s
-        for p in range(FRESH_CHUNK)
-        for s in fresh_rows(_fresh_part(p, arg.threshold), in_catalog, metadata)
+        row
+        for part in range(FRESH_CHUNK)
+        for row in fresh_rows(_fresh_part(part, args.threshold), in_catalog, metadata)
     )
-    count = write(arg.output, ((i, *s) for i, s in enumerate(rows, 1)), {}, metadata)
+    count = write(args.output, ((row_id, *row) for row_id, row in enumerate(rows, 1)), {}, metadata)
     print(
-        f"{arg.output}: {count} repositories "
+        f"{args.output}: {count} repositories "
         f"(latest snapshot of the source {metadata.get('last_snapshot', '?')})"
     )
 

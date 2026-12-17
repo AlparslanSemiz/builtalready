@@ -71,10 +71,10 @@ def flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--index-only", action="store_true", help="--exam: hub index only")
 
 
-def settings(arg: argparse.Namespace) -> Settings:
+def settings(args: argparse.Namespace) -> Settings:
     """Return the exam settings from the parsed `builtalready` arguments."""
-    model = not (arg.no_model or arg.index_only)
-    return Settings(arg.details, arg.cache, model, arg.fresh_model, arg.area, arg.index_only)
+    model = not (args.no_model or args.index_only)
+    return Settings(args.details, args.cache, model, args.fresh_model, args.area, args.index_only)
 
 
 def golden(scan: Scan, model: bool = True) -> NoReturn:
@@ -90,9 +90,9 @@ def golden(scan: Scan, model: bool = True) -> NoReturn:
     data = read_toml(GOLDEN)
     if problems := json_schema.validator("golden_queries")(data):
         errors.stop(f"{GOLDEN} does not match its schema: {problems}")
-    pairs = [(s, scan(s["text"], model)) for s in data["query"]]
-    report_, code = measurement_report(pairs)
-    print(f"{model_summary([r for _, r in pairs], model)}\n\n{report_}")
+    pairs = [(row, scan(row["text"], model)) for row in data["query"]]
+    report_text, code = measurement_report(pairs)
+    print(f"{model_summary([result for _, result in pairs], model)}\n\n{report_text}")
     raise SystemExit(code)
 
 
@@ -124,7 +124,9 @@ def execute(path: Path, scan: Scan, options: Settings | None = None) -> None:
             "on": options.model,
             "used": used,
             "failed": len(failed),
-            "failed_questions": sorted({m["no"] for m in measurements if m["model_failed"]}),
+            "failed_questions": sorted(
+                {measurement["no"] for measurement in measurements if measurement["model_failed"]}
+            ),
         },
         "model_answer": meter.model_answer,
         "question": len(questions),
@@ -138,7 +140,7 @@ def execute(path: Path, scan: Scan, options: Settings | None = None) -> None:
 
 
 def _report(
-    record: dict[str, Any], measurement: tuple[list, list], model_results: list, details: bool
+    record: dict[str, Any], results: tuple[list, list], model_results: list, details: bool
 ) -> None:
     """Print the report, append the run to the history and exit with 2 if anything is unmeasured."""
     print(
@@ -146,10 +148,10 @@ def _report(
         f"{record['duration_s']} s"
     )
     print(model_summary(model_results, record["model"]["on"]))
-    _head(record, measurement, history.last_run(history_path(), record["exam_digest"]), details)
+    _head(record, results, history.last_run(history_path(), record["exam_digest"]), details)
     if error := history.add(history_path(), record):
         print(f"\nNote: could not write the history ({error}); the result is above")
-    if remaining := sum(m["status"] == "unmeasured" for m in measurement[1]):
+    if remaining := sum(measurement["status"] == "unmeasured" for measurement in results[1]):
         print(
             f"builtalready --exam: {remaining} unmeasured after a retry, left out of the totals",
             file=sys.stderr,
@@ -158,17 +160,17 @@ def _report(
 
 
 def _head(
-    record: dict[str, Any], measurement: tuple[list, list], previous: dict | None, details: bool
+    record: dict[str, Any], results: tuple[list, list], previous: dict | None, details: bool
 ) -> None:
     """Print the call and model answer lines, the diff note, the summary, and the paired,
     no-tool, condition, tier and question tables."""
-    questions, measurements = measurement
+    questions, measurements = results
     before, note = rules.comparison(record, previous)
     before = before or {}
     if record["model"]["on"]:
-        c = record["model_answer"]
-        counts = f"{c['fresh']} fresh, {c['cache']} from cache, {c['failed']} failed"
-        print(f"Model answer: {counts}{rules.family_breakdown(c)}")
+        answer = record["model_answer"]
+        tally = f"{answer['fresh']} fresh, {answer['cache']} from cache, {answer['failed']} failed"
+        print(f"Model answer: {tally}{rules.family_breakdown(answer)}")
     print(_call_note(record["call"], record["retried"]))
     print(f"{note}\n\n{report.summary_table(record['counts'], before.get('counts'))}")
     extras = (
@@ -183,8 +185,10 @@ def _head(
         print(f"\n{TITLE}\n|---|---|---|---|---|---|")
         print(
             "\n".join(
-                f"| {m['no']} {m['mode']}: " + " | ".join(map(cell, m["row"])) + " |"
-                for m in measurements
+                f"| {measurement['no']} {measurement['mode']}: "
+                + " | ".join(map(cell, measurement["row"]))
+                + " |"
+                for measurement in measurements
             )
         )
 
@@ -213,17 +217,17 @@ def _specs(questions: list[rules.Question]) -> list[rules.Question]:
 
     A malformed one is replaced by a short reason: that question is unmeasured on the oracle arm
     and the exam goes on."""
-    for s in questions:
-        if s.get("spec") is not None:
+    for question in questions:
+        if question.get("spec") is not None:
             try:
-                s["spec"] = need_spec.parse_input(s["spec"])
+                question["spec"] = need_spec.parse_input(question["spec"])
             except (TypeError, ValueError) as error:
-                s["spec"] = f"malformed spec ({type(error).__name__})"
+                question["spec"] = f"malformed spec ({type(error).__name__})"
     return questions
 
 
 def _modes(questions: list[rules.Question], options: Settings) -> list[str]:
-    oracle = any(s.get("spec") is not None for s in questions)
+    oracle = any(question.get("spec") is not None for question in questions)
     return rules.modes(options.model, oracle, os.environ.get("BUILTALREADY_EXAM_WEB") == "1")
 
 
@@ -232,12 +236,21 @@ def measure(questions: list[rules.Question], meter: Meter, modes: list[str]) -> 
 
     An unmeasured measurement is forgotten (`Meter.forget`) and measured once more."""
 
-    def measure_one(s: rules.Question, k: str) -> rules.Measurement:
-        return rules.measurement(s, k, meter.result(k, s[rules.kind(k)], s.get("spec")))
+    def measure_one(question: rules.Question, mode: str) -> rules.Measurement:
+        return rules.measurement(
+            question, mode, meter.result(mode, question[rules.kind(mode)], question.get("spec"))
+        )
 
-    measurements = [measure_one(s, k) for s in questions for k in modes if rules.is_fit(s, k)]
-    by_number = {s["no"]: s for s in questions}
-    unmeasured = [i for i, m in enumerate(measurements) if m["status"] == "unmeasured"]
+    measurements = [
+        measure_one(question, mode)
+        for question in questions
+        for mode in modes
+        if rules.is_fit(question, mode)
+    ]
+    by_number = {question["no"]: question for question in questions}
+    unmeasured = [
+        i for i, measurement in enumerate(measurements) if measurement["status"] == "unmeasured"
+    ]
     for i in unmeasured:
         meter.forget(by_number[measurements[i]["no"]][rules.kind(measurements[i]["mode"])])
     for i in unmeasured:
@@ -259,7 +272,10 @@ def _conditions(options: Settings) -> dict[str, Any]:
         "need": history.file_signature(needs.needs_path()),
         "hubs": history.file_signature(hub_index.index_path()) if hub_index.is_enabled() else "off",
         "channel": "index only" if options.index_only else "product",
-        "experiment": {a: d for a, d in sorted(os.environ.items()) if a in EXPERIMENT} or None,
+        "experiment": {
+            name: value for name, value in sorted(os.environ.items()) if name in EXPERIMENT
+        }
+        or None,
     }
 
 

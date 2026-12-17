@@ -88,4 +88,6 @@ def search_brew(groups: list[set[str]]) -> tuple[list[dict], str | None]:
     """Local search in Homebrew: (candidates, cache note: stale or not writable)."""
     records, stale = brew_index()
     found = packages.search_local(records, groups)
-    return [packages.brew_candidate(k, n) for n, (_, k) in enumerate(found, 1)], stale
+    return [
+        packages.brew_candidate(record, rank) for rank, (_, record) in enumerate(found, 1)
+    ], stale

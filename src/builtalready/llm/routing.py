@@ -44,7 +44,7 @@ HOUR = re.compile(
 INSIDE = re.compile(r"try again in\s+(?P<duration>(?:\d+\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I)
 UNIT = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-MONTHS = {a: i for i, a in enumerate(MONTH_NAMES, 1)}
+MONTHS = {name: i for i, name in enumerate(MONTH_NAMES, 1)}
 STAMP = re.compile(r"limit reached\|(\d{10})")  # old Claude message: "…|<epoch>"
 
 
@@ -55,24 +55,26 @@ def in_order(step: str, searcher: Iterable[str] = ()) -> tuple[str, ...]:
         return FAMILIES
     searcher = set(searcher)
     opposites = [
-        OPPOSITE[a] for a in sorted(searcher) if a in OPPOSITE and OPPOSITE[a] not in searcher
+        OPPOSITE[family]
+        for family in sorted(searcher)
+        if family in OPPOSITE and OPPOSITE[family] not in searcher
     ]
     return tuple(dict.fromkeys([*opposites, *JUDGE]))
 
 
 def attempt[T](
-    families: Sequence[str], invoke: Callable[[str], T], absent: type[Exception]
+    families: Sequence[str], invoke: Callable[[str], T], error_type: type[Exception]
 ) -> tuple[T, str, list[str]]:
     """Try the families in order, skipping full ones. If all fail and the last failure is a
     passing one (`TEMP`: the model tried to call a tool, the answer was dropped), that family
-    gets one more try. Return (answer, family, "family: reason" notes); raise `absent` with all
+    gets one more try. Return (answer, family, "family: reason" notes); raise `error_type` with all
     reasons if it still fails."""
     failed: list[str] = []
 
     def one(family: str) -> T | None:
         try:
             return invoke(family)
-        except absent as error:
+        except error_type as error:
             failed.append(f"{family}: {error}")
             return None
 
@@ -81,42 +83,44 @@ def attempt[T](
             failed.append(f"{family}: {note}")
         elif (answer := one(family)) is not None:
             return answer, family, failed
-    last = next((a for a in reversed(families) if limit_note(a) is None), None)
+    last = next((name for name in reversed(families) if limit_note(name) is None), None)
     if last and TEMP in failed[-1] and (answer := one(last)) is not None:
         return answer, last, failed
-    raise absent("; ".join(failed) or "no family")
+    raise error_type("; ".join(failed) or "no family")
 
 
 def paired[T](
-    families: Sequence[str], invoke: Callable[[str], T], absent: type[Exception]
+    families: Sequence[str], invoke: Callable[[str], T], error_type: type[Exception]
 ) -> tuple[dict[str, T], list[str]]:
     """Run the families at once (full ones skipped): the answers and the failure notes, in
     family order. All are awaited, but after `LATENESS` s with an answer ready, the process
     groups of the unfinished ones are stopped (`cancel`) and noted as dropped."""
-    failed = {a: note for a in families if (note := limit_note(a)) is not None}
-    working = [a for a in families if a not in failed]
-    token = {a: threading.Event() for a in working}
+    failed = {family: note for family in families if (note := limit_note(family)) is not None}
+    working = [family for family in families if family not in failed]
+    tokens = {family: threading.Event() for family in working}
     ready: dict[str, T] = {}
     with concurrency.pool(len(working)) as pool:
-        future = {pool.submit(_with_token, token[a], invoke, a): a for a in working}
-        for g in _wait(set(future), ready, time.monotonic() + LATENESS):
+        futures = {
+            pool.submit(_with_token, tokens[family], invoke, family): family for family in working
+        }
+        for call in _wait(set(futures), ready, time.monotonic() + LATENESS):
             try:
-                ready[future[g]] = g.result()
-            except (absent, *errors.INTERNAL_ERRORS) as error:
-                failed[future[g]] = (
-                    str(error) if isinstance(error, absent) else errors.reason_of(error)
+                ready[futures[call]] = call.result()
+            except (error_type, *errors.INTERNAL_ERRORS) as error:
+                failed[futures[call]] = (
+                    str(error) if isinstance(error, error_type) else errors.reason_of(error)
                 )
-        for g, a in future.items():
-            if not g.done() or (a not in ready and a not in failed):
-                cancel(token[a])
-                failed[a] = f"{LATENESS} s was not enough, dropped"
-    return ready, [f"{a}: {failed[a]}" for a in families if a in failed]
+        for call, family in futures.items():
+            if not call.done() or (family not in ready and family not in failed):
+                cancel(tokens[family])
+                failed[family] = f"{LATENESS} s was not enough, dropped"
+    return ready, [f"{family}: {failed[family]}" for family in families if family in failed]
 
 
-def _wait[T](pending: set[Future[T]], ready: dict[str, T], last: float) -> Iterator[Future[T]]:
-    """Yield calls as they finish; stop waiting after `last` once an answer is `ready`."""
-    while pending and not (ready and last <= time.monotonic()):
-        seconds = max(0.0, last - time.monotonic()) if ready else None
+def _wait[T](pending: set[Future[T]], ready: dict[str, T], deadline: float) -> Iterator[Future[T]]:
+    """Yield calls as they finish; stop waiting after `deadline` once an answer is `ready`."""
+    while pending and not (ready and deadline <= time.monotonic()):
+        seconds = max(0.0, deadline - time.monotonic()) if ready else None
         finished_jobs, pending = wait(pending, timeout=seconds, return_when=FIRST_COMPLETED)
         yield from finished_jobs
 
@@ -134,11 +138,11 @@ def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) ->
         return message.split(":", 1)[0][:80]
     now = datetime.now(UTC).astimezone()  # times in the message are local
     end = parse_reset(message, now) or _quota_reset(quota, now)
-    end_s = (end or now + timedelta(seconds=DEFAULT_S)).timestamp()
+    end_epoch = (end or now + timedelta(seconds=DEFAULT_S)).timestamp()
     with LOCK:
-        FULL[family] = end_s
-    disk_cache.write(_path(family), json.dumps({"end": end_s}))
-    return _text(end_s)
+        FULL[family] = end_epoch
+    disk_cache.write(_path(family), json.dumps({"end": end_epoch}))
+    return _text(end_epoch)
 
 
 def limit_note(family: str) -> str | None:
@@ -204,31 +208,37 @@ def parse_reset(message: str, now: datetime) -> datetime | None:
         return _plausible(datetime.fromtimestamp(int(stamp[1]), UTC), now)
     if inside := INSIDE.search(message):
         chunks = re.findall(r"(\d+)\s*([a-z])", inside["duration"], re.I)
-        seconds = sum(int(n) * UNIT.get(b.lower(), 0) for n, b in chunks)
+        seconds = sum(int(amount) * UNIT.get(unit.lower(), 0) for amount, unit in chunks)
         return _plausible(now + timedelta(seconds=seconds), now) if seconds else None
-    hour = HOUR.search(message)
-    return _plausible(_from_clock(hour, now), now) if hour else None
+    clock = HOUR.search(message)
+    return _plausible(_from_clock(clock, now), now) if clock else None
 
 
-def _from_clock(m: re.Match[str], now: datetime) -> datetime | None:
-    hour, minute, noon = int(m["hour"]), int(m["minute"] or 0), (m["meridiem"] or "").lower()
-    invalid = (not m["minute"] and not noon) or (noon and not 1 <= hour <= 12)
+def _from_clock(clock: re.Match[str], now: datetime) -> datetime | None:
+    hour, minute, meridiem = (
+        int(clock["hour"]),
+        int(clock["minute"] or 0),
+        (clock["meridiem"] or "").lower(),
+    )
+    invalid = (not clock["minute"] and not meridiem) or (meridiem and not 1 <= hour <= 12)
     if invalid or hour > 23 or minute > 59:  # a bare number ("resets 2") is not a time
         return None
-    hour = hour % 12 + 12 * noon.startswith("p") if noon else hour
-    local = now.astimezone(_zone(m["zone"]) or now.tzinfo)
-    if not m["month"]:
+    hour = hour % 12 + 12 * meridiem.startswith("p") if meridiem else hour
+    local = now.astimezone(_zone(clock["zone"]) or now.tzinfo)
+    if not clock["month"]:
         candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
         return candidate if candidate > local else candidate + timedelta(days=1)
-    if (month := MONTHS.get(m["month"][:3].lower())) is None:
+    if (month := MONTHS.get(clock["month"][:3].lower())) is None:
         return None
     try:
-        year = int(m["year"] or local.year)
-        candidate = local.replace(year, month, int(m["day"]), hour, minute, 0, 0)
+        year = int(clock["year"] or local.year)
+        candidate = local.replace(year, month, int(clock["day"]), hour, minute, 0, 0)
     except ValueError:
         return None
     return (
-        candidate if m["year"] or candidate > local else candidate.replace(year=candidate.year + 1)
+        candidate
+        if clock["year"] or candidate > local
+        else candidate.replace(year=candidate.year + 1)
     )
 
 

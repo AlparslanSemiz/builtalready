@@ -46,26 +46,28 @@ class Answer(NamedTuple):
 
 
 def judge_all(
-    pool: list[tuple[int, Candidate]], condition: list[Condition], data: dict
+    pool: list[tuple[int, Candidate]], conditions: list[Condition], data: dict
 ) -> Judgment:
     """Return proven labels and condition states from the judge's schema-valid answer. Unknown or
     repeated ids are ignored, so the judge cannot invent candidates. Each candidate gets a table
     note (`judge`)."""
-    identity, labels, states = dict(pool), {}, {}
+    by_id, labels, states = dict(pool), {}, {}
     for item in data["items"]:
-        a = identity.get(item["id"])
-        if a is None or a["name"] in labels:
+        candidate = by_id.get(item["id"])
+        if candidate is None or candidate["name"] in labels:
             continue
-        states[a["name"]] = judging.proven(a, condition, item["checks"])
-        labels[a["name"]] = judging.label(condition, states[a["name"]])
-        a["judge"] = f"{labels[a['name']][0]}: {' '.join(item['why'].split())[:100]}"
+        states[candidate["name"]] = judging.proven(candidate, conditions, item["checks"])
+        labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
+        candidate["judge"] = (
+            f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
+        )
     return labels, states
 
 
-def details(name: str, condition: list[Condition], state: dict[int, str]) -> dict[str, Any]:
+def details(name: str, conditions: list[Condition], states: dict[int, str]) -> dict[str, Any]:
     """Split the first candidate's conditions into proven, unknown and violated, plus what to
     verify (unknown stated musts and suspect or conflicting exclusions)."""
-    group = {
+    bucket = {
         "met": "proven",
         "unknown": "unknown",
         "violated": "violated",
@@ -73,29 +75,29 @@ def details(name: str, condition: list[Condition], state: dict[int, str]) -> dic
         evidence.CONFLICT: "unknown",
     }
     result: dict[str, Any] = {"candidate": name, "proven": [], "unknown": [], "violated": []}
-    for i, s in state.items():
-        result[group[s]].append(condition[i - 1]["text"])
-    texts = [c["text"] for c in condition]
-    exclusions = judging.stated_exclusions(condition)
-    musts = judging.stated_requirements(condition)
-    result["verify"] = [texts[i - 1] for i in musts if state[i] == "unknown"]
+    for i, state in states.items():
+        result[bucket[state]].append(conditions[i - 1]["text"])
+    texts = [condition["text"] for condition in conditions]
+    exclusions = judging.stated_exclusions(conditions)
+    musts = judging.stated_requirements(conditions)
+    result["verify"] = [texts[i - 1] for i in musts if states[i] == "unknown"]
     result["verify"] += [
         f"{texts[i - 1]} (GitHub's language field says so; it was excluded)"
         for i in exclusions
-        if state[i] == evidence.SUSPECT
+        if states[i] == evidence.SUSPECT
     ]
     result["verify"] += [
         f"{texts[i - 1]} (the rest of the README says the opposite)"
-        for i, s in state.items()
-        if s == evidence.CONFLICT
+        for i, state in states.items()
+        if state == evidence.CONFLICT
     ]
-    result["exclusions_unknown"] = [texts[i - 1] for i in exclusions if state[i] == "unknown"]
+    result["exclusions_unknown"] = [texts[i - 1] for i in exclusions if states[i] == "unknown"]
     return result
 
 
 def coverage(result: dict[str, Any], judged: int, pool_length: int, answer: Answer) -> list[str]:
     """Return the reasons coverage is broken; empty means sound (see the module docstring)."""
-    broken = [k for k in missing_sources(result) if k.split(" (")[0] not in SCORING]
+    broken = [name for name in missing_sources(result) if name.split(" (")[0] not in SCORING]
     broken += [] if "model" in result["sources_checked"] else ["model"]
     broken += [f"judge {judged}/{pool_length}"] if judged < pool_length else []
     unreadable = answer.readme_unreadable + answer.names_unreadable
@@ -107,12 +109,12 @@ def coverage(result: dict[str, Any], judged: int, pool_length: int, answer: Answ
 
 def decide(labels: Labels, broken: list[str]) -> str:
     """Return the overall verdict (see the module docstring); `broken` lists coverage reasons."""
-    plain = [e for e, _ in labels.values()]
-    if "fit" in plain:
+    plain_labels = [label for label, _ in labels.values()]
+    if "fit" in plain_labels:
         return "use"
-    if "job_proven" in plain:
+    if "job_proven" in plain_labels:
         return "verify"
-    if any(e in ("partial", "assumption_violated") and n for e, n in labels.values()):
+    if any(label in ("partial", "assumption_violated") and n for label, n in labels.values()):
         return "partial"
     return "inconclusive" if broken else "no-strong-candidate"
 
@@ -120,13 +122,13 @@ def decide(labels: Labels, broken: list[str]) -> str:
 def apply(
     result: dict[str, Any],
     pool: list[tuple[int, Candidate]],
-    condition: list[Condition],
+    conditions: list[Condition],
     answer: Answer,
 ) -> dict[str, Any]:
     """Apply the judge's answer: labels, new order, verdict and coverage summary."""
-    judgment = judge_all(pool, condition, answer.data)
+    judgment = judge_all(pool, conditions, answer.data)
     return conclude(
-        result, (pool, condition), judgment, coverage(result, len(judgment[0]), len(pool), answer)
+        result, (pool, conditions), judgment, coverage(result, len(judgment[0]), len(pool), answer)
     )
 
 
@@ -134,25 +136,31 @@ def conclude(
     result: dict[str, Any], context: Context, judgment: Judgment, broken: list[str]
 ) -> dict[str, Any]:
     """Build order, verdict, counts and details from the labels (the second look uses this too)."""
-    (pool, condition), (labels, states) = context, judgment
-    plain = {name: e for name, (e, _) in labels.items()}
+    (pool, conditions), (labels, states) = context, judgment
+    plain_labels = {name: label for name, (label, _) in labels.items()}
     result["candidates"] = judging.rank_all(
-        result["candidates"], plain, {a["name"] for _, a in pool}
+        result["candidates"], plain_labels, {candidate["name"] for _, candidate in pool}
     )
     decision = decide(labels, broken)
-    leading = next((a for a in result["candidates"] if a["name"] in states), None)
-    unproven = [name for name, e in plain.items() if e == "unknown"]
+    leading = next(
+        (candidate for candidate in result["candidates"] if candidate["name"] in states), None
+    )
+    unproven = [name for name, label in plain_labels.items() if label == "unknown"]
     coverage_ = {"sources": len(result["sources_checked"]), "candidate": len(result["candidates"]),
-                 "pool": len(pool), "judged": len(labels), "conditions": len(condition),
+                 "pool": len(pool), "judged": len(labels), "conditions": len(conditions),
                  "unproven": len(unproven), "unproven_names": unproven[:UNPROVEN_NAMES],
                  "not_judged": len(result["candidates"]) - len(labels)}  # fmt: skip
     reason = broken if decision == "inconclusive" else []
-    counts = {e: n for e in judging.RANK if e and (n := list(plain.values()).count(e))}
+    counts = {
+        label: n
+        for label in judging.RANK
+        if label and (n := list(plain_labels.values()).count(label))
+    }
     summary = {"verdict": decision, "reason": reason, "incomplete": broken, "counts": counts,
-               "coverage": coverage_, "labels": plain}  # fmt: skip
+               "coverage": coverage_, "labels": plain_labels}  # fmt: skip
     if leading is None:
         return summary
-    details_ = details(leading["name"], condition, states[leading["name"]])
+    details_ = details(leading["name"], conditions, states[leading["name"]])
     return summary | {"details": details_ | {"full_readme": bool(leading.get("full_readme"))}}
 
 
@@ -162,46 +170,48 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     repository younger than `NEW` days (untested)."""
     created = str(candidate.get("created") or "?")
     age = (today - date.fromisoformat(created)).days if created != "?" else NEW
-    full = {"license": "?", "stars": "?"} | candidate
-    notes = quality_notes(full, today) + advisory_note(candidate)
+    padded = {"license": "?", "stars": "?"} | candidate
+    notes = quality_notes(padded, today) + advisory_note(candidate)
     notes += [f"needs {name}" for name in heavy(readme)]
     return notes + ([f"{age}-day-old repository"] if age < NEW else [])
 
 
-def summary_line(h: dict[str, Any]) -> str:
+def summary_line(judge: dict[str, Any]) -> str:
     """Return the verdict and coverage line above the table (one line)."""
-    if not h.get("verdict"):
-        return f"Verdict: none ({cell(h.get('reason') or 'the judge did not run')})"
-    count, k, d = h["counts"], h["coverage"], h.get("details") or {}
-    excluded = ", ".join(d.get("exclusions_unknown", []))
-    unknown = f"; no data on these exclusions for the first one: {excluded})" if excluded else ")"
-    full = " (no proof in the full README)" if d.get("full_readme") else ""
+    if not judge.get("verdict"):
+        return f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"
+    count, cover, detail = judge["counts"], judge["coverage"], judge.get("details") or {}
+    excluded = ", ".join(detail.get("exclusions_unknown", []))
+    closing = f"; no data on these exclusions for the first one: {excluded})" if excluded else ")"
+    full_note = " (no proof in the full README)" if detail.get("full_readme") else ""
     head = {
         "use": f"USE ({count.get('fit', 0)} candidate(s) proven for the job and every stated "
-        f"condition{unknown}",
-        "verify": f"CANDIDATE FOUND, VERIFY: {d.get('candidate')}: "
-        f"{', '.join(d.get('verify', []))}{full}",
+        f"condition{closing}",
+        "verify": f"CANDIDATE FOUND, VERIFY: {detail.get('candidate')}: "
+        f"{', '.join(detail.get('verify', []))}{full_note}",
         "partial": "TAKE A PART OR FORK (no candidate is proven to do the job, some match partly)",
         "no-strong-candidate": (
-            f"NO STRONG CANDIDATE (judged {k['judged']}, unproven "
-            f"{k['unproven']}: {', '.join(k['unproven_names']) or '-'}; eliminated "
-            f"{count.get('eliminated', 0)}; not judged {k['not_judged']})"
+            f"NO STRONG CANDIDATE (judged {cover['judged']}, unproven "
+            f"{cover['unproven']}: {', '.join(cover['unproven_names']) or '-'}; eliminated "
+            f"{count.get('eliminated', 0)}; not judged {cover['not_judged']})"
         ),
-        "inconclusive": f"INCONCLUSIVE ({'; '.join(h['reason'])})",
-    }[h["verdict"]]
+        "inconclusive": f"INCONCLUSIVE ({'; '.join(judge['reason'])})",
+    }[judge["verdict"]]
     coverage_ = (
-        f"coverage: {k['sources']} sources, {k['candidate']} candidates, sent to the judge "
-        f"{k['pool']}, judged {k['judged']}, conditions {k['conditions']}; eliminated "
-        f"{count.get('eliminated', 0)}"
+        f"coverage: {cover['sources']} sources, {cover['candidate']} candidates, sent to the "
+        f"judge {cover['pool']}, judged {cover['judged']}, conditions {cover['conditions']}; "
+        f"eliminated {count.get('eliminated', 0)}"
     )
-    coverage_ += f"; searches over budget {h['over_budget']}" if h.get("over_budget") else ""
-    coverage_ += "".join(f"; {n}" for n in h.get("notes", []))
-    return cell(f"Verdict: {head} · {coverage_}{_details_text(d)}")
+    coverage_ += (
+        f"; searches over budget {judge['over_budget']}" if judge.get("over_budget") else ""
+    )
+    coverage_ += "".join(f"; {note}" for note in judge.get("notes", []))
+    return cell(f"Verdict: {head} · {coverage_}{_details_text(detail)}")
 
 
-def _details_text(d: dict[str, Any]) -> str:
-    if not d:
+def _details_text(detail: dict[str, Any]) -> str:
+    if not detail:
         return ""
-    parts = [f"{k}: {', '.join(d[k]) or '-'}" for k in ("proven", "unknown", "violated")]
-    parts += [f"caution: {', '.join(d['risks'])}"] if d.get("risks") else []
-    return f" · first: {d['candidate']}: " + "; ".join(parts)
+    parts = [f"{key}: {', '.join(detail[key]) or '-'}" for key in ("proven", "unknown", "violated")]
+    parts += [f"caution: {', '.join(detail['risks'])}"] if detail.get("risks") else []
+    return f" · first: {detail['candidate']}: " + "; ".join(parts)

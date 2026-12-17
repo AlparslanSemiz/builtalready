@@ -23,30 +23,34 @@ Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_g
 def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | None]:
     """Return the words to search for and a language filter. Filler words and -ly adverbs are
     dropped; a language name becomes the filter."""
-    phrases, language, filler = [], None, set(dictionary["filler"])
-    for s in re.findall(r"[\w-]+", small(query)):
-        if s in dictionary["languages"] and language is None:
-            language = dictionary["languages"][s]
-        elif {s, singular(s)} & filler or (s.endswith("ly") and len(s) > 4) or s in phrases:
+    terms, language, filler = [], None, set(dictionary["filler"])
+    for word in re.findall(r"[\w-]+", small(query)):
+        if word in dictionary["languages"] and language is None:
+            language = dictionary["languages"][word]
+        elif (
+            {word, singular(word)} & filler
+            or (word.endswith("ly") and len(word) > 4)
+            or word in terms
+        ):
             continue
         else:
-            phrases.append(s)
-    return phrases, language
+            terms.append(word)
+    return terms, language
 
 
 README = " in:name,description,readme"  # README intros are read for what this variant finds
 LONG = 4  # with more terms, all terms together (AND) almost never match: pairs only
 
 
-def singular(phrase: str) -> str:
+def singular(word: str) -> str:
     """Return a rough singular, because GitHub search does not match plurals (sessions ≠
     session): ies → y; ches, shes, xes and sses lose "es"; otherwise "s" is dropped."""
-    if len(phrase) <= 4 or phrase.endswith(("ss", "us", "is")):
-        return phrase
-    if phrase.endswith("ies"):
-        return phrase[:-3] + "y"
-    plural_es = phrase.endswith(("ches", "shes", "xes", "sses"))
-    return phrase[:-2] if plural_es else phrase.removesuffix("s")
+    if len(word) <= 4 or word.endswith(("ss", "us", "is")):
+        return word
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    plural_es = word.endswith(("ches", "shes", "xes", "sses"))
+    return word[:-2] if plural_es else word.removesuffix("s")
 
 
 def variants(
@@ -58,53 +62,58 @@ def variants(
     (neighbors first, original before singular); single topics for 2 terms. Over `LONG` terms the
     first three go (AND matches nothing) and `strong` catalog pairs lead. Topics and pairs sort
     by stars. Every variant gets the language filter; repeats drop."""
-    phrases, language = parse_terms(query, dictionary)
-    if not phrases:
+    terms, language = parse_terms(query, dictionary)
+    if not terms:
         return []
-    single = [singular(s) for s in phrases]
-    es = [dictionary["synonyms"].get(s, [t])[0] for s, t in zip(phrases, single, strict=True)]
-    rank = sorted(itertools.combinations(range(len(single)), 2), key=lambda c: c[1] - c[0])
+    singulars = [singular(term) for term in terms]
+    synonym_terms = [
+        dictionary["synonyms"].get(term, [singular_term])[0]
+        for term, singular_term in zip(terms, singulars, strict=True)
+    ]
+    order = sorted(
+        itertools.combinations(range(len(singulars)), 2), key=lambda couple: couple[1] - couple[0]
+    )
     # Neighbors first: a noun phrase (container image). The original form first (kubernetes and
     # postgres are names), then the singular (GitHub does not match plurals). In a short query
     # both forms of each pair sit together; in a long sentence the originals of all neighbor
     # pairs come first, so the limit is spent on coverage.
-    original = [(phrases[i], phrases[j]) for i, j in rank]
-    singles = [(single[i], single[j]) for i, j in rank]
-    pair = (
+    original = [(terms[i], terms[j]) for i, j in order]
+    singles = [(singulars[i], singulars[j]) for i, j in order]
+    pairs = (
         [*strong[: max_ // 2], *original, *singles]  # long sentence: strong catalog pairs first
-        if len(phrases) > LONG
-        else [b for c in zip(original, singles, strict=True) for b in c]
+        if len(terms) > LONG
+        else [term_pair for couple in zip(original, singles, strict=True) for term_pair in couple]
     )
-    candidate = []
-    if len(phrases) <= LONG:
-        candidate += [
-            (" ".join(phrases), None),
-            (" ".join(es), None),
-            (" ".join(phrases) + README, "stars"),
+    searches = []
+    if len(terms) <= LONG:
+        searches += [
+            (" ".join(terms), None),
+            (" ".join(synonym_terms), None),
+            (" ".join(terms) + README, "stars"),
         ]
-    if len(phrases) in (2, 3):
-        candidate += [(f"topic:{'-'.join(phrases)}", "stars")]
-    candidate += [(" ".join(i), "stars") for i in pair]
-    if len(phrases) == 2:
-        candidate += [(f"topic:{s}", "stars") for s in phrases]
-    extra = f" language:{language}" if language else ""
-    return list(dict.fromkeys((q + extra, rank) for q, rank in candidate))[:max_]
+    if len(terms) in (2, 3):
+        searches += [(f"topic:{'-'.join(terms)}", "stars")]
+    searches += [(" ".join(i), "stars") for i in pairs]
+    if len(terms) == 2:
+        searches += [(f"topic:{term}", "stars") for term in terms]
+    language_filter = f" language:{language}" if language else ""
+    return list(dict.fromkeys((text + language_filter, order) for text, order in searches))[:max_]
 
 
-def fit_within(phrases: Sequence[str], max_: int) -> str:
+def fit_within(words: Sequence[str], max_: int) -> str:
     """Join words with spaces, in order, as long as the text stays within `max_` characters."""
     text = ""
-    for s in phrases:
-        if len(f"{text} {s}".strip()) > max_:
+    for word in words:
+        if len(f"{text} {word}".strip()) > max_:
             break
-        text = f"{text} {s}".strip()
-    return text or phrases[0][:max_]
+        text = f"{text} {word}".strip()
+    return text or words[0][:max_]
 
 
 def term_groups(query: str, dictionary: Dictionary) -> list[set[str]]:
     """Return {term, synonyms} for each search term (used to measure relevance)."""
-    phrases, _ = parse_terms(query, dictionary)
-    return [{s, *dictionary["synonyms"].get(s, [])} for s in phrases]
+    terms, _ = parse_terms(query, dictionary)
+    return [{term, *dictionary["synonyms"].get(term, [])} for term in terms]
 
 
 def relevance(candidate: Candidate, term_groups: Groups) -> float:
@@ -114,7 +123,9 @@ def relevance(candidate: Candidate, term_groups: Groups) -> float:
         return 0.0
     text = f"{candidate.get('text') or candidate['name']} {candidate.get('readme_intro', '')}"
     text = re.sub(r"[-_/]", " ", text)
-    return sum(any(matched([t], text) for t in k) for k in term_groups) / len(term_groups)
+    return sum(any(matched([term], text) for term in group) for group in term_groups) / len(
+        term_groups
+    )
 
 
 def rrf(rank: int, k: int = 10) -> float:
@@ -128,9 +139,9 @@ def rrf_order(lists: Iterable[Sequence[str]], weights: Sequence[float] = ()) -> 
     list's weight (1 if not given); ties keep first appearance. Used by `fuse` and the need
     texts."""
     score: dict[str, float] = {}
-    for i, list_ in enumerate(lists):
+    for i, names in enumerate(lists):
         weight = weights[i] if i < len(weights) else 1.0
-        for rank, name in enumerate(list_, 1):
+        for rank, name in enumerate(names, 1):
             score[name] = score.get(name, 0.0) + weight * rrf(rank)
     return sorted(score, key=lambda name: -score[name])
 
@@ -150,21 +161,25 @@ def fuse(
     "model-name"). Recipes and known values from later lists (into "?" or None cells,
     `parsing.fill`) are added without changing the order. The original sentence list gets half a
     vote (`ORIGINAL_WEIGHT`). Ties keep the original order."""
-    row: dict[str, Candidate] = {}
-    labelled = [("", original), *(("model-query", e) for e in extras), ("model-name", names)]
-    for label, list_ in labelled:
-        for a in list_:
-            existing = row.setdefault(a["name"].lower(), a)
-            if label and label not in existing["sources"]:
-                existing["sources"].append(label)
-            if existing is not a:
-                fill(existing, a)  # a "?" cell takes the known value from a later list
-            if existing is not a and a.get("recipes"):
-                merged = [*existing.get("recipes", []), *a["recipes"]]
-                existing["recipes"] = list(dict.fromkeys(merged))
-    lowered = [[a["name"].lower() for a in list_] for _, list_ in labelled]
-    rank = rrf_order(lowered, [ORIGINAL_WEIGHT])
-    return [row[k] for k in rank]
+    by_name: dict[str, Candidate] = {}
+    labelled = [
+        ("", original),
+        *(("model-query", extra) for extra in extras),
+        ("model-name", names),
+    ]
+    for label, ranked in labelled:
+        for candidate in ranked:
+            kept = by_name.setdefault(candidate["name"].lower(), candidate)
+            if label and label not in kept["sources"]:
+                kept["sources"].append(label)
+            if kept is not candidate:
+                fill(kept, candidate)  # a "?" cell takes the known value from a later list
+            if kept is not candidate and candidate.get("recipes"):
+                merged = [*kept.get("recipes", []), *candidate["recipes"]]
+                kept["recipes"] = list(dict.fromkeys(merged))
+    lowered = [[candidate["name"].lower() for candidate in ranked] for _, ranked in labelled]
+    order = rrf_order(lowered, [ORIGINAL_WEIGHT])
+    return [by_name[name] for name in order]
 
 
 def _log(value: object) -> float:
@@ -181,18 +196,20 @@ CAP = {"npm": 9.5, "pypi": 9.0, "cargo": 7.5, "stars": 5.5, "brew": 5.7, "depend
 
 def usage(candidate: Candidate) -> float:
     """Return the strongest usage evidence, 0-1: stars, downloads, dependents, Homebrew installs."""
-    evidence = [
+    signals = [
         ("stars", candidate["stars"]),
         (candidate.get("ecosystem") or "npm", candidate.get("monthly_downloads")),
         ("dependents", candidate.get("dependents")),
         ("brew", candidate.get("brew_installs")),
     ]
-    return min(1.0, max(_log(d) / CAP.get(e, CAP["npm"]) for e, d in evidence))
+    return min(1.0, max(_log(value) / CAP.get(kind, CAP["npm"]) for kind, value in signals))
 
 
 def _last_date(candidate: Candidate) -> date | None:
-    dates = [candidate.get(k) for k in ("last_release", "last_push")]
-    valid = [t for t in dates if isinstance(t, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", t)]
+    dates = [candidate.get(field) for field in ("last_release", "last_push")]
+    valid = [
+        text for text in dates if isinstance(text, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", text)
+    ]
     return date.fromisoformat(max(valid)) if valid else None
 
 
@@ -201,19 +218,19 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents)."""
     last = _last_date(candidate)
     stars = candidate["stars"] if isinstance(candidate["stars"], int) else 0
-    trace = any(
-        isinstance(candidate.get(k), int) and candidate[k] > 0
-        for k in ("monthly_downloads", "dependents", "awesome", "brew_installs")
+    sign_of_use = any(
+        isinstance(candidate.get(field), int) and candidate[field] > 0
+        for field in ("monthly_downloads", "dependents", "awesome", "brew_installs")
     )
-    notes = [
+    checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         # GitHub did not detect one; that does not mean there is none
         ("no license detected", candidate["license"] == "none"),
         ("unclear license", candidate["license"] == "NOASSERTION"),
-        ("no sign of use", isinstance(candidate["stars"], int) and stars < 20 and not trace),
+        ("no sign of use", isinstance(candidate["stars"], int) and stars < 20 and not sign_of_use),
     ]
-    return [n for n, existing in notes if existing]
+    return [note for note, applies in checks if applies]
 
 
 def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1.0) -> float:
@@ -222,13 +239,13 @@ def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1
     rank (RRF), number of sources and maintenance in the last year add; each quality note takes off
     a clear amount (archive twice). Relevance is relative to the pool's best (`top`): in a long
     sentence no candidate has every term, and usage should still separate the most relevant."""
-    source = {e.split(" (")[0] for e in candidate["sources"]} - {"neighbor"}
-    match = relevance(candidate, term_groups) / top if top > 0 else 0.0
+    source_names = {label.split(" (")[0] for label in candidate["sources"]} - {"neighbor"}
+    share = relevance(candidate, term_groups) / top if top > 0 else 0.0
     last = _last_date(candidate)
     return (
-        4 * match
-        + match * (USAGE * usage(candidate) + _log(candidate.get("awesome")))
-        + 1.5 * (len(source) - 1)
+        4 * share
+        + share * (USAGE * usage(candidate) + _log(candidate.get("awesome")))
+        + 1.5 * (len(source_names) - 1)
         + 8 * candidate.get("rrf", 0.0)
         + (last is not None and (today - last).days <= 365)
         - 1.5 * (len(quality_notes(candidate, today)) + bool(candidate.get("archived")))
@@ -240,26 +257,28 @@ def neighbor_topics(
 ) -> list[str]:
     """Pseudo relevance feedback: the `max_` most common GitHub topics of relevant candidates
     (relevance ≥ 0.5) that are not in the query, not general and on at least two candidates."""
-    query = {t for k in term_groups for t in k}
-    counter = {}
-    for a in candidates:
-        if relevance(a, term_groups) < 0.5:
+    query_terms = {term for entry in term_groups for term in entry}
+    counts = {}
+    for candidate in candidates:
+        if relevance(candidate, term_groups) < 0.5:
             continue
-        for topic in a.get("topics") or []:
-            if topic not in general and not set(topic.split("-")) <= query:
-                counter[topic] = counter.get(topic, 0) + 1
-    frequent = sorted((k for k, n in counter.items() if n >= 2), key=lambda k: (-counter[k], k))
+        for topic in candidate.get("topics") or []:
+            if topic not in general and not set(topic.split("-")) <= query_terms:
+                counts[topic] = counts.get(topic, 0) + 1
+    frequent = sorted(
+        (entry for entry, n in counts.items() if n >= 2), key=lambda entry: (-counts[entry], entry)
+    )
     return frequent[:max_]
 
 
 def rank_all(candidates: Iterable[Candidate], term_groups: Groups, today: date) -> list[Candidate]:
     """Sort by score, highest first (relevance relative to the best candidate); ties by stars."""
     candidates = list(candidates)
-    top = max((relevance(a, term_groups) for a in candidates), default=1.0)
+    top = max((relevance(candidate, term_groups) for candidate in candidates), default=1.0)
 
-    def key(a: Candidate) -> tuple[float, int]:
-        stars = a["stars"] if isinstance(a["stars"], int) else -1
-        return (-score(a, term_groups, today, top), -stars)
+    def key(candidate: Candidate) -> tuple[float, int]:
+        stars = candidate["stars"] if isinstance(candidate["stars"], int) else -1
+        return (-score(candidate, term_groups, today, top), -stars)
 
     return sorted(candidates, key=key)
 
@@ -280,19 +299,21 @@ def demote_dead(candidates: Sequence[Candidate], today: date) -> list[Candidate]
     """Return the final table order: each dead candidate (`is_dead`) moves behind the next
     `DEAD_DEMOTION` live ones. Nothing is dropped and dead ones keep their order. Relevance and
     source rank can put a small unmaintained repository before a maintained library."""
-    live, rank, pending = 0, [], []  # pending: (live count after which it goes, candidate)
-    for a in candidates:
-        if is_dead(a, today):
-            pending.append((live + DEAD_DEMOTION, a))
+    live, ordered, pending = 0, [], []  # pending: (live count after which it goes, candidate)
+    for candidate in candidates:
+        if is_dead(candidate, today):
+            pending.append((live + DEAD_DEMOTION, candidate))
             continue
-        rank.append(a)
+        ordered.append(candidate)
         live += 1
         while pending and pending[0][0] <= live:
-            rank.append(pending.pop(0)[1])
-    return rank + [a for _, a in pending]
+            ordered.append(pending.pop(0)[1])
+    return ordered + [candidate for _, candidate in pending]
 
 
 def hn_fits(title: str, link: str | None, term_groups: Groups) -> bool:
     """Tell whether an HN result is a candidate: a GitHub repository link, a query term in title."""
-    repo = re.fullmatch(r"https?://github\.com/[\w.-]+/[\w.-]+/?", link or "")
-    return bool(repo) and any(matched([t], title) for k in term_groups for t in k)
+    repo_link = re.fullmatch(r"https?://github\.com/[\w.-]+/[\w.-]+/?", link or "")
+    return bool(repo_link) and any(
+        matched([term], title) for group in term_groups for term in group
+    )

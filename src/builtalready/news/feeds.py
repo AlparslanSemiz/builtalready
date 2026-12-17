@@ -51,7 +51,7 @@ class FeedResult(NamedTuple):
     given: int
     repos: list[str]
     outside: list[dict[str, str]]
-    remark: str = ""
+    note: str = ""
 
 
 def items(text: str) -> list[str]:
@@ -59,24 +59,24 @@ def items(text: str) -> list[str]:
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", text, re.IGNORECASE):
         raise Unavailable("the feed carries a DTD or entity definition: not read")
     chunks = re.split(r"<(?:item|entry)[\s>]", text)[1:]
-    return [p[:CHUNK_MAX] for p in chunks[:ITEM_MAX]]
+    return [chunk[:CHUNK_MAX] for chunk in chunks[:ITEM_MAX]]
 
 
 def field(chunk: str, name: str) -> str:
     """Text of the first `<name>` element of the chunk (CDATA stripped, HTML escapes opened);
     empty if there is none."""
-    m = re.search(rf"<{name}\b[^>]{{0,200}}>(.{{0,{CHUNK_MAX}}}?)</{name}>", chunk, re.DOTALL)
-    if not m:
+    match = re.search(rf"<{name}\b[^>]{{0,200}}>(.{{0,{CHUNK_MAX}}}?)</{name}>", chunk, re.DOTALL)
+    if not match:
         return ""
-    return html.unescape(re.sub(r"^\s*<!\[CDATA\[(.*)\]\]>\s*$", r"\1", m.group(1), flags=re.S))
+    return html.unescape(re.sub(r"^\s*<!\[CDATA\[(.*)\]\]>\s*$", r"\1", match.group(1), flags=re.S))
 
 
-def connection(chunk: str) -> str:
+def item_link(chunk: str) -> str:
     """The link of an item: RSS `<link>text</link>` or Atom `<link href="...">`."""
     if link := field(chunk, "link").strip():
         return link
-    m = re.search(r'<link\b[^>]{0,200}?href="([^"]{1,500})"', chunk)
-    return html.unescape(m.group(1)) if m else ""
+    match = re.search(r'<link\b[^>]{0,200}?href="([^"]{1,500})"', chunk)
+    return html.unescape(match.group(1)) if match else ""
 
 
 def iso_date(chunk: str) -> datetime | None:
@@ -97,9 +97,9 @@ def repos_from_text(text: str) -> list[str]:
     """GitHub repository root addresses in the text (`owner/name`; not a pull request, commit
     or file address), unique in first-seen order, at most `REPO_MAX`."""
     found = []
-    for m in REPO_ADDRESS.finditer(html.unescape(text)):
-        name = f"{m.group(1)}/{m.group(2).rstrip('.').removesuffix('.git')}"
-        if m.group(1).lower() not in RESERVED and is_repo(name):
+    for match in REPO_ADDRESS.finditer(html.unescape(text)):
+        name = f"{match.group(1)}/{match.group(2).rstrip('.').removesuffix('.git')}"
+        if match.group(1).lower() not in RESERVED and is_repo(name):
             found.append(name)
     return list(dict.fromkeys(found))[:REPO_MAX]
 
@@ -122,7 +122,7 @@ def trending(days: int, _now: datetime) -> FeedResult:
             notes.append(f"{language}: {error}"[:80])
             continue
         given += len(chunks)
-        repos += [d for p in chunks for d in repos_from_text(connection(p))[:1]]
+        repos += [repo for chunk in chunks for repo in repos_from_text(item_link(chunk))[:1]]
     if len(notes) == len(TREND_LANGUAGES):
         raise Unavailable("; ".join(notes))
     return FeedResult(given, list(dict.fromkeys(repos)), [], "; ".join(notes))
@@ -136,17 +136,18 @@ def hn(days: int, now: datetime) -> FeedResult:
     hits = read_json(fetch(HN + urllib.parse.urlencode(query))).get("hits")
     hits = hits[:HN_MAX] if isinstance(hits, list) else []
     repos, outside = [], []
-    for h in (h for h in hits if isinstance(h, dict)):
-        m = FORGES.match(str(h.get("url") or ""))
-        if not m:
+    for hit in (hit for hit in hits if isinstance(hit, dict)):
+        match = FORGES.match(str(hit.get("url") or ""))
+        if not match:
             continue
-        name = f"{m.group(2)}/{m.group(3).removesuffix('.git')}"
-        if m.group(1) == "github.com" and is_repo(name):
+        name = f"{match.group(2)}/{match.group(3).removesuffix('.git')}"
+        if match.group(1) == "github.com" and is_repo(name):
             repos.append(name)
-        elif m.group(1) != "github.com":  # the address is built only from the matched safe parts
-            title = str(h.get("title") or "").removeprefix("Show HN:").strip()
-            root = f"https://{m.group(1)}/{name}"
-            outside.append({"name": f"{m.group(1)}/{name}", "url": root, "description": title})
+        elif match.group(1) != "github.com":
+            # the address is built only from the matched safe parts
+            title = str(hit.get("title") or "").removeprefix("Show HN:").strip()
+            root = f"https://{match.group(1)}/{name}"
+            outside.append({"name": f"{match.group(1)}/{name}", "url": root, "description": title})
     return FeedResult(len(hits), list(dict.fromkeys(repos)), outside)
 
 
@@ -154,13 +155,16 @@ def console(days: int, now: datetime) -> FeedResult:
     """Console.dev tool selection (no sponsors): the link goes to the product site, the
     repository is not resolved."""
     outside = []
-    for p in items(fetch(CONSOLE, max_=MAX)):
-        title = field(p, "title").strip()
-        if not _new(iso_date(p), now, days) or "Sponsor" in f"{title} {field(p, 'category')}":
+    for chunk in items(fetch(CONSOLE, max_=MAX)):
+        title = field(chunk, "title").strip()
+        if (
+            not _new(iso_date(chunk), now, days)
+            or "Sponsor" in f"{title} {field(chunk, 'category')}"
+        ):
             continue
-        first = re.search(r"<p>(.{0,400}?)</p>", field(p, "description"), re.DOTALL)
+        first = re.search(r"<p>(.{0,400}?)</p>", field(chunk, "description"), re.DOTALL)
         description = re.sub(r"<[^<>]{0,200}>", "", first.group(1)) if first else ""
-        link = connection(p)
+        link = item_link(chunk)
         url = link if safe_address(link) else ""
         outside.append({"name": title, "url": url, "description": description})
     return FeedResult(len(outside), [], outside)
@@ -170,19 +174,29 @@ def selfhst(days: int, now: datetime) -> FeedResult:
     """selfh.st: repositories on the pages of the weekly issues in the window (at most two
     issues)."""
     chunks = items(fetch(SELFHST, max_=MAX))
-    counts = [connection(p).strip() for p in chunks if _new(iso_date(p), now, days)]
-    counts = [s for s in counts if SELFHST_COUNT.fullmatch(s)]
-    repos = [d for s in counts[:2] for d in repos_from_text(fetch(s, max_=MAX))]
-    return FeedResult(len(counts), list(dict.fromkeys(repos)), [])
+    issues = [item_link(chunk).strip() for chunk in chunks if _new(iso_date(chunk), now, days)]
+    issues = [link for link in issues if SELFHST_COUNT.fullmatch(link)]
+    repos = [repo for link in issues[:2] for repo in repos_from_text(fetch(link, max_=MAX))]
+    return FeedResult(len(issues), list(dict.fromkeys(repos)), [])
 
 
 def twir(days: int, now: datetime) -> FeedResult:
     """This Week in Rust: repositories of the issues in the window. A link in more than half of
     the issues of the feed is a template (it does not change per issue) and does not count."""
     chunks = items(fetch(TWIR, max_=MAX))
-    each = [set(repos_from_text(field(p, "content") or field(p, "summary"))) for p in chunks]
-    template = {d for d in set().union(*each) if sum(d in h for h in each) * 2 > len(each) > 2}
-    selected = [h for p, h in zip(chunks, each, strict=True) if _new(iso_date(p), now, days)]
+    per_issue = [
+        set(repos_from_text(field(chunk, "content") or field(chunk, "summary"))) for chunk in chunks
+    ]
+    template = {
+        repo
+        for repo in set().union(*per_issue)
+        if sum(repo in issue for issue in per_issue) * 2 > len(per_issue) > 2
+    }
+    selected = [
+        issue
+        for chunk, issue in zip(chunks, per_issue, strict=True)
+        if _new(iso_date(chunk), now, days)
+    ]
     return FeedResult(len(selected), sorted(set().union(*selected) - template), [])
 
 
@@ -196,8 +210,8 @@ def fresh(days: int, now: datetime) -> FeedResult:
         raise NotApplicable("no fresh catalog (builtalready build-fresh-catalog)")
     limit = (date.fromisoformat(last) - timedelta(days=days)).isoformat()
     sql = "SELECT name FROM repo WHERE pushed_at >= ? AND NOT archived ORDER BY stars DESC LIMIT ?"
-    with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as b:
-        names = [str(s[0]) for s in b.execute(sql, (limit, FRESH_MAX))]
+    with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+        names = [str(row[0]) for row in database.execute(sql, (limit, FRESH_MAX))]
     stale = (now.date() - date.fromisoformat(last)).days > FRESH_STALE
-    remark = f"latest snapshot {last}" + (" (stale)" if stale else "")
-    return FeedResult(len(names), [a for a in names if is_repo(a)], [], remark)
+    note = f"latest snapshot {last}" + (" (stale)" if stale else "")
+    return FeedResult(len(names), [name for name in names if is_repo(name)], [], note)

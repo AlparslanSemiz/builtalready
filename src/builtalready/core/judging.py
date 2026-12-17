@@ -64,23 +64,23 @@ def job_condition(spec: Spec, need: str, job_assumed: bool) -> Condition:
     """Return the job itself as the first condition: the spec's job, or the need sentence if
     there is none. Its origin is "assumed" if the job is the model's reading (a proven violation
     only demotes), else "stated"."""
-    source = "assumed" if spec["job"] and job_assumed else "stated"
-    return {"kind": "job", "text": spec["job"] or need, "origin": source}
+    origin = "assumed" if spec["job"] and job_assumed else "stated"
+    return {"kind": "job", "text": spec["job"] or need, "origin": origin}
 
 
-def candidate_data(a: Candidate) -> dict[str, Any]:
+def candidate_data(candidate: Candidate) -> dict[str, Any]:
     """Return all the judge sees: name, description, topics, language, README intro and, for a
     short README, extra evidence (no metrics, no rank)."""
-    description = str(a.get("description") or "")
-    readme = a.get("judge_readme") or a.get("readme_intro") or ""
-    max_ = int(a.get("readme_max") or README_MAX)  # the full README on a second look
-    extra = str(a.get("extra_evidence") or "")[:EXTRA_MAX]
+    description = str(candidate.get("description") or "")
+    readme = candidate.get("judge_readme") or candidate.get("readme_intro") or ""
+    readme_max = int(candidate.get("readme_max") or README_MAX)  # the full README on a second look
+    extra = str(candidate.get("extra_evidence") or "")[:EXTRA_MAX]
     return {
-        "name": a["name"],
+        "name": candidate["name"],
         "description": "" if description == "?" else description[:300],
-        "topics": list(a.get("topics") or [])[:15],
-        "language": str(a.get("language") or ""),
-        "readme": str(readme)[: max_ + LIMIT_MAX],
+        "topics": list(candidate.get("topics") or [])[:15],
+        "language": str(candidate.get("language") or ""),
+        "readme": str(readme)[: readme_max + LIMIT_MAX],
         **({"homepage_and_lists": extra} if extra else {}),
     }
 
@@ -90,8 +90,8 @@ def limitations(text: str) -> str:
     most `LIMIT_MAX` characters). Such a note at the end of a README misses the intro the judge
     sees, and a tool that breaks a condition stayed "fit" (a real run: "laws are out of scope")."""
     selected, length = [], 0
-    for row in text[: FULL_README * 5].splitlines():
-        plain = " ".join(re.sub(r"[#*_`>|]", "", row[:400]).split())
+    for line in text[: FULL_README * 5].splitlines():
+        plain = " ".join(re.sub(r"[#*_`>|]", "", line[:400]).split())
         if LIMITATION.search(plain) and len(plain) >= QUOTE_ROW and plain not in selected:
             selected.append(plain[: LIMIT_MAX // 2])
             length += len(selected[-1]) + 1
@@ -109,8 +109,8 @@ def focused_readme(text: str, terms: set[str]) -> str:
     chunks = [text[:HEAD_README]]
     length = HEAD_README
     for paragraph in text[HEAD_README:].split("\n\n"):
-        small = paragraph.casefold()
-        if any(t in small for t in terms) and length + len(paragraph) + 2 <= FULL_README:
+        lowered = paragraph.casefold()
+        if any(term in lowered for term in terms) and length + len(paragraph) + 2 <= FULL_README:
             chunks.append(paragraph)
             length += len(paragraph) + 2
     return "\n\n".join(chunks)
@@ -121,85 +121,100 @@ def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[tup
     are judged too), shuffled by name hash and numbered from 1, so rank does not leak to the
     judge."""
     selected = list(candidates[:POOL])
-    requested = {a.lower() for a in names}
-    selected += [a for a in candidates[POOL:] if a["name"].lower() in requested]
-    shuffled = sorted(selected, key=lambda a: hashlib.sha256(a["name"].encode()).hexdigest())
+    requested = {entry.lower() for entry in names}
+    selected += [entry for entry in candidates[POOL:] if entry["name"].lower() in requested]
+    shuffled = sorted(
+        selected, key=lambda entry: hashlib.sha256(entry["name"].encode()).hexdigest()
+    )
     return list(enumerate(shuffled, 1))
 
 
 def build_prompt(
-    spec: Spec, condition: list[Condition], pool_: list[tuple[int, Candidate]], need: str
+    spec: Spec, conditions: list[Condition], numbered_pool: list[tuple[int, Candidate]], need: str
 ) -> str:
     """Build the judge's prompt: job, conditions (without origin) and fenced candidate data. The
     data is JSON, the fence is a hash of it, and fence sequences are broken up inside the data."""
-    data = json.dumps([{"id": i, **candidate_data(a)} for i, a in pool_], ensure_ascii=False)
+    data = json.dumps(
+        [{"id": number, **candidate_data(candidate)} for number, candidate in numbered_pool],
+        ensure_ascii=False,
+    )
     data = data.replace("<<<", "< < <")
-    numbered = [
-        {"id": f"C{i}", "type": k["kind"], "text": k["text"]} for i, k in enumerate(condition, 1)
+    numbered_conditions = [
+        {"id": f"C{number}", "type": condition["kind"], "text": condition["text"]}
+        for number, condition in enumerate(conditions, 1)
     ]
     return PROMPT.format(
         need=spec["job"] or need,
         anchors=", ".join(spec["anchors"]) or "-",
-        conditions=json.dumps(numbered, ensure_ascii=False),
+        conditions=json.dumps(numbered_conditions, ensure_ascii=False),
         cit=hashlib.sha256(data.encode()).hexdigest()[:16],
         data=data,
     )
 
 
 def proven(
-    a: Candidate, condition: list[Condition], checks: list[dict[str, Any]]
+    candidate: Candidate, conditions: list[Condition], checks: list[dict[str, Any]]
 ) -> dict[int, str]:
     """Return the proven state per condition. A met/violated counts if its quote passes the rules
     and direction table in the candidate's description or README (`evidence.directed`). Language,
     license and build exclusions ("built with Electron") come from GitHub fields; a must without
     README proof can come from GitHub topics (`evidence.topic_satisfies`). All else is
     "unknown"."""
-    v = candidate_data(a)
-    tokens = evidence.text(*(v.get(k, "") for k in TEXT_FIELDS))
-    state = dict.fromkeys(range(1, len(condition) + 1), "unknown")
-    for d in checks:
-        if d["c"] not in state:
+    data = candidate_data(candidate)
+    haystack = evidence.text(*(data.get(entry, "") for entry in TEXT_FIELDS))
+    states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
+    for check in checks:
+        if check["c"] not in states:
             continue
-        k = condition[d["c"] - 1]
-        if evidence.directed(k, d, tokens, v["name"]) or (
-            (k["kind"], d["s"]) == ("job", "met") and evidence.text_mentions(k["text"], tokens)
+        entry = conditions[check["c"] - 1]
+        if evidence.directed(entry, check, haystack, data["name"]) or (
+            (entry["kind"], check["s"]) == ("job", "met")
+            and evidence.text_mentions(entry["text"], haystack)
         ):
-            state[d["c"]] = d["s"]
-    for i, k in enumerate(condition, 1):
-        if k.get("field") == "language":
-            state[i] = evidence.language_state(k["value"], v["language"])
-        elif k["kind"] != "job" and (
-            s := evidence.license_state(k["text"], k["kind"], a.get("license"))
+            states[check["c"]] = check["s"]
+    for i, entry in enumerate(conditions, 1):
+        if entry.get("field") == "language":
+            states[i] = evidence.language_state(entry["value"], data["language"])
+        elif entry["kind"] != "job" and (
+            from_license := evidence.license_state(
+                entry["text"], entry["kind"], candidate.get("license")
+            )
         ):
-            state[i] = s
-        elif k["kind"] == "must_not" and state[i] == "unknown":  # README proof comes first
-            state[i] = evidence.build_state(k["text"], v["language"], v["topics"])
-        elif k["kind"] == "must" and state[i] == "unknown":
-            state[i] = "met" if evidence.topic_satisfies(k["text"], v["topics"]) else "unknown"
+            states[i] = from_license
+        elif entry["kind"] == "must_not" and states[i] == "unknown":  # README proof comes first
+            states[i] = evidence.build_state(entry["text"], data["language"], data["topics"])
+        elif entry["kind"] == "must" and states[i] == "unknown":
+            states[i] = (
+                "met" if evidence.topic_satisfies(entry["text"], data["topics"]) else "unknown"
+            )
         elif (
-            k["kind"] == "job"
-            and state[i] == "unknown"
-            and evidence.topic_is_job(k["text"], v["topics"])
+            entry["kind"] == "job"
+            and states[i] == "unknown"
+            and evidence.topic_is_job(entry["text"], data["topics"])
         ):
-            state[i] = "met"
-    return state
+            states[i] = "met"
+    return states
 
 
-def stated_requirements(condition: list[Condition]) -> list[int]:
+def stated_requirements(conditions: list[Condition]) -> list[int]:
     """Return the numbers of stated musts (must, form, language, platform)."""
     return [
-        i for i, k in enumerate(condition, 1) if k["kind"] == "must" and k["origin"] == "stated"
+        i
+        for i, condition in enumerate(conditions, 1)
+        if condition["kind"] == "must" and condition["origin"] == "stated"
     ]
 
 
-def stated_exclusions(condition: list[Condition]) -> list[int]:
+def stated_exclusions(conditions: list[Condition]) -> list[int]:
     """Return the numbers of stated exclusions."""
     return [
-        i for i, k in enumerate(condition, 1) if k["kind"] == "must_not" and k["origin"] == "stated"
+        i
+        for i, condition in enumerate(conditions, 1)
+        if condition["kind"] == "must_not" and condition["origin"] == "stated"
     ]
 
 
-def label(condition: list[Condition], state: dict[int, str]) -> tuple[str, int]:
+def label(conditions: list[Condition], states: dict[int, str]) -> tuple[str, int]:
     """Return (label, number of musts proven, job included). Labels: `eliminated` (a stated
     condition is proven violated; a job violation never eliminates, `evidence.eliminates`), `fit`
     (job and every stated must proven, no suspect or conflicting exclusion), `job_proven` (job
@@ -207,20 +222,25 @@ def label(condition: list[Condition], state: dict[int, str]) -> tuple[str, int]:
     violated: demotes), `partial` (job not proven, a must proven), `unknown` (no proof). A violated
     assumption does not demote a candidate with a proven job; an assumed must does not block
     "use"."""
-    violated = [condition[i - 1] for i, s in state.items() if s == "violated"]
+    violated = [conditions[i - 1] for i, state in states.items() if state == "violated"]
     eliminating = [
-        k for k in violated if k["origin"] == "stated" and evidence.eliminates(k["kind"])
+        condition
+        for condition in violated
+        if condition["origin"] == "stated" and evidence.eliminates(condition["kind"])
     ]
-    required = [i for i, k in enumerate(condition, 1) if k["kind"] in ("job", "must")]
-    satisfied = sum(state[i] == "met" for i in required)
-    job_met = any(state[i] == "met" for i in required if condition[i - 1]["kind"] == "job")
+    required = [
+        i for i, condition in enumerate(conditions, 1) if condition["kind"] in ("job", "must")
+    ]
+    satisfied = sum(states[i] == "met" for i in required)
+    job_met = any(states[i] == "met" for i in required if conditions[i - 1]["kind"] == "job")
     if eliminating:
         return "eliminated", satisfied
     if job_met:
-        full = all(state[i] == "met" for i in stated_requirements(condition)) and not any(
-            state[i] in (evidence.SUSPECT, evidence.CONFLICT) for i in stated_exclusions(condition)
+        complete = all(states[i] == "met" for i in stated_requirements(conditions)) and not any(
+            states[i] in (evidence.SUSPECT, evidence.CONFLICT)
+            for i in stated_exclusions(conditions)
         )
-        return ("fit" if full else "job_proven"), satisfied
+        return ("fit" if complete else "job_proven"), satisfied
     if violated:
         return "assumption_violated", satisfied
     return ("partial" if satisfied else "unknown"), satisfied
@@ -233,11 +253,11 @@ def rank_all(
     assumption violated; then candidates outside the pool; eliminated last. Each group keeps its
     old order."""
 
-    def key(ia: tuple[int, Candidate]) -> tuple[int, int]:
-        i, a = ia
-        e = labels.get(a["name"], "")
-        if e != "eliminated" and a["name"] not in in_pool:
+    def key(indexed: tuple[int, Candidate]) -> tuple[int, int]:
+        i, candidate = indexed
+        candidate_label = labels.get(candidate["name"], "")
+        if candidate_label != "eliminated" and candidate["name"] not in in_pool:
             return (5, i)
-        return (RANK[e], i)
+        return (RANK[candidate_label], i)
 
-    return [a for _, a in sorted(enumerate(candidates), key=key)]
+    return [candidate for _, candidate in sorted(enumerate(candidates), key=key)]

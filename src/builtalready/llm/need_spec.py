@@ -62,7 +62,7 @@ def build_prompt(query: str, given: spec_rules.Spec | None) -> str:
     """The model prompt: the need and, if any, the fields the caller fixed (as data)."""
     fixed = ""
     if given is not None:
-        provided = {a: given[a] for a in given if spec_rules.is_given(given, a)}
+        provided = {field: given[field] for field in given if spec_rules.is_given(given, field)}
         fixed = f"The caller fixed these fields (keep them): {json.dumps(provided)}\n\n"
     return f"{PROMPT}{fixed}Need: {query}"
 
@@ -77,10 +77,10 @@ def parse_input(data: object) -> spec_rules.Spec:
     if extra := set(data) - known:  # no names: input text never reaches the message
         raise ValueError(f"unknown fields: {len(extra)}")
     spec = spec_rules.from_input(data)
-    for field, max_ in _limits().items():
-        if len(spec[field]) > max_:  # the caller's conditions are never cut: too many is an error
+    for field, limit in _limits().items():
+        if len(spec[field]) > limit:  # the caller's conditions are never cut: too many is an error
             kind = "conditions" if field in spec_rules.LISTS else "items"
-            raise ValueError(f"{field}: at most {max_} {kind} ({len(spec[field])} given)")
+            raise ValueError(f"{field}: at most {limit} {kind} ({len(spec[field])} given)")
     if problems := json_schema.validator("spec")(spec):
         raise ValueError(f"the spec does not match the schema: {'; '.join(problems)[:200]}")
     return spec
@@ -102,22 +102,22 @@ def flags(parser: argparse.ArgumentParser) -> None:
 
 
 def from_arguments(
-    parser: argparse.ArgumentParser, arg: argparse.Namespace
+    parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> spec_rules.Spec | None:
     """The caller's spec from the command line, or None. Without a query the job becomes the
     query. `--spec-json` cannot be combined with the other options; a bad spec is a
     command-line error (exit 2)."""
-    options = {"job": arg.job, "must": arg.must, "must_not": arg.must_not, "form": arg.form}
-    options = {a: d for a, d in options.items() if d}
-    if arg.spec_json is not None and options:
+    options = {"job": args.job, "must": args.must, "must_not": args.must_not, "form": args.form}
+    options = {field: value for field, value in options.items() if value}
+    if args.spec_json is not None and options:
         parser.error("--spec-json cannot be combined with the other spec options")
     try:
-        given = _json(arg.spec_json) if arg.spec_json is not None else options or None
+        given = _json(args.spec_json) if args.spec_json is not None else options or None
         given = None if given is None else parse_input(given)
     except (TypeError, ValueError) as error:
         parser.error(str(error))
-    if given is not None and not (arg.query or arg.in_house):
-        arg.query = given["job"] or None
+    if given is not None and not (args.query or args.in_house):
+        args.query = given["job"] or None
     return given
 
 
@@ -131,8 +131,8 @@ def _json(path: str) -> dict[str, Any]:
             file = Path(path)
             if not stat.S_ISREG((info := file.stat()).st_mode) or info.st_size > JSON_MAX:
                 raise ValueError("--spec-json must be a regular file of at most 64 KB")
-            with file.open("rb") as read:
-                payload = read.read(JSON_MAX + 1)
+            with file.open("rb") as f:
+                payload = f.read(JSON_MAX + 1)
         if len(payload) > JSON_MAX:
             raise ValueError("--spec-json must be at most 64 KB")
         return read_json(payload.decode("utf-8"))
@@ -140,37 +140,43 @@ def _json(path: str) -> dict[str, Any]:
         raise ValueError(f"cannot read --spec-json ({type(error).__name__})") from error
 
 
-def query_for(query: str, a: spec_rules.Spec) -> str:
+def query_for(query: str, spec: spec_rules.Spec) -> str:
     """The text to scan: the need without exclusions and their negation words (the need itself
     if nothing is left)."""
-    return query_conditions.without_exclusions(query, spec_rules.excluded(a)) or query
+    return query_conditions.without_exclusions(query, spec_rules.excluded(spec)) or query
 
 
 def write(
-    result: dict[str, Any], a: spec_rules.Spec, given: spec_rules.Spec | None
+    result: dict[str, Any], spec: spec_rules.Spec, given: spec_rules.Spec | None
 ) -> spec_rules.Spec:
     """Write the spec to the result (`spec`, `assumptions`, `queries`) and return it. Excluded
     words are removed from the model queries (`query_conditions.clean_queries`). If the merged
     spec breaks the schema, the model's part is dropped and only the caller's stays (it passed
     the schema); no error is raised, a note says so."""
-    a["queries"] = query_conditions.clean_queries(a["queries"], spec_rules.excluded(a))
-    a, failed = spec_rules.fit_within(a, _limits())  # only the model's items drop, from the end
+    spec["queries"] = query_conditions.clean_queries(spec["queries"], spec_rules.excluded(spec))
+    # only the model's items drop, from the end
+    spec, failed = spec_rules.fit_within(spec, _limits())
     notes = [f"{failed} of the model's conditions dropped by the limit"] if failed else []
-    if json_schema.validator("spec")(a):
-        a, notes = (
+    if json_schema.validator("spec")(spec):
+        spec, notes = (
             spec_rules.merge(None, given),
             ["the merged spec did not match the schema; the model's part was dropped"],
         )
     job_stated = given is not None and spec_rules.is_given(given, "job")
-    assumed = spec_rules.assumptions(a, job_stated) + [{"field": "note", "text": n} for n in notes]
-    result |= {"spec": a, "assumptions": assumed, "queries": a["queries"]}
-    return a
+    assumed = spec_rules.assumptions(spec, job_stated) + [
+        {"field": "note", "text": note} for note in notes
+    ]
+    result |= {"spec": spec, "assumptions": assumed, "queries": spec["queries"]}
+    return spec
 
 
 def _limits() -> dict[str, int]:
     """Schema limits of the spec lists (`spec`)."""
-    feature = json_schema.read("spec")["properties"]
-    return {a: feature[a]["maxItems"] for a in (*spec_rules.LISTS, "anchors", "queries", "names")}
+    properties = json_schema.read("spec")["properties"]
+    return {
+        name: properties[name]["maxItems"]
+        for name in (*spec_rules.LISTS, "anchors", "queries", "names")
+    }
 
 
 def without_model(
@@ -191,6 +197,7 @@ def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False)
     also tried by repo name; on a clash the one that overlaps the need wins."""
     if loose:
         names = [
-            a if "/" not in a or catalog.resolve_names([a]) else a.rsplit("/", 1)[1] for a in names
+            name if "/" not in name or catalog.resolve_names([name]) else name.rsplit("/", 1)[1]
+            for name in names
         ]
     return catalog.resolve_names(names, groups)

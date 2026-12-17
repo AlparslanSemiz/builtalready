@@ -44,12 +44,12 @@ def search(query: str, max_: int) -> list[int]:
         query,
     ]
     try:
-        return [int(i) for i in read_json(run(command, timeout=TIMEOUT), kind=list)]
+        return [int(row) for row in read_json(run(command, timeout=TIMEOUT), kind=list)]
     except (ProcessError, ProcessTimeout, Unavailable) as error:
-        reason = str(
+        lines = str(
             getattr(error, "stderr", None) or "the embedding search did not answer"
         ).splitlines()
-        raise NotApplicable(reason[-1][:120]) from error
+        raise NotApplicable(lines[-1][:120]) from error
 
 
 ROW = (  # the columns that `catalog.catalog_candidate` expects
@@ -69,7 +69,7 @@ def catalog() -> sqlite3.Connection:
 def scan(query: str, max_: int) -> list:
     """Channel list: the first candidates of the embedding search, from their catalog rows."""
     ids = search(query, max_)
-    with contextlib.closing(catalog()) as b:
-        rows = [s for i in ids for s in b.execute(ROW, (i,)).fetchall()]
-    candidates = (catalog_source.catalog_candidate(s, n) for n, s in enumerate(rows, 1))
-    return [a for a in candidates if a]
+    with contextlib.closing(catalog()) as connection:
+        rows = [row for row_id in ids for row in connection.execute(ROW, (row_id,)).fetchall()]
+    candidates = (catalog_source.catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
+    return [candidate for candidate in candidates if candidate]

@@ -22,8 +22,8 @@ class DataFile:
 
 
 FILES = {
-    f.name: f
-    for f in (
+    data_file.name: data_file
+    for data_file in (
         DataFile("catalog", "BUILTALREADY_CATALOG", "catalog.db",
                  "GitHub repositories with 50+ stars (OSSInsight dump, ODC-BY)"),
         DataFile("fresh-catalog", "BUILTALREADY_FRESH_CATALOG", "fresh-catalog.db",

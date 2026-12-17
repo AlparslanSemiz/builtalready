@@ -44,9 +44,10 @@ def plan(renew: bool, embeddings: bool, exists: Callable[[str], bool]) -> list[S
     """The steps to run: incremental ones always, the others when missing or with `--renew`;
     embeddings only on request."""
     return [
-        s
-        for s in STEPS
-        if (s.file != "embeddings" or embeddings) and (s.always or renew or not exists(s.file))
+        step
+        for step in STEPS
+        if (step.file != "embeddings" or embeddings)
+        and (step.always or renew or not exists(step.file))
     ]
 
 
@@ -60,10 +61,10 @@ def setup(argv: Sequence[str]) -> None:
         "--embeddings", action="store_true", help="also build the embedding index of deep mode"
     )
     parser.add_argument("--dry-run", action="store_true", help="only print the plan")
-    arg = parser.parse_args(argv)
-    steps = plan(arg.renew, arg.embeddings, lambda name: paths.FILES[name].path().exists())
-    print("builtalready setup: " + " → ".join(s.file for s in steps))
-    if arg.dry_run:
+    args = parser.parse_args(argv)
+    steps = plan(args.renew, args.embeddings, lambda name: paths.FILES[name].path().exists())
+    print("builtalready setup: " + " → ".join(planned.file for planned in steps))
+    if args.dry_run:
         return
     for step in steps:
         if step.package and importlib.util.find_spec(step.package) is None:
@@ -81,7 +82,7 @@ def setup(argv: Sequence[str]) -> None:
 def _size(path: Path) -> int:
     if path.is_file():
         return path.stat().st_size
-    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+    return sum(child.stat().st_size for child in path.rglob("*") if child.is_file())
 
 
 def _file_state(file: paths.DataFile) -> dict[str, object]:
@@ -99,8 +100,12 @@ def _access() -> dict[str, str]:
         name: "installed" if shutil.which(name) else "missing" for name in ("codex", "claude", "gh")
     }
     if access["gh"] == "installed":
-        gh = subprocess.run(["gh", "auth", "status"], capture_output=True, timeout=20, check=False)
-        access["gh"] = "logged in" if gh.returncode == 0 else "not logged in (60 requests an hour)"
+        auth = subprocess.run(
+            ["gh", "auth", "status"], capture_output=True, timeout=20, check=False
+        )
+        access["gh"] = (
+            "logged in" if auth.returncode == 0 else "not logged in (60 requests an hour)"
+        )
     return access
 
 
@@ -110,14 +115,16 @@ def status(argv: Sequence[str]) -> None:
         prog="builtalready status", description="Show data files and access."
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
-    arg = parser.parse_args(argv)
-    files, access = [_file_state(f) for f in paths.FILES.values()], _access()
-    if arg.json:
+    args = parser.parse_args(argv)
+    files, access = [_file_state(file) for file in paths.FILES.values()], _access()
+    if args.json:
         print(json.dumps({"files": files, "access": access}, ensure_ascii=False, indent=2))
         return
-    for f in files:
-        detail = f"{f['megabytes']} MB, {f['age_days']} days old" if f["exists"] else "missing"
-        print(f"{f['name']:<14} {detail:<26} {f['path']}")
+    for file in files:
+        detail = (
+            f"{file['megabytes']} MB, {file['age_days']} days old" if file["exists"] else "missing"
+        )
+        print(f"{file['name']:<14} {detail:<26} {file['path']}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
-    if any(not paths.FILES[s.file].path().exists() for s in STEPS[:-1]):
+    if any(not paths.FILES[step.file].path().exists() for step in STEPS[:-1]):
         print("build the missing files with: builtalready setup")
