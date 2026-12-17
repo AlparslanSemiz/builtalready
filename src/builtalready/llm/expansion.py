@@ -236,6 +236,7 @@ def _finish(
     neighbors = [name for part in [result, *extras] for name in part.get("neighbors", [])]
     result["neighbors"] = list(dict.fromkeys(neighbors))
     result["sources_checked"].append("model")
+    result["queries"] = suggested["queries"]
     result["model"] = (
         f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; name guesses "
         f"{found}/{len(suggested['names'])} found in the catalog" + (f"; {note}" if note else "")

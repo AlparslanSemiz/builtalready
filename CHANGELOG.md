@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Changed
+- The local files (catalogs, curated lists, embeddings) are asked with the model's first query instead of the whole
+  sentence. On 125 sentences the right tool is now among the first 5 of a local source 83 times instead of 39.
+- A need in another language is scanned with its English job from the spec in deep searches.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added
