@@ -41,4 +41,6 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 - Web search is the only step with tools. For Claude it runs inside Seatbelt on macOS: no shell, no home directory
   except the login keychain, HTTPS only. Without a working sandbox Claude gets no web tools. Codex runs read-only with its
   shell switched off.
+- Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if robots.txt
+  allows it.
 - Text from outside is stripped of control characters and Markdown syntax before it is printed.

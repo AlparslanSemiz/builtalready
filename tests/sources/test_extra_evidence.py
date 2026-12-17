@@ -35,7 +35,7 @@ def _fake_network(monkeypatch):
             raise answer
         return answer
 
-    monkeypatch.setattr(extra_evidence.remote_search, "read_https", read)
+    monkeypatch.setattr(extra_evidence.remote_search, "read_page", read)
     monkeypatch.setattr(hub_index, "is_enabled", lambda: False)
     return pages
 

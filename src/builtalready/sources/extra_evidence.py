@@ -93,7 +93,7 @@ def _allowed(target: str) -> bool:
     robots = urllib.robotparser.RobotFileParser()
     try:
         robots.parse(
-            remote_search.read_https(urllib.parse.urljoin(target, "/robots.txt")).splitlines()
+            remote_search.read_page(urllib.parse.urljoin(target, "/robots.txt")).splitlines()
         )
     except Unavailable as error:
         return 400 <= (error.http.state or 0) < 500
@@ -105,7 +105,7 @@ def homepage(raw: object, most: int = PAGE_MAX) -> str:
     if (target := address(raw)) is None:
         return ""
     try:
-        return plain_text(remote_search.read_https(target), most) if _allowed(target) else ""
+        return plain_text(remote_search.read_page(target), most) if _allowed(target) else ""
     except errors.ERRORS:
         return ""
 

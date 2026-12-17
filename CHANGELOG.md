@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Security
+- A link in a README could make the tool ask a server in your own network (the name only had to resolve to it). Such pages are
+  now read from public addresses only.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
