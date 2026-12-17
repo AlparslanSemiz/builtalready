@@ -1,6 +1,6 @@
 """Builds the embedding index (`builtalready build-embeddings`).
 
-An empty index is downloaded (`builders.release`, 223 MB) instead of computed (about 80 minutes on
+An empty index is downloaded (`builders.release`, 228 MB) instead of computed (about 80 minutes on
 an M1). Then the catalog rows with at least the threshold in stars that the index lacks are
 embedded (`embeddings`), in parts of `CHUNK` rows. Each part is written to a temporary file and
 moved into place, so an interrupted run resumes where it stopped. A document is the name,

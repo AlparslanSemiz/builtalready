@@ -1,5 +1,5 @@
 """The repositories of the frozen OSSInsight dump in one file (`repositories.tsv.gz`, 1.3 million
-rows, 95 MB): the source of the main catalog and, for the small ones, of the fresh catalog.
+rows, 98 MB): the source of the main catalog and, for the small ones, of the fresh catalog.
 
 Source: the OSSInsight (PingCAP) GitHub repository dump on Hugging Face, `ossinsight/github-repos`
 (ODC-BY, credit "OSSInsight (PingCAP)"). The dump is frozen, so the file never changes. `ensure`

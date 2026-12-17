@@ -23,8 +23,12 @@ class File(NamedTuple):
     megabytes: int
 
 
-REPOSITORIES = File("repositories.tsv.gz", "SHA1", 95)
-EMBEDDINGS = File("embeddings-en.tar.gz", "SHA2", 223)
+REPOSITORIES = File(
+    "repositories.tsv.gz", "17d8e4b3dc8a70decd83a35077ca801bbd89207bf79ecf9ccd3cf2480ead15ae", 98
+)
+EMBEDDINGS = File(
+    "embeddings-en.tar.gz", "32833c668464cee45fda30283cb59a331724f6d2234bd44ec4681b27597be33b", 228
+)
 
 
 def fetch(file: File, target: pathlib.Path) -> None:
