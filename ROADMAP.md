@@ -15,16 +15,11 @@ maintainer has reviewed and approved it.
 
 - [ ] Quick search for the way agents ask ("open source Calendly alternative, self-hosted"): rare words must count more than
       common ones, and famous but unrelated repositories must not lead (in progress, with a new exam of 64 such needs)
-- [ ] A verdict "use" for a tool with one star needs a clear warning
 
 ## Ideas from similar tools
 Found with builtalready itself on 17 December 2026; all of them are young and have fewer than 50 stars.
 - [ ] A local re-ranker for the first candidates when no model is free
       ([RepoRadar](https://github.com/Panther114/RepoRadar) does this after its embedding search)
-- [ ] A look for hidden malicious code before something is installed
-      ([legwork](https://github.com/kumarganduri/legwork) reports 3 malicious ones among its first 18 repositories)
-- [ ] "Contribute" as an answer next to use, part, fork and build, and a package in the Agent Plugins format
-      ([github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse))
 - [ ] How others use a library, from code search ([fossick](https://github.com/Lipdog/fossick-mcp))
 
 ## Works when a model is busy
@@ -44,7 +39,6 @@ Found with builtalready itself on 17 December 2026; all of them are young and ha
 ## Easy to set up
 - [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
 - [ ] Smaller data: measure which files and rows are worth their size
-- [ ] MCP server, so that agents can search without a shell
 - [ ] Configuration file for defaults (language, platform, license rules, own registry)
 - [ ] Claude's web search on Linux: verify the bubblewrap sandbox on a real machine
 - [ ] Windows: find out what is missing, then support it or say so

@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- The repository is a plugin for Claude Code and for agents that read the Agent Plugins format.
+- The agent skill: scan a little-used package with [GuardDog](https://github.com/DataDog/guarddog) before installing it, and
+  contribute a small missing feature instead of forking.
+- `builtalready mcp`: an MCP server on stdio for agents without a shell (extra `mcp`). A long search sends progress messages,
+  so that clients do not give up.
+
+### Changed
+- "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the
+  verdict is "verify" and says why.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

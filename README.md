@@ -81,6 +81,19 @@ Cursor and many others:
 npx skills add AlparslanSemiz/builtalready -g     # DISABLE_TELEMETRY=1 turns its telemetry off
 ```
 
+The repository is also a plugin: in Claude Code `/plugin marketplace add AlparslanSemiz/builtalready`, then
+`/plugin install builtalready@builtalready`; other agents read `plugin.json` (Agent Plugins format).
+
+**Agents without a shell** (Claude Desktop, some editors) can use the MCP server. Install the extra and register the command
+`builtalready mcp`:
+
+```sh
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready"
+claude mcp add builtalready -- builtalready mcp
+```
+
+It has two tools, `find_existing_tools` and `note_choice`, and returns the same JSON. An agent with a shell does not need it.
+
 **What it changes.** The same model got the same request in two empty folders, once with the skill and once without; the
 request never mentioned existing tools.
 

@@ -24,7 +24,7 @@ from builtalready.core.coverage import missing_sources
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
 from builtalready.core.prerequisites import heavy
-from builtalready.core.quality import quality_notes
+from builtalready.core.quality import is_neglected, quality_notes
 from builtalready.core.spec_rules import Condition
 
 Labels = dict[str, tuple[str, int]]  # name → (label, number of musts met)
@@ -32,6 +32,10 @@ Judgment = tuple[Labels, dict[str, dict[int, str]]]  # labels and condition stat
 Context = tuple[list[tuple[int, Candidate]], list[Condition], date]  # pool, conditions, today
 UNREADABLE_RATIO, UNPROVEN_NAMES = 0.2, 5
 NEW = 30  # days: a younger repository is shown with a warning
+UNTRIED = (
+    "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
+    "rely on it"
+)
 SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
 
 
@@ -128,7 +132,8 @@ def conclude(
 ) -> dict[str, Any]:
     """Build order, verdict, counts and details from the labels (the second look uses this too).
     If a well-used tool with an open condition leads (`judging.rank_all`), "use" becomes "verify"
-    and the details name the neglected tools that fit."""
+    and the details name the neglected tools that fit; if a neglected one leads, its use itself is
+    what to verify (`UNTRIED`): a README proves what a tool promises, not that it works."""
     (pool, conditions, today), (labels, states) = context, judgment
     plain_labels = {name: label for name, (label, _) in labels.items()}
     musts = judging.stated_requirements(conditions)
@@ -165,6 +170,9 @@ def conclude(
     if decision == "use" and plain_labels[leading["name"]] != "fit":
         fits = [name for name, label in plain_labels.items() if label == "fit"]
         summary["verdict"], details_["fit_but_neglected"] = "verify", fits
+    elif decision == "use" and is_neglected(leading, today):
+        summary["verdict"] = "verify"
+        details_["verify"] = [*details_["verify"], UNTRIED]
     return summary | {"details": details_ | {"full_readme": bool(leading.get("full_readme"))}}
 
 

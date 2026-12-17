@@ -1,0 +1,18 @@
+{
+  "name": "builtalready",
+  "version": "0.6.0",
+  "description": "Find existing open-source tools before writing code; combine good ones and write only what does not exist.",
+  "author": {
+    "name": "AlparslanSemiz",
+    "url": "https://github.com/AlparslanSemiz"
+  },
+  "homepage": "https://github.com/AlparslanSemiz/builtalready",
+  "repository": "https://github.com/AlparslanSemiz/builtalready",
+  "keywords": [
+    "open-source",
+    "search",
+    "software-reuse",
+    "coding-agents",
+    "agent-skills"
+  ]
+}
