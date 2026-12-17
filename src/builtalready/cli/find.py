@@ -8,7 +8,7 @@ import sys
 import time
 from typing import Any
 
-from builtalready.cli import options
+from builtalready.cli import history, options
 from builtalready.core import json_view, render
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
@@ -99,7 +99,10 @@ def _run(argv: list[str] | None) -> None:
     elif args.no_model:
         extra["model"] = False
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
+    start = time.monotonic()
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
+    if not args.in_house:
+        history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)
 
 

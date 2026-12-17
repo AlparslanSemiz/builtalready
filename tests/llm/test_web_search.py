@@ -171,7 +171,8 @@ def test_prompt_with_spec_has_job_must_form_and_exclusions_only_as_rejection():
 def test_deep_option_asks_for_both_families(monkeypatch):
     taken = []
     monkeypatch.setattr(pipeline, "scan", lambda s, area=None, **extra: taken.append(extra) or {
-        "candidates": [], "sources_checked": ["x"], "unavailable": {}, "model": ""})  # fmt: skip
+        "query": s, "candidates": [], "sources_checked": ["x"], "unavailable": {}, "model": ""}
+    )  # fmt: skip
     monkeypatch.setattr(find, "table", lambda *_: "")
     monkeypatch.setattr(pipeline.render, "incomplete_reasons", lambda _s: [])
     find.main(["markdown link checker", "--deep"])

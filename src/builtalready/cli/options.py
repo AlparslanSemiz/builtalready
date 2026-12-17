@@ -23,6 +23,8 @@ other commands (each has its own --help):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
   news               new tools of the last days
+  chose <owner/name> note which tool you took (`none`: you build it yourself)
+  history            your searches and choices; they stay on this machine
   exam <file>        measure the hit rate on your own questions
 
 exit codes: 0 complete

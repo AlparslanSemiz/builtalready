@@ -14,6 +14,8 @@ COMMANDS = {  # name: (module, function)
     "exam": FIND,  # `builtalready exam <file>` is `builtalready find --exam <file>`
     "setup": ("builtalready.cli.setup", "setup"),
     "status": ("builtalready.cli.setup", "status"),
+    "chose": ("builtalready.cli.history", "chose"),
+    "history": ("builtalready.cli.history", "show"),
     "news": ("builtalready.news.scan", "main"),
     "build-catalog": ("builtalready.builders.catalog_builder", "main"),
     "build-fresh-catalog": ("builtalready.builders.catalog_builder", "fresh"),

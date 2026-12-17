@@ -30,7 +30,7 @@ from builtalready.core.coverage import TITLE, measurement_report, model_state, m
 from builtalready.core.parsing import cell, sanitize
 from builtalready.eval import arms, conditions, history, report, rules
 from builtalready.eval.arms import Meter, Scan
-from builtalready.infra import disk_cache, errors, json_schema, paths
+from builtalready.infra import disk_cache, errors, json_schema, jsonl, paths
 from builtalready.infra.files import DATA, parse_toml, read_toml
 from builtalready.infra.process import ProcessError, run
 from builtalready.llm import need_spec
@@ -149,7 +149,7 @@ def _report(
     )
     print(model_summary(model_results, record["model"]["on"]))
     _head(record, results, history.last_run(history_path(), record["exam_digest"]), details)
-    if error := history.add(history_path(), record):
+    if error := jsonl.append(history_path(), record):
         print(f"\nNote: could not write the history ({error}); the result is above")
     if remaining := sum(measurement["status"] == "unmeasured" for measurement in results[1]):
         print(
