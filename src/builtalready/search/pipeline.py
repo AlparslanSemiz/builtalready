@@ -18,7 +18,7 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
-from builtalready.search import registry_match, slots
+from builtalready.search import registry_match, semantic, slots
 from builtalready.sources import (
     catalog,
     deps_dev,
@@ -111,8 +111,13 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
     enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
     result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     judged = not plan.off and need_spec.is_enabled(plan.deep)
-    mode = "deep" if plan.deep else "pool" if judged else ""
-    slots.add(result, need_spec.channel_query(query, result), mode)
+    modelled = "model" in result["sources_checked"]
+    if modelled or judged or not semantic.applies(query):
+        mode = "deep" if plan.deep else "pool" if judged else ""
+        slots.add(result, need_spec.channel_query(query, result), mode)
+    else:
+        semantic.fuse(result, query)
+        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     if judged:
         enrich.refresh(result, pool_names(result))  # channel candidates added later show once
         github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
@@ -120,7 +125,7 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
             judge.evaluate(result, deep=plan.deep)
         except errors.ERRORS as error:  # the list is kept; the result is incomplete
             result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
-    elif "model" in result["sources_checked"]:
+    elif modelled:
         progress.progress("checking: which candidates do the job")
         today = datetime.now(UTC).date()
         relevance.sort(result, today)
