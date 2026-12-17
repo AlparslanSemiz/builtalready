@@ -141,3 +141,34 @@ def test_the_home_page_address_travels_from_github_to_the_judge_prompt_and_the_r
     assert "No database is required." in prompts[0] and network_fake
     risk = s["judge"]["details"]["risks"]
     assert "no license detected" in risk and risk[-1] == "0-day-old repository"
+
+
+@pytest.mark.parametrize(
+    ("readme", "link"),
+    [
+        (
+            "[CI](https://ci.example/x) [Site](https://docs.tool.example/en)",
+            "https://docs.tool.example/en",
+        ),
+        ("[Read the docs](https://tool.example/guide)", "https://tool.example/guide"),
+        ("[x](https://tool.readthedocs.io)", "https://tool.readthedocs.io"),
+        ("[Documentation](https://github.com/o/a/wiki) [Docker](https://hub.example)", None),
+    ],
+)
+def test_the_documentation_link_of_a_readme(readme, link):
+    assert extra_evidence.docs_link(readme) == link
+
+
+def test_documentation_site_and_home_page_count_when_the_repository_has_no_page(
+    network_fake, monkeypatch
+):
+    """Seen in a real run: that Gitea is light stands only on docs.gitea.com, which its README links
+    to; it was ninth behind tools with three stars."""
+    files = {"o/wiki": {}, "o/own": {"docs/index.md": "own page"}}
+    monkeypatch.setattr(extra_evidence.github_batch, "read_files", lambda *_: files)
+    network_fake["https://docs.wiki.example/"] = "<p>" + "x " * 2000 + "</p><p>Runs on a Pi.</p>"
+    candidates = [_candidate(), _candidate(name="o/own")]
+    readmes = {"o/wiki": "[Docs](https://docs.wiki.example/)", "o/own": "[Docs](https://d.example)"}
+    texts = extra_evidence.documentation(candidates, readmes)
+    assert texts["o/own"] == "own page"
+    assert "Runs on a Pi." in texts["o/wiki"] and "A simple wiki engine." in texts["o/wiki"]

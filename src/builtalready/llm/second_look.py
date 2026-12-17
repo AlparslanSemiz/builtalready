@@ -43,14 +43,15 @@ def run(
         for text in condition["text"].casefold().split()
         if len(text) > 3
     }
-    docs = extra_evidence.documentation(selected)
+    readmes = {candidate["name"]: full_readme(candidate) for candidate in selected}
+    docs = extra_evidence.documentation(selected, readmes)
     full = [
         candidate
         | {
             "docs": judging.focused_text(
                 docs.get(candidate["name"], ""), terms, judging.DOCS_MAX, judging.DOCS_HEAD
             ),
-            "judge_readme": judging.focused_text(full_readme(candidate), terms),
+            "judge_readme": judging.focused_text(readmes[candidate["name"]], terms),
             "readme_max": judging.FULL_README,
         }
         for candidate in selected

@@ -28,6 +28,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   says `yes`, `part` or `no`. A tool that the model names outright counts twice. On the recorded lists of 45 lesser-known
   tools the right one is now first 38 times instead of 25. For 24 queries that agents really typed, the first five hold 78 %
   of the fitting tools they could hold instead of 37 %. `BUILTALREADY_RELEVANCE=0` turns it off.
+- A deep search looks at about 70 candidates instead of 54, but the judge reads only those that the relevance check keeps,
+  about 15. None of 43 right tools was lost by the check. Among equal candidates one that does the whole job comes first.
 - Without a model the semantic index, if it was built, takes part in a quick search: 10 of 22 lesser-known tools in the top 10
   instead of 6.
 - "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the

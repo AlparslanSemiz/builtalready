@@ -11,6 +11,7 @@ data: it passes the same fence and quote rules as the README."""
 
 import functools
 import ipaddress
+import re
 import urllib.parse
 import urllib.robotparser
 from html.parser import HTMLParser
@@ -22,6 +23,9 @@ from builtalready.sources import github_batch, hub_index, remote_search
 
 SHORT = 1000  # characters: extra evidence is looked up if the README intro is shorter
 PAGE_MAX, PAGE_COUNT = 3000, 8  # characters per page; home pages per run
+DOCS_PAGE_MAX = 30_000  # characters of a page whose paragraphs are chosen by the conditions
+DOCS_LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
+DOCS_TEXT = re.compile(r"(?i)\b(?:docs?|documentation|manual|user guide|handbook)\b")
 DOCS = (  # first pages of the documentation in a repository (MkDocs, Sphinx, Docusaurus, …)
     "docs/index.md", "docs/README.md", "docs/readme.md", "docs/introduction.md", "docs/intro.md",
     "docs/overview.md", "docs/features.md", "docs/index.rst", "docs/source/index.rst",
@@ -56,12 +60,12 @@ class _PlainText(HTMLParser):
             self.chunks.append(data)
 
 
-def plain_text(html: str) -> str:
-    """Plain text of the page: non-empty lines joined with ". ", at most `PAGE_MAX` characters."""
+def plain_text(html: str, most: int = PAGE_MAX) -> str:
+    """Plain text of the page: non-empty lines joined with ". ", at most `most` characters."""
     extractor = _PlainText()
     extractor.feed(html)
     rows = (" ".join(line.split()) for line in "".join(extractor.chunks).split("\n"))
-    return ". ".join(dict.fromkeys(line for line in rows if line))[:PAGE_MAX]
+    return ". ".join(dict.fromkeys(line for line in rows if line))[:most]
 
 
 def address(raw: object) -> str | None:
@@ -96,30 +100,46 @@ def _allowed(target: str) -> bool:
     return robots.can_fetch(net.USER_AGENT, target)
 
 
-def homepage(candidate: Candidate) -> str:
+def homepage(raw: object, most: int = PAGE_MAX) -> str:
     """Plain text of the tool's home page; empty without an address, permission or answer."""
-    if (target := address(candidate.get("homepage"))) is None:
+    if (target := address(raw)) is None:
         return ""
     try:
-        return plain_text(remote_search.read_https(target)) if _allowed(target) else ""
+        return plain_text(remote_search.read_https(target), most) if _allowed(target) else ""
     except errors.ERRORS:
         return ""
 
 
-def documentation(candidates: list[Candidate]) -> dict[str, str]:
-    """Repo name → first pages of its documentation: the files in the repository (one GraphQL
-    request), else the home page. A repo without both is absent."""
+def docs_link(readme: str) -> str | None:
+    """The first link of the README to its documentation site: `docs.` in the host name, or a link
+    text that says so. A page on GitHub does not count."""
+    for text, target in DOCS_LINK.findall(readme):
+        host = urllib.parse.urlsplit(target).hostname or ""
+        named = host.startswith(("docs.", "doc.")) or host.endswith(".readthedocs.io")
+        if (named or DOCS_TEXT.search(text)) and address(target):
+            return target
+    return None
+
+
+def documentation(candidates: list[Candidate], readmes: dict[str, str]) -> dict[str, str]:
+    """Repo name → text of its documentation: the first pages in the repository (one GraphQL
+    request), else the documentation site that its README links to and the home page. A repo
+    without any is absent."""
     files = github_batch.read_files([candidate["name"] for candidate in candidates], DOCS)
     texts = {name: "\n\n".join(pages.values()) for name, pages in files.items() if pages}
-    others = [
-        candidate
-        for candidate in candidates
-        if candidate["name"] not in texts and not candidate.get("extra_evidence")
-    ][:PAGE_COUNT]
-    reads = [functools.partial(homepage, candidate) for candidate in others]
-    for candidate, page in zip(others, concurrency.run_concurrently(reads), strict=True):
+    others = [candidate for candidate in candidates if candidate["name"] not in texts]
+    wanted = [
+        (candidate["name"], page)
+        for candidate in others[:PAGE_COUNT]
+        for page in dict.fromkeys(
+            (docs_link(readmes.get(candidate["name"], "")), candidate.get("homepage"))
+        )
+        if page
+    ]
+    reads = [functools.partial(homepage, page, DOCS_PAGE_MAX) for _, page in wanted]
+    for (name, _), page in zip(wanted, concurrency.run_concurrently(reads), strict=True):
         if text := page.result():
-            texts[candidate["name"]] = text
+            texts[name] = f"{texts[name]}\n\n{text}" if name in texts else text
     return texts
 
 
@@ -140,7 +160,9 @@ def add(candidates: list[Candidate], page: bool) -> int:
     except NotApplicable:
         listed = {}
     reads = (
-        [functools.partial(homepage, candidate) for candidate in short[:PAGE_COUNT]] if page else []
+        [functools.partial(homepage, tool.get("homepage")) for tool in short[:PAGE_COUNT]]
+        if page
+        else []
     )
     pages = [future.result() for future in concurrency.run_concurrently(reads)]
     pages += [""] * (len(short) - len(pages))
