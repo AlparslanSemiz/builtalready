@@ -1,5 +1,7 @@
 # JSON output
 
+The command line and this JSON are the interface of builtalready. The Python modules are not: they may change in any version.
+
 `builtalready "<need>" --json` prints one object; `--in-house <name>` prints a list with one object per saved query. All texts
 are cleaned of control characters. Adding a field is compatible; removing or renaming one is listed in the
 [changelog](../CHANGELOG.md).

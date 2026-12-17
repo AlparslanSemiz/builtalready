@@ -3,7 +3,7 @@
 
 import pytest
 
-from builtalready.core import evidence, judging, spec_rules, verdict
+from builtalready.core import evidence, github_facts, judging, spec_rules, verdict
 
 README = (
     "No Docker required. It doesn't need Node at all. Sends alerts to Matrix rooms and "
@@ -191,10 +191,10 @@ def test_language_condition_uses_github_language_only_for_met_and_matches_aliase
         ("Bash", "Shell"),
     )
     for requested, language in aliases:
-        assert evidence.language_state(requested, language) == "met", (requested, language)
+        assert github_facts.language_state(requested, language) == "met", (requested, language)
     assert (
-        evidence.language_state("Go", "Rust")
-        == evidence.language_state("Python", "Shell")
+        github_facts.language_state("Go", "Rust")
+        == github_facts.language_state("Python", "Shell")
         == "unknown"
     )
 
@@ -232,7 +232,7 @@ def test_exclusion_proof_must_name_the_excluded_thing(quote, state):
     ],
 )
 def test_license_condition_comes_from_github_license(text, kind, license_, state):
-    assert evidence.license_state(text, kind, license_) == state
+    assert github_facts.license_state(text, kind, license_) == state
 
 
 def test_license_condition_overrides_the_judge_and_eliminates():
@@ -268,7 +268,7 @@ def test_build_exclusion_topic_eliminates_language_only_raises_suspicion(
     """Real run: when searching for "not Electron", an Electron app came first; its README does
     not say so, its topics do. The language field alone would eliminate the right tools (pyright,
     ty)."""
-    assert evidence.build_state(text, language, topics) == state
+    assert github_facts.build_state(text, language, topics) == state
 
 
 def test_build_violation_eliminates_the_candidate():
@@ -315,7 +315,7 @@ def test_suspect_language_blocks_use_without_eliminating_and_readme_proof_wins()
     ],
 )
 def test_open_source_condition_is_met_by_a_known_license(text, kind, license_, state):
-    assert evidence.license_state(text, kind, license_) == state
+    assert github_facts.license_state(text, kind, license_) == state
 
 
 @pytest.mark.parametrize(

@@ -13,7 +13,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.core import judging, render, spec_rules
 from builtalready.infra import json_schema, net
-from builtalready.llm import claude_cli, expansion, judge, need_spec
+from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
 from builtalready.search import channels, pipeline, slots
 from builtalready.sources import search_budget
 
@@ -111,10 +111,10 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
         return 0, json.dumps(result_), ""
 
     monkeypatch.setattr(claude_cli, "execute", execute)
-    monkeypatch.setenv(judge.ADAPTER, "claude")
-    monkeypatch.delenv(judge.MODEL, raising=False)
-    families, model = judge.adapter()
-    assert judge.asker(families[0], model)("prompt") == ANSWER and model == "sonnet"
+    monkeypatch.setenv(judge_calls.ADAPTER, "claude")
+    monkeypatch.delenv(judge_calls.MODEL, raising=False)
+    families, model = judge_calls.adapter()
+    assert judge_calls.asker(families[0], model)("prompt") == ANSWER and model == "sonnet"
     assert families == ("claude",)  # an explicit choice alone
     command, env = ran[0]
     assert (
@@ -125,16 +125,16 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
         command[command.index("--setting-sources") + 1] == ""
         and "--no-session-persistence" in command
     )
-    assert env.given == "prompt" and env.timeout == judge.TIMEOUT == 90
+    assert env.given == "prompt" and env.timeout == judge_calls.TIMEOUT == 90
     assert set(env.variables) <= {"PATH", "HOME", "LANG", "USER"}
-    monkeypatch.setenv(judge.MODEL, "opus")
-    assert judge.adapter() == (("claude",), "opus")
+    monkeypatch.setenv(judge_calls.MODEL, "opus")
+    assert judge_calls.adapter() == (("claude",), "opus")
     monkeypatch.setattr(claude_cli, "execute", lambda *_: (1, "", "login TOKEN=secret"))
     with pytest.raises(expansion.ModelUnavailable) as error:
-        judge.asker("claude", "sonnet")("prompt")
+        judge_calls.asker("claude", "sonnet")("prompt")
     assert "secret" not in str(error.value)
-    monkeypatch.setenv(judge.ADAPTER, "other")
-    assert judge.adapter()[0] == ("claude", "codex")  # unknown value: opposite of the searcher
+    monkeypatch.setenv(judge_calls.ADAPTER, "other")
+    assert judge_calls.adapter()[0] == ("claude", "codex")  # unknown: opposite of the searcher
 
 
 def test_scan_calls_the_judge_only_with_the_key_and_the_model_on(empty_network, monkeypatch):
@@ -155,15 +155,15 @@ def test_scan_calls_the_judge_only_with_the_key_and_the_model_on(empty_network, 
 def test_judge_is_opposite_of_searcher_pools_web_candidates_and_notes_same_family(
     judged, monkeypatch
 ):
-    assert judge.adapter({"codex"})[0] == ("claude", "codex")
-    assert judge.adapter({"claude"})[0] == ("codex", "claude")
-    assert judge.adapter({"claude", "codex"})[0] == ("claude", "codex")  # both searched
-    assert judge.adapter() == (("claude", "codex"), "sonnet")  # unknown searcher: Codex
-    assert judge.searchers({"web": {"family": "claude+codex"}}) == {"claude", "codex"}
-    assert judge.searchers({"models": {"suggestion": "claude"}}) == {"claude"}  # no web
-    monkeypatch.setenv(judge.ADAPTER, "codex")
-    assert judge.adapter({"codex"}) == (("codex",), "sonnet")
-    monkeypatch.delenv(judge.ADAPTER)
+    assert judge_calls.adapter({"codex"})[0] == ("claude", "codex")
+    assert judge_calls.adapter({"claude"})[0] == ("codex", "claude")
+    assert judge_calls.adapter({"claude", "codex"})[0] == ("claude", "codex")  # both searched
+    assert judge_calls.adapter() == (("claude", "codex"), "sonnet")  # unknown searcher: Codex
+    assert judge_calls.searchers({"web": {"family": "claude+codex"}}) == {"claude", "codex"}
+    assert judge_calls.searchers({"models": {"suggestion": "claude"}}) == {"claude"}  # no web
+    monkeypatch.setenv(judge_calls.ADAPTER, "codex")
+    assert judge_calls.adapter({"codex"}) == (("codex",), "sonnet")
+    monkeypatch.delenv(judge_calls.ADAPTER)
     s = result()
     remote = [
         {"name": f"o/d{i}", "url": "", "description": "x", "sources": ["hn"]} for i in range(30)
@@ -229,7 +229,7 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
 
 
 def test_same_family_choice_adds_a_note_to_the_verdict(judged, monkeypatch):
-    monkeypatch.setenv(judge.ADAPTER, "codex")
+    monkeypatch.setenv(judge_calls.ADAPTER, "codex")
     s = result()
     judge.evaluate(s, fake_ask([]))
     assert s["judge"]["notes"] == ["searcher and judge are the same family (codex)"]

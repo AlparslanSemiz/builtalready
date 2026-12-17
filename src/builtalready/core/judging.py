@@ -18,7 +18,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import evidence
+from builtalready.core import evidence, github_facts
 from builtalready.core.parsing import Candidate
 from builtalready.core.spec_rules import Condition, Spec
 
@@ -174,15 +174,15 @@ def proven(
             states[check["c"]] = check["s"]
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
-            states[i] = evidence.language_state(entry["value"], data["language"])
+            states[i] = github_facts.language_state(entry["value"], data["language"])
         elif entry["kind"] != "job" and (
-            from_license := evidence.license_state(
+            from_license := github_facts.license_state(
                 entry["text"], entry["kind"], candidate.get("license")
             )
         ):
             states[i] = from_license
         elif entry["kind"] == "must_not" and states[i] == "unknown":  # README proof comes first
-            states[i] = evidence.build_state(entry["text"], data["language"], data["topics"])
+            states[i] = github_facts.build_state(entry["text"], data["language"], data["topics"])
         elif entry["kind"] == "must" and states[i] == "unknown":
             states[i] = (
                 "met" if evidence.topic_satisfies(entry["text"], data["topics"]) else "unknown"

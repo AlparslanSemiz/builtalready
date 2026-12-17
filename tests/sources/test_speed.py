@@ -13,14 +13,14 @@ import time
 
 import pytest
 
-from builtalready.cli import find, options
+from builtalready.cli import find
 from builtalready.infra import disk_cache, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline
 from builtalready.sources import enrich, github_allowance, github_batch, remote_search
 
 # conftest turns this off; the test of its own calls the real function
-ENABLE_SPEEDUPS = options.enable_speedups
+ENABLE_SPEEDUPS = find._enable_speedups
 DAY = 24 * 3600
 
 

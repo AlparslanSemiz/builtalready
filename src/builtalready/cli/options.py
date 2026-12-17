@@ -1,5 +1,4 @@
-"""The `builtalready` command line: the parser and its checks, and the start of a command run
-(`enable_speedups`: persistent cache, GraphQL batch reads, GitHub allowance guard)."""
+"""The `builtalready` command line: the parser and its checks."""
 
 import argparse
 import sys
@@ -8,9 +7,8 @@ from typing import NoReturn
 from builtalready.core import ranking
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
-from builtalready.infra import paths
 from builtalready.llm import need_spec
-from builtalready.sources import github_allowance, github_batch, registry, remote_search
+from builtalready.sources import registry, remote_search
 
 QUERY_MAX = 1000  # characters; a longer query is an error (registry matching grows quadratically)
 EPILOG = """examples:
@@ -101,13 +99,3 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     }
     if args.area is not None and args.area not in areas:
         parser.error(f"unknown area: {sanitize(args.area)} (known: {', '.join(sorted(areas))})")
-
-
-def enable_speedups() -> None:
-    """At the start of a command run: turn on the persistent cache of repository size and
-    README, with GraphQL batch reads (`github_batch`), and read the core GitHub allowance. If it
-    is low, throttled mode and a single line (`github_allowance`)."""
-    github_batch.enable(paths.cache_dir() / "github-repos")
-    github_allowance.read()
-    if github_allowance.is_throttled():
-        print(github_allowance.throttled_line(), file=sys.stderr)

@@ -8,6 +8,7 @@ from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable, Unavailable
 
 FIND = ("builtalready.cli.find", "main")
+FORMAT = "https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md"
 COMMANDS = {  # name: (module, function)
     "find": FIND,
     "exam": FIND,  # `builtalready exam <file>` is `builtalready find --exam <file>`
@@ -28,7 +29,11 @@ def route(argv: list[str]) -> tuple[str, str, list[str]]:
     first, rest = (argv[0], argv[1:]) if argv else ("", [])
     if first not in COMMANDS:
         return *FIND, argv
-    return *COMMANDS[first], ["--exam", *rest] if first == "exam" else rest
+    if first == "exam":
+        if not rest or rest[0] in ("-h", "--help"):
+            errors.stop(f"usage: builtalready exam <file> [--details] [--no-model]; see {FORMAT}")
+        rest = ["--exam", *rest]
+    return *COMMANDS[first], rest
 
 
 def main(argv: list[str] | None = None) -> None:

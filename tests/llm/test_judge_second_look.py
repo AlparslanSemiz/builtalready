@@ -5,7 +5,7 @@ import json
 import re
 
 from builtalready.core import evidence, judging, spec_rules, verdict
-from builtalready.llm import claude_cli, expansion, judge
+from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import pipeline
 from tests.llm.test_judge import ANSWER, judged, result
 
@@ -107,7 +107,7 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
                  for c in (1, 2)]  # fmt: skip
         return {"items": [{"id": v["id"], "checks": violating, "why": "w"} for v in data]}
 
-    (labels, states), _ = judge.second_look(s, condition, judgment, ask)
+    (labels, states), _ = second_look.run(s, condition, judgment, ask)
     data = json.loads(asked[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
     expected = judging.pool([{"name": a} for a in ("o/z", "o/b", "o/fit", "o/a")])
     assert [(v["id"], v["name"]) for v in data] == [(i, a["name"]) for i, a in expected]
@@ -120,22 +120,22 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
 
 
 def test_second_look_time_box_is_120_s(judged, monkeypatch):
-    durations, original = [], judge.asker
+    durations, original = [], judge_calls.asker
 
     def asker(family, model, seconds=None):
         durations.append(seconds)
         return _fake_second([])
 
-    monkeypatch.setattr(judge, "asker", asker)
+    monkeypatch.setattr(judge_calls, "asker", asker)
     monkeypatch.setattr(
         pipeline.remote_search, "read_github", lambda *a, **k: "# x\nA markdown linter."
     )
     judge.evaluate(result(), deep=True)
-    assert durations == [None, judge.SECOND_TIMEOUT] and judge.SECOND_TIMEOUT == 120
+    assert durations == [None, second_look.TIMEOUT] and second_look.TIMEOUT == 120
     ran = []
     output = json.dumps({"type": "result", "structured_output": ANSWER, "num_turns": 1})
     monkeypatch.setattr(claude_cli, "execute", lambda _k, env: ran.append(env) or (0, output, ""))
-    original("claude", "sonnet", judge.SECOND_TIMEOUT)("prompt")
+    original("claude", "sonnet", second_look.TIMEOUT)("prompt")
     assert ran[-1].timeout == 120
 
 
@@ -189,8 +189,8 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
         return {"items": [{"id": v["id"], "checks": d, "why": "last"} for v in data]}
 
     judge.evaluate(s, ask, deep=True)
-    assert sorted(map(len, seconds)) == [judge.SECOND_CHUNK] * 3
-    assert set().union(*seconds) == {f"o/d{i}" for i in range(judge.SECOND_CANDIDATES)}
+    assert sorted(map(len, seconds)) == [second_look.CHUNK] * 3
+    assert set().union(*seconds) == {f"o/d{i}" for i in range(second_look.CANDIDATES)}
     labels = s["judge"]["labels"]
     fits = {name for name, e in labels.items() if e == "fit"}
     assert fits == next(p for p in seconds if "o/d0" in p)
