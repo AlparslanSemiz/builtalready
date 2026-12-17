@@ -208,4 +208,4 @@ def search_starred(query: str) -> list[parsing.Candidate]:
         candidate for candidate in stars_of() if ranking.relevance(candidate, groups) >= 2 / 3
     ]
     matching.sort(key=lambda candidate: -ranking.relevance(candidate, groups))
-    return [dict(candidate, source=[]) for candidate in matching[:STARS_MAX]]
+    return [dict(candidate, sources=[]) for candidate in matching[:STARS_MAX]]

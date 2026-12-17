@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
 ### Added
 - The Claude Code plugin reminds the agent of the skill at the start of every session. In five small coding tasks the agent
   searched first in all five instead of two.
@@ -12,10 +14,21 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Fixed
 - The README said that agents with the skill searched in 7 of 8 small coding tasks. Four of those runs also had a line in
   `CLAUDE.md`, and the skill text had been tuned on the same two tasks. With new tasks and the skill alone it is 2 of 5.
+- Found by a review of the code by a model of another family; every point was reproduced before it was fixed:
+  - "Not yet on Windows; built with Electron" counted as proof that a tool is not built with Electron: a negation in another
+    part of the sentence counted. Of 5,122 recorded quotes two are judged differently now, both more carefully.
+  - A condition with only short words ("requires GPU", "uses S3") could never be proven as broken.
+  - A tool that may break one of your conditions could stand before one that does not.
+  - A deep search for a single word, or one that found nothing, ended without a verdict.
+  - A Go module of another repository whose name only begins the same was taken as the repository's own.
+  - Homebrew apps with another name than the tool were shown first; a wrong date lost the verdict; a failure with "off" in its
+    text ("offline") was not reported; a candidate that the judge answered twice was counted twice.
+- Without a model, German, French, Spanish, Italian and Portuguese searches now say that they are weak, as Turkish ones did.
 
 ### Security
 - A link in a README could make the tool ask a server in your own network (the name only had to resolve to it). Such pages are
-  now read from public addresses only.
+  now read from public addresses only, also after a redirect.
+- Quotes and package names could carry a Markdown link or image into the output.
 
 ## [0.7.0] - 2026-12-17
 
@@ -162,7 +175,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...v0.5.0

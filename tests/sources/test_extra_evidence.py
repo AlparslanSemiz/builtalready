@@ -88,6 +88,9 @@ def test_the_page_is_not_read_in_a_quick_run_with_a_long_readme_or_without_permi
     network_fake["https://wiki.example/robots.txt"] = Unavailable("500", None, net.Http(500))
     extra_evidence.add([denied], page=True)
     assert denied["extra_evidence"] == ""  # robots.txt unreadable: no permission is assumed
+    network_fake["https://wiki.example/robots.txt"] = Unavailable("429", None, net.Http(429))
+    extra_evidence.add([denied], page=True)
+    assert denied["extra_evidence"] == ""  # "too many requests" is no permission
 
 
 @pytest.mark.parametrize("raw", [

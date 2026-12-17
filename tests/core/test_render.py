@@ -123,6 +123,8 @@ def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():
     assert render.incomplete_reasons(s) == ["model-query (pdf table) unavailable"]
     off = result(3) | {"model": "model unavailable: off (--no-model)"}
     assert render.incomplete_reasons(off) == []
+    offline = off | {"model": "model unavailable: codex: offline"}  # a failure, not turned off
+    assert render.incomplete_reasons(offline) == [offline["model"]]
 
 
 def test_json_view_cleans_text():

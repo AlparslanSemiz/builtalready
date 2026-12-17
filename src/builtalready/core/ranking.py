@@ -117,7 +117,7 @@ def fit_within(words: Sequence[str], max_: int) -> str:
         if len(f"{text} {word}".strip()) > max_:
             break
         text = f"{text} {word}".strip()
-    return text or words[0][:max_]
+    return text or "".join(words[:1])[:max_]
 
 
 def term_groups(query: str, dictionary: Dictionary) -> list[set[str]]:

@@ -97,6 +97,9 @@ def test_failed_judge_keeps_order_gives_no_verdict_and_the_result_is_incomplete(
     assert render.incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
     table = find.table(s)
     assert "Verdict: none (judge unavailable" in table and "| judge |" in table
+    nothing = result() | {"candidates": [], "name_guesses": {"given": [], "found": []}}
+    judge.evaluate(nothing, lambda _: pytest.fail("judge asked about nothing"), deep=True)
+    assert nothing["judge"]["verdict"] == "no-strong-candidate"  # every source answered
     empty = result() | {"spec": None}
     judge.evaluate(empty, lambda _: pytest.fail("judge called without a spec"))
     assert empty["judge"] == {"verdict": None, "reason": "no spec"}

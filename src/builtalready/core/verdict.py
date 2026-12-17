@@ -24,7 +24,7 @@ from builtalready.core.coverage import missing_sources
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
 from builtalready.core.prerequisites import heavy
-from builtalready.core.quality import is_neglected, quality_notes
+from builtalready.core.quality import as_date, is_neglected, quality_notes
 from builtalready.core.spec_rules import Condition
 
 Labels = dict[str, tuple[str, int]]  # name → (label, number of musts met)
@@ -137,8 +137,13 @@ def conclude(
     (pool, conditions, today), (labels, states) = context, judgment
     plain_labels = {name: label for name, (label, _) in labels.items()}
     musts = judging.stated_requirements(conditions)
+    doubts = [*musts, *judging.stated_exclusions(conditions)]
     standing = {
-        name: (label, sum(states[name][i] == "unknown" for i in musts))
+        name: (
+            label,
+            sum(states[name][i] == "unknown" for i in musts)
+            + sum(states[name][i] in (evidence.SUSPECT, evidence.CONFLICT) for i in doubts),
+        )
         for name, label in plain_labels.items()
     }
     result["candidates"] = judging.rank_all(
@@ -180,8 +185,8 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     """Return the first candidate's risks outside the conditions (a warning, not elimination or
     order): quality notes, known vulnerabilities, heavy prerequisites stated in the README and a
     repository younger than `NEW` days (untested)."""
-    created = str(candidate.get("created") or "?")
-    age = (today - date.fromisoformat(created)).days if created != "?" else NEW
+    created = as_date(candidate.get("created"))
+    age = (today - created).days if created else NEW
     padded = {"license": "?", "stars": "?"} | candidate
     notes = quality_notes(padded, today) + advisory_note(candidate)
     notes += [f"needs {name}" for name in heavy(readme)]

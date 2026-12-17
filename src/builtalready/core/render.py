@@ -8,12 +8,11 @@ structured HTTP status: the verified-missing set `result["not_found"]` is kept a
 free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
 not change here."""
 
-import re
 from typing import Any
 
 from builtalready.core import ownership, proof
 from builtalready.core.coverage import source_note
-from builtalready.core.parsing import METRICS, Candidate, cell, sanitize
+from builtalready.core.parsing import METRICS, Candidate, cell, free_text, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
 from builtalready.core.web_candidates import table_section
@@ -22,7 +21,6 @@ SHOWN, DESCRIPTION_LIMIT = 15, 70
 COLUMNS = ("candidate", "what it does", "stars", "last push", "last release", "license", "usage")
 COLUMNS += ("open issues", "owner", "scorecard", "quality notes", "sources", "in registry")
 REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
-FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -33,13 +31,6 @@ STEPS = (  # model steps, in order
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
-
-
-def free_text(text: object) -> str:
-    """Return a free-text cell (an outside source's name, description, section): `sanitize` with
-    `|`, backslash, `[ ] ( ) < >` and backticks escaped, so the cell cannot be a link, image, HTML
-    or code. `cell` leaves brackets alone in structured text such as the verdict line."""
-    return FREE.sub(r"\\\g<0>", sanitize(text))
 
 
 def address_cell(address: object) -> str:
@@ -71,7 +62,7 @@ def incomplete_reasons(result: dict[str, Any]) -> list[str]:
         *(f"{name} unavailable" for name in required_missing),
     ]
     model = result.get("model") or ""
-    if model.startswith("model unavailable") and "off" not in model:
+    if model.startswith("model unavailable") and not model.startswith("model unavailable: off"):
         reasons.append(model)
     if (web := result.get("web")) and web.get("incomplete"):
         reasons.append(f"web search incomplete: {web['note']}")

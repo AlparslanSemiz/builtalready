@@ -85,7 +85,8 @@ def scan(
         return _scan(data, variant, area, starred)
 
     with run_scope(), search_budget.record() as budget:
-        if not plan.off and (plan.given is not None or expansion.needs_model(query)):
+        judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
+        if not plan.off and (plan.given is not None or judged or expansion.needs_model(query)):
             # the original query leaves a share of the search budget to the sub-queries
             with search_budget.with_model(query):
                 result = expansion.expand(query, single, plan=plan)

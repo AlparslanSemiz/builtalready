@@ -8,11 +8,18 @@ from builtalready.core.parsing import Candidate
 
 def last_date(candidate: Candidate) -> date | None:
     """Return the later of the last release and the last push, or None."""
-    dates = [candidate.get(field) for field in ("last_release", "last_push")]
-    valid = [
-        text for text in dates if isinstance(text, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", text)
-    ]
-    return date.fromisoformat(max(valid)) if valid else None
+    dates = [as_date(candidate.get(field)) for field in ("last_release", "last_push")]
+    return max((day for day in dates if day), default=None)
+
+
+def as_date(text: object) -> date | None:
+    """The day of an ISO date ("2026-12-17"), or None for anything else."""
+    if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:  # "2026-00-00"
+        return None
 
 
 def quality_notes(candidate: Candidate, today: date) -> list[str]:

@@ -18,8 +18,8 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from builtalready.core.parsing import Candidate, sanitize, sanitize_data
-from builtalready.core.render import address_cell, free_text
+from builtalready.core.parsing import Candidate, free_text, sanitize, sanitize_data
+from builtalready.core.render import address_cell
 from builtalready.infra import concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.news import feeds, rules

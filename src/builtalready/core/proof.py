@@ -7,7 +7,7 @@ kept, so that nobody has to trust a label. Sources: `readme`, `description`, `ho
 from typing import Any
 
 from builtalready.core import evidence, github_facts, judging
-from builtalready.core.parsing import Candidate, cell
+from builtalready.core.parsing import Candidate, free_text
 from builtalready.core.spec_rules import Condition
 
 SOURCES = {
@@ -78,9 +78,9 @@ def merge(
 
 def lines(entries: list[dict[str, str]]) -> list[str]:
     """Readable lines like `- met: offline: "works offline" (readme)`; quotes are untrusted, so
-    they are cleaned."""
+    they cannot be links or markup."""
     quoted = [f'"{entry["quote"]}" ' if entry["quote"] else "" for entry in entries]
     return [
-        cell(f"- {entry['state']}: {entry['condition']}: {quote}({entry['source']})")
+        f"- {entry['state']}: {free_text(entry['condition'] + ': ' + quote)}({entry['source']})"
         for entry, quote in zip(entries, quoted, strict=True)
     ]
