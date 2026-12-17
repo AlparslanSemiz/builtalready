@@ -14,10 +14,11 @@ from typing import Any
 from builtalready.core import judging, spec_rules, verdict
 from builtalready.core.parsing import is_repo, readme_intro
 from builtalready.infra import concurrency, errors
-from builtalready.llm import calls, judge_calls, routing, second_look
+from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import (
     enrich,
     extra_evidence,
+    github_batch,
     package_names,
     remote_search,
     search_budget,
@@ -37,8 +38,10 @@ def evaluate(
         result["judge"] = {"verdict": None, "reason": "no spec"}
         return
     conditions = _conditions(result)
-    pool, names_unreadable, names_tried = _pool(result)
-    unreadable = read_readmes([candidate for _, candidate in pool], deep)
+    candidates, names_unreadable, names_tried = _pool(result)
+    screened = relevance.screen(result, candidates) if deep else candidates
+    pool = judging.numbered(screened)
+    unreadable = read_readmes(screened, deep)
     prompts = [
         judging.build_prompt(
             result["spec"], conditions, pool[start : start + CHUNK], result["query"]
@@ -58,6 +61,8 @@ def evaluate(
     judgment = verdict.judge_all(pool, conditions, judge.data)
     broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
     notes = [family_note] if family_note else []
+    if len(screened) < len(candidates):
+        notes.append(f"judged {len(screened)} of {len(candidates)} after the relevance check")
     if deep:
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
@@ -79,9 +84,9 @@ def _conditions(result: dict[str, Any]) -> list[spec_rules.Condition]:
     return [job, *spec_rules.conditions(result["spec"])]
 
 
-def _pool(result: dict[str, Any]) -> tuple[list[tuple[int, dict[str, Any]]], int, int]:
-    """(numbered pool, unreadable name guesses, guesses tried): the first candidates, the model's
-    names, the best of the web search and the candidates of the extra channels."""
+def _pool(result: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
+    """(pool, unreadable name guesses, guesses tried): the first candidates, the model's names, the
+    best of the web search and the candidates of the extra channels."""
     names, unreadable, tried = name_guesses(result)
     web = (result.get("web") or {}).get("candidates", [])[:WEB_POOL]
     extras = [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
@@ -136,6 +141,7 @@ def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:
         for candidate in candidates
         if is_repo(candidate["name"]) and not candidate.get("judge_readme")
     ]
+    github_batch.prefetch_readmes([candidate["name"] for candidate in missing])
     reads = [
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
         for candidate in missing

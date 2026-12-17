@@ -213,7 +213,7 @@ def add(result: dict[str, Any], query: str, mode: Mode = "") -> None:
     prepared = prepare(query, list(result["candidates"]), mode in ("deep", "check"))
     _place(result, prepared)
     if mode:
-        channels.into_pool(result, prepared.lists, for_check=mode == "check")
+        channels.into_pool(result, prepared.lists, for_check=mode in ("check", "deep"))
     if mode in ("pool", "deep"):
         add_neighbors(result)
 

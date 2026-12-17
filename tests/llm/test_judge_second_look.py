@@ -122,7 +122,7 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
 
     (labels, states), _ = second_look.run(s, condition, judgment, ask)
     data = json.loads(asked[0].split("<<<DATA ", 1)[1].split("\n", 1)[1].rsplit("<<<END", 1)[0])
-    expected = judging.pool([{"name": a} for a in ("o/z", "o/b", "o/fit", "o/a")])
+    expected = judging.numbered(judging.pool([{"name": a} for a in ("o/z", "o/b", "o/fit", "o/a")]))
     assert [(v["id"], v["name"]) for v in data] == [(i, a["name"]) for i, a in expected]
     assert states["o/b"][2] == "violated" and labels["o/b"][0] == "eliminated"  # was open
     assert states["o/z"][1] == "met"  # a proven job stays

@@ -130,15 +130,18 @@ def focused_text(
     return PARAGRAPH.join(parts[i] for i in sorted(chosen))
 
 
-def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[tuple[int, Candidate]]:
+def pool(candidates: Sequence[Candidate], names: Sequence[str] = ()) -> list[Candidate]:
     """Return the first `POOL` candidates plus name guesses outside them (the model's own guesses
-    are judged too), shuffled by name hash and numbered from 1, so rank does not leak to the
-    judge."""
-    selected = list(candidates[:POOL])
+    are judged too)."""
     requested = {entry.lower() for entry in names}
-    selected += [entry for entry in candidates[POOL:] if entry["name"].lower() in requested]
+    others = [entry for entry in candidates[POOL:] if entry["name"].lower() in requested]
+    return [*candidates[:POOL], *others]
+
+
+def numbered(candidates: Sequence[Candidate]) -> list[tuple[int, Candidate]]:
+    """Shuffle by name hash and number from 1, so rank does not leak to the judge."""
     shuffled = sorted(
-        selected, key=lambda entry: hashlib.sha256(entry["name"].encode()).hexdigest()
+        candidates, key=lambda entry: hashlib.sha256(entry["name"].encode()).hexdigest()
     )
     return list(enumerate(shuffled, 1))
 
@@ -267,11 +270,13 @@ def rank_all(
     today: date,
 ) -> list[Candidate]:
     """Order by `standing` (name -> label, number of stated musts without proof): fit, job proven,
-    partial, unknown (and pool candidates the judge skipped), assumption violated; then candidates
-    outside the pool; eliminated last. Among those that do the job, fewer open musts come first;
-    among those that fit, neglected tools (`quality.is_neglected`) come last; else the old order
-    stays. Up to `ESTABLISHED` well-used tools with at most one open must stand before neglected
-    ones that fit: a complete README and nine stars do not beat a tool that thousands rely on."""
+    partial, unknown (and pool candidates the judge skipped), assumption violated; then
+    candidates outside the pool; eliminated last. Among those that do the job, fewer open musts
+    come first; among those that fit, neglected tools (`quality.is_neglected`) come last. Among
+    equals a tool that does the whole job (`match` of the relevance check) comes before one that
+    does a part; else the old order stays. Up to `ESTABLISHED` well-used tools with at most one
+    open must stand before neglected ones that fit: a complete README and nine stars do not beat
+    a tool that thousands rely on."""
 
     def place(candidate: Candidate) -> tuple[int, int]:
         label_, open_musts = standing.get(candidate["name"], ("", 0))
@@ -281,7 +286,7 @@ def rank_all(
             return (RANK[label_], quality.is_neglected(candidate, today))
         return (RANK[label_], open_musts if label_ == "job_proven" else 0)
 
-    ranked = sorted(candidates, key=place)
+    ranked = sorted(candidates, key=lambda tool: (*place(tool), tool.get("match") == "part"))
     places = [place(candidate) for candidate in ranked]
     if (RANK["fit"], 1) not in places:
         return ranked

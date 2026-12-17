@@ -198,7 +198,7 @@ def test_judge_pool_takes_five_per_channel_and_cuts_the_extra_channels_at_the_li
         _names(result["candidates"][:40]) == _names(main_part)
         and len(result["candidates"]) == 40 + 11
     )
-    pool = _names(a for _, a in judging.pool(result["candidates"], result["channel_pool"]))
+    pool = _names(judging.pool(result["candidates"], result["channel_pool"]))
     assert set(pool) == set(_names(main_part[: judging.POOL])) | set(result["channel_pool"])
 
 

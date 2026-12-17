@@ -25,7 +25,6 @@ from builtalready.sources import (
     ecosystems,
     enrich,
     github_allowance,
-    github_batch,
     homebrew,
     needs,
     package_names,
@@ -120,7 +119,6 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     if judged:
         enrich.refresh(result, pool_names(result))  # channel candidates added later show once
-        github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
         try:
             judge.evaluate(result, deep=plan.deep)
         except errors.ERRORS as error:  # the list is kept; the result is incomplete
@@ -169,8 +167,8 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
 
 
 def pool_names(result: Result) -> list[str]:
-    """Names in the judge pool whose READMEs are read ahead: the first `judging.POOL` candidates
-    and the web, hub and channel names (the exact pool is built in `judge`)."""
+    """Names in the judge pool: the first `judging.POOL` candidates and the web, hub and channel
+    names (the exact pool is built in `judge`)."""
     extras = [
         web_candidate["name"] for web_candidate in (result.get("web") or {}).get("candidates", [])
     ]
