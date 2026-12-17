@@ -99,6 +99,13 @@ without a database server" nine other fitting wikis now stand before the only ac
 binary" Gitea stood ninth, because its README does not say that it is light. Since then the second look follows the README's
 link to the documentation, and Gitea is second.
 
+### Speed of the quick search: 0.7.1 and 0.7.2
+
+The missed limit led to a look at every step. Six new needs, both versions after each other, the first one changing, with
+empty caches and Claude for both model questions: median 28.6 s before and 16.8 s after, slowest 31.4 s and 18.2 s. With the
+same recorded answers of the model both versions return the same candidates in the same order. This is a measurement of the
+developer on one Mac, not a sealed exam; the missed limit stays in the table above.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 

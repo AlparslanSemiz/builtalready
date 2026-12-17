@@ -86,10 +86,11 @@ def scan(
 
     with run_scope(), search_budget.record() as budget:
         judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
+        ahead = slots.Ahead(embedded=plan.deep or not judged)
         if not plan.off and (plan.given is not None or judged or expansion.needs_model(query)):
             # the original query leaves a share of the search budget to the sub-queries
             with search_budget.with_model(query):
-                result = expansion.expand(query, single, plan=plan)
+                result = expansion.expand(query, single, plan=plan._replace(on_query=ahead.start))
             if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
                 slots.local_list_counts(result["candidates"])
                 ecosystems.add(result["candidates"], result["unavailable"])
@@ -98,12 +99,12 @@ def scan(
             if expansion.needs_model(query):
                 result["model"] = "model unavailable: off (--no-model)"
         sources = select_sources(data, area)
-        _verify(result, plan, any(source["scanner"] == "depsdev" for source in sources))
+        _verify(result, plan, ahead, any(source["scanner"] == "depsdev" for source in sources))
         registry_match.mark(data, result)
     return _finish(result, query, budget)
 
 
-def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
+def _verify(result: Result, plan: expansion.ModelPlan, ahead: slots.Ahead, depsdev: bool) -> None:
     """The steps after the search: web search and judge (if asked for), today's measures, extra
     channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
     query = result["query"]
@@ -114,7 +115,8 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
     modelled = "model" in result["sources_checked"]
     if modelled or judged or not semantic.applies(query):
         mode = "deep" if plan.deep else "pool" if judged else "check" if modelled else ""
-        slots.add(result, need_spec.channel_query(query, result), mode)
+        early = ahead if modelled else None  # without a model answer nothing was started
+        slots.add(result, need_spec.channel_query(query, result), mode, early)
     else:
         semantic.fuse(result, query)
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
@@ -135,15 +137,18 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
 
 
 def _score(result: Result) -> None:
-    """deps.dev facts for the final order: Scorecard and package names, at the same time."""
+    """deps.dev facts for the final order: Scorecard and package names, at the same time. The
+    names that `registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
     progress.progress("scoring: deps.dev, packages")
     candidates, unavailable = result["candidates"], result["unavailable"]
-    scores, names = concurrency.run_concurrently(
+    stale = [tool for tool in candidates[: render.SHOWN] if tool.get("catalog_stale")]
+    scores, names, _ = concurrency.run_concurrently(
         [
             functools.partial(
                 deps_dev.score_all, candidates, result["sources_checked"], unavailable
             ),
             functools.partial(package_names.add, candidates, unavailable),
+            functools.partial(enrich.moved_repos, stale),
         ]
     )
     scores.result()

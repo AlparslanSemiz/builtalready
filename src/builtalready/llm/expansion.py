@@ -113,6 +113,7 @@ class ModelPlan(NamedTuple):
     off: bool = False  # model path off (`--no-model`); the caller's spec still applies
     web: str | None = None  # web search family (`--deep`: both; the exam's web arm)
     deep: bool = False  # `--deep`: the judge's second look
+    on_query: Callable[[str], None] | None = None  # gets the model's first query at once
 
     @classmethod
     def build(cls, model: "Model") -> "ModelPlan":
@@ -194,6 +195,8 @@ def expand(
         else suggested
     )
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
+    if plan.on_query and suggested["queries"]:
+        plan.on_query(suggested["queries"][0])
     with search_budget.sub_queries(suggested["queries"]):
         extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
     names = _name_guess(query, suggested, result, with_spec)

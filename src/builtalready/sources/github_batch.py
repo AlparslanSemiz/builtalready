@@ -7,6 +7,7 @@ REST repo object (`rest_shape`), so callers see the same parsing. A repo that Gr
 resolves the old name to the new repo) and "unavailable" keep their meaning. Only the command turns
 this on (`enable`); the exam cache (`--cache`) and the tests see the old path."""
 
+import functools
 import hashlib
 import json
 import re
@@ -15,12 +16,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from builtalready.core import parsing
-from builtalready.infra import disk_cache, github_cli, net
+from builtalready.infra import concurrency, disk_cache, github_cli, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, read_json
 
 DAY = 24 * 3600
 METRIC_TTL, README_TTL, MISSING_TTL = 7 * DAY, 30 * DAY, DAY  # seconds
-BATCH = 50  # repos per GraphQL request (about 1 point)
+# Repos per GraphQL request (1 point of 5,000 an hour). GitHub answers small requests at the same
+# time much faster: 40 repos took 5.5 to 7.1 s in one request and 1.3 to 1.6 s in eight.
+BATCH = 5
 DISK_MAX = 50 * 1024 * 1024  # bytes: pruned at start (oldest first)
 REPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
 FIELDS = (
@@ -104,7 +107,6 @@ README_FRAGMENT = " ".join(
     f'k{i}: object(expression: "HEAD:{name}") {{ ... on Blob {{ text }} }}'
     for i, name in enumerate(README_NAMES)
 )
-README_BATCH = 25  # repos: README bodies are big, so fewer per request
 
 
 def query(names: Sequence[str], body: str | None = None) -> str:
@@ -141,6 +143,13 @@ def graphql(text_query: str) -> dict:
     except (Unavailable, *FORMAT_ERRORS):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:
+    """`read` for every `BATCH` names, at the same time (`net.in_turn` limits how many)."""
+    parts = [names[i : i + BATCH] for i in range(0, len(names), BATCH)]
+    jobs = [functools.partial(read, part) for part in parts]
+    return [future.result() for future in concurrency.run_concurrently(jobs)]
 
 
 def _batch_read(names: Sequence[str]) -> dict[str, str]:
@@ -194,14 +203,14 @@ def prefetch(names: Sequence[str]) -> None:
     missing = _missing(names, False)
     if not net.is_installed():
         return
-    for i in range(0, len(missing), BATCH):
-        for name, text in _batch_read(missing[i : i + BATCH]).items():
+    for answer in _in_batches(missing, _batch_read):
+        for name, text in answer.items():
             _put(f"repos/{name}", False, text)
 
 
 def prefetch_readmes(names: Sequence[str]) -> None:
     """Put the READMEs into the run cache ahead of time (if on, like `prefetch`): GraphQL requests
-    of `README_BATCH` repos with the name variants of `README_NAMES`. A repo where none is found
+    with the name variants of `README_NAMES`. A repo where none is found
     (docs/README, README.markdown, no repo) is left to the single REST `/readme` path, where the
     404 gets its meaning."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
@@ -209,18 +218,20 @@ def prefetch_readmes(names: Sequence[str]) -> None:
     missing = _missing(names, True)
     if not net.is_installed():
         return
-    for i in range(0, len(missing), README_BATCH):
-        chunk = missing[i : i + README_BATCH]
+
+    def read(chunk: Sequence[str]) -> None:
         data = graphql(query(chunk, README_FRAGMENT))
-        for j, name in enumerate(chunk):
-            if (text := readme_text(data.get(f"r{j}"))) is not None:
+        for i, name in enumerate(chunk):
+            if (text := readme_text(data.get(f"r{i}"))) is not None:
                 _put(f"repos/{name}/readme", True, text)
+
+    _in_batches(missing, read)
 
 
 def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str, str]]:
-    """Repo name → {file: text} of small files, by GraphQL requests of `README_BATCH` repos (if on,
-    like `prefetch`); a file that does not exist is absent. There is no REST path behind it, so a
-    failed request is sent once more."""
+    """Repo name → {file: text} of small files, by GraphQL requests (if on, like `prefetch`); a file
+    that does not exist is absent. There is no REST path behind it, so a failed request is sent once
+    more."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not net.is_installed():
         return {}
     names = [name for name in names if parsing.is_repo(name)]  # a web candidate may have no repo
@@ -229,13 +240,15 @@ def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str
         for i, file in enumerate(files)
     )
     found = {}
-    for start in range(0, len(names), README_BATCH):
-        chunk = names[start : start + README_BATCH]
+
+    def read(chunk: Sequence[str]) -> None:
         data = graphql(query(chunk, body)) or graphql(query(chunk, body))
         for i, name in enumerate(chunk):
             blobs = data.get(f"r{i}") or {}
             texts = {file: (blobs.get(f"f{j}") or {}).get("text") for j, file in enumerate(files)}
             found[name] = {file: text for file, text in texts.items() if isinstance(text, str)}
+
+    _in_batches(names, read)
     return found
 
 

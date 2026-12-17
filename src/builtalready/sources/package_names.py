@@ -30,9 +30,13 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
         if parsing.is_repo(candidate["name"]) and "packages" not in candidate
     ]
     names = [candidate["name"] for candidate in chosen]
-    manifests = github_batch.read_files(names, tuple(ownership.MANIFESTS))
-    github_batch.prefetch_readmes(names)
-    brewed = _homebrew_names() if chosen else {}
+    if not chosen:
+        return
+    with concurrency.pool(3) as pool:
+        files = pool.submit(github_batch.read_files, names, tuple(ownership.MANIFESTS))
+        readmes = pool.submit(github_batch.prefetch_readmes, names)
+        brewed, manifests = _homebrew_names(), files.result()
+        readmes.result()
     answers = concurrency.run_concurrently(
         [
             functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
