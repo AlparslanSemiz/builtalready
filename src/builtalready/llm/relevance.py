@@ -12,8 +12,10 @@ import functools
 import hashlib
 import json
 import os
+from datetime import date
 from typing import Any
 
+from builtalready.core import quality
 from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
@@ -52,9 +54,9 @@ def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
     return PROMPT.format(need=need, fence=fence, data=data)
 
 
-def sort(result: dict[str, Any], ask: calls.Asker | None = None) -> None:
-    """Order the first candidates: those that do the job, those that do a part, the others; each
-    gets its `match` (`yes`, `part` or `no`). Dead tools stay behind living ones."""
+def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:
+    """Order the first candidates: those that do the job (neglected ones last, as behind the
+    judge), those that do a part, the others; each gets its `match` (`yes`, `part` or `no`)."""
     checked = result["candidates"][:CHECKED]
     if not is_enabled() or len(checked) < 2:
         return
@@ -73,6 +75,12 @@ def sort(result: dict[str, Any], ask: calls.Asker | None = None) -> None:
     ranked = dict.fromkeys(answer.data["yes"], "yes")
     ranked |= {number: "part" for number in answer.data["part"] if number not in ranked}
     order = [number for number in ranked if number <= len(checked)]
+    order.sort(
+        key=lambda number: (
+            ranked[number] == "part",
+            quality.is_neglected(checked[number - 1], today),
+        )
+    )
     order += [number for number in range(1, len(checked) + 1) if number not in ranked]
     result["candidates"][: len(checked)] = [
         checked[number - 1] | {"match": ranked.get(number, "no")} for number in order

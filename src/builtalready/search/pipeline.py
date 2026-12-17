@@ -122,8 +122,9 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
             result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
     elif "model" in result["sources_checked"]:
         progress.progress("checking: which candidates do the job")
-        relevance.sort(result)
-        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
+        today = datetime.now(UTC).date()
+        relevance.sort(result, today)
+        result["candidates"] = demote_dead(result["candidates"], today)
     if depsdev:
         _score(result)
 
