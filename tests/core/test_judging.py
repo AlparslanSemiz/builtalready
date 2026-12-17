@@ -4,6 +4,8 @@ assumption only affects order, unknown never eliminates; "use" needs the job and
 proven; a proven job with an unknown stated must gives "verify"; no proof with sound coverage gives
 "no-strong-candidate", broken coverage gives "inconclusive"."""
 
+from datetime import date
+
 from builtalready.core import judging, spec_rules, verdict
 
 SPEC = spec_rules.merge(
@@ -21,6 +23,15 @@ CONDITION = [
     *spec_rules.conditions(SPEC),
 ]
 # C1 job (stated), C2 lint (stated), C3 cli (assumed), C4 no Node.js (stated), C5 no GUI (assumed)
+
+TODAY = date(2026, 12, 17)
+
+
+def apply_answer(result, pool, conditions, answer):
+    """The judge's answer through the same steps as in `llm/judge.py`, without a second look."""
+    judgment = verdict.judge_all(pool, conditions, answer.data)
+    broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
+    return verdict.conclude(result, (pool, conditions, TODAY), judgment, broken)
 
 
 def candidate(name, description="", readme="", stars=99999):
@@ -105,7 +116,8 @@ def test_stated_musts_decide_use_assumed_ones_do_not():
         "k": "partial",
         "i": "job_proven",
     }
-    in_order = judging.rank_all([candidate(a) for a in names], labels, set(names) - {"d"})
+    standing = {name: (label, 0) for name, label in labels.items()}
+    in_order = judging.rank_all([candidate(a) for a in names], standing, set(names) - {"d"}, TODAY)
     # d is outside the pool
     assert [a["name"] for a in in_order] == ["u", "i", "k", "b", "v", "d", "e"]
 
@@ -124,7 +136,7 @@ def _apply(result, items, unreadable=(0, 0, 0)):
     identity = {a["name"]: i for i, a in h}
     data = {"items": [{"id": identity[name], "checks": c, "why": "w"} for name, c in items]}
     data["items"].append({"id": 39, "checks": [], "why": "made-up id"})
-    return verdict.apply(result, h, CONDITION, verdict.Answer(data, *unreadable))
+    return apply_answer(result, h, CONDITION, verdict.Answer(data, *unreadable))
 
 
 TEXT = "a markdown linter cli"
@@ -255,7 +267,7 @@ def test_quote_tolerates_formatting_and_a_repeated_id_counts_once():
             {"id": 1, "checks": [IS, LINT], "why": "second"},
         ]
     }
-    result = verdict.apply(s, h, CONDITION, verdict.Answer(data))
+    result = apply_answer(s, h, CONDITION, verdict.Answer(data))
     assert result["labels"] == {"o/a": "unknown"}
     assert s["candidates"][0]["judge"] == "unknown: first"
 
@@ -318,3 +330,44 @@ def test_limitation_at_the_end_of_the_readme_reaches_the_judge():
     assert judging.limitations("It supports everything.\n" * 5) == ""
     long = judging.limitations("This long feature is not supported " + "a" * 390 + "\n")
     assert len(long) <= judging.LIMIT_MAX // 2
+
+
+def _tool(name, stars, **fields):
+    made = candidate(name, "lint markdown", stars=stars)
+    return made | {"license": "MIT", "last_push": "2026-12-01", "archived": False} | fields
+
+
+def test_order_inside_the_labels():
+    """Seen in real runs: nine stars and a complete README came before restic, and tools with most
+    conditions proven came behind ones with none. A used tool that fits is never passed, and a
+    famous tool with two open conditions passes nobody."""
+    tools = [
+        _tool("o/unused", 3),
+        _tool("o/stale", 900, last_push="2021-01-01"),
+        _tool("o/vague", 90_000),
+        _tool("o/famous", 30_000),
+        _tool("o/small", 60),
+        _tool("o/fits", 40),
+    ]
+    standing = {"o/unused": ("fit", 0), "o/stale": ("fit", 0), "o/fits": ("fit", 0)}
+    standing |= dict.fromkeys(("o/famous", "o/small"), ("job_proven", 1))
+    standing |= {"o/vague": ("job_proven", 2)}
+    ranked = judging.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
+    assert [tool["name"] for tool in ranked] == [
+        "o/fits", "o/famous", "o/unused", "o/stale", "o/small", "o/vague",
+    ]  # fmt: skip
+
+
+def test_use_becomes_verify_when_only_neglected_tools_fit():
+    tools = [_tool("o/unused", 3), _tool("o/famous", 30_000)]
+    result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}
+    states = {"o/unused": {1: "met", 2: "met"}, "o/famous": {1: "met", 2: "unknown"}}
+    labels = {"o/unused": ("fit", 2), "o/famous": ("job_proven", 1)}
+    pool = list(enumerate(tools, 1))
+    conditions = [{"kind": "job", "text": "backup", "origin": "stated"},
+                  {"kind": "must", "text": "S3", "origin": "stated"}]  # fmt: skip
+    judge = verdict.conclude(result, (pool, conditions, TODAY), (labels, states), [])
+    assert judge["verdict"] == "verify" and judge["details"]["candidate"] == "o/famous"
+    assert judge["details"]["fit_but_neglected"] == ["o/unused"]
+    line = verdict.summary_line(judge)
+    assert "VERIFY: o/famous: S3; proven for everything but neglected or unused: o/unused" in line

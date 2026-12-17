@@ -11,12 +11,14 @@ maintainer has reviewed and approved it.
 - [ ] Name the package to install next to the repository, after checking that the package really belongs to it
 
 ## Works when a model is busy
-- [ ] Third model family (Gemini CLI) when Codex and Claude have reached their limits
+- [ ] Third model family when Codex and Claude have reached their limits. The Gemini CLI no longer serves personal accounts;
+      its successor, the Antigravity CLI, returns structured answers. First prove that its tools can be switched off
 - [ ] Better results without any model: other languages, rare words, synonyms (on 45 lesser-known tools the top 10 has the
       right one 7 times without a model and 23 times with one)
 - [ ] Say early that limits are reached instead of after the search
 
 ## Finds more
+- [ ] Cover more small repositories: the fresh catalog has about half of those with 10 to 49 stars
 - [ ] More sources: PyPI, Go, Maven, Docker Hub, GitLab, Codeberg, MCP registries, VS Code and JetBrains marketplaces
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News

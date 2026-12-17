@@ -14,7 +14,7 @@ import pytest
 
 from builtalready.builders import catalog_builder
 from builtalready.cli import find
-from builtalready.core import judging, ranking, render, spec_rules
+from builtalready.core import judging, quality, render, spec_rules
 from builtalready.core.parsing import empty_candidate
 from builtalready.infra.net import Unavailable
 from builtalready.llm import judge
@@ -88,7 +88,7 @@ def test_fresh_candidate_enters_the_slot_after_verification_404_drops_archived_g
     incoming = result["candidates"][9]
     assert incoming["stars"] == 10 and incoming["extra_channel"] and "catalog" not in incoming
     assert incoming["sources"].count("extra channel: fresh") == 1  # not repeated in round two
-    assert "archived" in ranking.quality_notes(incoming, date(2026, 12, 16))  # note in the table
+    assert "archived" in quality.quality_notes(incoming, date(2026, 12, 16))  # note in the table
     assert call == fresh[:2] and result["not_found"] == [fresh[0]]  # 404 dropped, next one came
 
 

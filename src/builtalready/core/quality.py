@@ -1,0 +1,52 @@
+"""Signs of quality that need no model: maintenance, license and use (pure)."""
+
+import re
+from datetime import date
+
+from builtalready.core.parsing import Candidate
+
+
+def last_date(candidate: Candidate) -> date | None:
+    """Return the later of the last release and the last push, or None."""
+    dates = [candidate.get(field) for field in ("last_release", "last_push")]
+    valid = [
+        text for text in dates if isinstance(text, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", text)
+    ]
+    return date.fromisoformat(max(valid)) if valid else None
+
+
+def quality_notes(candidate: Candidate, today: date) -> list[str]:
+    """Return notes that push a candidate down without eliminating it: archived, no update for 2
+    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents)."""
+    last = last_date(candidate)
+    stars = candidate.get("stars")
+    sign_of_use = any(
+        isinstance(candidate.get(field), int) and candidate[field] > 0
+        for field in ("monthly_downloads", "dependents", "awesome", "brew_installs")
+    )
+    checks = [
+        ("archived", bool(candidate.get("archived"))),
+        ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
+        # GitHub did not detect one; that does not mean there is none
+        ("no license detected", candidate.get("license") == "none"),
+        ("unclear license", candidate.get("license") == "NOASSERTION"),
+        ("no sign of use", isinstance(stars, int) and stars < 20 and not sign_of_use),
+    ]
+    return [note for note, applies in checks if applies]
+
+
+NEGLECTED = {"archived", "no update for 2 years", "no sign of use"}
+
+
+def is_neglected(candidate: Candidate, today: date) -> bool:
+    """Tell whether nobody seems to use or maintain the tool (licenses are another matter)."""
+    return not NEGLECTED.isdisjoint(quality_notes(candidate, today))
+
+
+def is_established(candidate: Candidate, today: date) -> bool:
+    """Tell whether many people rely on the tool and it is maintained: one strong sign is enough."""
+    signs = {"stars": 1000, "monthly_downloads": 20_000, "dependents": 100, "awesome": 3}
+    return not is_neglected(candidate, today) and any(
+        isinstance(candidate.get(field), int) and candidate[field] >= least
+        for field, least in signs.items()
+    )

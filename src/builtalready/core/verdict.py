@@ -4,7 +4,8 @@ The judge's answer becomes evidence (`judging`), candidates are ranked again and
 from code, not from what the model says:
 - `use`: one candidate has proof for the job AND every stated must, and no stated violation;
 - `verify`: a candidate is proven to do the job but a stated must is unknown (the header names the
-  candidate and the conditions to check);
+  candidate and the conditions to check); also when only neglected or unused tools have proof for
+  everything and a well-used one does the job;
 - `partial`: no candidate is proven to do the job, but one (not eliminated) proves a must;
 - `no-strong-candidate`: no judged candidate is proven to do the job and coverage is sound. A
   search cannot prove absence; this is the honest answer. The line gives the judged, unproven
@@ -23,12 +24,12 @@ from builtalready.core.coverage import missing_sources
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
 from builtalready.core.prerequisites import heavy
-from builtalready.core.ranking import quality_notes
+from builtalready.core.quality import quality_notes
 from builtalready.core.spec_rules import Condition
 
 Labels = dict[str, tuple[str, int]]  # name → (label, number of musts met)
 Judgment = tuple[Labels, dict[str, dict[int, str]]]  # labels and condition states
-Context = tuple[list[tuple[int, Candidate]], list[Condition]]  # pool and conditions
+Context = tuple[list[tuple[int, Candidate]], list[Condition], date]  # pool, conditions, today
 UNREADABLE_RATIO, UNPROVEN_NAMES = 0.2, 5
 NEW = 30  # days: a younger repository is shown with a warning
 SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
@@ -122,27 +123,24 @@ def decide(labels: Labels, broken: list[str]) -> str:
     return "inconclusive" if broken else "no-strong-candidate"
 
 
-def apply(
-    result: dict[str, Any],
-    pool: list[tuple[int, Candidate]],
-    conditions: list[Condition],
-    answer: Answer,
-) -> dict[str, Any]:
-    """Apply the judge's answer: labels, new order, verdict and coverage summary."""
-    judgment = judge_all(pool, conditions, answer.data)
-    return conclude(
-        result, (pool, conditions), judgment, coverage(result, len(judgment[0]), len(pool), answer)
-    )
-
-
 def conclude(
     result: dict[str, Any], context: Context, judgment: Judgment, broken: list[str]
 ) -> dict[str, Any]:
-    """Build order, verdict, counts and details from the labels (the second look uses this too)."""
-    (pool, conditions), (labels, states) = context, judgment
+    """Build order, verdict, counts and details from the labels (the second look uses this too).
+    If a well-used tool with an open condition leads (`judging.rank_all`), "use" becomes "verify"
+    and the details name the neglected tools that fit."""
+    (pool, conditions, today), (labels, states) = context, judgment
     plain_labels = {name: label for name, (label, _) in labels.items()}
+    musts = judging.stated_requirements(conditions)
+    standing = {
+        name: (label, sum(states[name][i] == "unknown" for i in musts))
+        for name, label in plain_labels.items()
+    }
     result["candidates"] = judging.rank_all(
-        result["candidates"], plain_labels, {candidate["name"] for _, candidate in pool}
+        result["candidates"],
+        standing,
+        {candidate["name"] for _, candidate in pool},
+        today,
     )
     decision = decide(labels, broken)
     leading = next(
@@ -164,6 +162,9 @@ def conclude(
     if leading is None:
         return summary
     details_ = details(leading["name"], conditions, states[leading["name"]])
+    if decision == "use" and plain_labels[leading["name"]] != "fit":
+        fits = [name for name, label in plain_labels.items() if label == "fit"]
+        summary["verdict"], details_["fit_but_neglected"] = "verify", fits
     return summary | {"details": details_ | {"full_readme": bool(leading.get("full_readme"))}}
 
 
@@ -186,12 +187,14 @@ def summary_line(judge: dict[str, Any]) -> str:
     count, cover, detail = judge["counts"], judge["coverage"], judge.get("details") or {}
     excluded = ", ".join(detail.get("exclusions_unknown", []))
     closing = f"; no data on these exclusions for the first one: {excluded})" if excluded else ")"
+    neglected = ", ".join(detail.get("fit_but_neglected", []))
+    neglected = f"; proven for everything but neglected or unused: {neglected}" if neglected else ""
     full_note = " (no proof in the full README)" if detail.get("full_readme") else ""
     head = {
         "use": f"USE ({count.get('fit', 0)} candidate(s) proven for the job and every stated "
         f"condition{closing}",
         "verify": f"CANDIDATE FOUND, VERIFY: {detail.get('candidate')}: "
-        f"{', '.join(detail.get('verify', []))}{full_note}",
+        f"{', '.join(detail.get('verify', []))}{full_note}{neglected}",
         "partial": "TAKE A PART OR FORK (no candidate is proven to do the job, some match partly)",
         "no-strong-candidate": (
             f"NO STRONG CANDIDATE (judged {cover['judged']}, unproven "

@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import parsing, ranking
+from builtalready.core import parsing, quality, ranking
 
 DICTIONARY = {
     "filler": ["to", "a", "tool"],
@@ -100,8 +100,8 @@ def test_quality_notes_are_a_clear_penalty_not_elimination():
     good["license"], weak["license"] = "MIT", "NOASSERTION"
     for a in (good, weak):
         a["sources"] = ["github-search"]
-    assert ranking.quality_notes(good, TODAY) == []
-    assert ranking.quality_notes(weak, TODAY) == [
+    assert quality.quality_notes(good, TODAY) == []
+    assert quality.quality_notes(weak, TODAY) == [
         "no update for 2 years",
         "unclear license",
         "no sign of use",

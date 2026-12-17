@@ -55,6 +55,18 @@ mean reciprocal rank, unmeasured questions, and an exact McNemar test against th
 | Speed | 110 | median of a deep search | 136 s | 180 s | passed |
 | | | 95th percentile of a quick search | 26 s | 60 s | passed |
 
+Everyday needs, 17 December 2026, the code between 0.4.0 and 0.5.0: is the first result what an experienced engineer would
+choose? 20 needs such as "back up a Linux server to S3" or "python retry backoff". The questions were written by the
+developer of the tool, before any of them was searched, so this is weaker evidence than a sealed exam.
+
+| | First place | Top 3 | A tool that breaks a condition in the top 3 |
+|---|---|---|---|
+| Deep search, sentence | 17 (limit 14) | 19 (limit 18) | 0 (limit 1) |
+| Quick search, a few words | 17 | 20 | not asked |
+
+With one model family: when Codex had reached its limit, 20 of the 40 lesser-known questions ran again with Claude alone.
+The right tool was in the top 10 13 times instead of 14, and in the top 3 12 times instead of 14.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 

@@ -84,6 +84,10 @@ ones.
 | Deep search, 20 needs with conditions | top 10: 20, top 3: 18, a tool that breaks a condition in the top 3: 0 | 18, 16, 2 |
 | Deep search, 30 needs believed to have no tool | wrong "use": 1 | 2 |
 
+For 20 everyday needs ("back up a Linux server to S3", "python retry backoff") the first result was a well-known, fitting
+tool 17 times, in quick and in deep searches. The developer of builtalready wrote these questions, so count them as a hint,
+not as proof.
+
 An earlier version missed one limit of an exam with conditions; the cause was fixed and a new exam written. It does not
 find everything: new tools that nobody has written about yet are the common misses. builtalready never claims that a tool
 does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](docs/evaluation.md) explains
@@ -98,5 +102,5 @@ user agent is neutral. `--no-model` keeps your words away from any model. Detail
 ## Documentation
 
 [Architecture](docs/architecture.md) · [JSON output](docs/json-output.md) · [Your own registry](docs/registry.md) ·
-[Configuration](docs/configuration.md) ·  [Data sources and licenses](docs/data-sources.md) ·
+[Configuration](docs/configuration.md) · [Data sources and licenses](docs/data-sources.md) ·
 [Evaluation](docs/evaluation.md) · [Contributing](CONTRIBUTING.md)
