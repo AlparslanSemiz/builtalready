@@ -10,8 +10,22 @@ maintainer has reviewed and approved it.
       longer counted as a condition
 - [ ] Packages: container images (for self-hosted services the image is what you install; only 5 of 25 READMEs name it, so
       another source is needed), Hex and pub.dev
-- [ ] More requests for the comparison "agent with and without the skill" (two so far), with the size of the own code as the
+- [ ] More requests for the comparison "agent with and without the skill" (five so far), with the size of the own code as the
       result
+
+- [ ] Quick search for the way agents ask ("open source Calendly alternative, self-hosted"): rare words must count more than
+      common ones, and famous but unrelated repositories must not lead (in progress, with a new exam of 64 such needs)
+- [ ] A verdict "use" for a tool with one star needs a clear warning
+
+## Ideas from similar tools
+Found with builtalready itself on 17 December 2026; all of them are young and have fewer than 50 stars.
+- [ ] A local re-ranker for the first candidates when no model is free
+      ([RepoRadar](https://github.com/Panther114/RepoRadar) does this after its embedding search)
+- [ ] A look for hidden malicious code before something is installed
+      ([legwork](https://github.com/kumarganduri/legwork) reports 3 malicious ones among its first 18 repositories)
+- [ ] "Contribute" as an answer next to use, part, fork and build, and a package in the Agent Plugins format
+      ([github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse))
+- [ ] How others use a library, from code search ([fossick](https://github.com/Lipdog/fossick-mcp))
 
 ## Works when a model is busy
 - [ ] Third model family when Codex and Claude have reached their limits. The Gemini CLI no longer serves personal accounts;
