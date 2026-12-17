@@ -113,7 +113,7 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
     judged = not plan.off and need_spec.is_enabled(plan.deep)
     modelled = "model" in result["sources_checked"]
     if modelled or judged or not semantic.applies(query):
-        mode = "deep" if plan.deep else "pool" if judged else ""
+        mode = "deep" if plan.deep else "pool" if judged else "check" if modelled else ""
         slots.add(result, need_spec.channel_query(query, result), mode)
     else:
         semantic.fuse(result, query)
@@ -129,6 +129,7 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
         progress.progress("checking: which candidates do the job")
         today = datetime.now(UTC).date()
         relevance.sort(result, today)
+        enrich.refresh(result)  # candidates of the channels come with stale measures
         result["candidates"] = demote_dead(result["candidates"], today)
     if depsdev:
         _score(result)

@@ -26,7 +26,8 @@ from builtalready.sources import catalog, enrich, hub_index
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table
 NEIGHBORS_OF_TOP, NEIGHBORS_PER = 2, 3  # leading candidates with neighbors; neighbors per candidate
-Mode = Literal["", "pool", "deep"]  # pool: judged run; deep: pool and the embeddings channel
+# pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
+Mode = Literal["", "pool", "deep", "check"]
 
 
 class Prepared(NamedTuple):
@@ -207,11 +208,13 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
 
 def add(result: dict[str, Any], query: str, mode: Mode = "") -> None:
     """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
-    neighbors also go to the judge pool, and in `deep` mode the embeddings channel too."""
-    prepared = prepare(query, list(result["candidates"]), mode == "deep")
+    neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
+    the relevance check; `deep` and `check` use the embeddings channel too."""
+    prepared = prepare(query, list(result["candidates"]), mode in ("deep", "check"))
     _place(result, prepared)
     if mode:
-        channels.into_pool(result, prepared.lists)
+        channels.into_pool(result, prepared.lists, for_check=mode == "check")
+    if mode in ("pool", "deep"):
         add_neighbors(result)
 
 

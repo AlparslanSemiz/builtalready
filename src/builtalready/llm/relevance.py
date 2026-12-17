@@ -1,12 +1,13 @@
 """The relevance check of a quick search: one short model question about the first candidates.
 
-Words and stars cannot tell a meeting scheduler from a job scheduler or from a famous project whose
-description shares two words with the need. One question about the first `CHECKED` candidates (name
-and description, no stars, no README; about 4 seconds) can. Measured offline on recorded lists: for
-45 lesser-known tools the right one is first 34 times instead of 25 and in the top 3 40 times
-instead of 33. Descriptions are untrusted, so they stand inside a fence, and the answer can only
-change the order. Without an answer the order stays as it is; the result is not incomplete. A deep
-search has the judge instead."""
+Words and stars cannot tell a meeting scheduler from a job scheduler or from a famous project
+whose description shares two words with the need. One question about the first `CHECKED`
+candidates and the best of the extra channels (name and description, no stars, no README; about 4
+seconds) can. Measured offline on recorded lists: for 45 lesser-known tools the right one is first
+38 times instead of 25; for queries of real agents the first five hold 78 % of the fitting tools
+they could hold instead of 37 %. Descriptions are untrusted, so they stand inside a fence, and the
+answer can only change the order. Without an answer the order stays as it is; the result is not
+incomplete. A deep search has the judge instead."""
 
 import functools
 import hashlib
@@ -20,6 +21,7 @@ from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
 TIMEOUT = 25  # seconds per family
+HELPFUL = ("yes", "part")
 VERSION = "1"  # bump when the prompt changes
 PROMPT = """A developer needs: {need}
 
@@ -54,10 +56,18 @@ def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
     return PROMPT.format(need=need, fence=fence, data=data)
 
 
+def pool(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """The first `CHECKED` candidates and those of the extra channels (`channel_pool`)."""
+    first, others = result["candidates"][:CHECKED], result["candidates"][CHECKED:]
+    wanted = {name.lower() for name in result.get("channel_pool", [])}
+    return [*first, *(candidate for candidate in others if candidate["name"].lower() in wanted)]
+
+
 def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:
-    """Order the first candidates: those that do the job (neglected ones last, as behind the
-    judge), those that do a part, the others; each gets its `match` (`yes`, `part` or `no`)."""
-    checked = result["candidates"][:CHECKED]
+    """Order the list: candidates that do the job (neglected ones last, as behind the judge), those
+    that do a part, then all others as they were. Each one that was asked about gets its `match`
+    (`yes`, `part` or `no`)."""
+    checked = pool(result)
     if not is_enabled() or len(checked) < 2:
         return
     prompt = build_prompt(result["query"], checked)
@@ -72,16 +82,13 @@ def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) ->
         routing.record(result, "relevance", "-", [str(error)])
         return
     routing.record(result, "relevance", answer.family, answer.failed)
-    ranked = dict.fromkeys(answer.data["yes"], "yes")
-    ranked |= {number: "part" for number in answer.data["part"] if number not in ranked}
-    order = [number for number in ranked if number <= len(checked)]
-    order.sort(
-        key=lambda number: (
-            ranked[number] == "part",
-            quality.is_neglected(checked[number - 1], today),
-        )
-    )
-    order += [number for number in range(1, len(checked) + 1) if number not in ranked]
-    result["candidates"][: len(checked)] = [
-        checked[number - 1] | {"match": ranked.get(number, "no")} for number in order
+    matches = dict.fromkeys(answer.data["yes"], "yes")
+    matches |= {number: "part" for number in answer.data["part"] if number not in matches}
+    for number, candidate in enumerate(checked, 1):
+        candidate["match"] = matches.get(number, "no")
+    helpful = [checked[number - 1] for number in matches if number <= len(checked)]
+    helpful.sort(key=lambda tool: (tool["match"] == "part", quality.is_neglected(tool, today)))
+    result["candidates"] = [
+        *helpful,
+        *(candidate for candidate in result["candidates"] if candidate.get("match") not in HELPFUL),
     ]
