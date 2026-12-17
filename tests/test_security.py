@@ -13,7 +13,7 @@ import urllib.request
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import github_urls, parsing, recipe_text
+from builtalready.core import github_urls, package_records, parsing, recipe_text
 from builtalready.infra import disk_cache, json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
 from builtalready.llm import calls, expansion
@@ -111,7 +111,7 @@ def _result(candidates, model="", **extra):
 
 
 def test_npm_description_escape_sequences_do_not_reach_the_table():
-    candidate = parsing.npm_candidate(
+    candidate = package_records.npm_candidate(
         {"package": {"name": "evil-lint", "description": OSC52 + "\x1b[2J\x9b2Jfast lint"}},
         github_urls.github_repo,
     )
@@ -374,7 +374,7 @@ def test_github_address_is_recognized_by_its_real_host(address, repo):
 
 def test_package_repo_with_a_fake_host_is_not_a_github_candidate():
     npm = {"package": {"name": "gl", "links": {"repository": "https://notgithub.com/a/b"}}}
-    assert parsing.npm_candidate(npm, github_urls.github_repo)["name"] == "gl"
+    assert package_records.npm_candidate(npm, github_urls.github_repo)["name"] == "gl"
     assert (
         recipe_text.github_name("see <https://evil.example/github.com/a/b> or notgithub.com/c/d")
         is None

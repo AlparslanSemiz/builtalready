@@ -12,7 +12,7 @@ import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 
-from builtalready.core import github_urls, parsing, ranking
+from builtalready.core import github_urls, package_records, parsing, ranking
 from builtalready.infra import disk_cache, errors, json_schema
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
@@ -164,13 +164,17 @@ def search_packages(query: str, record: str) -> list[parsing.Candidate]:
             return []
         address = f"https://registry.npmjs.org/-/v1/search?text={text}&size={PACKAGE_MAX}"
         found = read_json(read_https(address)).get("objects", [])
-        candidates = [parsing.npm_candidate(package, github_urls.github_repo) for package in found]
+        candidates = [
+            package_records.npm_candidate(package, github_urls.github_repo) for package in found
+        ]
     elif language not in (None, "rust"):
         return []
     else:
         address = f"https://crates.io/api/v1/crates?q={text}&per_page={PACKAGE_MAX}"
         found = read_json(read_https(address)).get("crates", [])
-        candidates = [parsing.crate_candidate(crate, github_urls.github_repo) for crate in found]
+        candidates = [
+            package_records.crate_candidate(crate, github_urls.github_repo) for crate in found
+        ]
     return [candidate | {"rrf": ranking.rrf(rank)} for rank, candidate in enumerate(candidates, 1)]
 
 
