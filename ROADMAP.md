@@ -29,7 +29,7 @@ Found with builtalready itself on 17 December 2026; all of them are young and ha
       right one 7 times without a model and 23 times with one)
 
 ## Finds more
-- [ ] Cover more small repositories: the fresh catalog has about half of those with 10 to 49 stars
+- [ ] Small repositories without a push in two years, and those with fewer than 10 stars: worth their size?
 - [ ] More sources: PyPI, Go, Maven, Docker Hub, GitLab, Codeberg, MCP registries, VS Code and JetBrains marketplaces
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News

@@ -2,7 +2,7 @@
 
 **Find the existing open-source tool before you write your own.**
 
-You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.5 million repositories,
+You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.8 million repositories,
 about 900 curated lists and, in deep mode, the web. It returns a ranked list with the facts you need to decide:
 what the tool does, who uses it, how alive it is, its license, which of your conditions are proven, and the name of the
 package that really belongs to it.
@@ -32,7 +32,7 @@ Optional, but each one makes the results better:
 |---|---|
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
-| `builtalready setup` | builds the local data files (about 1.1 GB, 30 minutes) |
+| `builtalready setup` | builds the local data files (about 1.3 GB, 30 minutes) |
 
 `setup` needs one more package: `uv tool install "builtalready[build] @ git+https://github.com/AlparslanSemiz/builtalready"`.
 With `builtalready[build,embeddings]` and `setup --embeddings` deep mode also searches by meaning.
