@@ -98,6 +98,7 @@ def tara(
             with butce.modelli(sorgu):  # özgün sorgu alt sorgulara pay bırakır
                 sonuc = km.genislet(sorgu, tek, on=on)
             if "model" in sonuc["bakilan_kaynaklar"]:  # alt sorgular hafifti: birleşimde bir kez
+                ky.liste_izi(sonuc["adaylar"])
                 zg.ekosistem(sonuc["adaylar"], sonuc["taranamadi"])
         else:
             sonuc = km.amac.modelsiz(sorgu, tek, on.girdi)
@@ -185,6 +186,7 @@ def _tara(veri: dict[str, Any], sorgu: str, kol: str | None, yildizli: bool) -> 
     komsu = [] if hafif else kc.komsu_tara(sorgu, adaylar, terim, (bakilan, taranamadi, yok))
     sirali = sirala(adaylar.values(), terim, bugun)
     if not hafif and any(k["tarama"] == "ecosystems" for k in secilen):
+        ky.liste_izi(sirali)
         zg.ekosistem(sirali, taranamadi)
         sirali = sirala(sirali, terim, bugun)
     return {

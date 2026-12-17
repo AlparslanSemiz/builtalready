@@ -10,6 +10,7 @@ kanal adayları (`kucuk.havuza`) ve dizin komşuları (`komsu_ekle`) hakem havuz
 gömme kanalı da. Dizin kapalı (`kaynak_dizini.acik`), kanal dosyaları ya da gömme paketi yoksa
 sonuç ek kanalsızla aynı."""
 
+import contextlib
 import functools
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple, cast
@@ -190,6 +191,18 @@ def _yerlestir(sonuc: dict[str, Any], hazir: Hazir) -> None:
             uygulanamaz["kaynak-dizini"] = str(e)[:120]
     if uygulanamaz:
         sonuc.setdefault("uygulanamaz", {}).update(uygulanamaz)
+
+
+def liste_izi(adaylar: list[Aday]) -> None:
+    """Adayın kaç bağımsız awesome listesinde geçtiği (`awesome`; sıra puanı) yerel dizinden:
+    `zengin.ekosistem` dolu alan için uzaktaki siteye sormaz (ölçüm 17.12: tek istek 34 sn'ye
+    çıkıyordu). Dizin yoksa dokunmaz, site yedek kalır."""
+    if not kd.acik():
+        return
+    with contextlib.suppress(Uygulanamaz):
+        kd.liste_sayilari(adaylar)
+        for a in adaylar:
+            a["awesome"] = a.get("listede", 0)
 
 
 def komsu_ekle(sonuc: dict[str, Any]) -> None:

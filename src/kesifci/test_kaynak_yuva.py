@@ -18,6 +18,7 @@ from kesifci._dis import Taranamadi, ag
 from kesifci.conftest import ORTAK, sahte_github
 from kesifci.conftest import kaynak_satiri as _s
 from kesifci.kaynak_okur import Satir
+from kesifci.kurallar.temel import bos_aday
 
 
 def _kucuk_dizin(tmp_path, satirlar):
@@ -306,3 +307,21 @@ def test_canli_dogrulama_sorgu_basina_en_cok_dort_ilk_tur_eszamanli(monkeypatch,
     ky.ekle(sonuc, "split pdf")
     assert len(cagri) == ky.DOGRULANACAK and sonuc["adaylar"] == _sonuc(12)["adaylar"]
     assert {"repos/o/d0", "repos/o/d1", f"repos/{taze[0]}"} == set(cagri[:3])
+
+
+def test_liste_izi_yerelden_gelince_uzak_siteye_sorulmaz(dizin, monkeypatch):
+    """Awesome sayısı yerel dizinden (17.12: uzaktaki tek istek 34 sn'ye çıkıyordu); dizin
+    kapalıyken site yedek kalır."""
+    sorulan = []
+    monkeypatch.setattr(ky.zg, "_eco", lambda adres, tur=dict: sorulan.append(adres))
+    monkeypatch.setattr(kd, "dizin_yolu", lambda: dizin)
+    ad = "restic/restic"
+    adaylar = [bos_aday(a, f"https://github.com/{a}") | {"yildiz": 5} for a in (ad, "o/yok")]
+    ky.liste_izi(adaylar)
+    ky.zg.ekosistem(adaylar, {})
+    assert [a["awesome"] for a in adaylar] == [2, 0] and sorulan == []
+    monkeypatch.setenv("KESIF_KAYNAK_DIZINI", "0")
+    kapali = [bos_aday(ad, f"https://github.com/{ad}") | {"yildiz": 5}]
+    ky.liste_izi(kapali)
+    ky.zg.ekosistem(kapali, {})
+    assert "awesome" not in kapali[0] and len(sorulan) == 1 and "awesome.ecosyste" in sorulan[0]

@@ -1,4 +1,6 @@
-# kesifci (alpha)
+# kesifci (alpha, arşiv)
+
+> Geliştirme İngilizce `toolscout` reposunda sürüyor; burası geçmişiyle birlikte saklanır.
 
 Yazmadan önce hazır araç arar: "bunu biri yapmış mı?" sorusuna aday listesi ve kanıt verir.
 Lonca'nın `omurga once-var-mi` komutu olarak doğdu (14-16.12.2026), geçmişiyle buraya taşındı.

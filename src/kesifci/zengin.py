@@ -150,7 +150,8 @@ def _eco(adres: str, tur: type = dict) -> Any:  # JSON gövdesi
 
 def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None:
     """İlk `EKOSISTEM_AZAMI` GitHub adayına ecosyste.ms: dilinin en çok indirilen paketinden son
-    sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde. Hata aday başına not olur, öteki
+    sürüm, indirme, bağımlı; awesome listelerinde kaç bölümde (`awesome` yerel dizinden dolduysa
+    sorulmaz: `kaynak_yuva.liste_izi`). Hata aday başına not olur, öteki
     adayların gelmiş verisi atılmaz (istekler zaten eşzamanlı gitti); sonuçlar sırayla işlenir."""
     secilen = [a for a in adaylar if isinstance(a["yildiz"], int)][:EKOSISTEM_AZAMI]
     isler: list[Callable[[], Any]] = []
@@ -160,7 +161,9 @@ def ekosistem(adaylar: Iterable[temel.Aday], taranamadi: dict[str, str]) -> None
         paket = f"{ECO}{depo}&ecosystem={eko}&{ECO_SIRA}"
         isler += [
             functools.partial(_eco, paket, list) if eko else lambda: None,
-            functools.partial(_eco, AWESOME + urllib.parse.urlencode({"url": a["link"]})),
+            functools.partial(_eco, AWESOME + urllib.parse.urlencode({"url": a["link"]}))
+            if "awesome" not in a
+            else lambda: None,
         ]
     cevaplar = kk.eszamanli(isler)
     for a, paket_cevabi, awesome in zip(secilen, cevaplar[::2], cevaplar[1::2], strict=True):
