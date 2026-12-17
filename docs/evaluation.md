@@ -70,6 +70,26 @@ The right tool was in the top 10 13 times instead of 14, and in the top 3 12 tim
 The same questions again with the code of 0.6.0 (every second one, Claude alone): everyday needs, first place 10 of 10
 (before 9); lesser-known tools, top 3 8 of 10 (before 7), top 10 9 (before 8). No question lost its place.
 
+### Quick search with the relevance check, the code that became 0.7.0
+
+17 December 2026, Claude alone. Both sets were sealed and ran once; the limits were written down before.
+
+| Set | Questions | Measured | Result | Limit | |
+|---|---|---|---|---|---|
+| Lesser-known tools, second set, sentence | 45 | top 3 (first place: 30) | 40 | 34 | passed |
+| | | top 10 | 43 | 36 | passed |
+| Needs the way agents type them | 32 | first place | 32 | 27 | passed |
+| Speed | 85 | median | 24 s and 28 s | 25 s | **missed** |
+
+The first set of lesser-known tools had 32 in the top 3 and 35 in the top 10 with 0.2.0. The agent-style set was too easy (eight
+famous tools were right for most needs), so it says little. The first run of that set was stopped after 16 questions, before
+anybody read a result, because the relevance check was still changing.
+
+24 queries that agents really typed in trials have no list of right answers. A model graded the first ten results of all
+compared rules without knowing which rule they came from (pooling). Share of fitting tools in the first five, of those that
+could be there: 0.37 with 0.6.0, 0.78 now. The same model family answers the relevance question, so this number is friendlier
+than the exams.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 

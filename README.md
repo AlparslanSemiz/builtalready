@@ -124,6 +124,7 @@ ones.
 | Sealed exam | Result | Limit |
 |---|---|---|
 | Quick search, a full sentence, 45 tools | right tool in the top 10: 35, top 3: 32 | 27, 20 |
+| The same with 0.7.0 and 45 other tools | top 10: 43, top 3: 40 | 36, 34 |
 | Quick search, a few words, same tools | top 10: 31 | 15 |
 | Deep search, 40 obscure tools | top 10: 29 | 24 |
 | Deep search, 20 needs with conditions | top 10: 20, top 3: 18, a tool that breaks a condition in the top 3: 0 | 18, 16, 2 |

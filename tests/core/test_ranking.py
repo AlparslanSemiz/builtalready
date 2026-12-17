@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import parsing, quality, ranking
+from builtalready.core import package_records, parsing, quality, ranking
 from builtalready.infra.files import read_toml
 
 DICTIONARY = {
@@ -62,11 +62,11 @@ def test_package_resolves_to_its_repository_and_merges_with_the_github_candidate
         candidates, [repo("o/X", 5, "x") | {"rrf": ranking.rrf(1)}], "github-search"
     )
     parsing.add_candidates(
-        candidates, [parsing.npm_candidate(npm, _parse) | {"rrf": ranking.rrf(2)}], "npm"
+        candidates, [package_records.npm_candidate(npm, _parse) | {"rrf": ranking.rrf(2)}], "npm"
     )
     parsing.add_candidates(
         candidates,
-        [parsing.crate_candidate({"name": "solo", "recent_downloads": 30}, _parse)],
+        [package_records.crate_candidate({"name": "solo", "recent_downloads": 30}, _parse)],
         "crates.io",
     )
     assert candidates["o/x"]["sources"] == ["github-search", "npm"]
