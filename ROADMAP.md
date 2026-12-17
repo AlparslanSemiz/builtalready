@@ -17,7 +17,7 @@ maintainer has reviewed and approved it.
 - [ ] Better results without any model in other languages than English (the semantic index is English)
 
 ## Finds more
-- [ ] Cover more small repositories: the fresh catalog has about half of those with 10 to 49 stars
+- [ ] Small repositories without a push in two years, and those with fewer than 10 stars: worth their size?
 - [ ] More sources: PyPI, Go, Maven, Docker Hub, GitLab, Codeberg, MCP registries, VS Code and JetBrains marketplaces
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News
@@ -25,7 +25,6 @@ maintainer has reviewed and approved it.
 - [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
-- [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
 - [ ] Smaller data: measure which files and rows are worth their size
 - [ ] Configuration file for defaults (language, platform, license rules, own registry)
 - [ ] Claude's web search on Linux: verify the bubblewrap sandbox on a real machine
