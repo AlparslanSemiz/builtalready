@@ -9,7 +9,8 @@ from builtalready.core.ownership import Stated
 @pytest.mark.parametrize(
     ("file", "text", "names"),
     [
-        ("package.json", '{"name": "@o/a", "private": true}', ["@o/a"]),
+        ("package.json", '{"name": "@o/a"}', ["@o/a"]),
+        ("package.json", '{"name": "monorepo", "private": true}', []),
         ("package.json", "[1]", []),
         ("package.json", "{broken", []),
         ("pyproject.toml", '[project]\nname = "ruff"\n', ["ruff"]),
@@ -66,6 +67,18 @@ def test_origins_tell_a_signed_repository_from_a_claimed_one():
         ]
     }
     assert ownership.origins(record) == {"o/claimed": False, "o/signed": True}
+
+
+def test_a_homebrew_formula_for_something_else_comes_last():
+    def entry(manager, name, proof) -> ownership.Package:
+        return {"manager": manager, "name": name, "confirmed_by": proof}
+
+    side, main = entry("brew", "a-completion", "homebrew"), entry("pypi", "a", "manifest")
+    assert ownership.in_order([side, main], "o/a") == [main, side]
+    tool = entry("brew", "a", "homebrew")
+    assert ownership.in_order([tool, main], "o/a") == [tool, main]
+    gh, module = entry("brew", "gh", "homebrew"), entry("go", "github.com/cli/cli/v2", "manifest")
+    assert ownership.in_order([gh, module], "cli/cli") == [gh, module]
 
 
 def test_the_table_warns_about_a_name_without_proof():

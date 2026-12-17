@@ -4,7 +4,8 @@
 
 You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.5 million repositories,
 about 900 curated lists and, in deep mode, the web. It returns a ranked list with the facts you need to decide:
-what the tool does, who uses it, how alive it is, its license, and which of your conditions are proven.
+what the tool does, who uses it, how alive it is, its license, which of your conditions are proven, and the name of the
+package that really belongs to it.
 
 It is made for people and for coding agents: the same command prints a table or JSON.
 
@@ -57,9 +58,14 @@ builtalready --deep --job "error tracking" --must "works with Sentry SDKs" --mus
 
 Deep mode turns your sentence into a job, conditions and exclusions, searches the web with both model families, reads the
 READMEs and lets a judge check every condition. A condition counts as met only if it can be quoted from the tool's
-README, its homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
+README, its documentation or homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
 heavy prerequisites.
+
+**What to install.** A package can claim any repository, and the most downloaded package of a large project is often an
+inner part of it. builtalready asks the repository first (its manifest, the install commands in its README) and then checks
+that the registry points back. On 44 repositories it had not seen before, the most downloaded package was the right one for
+31 and this rule for 39; after fixing the causes of the misses 42, and 2 marked as not confirmed.
 
 Other commands: `builtalready status` (data files and access), `builtalready news` (new tools of the week),
 `builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options.
@@ -67,8 +73,22 @@ Other commands: `builtalready status` (data files and access), `builtalready new
 ### With coding agents
 
 [`skills/builtalready/SKILL.md`](skills/builtalready/SKILL.md) teaches an agent when to search, how to read the result, and how to
-assemble a project from existing parts. Copy the folder to `~/.claude/skills/` (Claude Code) or point your agent's
-instructions to it.
+assemble a project from existing parts. [`skills`](https://github.com/vercel-labs/skills) installs it for Claude Code, Codex,
+Cursor and many others:
+
+```sh
+npx skills add AlparslanSemiz/builtalready -g     # DISABLE_TELEMETRY=1 turns its telemetry off
+```
+
+**What it changes.** The same model got the same request in two empty folders, once with the skill and once without; the
+request did not mention existing tools.
+
+| Request | Without the skill | With the skill |
+|---|---|---|
+| Invoice app for an office: upload, read supplier, date and amount, search, weekly e-mail | no search; a new Django application around OCR and queue libraries, with its own upload, worker, search page, review screen and field extraction | [paperless-ngx](https://github.com/paperless-ngx/paperless-ngx) and [invoice2data](https://github.com/invoice-x/invoice2data), plus 300-500 lines for the amount and the e-mail |
+| Tool that checks, builds and publishes Markdown documentation | no search; its own link checker, page renderer and templates around smaller libraries | [lychee](https://github.com/lycheeverse/lychee), hunspell, MkDocs or Zensical, rsync and watchdog, plus the code that connects them |
+
+Two requests, one run each: an example, not a measurement.
 
 ## How good is it?
 
@@ -96,7 +116,7 @@ the method.
 ## What leaves your machine
 
 Your query goes to GitHub, Hacker News, npm, crates.io and, if you use a model, to that model's provider. Candidate
-names go to GitHub, ecosyste.ms and deps.dev. Nothing about you or your project is sent, there is no telemetry, and the
+names go to GitHub, ecosyste.ms and deps.dev, package names also to npm and pypistats.org. Nothing about you or your project is sent, there is no telemetry, and the
 user agent is neutral. `--no-model` keeps your words away from any model. Details: [SECURITY.md](SECURITY.md).
 
 ## Documentation

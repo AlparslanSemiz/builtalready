@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from builtalready.core import ownership, parsing
-from builtalready.core.ownership import Stated
+from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import deps_dev, enrich, github_batch, homebrew, remote_search
@@ -19,7 +19,6 @@ DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to 
     "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),
 }
-Packages = list[dict[str, str | None]]
 
 
 def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) -> None:
@@ -41,16 +40,16 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
         ]
     )
     for candidate, answer in zip(chosen, answers, strict=True):
-        found: Packages = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
+        found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
         try:
             found += answer.result()
         except errors.ERRORS as error:
             unavailable[f"packages/{candidate['name']}"] = errors.reason_of(error)[:120]
         if found:
-            candidate["packages"] = found
+            candidate["packages"] = ownership.in_order(found, candidate["name"])
 
 
-def _homebrew_names() -> dict[str, dict[str, str | None]]:
+def _homebrew_names() -> dict[str, Package]:
     """Repository (lower case) → its most installed formula or cask."""
     try:
         records, _ = homebrew.brew_index()
@@ -67,29 +66,50 @@ def _homebrew_names() -> dict[str, dict[str, str | None]]:
     }
 
 
-def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> Packages:
+def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list[Package]:
     """One package per ecosystem that the repository states and its registry confirms; without
-    any, the most downloaded package that claims the repository (confirmed only if signed)."""
+    any, the best package that claims the repository (`_claimed`). A read error counts only if
+    nothing is confirmed."""
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
+    failure: Unavailable | None = None
     for item in ownership.stated(manifests, _readme(candidate["name"])):
-        if item.ecosystem not in confirmed:
+        if item.ecosystem in confirmed:
+            continue
+        if item.name.lower().startswith(f"github.com/{candidate['name']}".lower()):
+            confirmed[item.ecosystem] = (item, {})  # a Go module path is the repository itself
+            continue
+        try:
             record = deps_dev.latest(item.ecosystem, item.name)
-            if _origin(record, candidate["name"]) is not None:
-                confirmed[item.ecosystem] = (item, record)
+        except Unavailable as error:
+            failure = error
+            continue
+        if _origin(record, candidate["name"]) is not None:
+            confirmed[item.ecosystem] = (item, record)
+    if failure and not confirmed:
+        raise failure
     if confirmed:
         _renew(candidate, *next(iter(confirmed.values())))
         return [
             {"manager": item.ecosystem, "name": item.name, "confirmed_by": item.source}
             for item, _ in confirmed.values()
         ]
-    name = (candidate.get("package") or (None,))[0]
-    if not name:
+    return _claimed(candidate)
+
+
+def _claimed(candidate: parsing.Candidate) -> list[Package]:
+    """The package that claims the repository: one with a likely name (`ownership.likely_names`),
+    else the most downloaded one. It counts as confirmed only if its origin is signed."""
+    system = candidate.get("ecosystem") or enrich.ECOSYSTEM.get(candidate.get("language") or "")
+    if not system:
         return []
-    record = deps_dev.version_record(candidate)
-    candidate["advisories"] = _advisories(record)
-    signed = _origin(record, candidate["name"])
-    proof = "attestation" if signed else None
-    return [{"manager": candidate["ecosystem"], "name": name, "confirmed_by": proof}]
+    known = (candidate.get("package") or (None,))[0]
+    for name in dict.fromkeys([*ownership.likely_names(candidate["name"]), known]):
+        record = deps_dev.latest(system, name) if name else {}
+        if (signed := _origin(record, candidate["name"])) is not None:
+            candidate["advisories"] = _advisories(record)
+            proof = "attestation" if signed else None
+            return [{"manager": system, "name": name, "confirmed_by": proof}]
+    return []
 
 
 def _readme(repo: str) -> str:
@@ -122,8 +142,9 @@ def _advisories(record: dict[str, Any]) -> list[str]:
 def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -> None:
     """Facts of the confirmed package. The downloads are asked only if the known ones are missing
     or belong to another package of the repository; the larger number stays."""
-    candidate["advisories"] = _advisories(record)
-    candidate["last_release"] = str(record.get("publishedAt") or candidate["last_release"])[:10]
+    if record:
+        candidate["advisories"] = _advisories(record)
+        candidate["last_release"] = str(record.get("publishedAt") or candidate["last_release"])[:10]
     known = (candidate.get("package") or (None,))[0]
     same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])
     if same and candidate.get("monthly_downloads") is not None:

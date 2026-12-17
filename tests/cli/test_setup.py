@@ -51,6 +51,13 @@ def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
         setup.setup([])
 
 
+def test_status_names_a_model_at_its_limit(monkeypatch):
+    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
+    note = setup.routing.reason_of("codex", "usage limit reached")
+    access = setup._access()
+    assert access == {"codex": f"installed, {note}", "claude": "installed", "gh": "missing"}
+
+
 def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
     monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))

@@ -218,8 +218,9 @@ def prefetch_readmes(names: Sequence[str]) -> None:
 
 
 def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str, str]]:
-    """Repo name → {file: text} of small files in the root, by GraphQL (if on, like `prefetch`);
-    a file that does not exist is absent."""
+    """Repo name → {file: text} of small files, by GraphQL requests of `README_BATCH` repos (if on,
+    like `prefetch`); a file that does not exist is absent. There is no REST path behind it, so a
+    failed request is sent once more."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not names:
         return {}
     if not net.is_installed():
@@ -228,11 +229,14 @@ def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str
         f"f{i}: object(expression: {json.dumps(f'HEAD:{file}')}) {{ ... on Blob {{ text }} }}"
         for i, file in enumerate(files)
     )
-    data, found = graphql(query(names, body)), {}
-    for i, name in enumerate(names):
-        blobs = data.get(f"r{i}") or {}
-        texts = {file: (blobs.get(f"f{j}") or {}).get("text") for j, file in enumerate(files)}
-        found[name] = {file: text for file, text in texts.items() if isinstance(text, str)}
+    found = {}
+    for start in range(0, len(names), README_BATCH):
+        chunk = names[start : start + README_BATCH]
+        data = graphql(query(chunk, body)) or graphql(query(chunk, body))
+        for i, name in enumerate(chunk):
+            blobs = data.get(f"r{i}") or {}
+            texts = {file: (blobs.get(f"f{j}") or {}).get("text") for j, file in enumerate(files)}
+            found[name] = {file: text for file, text in texts.items() if isinstance(text, str)}
     return found
 
 

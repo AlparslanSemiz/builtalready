@@ -2,6 +2,7 @@
 (known vulnerabilities, signed origin). Every address is read once per run."""
 
 import functools
+import re
 import urllib.parse
 from collections.abc import Iterable
 from typing import Any
@@ -13,6 +14,7 @@ from builtalready.sources import remote_search
 from builtalready.sources.enrich import is_not_found
 
 SCORECARD_MAX = 5  # first candidates
+PREVIEW = re.compile(r"-|dev|\d(?:a|b|rc)\d", re.I)  # 2.0.0.dev6, 1.0rc1, 5.0.0-beta.2
 
 
 def scorecard(repo: str) -> str:
@@ -28,20 +30,17 @@ def scorecard(repo: str) -> str:
     return "none" if score is None else str(score)
 
 
-def version_record(candidate: parsing.Candidate) -> dict[str, Any]:
-    """The deps.dev record of the latest release of the candidate's package (read once per run);
-    empty without a package or a record."""
-    package = candidate.get("package") or ()
-    if not (package and all(package)):
-        return {}
-    return _package(str(candidate.get("ecosystem")), str(package[0]), str(package[1]))
-
-
 def latest(system: str, name: str) -> dict[str, Any]:
-    """The deps.dev record of a package's default version; empty if there is no such package."""
+    """The deps.dev record of the version an installer takes: the default one, or the newest
+    stable one if the default is a preview. Empty if there is no such package."""
     versions = _package(system, name).get("versions") or []
     default = next((entry for entry in versions if entry.get("isDefault")), None)
-    return _package(system, name, default["versionKey"]["version"]) if default else {}
+    if default is None:
+        return {}
+    if PREVIEW.search(default["versionKey"]["version"]):
+        stable = [entry for entry in versions if not PREVIEW.search(entry["versionKey"]["version"])]
+        default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
+    return _package(system, name, default["versionKey"]["version"])
 
 
 def _package(system: str, name: str, version: str | None = None) -> dict[str, Any]:

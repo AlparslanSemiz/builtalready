@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- What to install: `packages` names the package of the first candidates for Homebrew, npm, PyPI, crates.io and Go, and says
+  why it belongs to the repository (its manifest, its README, the Homebrew index, a signed origin) or that nothing confirms
+  it. On 44 repositories not seen before, this is right for 42; the most downloaded package, which was used before for
+  vulnerabilities and usage, was right for 31.
+- The judge's second look also reads the first page of a tool's documentation in its repository. paperless-ngx was 15th for
+  "document management with OCR …", because its README leaves the features to the documentation; now it is first, with quotes.
+- `--version`; `schema_version` and `candidates_total` in the JSON.
+- `builtalready status` and the first progress line say which model is at its usage limit; a deep search says at once when no
+  model is free.
+
+### Changed
+- **The JSON is short by default**: the first 10 candidates without empty fields, about 10,000 characters for a quick and
+  16,000 for a deep search instead of up to 380,000. Agents cut the long output and saw only the first candidate.
+  `--json --all` prints everything.
+- Progress lines appear only in a terminal, so that `2>&1` does not mix them into the JSON.
+- The agent skill: search for the whole product before its parts, run plain commands, install by the confirmed name.
+
+### Fixed
+- Downloads of Rust crates were shown as monthly, but ecosyste.ms counts them in total.
+- When the shared hourly quota of ecosyste.ms is used up, there is one note instead of one per candidate, nothing more is
+  asked until it is renewed, and downloads come from npm and pypistats.org.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

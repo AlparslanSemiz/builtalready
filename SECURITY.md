@@ -18,7 +18,7 @@ Only the latest version gets fixes.
 | To | What |
 |---|---|
 | GitHub, Hacker News, npm, crates.io | the query or search terms made from it |
-| GitHub, ecosyste.ms, deps.dev | names of candidate repositories and packages |
+| GitHub, ecosyste.ms, deps.dev, npm, pypistats.org | names of candidate repositories and packages |
 | the homepage of a candidate with a very short README (deep mode) | a normal page request, respecting robots.txt |
 | OpenAI or Anthropic, through their CLI, if you use a model | the query and, for the judge, public texts of candidates |
 

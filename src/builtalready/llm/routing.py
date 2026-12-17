@@ -63,6 +63,14 @@ def in_order(step: str, searcher: Iterable[str] = ()) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*opposites, *JUDGE]))
 
 
+def who(step: str) -> tuple[list[str], str]:
+    """The families that a step can ask now, and a line that also names those at their limit."""
+    notes = {family: limit_note(family) for family in in_order(step)}
+    free = [family for family, note in notes.items() if note is None]
+    full = [f"{family}: {note}" for family, note in notes.items() if note]
+    return free, "; ".join([", then ".join(free) or "no model is free", *full])
+
+
 def attempt[T](
     families: Sequence[str], invoke: Callable[[str], T], error_type: type[Exception]
 ) -> tuple[T, str, list[str]]:

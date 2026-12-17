@@ -55,6 +55,8 @@ def test_family_at_limit_is_marked_full_skipped_and_read_from_disk_broken_marker
         ("codex", "claude"), lambda a: called.append(a) or a, expansion.ModelUnavailable
     )
     assert called == ["claude"] and result == ("claude", "claude", [f"codex: {note}"])
+    free, line = routing.who("suggestion")
+    assert free == ["claude"] and line == f"claude; codex: {note}"
     routing.FULL.clear()  # new process: marker from disk
     assert routing.limit_note("codex") == note
     path = paths.cache_dir() / "family" / "codex.json"

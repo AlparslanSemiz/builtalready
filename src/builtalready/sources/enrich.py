@@ -6,6 +6,7 @@ becomes a note per candidate; no value is invented. The pure mapping lives in
 `builtalready.core`."""
 
 import functools
+import time
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
@@ -31,6 +32,10 @@ ECO_ORDER = (
     "per_page=1&sort=downloads&order=desc"  # only the most downloaded (the full list can be 80 MB)
 )
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
+# The anonymous hourly quota can be used up by others; then nothing is asked until it is renewed.
+QUOTA: dict[str, float] = {"end": 0.0}
+QUOTA_NOTE = "hourly quota for anonymous users reached; usage and release dates can be missing"
+QUOTA_WAIT = 600  # seconds, if the server does not name the time
 
 
 def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, str]) -> list[str]:
@@ -189,12 +194,19 @@ def read_readmes(
 
 
 def _ecosystems(address: str, kind: type = dict) -> Any:  # the JSON body
-    """An ecosyste.ms read; 404 (no record) gives None, any other error raises `Unavailable`."""
+    """An ecosyste.ms read; 404 (no record) gives None, any other error raises `Unavailable`. A
+    used-up quota (429) is remembered until its end."""
+    if time.time() < QUOTA["end"]:
+        raise Unavailable(QUOTA_NOTE)
     try:
         return read_json(remote_search.read_https(address), kind=kind)
     except Unavailable as error:
         if is_not_found(error):
             return None
+        if error.http.state == 429:
+            reset = error.http.headers.get("x-ratelimit-reset", "")
+            QUOTA["end"] = float(reset) if reset.isdigit() else time.time() + QUOTA_WAIT
+            raise Unavailable(QUOTA_NOTE) from error
         raise
 
 
@@ -234,4 +246,6 @@ def ecosystem(candidates: Iterable[parsing.Candidate], unavailable: dict[str, st
             if (project := awesome_answer.result()) is not None:
                 candidate["awesome"] = len(set(project.get("categories") or []))
         except errors.ERRORS as error:
-            unavailable[f"ecosyste.ms/{candidate['name']}"] = errors.reason_of(error)[:120]
+            note = errors.reason_of(error)[:120]
+            place = "quota" if note == QUOTA_NOTE else candidate["name"]  # one line, not twenty
+            unavailable[f"ecosyste.ms/{place}"] = note

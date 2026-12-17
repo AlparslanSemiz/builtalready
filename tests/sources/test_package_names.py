@@ -82,6 +82,28 @@ def test_a_signed_origin_confirms_a_package_the_repository_does_not_name(world):
     assert _run(one)[0] == [{"manager": "npm", "name": "a", "confirmed_by": "attestation"}]
 
 
+def test_the_package_with_the_name_of_the_repository_goes_before_its_most_downloaded_part(world):
+    world(
+        {},
+        "",
+        _registry({"npm/next": "o/next.js", "npm/@next/env": "o/next.js"}, "SLSA_ATTESTATION"),
+    )
+    one = _candidate(name="o/next.js", package=("@next/env", "1.0.0"), ecosystem="npm")
+    assert _run(one)[0] == [{"manager": "npm", "name": "next", "confirmed_by": "attestation"}]
+
+
+def test_the_newest_stable_version_is_read_when_the_default_is_a_preview(world):
+    pages = _registry({"pypi/a": "o/a"})
+    base = f"{DEPS}/pypi/packages/a"
+    pages[base]["versions"] = [
+        {"versionKey": {"version": "0.9"}, "publishedAt": "2025-01-01"},
+        {"versionKey": {"version": "1.0.0"}, "publishedAt": "2026-01-01"},
+        {"versionKey": {"version": "2.0.0.dev6"}, "publishedAt": "2026-06-01", "isDefault": True},
+    ]
+    world({"pyproject.toml": '[project]\nname = "a"'}, "", pages)
+    assert _run(_candidate())[0] == [{"manager": "pypi", "name": "a", "confirmed_by": "manifest"}]
+
+
 def test_homebrew_gives_its_most_installed_formula(world):
     brew = [["a", "", "O/A", 9, "formula"], ["a@1", "", "o/a", 1, "formula"]]
     world({}, "", {}, brew)

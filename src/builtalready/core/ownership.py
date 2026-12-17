@@ -49,6 +49,9 @@ SETUP_PY_NAME = re.compile(r"\bname\s*=\s*[\"']([\w.-]+)[\"']")
 GO_MODULE = re.compile(r"(?m)^module\s+(\S+)")
 
 
+Package = dict[str, str | None]  # manager, name, confirmed_by
+
+
 class Stated(NamedTuple):
     """A package name that a repository states, and where (a key of `PROOF`)."""
 
@@ -74,8 +77,13 @@ def _cfg_names(text: str) -> list[Any]:
     return [config.get("metadata", "name", fallback=None)]
 
 
+def _npm_names(text: str) -> list[Any]:
+    data = json.loads(text)
+    return [] if data.get("private") else [data.get("name")]  # private: never published
+
+
 READERS: dict[str, Callable[[str], list[Any]]] = {
-    "package.json": lambda text: [json.loads(text).get("name")],
+    "package.json": _npm_names,
     "pyproject.toml": _toml_names,
     "Cargo.toml": _toml_names,
     "setup.cfg": _cfg_names,
@@ -119,6 +127,27 @@ def stated(manifests: dict[str, str], readme: str) -> list[Stated]:
     for item in names:
         first.setdefault((item.ecosystem, normal(item.ecosystem, item.name)), item)
     return list(first.values())[:STATED]
+
+
+def likely_names(repo: str) -> list[str]:
+    """Names a package of `owner/name` may have if the repository does not say it: `next` for
+    vercel/next.js, `vue` for vuejs/core, `@scope/name`."""
+    owner, name = repo.lower().split("/")
+    names = (name, name.removesuffix(".js"), f"@{owner}/{name}", owner, owner.removesuffix("js"))
+    return list(dict.fromkeys(names))
+
+
+def in_order(packages: list[Package], repo: str) -> list[Package]:
+    """Homebrew first, but last if its formula is called differently from the repository and from
+    its package (django/django is the homepage of the formula `django-completion`). A Go module
+    path is no name to compare with (`gh` is the formula of cli/cli)."""
+    names = {str(p["name"]).lower() for p in packages if p["manager"] not in ("brew", "go")}
+    main = {repo.split("/")[1].lower(), *names}
+
+    def is_side(package: Package) -> bool:
+        return bool(names) and package["manager"] == "brew" and package["name"] not in main
+
+    return sorted(packages, key=is_side)
 
 
 def origins(record: dict[str, Any]) -> dict[str, bool]:

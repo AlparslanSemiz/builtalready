@@ -1,5 +1,6 @@
 """`builtalready "<need>"`: the search command, from the arguments to the table or JSON."""
 
+import argparse
 import json
 import os
 import signal
@@ -13,7 +14,7 @@ from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
 from builtalready.infra import errors, paths, progress
 from builtalready.infra.process import kill_children
-from builtalready.llm import expansion, need_spec, web_search
+from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
 from builtalready.sources import catalog, github_allowance, github_batch, needs, registry
@@ -87,6 +88,8 @@ def _run(argv: list[str] | None) -> None:
     if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
         progress.PROGRESS["head"] = time.monotonic()
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
+    if args.deep and not args.no_model and not (free := routing.who("judge"))[0]:
+        print(f"builtalready: no verdict possible now, {free[1]}", file=sys.stderr)
     _enable_speedups()
     extra: dict[str, Any] = {"starred": True} if args.starred else {}
     if given or args.deep:  # `--deep` turns the web search on
@@ -97,6 +100,11 @@ def _run(argv: list[str] | None) -> None:
         extra["model"] = False
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
+    _print(results, args)
+
+
+def _print(results: list[Result], args: argparse.Namespace) -> None:
+    """Print the results as table or JSON and end with the exit code of an incomplete one."""
     if args.json:
         output = [json_view.build(item, args.all) for item in results]
         print(json.dumps(output if args.in_house else output[0], ensure_ascii=False, indent=1))
