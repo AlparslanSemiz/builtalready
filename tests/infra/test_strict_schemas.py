@@ -5,7 +5,7 @@ import pytest
 from builtalready.infra import json_schema
 
 
-@pytest.mark.parametrize("name", ["suggestion", "spec", "judge", "web"])
+@pytest.mark.parametrize("name", ["suggestion", "spec", "judge", "web", "relevance"])
 def test_schemas_sent_to_the_model_follow_codexs_strict_format(name):
     """Codex `--output-schema` is strict (a real run returned HTTP 400): no other key next to
     `$ref`, every property of an object is required, and extra properties are closed. With a

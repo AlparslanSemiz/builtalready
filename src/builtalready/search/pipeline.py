@@ -17,7 +17,7 @@ from builtalready.core.ranking import demote_dead, rank_all, term_groups
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
-from builtalready.llm import expansion, judge, need_spec, web_search
+from builtalready.llm import expansion, judge, need_spec, relevance, web_search
 from builtalready.search import registry_match, slots
 from builtalready.sources import (
     catalog,
@@ -111,12 +111,8 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
     enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
     result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     judged = not plan.off and need_spec.is_enabled(plan.deep)
-    progress.progress("scoring: deps.dev, quality")
-    score_args = (result["candidates"], result["sources_checked"], result["unavailable"])
-    # the deps.dev score runs together with the hub index slots (`beside`)
-    scoring = functools.partial(deps_dev.score_all, *score_args) if depsdev else None
     mode = "deep" if plan.deep else "pool" if judged else ""
-    slots.add(result, need_spec.channel_query(query, result), mode, scoring)
+    slots.add(result, need_spec.channel_query(query, result), mode)
     if judged:
         enrich.refresh(result, pool_names(result))  # channel candidates added later show once
         github_batch.prefetch_readmes(pool_names(result))  # READMEs for the judge, in a batch
@@ -124,11 +120,31 @@ def _verify(result: Result, plan: expansion.ModelPlan, depsdev: bool) -> None:
             judge.evaluate(result, deep=plan.deep)
         except errors.ERRORS as error:  # the list is kept; the result is incomplete
             result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
+    elif "model" in result["sources_checked"]:
+        progress.progress("checking: which candidates do the job")
+        relevance.sort(result)
+        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     if depsdev:
-        try:
-            package_names.add(result["candidates"], result["unavailable"])
-        except errors.ERRORS as error:
-            result["unavailable"]["packages/names"] = errors.reason_of(error)
+        _score(result)
+
+
+def _score(result: Result) -> None:
+    """deps.dev facts for the final order: Scorecard and package names, at the same time."""
+    progress.progress("scoring: deps.dev, packages")
+    candidates, unavailable = result["candidates"], result["unavailable"]
+    scores, names = concurrency.run_concurrently(
+        [
+            functools.partial(
+                deps_dev.score_all, candidates, result["sources_checked"], unavailable
+            ),
+            functools.partial(package_names.add, candidates, unavailable),
+        ]
+    )
+    scores.result()
+    try:
+        names.result()
+    except errors.ERRORS as error:
+        unavailable["packages/names"] = errors.reason_of(error)
 
 
 def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:

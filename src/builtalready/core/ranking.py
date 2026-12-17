@@ -161,6 +161,10 @@ def rrf_order(lists: Iterable[Sequence[str]], weights: Sequence[float] = ()) -> 
 # measured (development set top 10: sentence 16/20, short query 18/20; for a Turkish sentence the
 # top 5 were unrelated). With an equal vote it hides what a short query found in one list.
 ORIGINAL_WEIGHT = 0.5
+# A tool that the model names outright is the strongest single sign. Offline on recorded lists:
+# share of fitting tools in the first 5 for queries of real agents 0.42 → 0.50, for everyday needs
+# 0.68 → 0.75; for 45 lesser-known tools first place 25 → 29.
+NAMES_WEIGHT = 2.0
 
 
 def fuse(
@@ -189,7 +193,7 @@ def fuse(
                 merged = [*kept.get("recipes", []), *candidate["recipes"]]
                 kept["recipes"] = list(dict.fromkeys(merged))
     lowered = [[candidate["name"].lower() for candidate in ranked] for _, ranked in labelled]
-    order = rrf_order(lowered, [ORIGINAL_WEIGHT])
+    order = rrf_order(lowered, [ORIGINAL_WEIGHT, *[1.0] * len(extras), NAMES_WEIGHT])
     return [by_name[name] for name in order]
 
 
