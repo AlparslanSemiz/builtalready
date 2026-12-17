@@ -43,7 +43,7 @@ wheels = [
 
 [[package]]
 name = "builtalready"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
@@ -55,6 +55,7 @@ build = [
 ]
 embeddings = [
     { name = "fastembed" },
+    { name = "numpy" },
 ]
 
 [package.dev-dependencies]
@@ -72,6 +73,7 @@ requires-dist = [
     { name = "duckdb", marker = "extra == 'build'", specifier = ">=2.0,<3" },
     { name = "fastembed", marker = "extra == 'embeddings'", specifier = ">=0.10,<0.11" },
     { name = "jsonschema", specifier = ">=4.26,<5" },
+    { name = "numpy", marker = "extra == 'embeddings'", specifier = ">=2" },
 ]
 provides-extras = ["build", "embeddings"]
 

@@ -28,7 +28,7 @@ def file_signature(path: Path) -> dict[str, str] | str:
     return {"date": day, "digest": digest.hexdigest()[:16]}
 
 
-def last_run(path: Path, summary: str) -> dict[str, Any] | None:
+def last_run(path: Path, digest: str) -> dict[str, Any] | None:
     """Return the last record of the same exam (by content digest) in the history.
 
     A symlink, an irregular, unreadable or non-UTF-8 file counts as no history. A broken line is
@@ -45,7 +45,7 @@ def last_run(path: Path, summary: str) -> dict[str, Any] | None:
             record = read_json(row)
         except Unavailable:
             continue
-        if record.get("exam") == summary and isinstance(record.get("counts"), dict):
+        if record.get("exam_digest") == digest and isinstance(record.get("counts"), dict):
             last = record
     return last
 

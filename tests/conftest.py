@@ -11,7 +11,7 @@ import os
 import socket
 import sqlite3
 import urllib.request
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -248,3 +248,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if "smoke" in item.keywords:
             item.add_marker(pytest.mark.skip(reason=SMOKE_REASON))
+
+
+@contextlib.contextmanager
+def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[None]:
+    """The block ends the run as a usage error: exit code 2 and the message on stderr."""
+    with pytest.raises(SystemExit) as exit_info:
+        yield
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err

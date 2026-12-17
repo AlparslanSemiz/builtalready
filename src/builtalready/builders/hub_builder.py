@@ -24,9 +24,8 @@ import sqlite3
 import sys
 
 from builtalready.builders import hub_fetch, hub_indexing, stack_exchange
-from builtalready.infra.files import read_toml
+from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
-from builtalready.infra.process import DATA
 from builtalready.sources import hub_index
 from builtalready.sources.catalog import catalog_path
 

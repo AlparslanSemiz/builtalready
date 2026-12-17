@@ -249,7 +249,7 @@ def _write_within_budget(directory: Path, file: Path, text: str) -> str:
 
 
 @contextlib.contextmanager
-def is_enabled(directory: Path | None) -> Iterator[dict[str, int]]:
+def enabled(directory: Path | None) -> Iterator[dict[str, int]]:
     """With a `directory`, the cache is on during the block. Yields the counts of calls that came
     from disk, from the network and that could not be written to disk."""
     if directory is not None:

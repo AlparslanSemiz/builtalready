@@ -148,7 +148,7 @@ def test_scan_calls_the_judge_only_with_the_key_and_the_model_on(empty_network, 
     assert call == []
     pipeline.scan("disk usage")
     assert call == [("disk usage", False)]
-    pipeline.scan("disk usage", model=pipeline.expansion.Prepared(deep=True))
+    pipeline.scan("disk usage", model=pipeline.expansion.ModelPlan(deep=True))
     assert call[-1] == ("disk usage", True)  # `--deep`: second look
 
 

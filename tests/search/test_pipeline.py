@@ -13,6 +13,7 @@ from builtalready.eval import exam
 from builtalready.infra import json_schema, net
 from builtalready.infra.files import read_toml
 from builtalready.search import pipeline
+from tests.conftest import stops
 
 SAMPLE = pathlib.Path(__file__).parents[1] / "data" / "pipeline"
 QUERY = "claude code hook guard"
@@ -219,7 +220,7 @@ def test_in_house_runs_with_the_stored_queries(monkeypatch, capsys):
     find.main(["--in-house", "document", "--json"])
     assert ran == [("a b", None), ("c d", None)]
     assert [s["query"] for s in json.loads(capsys.readouterr().out)] == ["a b", "c d"]
-    with pytest.raises(SystemExit, match="no such in-house tool"):
+    with stops(capsys, "no such in-house tool"):
         find.main(["--in-house", "nonexistent"])
     for argv in ([], ["x", "--in-house", "document"], ["  "]):
         with pytest.raises(SystemExit):

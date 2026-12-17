@@ -3,7 +3,7 @@
 import tomllib
 from pathlib import Path
 
-from builtalready.infra.process import DATA
+DATA = Path(__file__).resolve().parents[1] / "data"  # packaged settings, lists and schemas
 
 
 def read_toml(path: str | Path) -> dict:

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from jsonschema import Draft202012Validator
 
-from builtalready.infra.process import DATA
+from builtalready.infra.files import DATA
 
 
 def read(name: str) -> dict:

@@ -20,6 +20,7 @@ from builtalready.infra import files
 from builtalready.llm import expansion
 from builtalready.search import pipeline
 from builtalready.sources import catalog
+from tests.conftest import stops
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
 EXAM = f"""
@@ -56,7 +57,7 @@ def env(tmp_path, monkeypatch):
     """History in a temporary directory, fixed commit, fake model suggestion and catalog resolution,
     exam file written."""
     monkeypatch.setenv("BUILTALREADY_EXAM_HISTORY", str(tmp_path / "history.jsonl"))
-    monkeypatch.setattr(exam, "_commit", lambda: "abc1234")
+    monkeypatch.setattr(exam, "_version", lambda: "abc1234")
     monkeypatch.setattr(
         expansion,
         "suggest",
@@ -108,7 +109,7 @@ def test_exam_prints_no_text_scans_short_once_runs_baselines_and_keeps_history_a
         set(record["conditions"])
         == set(exam.rules.CONDITION) - {"suggestion_family"}  # only Codex: no field
         and record["conditions"]["catalog"] == "none"
-        and record["conditions"]["dir"] == "off"
+        and record["conditions"]["hubs"] == "off"
     )
     assert record["hit"]["sentence-names"] == {"top10": [1], "top3": [1], "unmeasured": []}
     assert set(record["call"]) == {"https", "process", "model"} and record["retried"] == 0
@@ -206,9 +207,9 @@ def test_relative_path_follows_the_working_directory_and_bad_files_are_rejected(
     for content, message in (("query = []\n", "no questions"), (b"\xff", "malformed file")):
         path = env / "empty.toml"
         path.write_bytes(content if isinstance(content, bytes) else content.encode())
-        with pytest.raises(SystemExit, match=message):
+        with stops(capsys, message):
             exam.execute(exam.Path("empty.toml"), fake_scan())
-    with pytest.raises(SystemExit, match="cannot read"):
+    with stops(capsys, "cannot read"):
         exam.execute(exam.Path("missing.toml"), fake_scan())
 
 
@@ -260,14 +261,16 @@ def test_a_linked_history_is_not_read_and_the_default_path_is_under_xdg(env, mon
     assert exam.history_path() == env / "xdg" / "builtalready" / "exam-history.jsonl"
 
 
-def test_commit_gets_a_dirty_suffix(monkeypatch):
+def test_version_of_a_checkout_names_the_commit_and_local_changes(monkeypatch):
     def run(state):
         return lambda command, *_: "abc1234\n" if "rev-parse" in command else state
 
     monkeypatch.setattr(exam, "run", run(" M src/x.py\n"))
-    assert exam._commit() == "abc1234-dirty"  # the private helper is tested directly
+    assert exam._version().endswith("+abc1234-dirty")  # the private helper is tested directly
     monkeypatch.setattr(exam, "run", run(""))
-    assert exam._commit() == "abc1234"
+    assert exam._version().endswith("+abc1234")
+    monkeypatch.setattr(exam, "DATA", exam.Path("/opt/venv/site-packages/builtalready/data"))
+    assert "+" not in exam._version()  # installed: never the commit of a surrounding repository
 
 
 def test_command_flags_reach_the_settings_and_the_arm_model_state_reaches_scan(monkeypatch):

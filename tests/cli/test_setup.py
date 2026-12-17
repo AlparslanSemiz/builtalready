@@ -2,11 +2,12 @@
 
 import json
 
-import pytest
-
+from builtalready import __main__
 from builtalready.__main__ import route
 from builtalready.cli import setup
 from builtalready.infra import paths
+from builtalready.sources import embedding_worker
+from tests.conftest import stops
 
 
 def test_commands_are_routed_and_anything_else_is_a_search():
@@ -14,6 +15,13 @@ def test_commands_are_routed_and_anything_else_is_a_search():
     assert route(["exam", "e.toml", "--details"])[2] == ["--exam", "e.toml", "--details"]
     assert route(["markdown link checker", "--json"])[2] == ["markdown link checker", "--json"]
     assert route(["find", "setup"]) == ("builtalready.cli.find", "main", ["setup"])
+
+
+def test_a_missing_extra_is_one_line_and_not_a_traceback(monkeypatch, capsys):
+    monkeypatch.setattr(embedding_worker, "fastembed", None)
+    embedding_worker.encoder.cache_clear()
+    with stops(capsys, "install builtalready[embeddings]"):
+        __main__.main(["build-embeddings"])
 
 
 def test_file_locations_single_variable_beats_home_beats_xdg(tmp_path, monkeypatch):
@@ -37,9 +45,9 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
     assert files(False, True, lambda _: False)[-1] == "embeddings"
 
 
-def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch):
+def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
-    with pytest.raises(SystemExit, match=r"install builtalready\[build\]"):
+    with stops(capsys, "builtalready[build]"):
         setup.setup([])
 
 

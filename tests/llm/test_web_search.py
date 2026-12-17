@@ -222,7 +222,7 @@ def test_scan_passes_the_web_family_and_runs_web_before_the_judge(empty_network,
     )
     monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
     monkeypatch.setattr(pipeline.judge, "evaluate", lambda s, deep: rank.append(("judge", None)))
-    pipeline.scan("disk usage", model=pipeline.expansion.Prepared(None, None, False, "auto"))
+    pipeline.scan("disk usage", model=pipeline.expansion.ModelPlan(None, None, False, "auto"))
     assert rank == [("web", "auto"), ("judge", None)]
 
 

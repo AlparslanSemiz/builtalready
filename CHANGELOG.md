@@ -5,13 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Added
+- Deep search ends with a verdict: the judge passed its sealed exam and is now on by default
+  (`BUILTALREADY_JUDGE=0` turns it off).
+- [docs/configuration.md](docs/configuration.md) lists all environment variables; `--help` lists all commands.
 - Known vulnerabilities in the latest release of a candidate's package, as a warning and in `advisories`.
 - Heavy prerequisites (database server, message broker, Docker, GPU, Java …) that the README clearly states, as a risk
   next to the verdict. On 200 READMEs it warned 12 times, 11 times rightly.
 
 ### Changed
 - Numbers are written the English way (1,234).
+- Wrong usage and broken local files end with exit code 2; exit code 1 only means that no source could be scanned.
+
+### Fixed
+- English needs with words like "her" were taken for another language, which made results without a model "incomplete".
+- Building the embedding index without its extra ended in a traceback instead of an explanation.
+- The exam history recorded the commit of a surrounding repository when the package was installed inside one.
+- The example in docs/evaluation.md did not work.
 
 ## [0.2.0] - 2026-12-17
 
@@ -34,5 +46,6 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AlparslanSemiz/builtalready/releases/tag/v0.2.0

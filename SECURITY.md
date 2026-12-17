@@ -7,7 +7,8 @@ Only the latest version gets fixes.
 
 ## What builtalready does on your machine
 
-- It writes only to its cache directory (`builtalready status` shows it), never to your project.
+- It writes to its cache directory (`builtalready status` shows it), and elsewhere only when you name a file
+  (`news --output`, the `--output` of the build commands).
 - It starts `gh`, `codex`, `claude` and, for the sandbox, `sandbox-exec` or `bwrap`; always with an argument list, never
   through a shell.
 - It downloads data and parses it. It never runs downloaded code.

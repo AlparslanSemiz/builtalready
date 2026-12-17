@@ -9,13 +9,23 @@ from builtalready.core import ranking
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
 from builtalready.infra import paths
-from builtalready.llm import expansion
+from builtalready.llm import need_spec
 from builtalready.sources import github_allowance, github_batch, registry, remote_search
 
 QUERY_MAX = 1000  # characters; a longer query is an error (registry matching grows quadratically)
-EPILOG = """example: builtalready "markdown link checker" --json
-one word is a name search; with two or more terms a model is asked too (Codex, then Claude)
-a query in Turkish needs the model (the dictionary is English)
+EPILOG = """examples:
+  builtalready "markdown link checker"
+  builtalready --deep "self-hosted uptime monitor, must not need Docker" --json
+
+One word is a name search; with two or more terms a model is asked too (Codex, then Claude).
+A query that is not in English needs the model, because the local dictionary is English.
+
+other commands (each has its own --help):
+  setup              build or update the local data files
+  status             show the data files and the access to GitHub and the model CLIs
+  news               new tools of the last days
+  exam <file>        measure the hit rate on your own questions
+
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)
             2 usage error, or the result could not be measured
@@ -69,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--deep", action="store_true", help="web search with both model families, then the judge"
     )
     exam.flags(parser)
-    expansion.need_spec.flags(parser)
+    need_spec.flags(parser)
     return parser
 
 

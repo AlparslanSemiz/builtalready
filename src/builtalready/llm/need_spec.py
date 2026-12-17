@@ -48,17 +48,14 @@ PROMPT = (
     '"assumed" if you inferred it. Do not ask questions; infer and mark as assumed. Do not '
     "use tools; answer from knowledge.\n\n"
 )
-KEY = "BUILTALREADY_JUDGE"  # 1 turns on, 0 off; unset means `IN_DEEP`
-IN_DEEP = False
+KEY = "BUILTALREADY_JUDGE"  # 1 turns on (quick search too), 0 off; unset: on in a deep search
 JSON_MAX = 64 * 1024  # bytes: limit of `--spec-json`
 
 
 def is_enabled(deep: bool = False) -> bool:
-    """Whether the spec and the judge are on: `KEY` "1" turns them on, "0" off; unset means
-    `IN_DEEP` in a deep search. The judge is experimental, so `IN_DEEP` stays False until it
-    passes the sealed exam."""
+    """Whether the spec and the judge are on: in every deep search, unless `KEY` says otherwise."""
     choice = os.environ.get(KEY)
-    return deep and IN_DEEP if choice not in ("0", "1") else choice == "1"
+    return choice == "1" if choice in ("0", "1") else deep
 
 
 def build_prompt(query: str, given: spec_rules.Spec | None) -> str:

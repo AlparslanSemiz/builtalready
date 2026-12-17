@@ -33,7 +33,7 @@ CONDITION = (  # two runs that differ in any of these are not compared
     "catalog",
     "fresh",
     "need",
-    "dir",
+    "hubs",
     "channel",
     "experiment",
     "suggestion_family",
@@ -237,18 +237,18 @@ def comparison(record: dict[str, Any], previous: dict[str, Any] | None) -> tuple
     the baselines drop."""
     if not previous:
         return None, "Diff: no previous run of this exam"
-    day, commit = (sanitize(previous.get(a, "?"))[:40] for a in ("date", "commit"))
+    day, version = (sanitize(previous.get(a, "?"))[:40] for a in ("date", "version"))
     current, earlier = record["conditions"], previous.get("conditions")
     earlier = earlier if isinstance(earlier, dict) else {}
     if different := [a for a in CONDITION if earlier.get(a) != current.get(a)]:
         return None, (
-            f"Diff: the previous run ({day}, commit {commit}) ran under other "
+            f"Diff: the previous run ({day}, version {version}) ran under other "
             f"conditions ({', '.join(different)}): not comparable"
         )
     chunk = {
         a: dict(previous[a]) if isinstance(previous.get(a), dict) else {} for a in ("counts", "hit")
     }
-    note = f"Diff from the previous run ({day}, commit {commit})"
+    note = f"Diff from the previous run ({day}, version {version})"
     if previous.get("model") != record["model"]:
         for mode in [k for k in MODES if model_enabled(k)]:
             for section in chunk.values():

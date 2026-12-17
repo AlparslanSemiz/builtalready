@@ -155,7 +155,7 @@ def test_scan_adds_neighbors_only_in_a_judged_or_deep_run(monkeypatch, empty_net
     monkeypatch.setattr(pipeline.web_search, "add", lambda *_: None)
     pipeline.scan("backup")
     assert call == []
-    pipeline.scan("backup", model=pipeline.expansion.Prepared(deep=True))
+    pipeline.scan("backup", model=pipeline.expansion.ModelPlan(deep=True))
     assert call == ["backup"]
 
 

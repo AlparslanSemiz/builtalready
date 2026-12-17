@@ -9,6 +9,7 @@ import pytest
 from builtalready.core import parsing
 from builtalready.eval import exam, rules
 from builtalready.llm import expansion
+from tests.conftest import stops
 
 C1 = "I need a markdown linter that never needs any Node.js runtime at all"
 C2 = "I need a tool that turns my thoughts into finished tax forms automatically"
@@ -38,7 +39,7 @@ VERDICT = {C1: "no-strong-candidate", C2: "partial", C3: None}  # C3: the judge 
 def fake_scan(calls):
     def scan(text, model):
         calls.append((text, model))
-        oracle = isinstance(model, expansion.Prepared)
+        oracle = isinstance(model, expansion.ModelPlan)
         names = {C1: ["o/bad", "o/right"], C2: ["o/near"], C3: ["o/right"]}[text]
         names = ["o/right"] if oracle else names
         verdict = "use" if oracle else VERDICT[text]
@@ -57,7 +58,7 @@ def fake_scan(calls):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BUILTALREADY_EXAM_HISTORY", str(tmp_path / "history.jsonl"))
-    monkeypatch.setattr(exam, "_commit", lambda: "abc1234")
+    monkeypatch.setattr(exam, "_version", lambda: "abc1234")
     suggestion = {"queries": [], "names": []}
     monkeypatch.setattr(
         expansion,
@@ -104,7 +105,7 @@ def test_violation_near_verdict_spread_and_the_oracle_arm(env, capsys):
         "0 / 0",
         "0",
     ]
-    ready = [m for _, m in calls if isinstance(m, expansion.Prepared)]
+    ready = [m for _, m in calls if isinstance(m, expansion.ModelPlan)]
     given = ready[0].given or {}
     assert len(ready) == 1 and given["job"] == "Lint markdown files." and not ready[0].off
     assert given["must_not"] == [{"text": "Node.js", "origin": "stated"}]
@@ -130,9 +131,9 @@ def test_an_exam_without_specs_has_no_oracle_arm_and_no_conditions_table(env, ca
         'note = "maybe"',
     ],
 )
-def test_a_malformed_field_is_rejected(env, extra):
+def test_a_malformed_field_is_rejected(env, capsys, extra):
     (env / "b.toml").write_text(f'[[need]]\nsentence = "{C3}"\naccepted = ["o/a"]\n{extra}\n')
-    with pytest.raises(SystemExit, match="malformed file"):
+    with stops(capsys, "malformed file"):
         exam.execute(env / "b.toml", fake_scan([]))
 
 
@@ -163,7 +164,7 @@ def test_one_malformed_spec_leaves_only_that_question_unmeasured_on_the_oracle_a
     output = capsys.readouterr()
     assert "| sentence-oracle |" in output.out and "1 unmeasured after a retry" in output.err
     assert (
-        len([m for _, m in calls if isinstance(m, expansion.Prepared)]) == 1
+        len([m for _, m in calls if isinstance(m, expansion.ModelPlan)]) == 1
     )  # the sound question was measured
 
 
@@ -195,6 +196,6 @@ def test_web_arm_runs_only_with_the_switch_and_asks_for_web_with_the_same_sugges
     calls.clear()
     exam.execute(env / "s.toml", fake_scan(calls))
     assert "| sentence-web |" in capsys.readouterr().out
-    with_web = [m for _, m in calls if isinstance(m, expansion.Prepared) and m.web]
+    with_web = [m for _, m in calls if isinstance(m, expansion.ModelPlan) and m.web]
     assert len(with_web) == 3 and {m.web for m in with_web} == {"auto"}
     assert all(m.suggestion == {"queries": [], "names": []} and not m.off for m in with_web)

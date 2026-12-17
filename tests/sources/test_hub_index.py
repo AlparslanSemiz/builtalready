@@ -16,6 +16,7 @@ from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
 from builtalready.core.hub_text import Row
 from builtalready.core.parsing import is_repo
+from builtalready.eval import arms
 from builtalready.eval import exam as exam_module
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.llm import web_search
@@ -179,7 +180,7 @@ def test_exam_index_only_channel_has_no_model_and_its_own_condition(
 ):
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
     monkeypatch.setenv("BUILTALREADY_EXAM_HISTORY", str(tmp_path / "history.jsonl"))
-    monkeypatch.setattr(exam_module, "_commit", lambda: "x")
+    monkeypatch.setattr(exam_module, "_version", lambda: "x")
     exam_file = tmp_path / "exam.toml"
     exam_file.write_text(
         '[[need]]\nshort = "backup"\nsentence = "I need a backup tool"\n'
@@ -191,9 +192,9 @@ def test_exam_index_only_channel_has_no_model_and_its_own_condition(
     record = json.loads((tmp_path / "history.jsonl").read_text())
     assert record["conditions"]["channel"] == "index only" and record["model"]["on"] is False
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(tmp_path / "missing.db"))
-    assert "hub-index" in hub_index.exam_scan("backup")["unavailable"]
+    assert "hub-index" in arms.index_scan("backup")["unavailable"]
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
-    assert hub_index.exam_scan("backup")["sources_checked"] == ["hub-index"]
+    assert arms.index_scan("backup")["sources_checked"] == ["hub-index"]
 
 
 def test_a_very_frequent_term_is_dropped_and_the_rarest_stays(tmp_path):

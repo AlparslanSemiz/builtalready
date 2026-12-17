@@ -31,7 +31,10 @@ Optional, but each one makes the results better:
 |---|---|
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
-| `builtalready setup` | builds the local data files (about 1.1 GB, 30 minutes; needs the `build` extra) |
+| `builtalready setup` | builds the local data files (about 1.1 GB, 30 minutes) |
+
+`setup` needs one more package: `uv tool install "builtalready[build] @ git+https://github.com/AlparslanSemiz/builtalready"`.
+With `builtalready[build,embeddings]` and `setup --embeddings` deep mode also searches by meaning.
 
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
@@ -54,8 +57,9 @@ builtalready --deep --job "error tracking" --must "works with Sentry SDKs" --mus
 
 Deep mode turns your sentence into a job, conditions and exclusions, searches the web with both model families, reads the
 READMEs and lets a judge check every condition. A condition counts as met only if it can be quoted from the tool's
-README, its homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`, `no-strong-candidate` or `inconclusive`. The judge is still experimental:
-switch it on with `BUILTALREADY_JUDGE=1`.
+README, its homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
+`no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
+heavy prerequisites.
 
 Other commands: `builtalready status` (data files and access), `builtalready news` (new tools of the week),
 `builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options.
@@ -68,19 +72,22 @@ instructions to it.
 
 ## How good is it?
 
-Measured on questions written by someone who did not see the tool's output. Numbers are for lesser-known tools on
-purpose; everybody finds the famous ones.
+Measured once (17 December 2026, the code that became 0.2.0), with questions written by someone who did not see the tool's
+output and with limits written down before the run. Most questions ask for lesser-known tools; everybody finds the famous
+ones.
 
-| Setting | Right tool in the top 10 |
-|---|---|
-| Quick search, a full sentence, 45 tools | 30 |
-| Quick search, 2-6 words, same 45 tools | 23 |
-| Web search of deep mode, 40 obscure tools | 33 (a model's memory alone: 11) |
-| Deep search, 20 needs with conditions | 18 |
+| Sealed exam | Result | Limit |
+|---|---|---|
+| Quick search, a full sentence, 45 tools | right tool in the top 10: 35, top 3: 32 | 27, 20 |
+| Quick search, a few words, same tools | top 10: 31 | 15 |
+| Deep search, 40 obscure tools | top 10: 29 | 24 |
+| Deep search, 20 needs with conditions | top 10: 20, top 3: 18, a tool that breaks a condition in the top 3: 0 | 18, 16, 2 |
+| Deep search, 30 needs believed to have no tool | wrong "use": 1 | 2 |
 
-It does not find everything. New tools that nobody has written about yet, and tools with an empty README, are the
-common misses. builtalready never claims that a tool does not exist; the strongest negative answer is "no strong
-candidate". [docs/evaluation.md](docs/evaluation.md) explains the method.
+An earlier version missed one limit of an exam with conditions; the cause was fixed and a new exam written. It does not
+find everything: new tools that nobody has written about yet are the common misses. builtalready never claims that a tool
+does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](docs/evaluation.md) explains
+the method.
 
 ## What leaves your machine
 
@@ -91,5 +98,5 @@ user agent is neutral. `--no-model` keeps your words away from any model. Detail
 ## Documentation
 
 [Architecture](docs/architecture.md) · [JSON output](docs/json-output.md) · [Your own registry](docs/registry.md) ·
- [Data sources and licenses](docs/data-sources.md) ·
+[Configuration](docs/configuration.md) ·  [Data sources and licenses](docs/data-sources.md) ·
 [Evaluation](docs/evaluation.md) · [Contributing](CONTRIBUTING.md)

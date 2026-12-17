@@ -4,6 +4,9 @@ find`); every other command is listed in `COMMANDS` and loaded only when it is c
 import importlib
 import sys
 
+from builtalready.infra import errors
+from builtalready.infra.net import NotApplicable, Unavailable
+
 FIND = ("builtalready.cli.find", "main")
 COMMANDS = {  # name: (module, function)
     "find": FIND,
@@ -31,7 +34,10 @@ def route(argv: list[str]) -> tuple[str, str, list[str]]:
 def main(argv: list[str] | None = None) -> None:
     """Console entry point."""
     module, function, rest = route(sys.argv[1:] if argv is None else argv)
-    getattr(importlib.import_module(module), function)(rest)
+    try:
+        getattr(importlib.import_module(module), function)(rest)
+    except (NotApplicable, Unavailable) as error:  # a missing file or extra, or no network
+        errors.stop(str(error))
 
 
 if __name__ == "__main__":

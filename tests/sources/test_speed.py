@@ -317,8 +317,8 @@ def test_sigterm_prints_interrupted_to_stdout_and_exits_143(monkeypatch, capsys)
 
 def test_a_turkish_query_without_the_model_gives_a_warning_and_is_incomplete(empty_network):
     result = pipeline.scan("sunucu izleme arac\u0131", model=False)  # Turkish on purpose
-    assert result["incomplete"] and result["incomplete_reasons"][0] == pipeline.TURKISH_WARNING
-    assert find.table(result).startswith(f"INCOMPLETE RESULT: {pipeline.TURKISH_WARNING}")
+    assert result["incomplete"] and result["incomplete_reasons"][0] == pipeline.NON_ENGLISH_WARNING
+    assert find.table(result).startswith(f"INCOMPLETE RESULT: {pipeline.NON_ENGLISH_WARNING}")
     assert not pipeline.scan("server monitoring tool", model=False)["incomplete"]
 
 

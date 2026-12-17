@@ -11,7 +11,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[1] / "data"  # packaged settings, lists and schemas
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
 ENV_NAMES = ("PATH", "HOME", "LANG", "USER")  # the only variables a model CLI gets (no identity)

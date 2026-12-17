@@ -122,7 +122,7 @@ def model_summary(results: Iterable[dict[str, Any]], is_open: bool) -> str:
     why. If it was on but failed everywhere, say so, so a baseline result does not pass for one
     with the model."""
     if not is_open:
-        return "Model: off (--no-model)"
+        return "Model: off"
     used, failed = model_state(results)
     reasons = f" ({sanitize('; '.join(sorted(set(failed))))[:200]})" if failed else ""
     if failed and not used:

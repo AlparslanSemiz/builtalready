@@ -40,7 +40,7 @@ def fields(no: int, question: dict[str, Any]) -> dict[str, Any]:
             )
         result[field] = sorted(set(names))
     if (remark := question.get("note")) not in (None, "inconclusive"):
-        raise ValueError(f'question {no}: not can only be "inconclusive"')
+        raise ValueError(f'question {no}: note can only be "inconclusive"')
     result |= {"inconclusive": remark == "inconclusive", "spec": question.get("spec")}
     return {a: d for a, d in result.items() if d not in (None, [], False)}  # only the given ones
 

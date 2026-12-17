@@ -13,7 +13,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.infra import paths
+from builtalready.infra import errors, paths
+
+REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 
 
 class Step(NamedTuple):
@@ -65,9 +67,9 @@ def setup(argv: Sequence[str]) -> None:
         return
     for step in steps:
         if step.package and importlib.util.find_spec(step.package) is None:
-            raise SystemExit(
-                f"builtalready setup: {step.file} needs {step.package}: "
-                f"install builtalready[{step.extra}]"
+            errors.stop(
+                f"{step.file} needs {step.package}; install it with: uv tool install --force "
+                f"'builtalready[{step.extra}] @ {REPOSITORY}'"
             )
         start = time.monotonic()
         getattr(importlib.import_module(step.module), step.function)([])
