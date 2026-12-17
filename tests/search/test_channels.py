@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from builtalready.builders import catalog_builder, fresh_builder
+from builtalready.builders import catalog_builder, fresh_builder, repositories
 from builtalready.cli import find
 from builtalready.core import judging, quality, render, spec_rules
 from builtalready.core.parsing import empty_candidate
@@ -250,11 +250,12 @@ def test_fresh_build_writes_a_searchable_file_from_fake_parts_without_a_network(
     monkeypatch.setattr(
         fresh_builder, "_fresh_part", lambda chunk, _threshold: row if chunk == 0 else ""
     )
-    output, small = tmp_path / "fresh.db", tmp_path / "small.tsv.gz"
-    monkeypatch.setenv("BUILTALREADY_SMALL_REPOSITORIES", str(small))
+    output, dump = tmp_path / "fresh.db", tmp_path / "repositories.tsv.gz"
+    monkeypatch.setenv("BUILTALREADY_REPOSITORIES", str(dump))
     old = (1, "New/PdfCut", "old row", None, 11, None, None, "2026-01-01 10:00:00", False)
     tiny = (2, "o/pdftiny", "join\tpdf\nfiles", "pdf", 14, "mit", "Go", "2026-01-01", None)
-    assert catalog_builder.write_small(small, [old, tiny]) == 2
+    big = (3, "o/pdfbig", "pdf for the main catalog", "", 900, "", "", "", False)
+    repositories.write(dump, [old, tiny, big])
     fresh_builder.main(["--output", str(output)])
     found = catalog.search_catalog([{"pdf"}], None, output, catalog.STARLESS)
     by_name = {candidate["name"]: candidate for candidate in found}

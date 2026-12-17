@@ -8,14 +8,13 @@ MB). It is rebuilt completely every week, not incrementally; `meta.last_snapshot
 fresh the source is."""
 
 import argparse
-import gzip
 import pathlib
 import urllib.parse
 import zlib
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from builtalready.builders import catalog_builder
+from builtalready.builders import catalog_builder, repositories
 from builtalready.infra import paths
 from builtalready.infra.net import Unavailable, fetch_bytes
 from builtalready.sources import catalog
@@ -67,14 +66,17 @@ def _fresh_part(part: int, threshold: int) -> str:
     return body.decode("utf-8", "replace")
 
 
-def _texts(threshold: int) -> Iterator[str]:
-    """The parts of the source, then the small repositories of the frozen dump, if they were built
-    (a newer row of the same repository came first)."""
+def _rows(threshold: int, metadata: dict[str, str]) -> Iterator[tuple]:
+    """The rows of the source, then the small repositories of the frozen dump, if its file is
+    there (a newer row of the same repository came first)."""
+    seen = catalog.names()
     for part in range(FRESH_CHUNK):
-        yield _fresh_part(part, threshold)
-    small = paths.FILES["small-repositories"].path()
-    if small.is_file():
-        yield gzip.decompress(small.read_bytes()).decode("utf-8", "replace")
+        yield from fresh_rows(_fresh_part(part, threshold), seen, metadata)
+    dump = paths.FILES["repositories"].path()
+    if dump.is_file():
+        for _, name, *row in repositories.rows(dump, main_part=False):
+            if name.lower() not in seen:
+                yield name, *row
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -86,17 +88,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--threshold", type=int, default=FRESH_THRESHOLD, help="minimum stars")
     parser.add_argument("--output", type=pathlib.Path, default=catalog.fresh_path())
     args = parser.parse_args(argv)
-    seen = catalog.names()
     metadata = {
         "sources": catalog.FRESH_ATTRIBUTION,
         "url": FRESH_ADDRESS,
         "threshold": str(args.threshold),
     }
     metadata["date"] = datetime.now(UTC).date().isoformat()
-    rows = (row for text in _texts(args.threshold) for row in fresh_rows(text, seen, metadata))
-    count = catalog_builder.write(
-        args.output, ((row_id, *row) for row_id, row in enumerate(rows, 1)), {}, metadata
-    )
+    rows = enumerate(_rows(args.threshold, metadata), 1)
+    count = catalog_builder.write(args.output, ((i, *row) for i, row in rows), {}, metadata)
     print(
         f"{args.output}: {count} repositories "
         f"(latest snapshot of the source {metadata.get('last_snapshot', '?')})"

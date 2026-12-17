@@ -31,7 +31,7 @@ class Step(NamedTuple):
 
 
 STEPS = (  # order matters: need texts are joined with the catalog and the hub index
-    Step("catalog", "builtalready.builders.catalog_builder", "main", "duckdb", "build"),
+    Step("catalog", "builtalready.builders.catalog_builder", "main"),
     Step("fresh-catalog", "builtalready.builders.fresh_builder", "main", always=True),
     Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
     Step("needs", "builtalready.builders.needs_builder", "main"),

@@ -47,8 +47,9 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
 
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
-    with stops(capsys, "builtalready[build]"):
-        setup.setup([])
+    monkeypatch.setattr(setup, "plan", lambda *_: list(setup.STEPS[-1:]))
+    with stops(capsys, "builtalready[embeddings]"):
+        setup.setup(["--embeddings"])
 
 
 def test_status_names_a_model_at_its_limit(monkeypatch):
