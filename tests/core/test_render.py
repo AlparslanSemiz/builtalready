@@ -7,7 +7,8 @@ import unicodedata
 import pytest
 
 from builtalready.core import json_view, render
-from builtalready.core.parsing import METRICS, empty_candidate, package_summary, usage_text
+from builtalready.core.package_records import package_summary, usage_text
+from builtalready.core.parsing import METRICS, empty_candidate
 
 
 def result(n, unavailable=None):
