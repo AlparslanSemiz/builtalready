@@ -1,0 +1,138 @@
+"""The judge's second look (deep search only): the leading candidates with their full README.
+
+A known tool whose README starts short is not left behind, and a violation at the end of a README
+is seen before a candidate gets "use"."""
+
+from typing import Any
+
+from builtalready.core import evidence, judging, spec_rules, verdict
+from builtalready.core.parsing import readme_intro
+from builtalready.infra import errors
+from builtalready.llm import calls, judge_calls
+from builtalready.sources import remote_search
+
+TIMEOUT = 120  # time box (s)
+OPEN = {"unknown", evidence.SUSPECT}  # states asked again
+CANDIDATES, CHUNK = 10, 5  # most candidates; candidates per call
+FIT_AUDIT = 3  # this many "fit" candidates are checked again with the full README
+LABELS = ("fit", "job_proven", "partial", "unknown")  # eliminated ones are not asked
+
+
+def run(
+    result: dict[str, Any],
+    conditions: list[spec_rules.Condition],
+    judgment: verdict.Judgment,
+    ask: judge_calls.Asker | None = None,
+) -> tuple[verdict.Judgment, str]:
+    """Second look (`--deep` only). The first `FIT_AUDIT` "fit" candidates and the leading
+    candidates (order before the judge, at most `CANDIDATES`) whose job or stated
+    condition is unknown are asked again with the full README (`judging.focused_readme`, at most
+    `judging.FULL_README` characters), so a known tool with a short README start is not left
+    behind and a violation at the end of a README is seen. Calls of `CHUNK` run together
+    (time box `TIMEOUT`); states merge in `_merged_state`. Unanswered candidates keep the
+    first judgment. Returns (judgment, note)."""
+    labels, states = judgment
+    selected, asked = _selection(result["candidates"], conditions, judgment)
+    if not asked:
+        return judgment, "second look: no candidate to verify"
+    asked_conditions = [conditions[i - 1] for i in asked]
+    terms = {
+        text
+        for condition in asked_conditions
+        for text in condition["text"].casefold().split()
+        if len(text) > 3
+    }
+    full = [
+        candidate
+        | {"judge_readme": _focused_intro(candidate, terms), "readme_max": judging.FULL_README}
+        for candidate in selected
+    ]
+    pool = judging.pool(full)
+    prompts = [
+        judging.build_prompt(
+            result["spec"], asked_conditions, pool[start : start + CHUNK], result["query"]
+        )
+        for start in range(0, len(pool), CHUNK)
+    ]
+    try:
+        answer, _, _ = judge_calls.ask_judges(prompts, judge_calls.searchers(result), ask, TIMEOUT)
+    except calls.ModelUnavailable as error:
+        return judgment, f"second look failed ({error}); the first verdict stands"
+    by_id = dict(pool)
+    items = [(by_id[entry["id"]], entry) for entry in answer.data["items"] if entry["id"] in by_id]
+    proven = 0
+    for candidate, item in items:
+        for number, text in judging.proven(candidate, asked_conditions, item["checks"]).items():
+            new = _merged_state(
+                states[candidate["name"]][asked[number - 1]], text, asked[number - 1]
+            )
+            proven += new == text != states[candidate["name"]][asked[number - 1]]
+            states[candidate["name"]][asked[number - 1]] = new
+        labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
+        # update the table note
+        original = next(chosen for chosen in selected if chosen["name"] == candidate["name"])
+        original["judge"] = f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
+        original["full_readme"] = True
+    summary = f"second look: {len(full)} candidates, {proven} conditions proven"
+    missing = len(full) - len(items)
+    return (labels, states), summary + (f"; unanswered {missing}" if missing else "")
+
+
+def _focused_intro(candidate: dict[str, Any], terms: set[str]) -> str:
+    """The full README cut to its start and the paragraphs that name a condition term."""
+    return readme_intro(judging.focused_readme(full_readme(candidate), terms), judging.FULL_README)
+
+
+def _selection(
+    candidates: list[dict[str, Any]],
+    conditions: list[spec_rules.Condition],
+    judgment: verdict.Judgment,
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """(candidates for the second look, condition numbers to ask): the first `FIT_AUDIT` "fit"
+    candidates with all conditions (no "use" without reading the whole README), then leading
+    candidates with an open condition; at most `CANDIDATES`."""
+    labels, states = judgment
+    to_ask = [
+        1,
+        *judging.stated_requirements(conditions),
+        *judging.stated_exclusions(conditions),
+    ]  # 1: the job itself
+    in_order = [
+        candidate for candidate in candidates if labels.get(candidate["name"], ("",))[0] in LABELS
+    ]
+    fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"][
+        :FIT_AUDIT
+    ]
+    open_by_name = {
+        candidate["name"]: {i for i in to_ask if states[candidate["name"]][i] in OPEN}
+        for candidate in in_order
+    }
+    open_by_name |= {candidate["name"]: set(to_ask) for candidate in fits}
+    selected = [
+        *fits,
+        *(
+            candidate
+            for candidate in in_order
+            if open_by_name[candidate["name"]] and candidate not in fits
+        ),
+    ][:CANDIDATES]
+    return selected, sorted(
+        set().union(*(open_by_name[candidate["name"]] for candidate in selected))
+    )
+
+
+def _merged_state(first: str, new: str, condition_no: int) -> str:
+    """The condition's state after the second look: an open state takes the new evidence. A
+    proven condition (not the job) that the rest of the README violates becomes `CONFLICT` (a
+    "laws are out of scope" note at the end once let a tool get "use"); other evidence stays."""
+    if first in OPEN:
+        return first if new in OPEN else new
+    return evidence.CONFLICT if (first, new) == ("met", "violated") and condition_no > 1 else first
+
+
+def full_readme(candidate: dict[str, Any]) -> str:
+    """The candidate's full README (read once per run); the first-look intro if unreadable."""
+    try:
+        return remote_search.read_github(f"repos/{candidate['name']}/readme", raw=True)
+    except errors.ERRORS:
+        return str(candidate.get("judge_readme") or "")

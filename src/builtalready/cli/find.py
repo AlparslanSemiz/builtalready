@@ -1,4 +1,4 @@
-"""`builtalready "<need>"`: the search command."""
+"""`builtalready "<need>"`: the search command, from the arguments to the table or JSON."""
 
 import json
 import os
@@ -11,12 +11,12 @@ from builtalready.cli import options
 from builtalready.core import render
 from builtalready.core.parsing import sanitize
 from builtalready.eval import exam
-from builtalready.infra import errors, progress
+from builtalready.infra import errors, paths, progress
 from builtalready.infra.process import kill_children
 from builtalready.llm import expansion, need_spec, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
-from builtalready.sources import catalog, needs, registry
+from builtalready.sources import catalog, github_allowance, github_batch, needs, registry
 
 INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
 INTERRUPTED = (
@@ -86,7 +86,7 @@ def _run(argv: list[str] | None) -> None:
     options.verify(parser, args)
     progress.PROGRESS["head"] = time.monotonic()  # stage lines on stderr (stdout and JSON clean)
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
-    options.enable_speedups()
+    _enable_speedups()
     extra: dict[str, Any] = {"starred": True} if args.starred else {}
     if given or args.deep:  # `--deep` turns the web search on
         extra["model"] = expansion.ModelPlan(
@@ -109,3 +109,13 @@ def _run(argv: list[str] | None) -> None:
             file=sys.stderr,
         )
         sys.exit(INCOMPLETE_EXIT)
+
+
+def _enable_speedups() -> None:
+    """At the start of a command run: turn on the persistent cache of repository size and
+    README, with GraphQL batch reads (`github_batch`), and read the core GitHub allowance. If it
+    is low, throttled mode and a single line (`github_allowance`)."""
+    github_batch.enable(paths.cache_dir() / "github-repos")
+    github_allowance.read()
+    if github_allowance.is_throttled():
+        print(github_allowance.throttled_line(), file=sys.stderr)

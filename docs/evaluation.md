@@ -60,5 +60,5 @@ author, and a question counts as a hit only if the tool is on its accepted list.
 
 ## The sets in this repository
 
-`src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `development_queries.toml` were used for tuning.
-They protect against regressions; they do not show how good the tool is on new questions.
+`src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `exams/development.toml` were used for
+tuning. They protect against regressions; they do not show how good the tool is on new questions.

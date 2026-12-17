@@ -18,7 +18,7 @@ from typing import Any, NoReturn
 import pytest
 
 from builtalready.builders import catalog_builder, hub_builder, hub_indexing
-from builtalready.cli import options
+from builtalready.cli import find
 from builtalready.core.hub_text import Row
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
@@ -102,7 +102,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ):  # off by default
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(
-        options, "enable_speedups", lambda: None
+        find, "_enable_speedups", lambda: None
     )  # persistent cache and allowance read: they have their own test
 
 

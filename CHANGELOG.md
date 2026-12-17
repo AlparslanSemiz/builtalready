@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Changed
 - The local files (catalogs, curated lists, embeddings) are asked with the model's first query instead of the whole
   sentence. On 125 sentences the right tool is now among the first 5 of a local source 83 times instead of 39.
@@ -56,6 +58,7 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AlparslanSemiz/builtalready/releases/tag/v0.2.0

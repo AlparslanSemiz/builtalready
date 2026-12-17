@@ -1,6 +1,6 @@
 [project]
 name = "builtalready"
-version = "0.3.0"
+version = "0.4.0"
 description = "Find the existing open-source tool before you write your own."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,7 +13,6 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Software Development",
-    "Typing :: Typed",
 ]
 dependencies = ["jsonschema>=4.26,<5"]
 

@@ -67,7 +67,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 
 def connect() -> tuple[Any, type[Exception]]:
     """Return a DuckDB connection (httpfs, 1.5 GB memory, 4 threads) and its error type."""
-    # DuckDB is not a locked dependency: it is there only under `uv run --with duckdb==…`.
+    # DuckDB comes with the `build` extra and is needed only here.
     import duckdb  # type: ignore[import-not-found]  # noqa: PLC0415
 
     connection = duckdb.connect()
