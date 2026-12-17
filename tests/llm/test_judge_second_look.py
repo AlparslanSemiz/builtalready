@@ -78,6 +78,18 @@ def test_focused_readme_keeps_the_head_and_condition_paragraphs():
     assert "sends to Matrix rooms" in result_ and "B" * 100 not in result_
 
 
+def test_focused_readme_prefers_rare_words_and_reads_option_lists():
+    """Seen in a real run: the README of a well-known link checker says "--offline" in the code
+    block with its options; the common word "links" had filled the space before it."""
+    common = "\n\n".join(
+        f"Paragraph {i} about links and more links. " + "x" * 150 for i in range(200)
+    )
+    options = "```\n  --offline\n      Only check local files and block network requests\n```"
+    text = f"# tool\n\n{common}\n\n{options}\n\nThe end."
+    focused = judging.focused_readme(text, {"links", "offline"})
+    assert "block network requests" in focused and len(focused) <= judging.FULL_README
+
+
 def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
     with_model, monkeypatch
 ):
@@ -195,3 +207,5 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
     fits = {name for name, e in labels.items() if e == "fit"}
     assert fits == next(p for p in seconds if "o/d0" in p)
     assert any("unanswered 5" in n for n in s["judge"]["notes"])
+    known = next(c for c in s["candidates"] if c["name"] == "o/d0")
+    assert {e["quote"] for e in known["evidence"]} == {"it is a markdown linter"}

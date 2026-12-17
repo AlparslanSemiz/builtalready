@@ -85,17 +85,40 @@ def repo_list(found: object) -> tuple[list[tuple[int, Candidate]], int]:
     return good, broken
 
 
-def readme_intro(text: str, max_: int = 400) -> str:
-    """Return the README's first plain text, without HTML, images, badges, code blocks and link
-    targets. The input is untrusted: it is cut first and the patterns use bounded quantifiers, so
-    an unclosed sequence cannot take quadratic time."""
-    text = text[: max_ * 20]
-    image_pattern = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
-    text = re.sub(
-        rf"```[^`]{{0,2000}}```|<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{image_pattern}", " ", text
-    )
+def _plain(text: str, code: bool) -> str:
+    """Return Markdown without HTML, images, badges, link targets and marks (and without code
+    blocks unless `code`); line breaks stay. The patterns use bounded quantifiers, so an unclosed
+    sequence in untrusted input cannot take quadratic time."""
+    image = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
+    fence = "" if code else r"```[^`]{0,2000}```|"
+    text = re.sub(rf"{fence}<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{image}", " ", text)
     text = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", text)
-    return " ".join(re.sub(r"[#*_`>|!]", " ", text).split())[:max_]
+    return re.sub(r"[#*_`>|!]", " ", text)
+
+
+def readme_intro(text: str, max_: int = 400) -> str:
+    """Return the README's first plain text without code blocks (the input is cut first)."""
+    return " ".join(_plain(text[: max_ * 20], code=False).split())[:max_]
+
+
+def paragraphs(text: str, longest: int = 800) -> list[str]:
+    """Return the README as plain paragraphs, code included (option lists stand there); a longer
+    one is cut, at line ends if possible, into parts of about `longest` characters."""
+    parts = []
+    for block in re.split(r"\n\s*\n", _plain(text, code=True)):
+        part = ""
+        lines = [
+            line[i : i + longest]
+            for line in block.splitlines()
+            for i in range(0, len(line), longest)
+        ]
+        for line in lines:
+            if part and len(part) + len(line) > longest:
+                parts.append(part)
+                part = ""
+            part = f"{part} {' '.join(line.split())}".strip()
+        parts.append(part)
+    return [part for part in parts if part]
 
 
 def empty_candidate(name: str, link: str) -> Candidate:

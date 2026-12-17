@@ -8,8 +8,7 @@ maintainer has reviewed and approved it.
       tools whose README does not say what they do *not* need)
 - [ ] Measure the effect of the latest changes: full README before "use", homepage and list texts as evidence, context no
       longer counted as a condition
-- [ ] Check that a package really belongs to the repository it names, so that a look-alike package cannot borrow its stars
-- [ ] Say where each piece of evidence came from (README, homepage, list, GitHub field)
+- [ ] Name the package to install next to the repository, after checking that the package really belongs to it
 
 ## Works when a model is busy
 - [ ] Third model family (Gemini CLI) when Codex and Claude have reached their limits
