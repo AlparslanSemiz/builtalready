@@ -358,6 +358,17 @@ def test_order_inside_the_labels():
     ]  # fmt: skip
 
 
+def test_among_equals_a_tool_for_the_whole_job_comes_before_one_for_a_part():
+    """Seen in a real run: a PDF server stood second for a desktop tool, although the relevance
+    check had said "part"."""
+    matches = {"o/server": "part", "o/desktop": "yes", "o/old": None, "o/open": "yes"}
+    tools = [_tool(name, 900) | {"match": match} for name, match in matches.items()]
+    standing: dict[str, tuple[str, int]] = dict.fromkeys(matches, ("fit", 0))
+    standing["o/open"] = ("job_proven", 1)
+    ranked = judging.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
+    assert [tool["name"] for tool in ranked] == ["o/desktop", "o/old", "o/server", "o/open"]
+
+
 def test_a_tool_that_nobody_uses_is_never_a_plain_use():
     """builtalready once said "use" for a tool with one star: its README proved every condition."""
     conditions = [{"kind": "job", "text": "backup", "origin": "stated"}]

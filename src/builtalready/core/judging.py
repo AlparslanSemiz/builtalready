@@ -270,11 +270,13 @@ def rank_all(
     today: date,
 ) -> list[Candidate]:
     """Order by `standing` (name -> label, number of stated musts without proof): fit, job proven,
-    partial, unknown (and pool candidates the judge skipped), assumption violated; then candidates
-    outside the pool; eliminated last. Among those that do the job, fewer open musts come first;
-    among those that fit, neglected tools (`quality.is_neglected`) come last; else the old order
-    stays. Up to `ESTABLISHED` well-used tools with at most one open must stand before neglected
-    ones that fit: a complete README and nine stars do not beat a tool that thousands rely on."""
+    partial, unknown (and pool candidates the judge skipped), assumption violated; then
+    candidates outside the pool; eliminated last. Among those that do the job, fewer open musts
+    come first; among those that fit, neglected tools (`quality.is_neglected`) come last. Among
+    equals a tool that does the whole job (`match` of the relevance check) comes before one that
+    does a part; else the old order stays. Up to `ESTABLISHED` well-used tools with at most one
+    open must stand before neglected ones that fit: a complete README and nine stars do not beat
+    a tool that thousands rely on."""
 
     def place(candidate: Candidate) -> tuple[int, int]:
         label_, open_musts = standing.get(candidate["name"], ("", 0))
@@ -284,7 +286,7 @@ def rank_all(
             return (RANK[label_], quality.is_neglected(candidate, today))
         return (RANK[label_], open_musts if label_ == "job_proven" else 0)
 
-    ranked = sorted(candidates, key=place)
+    ranked = sorted(candidates, key=lambda tool: (*place(tool), tool.get("match") == "part"))
     places = [place(candidate) for candidate in ranked]
     if (RANK["fit"], 1) not in places:
         return ranked
