@@ -17,7 +17,14 @@ from builtalready.infra.process import kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
-from builtalready.sources import catalog, github_allowance, github_batch, needs, registry
+from builtalready.sources import (
+    catalog,
+    ecosystems,
+    github_allowance,
+    github_batch,
+    needs,
+    registry,
+)
 
 INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
 INTERRUPTED = (
@@ -128,6 +135,7 @@ def _enable_speedups() -> None:
     README, with GraphQL batch reads (`github_batch`), and read the core GitHub allowance. If it
     is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
+    ecosystems.enable(paths.cache_dir() / "ecosystems")
     github_allowance.read()
     if github_allowance.is_throttled():
         print(github_allowance.throttled_line(), file=sys.stderr)

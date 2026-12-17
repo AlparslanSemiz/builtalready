@@ -7,7 +7,7 @@ import urllib.parse
 from collections.abc import Iterable
 from typing import Any
 
-from builtalready.core import parsing
+from builtalready.core import github_urls, parsing
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
@@ -33,6 +33,8 @@ def scorecard(repo: str) -> str:
 def latest(system: str, name: str) -> dict[str, Any]:
     """The deps.dev record of the version an installer takes: the default one, or the newest
     stable one if the default is a preview. Empty if there is no such package."""
+    if system == "packagist":
+        return _packagist(name)
     versions = _package(system, name).get("versions") or []
     default = next((entry for entry in versions if entry.get("isDefault")), None)
     if default is None:
@@ -41,6 +43,20 @@ def latest(system: str, name: str) -> dict[str, Any]:
         stable = [entry for entry in versions if not PREVIEW.search(entry["versionKey"]["version"])]
         default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
     return _package(system, name, default["versionKey"]["version"])
+
+
+def _packagist(name: str) -> dict[str, Any]:
+    """The newest version of a PHP package in the same form (deps.dev does not know Packagist)."""
+    try:
+        data = read_json(remote_search.read_https(f"https://repo.packagist.org/p2/{name}.json"))
+    except Unavailable as error:
+        if is_not_found(error):
+            return {}
+        raise
+    newest = next(iter((data.get("packages") or {}).get(name) or []), {})
+    repo = github_urls.github_repo((newest.get("source") or {}).get("url"))
+    projects = [{"projectKey": {"id": f"github.com/{repo}"}}] if repo else []
+    return {"publishedAt": newest.get("time"), "relatedProjects": projects}
 
 
 def _package(system: str, name: str, version: str | None = None) -> dict[str, Any]:

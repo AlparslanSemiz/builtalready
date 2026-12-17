@@ -6,10 +6,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
-- What to install: `packages` names the package of the first candidates for Homebrew, npm, PyPI, crates.io and Go, and says
-  why it belongs to the repository (its manifest, its README, the Homebrew index, a signed origin) or that nothing confirms
-  it. On 44 repositories not seen before, this is right for 42; the most downloaded package, which was used before for
-  vulnerabilities and usage, was right for 31.
+- What to install: `packages` names the package of the first candidates for Homebrew, npm, PyPI, crates.io, Go, RubyGems,
+  Packagist, NuGet and Maven, and says why it belongs to the repository (its manifest, its README, the Homebrew index, a
+  signed origin) or that nothing confirms it. On 44 repositories not seen before, this is right for 43; the most downloaded
+  package, which was used before for vulnerabilities and usage, was right for 31.
+- Usage and release dates for Ruby, PHP, .NET and JVM projects.
 - The judge's second look also reads the first page of a tool's documentation in its repository. paperless-ngx was 15th for
   "document management with OCR …", because its README leaves the features to the documentation; now it is first, with quotes.
 - A local history: `builtalready history` lists your searches and what came first, `builtalready chose <owner/name>` notes
@@ -27,8 +28,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 - Downloads of Rust crates were shown as monthly, but ecosyste.ms counts them in total.
-- When the shared hourly quota of ecosyste.ms is used up, there is one note instead of one per candidate, nothing more is
-  asked until it is renewed, and downloads come from npm and pypistats.org.
+- The hourly quota of ecosyste.ms is shared by all anonymous users and was often used up. Its facts now stay on disk for a
+  week; when it is used up, older ones are used, nothing more is asked until it is renewed, one note says so, and downloads
+  come from npm and pypistats.org.
 
 ## [0.5.0] - 2026-12-17
 

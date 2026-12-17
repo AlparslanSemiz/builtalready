@@ -15,7 +15,7 @@ from builtalready.core.parsing import empty_candidate
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.search import channels, pipeline, slots
-from builtalready.sources import hub_index
+from builtalready.sources import ecosystems, hub_index
 from tests.conftest import SHARED, fake_github
 from tests.conftest import source_row as _s
 
@@ -338,19 +338,17 @@ def test_awesome_count_from_the_local_index_does_not_ask_the_remote_site(index, 
     """The awesome count comes from the local index (measured: one remote request took 34 s);
     with the index off, the site stays the fallback."""
     asked = []
-    monkeypatch.setattr(
-        slots.enrich, "_ecosystems", lambda address, kind=dict: asked.append(address)
-    )
+    monkeypatch.setattr(ecosystems, "_read", lambda address, kind: asked.append(address))
     monkeypatch.setattr(hub_index, "index_path", lambda: index)
     name = "restic/restic"
     candidates = [
         empty_candidate(a, f"https://github.com/{a}") | {"stars": 5} for a in (name, "o/absent")
     ]
     slots.local_list_counts(candidates)
-    slots.enrich.ecosystem(candidates, {})
+    ecosystems.add(candidates, {})
     assert [a["awesome"] for a in candidates] == [2, 0] and asked == []
     monkeypatch.setenv("BUILTALREADY_HUBS", "0")
     off = [empty_candidate(name, f"https://github.com/{name}") | {"stars": 5}]
     slots.local_list_counts(off)
-    slots.enrich.ecosystem(off, {})
+    ecosystems.add(off, {})
     assert "awesome" not in off[0] and len(asked) == 1 and "awesome.ecosyste" in asked[0]

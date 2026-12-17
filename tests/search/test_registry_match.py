@@ -4,13 +4,14 @@ and does not match on common words, and the license note says "no license detect
 
 import datetime
 import json
+import os
 import time
 
 from builtalready.cli import find
 from builtalready.core import parsing
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import registry_match
-from builtalready.sources import catalog, deps_dev, enrich, remote_search
+from builtalready.sources import catalog, deps_dev, ecosystems, enrich, remote_search
 
 
 def _repo(name, **extra):
@@ -46,7 +47,7 @@ def test_ecosystem_does_not_stop_at_the_first_errors_and_later_candidates_get_da
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     candidates, unavailable = _repos(4), {}
-    enrich.ecosystem(candidates, unavailable)
+    ecosystems.add(candidates, unavailable)
     assert (
         len(unavailable) == 3
         and candidates[3]["awesome"] == 2
@@ -64,11 +65,37 @@ def test_a_used_up_quota_is_one_note_and_nothing_more_is_asked_until_its_end(mon
     end = time.time() + 900
     monkeypatch.setattr(remote_search, "fetch", fetch)
     unavailable: dict[str, str] = {}
-    enrich.ecosystem(_repos(8), unavailable)
-    assert unavailable == {"ecosyste.ms/quota": enrich.QUOTA_NOTE}
+    ecosystems.add(_repos(8), unavailable)
+    assert unavailable == {"ecosyste.ms/quota": ecosystems.QUOTA_NOTE}
     count = len(asked)
-    enrich.ecosystem(_repos(8), unavailable)
-    assert len(asked) == count and enrich.QUOTA["end"] == int(end)
+    ecosystems.add(_repos(8), unavailable)
+    assert len(asked) == count and ecosystems.QUOTA["end"] == int(end)
+
+
+def test_facts_stay_on_disk_and_an_old_record_helps_when_the_quota_is_used_up(
+    monkeypatch, tmp_path
+):
+    asked, dates = [], {"latest_release_published_at": "2026-12-01"}
+
+    def fetch(url, *_a, **_k):
+        asked.append(url)
+        if len(asked) > 2:
+            raise Unavailable("429", None, Http(429))
+        return json.dumps({"categories": ["a"]} if "awesome" in url else [{"downloads": 7} | dates])
+
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    monkeypatch.setitem(ecosystems.STORE, "dir", None)
+    ecosystems.enable(tmp_path / "facts")
+    for _ in range(2):  # the second time nothing is asked
+        (one,), notes = _repos(1), {}
+        ecosystems.add([one], notes)
+        assert (one["monthly_downloads"], one["awesome"], notes, len(asked)) == (7, 1, {}, 2)
+    week_ago = time.time() - ecosystems.KEEP - 60
+    for file in (tmp_path / "facts").iterdir():
+        os.utime(file, (week_ago, week_ago))
+    (one,), notes = _repos(1), {}
+    ecosystems.add([one], notes)
+    assert (one["monthly_downloads"], notes) == (7, {}) and len(asked) > 2
 
 
 def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examined(monkeypatch):
