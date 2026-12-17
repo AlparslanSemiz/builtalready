@@ -31,6 +31,7 @@ DEFAULT_S, MAX_S, LATENESS = 15 * 60, 7 * 24 * 3600, 150
 TEMP = "called a tool"  # a passing error: the same prompt usually works the second time
 FULL: dict[str, float] = {}  # family → end of the limit (epoch s), in this process
 LOCK = threading.Lock()
+STATUS = re.compile(r"(?:API Error|status|code)\D{0,10}([45]\d\d)\b", re.I)
 LIMIT = re.compile(
     r"usage limit|hit your (?:usage )?limit|limit reached|rate.?limit|quota|too many requests", re.I
 )
@@ -84,7 +85,8 @@ def attempt[T](
         elif (answer := one(family)) is not None:
             return answer, family, failed
     last = next((name for name in reversed(families) if limit_note(name) is None), None)
-    if last and TEMP in failed[-1] and (answer := one(last)) is not None:
+    own = next((note for note in reversed(failed) if note.startswith(f"{last}: ")), "")
+    if last and TEMP in own and (answer := one(last)) is not None:
         return answer, last, failed
     raise error_type("; ".join(failed) or "no family")
 
@@ -131,11 +133,13 @@ def _with_token[T](token: threading.Event, invoke: Callable[[str], T], family: s
 
 
 def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) -> str:
-    """Short note for a failed call (only its class, e.g. "codex 1", never the raw message).
+    """Short note for a failed call (only its class and HTTP status, e.g. "claude 1 (HTTP 529)",
+    never the raw message).
     On a usage limit the family is marked full until the end, and the note gives the end."""
     full = bool(quota and (quota.get("percent") or 0) >= 100)  # Claude's quota event
     if not (full or LIMIT.search(message)):
-        return message.split(":", 1)[0][:80]
+        status = STATUS.search(message)
+        return message.split(":", 1)[0][:80] + (f" (HTTP {status[1]})" if status else "")
     now = datetime.now(UTC).astimezone()  # times in the message are local
     end = parse_reset(message, now) or _quota_reset(quota, now)
     end_epoch = (end or now + timedelta(seconds=DEFAULT_S)).timestamp()

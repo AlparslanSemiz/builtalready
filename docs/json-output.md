@@ -51,7 +51,7 @@ A value that is not known is `?` or missing. Nothing is made up.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer |
+| `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer (the result is then incomplete) |
 | `reason` | why there is no verdict, or why it is inconclusive |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
 | `coverage` | how many candidates and conditions were judged |

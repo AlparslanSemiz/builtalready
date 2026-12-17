@@ -9,6 +9,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The local files (catalogs, curated lists, embeddings) are asked with the model's first query instead of the whole
   sentence. On 125 sentences the right tool is now among the first 5 of a local source 83 times instead of 39.
 - A need in another language is scanned with its English job from the spec in deep searches.
+- A result is "incomplete" (exit code 3) when the judge gave no verdict or did not see all its candidates.
+
+### Fixed
+- When one of the judge's parallel calls failed, its ten candidates stayed unjudged without a word. The call is now made
+  once more, and a remaining gap is reported.
 
 ## [0.3.0] - 2026-12-17
 

@@ -65,8 +65,9 @@ def _ask_judges(
     prompts: list[str], searcher: set[str], ask: Asker | None, seconds: float | None = None
 ) -> tuple[calls.Answer, str, str]:
     """The judge's answer, model and note. Chunks run together, each through
-    `calls.ask_family` (a given `ask` replaces only the first family). Candidates of a failed
-    chunk stay unjudged (`verdict.coverage` sees it); if all fail, `ModelUnavailable`."""
+    `calls.ask_family` (a given `ask` replaces only the first family). Candidates of a chunk
+    that failed for good stay unjudged (`verdict.coverage` sees it); if all fail,
+    `ModelUnavailable`."""
     families, model = adapter(searcher)
 
     def chunk(prompt: str) -> calls.Answer:
@@ -76,14 +77,7 @@ def _ask_judges(
             lambda family: ask or asker(family, _model(family, model), seconds),
         )
 
-    answers, failed = [], []
-    for future in concurrency.run_concurrently(
-        [functools.partial(chunk, text) for text in prompts]
-    ):
-        try:
-            answers.append(future.result())
-        except calls.ModelUnavailable as error:
-            failed.append(str(error))
+    answers, failed = _ask_twice(prompts, chunk)
     if not answers:
         raise calls.ModelUnavailable("; ".join(dict.fromkeys(failed)))
     first_family = answers[0].family
@@ -98,6 +92,29 @@ def _ask_judges(
         _model(first_family, model),
         family_note,
     )
+
+
+def _ask_twice(
+    prompts: list[str], chunk: Callable[[str], calls.Answer]
+) -> tuple[list[calls.Answer], list[str]]:
+    """The answers and the failure notes of all chunks, asked together. If some answered and some
+    failed, the failure usually passes (an overloaded server): those are asked once more, except
+    after a used-up time box."""
+    answers: list[calls.Answer] = []
+    failed: list[str] = []
+    for _ in range(2):
+        futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
+        again = []
+        for text, future in zip(prompts, futures, strict=True):
+            try:
+                answers.append(future.result())
+            except calls.ModelUnavailable as error:
+                failed.append(str(error))
+                again += [text] * ("time box" not in str(error))
+        prompts = again
+        if not answers or not prompts:
+            break
+    return answers, failed
 
 
 def evaluate(result: dict[str, Any], ask: Asker | None = None, deep: bool = False) -> None:

@@ -97,7 +97,6 @@ def scan(
         web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
         enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
-        # without a judge there is no verdict, and the result is still complete
         judged = not plan.off and need_spec.is_enabled(plan.deep)
         progress.progress("scoring: deps.dev, quality")
         depsdev = any(source["scanner"] == "depsdev" for source in select_sources(data, area))

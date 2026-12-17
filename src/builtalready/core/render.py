@@ -76,7 +76,8 @@ def models(result: dict[str, Any]) -> dict[str, Any] | None:
 def incomplete_reasons(result: dict[str, Any]) -> list[str]:
     """Return why the result is incomplete (empty means complete). Reasons: GitHub search or one
     of its variants was unavailable or partial; a requested model sub-query was unavailable; the
-    model was wanted but unavailable (turning it off is not incomplete); with no candidates, a
+    model was wanted but unavailable (turning it off is not incomplete); the judge gave no
+    verdict or did not see every candidate of its pool ("judge 36/46"); with no candidates, a
     source was unavailable (`coverage.source_note`, the exam's rule; candidates from extra
     channels, `extra_channel`, do not count). Reasons the search added (`extra_incomplete`: GitHub
     allowance used up, Turkish query without the model) come first. Finding candidates does not
@@ -93,6 +94,9 @@ def incomplete_reasons(result: dict[str, Any]) -> list[str]:
         reasons.append(model)
     if (web := result.get("web")) and web.get("incomplete"):
         reasons.append(f"web search incomplete: {web['note']}")
+    if judge := result.get("judge"):  # asked for: no verdict, or candidates nobody looked at
+        gaps = [gap for gap in judge.get("incomplete", ()) if gap.startswith("judge ")]
+        reasons += gaps if judge["verdict"] else [str(judge["reason"])] * (not reasons)
     if not [candidate for candidate in result["candidates"] if not candidate.get("extra_channel")]:
         reasons += [
             f"{name} unavailable"
