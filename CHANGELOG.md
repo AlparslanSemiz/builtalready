@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- Known vulnerabilities in the latest release of a candidate's package, as a warning and in `advisories`.
+- Heavy prerequisites (database server, message broker, Docker, GPU, Java …) that the README clearly states, as a risk
+  next to the verdict. On 200 READMEs it warned 12 times, 11 times rightly.
+
+### Changed
+- Numbers are written the English way (1,234).
+
 ## [0.2.0] - 2026-12-17
 
 First version under the name builtalready.

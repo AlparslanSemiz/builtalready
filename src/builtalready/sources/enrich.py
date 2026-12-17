@@ -208,20 +208,40 @@ def scorecard(repo: str) -> str:
     return "none" if score is None else str(score)
 
 
+def advisories(candidate: parsing.Candidate) -> list[str]:
+    """Ids of the known vulnerabilities in the latest release of the candidate's package
+    (deps.dev, from OSV); empty without a package or a record."""
+    package = candidate.get("package") or ()
+    if not (package and all(package)):
+        return []
+    name, version = (urllib.parse.quote(str(part), safe="") for part in package)
+    system = candidate.get("ecosystem")
+    url = f"https://api.deps.dev/v3/systems/{system}/packages/{name}/versions/{version}"
+    try:
+        return [a["id"] for a in read_json(remote_search.read_https(url)).get("advisoryKeys", [])]
+    except Unavailable as error:
+        if is_not_found(error):
+            return []
+        raise
+
+
 def score_all(
     candidates: Iterable[parsing.Candidate], examined: list[str], unavailable: dict[str, str]
 ) -> None:
-    """deps.dev Scorecard score for the first GitHub candidates in order (concurrent). An error is
-    a note per candidate ("deps.dev/owner/name"). If at least one score arrives, deps.dev counts
-    as examined; if none does, the source is unavailable."""
+    """deps.dev data for the first GitHub candidates in order (concurrent): Scorecard score and
+    known vulnerabilities. An error is a note per candidate ("deps.dev/owner/name"). If at least
+    one answer arrives, deps.dev counts as examined; if none does, the source is unavailable."""
     repos = [a for a in candidates if isinstance(a["stars"], int)][:SCORECARD_MAX]
     if not repos:
         return  # nothing to look at: deps.dev does not count as examined
-    scores = concurrency.run_concurrently([functools.partial(scorecard, a["name"]) for a in repos])
+    jobs: list[Callable[[], Any]] = [functools.partial(scorecard, a["name"]) for a in repos]
+    jobs += [functools.partial(advisories, a) for a in repos]
+    answers = concurrency.run_concurrently(jobs)
     failures = {}
-    for a, score in zip(repos, scores, strict=True):
+    for a, score, known in zip(repos, answers, answers[len(repos) :], strict=False):
         try:
             a["scorecard"] = score.result()
+            a["advisories"] = known.result()
         except errors.ERRORS as error:
             failures[f"deps.dev/{a['name']}"] = errors.reason_of(error)
     if len(failures) == len(repos):

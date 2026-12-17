@@ -10,6 +10,7 @@ found a candidate. Claude runs without tools in an empty temp dir, model `BUILTA
 the reason is written; completeness and exit code do not change.
 """
 
+import contextlib
 import functools
 import os
 from collections.abc import Callable, Iterable
@@ -139,9 +140,12 @@ def evaluate(result: dict[str, Any], ask: Asker | None = None, deep: bool = Fals
 
 def _risk(result: dict[str, Any]) -> None:
     """Add the leading candidate's risks outside the conditions (`verdict.risks`)."""
-    if month := result["judge"].get("details"):
-        leading = next(a for a in result["candidates"] if a["name"] == month["candidate"])
-        month["risks"] = verdict.risks(leading, datetime.now(UTC).date())
+    if details := result["judge"].get("details"):
+        leading = next(a for a in result["candidates"] if a["name"] == details["candidate"])
+        if "advisories" not in leading:  # not among the first that deps.dev was asked about
+            with contextlib.suppress(*errors.ERRORS):
+                leading["advisories"] = enrich.advisories(leading)
+        details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), _full_readme(leading))
 
 
 def _question(prompt: str, family: str, model: str) -> calls.Question:

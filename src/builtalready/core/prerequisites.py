@@ -1,0 +1,76 @@
+"""Heavy prerequisites of a tool, read from its README: a database server, a message broker, a
+container runtime, a GPU, a Java runtime or an account elsewhere. They are shown as a risk next to
+the verdict, because a tool can meet every stated condition and still be too heavy to run.
+
+Only clear statements count: a sentence that says something is required, or a list entry under a
+"Requirements" heading. Alternatives ("SQLite or PostgreSQL"), options and negations do not."""
+
+import re
+from collections.abc import Iterator
+
+COMPONENTS = {  # shown name: how a README writes it
+    "PostgreSQL": r"postgres(?:ql)?",
+    "MySQL": r"mysql|mariadb",
+    "MongoDB": r"mongo(?:db)?",
+    "Redis": r"redis|valkey",
+    "Elasticsearch": r"elasticsearch|opensearch",
+    "ClickHouse": r"clickhouse",
+    "Kafka": r"kafka",
+    "RabbitMQ": r"rabbitmq",
+    "Docker": r"docker(?: compose|-compose)?",
+    "Kubernetes": r"kubernetes|k8s",
+    "Java": r"java|jvm|jre|jdk|openjdk",
+    "a GPU": r"gpu|cuda|nvidia",
+    "an API key": r"api[ -]keys?",
+}
+WORDS = {name: re.compile(rf"(?<![\w.-])(?:{p})(?![\w-])", re.I) for name, p in COMPONENTS.items()}
+REQUIRED = re.compile(
+    r"\b(?:requires?|required|depends on|you(?:'ll| will)? need)\b|^\W*prerequisites?:", re.I
+)
+WEAK = re.compile(  # alternatives, options, negations and steps for contributors
+    r"\b(?:or|either|if|optional(?:ly)?|recommended|alternatively|instead|e\.g|for example|not|no|"
+    r"without|never|doesn['\u2019]t|don['\u2019]t|supports?|tests?|develop(?:ment|ing)?|"
+    r"build(?:ing)?|contribut\w+)\b|^\W*using\b",
+    re.I,
+)
+HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+REQUIREMENTS = re.compile(
+    r"^\W*(?:system |minimum |runtime )?(?:requirements?|prerequisites?|dependencies)\W*$", re.I
+)
+ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+SENTENCE = re.compile(r"(?<=[.;!?])\s")
+README_MAX, LINE_MAX = 60_000, 400
+
+
+def heavy(readme: str) -> list[str]:
+    """The heavy components that the README clearly requires, in the order of `COMPONENTS`. What
+    stands under a heading about the component itself ("Docker" > "Requirements") belongs to that
+    way of running the tool and does not count."""
+    found: set[str] = set()
+    for headings, line in _lines(readme[:README_MAX]):
+        listed = bool(headings and REQUIREMENTS.match(headings[-1][1]) and ITEM.match(line))
+        for sentence in SENTENCE.split(line[:LINE_MAX]):
+            if (listed or REQUIRED.search(sentence)) and not WEAK.search(sentence):
+                found |= {
+                    name
+                    for name, word in WORDS.items()
+                    if word.search(sentence)
+                    and not any(word.search(title) for level, title in headings if level > 1)
+                }
+    return [name for name in COMPONENTS if name in found]
+
+
+def _lines(readme: str) -> Iterator[tuple[list[tuple[int, str]], str]]:
+    """Text lines outside code blocks, each with the (level, title) of the headings above it."""
+    headings: list[tuple[int, str]] = []
+    fenced = False
+    for line in readme.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif match := HEADING.match(line):
+            level = len(match[1])
+            headings = [h for h in headings if h[0] < level] + [(level, match[2])]
+        else:
+            yield headings, line

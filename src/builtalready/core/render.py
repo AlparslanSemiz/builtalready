@@ -32,7 +32,7 @@ RESULT_FIELDS = (
 )  # fmt: skip
 JSON_FIELDS = ("name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry",
                "recipes", "language", "topics", "archived", "awesome", "monthly_downloads",
-               "dependents", "moved_to", "judge", "listed_in")  # fmt: skip
+               "dependents", "moved_to", "judge", "listed_in", "advisories")  # fmt: skip
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 ADDRESS_ESCAPES = str.maketrans({k: f"%{ord(k):02X}" for k in " ()<>[]`|\\"})
 STEPS = (("suggestion", "suggestion"), ("web", "web"), ("judge", "judge"))  # model steps, in order

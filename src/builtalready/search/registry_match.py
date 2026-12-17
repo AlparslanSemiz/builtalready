@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core import render
-from builtalready.core.packages import package_note
+from builtalready.core.packages import advisory_note, package_note
 from builtalready.core.parsing import Candidate, matched, words
 from builtalready.core.ranking import quality_notes, singular
 from builtalready.sources import catalog, enrich, needs, registry, remote_search
@@ -60,6 +60,7 @@ def mark(data: registry.Registry, result: Result) -> None:
             a["license"] = f"{a['package_license']} (package record)"
         notes = (
             quality_notes(a, today)
+            + advisory_note(a)
             + package_note(a)
             + catalog.catalog_note(a)
             + needs.recipe_note(a)

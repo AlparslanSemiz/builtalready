@@ -36,6 +36,7 @@ are cleaned of control characters. Adding a field is compatible; removing or ren
 | `usage`, `monthly_downloads`, `dependents` | how much it is used |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard, if deps.dev has one |
+| `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person` |
 | `quality_notes` | warnings: archived, no license, no update for two years, no sign of use |
 | `sources` | who found it |
