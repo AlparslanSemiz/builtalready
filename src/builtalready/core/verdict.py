@@ -32,7 +32,10 @@ Judgment = tuple[Labels, dict[str, dict[int, str]]]  # labels and condition stat
 Context = tuple[list[tuple[int, Candidate]], list[Condition], date]  # pool, conditions, today
 UNREADABLE_RATIO, UNPROVEN_NAMES = 0.2, 5
 NEW = 30  # days: a younger repository is shown with a warning
-UNTRIED = "hardly used or no longer maintained: try it and read its code before you rely on it"
+UNTRIED = (
+    "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
+    "rely on it"
+)
 SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
 
 

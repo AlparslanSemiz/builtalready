@@ -20,10 +20,6 @@ maintainer has reviewed and approved it.
 Found with builtalready itself on 17 December 2026; all of them are young and have fewer than 50 stars.
 - [ ] A local re-ranker for the first candidates when no model is free
       ([RepoRadar](https://github.com/Panther114/RepoRadar) does this after its embedding search)
-- [ ] A look for hidden malicious code before something is installed
-      ([legwork](https://github.com/kumarganduri/legwork) reports 3 malicious ones among its first 18 repositories)
-- [ ] "Contribute" as an answer next to use, part, fork and build, and a package in the Agent Plugins format
-      ([github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse))
 - [ ] How others use a library, from code search ([fossick](https://github.com/Lipdog/fossick-mcp))
 
 ## Works when a model is busy

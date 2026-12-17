@@ -81,6 +81,9 @@ Cursor and many others:
 npx skills add AlparslanSemiz/builtalready -g     # DISABLE_TELEMETRY=1 turns its telemetry off
 ```
 
+The repository is also a plugin: in Claude Code `/plugin marketplace add AlparslanSemiz/builtalready`, then
+`/plugin install builtalready@builtalready`; other agents read `plugin.json` (Agent Plugins format).
+
 **Agents without a shell** (Claude Desktop, some editors) can use the MCP server. Install the extra and register the command
 `builtalready mcp`:
 
