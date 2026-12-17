@@ -7,6 +7,7 @@ import re
 from builtalready.core import evidence, judging, spec_rules, verdict
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import pipeline
+from builtalready.sources import extra_evidence
 from tests.llm.test_judge import ANSWER, judged, result
 
 __all__ = ["judged"]  # fixture
@@ -71,9 +72,9 @@ def test_focused_readme_keeps_the_head_and_condition_paragraphs():
     from builtalready.core import judging
 
     short = "short text"
-    assert judging.focused_readme(short, {"matrix"}) == short
+    assert judging.focused_text(short, {"matrix"}) == short
     long = "A" * 9000 + "\n\nunrelated " * 2000 + "\n\nsends to Matrix rooms\n\n" + "B" * 30000
-    result_ = judging.focused_readme(long, {"matrix"})
+    result_ = judging.focused_text(long, {"matrix"})
     assert len(result_) <= judging.FULL_README and result_.startswith("A" * 100)
     assert "sends to Matrix rooms" in result_ and "B" * 100 not in result_
 
@@ -86,7 +87,7 @@ def test_focused_readme_prefers_rare_words_and_reads_option_lists():
     )
     options = "```\n  --offline\n      Only check local files and block network requests\n```"
     text = f"# tool\n\n{common}\n\n{options}\n\nThe end."
-    focused = judging.focused_readme(text, {"links", "offline"})
+    focused = judging.focused_text(text, {"links", "offline"})
     assert "block network requests" in focused and len(focused) <= judging.FULL_README
 
 
@@ -209,3 +210,33 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
     assert any("unanswered 5" in n for n in s["judge"]["notes"])
     known = next(c for c in s["candidates"] if c["name"] == "o/d0")
     assert {e["quote"] for e in known["evidence"]} == {"it is a markdown linter"}
+
+
+def test_the_second_look_reads_the_documentation_when_the_readme_names_no_features(
+    with_model, monkeypatch
+):
+    """Seen in a real run: paperless-ngx (49,000 stars) was 15th, because its README leaves the
+    features to the documentation; the first page of it is in the repository (docs/index.md)."""
+    monkeypatch.setattr(
+        pipeline.remote_search, "read_github", lambda *_, **__: "# node\nA markdown linter."
+    )
+    pages = {"o/good": {"docs/index.md": "## Features\n\n- It can lint markdown deeply."}}
+    monkeypatch.setattr(extra_evidence.github_batch, "read_files", lambda *_: pages)
+    s = result()
+    judge.evaluate(s, _fake_second([]), deep=True)
+    assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] == "use"
+    assert "documentation" in {entry["source"] for entry in s["candidates"][0]["evidence"]}
+
+
+def test_well_used_tools_get_the_second_look_first():
+    conditions_ = [
+        {"kind": "job", "text": "job", "origin": "stated"},
+        {"kind": "must", "text": "must", "origin": "stated"},
+    ]
+    names = [f"o/small{i}" for i in range(12)] + ["o/known"]
+    candidates = [{"name": name, "stars": 5000 if name == "o/known" else 1} for name in names]
+    states = {name: {1: "met", 2: "unknown"} for name in names}
+    labels: dict[str, tuple[str, int]] = dict.fromkeys(names, ("job_proven", 1))
+    selected, asked = second_look._selection(candidates, conditions_, (labels, states))
+    assert selected[0]["name"] == "o/known" and len(selected) == second_look.CANDIDATES
+    assert asked == [2]

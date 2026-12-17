@@ -1,11 +1,12 @@
 """Candidate enrichment of the search (network; `builtalready.search.pipeline` calls it): measures
-from the GitHub repo endpoint, moved repos, the README intro, ecosyste.ms (package: latest release,
-downloads, dependents; awesome: in how many list sections) and the deps.dev Scorecard. Reads go
-through the single reads of one run (`remote_search.read_github`, `read_https`) and the
-concurrent pool. An error becomes a note per candidate; no value is invented. The pure mapping
-lives in `builtalready.core`."""
+from the GitHub repo endpoint, moved repos, the README intro and ecosyste.ms (package: latest
+release, downloads, dependents; awesome: in how many list sections). Reads go through the single
+reads of one run (`remote_search.read_github`, `read_https`) and the concurrent pool. An error
+becomes a note per candidate; no value is invented. The pure mapping lives in
+`builtalready.core`."""
 
 import functools
+import time
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
@@ -18,7 +19,7 @@ from builtalready.sources import github_allowance, github_batch, remote_search
 REFRESHED = 40  # first candidates: live name and measures (one GraphQL request)
 FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "owner", "archived",
                 "description", "created", "homepage")  # fmt: skip
-ENRICH_MAX, SCORECARD_MAX, README_MAX, ECOSYSTEM_MAX = 15, 5, 10, 20
+ENRICH_MAX, README_MAX, ECOSYSTEM_MAX = 15, 10, 20
 ECOSYSTEM = {
     "Python": "pypi",
     "JavaScript": "npm",
@@ -31,6 +32,10 @@ ECO_ORDER = (
     "per_page=1&sort=downloads&order=desc"  # only the most downloaded (the full list can be 80 MB)
 )
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
+# The anonymous hourly quota can be used up by others; then nothing is asked until it is renewed.
+QUOTA: dict[str, float] = {"end": 0.0}
+QUOTA_NOTE = "hourly quota for anonymous users reached; usage and release dates can be missing"
+QUOTA_WAIT = 600  # seconds, if the server does not name the time
 
 
 def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, str]) -> list[str]:
@@ -116,6 +121,14 @@ def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
             carrier[field] = [(_live(name) or {"name": name})["name"] for name in carrier[field]]
 
 
+def current_name(name: str) -> str:
+    """Today's `owner/name` of a repo (GitHub redirects an old name); the same name if unread."""
+    try:
+        return str(read_json(remote_search.read_github(f"repos/{name}"))["full_name"])
+    except errors.ERRORS:
+        return name
+
+
 def is_not_found(error: BaseException) -> bool:
     """Is the error an HTTP 404 answer of the server (the status counts, not the message text)?"""
     return isinstance(error, Unavailable) and error.http.state == 404
@@ -181,12 +194,19 @@ def read_readmes(
 
 
 def _ecosystems(address: str, kind: type = dict) -> Any:  # the JSON body
-    """An ecosyste.ms read; 404 (no record) gives None, any other error raises `Unavailable`."""
+    """An ecosyste.ms read; 404 (no record) gives None, any other error raises `Unavailable`. A
+    used-up quota (429) is remembered until its end."""
+    if time.time() < QUOTA["end"]:
+        raise Unavailable(QUOTA_NOTE)
     try:
         return read_json(remote_search.read_https(address), kind=kind)
     except Unavailable as error:
         if is_not_found(error):
             return None
+        if error.http.state == 429:
+            reset = error.http.headers.get("x-ratelimit-reset", "")
+            QUOTA["end"] = float(reset) if reset.isdigit() else time.time() + QUOTA_WAIT
+            raise Unavailable(QUOTA_NOTE) from error
         raise
 
 
@@ -221,70 +241,11 @@ def ecosystem(candidates: Iterable[parsing.Candidate], unavailable: dict[str, st
             if system := ECOSYSTEM.get(candidate.get("language") or ""):
                 summary = parsing.package_summary(package_answer.result() or [])
                 candidate.update(summary | ({"ecosystem": system} if summary else {}))
+                counts = ("monthly_downloads", "dependents", "total_downloads")
+                candidate["usage"] = parsing.usage_text(*map(candidate.get, counts))
             if (project := awesome_answer.result()) is not None:
                 candidate["awesome"] = len(set(project.get("categories") or []))
         except errors.ERRORS as error:
-            unavailable[f"ecosyste.ms/{candidate['name']}"] = errors.reason_of(error)[:120]
-
-
-def scorecard(repo: str) -> str:
-    """The OpenSSF Scorecard score in the deps.dev project record; "none" if there is no record."""
-    try:
-        project = urllib.parse.quote(f"github.com/{repo}", safe="")
-        record = read_json(remote_search.read_https(f"https://api.deps.dev/v3/projects/{project}"))
-    except Unavailable as error:
-        if is_not_found(error):
-            return "none"
-        raise
-    score = (record.get("scorecard") or {}).get("overallScore")
-    return "none" if score is None else str(score)
-
-
-def advisories(candidate: parsing.Candidate) -> list[str]:
-    """Ids of the known vulnerabilities in the latest release of the candidate's package
-    (deps.dev, from OSV); empty without a package or a record."""
-    package = candidate.get("package") or ()
-    if not (package and all(package)):
-        return []
-    name, version = (urllib.parse.quote(str(part), safe="") for part in package)
-    system = candidate.get("ecosystem")
-    url = f"https://api.deps.dev/v3/systems/{system}/packages/{name}/versions/{version}"
-    try:
-        return [
-            advisory["id"]
-            for advisory in read_json(remote_search.read_https(url)).get("advisoryKeys", [])
-        ]
-    except Unavailable as error:
-        if is_not_found(error):
-            return []
-        raise
-
-
-def score_all(
-    candidates: Iterable[parsing.Candidate], examined: list[str], unavailable: dict[str, str]
-) -> None:
-    """deps.dev data for the first GitHub candidates in order (concurrent): Scorecard score and
-    known vulnerabilities. An error is a note per candidate ("deps.dev/owner/name"). If at least
-    one answer arrives, deps.dev counts as examined; if none does, the source is unavailable."""
-    repos = [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
-        :SCORECARD_MAX
-    ]
-    if not repos:
-        return  # nothing to look at: deps.dev does not count as examined
-    jobs: list[Callable[[], Any]] = [
-        functools.partial(scorecard, candidate["name"]) for candidate in repos
-    ]
-    jobs += [functools.partial(advisories, candidate) for candidate in repos]
-    answers = concurrency.run_concurrently(jobs)
-    failures = {}
-    for candidate, score, known in zip(repos, answers, answers[len(repos) :], strict=False):
-        try:
-            candidate["scorecard"] = score.result()
-            candidate["advisories"] = known.result()
-        except errors.ERRORS as error:
-            failures[f"deps.dev/{candidate['name']}"] = errors.reason_of(error)
-    if len(failures) == len(repos):
-        unavailable["deps.dev"] = next(iter(failures.values()))
-    else:
-        examined.append("deps.dev")
-        unavailable |= failures
+            note = errors.reason_of(error)[:120]
+            place = "quota" if note == QUOTA_NOTE else candidate["name"]  # one line, not twenty
+            unavailable[f"ecosyste.ms/{place}"] = note

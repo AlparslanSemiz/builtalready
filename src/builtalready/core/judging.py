@@ -28,7 +28,8 @@ POOL, README_MAX, FULL_README, HEAD_README = 25, 1200, 14_000, 5_000  # plain ch
 PARAGRAPH = ". "  # ends a clause, so a quote or a negation does not reach into the next one
 SCAN_MAX = 300_000  # characters of a README that are looked at
 EXTRA_MAX = 3500  # characters of extra evidence for a short README (list text, homepage)
-TEXT_FIELDS = ("description", "readme", "homepage_and_lists")  # quotes come only from these
+DOCS_MAX, DOCS_HEAD = 4000, 1000  # characters of the documentation's first page (second look)
+TEXT_FIELDS = ("description", "readme", "homepage_and_lists", "docs")  # quotes: only from these
 LIMIT_MAX, QUOTE_ROW = 400, 20  # characters: total of limitation sentences; shortest line
 LIMITATION = re.compile(
     r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
@@ -88,6 +89,7 @@ def candidate_data(candidate: Candidate) -> dict[str, Any]:
         "language": str(candidate.get("language") or ""),
         "readme": str(readme)[: readme_max + LIMIT_MAX],
         **({"homepage_and_lists": extra} if extra else {}),
+        **({"docs": candidate["docs"][:DOCS_MAX]} if candidate.get("docs") else {}),
     }
 
 
@@ -106,21 +108,23 @@ def limitations(text: str) -> str:
     return " ".join(selected)[:LIMIT_MAX]
 
 
-def focused_readme(text: str, terms: set[str]) -> str:
-    """Return at most `FULL_README` characters of plain text: a short README as it is; a long one
-    as its start (`HEAD_README`) plus the paragraphs with condition words, in order. Rare words
-    count most: in the README of a link checker "offline" says more than "link"."""
+def focused_text(
+    text: str, terms: set[str], most: int = FULL_README, start: int = HEAD_README
+) -> str:
+    """Return at most `most` characters of plain text: a short README (or page) as it is; a long
+    one as its `start` plus the paragraphs with condition words, in order. Rare words count most:
+    in the README of a link checker "offline" says more than "link"."""
     parts = paragraphs(text[:SCAN_MAX])
     lengths = list(itertools.accumulate(len(part) + 2 for part in parts))
-    if not parts or lengths[-1] <= FULL_README:
+    if not parts or lengths[-1] <= most:
         return PARAGRAPH.join(parts)
-    head = sum(length <= HEAD_README for length in lengths)
+    head = sum(length <= start for length in lengths)
     lowered = [part.casefold() for part in parts]
     weight = {term: 1 / max(1, sum(term in part for part in lowered)) for term in terms}
     value = [sum(weight[term] for term in terms if term in part) for part in lowered]
     chosen, length = set(range(head)), lengths[head - 1] if head else 0
     for i in sorted(range(head, len(parts)), key=lambda i: -value[i]):
-        if value[i] and length + len(parts[i]) + 2 <= FULL_README:
+        if value[i] and length + len(parts[i]) + 2 <= most:
             chosen.add(i)
             length += len(parts[i]) + 2
     return PARAGRAPH.join(parts[i] for i in sorted(chosen))

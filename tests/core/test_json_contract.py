@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from builtalready.core import parsing, render
+from builtalready.core import json_view, parsing
 
 DOCUMENT = (Path(__file__).parents[2] / "docs" / "json-output.md").read_text(encoding="utf-8")
 
@@ -16,15 +16,15 @@ def _section(title: str) -> set[str]:
 
 
 def test_every_result_field_is_documented_and_nothing_else_is_promised():
-    assert _section("Result") == set(render.RESULT_FIELDS)
+    assert _section("Result") == set(json_view.RESULT_FIELDS)
 
 
 def test_every_candidate_field_is_documented_and_nothing_else_is_promised():
-    assert _section("Candidate") == set(render.JSON_FIELDS)
+    assert _section("Candidate") == set(json_view.FIELDS)
 
 
 def test_internal_fields_stay_out_of_the_output():
     candidate = parsing.empty_candidate("o/a", "https://github.com/o/a") | {"rrf": 0.1, "text": "x"}
-    view = render.json_view({"query": "q", "candidates": [candidate], "channel_pool": ["o/b"]})
+    view = json_view.build({"query": "q", "candidates": [candidate], "channel_pool": ["o/b"]})
     assert "channel_pool" not in view
     assert not {"rrf", "text"} & set(view["candidates"][0])

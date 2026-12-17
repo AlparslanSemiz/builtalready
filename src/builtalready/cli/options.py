@@ -1,6 +1,7 @@
 """The `builtalready` command line: the parser and its checks."""
 
 import argparse
+import importlib.metadata
 import sys
 from typing import NoReturn
 
@@ -43,6 +44,10 @@ class Parser(argparse.ArgumentParser):
         self.exit(2, f"{self.prog}: error: {sanitize(message)}\n")
 
 
+def _version() -> str:
+    return importlib.metadata.version("builtalready")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The parser of `builtalready`, with the exam and spec flags."""
     parser = Parser(
@@ -52,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("query", nargs="?")
+    parser.add_argument("--version", action="version", version=f"builtalready {_version()}")
     parser.add_argument("--area", help="also scan the awesome lists of this registry area")
     parser.add_argument(
         "--in-house",
@@ -62,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="machine-readable output (docs/json-output.md)"
     )
     parser.add_argument(
-        "--all", action="store_true", help="show every candidate in the table (default: 15)"
+        "--all", action="store_true", help="show every candidate (default: 15, with --json 10)"
     )
     parser.add_argument(
         "--golden", action="store_true", help="measure the hit rate on the golden queries (network)"

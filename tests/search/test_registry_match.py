@@ -4,12 +4,13 @@ and does not match on common words, and the license note says "no license detect
 
 import datetime
 import json
+import time
 
 from builtalready.cli import find
 from builtalready.core import parsing
-from builtalready.infra.net import Unavailable
+from builtalready.infra.net import Http, Unavailable
 from builtalready.search import registry_match
-from builtalready.sources import catalog, enrich, remote_search
+from builtalready.sources import catalog, deps_dev, enrich, remote_search
 
 
 def _repo(name, **extra):
@@ -53,6 +54,23 @@ def test_ecosystem_does_not_stop_at_the_first_errors_and_later_candidates_get_da
     )
 
 
+def test_a_used_up_quota_is_one_note_and_nothing_more_is_asked_until_its_end(monkeypatch):
+    asked = []
+
+    def fetch(url, *_a, **_k):
+        asked.append(url)
+        raise Unavailable("429", None, Http(429, {"x-ratelimit-reset": str(int(end))}))
+
+    end = time.time() + 900
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    unavailable: dict[str, str] = {}
+    enrich.ecosystem(_repos(8), unavailable)
+    assert unavailable == {"ecosyste.ms/quota": enrich.QUOTA_NOTE}
+    count = len(asked)
+    enrich.ecosystem(_repos(8), unavailable)
+    assert len(asked) == count and enrich.QUOTA["end"] == int(end)
+
+
 def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examined(monkeypatch):
     def fetch(url, *_a, **_k):
         if "o%2Fr0" in url:
@@ -61,14 +79,14 @@ def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examine
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     candidates, examined, unavailable = _repos(2), [], {}
-    enrich.score_all(candidates, examined, unavailable)
+    deps_dev.score_all(candidates, examined, unavailable)
     assert candidates[1]["scorecard"] == "7.5" and examined == ["deps.dev"]
     assert list(unavailable) == ["deps.dev/o/r0"]  # a key with "/": the source did not fail
     monkeypatch.setattr(
         remote_search, "fetch", lambda *_a, **_k: (_ for _ in ()).throw(Unavailable("503"))
     )
     examined, unavailable = [], {}
-    enrich.score_all(_repos(2), examined, unavailable)
+    deps_dev.score_all(_repos(2), examined, unavailable)
     assert examined == [] and unavailable == {"deps.dev": "503"}
 
 

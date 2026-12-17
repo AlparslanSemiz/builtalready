@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from builtalready.core import render
+from builtalready.core import json_view, render
 from builtalready.infra import paths
 from builtalready.infra.process import run
 from builtalready.llm import claude_cli, codex_cli, expansion, routing, web_search
@@ -55,6 +55,8 @@ def test_family_at_limit_is_marked_full_skipped_and_read_from_disk_broken_marker
         ("codex", "claude"), lambda a: called.append(a) or a, expansion.ModelUnavailable
     )
     assert called == ["claude"] and result == ("claude", "claude", [f"codex: {note}"])
+    free, line = routing.who("suggestion")
+    assert free == ["claude"] and line == f"claude; codex: {note}"
     routing.FULL.clear()  # new process: marker from disk
     assert routing.limit_note("codex") == note
     path = paths.cache_dir() / "family" / "codex.json"
@@ -128,9 +130,9 @@ def test_expand_records_models_and_the_table_line(askers):
     routing.record(s, "judge", "claude")
     row = render.models_line(s["models"])
     assert " suggestion claude · web claude+codex · judge claude · failed: " in row
-    assert "web (codex: 90 s was not enough" in row and render.json_view(s)["models"] == s["models"]
+    assert "web (codex: 90 s was not enough" in row and json_view.build(s)["models"] == s["models"]
     only = {"candidates": [], "models": {"suggestion": "codex"}}  # nothing failed: no line
-    assert render.models(only) is None and "models" not in render.json_view(only)
+    assert render.models(only) is None and "models" not in json_view.build(only)
 
 
 def test_paired_runs_both_at_once_and_stops_the_late_process(monkeypatch):

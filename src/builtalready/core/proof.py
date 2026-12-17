@@ -1,8 +1,8 @@
 """What proves or breaks each condition of a candidate, for the reader (pure).
 
 `judging.proven` decides the state of a condition; here the quote behind it and its source are
-kept, so that nobody has to trust a label. Sources: `readme`, `description`, `homepage or list`
-(quotes), `github` (language, license or topics; no quote)."""
+kept, so that nobody has to trust a label. Sources: `readme`, `description`, `homepage or list`,
+`documentation` (quotes), `github` (language, license or topics; no quote)."""
 
 from typing import Any
 
@@ -14,6 +14,7 @@ SOURCES = {
     "readme": "readme",
     "description": "description",
     "homepage_and_lists": "homepage or list",
+    "docs": "documentation",
 }
 QUOTE_MAX = 240  # characters
 GITHUB = {"quote": "", "source": "github"}

@@ -8,14 +8,16 @@ maintainer has reviewed and approved it.
       tools whose README does not say what they do *not* need)
 - [ ] Measure the effect of the latest changes: full README before "use", homepage and list texts as evidence, context no
       longer counted as a condition
-- [ ] Name the package to install next to the repository, after checking that the package really belongs to it
+- [ ] Packages: RubyGems, Packagist, NuGet, Maven and container images; a confirmed name for `tauri` and `pagefind`, whose
+      repositories do not say it in a way we read
+- [ ] More requests for the comparison "agent with and without the skill" (two so far), with the size of the own code as the
+      result
 
 ## Works when a model is busy
 - [ ] Third model family when Codex and Claude have reached their limits. The Gemini CLI no longer serves personal accounts;
       its successor, the Antigravity CLI, returns structured answers. First prove that its tools can be switched off
 - [ ] Better results without any model: other languages, rare words, synonyms (on 45 lesser-known tools the top 10 has the
       right one 7 times without a model and 23 times with one)
-- [ ] Say early that limits are reached instead of after the search
 
 ## Finds more
 - [ ] Cover more small repositories: the fresh catalog has about half of those with 10 to 49 stars
@@ -28,14 +30,13 @@ maintainer has reviewed and approved it.
 ## Easy to set up
 - [ ] Download prebuilt data files instead of building them for 30 minutes (after a license check of every source)
 - [ ] Smaller data: measure which files and rows are worth their size
-- [ ] One command that installs the agent skill for Claude Code, Codex and other agents
 - [ ] MCP server, so that agents can search without a shell
 - [ ] Configuration file for defaults (language, platform, license rules, own registry)
 - [ ] Claude's web search on Linux: verify the bubblewrap sandbox on a real machine
 - [ ] Windows: find out what is missing, then support it or say so
 
 ## Ready for other people
-- [ ] Typed result objects instead of plain dictionaries; JSON Schema for the output, with a version field
+- [ ] Typed result objects instead of plain dictionaries; a JSON Schema for the output (it has a version field)
 - [ ] Deprecation policy for commands, flags and JSON fields
 - [ ] Choose a license; check names, trademarks and the licenses of all bundled lists
 - [ ] Publish on PyPI with trusted publishing; signed releases

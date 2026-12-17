@@ -90,7 +90,7 @@ def _original_and_suggestion(
     """Run the original scan and the model suggestion concurrently (a `provided` suggestion
     skips the model); print a progress line every `WAIT_INTERVAL` s while waiting."""
     if provided is None:
-        progress.progress("model: asking for suggestions (Codex, then Claude)")
+        progress.progress(f"model: asking for suggestions ({routing.who('suggestion')[1]})")
     with concurrency.pool(2) as pool:
         original = pool.submit(scan, query)
         suggestion = pool.submit(suggest, query, ask) if provided is None else _prepare(provided)
@@ -133,7 +133,7 @@ def _with_spec(
     if plan.suggestion is not None:
         suggestion = _prepare(plan.suggestion)
     else:
-        progress.progress("model: asking for a spec and suggestions (Codex, then Claude)")
+        progress.progress(f"model: asking for a spec and names ({routing.who('suggestion')[1]})")
         with concurrency.pool(1) as pool:
             suggestion = pool.submit(suggest, query, ask, False, plan.given or True)
             _wait(suggestion)

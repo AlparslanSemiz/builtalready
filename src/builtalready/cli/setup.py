@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.infra import errors, paths
+from builtalready.llm import routing
 
 REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 
@@ -97,8 +98,11 @@ def _file_state(file: paths.DataFile) -> dict[str, object]:
 def _access() -> dict[str, str]:
     """Which CLIs are installed; for `gh` also whether it is logged in (exit code only)."""
     access = {
-        name: "installed" if shutil.which(name) else "missing" for name in ("codex", "claude", "gh")
+        name: "installed" if shutil.which(name) else "missing" for name in (*routing.FAMILIES, "gh")
     }
+    for family in routing.FAMILIES:
+        if access[family] == "installed" and (note := routing.limit_note(family)):
+            access[family] += f", {note}"
     if access["gh"] == "installed":
         auth = subprocess.run(
             ["gh", "auth", "status"], capture_output=True, timeout=20, check=False

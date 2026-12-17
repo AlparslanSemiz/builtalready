@@ -1,8 +1,8 @@
-"""The Markdown table and `--json` view of a result (pure).
+"""The Markdown table of a result (pure); the JSON is in `json_view`.
 
-By default the first `SHOWN` candidates (all with `--all` or `--json`), each with a one-line
-short description (the source's own text; no new request). Repositories missing on GitHub (a 404
-for a repository a package, HN or a list pointed to) are dropped from the candidates
+By default the first `SHOWN` candidates (all with `--all`), each with the source's own short
+description (no new request). Repositories missing on
+GitHub (a 404 for a repository a package, HN or a list pointed to) are dropped from the candidates
 (`drop_not_found`); only their count is printed, other errors stay as lines. The decision uses the
 structured HTTP status: the verified-missing set `result["not_found"]` is kept apart from the
 free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
@@ -11,9 +11,9 @@ not change here."""
 import re
 from typing import Any
 
-from builtalready.core import proof
+from builtalready.core import ownership, proof
 from builtalready.core.coverage import source_note
-from builtalready.core.parsing import METRICS, Candidate, cell, sanitize, sanitize_data
+from builtalready.core.parsing import METRICS, Candidate, cell, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
 from builtalready.core.web_candidates import table_section
@@ -22,19 +22,6 @@ SHOWN, DESCRIPTION_LIMIT = 15, 70
 COLUMNS = ("candidate", "what it does", "stars", "last push", "last release", "license", "usage")
 COLUMNS += ("open issues", "owner", "scorecard", "quality notes", "sources", "in registry")
 REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
-# A `--json` candidate has only these fields; internal ones (`text`, `rrf`, `readme*`,
-# `catalog*`; untrusted recipe and README text) never reach the output.
-# `listed_in`: how many independent lists in the hub index have the candidate.
-# the `--json` contract; docs/json-output.md describes every field (tests compare the two)
-RESULT_FIELDS = (
-    "query", "candidates", "incomplete", "incomplete_reasons", "sources_checked", "unavailable",
-    "not_applicable", "not_found", "unverified", "neighbors", "registry_matches", "model", "models",
-    "searches", "spec", "assumptions", "web", "judge",
-)  # fmt: skip
-JSON_FIELDS = ("name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry",
-               "recipes", "language", "topics", "archived", "awesome", "monthly_downloads",
-               "dependents", "moved_to", "judge", "evidence", "listed_in",
-               "advisories")  # fmt: skip
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (("suggestion", "suggestion"), ("web", "web"), ("judge", "judge"))  # model steps, in order
@@ -53,19 +40,6 @@ def free_text(text: object) -> str:
 def address_cell(address: object) -> str:
     """Return a Markdown link target: `sanitize` with link-breaking characters percent-encoded."""
     return sanitize(address).translate(ADDRESS_ESCAPES)
-
-
-def json_view(result: dict[str, Any]) -> dict[str, Any]:
-    """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `JSON_FIELDS`),
-    every text cleaned by `parsing.sanitize_data`."""
-    shown = {field: result[field] for field in RESULT_FIELDS if field in result}
-    if not models(result):
-        shown.pop("models", None)
-    candidates = [
-        {field: candidate[field] for field in JSON_FIELDS if field in candidate}
-        for candidate in result["candidates"]
-    ]
-    return sanitize_data(shown | {"candidates": candidates})
 
 
 def models(result: dict[str, Any]) -> dict[str, Any] | None:
@@ -243,6 +217,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     judged = "judge" in result  # verdict line and judge column
     rows += ["", summary_line(result["judge"])] if judged else []
     rows += _evidence(result)
+    rows += ownership.lines(candidates)
     columns = (*COLUMNS, "judge") if judged else COLUMNS
     rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     rows += [_row(candidate, judged) for candidate in candidates] or [
@@ -250,7 +225,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     ]
     if len(candidates) < len(result["candidates"]):
         shown, total = len(candidates), len(result["candidates"])
-        rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all or --json")
+        rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
     if unverified := result.get("unverified"):  # only verified candidates get a slot
         rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
     web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates

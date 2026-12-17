@@ -1,14 +1,16 @@
-"""The judge's second look (deep search only): the leading candidates with their full README.
+"""The judge's second look (deep search only): the leading candidates with their full README and
+the first page of their documentation.
 
-A known tool whose README starts short is not left behind, and a violation at the end of a README
-is seen before a candidate gets "use"."""
+A known tool whose README starts short or leaves the features to its documentation is not left
+behind, and a violation at the end of a README is seen before a candidate gets "use"."""
 
+from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import evidence, judging, proof, spec_rules, verdict
+from builtalready.core import evidence, judging, proof, quality, spec_rules, verdict
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
-from builtalready.sources import remote_search
+from builtalready.sources import extra_evidence, remote_search
 
 TIMEOUT = 120  # time box (s)
 OPEN = {"unknown", evidence.SUSPECT}  # states asked again
@@ -24,10 +26,10 @@ def run(
     ask: judge_calls.Asker | None = None,
 ) -> tuple[verdict.Judgment, str]:
     """Second look (`--deep` only). The first `FIT_AUDIT` "fit" candidates and the leading
-    candidates (order before the judge, at most `CANDIDATES`) whose job or stated
-    condition is unknown are asked again with the full README (`judging.focused_readme`, at most
-    `judging.FULL_README` characters), so a known tool with a short README start is not left
-    behind and a violation at the end of a README is seen. Calls of `CHUNK` run together
+    candidates (well-used ones first, then the order before the judge, at most `CANDIDATES`) whose
+    job or stated condition is unknown are asked again with the full README
+    (`judging.focused_text`, at most `judging.FULL_README` characters) and the first page of the
+    documentation. Calls of `CHUNK` run together
     (time box `TIMEOUT`); states merge in `_merged_state`. Unanswered candidates keep the
     first judgment. Returns (judgment, note)."""
     labels, states = judgment
@@ -41,10 +43,14 @@ def run(
         for text in condition["text"].casefold().split()
         if len(text) > 3
     }
+    docs = extra_evidence.documentation(selected)
     full = [
         candidate
         | {
-            "judge_readme": judging.focused_readme(full_readme(candidate), terms),
+            "docs": judging.focused_text(
+                docs.get(candidate["name"], ""), terms, judging.DOCS_MAX, judging.DOCS_HEAD
+            ),
+            "judge_readme": judging.focused_text(full_readme(candidate), terms),
             "readme_max": judging.FULL_README,
         }
         for candidate in selected
@@ -95,8 +101,8 @@ def _selection(
     judgment: verdict.Judgment,
 ) -> tuple[list[dict[str, Any]], list[int]]:
     """(candidates for the second look, condition numbers to ask): the first `FIT_AUDIT` "fit"
-    candidates with all conditions (no "use" without reading the whole README), then leading
-    candidates with an open condition; at most `CANDIDATES`."""
+    candidates with all conditions (no "use" without reading the whole README), then candidates
+    with an open condition, well-used ones first; at most `CANDIDATES`."""
     labels, states = judgment
     to_ask = [
         1,
@@ -114,14 +120,14 @@ def _selection(
         for candidate in in_order
     }
     open_by_name |= {candidate["name"]: set(to_ask) for candidate in fits}
-    selected = [
-        *fits,
-        *(
-            candidate
-            for candidate in in_order
-            if open_by_name[candidate["name"]] and candidate not in fits
-        ),
-    ][:CANDIDATES]
+    today = datetime.now(UTC).date()
+    others = [
+        candidate
+        for candidate in in_order
+        if open_by_name[candidate["name"]] and candidate not in fits
+    ]
+    others.sort(key=lambda candidate: not quality.is_established(candidate, today))
+    selected = [*fits, *others][:CANDIDATES]
     return selected, sorted(
         set().union(*(open_by_name[candidate["name"]] for candidate in selected))
     )

@@ -4,8 +4,10 @@ correct tools; DokuWiki, Zotero, Pagefind, mdBook) and fell back when the README
 the conditions. If the README intro is shorter than `SHORT`, two sources are added
 (`extra_evidence`; `judging.candidate_data`): the list descriptions of the hub index (local, no
 request) and, in a deep search, the tool's own home page (the `homepage` on GitHub; https only,
-one page, obeys robots.txt). An unreadable source stays empty and is not an error. The text is
-untrusted data: it passes the same fence and quote rules as the README."""
+one page, obeys robots.txt). Others have a long README that says little about features (measured:
+paperless-ngx); the second look also reads the first page of the documentation in the repository
+(`documentation`). An unreadable source stays empty and is not an error. The text is untrusted
+data: it passes the same fence and quote rules as the README."""
 
 import functools
 import ipaddress
@@ -16,10 +18,15 @@ from html.parser import HTMLParser
 from builtalready.core.parsing import Candidate, is_repo
 from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.sources import hub_index, remote_search
+from builtalready.sources import github_batch, hub_index, remote_search
 
 SHORT = 1000  # characters: extra evidence is looked up if the README intro is shorter
 PAGE_MAX, PAGE_COUNT = 3000, 8  # characters per page; home pages per run
+DOCS = (  # first pages of the documentation in a repository (MkDocs, Sphinx, Docusaurus, …)
+    "docs/index.md", "docs/README.md", "docs/readme.md", "docs/introduction.md", "docs/intro.md",
+    "docs/overview.md", "docs/features.md", "docs/index.rst", "docs/source/index.rst",
+    "docs/docs/index.md", "docs/docs/intro.md", "doc/index.md", "doc/README.md", "FEATURES.md",
+)  # fmt: skip
 SKIPPED = {"script", "style", "noscript", "svg", "nav", "footer", "template"}
 INLINE_TAGS = {"a", "abbr", "b", "code", "em", "i", "kbd", "mark", "small", "span", "strong", "sub"}
 
@@ -97,6 +104,23 @@ def homepage(candidate: Candidate) -> str:
         return plain_text(remote_search.read_https(target)) if _allowed(target) else ""
     except errors.ERRORS:
         return ""
+
+
+def documentation(candidates: list[Candidate]) -> dict[str, str]:
+    """Repo name → first pages of its documentation: the files in the repository (one GraphQL
+    request), else the home page. A repo without both is absent."""
+    files = github_batch.read_files([candidate["name"] for candidate in candidates], DOCS)
+    texts = {name: "\n\n".join(pages.values()) for name, pages in files.items() if pages}
+    others = [
+        candidate
+        for candidate in candidates
+        if candidate["name"] not in texts and not candidate.get("extra_evidence")
+    ][:PAGE_COUNT]
+    reads = [functools.partial(homepage, candidate) for candidate in others]
+    for candidate, page in zip(others, concurrency.run_concurrently(reads), strict=True):
+        if text := page.result():
+            texts[candidate["name"]] = text
+    return texts
 
 
 def add(candidates: list[Candidate], page: bool) -> int:
