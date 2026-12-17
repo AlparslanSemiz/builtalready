@@ -358,6 +358,18 @@ def test_order_inside_the_labels():
     ]  # fmt: skip
 
 
+def test_a_tool_that_nobody_uses_is_never_a_plain_use():
+    """builtalready once said "use" for a tool with one star: its README proved every condition."""
+    conditions = [{"kind": "job", "text": "backup", "origin": "stated"}]
+    for stars, expected in ((1, "verify"), (40, "use")):
+        tools = [_tool("o/a", stars)]
+        result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}
+        judgment = ({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
+        judge = verdict.conclude(result, ([(1, tools[0])], conditions, TODAY), judgment, [])
+        assert judge["verdict"] == expected
+        assert judge["details"]["verify"] == ([verdict.UNTRIED] if stars == 1 else [])
+
+
 def test_use_becomes_verify_when_only_neglected_tools_fit():
     tools = [_tool("o/unused", 3), _tool("o/famous", 30_000)]
     result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}

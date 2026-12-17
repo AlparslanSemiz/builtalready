@@ -15,7 +15,6 @@ maintainer has reviewed and approved it.
 
 - [ ] Quick search for the way agents ask ("open source Calendly alternative, self-hosted"): rare words must count more than
       common ones, and famous but unrelated repositories must not lead (in progress, with a new exam of 64 such needs)
-- [ ] A verdict "use" for a tool with one star needs a clear warning
 
 ## Ideas from similar tools
 Found with builtalready itself on 17 December 2026; all of them are young and have fewer than 50 stars.
