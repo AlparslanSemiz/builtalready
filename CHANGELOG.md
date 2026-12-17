@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   file from the source with `builtalready build-repositories`.
 - `setup --embeddings` downloads the semantic index (228 MB) instead of computing it for 80 minutes. It is half as big on the
   disk: 8-bit numbers give the same first result and 98 % of the same first 40.
+- `setup` starts with the downloads and says that you can search meanwhile: from nothing to the catalog and the semantic index
+  took 80 seconds, everything but the index of curated lists 2.5 minutes, that one another 28.
 - 335,000 more small repositories in the fresh catalog: those of the dump with 10 to 49 stars, a description and a push in its
   last two years. Of the lesser-known tools of the exams that no local file had, half are now there. To get them, run
   `builtalready setup --renew`.

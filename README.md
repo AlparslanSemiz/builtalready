@@ -32,7 +32,7 @@ Optional, but each one makes the results better:
 |---|---|
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
-| `builtalready setup` | builds the local data files (about 1.3 GB, 30 minutes) |
+| `builtalready setup` | local data files (about 1.4 GB). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
 `builtalready setup --embeddings` it also searches by meaning. That helps most when no model is free.
