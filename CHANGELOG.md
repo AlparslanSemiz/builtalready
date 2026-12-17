@@ -5,9 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 ### Added
 - The quotes behind a verdict: every judged candidate has `evidence` in the JSON (condition, state, quote and whether it
   stands in the README, the description, the homepage or a list, or is GitHub data); the table shows it for the first one.
+
+### Changed
+- The order behind a verdict counts proof and use. Among tools that do the job, those with fewer open conditions come
+  first; among tools that fit, those that nobody seems to use or maintain come last, and up to three well-used tools with a
+  single open condition stand before them (the verdict is then "verify" and names the unused ones). On 40 opened questions
+  the right tool is now first 29 times instead of 27. Before, a backup tool with nine stars came before restic.
 
 ### Fixed
 - The second look missed facts in long READMEs: option lists in code blocks were dropped, and common words of the need
@@ -66,7 +74,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AlparslanSemiz/builtalready/releases/tag/v0.2.0

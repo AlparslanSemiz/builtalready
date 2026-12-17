@@ -30,16 +30,8 @@ def evaluate(
     if not result.get("spec"):
         result["judge"] = {"verdict": None, "reason": "no spec"}
         return
-    job_assumed = any(
-        assumption["field"] == "job" for assumption in result.get("assumptions") or []
-    )
-    conditions = [judging.job_condition(result["spec"], result["query"], job_assumed)]
-    conditions += spec_rules.conditions(result["spec"])
-    web = result.get("web") or {}
-    names, names_unreadable, names_tried = name_guesses(result)
-    web_names = [web_candidate["name"] for web_candidate in web.get("candidates", [])[:WEB_POOL]]
-    extras = [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
-    pool = judging.pool(result["candidates"], [*names, *web_names, *extras])
+    conditions = _conditions(result)
+    pool, names_unreadable, names_tried = _pool(result)
     unreadable = read_readmes([candidate for _, candidate in pool], deep)
     prompts = [
         judging.build_prompt(
@@ -56,21 +48,39 @@ def evaluate(
         result["judge"] = {"verdict": None, "reason": f"judge unavailable: {error}"}
         return
     routing.record(result, "judge", judge.family, judge.failed)
-    data, family = judge.data, judge.family
-    answer = verdict.Answer(data, unreadable, names_unreadable, names_tried)
-    judgment = verdict.judge_all(pool, conditions, data)
+    answer = verdict.Answer(judge.data, unreadable, names_unreadable, names_tried)
+    judgment = verdict.judge_all(pool, conditions, judge.data)
     broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
     notes = [family_note] if family_note else []
     if deep:
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
-    result["judge"] = verdict.conclude(result, (pool, conditions), judgment, broken)
+    today = datetime.now(UTC).date()
+    result["judge"] = verdict.conclude(result, (pool, conditions, today), judgment, broken)
     result["judge"] |= {
-        "adapter": f"{family}/{model}",
+        "adapter": f"{judge.family}/{model}",
         "over_budget": search_budget.skipped_count(),
         "notes": notes,
     }
     _risk(result)
+
+
+def _conditions(result: dict[str, Any]) -> list[spec_rules.Condition]:
+    """The job and the conditions of the spec, in the order in which they are numbered."""
+    assumptions = result.get("assumptions") or []
+    job_assumed = any(assumption["field"] == "job" for assumption in assumptions)
+    job = judging.job_condition(result["spec"], result["query"], job_assumed)
+    return [job, *spec_rules.conditions(result["spec"])]
+
+
+def _pool(result: dict[str, Any]) -> tuple[list[tuple[int, dict[str, Any]]], int, int]:
+    """(numbered pool, unreadable name guesses, guesses tried): the first candidates, the model's
+    names, the best of the web search and the candidates of the extra channels."""
+    names, unreadable, tried = name_guesses(result)
+    web = (result.get("web") or {}).get("candidates", [])[:WEB_POOL]
+    extras = [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
+    wanted = [*names, *(candidate["name"] for candidate in web), *extras]
+    return judging.pool(result["candidates"], wanted), unreadable, tried
 
 
 def _risk(result: dict[str, Any]) -> None:

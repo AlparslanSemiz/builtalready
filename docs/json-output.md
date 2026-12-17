@@ -58,7 +58,7 @@ A value that is not known is `?` or missing. Nothing is made up.
 | `reason` | why there is no verdict, or why it is inconclusive |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
 | `coverage` | how many candidates and conditions were judged |
-| `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check), `exclusions_unknown`, `full_readme`, `risks` |
+| `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 

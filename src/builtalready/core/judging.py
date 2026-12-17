@@ -17,9 +17,10 @@ import itertools
 import json
 import re
 from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
-from builtalready.core import evidence, github_facts
+from builtalready.core import evidence, github_facts, quality
 from builtalready.core.parsing import Candidate, paragraphs
 from builtalready.core.spec_rules import Condition, Spec
 
@@ -35,6 +36,8 @@ LIMITATION = re.compile(
     r"desteklenm(?:ez|iyor))\b", re.I)  # fmt: skip
 RANK = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3, "": 3, "assumption_violated": 4,
         "eliminated": 6}  # fmt: skip
+OUTSIDE = 5  # rank of candidates that the judge was not asked about
+ESTABLISHED = 3  # well-used tools with one open condition that go before neglected ones that fit
 PROMPT = """You review whether existing open-source tools satisfy a software need.
 Conditions are numbered C1..Cn. For EVERY candidate return one check per condition:
 - type "job" (the job itself): s="met" if the candidate's text states it does this job; "violated"
@@ -254,17 +257,37 @@ def label(conditions: list[Condition], states: dict[int, str]) -> tuple[str, int
 
 
 def rank_all(
-    candidates: list[Candidate], labels: dict[str, str], in_pool: set[str]
+    candidates: list[Candidate],
+    standing: dict[str, tuple[str, int]],
+    in_pool: set[str],
+    today: date,
 ) -> list[Candidate]:
-    """Order: fit, job proven, partial, unknown (and pool candidates the judge skipped),
-    assumption violated; then candidates outside the pool; eliminated last. Each group keeps its
-    old order."""
+    """Order by `standing` (name -> label, number of stated musts without proof): fit, job proven,
+    partial, unknown (and pool candidates the judge skipped), assumption violated; then candidates
+    outside the pool; eliminated last. Among those that do the job, fewer open musts come first;
+    among those that fit, neglected tools (`quality.is_neglected`) come last; else the old order
+    stays. Up to `ESTABLISHED` well-used tools with at most one open must stand before neglected
+    ones that fit: a complete README and nine stars do not beat a tool that thousands rely on."""
 
-    def key(indexed: tuple[int, Candidate]) -> tuple[int, int]:
-        i, candidate = indexed
-        candidate_label = labels.get(candidate["name"], "")
-        if candidate_label != "eliminated" and candidate["name"] not in in_pool:
-            return (5, i)
-        return (RANK[candidate_label], i)
+    def place(candidate: Candidate) -> tuple[int, int]:
+        label_, open_musts = standing.get(candidate["name"], ("", 0))
+        if label_ != "eliminated" and candidate["name"] not in in_pool:
+            return (OUTSIDE, 0)
+        if label_ == "fit":
+            return (RANK[label_], quality.is_neglected(candidate, today))
+        return (RANK[label_], open_musts if label_ == "job_proven" else 0)
 
-    return [candidate for _, candidate in sorted(enumerate(candidates), key=key)]
+    ranked = sorted(candidates, key=place)
+    places = [place(candidate) for candidate in ranked]
+    if (RANK["fit"], 1) not in places:
+        return ranked
+    first_neglected = places.index((RANK["fit"], 1))
+    established = [
+        candidate
+        for candidate, at in zip(ranked, places, strict=True)
+        if (RANK["job_proven"], 0) <= at <= (RANK["job_proven"], 1)
+        and quality.is_established(candidate, today)
+    ][:ESTABLISHED]
+    names = {candidate["name"] for candidate in established}
+    rest = [c for c in ranked[first_neglected:] if c["name"] not in names]
+    return ranked[:first_neglected] + established + rest

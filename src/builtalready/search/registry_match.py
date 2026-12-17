@@ -9,7 +9,8 @@ from typing import Any
 from builtalready.core import render
 from builtalready.core.packages import advisory_note, package_note
 from builtalready.core.parsing import Candidate, matched, words
-from builtalready.core.ranking import quality_notes, singular
+from builtalready.core.quality import quality_notes
+from builtalready.core.ranking import singular
 from builtalready.sources import catalog, enrich, needs, registry, remote_search
 
 Result = dict[str, Any]  # output of `pipeline.scan`

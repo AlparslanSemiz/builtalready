@@ -15,6 +15,7 @@ from datetime import date
 from typing import Any
 
 from builtalready.core.parsing import Candidate, fill, matched, small
+from builtalready.core.quality import last_date, quality_notes
 
 Dictionary = dict[str, Any]  # `data/dictionary.toml`: filler, languages, synonyms, ...
 Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_groups`)
@@ -205,34 +206,6 @@ def usage(candidate: Candidate) -> float:
     return min(1.0, max(_log(value) / CAP.get(kind, CAP["npm"]) for kind, value in signals))
 
 
-def _last_date(candidate: Candidate) -> date | None:
-    dates = [candidate.get(field) for field in ("last_release", "last_push")]
-    valid = [
-        text for text in dates if isinstance(text, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", text)
-    ]
-    return date.fromisoformat(max(valid)) if valid else None
-
-
-def quality_notes(candidate: Candidate, today: date) -> list[str]:
-    """Return notes that push a candidate down without eliminating it: archived, no update for 2
-    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents)."""
-    last = _last_date(candidate)
-    stars = candidate["stars"] if isinstance(candidate["stars"], int) else 0
-    sign_of_use = any(
-        isinstance(candidate.get(field), int) and candidate[field] > 0
-        for field in ("monthly_downloads", "dependents", "awesome", "brew_installs")
-    )
-    checks = [
-        ("archived", bool(candidate.get("archived"))),
-        ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
-        # GitHub did not detect one; that does not mean there is none
-        ("no license detected", candidate["license"] == "none"),
-        ("unclear license", candidate["license"] == "NOASSERTION"),
-        ("no sign of use", isinstance(candidate["stars"], int) and stars < 20 and not sign_of_use),
-    ]
-    return [note for note, applies in checks if applies]
-
-
 def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1.0) -> float:
     """Return the ranking score. Relevance weighs most; usage (stars, downloads, dependents,
     awesome lists) is scaled by relevance so a famous but unrelated candidate does not lead. Source
@@ -241,7 +214,7 @@ def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1
     sentence no candidate has every term, and usage should still separate the most relevant."""
     source_names = {label.split(" (")[0] for label in candidate["sources"]} - {"neighbor"}
     share = relevance(candidate, term_groups) / top if top > 0 else 0.0
-    last = _last_date(candidate)
+    last = last_date(candidate)
     return (
         4 * share
         + share * (USAGE * usage(candidate) + _log(candidate.get("awesome")))
@@ -290,7 +263,7 @@ def is_dead(candidate: Candidate, today: date) -> bool:
     """Tell whether a candidate is dead: archived, or no push or release for over `DEAD_AGE` and
     weak usage (`usage` < `DEAD_USAGE`: under about 150 stars or a few thousand monthly
     downloads). A finished but widely used tool is not dead, nor is one with no known date."""
-    last = _last_date(candidate)
+    last = last_date(candidate)
     old = last is not None and (today - last).days > DEAD_AGE
     return bool(candidate.get("archived")) or (old and usage(candidate) < DEAD_USAGE)
 
