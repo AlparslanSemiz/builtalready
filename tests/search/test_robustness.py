@@ -18,6 +18,7 @@ from builtalready.infra.net import Unavailable
 from builtalready.llm import expansion
 from builtalready.search import pipeline
 from builtalready.sources import enrich, remote_search
+from tests.conftest import SOURCES
 
 QUERY = "markdown link checker"
 
@@ -101,6 +102,25 @@ def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
         unavailable == {"repos/o/a": "internal error: IndexError"}
         and candidates["o/b"]["stars"] == 50
     )
+
+
+def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypatch):
+    """Seen in a real run: a candidate without a repository broke the second look, and with it
+    the whole search."""
+
+    def crash(*_a, **_k):
+        raise ValueError("not enough values to unpack")
+
+    fake_network(monkeypatch)
+    monkeypatch.setattr(pipeline.registry, "load", lambda: SOURCES)
+    monkeypatch.setattr(pipeline.need_spec, "is_enabled", lambda *_: True)
+    monkeypatch.setattr(pipeline.judge, "evaluate", crash)
+    monkeypatch.setattr(pipeline.package_names, "add", crash)
+    suggestion = {"queries": [], "names": []}
+    s = pipeline.scan(QUERY, model=suggestion)
+    assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] is None
+    assert s["incomplete"] and "not enough values" in s["incomplete_reasons"][0]
+    assert s["unavailable"]["packages/names"] == "not enough values to unpack"
 
 
 def test_a_broken_item_drops_only_itself(monkeypatch):

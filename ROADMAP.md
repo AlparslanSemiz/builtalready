@@ -8,7 +8,8 @@ maintainer has reviewed and approved it.
       tools whose README does not say what they do *not* need)
 - [ ] Measure the effect of the latest changes: full README before "use", homepage and list texts as evidence, context no
       longer counted as a condition
-- [ ] Packages: container images (for self-hosted services the image is what you install), Hex and pub.dev
+- [ ] Packages: container images (for self-hosted services the image is what you install; only 5 of 25 READMEs name it, so
+      another source is needed), Hex and pub.dev
 - [ ] More requests for the comparison "agent with and without the skill" (two so far), with the size of the own code as the
       result
 
