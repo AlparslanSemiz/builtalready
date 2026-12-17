@@ -30,14 +30,14 @@ class Step(NamedTuple):
     always: bool = False
 
 
-STEPS = (  # order matters: need texts are joined with the catalog and the hub index
+STEPS = (  # downloads first: the search gets better with every finished step
     Step("catalog", "builtalready.builders.catalog_builder", "main"),
-    Step("fresh-catalog", "builtalready.builders.fresh_builder", "main", always=True),
-    Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
-    Step("needs", "builtalready.builders.needs_builder", "main"),
     Step(
         "embeddings", "builtalready.builders.embedding_builder", "main", "fastembed", "embeddings"
     ),
+    Step("fresh-catalog", "builtalready.builders.fresh_builder", "main", always=True),
+    Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
+    Step("needs", "builtalready.builders.needs_builder", "main"),  # joined with catalog and hubs
 )
 
 
@@ -67,6 +67,7 @@ def setup(argv: Sequence[str]) -> None:
     print("builtalready setup: " + " → ".join(planned.file for planned in steps))
     if args.dry_run:
         return
+    print("builtalready setup: you can search while it runs; every finished step helps", flush=True)
     for step in steps:
         if step.package and importlib.util.find_spec(step.package) is None:
             errors.stop(
@@ -130,5 +131,6 @@ def status(argv: Sequence[str]) -> None:
         )
         print(f"{file['name']:<14} {detail:<26} {file['path']}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
-    if any(not paths.FILES[step.file].path().exists() for step in STEPS[:-1]):
+    needed = [step.file for step in STEPS if step.file != "embeddings"]
+    if any(not paths.FILES[name].path().exists() for name in needed):
         print("build the missing files with: builtalready setup")

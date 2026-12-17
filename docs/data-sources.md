@@ -21,7 +21,9 @@ builtalready reads public interfaces without keys and respects their limits. It 
 
 ## What is redistributed
 
-One file: `repositories.tsv.gz` in the data release, 1.3 million rows filtered from the
+Two files in the data release; `setup` downloads them and checks their SHA-256. `embeddings-en.tar.gz` holds vectors of the
+787,554 repositories with at least 50 stars, made from the other file with
+[bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (MIT). `repositories.tsv.gz` has 1.3 million rows filtered from the
 [OSSInsight dump](https://huggingface.co/datasets/ossinsight/github-repos) (credit: "OSSInsight (PingCAP)",
 [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/)): id, name, description, topics, stars, license, language, last push
 and whether it is archived. The license covers the compilation; names and descriptions belong to the owners of the

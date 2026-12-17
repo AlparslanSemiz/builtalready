@@ -11,10 +11,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   contribute a small missing feature instead of forking.
 - `builtalready mcp`: an MCP server on stdio for agents without a shell (extra `mcp`). A long search sends progress messages,
   so that clients do not give up.
-
 - **`setup` downloads the largest part instead of filtering it for 30 minutes.** The repositories of the frozen dump are one
   file of 98 MB in the data release (ODC-BY, checked by SHA-256), so `setup` no longer needs DuckDB. Anyone can make the same
   file from the source with `builtalready build-repositories`.
+- `setup --embeddings` downloads the semantic index (228 MB) instead of computing it for 80 minutes. It is half as big on the
+  disk: 8-bit numbers give the same first result and 98 % of the same first 40.
 - 335,000 more small repositories in the fresh catalog: those of the dump with 10 to 49 stars, a description and a push in its
   last two years. Of the lesser-known tools of the exams that no local file had, half are now there. To get them, run
   `builtalready setup --renew`.

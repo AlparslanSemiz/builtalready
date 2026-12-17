@@ -34,8 +34,8 @@ Optional, but each one makes the results better:
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
 | `builtalready setup` | builds the local data files (about 1.3 GB, 30 minutes) |
 
-`setup` needs one more package: `uv tool install "builtalready[build] @ git+https://github.com/AlparslanSemiz/builtalready"`.
-With `builtalready[build,embeddings]` and `setup --embeddings` deep mode also searches by meaning.
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
+`builtalready setup --embeddings` it also searches by meaning. That helps most when no model is free.
 
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
