@@ -22,6 +22,7 @@ from builtalready.search import registry_match, slots
 from builtalready.sources import (
     catalog,
     deps_dev,
+    ecosystems,
     enrich,
     github_allowance,
     github_batch,
@@ -91,7 +92,7 @@ def scan(
                 result = expansion.expand(query, single, plan=plan)
             if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
                 slots.local_list_counts(result["candidates"])
-                enrich.ecosystem(result["candidates"], result["unavailable"])
+                ecosystems.add(result["candidates"], result["unavailable"])
         else:
             result = need_spec.without_model(query, single, plan.given)
             if expansion.needs_model(query):
@@ -208,7 +209,7 @@ def _scan(data: dict[str, Any], query: str, area: str | None, starred: bool) -> 
     in_order = rank_all(candidates.values(), groups, today)
     if not light and any(source["scanner"] == "ecosystems" for source in selected):
         slots.local_list_counts(in_order)
-        enrich.ecosystem(in_order, unavailable)
+        ecosystems.add(in_order, unavailable)
         in_order = rank_all(in_order, groups, today)
     return {
         "query": query,

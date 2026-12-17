@@ -256,7 +256,7 @@ def _place(result: dict[str, Any], prepared: Prepared) -> None:
 
 def local_list_counts(candidates: list[Candidate]) -> None:
     """In how many independent awesome lists a candidate appears (`awesome`; a rank score), from
-    the local hub index: `enrich.ecosystem` does not ask the remote site for a filled field
+    the local hub index: `ecosystems.add` does not ask the remote site for a filled field
     (measured: one request took 34 s). Without an index nothing changes and the site stays the
     fallback."""
     if not hub_index.is_enabled():

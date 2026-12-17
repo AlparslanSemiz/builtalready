@@ -11,7 +11,7 @@ from builtalready.core import parsing, render
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import deps_dev, enrich, remote_search
+from builtalready.sources import deps_dev, ecosystems, enrich, remote_search
 
 QUERY = "markdown link checker"
 
@@ -39,7 +39,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     unavailable = {}
-    enrich.ecosystem([candidate], unavailable)
+    ecosystems.add([candidate], unavailable)
     assert (
         unavailable == {}
         and candidate["last_release"] == "2026-12-01"
@@ -50,7 +50,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
         raise Unavailable("HTTP Error 503: 404 upstream", None, net.Http(503))
 
     monkeypatch.setattr(remote_search, "fetch", broken)
-    enrich.ecosystem([parsing.candidate_from_repo(r)], unavailable)
+    ecosystems.add([parsing.candidate_from_repo(r)], unavailable)
     # a note per candidate; the source does not count as dropped in the measurement
     assert "ecosyste.ms/o/a" in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record

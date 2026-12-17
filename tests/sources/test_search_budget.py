@@ -69,7 +69,7 @@ def test_ecosystem_runs_once_in_the_merge_and_sub_queries_skip_neighbors(
         lambda s, ask=None: pipeline.expansion.Answer(suggestion, "", "codex", []),
     )
     call, neighbor = [], []
-    monkeypatch.setattr(pipeline.enrich, "ecosystem", lambda candidates, notes: call.append(1))
+    monkeypatch.setattr(pipeline.ecosystems, "add", lambda candidates, notes: call.append(1))
     monkeypatch.setattr(pipeline.catalog, "scan_neighbors", lambda *a: neighbor.append(1) or [])
     pipeline.scan(SENTENCE)
     assert len(call) == 2  # the original scan plus once in the merge; a sub-query is light

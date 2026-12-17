@@ -16,6 +16,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | tldr-pages | short descriptions | CC BY 4.0 |
 | Debian package descriptions | long descriptions | per package |
 | deps.dev | OpenSSF Scorecard; latest version of a package, its known vulnerabilities and its (signed) source repository | CC BY 4.0 |
+| Packagist | repository of a PHP package | public metadata |
 | npm and pypistats.org download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
 The local files are built on your machine and are not redistributed. Offering prebuilt files is on the

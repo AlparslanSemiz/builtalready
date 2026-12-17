@@ -12,7 +12,7 @@ from builtalready.core import ownership, parsing
 from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import deps_dev, enrich, github_batch, homebrew, remote_search
+from builtalready.sources import deps_dev, ecosystems, enrich, github_batch, homebrew, remote_search
 
 CHECKED = 10  # first candidates
 DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
@@ -99,11 +99,11 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
 def _claimed(candidate: parsing.Candidate) -> list[Package]:
     """The package that claims the repository: one with a likely name (`ownership.likely_names`),
     else the most downloaded one. It counts as confirmed only if its origin is signed."""
-    system = candidate.get("ecosystem") or enrich.ECOSYSTEM.get(candidate.get("language") or "")
+    system = candidate.get("ecosystem") or ecosystems.SYSTEMS.get(candidate.get("language") or "")
     if not system:
         return []
     known = (candidate.get("package") or (None,))[0]
-    for name in dict.fromkeys([*ownership.likely_names(candidate["name"]), known]):
+    for name in dict.fromkeys([*ownership.likely_names(system, candidate["name"]), known]):
         record = deps_dev.latest(system, name) if name else {}
         if (signed := _origin(record, candidate["name"])) is not None:
             candidate["advisories"] = _advisories(record)

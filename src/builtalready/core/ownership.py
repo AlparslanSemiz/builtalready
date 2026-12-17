@@ -23,6 +23,7 @@ MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosy
     "setup.py": "pypi",
     "Cargo.toml": "cargo",
     "go.mod": "go",
+    "composer.json": "packagist",
 }
 PROOF = {
     "homebrew": "Homebrew index",
@@ -30,7 +31,7 @@ PROOF = {
     "manifest": "its own manifest",
     "readme": "its README",
 }
-SHOWN, STATED = 3, 6  # candidates in the table's package lines; stated names that are looked up
+SHOWN, STATED = 3, 10  # candidates in the table's package lines; stated names that are looked up
 PYTHON = r"(?:python3?\s+-m\s+)?pip3?|pipx|uv(?:\s+(?:pip|tool))?|poetry|pdm"
 COMMANDS = (  # ecosystem, command with a subcommand or a runner, the packages after it
     ("npm", r"(?:npm|pnpm|yarn|bun)\s+(?:global\s+)?(?:install|i|add|dlx|exec)"),
@@ -38,13 +39,35 @@ COMMANDS = (  # ecosystem, command with a subcommand or a runner, the packages a
     ("pypi", rf"(?:{PYTHON})\s+(?:install|add|run)"),
     ("pypi", r"uvx"),
     ("cargo", r"cargo\s+(?:install|binstall|add)"),
+    ("rubygems", r"(?:gem\s+install|bundle\s+add)"),
+    ("packagist", r"composer\s+(?:global\s+)?(?:require|create-project)"),
+    ("nuget", r"(?:dotnet\s+(?:add\s+(?:\S+\s+)?package|tool\s+install)|Install-Package)"),
 )
 INSTALL = re.compile(
     "|".join(rf"(?<![\w/-])(?P<c{i}>{command})\s+" for i, (_, command) in enumerate(COMMANDS))
 )
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 NAME = re.compile(r"(@[\w.-]+/)?[A-Za-z0-9][\w.-]*")
-CARGO_LINE = re.compile(r"(?m)^([\w-]+)\s*=\s*(?:\"\d|\{[^}\n]*\bversion\s*=)")  # a dependency
+DECLARED = (  # a dependency in a project file that the README shows
+    ("cargo", re.compile(r"(?m)^([\w-]+)\s*=\s*(?:\"\d|\{[^}\n]*\bversion\s*=)")),
+    ("rubygems", re.compile(r"(?m)^\s*gem\s+[\"']([\w.-]+)[\"']")),
+    ("maven", re.compile(r"<groupId>([\w.-]+)</groupId>\s*<artifactId>([\w.-]+)</artifactId>")),
+    ("maven", re.compile(r"(?:implementation|api|classpath)[\s(]+[\"']([\w.-]+):([\w.-]+)[:\"']")),
+)
+VENDOR_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
+PAGES = (  # a link to the package's page or its version badge
+    ("npm", re.compile(r"(?:npmjs\.com/package|shields\.io/npm/v)/((?:@[\w.-]+/)?[\w.-]+)")),
+    ("pypi", re.compile(r"(?:pypi\.org/(?:project|p)|shields\.io/pypi/v)/([\w.-]+)")),
+    ("cargo", re.compile(r"(?:crates\.io/crates|shields\.io/crates/v)/([\w-]+)")),
+    ("rubygems", re.compile(r"(?:rubygems\.org/gems|shields\.io/gem/v|fury\.io/rb)/([\w.-]+)")),
+    ("nuget", re.compile(r"(?:nuget\.org/packages|shields\.io/nuget/v(?:pre)?)/([\w.-]+)", re.I)),
+    (
+        "packagist",
+        re.compile(r"(?:packagist\.org/packages|shields\.io/packagist/v)/([\w.-]+/[\w.-]+)"),
+    ),
+    ("maven", re.compile(r"(?:/artifact|shields\.io/maven-central/v)/([\w.-]+)/([\w.-]+)")),
+)
+BADGE_END = re.compile(r"(?:\.svg|\.png|\.json)$")
 SETUP_PY_NAME = re.compile(r"\bname\s*=\s*[\"']([\w.-]+)[\"']")
 GO_MODULE = re.compile(r"(?m)^module\s+(\S+)")
 
@@ -89,6 +112,7 @@ READERS: dict[str, Callable[[str], list[Any]]] = {
     "setup.cfg": _cfg_names,
     "setup.py": SETUP_PY_NAME.findall,
     "go.mod": GO_MODULE.findall,
+    "composer.json": lambda text: [json.loads(text).get("name")],
 }
 
 
@@ -102,21 +126,25 @@ def manifest_names(file: str, text: str) -> list[str]:
 
 
 def readme_names(readme: str) -> Iterator[tuple[str, str]]:
-    """(ecosystem, name) of the packages in the README's install commands, in order."""
+    """(ecosystem, name) of the packages in the README: install commands first, then dependency
+    lines, then links to a registry page."""
     for found in INSTALL.finditer(readme):
         ecosystem = COMMANDS[int((found.lastgroup or "c0")[1:])][0]
         arguments = ARGUMENTS.match(readme, found.end())
         for word in (arguments[0] if arguments else "").split():
             name = re.split(r"[\[=>~!]|(?<=.)@", word.strip("\"'(),:"), maxsplit=1)[0]
-            if NAME.fullmatch(name):  # not an option, path, address or placeholder
+            valid = VENDOR_NAME if ecosystem == "packagist" else NAME
+            if valid.fullmatch(name):  # not an option, path, address or placeholder
                 yield ecosystem, name
-    for line in CARGO_LINE.finditer(readme):
-        yield "cargo", line[1]
+    for ecosystem, line in (*DECLARED, *PAGES):
+        for found in line.finditer(readme):
+            name = BADGE_END.sub("", ":".join(found.groups()))
+            if not name.endswith("-bom"):  # a list of versions, not a library
+                yield ecosystem, name
 
 
 def stated(manifests: dict[str, str], readme: str) -> list[Stated]:
-    """The packages the repository itself names: manifests first, then the README's install
-    commands and Cargo dependency lines."""
+    """The packages the repository itself names: its manifests first, then its README."""
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
@@ -129,9 +157,11 @@ def stated(manifests: dict[str, str], readme: str) -> list[Stated]:
     return list(first.values())[:STATED]
 
 
-def likely_names(repo: str) -> list[str]:
+def likely_names(ecosystem: str, repo: str) -> list[str]:
     """Names a package of `owner/name` may have if the repository does not say it: `next` for
     vercel/next.js, `vue` for vuejs/core, `@scope/name`."""
+    if ecosystem == "packagist":
+        return [repo.lower()]
     owner, name = repo.lower().split("/")
     names = (name, name.removesuffix(".js"), f"@{owner}/{name}", owner, owner.removesuffix("js"))
     return list(dict.fromkeys(names))

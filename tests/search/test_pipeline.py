@@ -353,7 +353,7 @@ def test_ecosystem_data_decides_the_order_again(monkeypatch):
             monthly_downloads=10**10, eco="npm"
         )
 
-    monkeypatch.setattr(pipeline.enrich, "ecosystem", ecosystem)
+    monkeypatch.setattr(pipeline.ecosystems, "add", ecosystem)
     assert [a["name"] for a in pipeline.scan("secret scanner")["candidates"]] == [
         "o/downloaded",
         "o/famous",

@@ -25,7 +25,7 @@ from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, routing
 from builtalready.search import channels, pipeline
 from builtalready.sources import catalog as catalog_source
-from builtalready.sources import enrich, homebrew, hub_index, registry, remote_search
+from builtalready.sources import ecosystems, homebrew, hub_index, registry, remote_search
 
 
 def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:
@@ -84,7 +84,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     directory and the in-process mark is empty."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(routing, "FULL", {})
-    monkeypatch.setitem(enrich.QUOTA, "end", 0.0)
+    monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
     monkeypatch.setattr(socket.socket, "connect", _forbidden("socket"))
