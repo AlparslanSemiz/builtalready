@@ -43,7 +43,7 @@ models run only through the official CLIs you are already logged in to.
 
 ## Use
 
-**Quick search** (15-30 seconds), before any new file, module or script:
+**Quick search** (about 17 seconds), before any new file, module or script:
 
 ```sh
 builtalready "csv diff viewer for the terminal"

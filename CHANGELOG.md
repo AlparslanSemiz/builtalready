@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-17
+
+### Changed
+- **A quick search takes about 17 seconds instead of 29** (median of six new needs), with the same result: names that the model
+  suggests are looked up with the word index instead of reading the whole catalog for each, repositories are read in small
+  requests at the same time, and the local indexes are searched while the model's queries still run.
+
 ## [0.7.1] - 2026-12-17
 
 ### Added
@@ -175,7 +182,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.5.0...v0.6.0
