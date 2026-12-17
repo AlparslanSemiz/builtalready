@@ -4,13 +4,14 @@ index the channel drops out with a note; a non-deep run never looks at embedding
 
 import json
 import sys
+import tarfile
 from typing import Any
 
 import numpy as np
 import pytest
 
 from builtalready.builders import catalog_builder, embedding_builder
-from builtalready.infra.net import NotApplicable
+from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.search import channels, slots
 from builtalready.sources import catalog, embedding_worker, embeddings
@@ -43,6 +44,10 @@ def _process(command, timeout):
         raise ProcessError(1, command, stderr=f"warning\n{error}\n") from error
 
 
+def _no_download(*_):
+    raise Unavailable("HTTP 404")
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     path = tmp_path / "catalog.db"
@@ -51,6 +56,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BUILTALREADY_EMBEDDINGS", str(tmp_path / "embeddings-en"))
     monkeypatch.setattr(embedding_worker, "encoder", lambda: _encode)
     monkeypatch.setattr(embeddings, "run", _process)
+    monkeypatch.setattr(embedding_builder.release, "fetch", _no_download)
     embedding_worker.index.cache_clear()
     yield tmp_path / "embeddings-en"
     embedding_worker.index.cache_clear()
@@ -63,6 +69,28 @@ def test_builder_embeds_only_the_missing_rows_and_resumes(env):
     embedding_builder.main([])  # nothing missing: no new chunk
     assert len(list(env.glob("*.npz"))) == 1
     assert [a["name"] for a in embeddings.scan("pdf", 2)] == ["a/pdfcut", "b/picture"]
+
+
+def test_an_empty_index_is_downloaded_and_an_old_part_is_shrunk(env, monkeypatch):
+    embedding_builder.main([])
+    part = env / "p-0000.npz"
+    new = dict(np.load(part).items())
+    assert new["vectors"].dtype == np.int8
+
+    def fetch(_file, target):
+        with tarfile.open(target, "w:gz") as tar:
+            tar.add(env.parent / "p-0000.npz", "p-0000.npz")
+
+    vectors = new["vectors"].astype(np.float16) * new["scale"][:, None].astype(np.float16)
+    np.savez(env.parent / "p-0000.npz", vectors=vectors, id=new["id"], stars=new["stars"])
+    part.unlink()
+    monkeypatch.setattr(embedding_builder.release, "fetch", fetch)
+    embedding_builder.main([])
+    assert np.load(part)["vectors"].dtype == np.int8 and [f.name for f in env.iterdir()] == [
+        part.name
+    ]
+    embedding_worker.index.cache_clear()
+    assert _names(embeddings.scan("pdf", 2)) == ["a/pdfcut", "b/picture"]
 
 
 def test_without_an_index_the_channel_stays_closed_even_in_deep(env):

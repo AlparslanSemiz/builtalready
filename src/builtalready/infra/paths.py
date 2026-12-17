@@ -26,6 +26,8 @@ FILES = {
     for data_file in (
         DataFile("catalog", "BUILTALREADY_CATALOG", "catalog.db",
                  "GitHub repositories with 50+ stars (OSSInsight dump, ODC-BY)"),
+        DataFile("repositories", "BUILTALREADY_REPOSITORIES", "repositories.tsv.gz",
+                 "source of both catalogs: GitHub repositories (OSSInsight dump, ODC-BY)"),
         DataFile("fresh-catalog", "BUILTALREADY_FRESH_CATALOG", "fresh-catalog.db",
                  "newer and smaller repositories (ClickHouse public data)"),
         DataFile("hubs", "BUILTALREADY_HUB_INDEX", "hubs.db",

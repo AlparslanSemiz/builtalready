@@ -8,7 +8,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | Hacker News (Algolia) | tools and discussions | public API |
 | npm, crates.io | packages | public APIs |
 | Homebrew | formulae, casks, install counts | BSD-2-Clause |
-| OSSInsight dump on Hugging Face | local catalog | ODC-BY: "OSSInsight (PingCAP)" |
+| OSSInsight dump on Hugging Face (frozen on 22 October 2026) | both local catalogs | ODC-BY: "OSSInsight (PingCAP)" |
 | ClickHouse public data set | fresh catalog | GitHub metadata, demo service |
 | Curated lists (awesome and others) | hub index | per list, see `src/builtalready/data/hubs.toml` |
 | awesome.ecosyste.ms, packages.ecosyste.ms | choice of lists, package metrics | CC BY-SA 4.0 |
@@ -19,5 +19,16 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | Packagist | repository of a PHP package | public metadata |
 | npm and pypistats.org download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
-The local files are built on your machine and are not redistributed. Offering prebuilt files is on the
-[roadmap](../ROADMAP.md) and needs a license check for each source first.
+## What is redistributed
+
+Two files in the data release; `setup` downloads them and checks their SHA-256. `embeddings-en.tar.gz` holds vectors of the
+787,554 repositories with at least 50 stars, made from the other file with
+[bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (MIT). `repositories.tsv.gz` has 1.3 million rows filtered from the
+[OSSInsight dump](https://huggingface.co/datasets/ossinsight/github-repos) (credit: "OSSInsight (PingCAP)",
+[ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/)): id, name, description, topics, stars, license, language, last push
+and whether it is archived. The license covers the compilation; names and descriptions belong to the owners of the
+repositories. `builtalready build-repositories` makes the same file from the source. If you want a repository of yours removed,
+open an issue.
+
+All other local files are built on your machine and are not redistributed: their sources have no clear license for that or a
+different one per list.

@@ -42,13 +42,14 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
 
     assert files(False, False, lambda _: True) == ["fresh-catalog", "hubs"]
     assert files(True, False, lambda _: True) == ["catalog", "fresh-catalog", "hubs", "needs"]
-    assert files(False, True, lambda _: False)[-1] == "embeddings"
+    assert files(False, True, lambda _: False)[:2] == ["catalog", "embeddings"]
 
 
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
-    with stops(capsys, "builtalready[build]"):
-        setup.setup([])
+    monkeypatch.setattr(setup, "plan", lambda *_: [step for step in setup.STEPS if step.package])
+    with stops(capsys, "builtalready[embeddings]"):
+        setup.setup(["--embeddings"])
 
 
 def test_status_names_a_model_at_its_limit(monkeypatch):

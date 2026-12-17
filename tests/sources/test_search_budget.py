@@ -82,7 +82,7 @@ def test_the_search_count_is_in_the_table(empty_network):
 
 
 def test_a_short_query_with_the_model_shares_the_budget_with_the_sub_queries(
-    with_model, monkeypatch
+    with_model, monkeypatch, tmp_path
 ):
     """Without the model a short query uses the whole budget; with the model it drops to its own
     share, otherwise the total would exceed the budget (the search allowance is 30 a minute)."""
@@ -96,9 +96,11 @@ def test_a_short_query_with_the_model_shares_the_budget_with_the_sub_queries(
     monkeypatch.setattr(pipeline.expansion, "expand", expand)
     with pytest.raises(InterruptedError):
         pipeline.scan("find duplicate files")
-    assert (
-        shares == [search_budget.shares(search_budget.BUDGET)[0]]
-        and shares[0] < search_budget.BUDGET
-    )
+    monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "no-catalog.db"))
+    with pytest.raises(InterruptedError):
+        pipeline.scan("find duplicate files")
+    # with a local catalog half of the budget is enough
+    assert shares == [search_budget.shares(search_budget.LOCAL_BUDGET)[0],
+                      search_budget.shares(search_budget.BUDGET)[0]]  # fmt: skip
     # back to the full budget after the block
     assert search_budget.variant_share("find duplicate files", 3) == search_budget.BUDGET

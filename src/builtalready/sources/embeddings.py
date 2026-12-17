@@ -1,5 +1,5 @@
 """Embedding channel (optional, `--deep` only). `bge-small-en` embeddings of the catalog (50+ stars)
-sit in chunk files under `embeddings_path()` (`p-NNNN.npz`: `vectors` float16 unit vectors, `id`
+sit in chunk files under `embeddings_path()` (`p-NNNN.npz`: 8-bit `vectors` with their `scale`, `id`
 catalog row, `stars`). `builtalready.builders.embedding_builder` builds them; the search runs in a
 separate process (`embedding_worker`). Without an index the channel stays closed (`is_enabled`; same
 result as without embeddings). With an index but without the package, or if the search fails,

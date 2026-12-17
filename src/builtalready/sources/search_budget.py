@@ -1,25 +1,34 @@
-"""Search budget: the most GitHub searches one need may run (`BUDGET`). Measured: the top 10 did
-not change and GitHub calls halved. With a sentence, each model sub-query gets `shares` variants
-and the original sentence the rest (at most `SUB_MAX` sub-queries count, since the original scan
-starts before the model answers); a short query alone stays within the budget. A sub-query only
-collects candidates (`is_light`: README, neighbor and ecosyste.ms run once in the merge). The end
-of the variant list drops (`ranking.variants` sets the priority; dropping by kind gave no gain and
-lost a README variant's only hit). The original sentence's own variants hardly add a hit; the
-sub-queries' first variants carry it, so the share is equal. `RECORD` keeps run/skipped searches."""
+"""Search budget: the most GitHub searches one need may run. GitHub allows 30 a minute, and agents
+search several needs at once. With a model and a local catalog `LOCAL_BUDGET` is enough: on 97
+recorded needs the candidates that only the live search had held no right tool, on 23 queries of
+real agents 7 % of them. It stays for repositories that are too new for the local files. Else
+`BUDGET`. With a sentence, each model sub-query gets `shares` variants and the original sentence
+the rest (at most `SUB_MAX` sub-queries count, since the original scan starts before the model
+answers); a short query alone stays within the budget. A sub-query only collects candidates
+(`is_light`: README, neighbor and ecosyste.ms run once in the merge). The end of the variant list
+drops (`ranking.variants` sets the priority; dropping by kind gave no gain and lost a README
+variant's only hit). The original sentence's own variants hardly add a hit; the sub-queries'
+first variants carry it, so the share is equal. `RECORD` keeps run/skipped searches."""
 
 import contextlib
 import threading
 from collections.abc import Iterator, Sequence
 
 from builtalready.core import ranking
+from builtalready.infra import paths
 
 DEFAULT, SUB_MAX = 8, 3  # ceiling of original variants; the model gives at most 3 queries (schema)
-BUDGET = 8  # GitHub searches per need (measured: top 10 29/45 with 19 searches, 30/45 with 8)
+BUDGET, LOCAL_BUDGET = 8, 4  # GitHub searches per need; with a model and a local catalog
 Variant = tuple[str, str | None]
 WITH_MODEL: set[str] = set()  # original queries that run together with the model (sentence share)
 SUB: dict[str, int] = {}  # model sub-query text -> variant share (while it is being expanded)
 RECORD: dict[str, list[str] | None] = {"used": None, "skipped": None}
 LOCK = threading.Lock()
+
+
+def with_model_budget() -> int:
+    """The budget of a need that also has model queries."""
+    return LOCAL_BUDGET if paths.FILES["catalog"].path().is_file() else BUDGET
 
 
 def shares(total: int) -> tuple[int, int]:
@@ -36,7 +45,9 @@ def variant_share(query: str, term_count: int) -> int:
     short query without the model."""
     if query in SUB:
         return SUB[query]
-    if term_count > ranking.LONG or query in WITH_MODEL:
+    if query in WITH_MODEL:
+        return shares(with_model_budget())[0]
+    if term_count > ranking.LONG:
         return shares(BUDGET)[0]
     return min(DEFAULT, BUDGET)
 
@@ -55,7 +66,7 @@ def select(variants: Sequence[Variant], share: int) -> tuple[list[Variant], list
 @contextlib.contextmanager
 def sub_queries(queries: Sequence[str]) -> Iterator[None]:
     """During the block the model sub-queries are known: their share and light scan (`is_light`)."""
-    share_of = dict.fromkeys(queries, shares(BUDGET)[1])
+    share_of = dict.fromkeys(queries, shares(with_model_budget())[1])
     with LOCK:
         SUB.update(share_of)
     try:

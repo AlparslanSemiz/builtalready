@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   contribute a small missing feature instead of forking.
 - `builtalready mcp`: an MCP server on stdio for agents without a shell (extra `mcp`). A long search sends progress messages,
   so that clients do not give up.
+- **`setup` downloads the largest part instead of filtering it for 30 minutes.** The repositories of the frozen dump are one
+  file of 98 MB in the data release (ODC-BY, checked by SHA-256), so `setup` no longer needs DuckDB. Anyone can make the same
+  file from the source with `builtalready build-repositories`.
+- `setup --embeddings` downloads the semantic index (228 MB) instead of computing it for 80 minutes. It is half as big on the
+  disk: 8-bit numbers give the same first result and 98 % of the same first 40.
+- `setup` starts with the downloads and says that you can search meanwhile: from nothing to the catalog and the semantic index
+  took 80 seconds, everything but the index of curated lists 2.5 minutes, that one another 28.
+- 335,000 more small repositories in the fresh catalog: those of the dump with 10 to 49 stars, a description and a push in its
+  last two years. Of the lesser-known tools of the exams that no local file had, half are now there. To get them, run
+  `builtalready setup --renew`.
 
 ### Changed
 - **Quick search orders by what does the job.** After the search, one short model question (about 4 seconds) sorts about 60
@@ -22,6 +32,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   instead of 6.
 - "use" is no longer said about a tool that hardly anybody uses or maintains, even if its README proves every condition; the
   verdict is "verify" and says why.
+
+- With a model and the local catalog a search makes 4 GitHub searches instead of 8, so several searches at the same time wait
+  less for GitHub's limit of 30 a minute. On recorded needs the other four had found nothing that the local files lack.
 
 ### Fixed
 - Search terms: every word that ends in -ly was dropped as an adverb (Calendly, Plotly, anomaly, weekly); "open source" was

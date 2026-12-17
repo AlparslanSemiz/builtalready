@@ -3,7 +3,6 @@ missing file is not applicable and a broken one says so; a user term cannot beco
 operator; a live value comes before a stale catalog value; the builder backs off at the Hugging
 Face rate limit and skips a chunk that already exists."""
 
-import pathlib
 import sqlite3
 
 import pytest
@@ -125,38 +124,6 @@ def test_the_scan_counts_the_catalog_as_a_source_and_a_missing_one_is_harmless(
     result = pipeline.scan("terminal multiplexer")
     assert "ossinsight-catalog" in result["not_applicable"]
     assert not [k for k in result["unavailable"] if "/" not in k and "catalog" in k]
-
-
-class FakeDuck:
-    """A Hugging Face rate limit (429) on the first call, then success; keeps the queries run."""
-
-    def __init__(self, errors):
-        self.errors, self.queries = list(errors), []
-
-    def execute(self, query):
-        self.queries.append(query)
-        if self.errors:
-            raise self.errors.pop(0)
-        target = query.rsplit("TO '", 1)[1].split("'", 1)[0]
-        pathlib.Path(target).touch()  # fake COPY output
-
-
-def test_filter_backs_off_on_429_skips_existing_files_and_stops_on_other_errors(
-    tmp_path, monkeypatch
-):
-    sleeps = []
-    monkeypatch.setattr(catalog_builder, "sleep", sleeps.append)
-    monkeypatch.setattr(catalog_builder, "FILE_COUNT", 2)
-    (tmp_path / "1.parquet").touch()  # an interrupted run: the existing file is skipped
-    duck = FakeDuck([RuntimeError("HTTP 429 Too Many Requests")])
-    catalog_builder.filter_rows(duck, tmp_path, 50, RuntimeError)
-    assert sleeps == [catalog_builder.BACKOFF, catalog_builder.WAIT] and len(duck.queries) == 2
-    assert "stars >= 50" in duck.queries[0] and (tmp_path / "0.parquet").exists()
-    (tmp_path / "0.parquet").unlink()
-    with pytest.raises(RuntimeError):
-        catalog_builder.filter_rows(
-            FakeDuck([RuntimeError("HTTP 403")]), tmp_path, 50, RuntimeError
-        )
 
 
 def test_name_text_and_brew_mapping():
