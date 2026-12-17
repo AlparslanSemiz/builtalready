@@ -138,6 +138,21 @@ find everything: new tools that nobody has written about yet are the common miss
 does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](docs/evaluation.md) explains
 the method.
 
+## Similar tools
+
+Found with builtalready itself in December 2026; read in their own words, not tested side by side.
+
+| Tool | What it does differently |
+|---|---|
+| [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install, every run costs more of the agent's time |
+| [fossick](https://github.com/Lipdog/fossick-mcp) | An MCP server that searches GitHub, PyPI and npm live and can also read files and search code in any repository |
+| [RepoRadar](https://github.com/Panther114/RepoRadar) | A web application with its own database and a local re-ranker |
+| [legwork](https://github.com/kumarganduri/legwork) | Finds a tool for a task, scans it for malware and runs it in a sandbox: for using a tool once, not for building on it |
+| [libraries.io](https://github.com/librariesio/libraries.io), [awesome lists](https://github.com/sindresorhus/awesome) | Directories to browse. builtalready reads about 900 such lists |
+
+builtalready is for the decision before you build: it proves your conditions with quotes, says what it could not check, and
+publishes how often it is right.
+
 ## What leaves your machine
 
 Your query goes to GitHub, Hacker News, npm, crates.io and, if you use a model, to that model's provider. Candidate
