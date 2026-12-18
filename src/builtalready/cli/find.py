@@ -9,16 +9,18 @@ import time
 from typing import Any
 
 from builtalready.cli import history, options
-from builtalready.core import json_view, render
+from builtalready.core import defaults, json_view, render
 from builtalready.core.parsing import sanitize
+from builtalready.core.spec_rules import CHOICES, Spec, is_given
 from builtalready.eval import exam
-from builtalready.infra import errors, paths, progress
+from builtalready.infra import config, errors, paths, progress
 from builtalready.infra.process import kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
 from builtalready.sources import (
     catalog,
+    container_images,
     ecosystems,
     github_allowance,
     github_batch,
@@ -80,18 +82,14 @@ def _abort(code: int) -> None:
 def _run(argv: list[str] | None) -> None:
     parser = options.build_parser()
     args = parser.parse_args(argv)
-    if args.exam:
-        exam.execute(
-            args.exam,
-            lambda item, model: pipeline.scan(item, args.area, model=model),
-            exam.settings(args),
-        )
+    if args.exam or args.golden:  # measurements do not depend on configuration files
+        with config.ignored():
+            _measure(args)
         return
-    if args.golden:
-        exam.golden(lambda item, model: pipeline.scan(item, model=model), model=not args.no_model)
     # The spec from the caller (without a query, its job becomes the query).
     given = need_spec.from_arguments(parser, args)
     options.verify(parser, args)
+    given, defaults_view = _with_defaults(parser, args, given)
     if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
         progress.PROGRESS["head"] = time.monotonic()
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
@@ -108,9 +106,45 @@ def _run(argv: list[str] | None) -> None:
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
+    for item in results:  # the conditions were checked only if the judge gave a verdict
+        if defaults_view is not None:
+            judged = (item.get("judge") or {}).get("verdict") is not None
+            item["defaults"] = defaults_view | {"judged": judged}
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)
+
+
+def _measure(args: argparse.Namespace) -> None:
+    """`--exam` and `--golden`."""
+    if args.exam:
+        exam.execute(
+            args.exam,
+            lambda item, model: pipeline.scan(item, args.area, model=model),
+            exam.settings(args),
+        )
+    else:
+        exam.golden(lambda item, model: pipeline.scan(item, model=model), model=not args.no_model)
+
+
+def _with_defaults(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, given: Spec | None
+) -> tuple[Spec | None, dict[str, Any] | None]:
+    """The defaults of the configuration files: they join the spec when there is one (the
+    caller gave one, or the judge runs); the `defaults` view of the result says what took part."""
+    if (loaded := config.load()) is None:
+        return given, None
+    overridden = {"registry"} if os.environ.get(registry.VARIABLE) else set()
+    if given is not None:
+        overridden |= {field for field in CHOICES if is_given(given, field)}
+    if given is not None or need_spec.is_enabled(args.deep):
+        try:
+            given = need_spec.with_defaults(given, loaded.values)
+        except ValueError as error:
+            parser.error(str(error))
+    files = [(scope, str(path)) for scope, path in loaded.files]
+    keys = {key: scope for key, scope in loaded.origin.items() if key not in overridden}
+    return given, defaults.view(files, keys, loaded.values, judged=False)
 
 
 def _print(results: list[Result], args: argparse.Namespace) -> None:
@@ -136,6 +170,7 @@ def _enable_speedups() -> None:
     is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
     ecosystems.enable(paths.cache_dir() / "ecosystems")
+    container_images.enable(paths.cache_dir() / "images")
     github_allowance.read()
     if github_allowance.is_throttled():
         print(github_allowance.throttled_line(), file=sys.stderr)

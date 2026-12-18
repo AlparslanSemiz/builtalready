@@ -5,13 +5,43 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-18
+
+The first published version with the changes of 0.8.0: the tag 0.8.0 exists, but its release stopped because two tests
+failed on Windows.
+
+### Fixed
+- Two tests of the configuration file failed on Windows: one wrote its file in the code page instead of UTF-8, the other
+  expected an error for the home directory of an unknown user, which Windows expands without asking. The tool itself was
+  right. Pull requests of a release now run the tests on Windows before they can merge.
+
+## [0.8.0] - 2026-12-18
+
 ### Added
 - **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
   an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
   (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
   commands; `builtalready status` and the README say so. WSL 2 runs everything.
+- A configuration file sets defaults for every search in a project (`builtalready.toml` in the working directory, or above it up
+  to the root of its git repository) or for you (`~/.config/builtalready/config.toml`): your own registry, language, platform,
+  allowed or refused license families, and, in your own file only, free-text conditions. Conditions become those of the spec,
+  so the judge of a deep search checks them; a license rule is decided by GitHub's license field. A quick search lists them and
+  says that they were not checked. The result shows which file took part (a line above the table, the JSON field `defaults`),
+  a line on standard error names a project file, `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null`
+  turns them off. A project file is data from outside: closed values only (its registry a short relative path of plain
+  characters), no links, its registry without `[[sources]]`; an unknown key or a wrong type stops the run with exit code 2.
+  Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
+- Your own registry is only read if it is a regular file of at most 4 MB, and its errors reach the terminal cleaned.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
+- Container images of self-hosted services (`images` in the JSON, after the packages in the table). An image in the
+  repository owner's own ghcr.io namespace that has a tag is `confirmed_by: "owner"` ("published by the GitHub owner"); an
+  image that the repository's README or compose file names, that the registry has and that carries the project's name is
+  `stated_in: "readme"` or `"compose"` and not confirmed. Client libraries, exporters and forks do not get the image of the
+  server they talk to or copy, and an image in another namespace needs more than a shared word (the owner is named after
+  the project, or the namespace is the owner's or the project's). The registries ghcr.io (also for lscr.io), Docker Hub and
+  quay.io are asked from public addresses only and without following a redirect to another host, for at most 3 s and 40
+  requests per step; a judged search has two steps (the leading candidate, then the first ten), so at most 6 s and 80.
 
 ### Changed
 - The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of names, descriptions and topics of its own;
@@ -28,6 +58,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   that you have to check yourself.
 
 ### Fixed
+- `builtalready status` did not say when the semantic index was on the disk but the package that reads it was missing
+  (for example after an upgrade without the extra `embeddings`): every search then ran without that channel and nothing
+  showed it. It prints a note now, also with `--json` (`notes`).
+- License conditions: a known license outside the requested families (BSL-1.0, CC-BY-4.0) now breaks "licensed under MIT"
+  instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both). **A license
+  condition is decided by GitHub's license field and nothing else**: when GitHub does not know the license (`NOASSERTION`,
+  none), no README quote or topic proves or breaks it, and it stays open. Replayed on 83 recorded deep searches (5 license
+  conditions, 184 candidate-condition pairs), 4 states and 2 of 3,477 labels change: two tools without a license on GitHub
+  go from "fit" to "job proven".
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
   an answer, the family is used again at once; until then `builtalready status` adds "the next call checks again" to the

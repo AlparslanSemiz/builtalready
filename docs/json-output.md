@@ -32,6 +32,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`; what the model assumed |
 | `web`, `models` | object | web search notes; which model family answered each step |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
+| `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
 
 ## Candidate
 
@@ -42,6 +43,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
 | `license` | SPDX id, `none` or `NOASSERTION` |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
+| `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard, if deps.dev has one |
@@ -54,7 +56,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, about 60 candidates: does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote) |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
 A value that is not known is `?` or missing. Nothing is made up.
 
@@ -71,6 +73,25 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
 
+## Images
+
+For a self-hosted service the thing to install is a container image (first 10 candidates, at most 3 each, owner-confirmed
+first). `name` always has the registry (`ghcr.io/immich-app/immich-server`, `docker.io/library/redis`); `tag` is there only
+if the repository's text uses one other than `latest` (an image without `latest` cannot be pulled by its bare name).
+Only ghcr.io, Docker Hub, quay.io and lscr.io are asked; an image on another registry is not shown.
+
+| Field | Meaning |
+|---|---|
+| `confirmed_by: "owner"` | the image is in `ghcr.io/<owner>/` of the repository's own GitHub owner (only that account can publish there) and the registry lists a tag; its name is the repository's, or one that the repository's own README or compose file names and that passes the name rule below (the owner's name counts only for a repository whose name says nothing, such as `core` or `v2`). Images named in the text count only when GitHub says the repository is no fork, so without `gh` and under the exam cache only the repository's own name is asked. A fork's own image in its owner's namespace is the fork's and is shown |
+| `confirmed_by: null` with `stated_in: "readme"` or `"compose"` | the repository's README or compose file names the image, the registry has it, and it passes the name rule: the repository name is whole words of the image's name, and an image outside the owner's namespace needs more than a shared word (the owner is named after the project, as go-gitea for `gitea/gitea`, or the namespace is the owner's apart from separators, or it is `<repository name>/<common word>` as `vaultwarden/server`). Weaker than a confirmed package: nothing on the registry's side points back. A fork gets none from its text |
+
+`stated_in` is also set on an owner-confirmed image that the text names; a missing key means "not stated". A Docker Hub
+image not updated for three years is not shown. At most 4 images named in the text are checked per candidate; among the
+images that exist, one named exactly like the repository makes those that only hold its name among other words side
+images, which are not shown. The budget is 3 s and 40 registry requests per step; a judged search has two steps (the
+judge's leading candidate, then the first ten). What was not checked is a line in `unavailable` (`images/time`,
+`images/budget`, `images/compose`, `images/<registry>`).
+
 ## Judge
 
 | Field | Meaning |
@@ -82,6 +103,15 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
+
+## Defaults
+
+| Field | Meaning |
+|---|---|
+| `files` | list of `{scope, path}`: the files read; `scope` is `user`, `project` or `variable` (named by `BUILTALREADY_CONFIG`) |
+| `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
+| `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
+| `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
 
 ## Exit codes
 

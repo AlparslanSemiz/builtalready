@@ -17,12 +17,12 @@ RESULT_FIELDS = (
     "schema_version", "query", "candidates", "candidates_total", "incomplete",
     "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
     "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
-    "assumptions", "web", "judge",
+    "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
-    "match", "judge", "evidence", "listed_in", "advisories", "packages",
+    "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip
 LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
 

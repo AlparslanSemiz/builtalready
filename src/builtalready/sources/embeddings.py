@@ -1,4 +1,6 @@
-"""Embedding channel (optional, `--deep` only). `bge-small-en` embeddings of the catalog (50+ stars)
+"""Embedding channel (optional). It adds candidates to the pool that the model checks in a quick
+search, takes the model's place when none is free, and adds candidates for the judge in a deep
+search. `bge-small-en` embeddings of the catalog (50+ stars)
 sit in chunk files under `embeddings_path()` (`p-NNNN.npz`: 8-bit `vectors` with their `scale`, `id`
 catalog row, `stars`). `builtalready.builders.embedding_builder` builds them; the search runs in a
 separate process (`embedding_worker`). Without an index the channel stays closed (`is_enabled`; same
@@ -8,6 +10,7 @@ judge pool held 11 instead of 7 correct answers (of 40 rows), on one layer of th
 instead of 11; the other sets did not change."""
 
 import contextlib
+import importlib.util
 import pathlib
 import sqlite3
 import sys
@@ -30,6 +33,18 @@ def is_enabled() -> bool:
     and the result is the same as without embeddings. With an index but without the package or the
     model, `NotApplicable` is raised (the reason is written)."""
     return any(embeddings_path().glob("p-[0-9]*.npz"))
+
+
+def missing_package() -> str | None:
+    """A note if the index is on the disk but the optional packages that read it are not
+    installed (every search then runs without the channel), else None."""
+    packages = ("fastembed", "numpy")
+    if is_enabled() and any(importlib.util.find_spec(name) is None for name in packages):
+        return (
+            "the semantic index is on the disk, but the package that reads it is not installed: "
+            "searches run without it (install builtalready[embeddings])"
+        )
+    return None
 
 
 def search(query: str, max_: int) -> list[int]:

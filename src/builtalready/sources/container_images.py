@@ -1,0 +1,181 @@
+"""The container images of the first candidates (network): which image runs a self-hosted service.
+
+The rules are in `core.images`, the registry requests in `image_registries`; this module reads the
+compose files and keeps the step within its budget. Only the command turns it on (`enable`).
+
+- Compose files and the fork flag are read by GraphQL in their own batch (`repository_texts`), so a
+  large compose file can never cost the manifests of `package_names`. These reads are not kept on
+  disk, and they are skipped under the exam cache and without `gh` (`github_batch.read_nodes`);
+  then only the owner's ghcr.io namespace is asked. Only the files of `COMPOSE_FILES` are read
+  (fixed names, no walk through the folders).
+- Budget: `REQUESTS` registry requests and `TIME` seconds per step (from the start of
+  `package_names.add`). A judged search has two steps: the judge's look at the leading candidate,
+  then the first candidates; the second skips a candidate whose checks the first finished. What is
+  left is not checked, and `unavailable` says so (`images/time`, `images/budget`); compose files
+  that cannot be read are `images/compose`.
+- A failing registry is one note (`images/<registry>`); the other registries and the package names
+  go on. The notes are side data and do not make the result incomplete."""
+
+import concurrent.futures
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future
+from pathlib import Path
+from typing import Any
+
+from builtalready.core import images, parsing
+from builtalready.core.image_text import Image
+from builtalready.infra import concurrency, disk_cache, errors
+from builtalready.sources import github_batch, image_registries
+from builtalready.sources.image_registries import STORE, Skipped, Step
+
+COMPOSE_FILES = (
+    *(
+        f"{folder}{name}.{kind}"
+        for folder in ("", "docker/")
+        for name in ("docker-compose", "compose")
+        for kind in ("yml", "yaml")
+    ),
+    "compose.latest.yaml",  # a pull-only file next to a `build:` one
+    "docker-compose.prod.yml",
+)
+TIME, REQUESTS, WORKERS = 3.0, 40, 8  # seconds per step; registry requests per step; at once
+DONE = "images_checked"  # internal mark: an earlier step finished the checks of this candidate
+LATE = "compose files and READMEs not read"
+Texts = dict[str, tuple[bool | None, list[str]]]  # repo → (is a fork, compose file texts)
+Checks = dict[str, Future[bool]]  # image name → its check
+
+
+def enable(directory: Path) -> None:
+    """Turn the step on and keep the facts on disk (the command calls this)."""
+    disk_cache.ensure_dir(directory)
+    disk_cache.prune(directory, image_registries.KEEP, image_registries.DISK_MAX)
+    STORE["dir"] = directory
+
+
+def repository_texts(names: Sequence[str]) -> Texts:
+    """Repo → (is it a fork, the texts of its compose files); {} if the step is off or GitHub's
+    batch reads are (an unknown fork flag means: no image from the text)."""
+    if STORE["dir"] is None:
+        return {}
+    nodes = github_batch.read_nodes(names, f"isFork {github_batch.blobs(COMPOSE_FILES)}")
+    return {
+        name: (
+            fork if isinstance(fork := node.get("isFork"), bool) else None,
+            list(github_batch.texts(node, COMPOSE_FILES).values()),
+        )
+        for name, node in nodes.items()
+    }
+
+
+def add(
+    candidates: Sequence[parsing.Candidate],
+    texts: Future[Texts],
+    started: float,
+    readme: Callable[[str], str],
+) -> dict[str, str]:
+    """Write `images` to the candidates (if the step is on); return the notes for `unavailable`.
+    A candidate whose checks an earlier step finished is skipped (the judge asks for the leading
+    one); one is marked finished only if its texts came and all its checks really ended."""
+    chosen = [candidate for candidate in candidates if not candidate.get(DONE)]
+    if STORE["dir"] is None or not chosen:
+        return {}
+    step = Step(started + TIME, REQUESTS)
+    with concurrency.pool(WORKERS) as pool:
+        checks: Checks = {}
+        for candidate in chosen:
+            _submit(pool, checks, images.owner_images(candidate["name"]), step)
+        known, problem = _read_texts(texts, step)
+        own = [
+            (c["name"], known[c["name"]][1])
+            for c in chosen
+            if known.get(c["name"], (0,))[0] is False
+        ]
+        named, unread = _named(pool, own, readme, step)
+        for found in named.values():
+            _submit(pool, checks, [image for image, _ in found], step)
+        concurrent.futures.wait(checks.values(), timeout=step.remaining())
+    found = {name: bool(_result(future)) for name, future in checks.items()}
+    for candidate in chosen:
+        name = candidate["name"]
+        if entries := images.decide(name, named.get(name, []), found):
+            candidate["images"] = entries
+        mine = [*images.owner_images(name), *(image for image, _ in named.get(name, []))]
+        finished = all(_finished(checks[image.name]) for image in mine)
+        candidate[DONE] = not problem and name not in unread and finished
+    return _notes(step, checks, problem, len(unread))
+
+
+def _submit(pool: Any, checks: Checks, found: list[Image], step: Step) -> None:
+    for image in found:  # one check per image in this call (and once per run: `exists`)
+        if image.name not in checks:
+            checks[image.name] = pool.submit(image_registries.exists, image, step)
+
+
+def _read_texts(texts: Future[Texts], step: Step) -> tuple[Texts, str]:
+    """(the compose files and fork flags, what went wrong: `LATE`, the reason of a failure, or
+    "" if they came in time)."""
+    done, _ = concurrent.futures.wait([texts], timeout=step.remaining())
+    if not done:
+        return {}, LATE
+    if error := texts.exception():
+        return {}, f"compose files not read: {errors.reason_of(error)}"[:120]
+    return texts.result(), ""
+
+
+def _named(
+    pool: Any, own: list[tuple[str, list[str]]], readme: Callable[[str], str], step: Step
+) -> tuple[dict[str, list[tuple[Image, str]]], set[str]]:
+    """(repo → the images its own text names (`images.stated`), the repos whose README did not
+    arrive in time), for the repositories that are no fork, with their compose files. A README
+    that did not arrive counts as empty."""
+    if step.remaining() <= 0:
+        return {}, {name for name, _ in own}
+    reads = {name: pool.submit(_readme_text, readme, name) for name, _ in own}
+    concurrent.futures.wait(reads.values(), timeout=step.remaining())
+    named = {
+        name: images.stated(_result(reads[name]) or "", compose, name, fork=False)
+        for name, compose in own
+    }
+    return named, {name for name, read in reads.items() if not read.done()}
+
+
+def _readme_text(readme: Callable[[str], str], name: str) -> str:
+    try:
+        return readme(name)
+    except errors.ERRORS:
+        return ""  # `package_names` notes a README that cannot be read
+
+
+def _result[T](future: Future[T]) -> T | None:
+    """The answer; None if it did not come in time or failed (time, budget, registry failure)."""
+    if not future.done() or future.cancelled() or future.exception():
+        return None
+    return future.result()
+
+
+def _finished(check: Future[bool]) -> bool:
+    """Did the check end (an answer or a registry failure), not stop for time or budget?"""
+    done = check.done() and not check.cancelled()
+    return done and not isinstance(check.exception(), Skipped)
+
+
+def _notes(step: Step, checks: Checks, problem: str, unread: int) -> dict[str, str]:
+    with step.lock:  # a late check may still be running
+        notes = {f"images/{registry}": reason for registry, reason in step.failed.items()}
+    reasons = [
+        "time"
+        if not future.done() or future.cancelled()
+        else getattr(future.exception(), "reason", "")
+        for future in checks.values()
+        if not _finished(future)
+    ]
+    late = [f"{count} images not checked"] if (count := reasons.count("time")) else []
+    late += [LATE] if problem == LATE else []
+    late += [f"{unread} READMEs not read"] if unread else []
+    if late:
+        notes["images/time"] = f"stopped after {TIME:g} s: {', '.join(late)}"
+    if problem and problem != LATE:
+        notes["images/compose"] = problem
+    if count := reasons.count("budget"):
+        notes["images/budget"] = f"{REQUESTS} registry requests used: {count} images not checked"
+    return notes

@@ -8,6 +8,7 @@ import contextlib
 import copy
 import json
 import os
+import re
 import socket
 import sqlite3
 import sys
@@ -91,11 +92,16 @@ def _local_only(original: Callable[..., None]) -> Callable[..., None]:
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
     """In every test the network, Codex and Claude are off, and GitHub calls go to HTTPS, not to
     the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
-    directory and the in-process mark is empty."""
+    directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
+    if request.node.get_closest_marker("live"):
+        return
     monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
@@ -248,7 +254,10 @@ def fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return [a["name"] for a in channels.channels("split pdf", {})["fresh"]]
 
 
-SMOKE_REASON = "real model call: run with `-m smoke`"
+ASKED_FOR = {  # marker: why it is skipped unless `-m <marker>` asks for it
+    "smoke": "real model call: run with `-m smoke`",
+    "live": "real registries: run with `-m live`",
+}
 
 
 def pytest_configure() -> None:
@@ -260,18 +269,24 @@ def pytest_configure() -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """`smoke` tests are skipped unless `-m smoke` asks for them."""
-    if "smoke" in (config.getoption("markexpr") or "").replace("not smoke", ""):
-        return
-    for item in items:
-        if "smoke" in item.keywords:
-            item.add_marker(pytest.mark.skip(reason=SMOKE_REASON))
+    """`smoke` and `live` tests are skipped unless `-m smoke` or `-m live` asks for them (whole
+    marker names: `-m "not delivered"` asks for neither)."""
+    words = re.findall(r"[\w-]+", config.getoption("markexpr") or "")
+    for marker, reason in ASKED_FOR.items():
+        if any(word == marker and words[i - 1 : i] != ["not"] for i, word in enumerate(words)):
+            continue
+        for item in items:
+            if marker in item.keywords:
+                item.add_marker(pytest.mark.skip(reason=reason))
 
 
 @contextlib.contextmanager
-def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[None]:
-    """The block ends the run as a usage error: exit code 2 and the message on stderr."""
+def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[dict[str, str]]:
+    """The block ends the run as a usage error: exit code 2 and the message on stderr. The
+    yielded dictionary gets the whole standard error ("err") after the block."""
+    captured: dict[str, str] = {}
     with pytest.raises(SystemExit) as exit_info:
-        yield
+        yield captured
     assert exit_info.value.code == 2
-    assert message in capsys.readouterr().err
+    captured["err"] = capsys.readouterr().err
+    assert message in captured["err"]
