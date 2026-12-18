@@ -166,6 +166,24 @@ the five by hand again, because it was not allowed to install the package; with 
 library in five of five and wrote it into `requirements.txt` in five of five (before: two of five). One of these five results
 missed a hard case of the hidden check.
 
+The sentence was then measured on tasks it was not written for (18 December 2026, the plugin of 0.8.1): nine new library
+tasks (five Python, four JavaScript: phone numbers, JSON Schema, ISBN hyphens, edits of a YAML file, unit conversion, text
+width in a terminal, CSS colours, unified diffs, Markdown) and two controls, written by somebody who had seen neither the
+skill nor the tool's output. For each of the nine a hand solution of about 15 lines fails the hidden check. The limits were
+written down before the run: searched in at least 8, a library taken in at least 7, at most one taken library missing from
+the dependency file, at least 7 passing, both controls passing without a search or a library.
+
+| Nine new library tasks, with the plugin, one run each | Result | Limit |
+|---|---|---|
+| searched with builtalready | 9 of 9 | at least 8 |
+| took a library | 9 of 9 | at least 7 |
+| added it to the project's dependency file | 9 of 9 | at most one missing |
+| passed the hidden check | 9 of 9 | at least 7 |
+| controls: no search, no library, passed | 2 of 2 | 2 of 2 |
+
+The median of own lines was 17. What the runs also showed: only 2 of the 9 noted their choice with `builtalready chose`
+(7 of 19 in the runs before), so the history does not learn what was taken. A sentence in the skill does not do that.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 
