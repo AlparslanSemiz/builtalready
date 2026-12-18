@@ -5,16 +5,22 @@ import contextvars
 import os
 import signal
 import subprocess
+import sys
 import threading
-import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from builtalready.infra import process_tree
+
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
 ENV_NAMES = ("PATH", "HOME", "LANG", "USER")  # the only variables a model CLI gets (no identity)
-TERMINATION_WAIT = 2.0  # seconds from SIGTERM to SIGKILL
+# Windows also needs these to start a program at all (system folder, `cmd.exe` for npm shims,
+# PATHEXT) and to find the CLI's own login and temporary folder in the user profile.
+WINDOWS_ENV_NAMES = (
+    "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+)  # fmt: skip
 LIVE: set[subprocess.Popen[str]] = set()  # running child processes (their groups close on Ctrl-C)
 LIVE_LOCK = threading.Lock()  # guards LIVE and the shutdown flag (blocking starts stay outside)
 SHUTDOWN = {"active": False}  # `kill_children` sets it: no new process starts after that
@@ -28,33 +34,21 @@ class ShuttingDown(OSError):
     """The command is shutting down (Ctrl-C): no new child process was started."""
 
 
-def _group_alive(process: subprocess.Popen[str]) -> bool:
-    """Whether any process of the group is still alive. The leader is reaped first, so its
-    zombie does not make the group look alive."""
-    process.poll()
-    try:
-        os.killpg(process.pid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
+class NotInstalled(FileNotFoundError):
+    """The program is not on this machine (not found in PATH)."""
 
 
-def _close_groups(processes: list[subprocess.Popen[str]]) -> None:
-    """SIGTERM the whole process group of each process, grandchildren included (for example the
-    binary that a node wrapper starts). Wait up to `TERMINATION_WAIT` for the groups to end (not
-    only the leader), then SIGKILL the members that are still alive, so a child that ignores
-    SIGTERM cannot stay behind. A group that is already gone is skipped silently."""
-    for process in processes:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGTERM)
-    deadline = time.monotonic() + TERMINATION_WAIT
-    while (
-        remaining := [child for child in processes if _group_alive(child)]
-    ) and time.monotonic() < deadline:
-        time.sleep(0.02)
-    for process in remaining:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+def not_started(program: str, error: OSError) -> str:
+    """The short reason for a program that could not start, in fixed words (no outside text;
+    nothing after a colon, which `limits.reason_of` would cut). `ShuttingDown` is no failure of
+    the program: it is raised again, so a cancelled call does not fall back to another family."""
+    if isinstance(error, ShuttingDown):
+        raise error
+    if isinstance(error, NotInstalled):
+        return f"{program} is not installed"
+    if isinstance(error, process_tree.UnsafeArgument):
+        return f"{program} is a .cmd file that Windows cannot call safely (install the .exe build)"
+    return f"{program} did not run ({type(error).__name__})"
 
 
 def kill_children() -> None:
@@ -63,7 +57,7 @@ def kill_children() -> None:
     with LIVE_LOCK:
         SHUTDOWN["active"] = True
         live = list(LIVE)
-    _close_groups(live)
+    process_tree.close(live)
 
 
 @contextlib.contextmanager
@@ -84,7 +78,7 @@ def cancel(token: threading.Event) -> None:
     with LIVE_LOCK:
         token.set()
         target = [child for child, event in WITH_TOKEN.items() if event is token]
-    _close_groups(target)
+    process_tree.close(target)
 
 
 def _register(process: subprocess.Popen[str]) -> bool:
@@ -122,6 +116,26 @@ def _defer_sigint() -> Iterator[None]:
             signal.raise_signal(signal.SIGINT)
 
 
+def _popen(
+    command: list[str], given: str | None, env: "Environment | None"
+) -> subprocess.Popen[str]:
+    """`Popen` without a shell, in a group of its own; a program that is not found raises
+    `NotInstalled`."""
+    try:
+        return subprocess.Popen(
+            process_tree.program(command),
+            stdin=subprocess.PIPE if given is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **process_tree.text_options(),
+            **process_tree.group_options(),
+            cwd=env.directory if env else None,
+            env=env.variables if env else None,
+        )
+    except FileNotFoundError as error:
+        raise NotInstalled(f"not installed: {command[0]}") from error
+
+
 def _start(
     command: list[str], given: str | None, env: "Environment | None"
 ) -> subprocess.Popen[str]:
@@ -132,20 +146,11 @@ def _start(
         if _stopping():
             raise ShuttingDown("shutting down: no new process started")
     with _defer_sigint():
-        process = subprocess.Popen(
-            command,
-            stdin=subprocess.PIPE if given is not None else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            start_new_session=True,
-            cwd=env.directory if env else None,
-            env=env.variables if env else None,
-        )
+        process = _popen(command, given, env)
         late = not _register(process)
     if late:
         with process:
-            _close_groups([process])
+            process_tree.close([process])
         raise ShuttingDown("shutting down: a process that started late was closed")
     return process
 
@@ -162,7 +167,7 @@ def _run_in_group(
         try:
             output, error = process.communicate(given, timeout=timeout)
         except BaseException:
-            _close_groups([process])
+            process_tree.close([process])
             raise
         finally:
             with LIVE_LOCK:
@@ -196,8 +201,10 @@ class Environment:
 
 
 def minimal_env() -> dict[str, str]:
-    """Only the variables in `ENV_NAMES`: no token or identity variable passes."""
-    return {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
+    """Only the variables in `ENV_NAMES` (on Windows also `WINDOWS_ENV_NAMES`): no token or
+    identity variable passes."""
+    names = (*ENV_NAMES, *WINDOWS_ENV_NAMES) if sys.platform == "win32" else ENV_NAMES
+    return {name: os.environ[name] for name in names if name in os.environ}
 
 
 def execute(command: list[str], env: Environment) -> tuple[int, str, str]:

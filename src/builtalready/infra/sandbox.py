@@ -8,12 +8,12 @@ search run of builtalready) Seatbelt (`sandbox-exec`) gives the same contract: `
 the profile and `mac_wrap` wraps the command."""
 
 import re
-import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
+from builtalready.infra.process_tree import find
 
 Wrapper = Callable[[list[str], Path], list[str]]
 VERSION = re.compile(r"bubblewrap (\d+)\.(\d+)\.(\d+)\s*")
@@ -223,7 +223,7 @@ def mac_wrapper(settings: dict, home: str) -> Wrapper | None:
 
     def wrap_command(command: list[str], directory: Path) -> list[str]:
         real_home = _resolve(Path(home))
-        binary = _resolve(Path(shutil.which(command[0]) or command[0]))
+        binary = _resolve(Path(find(command[0]) or command[0]))
         if not (real_home / KEYCHAIN).is_file():
             raise SandboxError(f"no keychain: {real_home / KEYCHAIN}")
         run_dir = _resolve(directory)

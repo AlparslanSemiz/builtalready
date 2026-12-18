@@ -5,6 +5,7 @@ carries the family; in deep web search both families run at once and the late on
 group is stopped; the models line."""
 
 import json
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta, timezone
@@ -140,7 +141,7 @@ def test_paired_runs_both_at_once_and_stops_the_late_process(monkeypatch):
         if a == "codex":
             return "fast"
         try:
-            run(["sleep", "30"], 60)  # late: a real process group
+            run([sys.executable, "-c", "import time; time.sleep(30)"], 60)  # a real process group
         finally:
             done.set()
         return "late"

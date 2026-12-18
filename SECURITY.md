@@ -11,6 +11,9 @@ Only the latest version gets fixes.
   (`news --output`, the `--output` of the build commands).
 - It keeps your searches and what you chose in a local file (`builtalready history`); the file is never sent.
   `BUILTALREADY_HISTORY=/dev/null` turns it off.
+- It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no
+  such flag: there a link that exists when the file is opened is refused, but one put in place in the instant between
+  that check and the opening would be followed.
 - It starts `gh`, `codex`, `claude` and, for the sandbox, `sandbox-exec` or `bwrap`; always with an argument list, never
   through a shell.
 - It downloads data and parses it. It never runs downloaded code.

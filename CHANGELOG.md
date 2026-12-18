@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
+  an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
+  (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
+  commands; `builtalready status` and the README say so. WSL 2 runs everything.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
 
@@ -28,6 +32,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   starts again at the first question by itself. A page that cannot be read now stops the download with a note instead of
   moving on.
 - A link whose text is only "link" was taken as the name of a tool in curated lists.
+- A search ended with an error when Codex gave no answer and Claude was not installed. Now that call fails with "claude is not
+  installed" and the search goes on without it; on Windows a refused `.cmd` install says to install the `.exe` build.
+- On Windows a model CLI is found in PATH with its `.cmd` or `.exe` ending, never in the current directory, and a time
+  box or Ctrl-C ends it together with the processes it started.
+- On Windows output through a pipe is UTF-8, so names and descriptions in any script print instead of failing.
 
 ## [0.7.2] - 2026-12-17
 

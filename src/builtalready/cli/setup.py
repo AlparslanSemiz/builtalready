@@ -6,17 +6,22 @@ import argparse
 import importlib
 import importlib.util
 import json
-import shutil
-import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.infra import errors, paths
+from builtalready.infra import errors, paths, process_tree
+from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.llm import gemini_cli, limits, routing
 
 REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
+WINDOWS_NOTE = (
+    "Windows: there is no sandbox, so Claude gets no web tools (the web search runs with Codex "
+    "only); a model CLI installed as a .cmd file (npm) gets no argument that cmd.exe could read "
+    "as a command, so Claude and Antigravity need their .exe builds; WSL 2 runs everything"
+)
 
 
 class Step(NamedTuple):
@@ -99,7 +104,8 @@ def _file_state(file: paths.DataFile) -> dict[str, object]:
 def _access() -> dict[str, str]:
     """Which CLIs are installed; for `gh` also whether it is logged in (exit code only)."""
     access = {
-        name: "installed" if shutil.which(name) else "missing" for name in (*routing.FAMILIES, "gh")
+        name: "installed" if process_tree.find(name) else "missing"
+        for name in (*routing.FAMILIES, "gh")
     }
     if gemini_cli.is_installed():
         access[routing.RESERVE] = "installed (reserve)"
@@ -107,12 +113,15 @@ def _access() -> dict[str, str]:
         if access[family].startswith("installed") and (note := limits.limit_note(family)):
             access[family] += f", {note}"
     if access["gh"] == "installed":
-        auth = subprocess.run(
-            ["gh", "auth", "status"], capture_output=True, timeout=20, check=False
-        )
-        access["gh"] = (
-            "logged in" if auth.returncode == 0 else "not logged in (60 requests an hour)"
-        )
+        try:  # through `process`: on Windows `gh` is not looked up in the current directory
+            run(["gh", "auth", "status"], timeout=20, given="")
+            access["gh"] = "logged in"
+        except ProcessError:
+            access["gh"] = "not logged in (60 requests an hour)"
+        except ProcessTimeout:
+            access["gh"] = "unknown (no answer in 20 s)"
+        except OSError:
+            access["gh"] = "missing"
     return access
 
 
@@ -133,6 +142,8 @@ def status(argv: Sequence[str]) -> None:
         )
         print(f"{file['name']:<14} {detail:<26} {file['path']}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
+    if sys.platform == "win32":
+        print(WINDOWS_NOTE)
     needed = [step.file for step in STEPS if step.file != "embeddings"]
     if any(not paths.FILES[name].path().exists() for name in needed):
         print("build the missing files with: builtalready setup")

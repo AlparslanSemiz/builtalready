@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from builtalready.infra.limits import ERROR_CAP
-from builtalready.infra.process import Environment, ProcessTimeout, execute
+from builtalready.infra.process import Environment, ProcessTimeout, execute, not_started
 
 
 def usage(jsonl: str) -> dict:
@@ -92,8 +92,8 @@ class CodexRunner:
         fails or the answer breaks the schema; the reason is in the last `measurement` entry."""
         try:
             data, measurement = self._run(prompt)
-        except OSError as error:  # codex could not start (not installed), temp dir not writable
-            data, measurement = None, {"error": f"codex did not run: {error}"[:ERROR_CAP]}
+        except OSError as error:  # codex could not start, temp dir not writable; not a shutdown
+            data, measurement = None, {"error": not_started("codex", error)}
         except ValueError:  # the output is not valid UTF-8 (cannot decode in text mode)
             data, measurement = None, {"error": "cannot read the output: invalid UTF-8"}
         if data is not None and (problems := self.validate(data)):
