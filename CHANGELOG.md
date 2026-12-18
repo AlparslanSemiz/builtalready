@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Changed
+- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of names, descriptions and topics of its own;
+  it reads them from the rows. The catalog shrinks from 382 to 262 MB and the fresh catalog from 481 to 323 MB, with the
+  same search results. `builtalready setup` builds the fresh catalog in the new layout the next time it runs; for the
+  catalog run `builtalready build-catalog` once (or `builtalready setup --renew`, which also rebuilds the other files).
+  Files of the old layout keep working, and an older version of builtalready reads the new files too.
+
 ## [0.8.1] - 2026-12-18
 
 The first published version with the changes of 0.8.0: the tag 0.8.0 exists, but its release stopped because two tests
@@ -44,11 +51,6 @@ failed on Windows.
   requests per step; a judged search has two steps (the leading candidate, then the first ten), so at most 6 s and 80.
 
 ### Changed
-- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of names, descriptions and topics of its own;
-  it reads them from the rows. The catalog shrinks from 382 to 262 MB and the fresh catalog from 481 to 323 MB, with the
-  same search results. `builtalready setup` builds the fresh catalog in the new layout the next time it runs; for the
-  catalog run `builtalready build-catalog` once (or `builtalready setup --renew`, which also rebuilds the other files).
-  Files of the old layout keep working, and an older version of builtalready reads the new files too.
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
   it cannot be installed on the spot. In nine new tasks the agent with the plugin searched every time and wrote a median of
   13 lines of its own instead of 49, but in three of them the library was missing from `requirements.txt`. The numbers are
