@@ -6,7 +6,7 @@ candidate. The order and the set of candidates do not change."""
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import render
+from builtalready.core import forge_home, render
 from builtalready.core.packages import advisory_note, package_note
 from builtalready.core.parsing import Candidate, matched, words
 from builtalready.core.quality import quality_notes
@@ -50,7 +50,8 @@ def mark(data: registry.Registry, result: Result) -> None:
     candidates that will be shown it also matches the new name when the old catalog name moved),
     the matching registry entries for the "In your registry" heading (only for the first
     `render.SHOWN` candidates), the license of the package record for an unclear license, and
-    the quality note. Order and names do not change."""
+    the quality note (with the mirror label and the forge `home` of `forge_home`). Order and
+    names do not change."""
     state = registry.record_state(data)
     rows = {registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
     first = [
@@ -72,7 +73,10 @@ def mark(data: registry.Registry, result: Result) -> None:
             + package_note(candidate)
             + catalog.catalog_note(candidate)
             + needs.recipe_note(candidate)
+            + forge_home.notes(candidate)
         )
+        if address := forge_home.home(candidate):
+            candidate["home"] = address
         candidate["quality_notes"] = ", ".join(
             notes + ([f"moved: {candidate['moved_to']}"] if candidate.get("moved_to") else [])
         )

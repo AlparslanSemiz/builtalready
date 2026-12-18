@@ -43,7 +43,7 @@ sequenceDiagram
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels
     P->>M: which of up to 85 candidates do the job? (name and description only)
-    P->>S: package names of the first candidates (manifest, README, then the registry's side)
+    P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
     P->>U: table or JSON, with everything that was unavailable
 ```
 

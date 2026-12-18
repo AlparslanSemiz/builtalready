@@ -6,6 +6,13 @@ The command line and this JSON are the interface of builtalready. The Python mod
 are cleaned of control characters. Adding a field is compatible; removing a field, renaming it or changing its meaning raises
 `schema_version` and is listed in the [changelog](../CHANGELOG.md).
 
+`builtalready schema` prints the [JSON Schema](../src/builtalready/data/schemas/output.json) (draft 2020-12) of this
+output. Its `$id` ends with the `schema_version` it describes (`builtalready/schemas/output/1`), so both change together; a
+new field changes the schema but neither of them. The schema lets an object have fields it does not list, because adding a
+field is compatible: a reader should ignore what it does not know. The schema's root is the default (short) form,
+`#/$defs/all` the `--all` form, `#/$defs/in_house` and `#/$defs/in_house_all` the lists of `--in-house`. The JSON of
+`status`, `history` and `news` is not part of this contract.
+
 The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
 every field, the list of the web search and the label of every judged candidate.
@@ -24,13 +31,13 @@ every field, the list of the web search and the label of every judged candidate.
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
 | `not_found` | list of strings | repositories that do not exist (404) |
-| `unverified` | list of `{name, url}` | names that could not be checked |
+| `unverified` | list of `{name, url}` | names that could not be checked: extra-channel candidates that could not be verified, and, in a search without a judge, up to 5 tool names the model gave that no candidate stands for (by name, confirmed package or new name; a name the local catalog lacks, or one that several of its repositories share), with an empty `url`, so that you can search for them by name. They are never candidates and do not change the ranking. A judged search checks the model's `owner/name` guesses on GitHub instead and does not list them |
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
 | `model` | string | note on the model step, empty if no model was used |
-| `searches` | object | GitHub searches done and skipped |
-| `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`; what the model assumed |
-| `web`, `models` | object | web search notes; which model family answered each step |
+| `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
+| `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
+| `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
 
@@ -41,23 +48,29 @@ every field, the list of the web search and the label of every judged candidate.
 | `name`, `url` | `owner/name`, or the package name if there is no repository |
 | `description`, `topics`, `language` | as given by the source |
 | `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
-| `license` | SPDX id, `none` or `NOASSERTION` |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when GitHub says `NOASSERTION` and the package record names one |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
+| `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
-| `scorecard` | OpenSSF Scorecard, if deps.dev has one |
+| `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
-| `owner` | `organization` or `person` |
-| `quality_notes` | warnings: archived, no license, no update for two years, no sign of use |
+| `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
+| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
+| `home` | where the project says it lives now: the GitHub `homepage` of an archived or mirror repository when it is a project on one of these hosts: gitlab.com, gitlab.gnome.org, gitlab.freedesktop.org, gitlab.torproject.org, gitlab.archlinux.org, gitlab.alpinelinux.org, gitlab.xfce.org, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sr.ht, git.sr.ht, hg.sr.ht. The list is short on purpose: a host that merely starts with `gitlab.` can belong to anybody, and other Gitea, Forgejo or GitLab hosts are not recognised. Taken from the repository's GitHub page and not checked (the quality note says so); https, letters, digits and `. : / _ ~ -` only, never requested |
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, up to 85 candidates (the first 25 and up to 60 from the extra channels): does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
-A value that is not known is `?` or missing. Nothing is made up.
+A value that is not known is `?` or missing. Nothing is made up. `name`, `description` and the activity metrics (`stars`
+to `scorecard`) are always there and `?` when not known; every other field is missing. `url` is missing only for a package
+whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
+even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
+null. The schema says this per field.
 
 ## Packages
 
@@ -72,15 +85,35 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
 
+## Images
+
+For a self-hosted service the thing to install is a container image (first 10 candidates, at most 3 each, owner-confirmed
+first). `name` always has the registry (`ghcr.io/immich-app/immich-server`, `docker.io/library/redis`); `tag` is there only
+if the repository's text uses one other than `latest` (an image without `latest` cannot be pulled by its bare name).
+Only ghcr.io, Docker Hub, quay.io and lscr.io are asked; an image on another registry is not shown.
+
+| Field | Meaning |
+|---|---|
+| `confirmed_by: "owner"` | the image is in `ghcr.io/<owner>/` of the repository's own GitHub owner (only that account can publish there) and the registry lists a tag; its name is the repository's, or one that the repository's own README or compose file names and that passes the name rule below (the owner's name counts only for a repository whose name says nothing, such as `core` or `v2`). Images named in the text count only when GitHub says the repository is no fork, so without `gh` and under the exam cache only the repository's own name is asked. A fork's own image in its owner's namespace is the fork's and is shown |
+| `confirmed_by: null` with `stated_in: "readme"` or `"compose"` | the repository's README or compose file names the image, the registry has it, and it passes the name rule: the repository name is whole words of the image's name, and an image outside the owner's namespace needs more than a shared word (the owner is named after the project, as go-gitea for `gitea/gitea`, or the namespace is the owner's apart from separators, or it is `<repository name>/<common word>` as `vaultwarden/server`). Weaker than a confirmed package: nothing on the registry's side points back. A fork gets none from its text |
+
+`stated_in` is also set on an owner-confirmed image that the text names; a missing key means "not stated". A Docker Hub
+image not updated for three years is not shown. At most 4 images named in the text are checked per candidate; among the
+images that exist, one named exactly like the repository makes those that only hold its name among other words side
+images, which are not shown. The budget is 3 s and 40 registry requests per step; a judged search has two steps (the
+judge's leading candidate, then the first ten). What was not checked is a line in `unavailable` (`images/time`,
+`images/budget`, `images/compose`, `images/<registry>`).
+
 ## Judge
 
 | Field | Meaning |
 |---|---|
 | `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer (the result is then incomplete) |
-| `reason` | why there is no verdict, or why it is inconclusive |
+| `reason` | why there is no verdict (a text; then only `verdict` and `reason` are there), or why it is inconclusive (a list, empty otherwise) |
+| `incomplete` | why the coverage is broken (sources that failed, candidates not judged, unreadable READMEs) |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
-| `coverage` | how many candidates and conditions were judged |
-| `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
+| `coverage` | how many candidates and conditions were judged: `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven` (with up to 5 `unproven_names`), `not_judged` |
+| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 
@@ -92,6 +125,39 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
 | `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
 | `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
+
+## Nested objects
+
+The fields of the objects inside the result (the schema has their types).
+
+| Object | Fields |
+|---|---|
+| `unverified` | `name`, `url` |
+| `registry_matches` | `status`, `name`, `url`, `note` |
+| `models` | `suggestion`, `relevance`, `web`, `judge`, `failed`; missing when only the suggestion and the relevance check ran and nothing failed |
+| `searches` | `summary`; with `--all` also `used`, `skipped` |
+| `spec` | `job`, `form`, `language`, `platform` (each `{value, origin}`), `must`, `must_not` (lists of `{text, origin}`), `anchors`, `queries`, `names` |
+| `assumptions` | `field`, `text` |
+| `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
+| `evidence` | `condition`, `state`, `quote`, `source` |
+| `packages` | `manager`, `name`, `confirmed_by` |
+| `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
+| `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
+| `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |
+| `files` | `scope`, `path` |
+| `conditions` | `kind`, `text` |
+
+## Adding a field to the output
+
+The tests fail until every step is done:
+
+1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/json_view.py`
+   (a nested object's field needs no constant);
+2. `data/schemas/output.json`: the property with its type, how an unknown value shows (`?`, missing, `""` or null), and
+   `required` only if the short form can never leave it out (an empty value is left out there);
+3. `core/output_types.py`: the same field with the same kind of value in the TypedDict (`NotRequired` unless required);
+4. this page: a row in its table (Result, Candidate, Judge, Defaults or Nested objects);
+5. a line in the changelog. `schema_version` stays: a new field is compatible.
 
 ## Exit codes
 

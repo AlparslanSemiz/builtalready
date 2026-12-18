@@ -1,6 +1,6 @@
 [project]
 name = "builtalready"
-version = "0.7.2"
+version = "0.8.1"
 description = "Find the existing open-source tool before you write your own."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -44,7 +44,10 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-rs", "--import-mode=importlib", "--strict-markers"]
-markers = ["smoke: calls a real model CLI; runs only with `-m smoke`"]
+markers = [
+    "smoke: calls a real model CLI; runs only with `-m smoke`",
+    "live: asks real registries; runs only with `-m live`",
+]
 
 [tool.ruff]
 line-length = 100
@@ -84,6 +87,8 @@ include = ["src", "tests"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
+# TypedDict fields are read by string keys; a test keeps them equal to the published schema
+exclude = ["src/builtalready/core/output_types.py"]
 ignore_decorators = ["@pytest.fixture*", "@server.tool*"]
 ignore_names = ["handle_*", "https_open", "pytest_*", "response_class"]  # called by the framework
 

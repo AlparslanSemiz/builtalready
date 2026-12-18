@@ -139,7 +139,7 @@ def test_auto_tries_codex_first_then_claude_once(monkeypatch):
     web_search.add(result, "need", "auto")  # one call per family, in order
     assert asked == ["codex", "claude"] and result["web"]["family"] == "claude"
     assert "claude, single call; failed: codex: usage limit" in result["web"]["note"]
-    assert json_view.build(result | {"query": "x"})["web"]["family"] == "claude"
+    assert json_view.build(result | {"query": "x"}).get("web", {}).get("family") == "claude"
     monkeypatch.setitem(web_search.ASKERS, "claude", fake("claude", None))
     empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
     web_search.add(empty, "another need", "auto")

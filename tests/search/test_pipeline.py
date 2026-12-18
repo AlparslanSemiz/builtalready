@@ -14,6 +14,7 @@ from builtalready.eval import exam
 from builtalready.infra import json_schema, net
 from builtalready.infra.files import read_toml
 from builtalready.search import pipeline
+from tests import output_schema
 from tests.conftest import stops
 
 SAMPLE = pathlib.Path(__file__).parents[1] / "data" / "pipeline"
@@ -138,6 +139,9 @@ def test_json_output_carries_the_public_fields_only(recorded_network, capsys):
     data = json.loads(capsys.readouterr().out)
     assert {"query", "sources_checked", "unavailable", "candidates"} <= set(data)
     assert all(set(a) <= set(json_view.FIELDS) for a in data["candidates"])  # no internal field
+    assert output_schema.problems(data) == []
+    find.main([QUERY, "--json", "--all"])
+    assert output_schema.problems(json.loads(capsys.readouterr().out), "all") == []
 
 
 def test_only_https():

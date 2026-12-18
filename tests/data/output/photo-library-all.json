@@ -1,0 +1,231 @@
+{
+ "schema_version": 1,
+ "query": "self-hosted photo library",
+ "candidates": [
+  {
+   "name": "immich-app/immich",
+   "url": "https://github.com/immich-app/immich",
+   "description": "High performance self-hosted photo and video management solution.",
+   "stars": 121810,
+   "last_push": "2026-12-18",
+   "last_release": "2026-12-16",
+   "license": "AGPL-3.0",
+   "usage": "18,325/month · 0 dependents",
+   "open_issues": 643,
+   "owner": "organization",
+   "scorecard": "none",
+   "quality_notes": "need texts: awesome",
+   "sources": [
+    "github-search",
+    "hn (757 points)",
+    "hn (565 points)",
+    "ossinsight-catalog",
+    "neighbor (topic:photos)",
+    "neighbor (topic:self-hosted)",
+    "hub index: mustbeperfect/definitive-opensource > Server - [Go to top](#table-of-contents)  (8 lists)",
+    "extra channel: dir"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "TypeScript",
+   "topics": [
+    "backup-tool",
+    "flutter",
+    "google-photos",
+    "google-photos-alternative",
+    "javascript",
+    "mobile-app",
+    "nestjs",
+    "nodejs",
+    "photo-gallery",
+    "photos",
+    "photos-management",
+    "self-hosted",
+    "svelte",
+    "sveltekit",
+    "typescript",
+    "videos"
+   ],
+   "archived": false,
+   "awesome": 8,
+   "monthly_downloads": 18325,
+   "dependents": 0,
+   "listed_in": 8,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "npm",
+     "name": "@immich/cli",
+     "confirmed_by": "attestation"
+    }
+   ],
+   "images": [
+    {
+     "name": "ghcr.io/immich-app/immich-server",
+     "tag": "release",
+     "confirmed_by": "owner",
+     "stated_in": "compose"
+    },
+    {
+     "name": "ghcr.io/immich-app/immich-machine-learning",
+     "tag": "release",
+     "confirmed_by": "owner",
+     "stated_in": "compose"
+    }
+   ]
+  },
+  {
+   "name": "photoprism/photoprism",
+   "url": "https://github.com/photoprism/photoprism",
+   "description": "AI-Powered Photos App 🌈💎✨",
+   "stars": 40555,
+   "last_push": "2026-12-18",
+   "last_release": "2026-12-17",
+   "license": "AGPL-3.0 (package record)",
+   "usage": "?/month · 1 dependents",
+   "open_issues": 477,
+   "owner": "organization",
+   "scorecard": "6",
+   "quality_notes": "need texts: awesome",
+   "sources": [
+    "github-search",
+    "ossinsight-catalog",
+    "hub index: hotheadhacker/awesome-selfhost-docker > Awesome Self-Host Docker › Photos (9 lists)",
+    "extra channel: dir"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "Go",
+   "topics": [
+    "ai",
+    "golang",
+    "google-photos",
+    "machine-learning",
+    "photography",
+    "private-cloud",
+    "self-hosted",
+    "tensorflow"
+   ],
+   "archived": false,
+   "awesome": 9,
+   "monthly_downloads": null,
+   "dependents": 1,
+   "listed_in": 9,
+   "packages": [
+    {
+     "manager": "go",
+     "name": "github.com/photoprism/photoprism",
+     "confirmed_by": "manifest"
+    }
+   ],
+   "images": [
+    {
+     "name": "docker.io/photoprism/photoprism",
+     "confirmed_by": null,
+     "stated_in": "compose"
+    }
+   ]
+  },
+  {
+   "name": "photoview/photoview",
+   "url": "https://github.com/photoview/photoview",
+   "description": "Photo gallery for self-hosted personal servers",
+   "stars": 6585,
+   "last_push": "2026-12-17",
+   "last_release": "2024-06-23",
+   "license": "AGPL-3.0",
+   "usage": "?/month · 0 dependents",
+   "open_issues": 204,
+   "owner": "organization",
+   "scorecard": "6.4",
+   "quality_notes": "need texts: awesome",
+   "sources": [
+    "github-search",
+    "ossinsight-catalog",
+    "neighbor (topic:gallery)"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "Go",
+   "topics": [
+    "docker",
+    "exif",
+    "gallery",
+    "hacktoberfest",
+    "nas",
+    "photo",
+    "photo-gallery",
+    "photographers",
+    "photography",
+    "raw",
+    "selfhosted"
+   ],
+   "archived": false,
+   "awesome": 4,
+   "monthly_downloads": null,
+   "dependents": 0,
+   "listed_in": 4,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "go",
+     "name": "github.com/photoview/photoview",
+     "confirmed_by": "attestation"
+    }
+   ],
+   "images": [
+    {
+     "name": "docker.io/photoview/photoview",
+     "confirmed_by": null,
+     "stated_in": "readme"
+    },
+    {
+     "name": "docker.io/viktorstrate/photoview",
+     "confirmed_by": null,
+     "stated_in": "readme"
+    }
+   ]
+  }
+ ],
+ "candidates_total": 98,
+ "incomplete": false,
+ "incomplete_reasons": [],
+ "sources_checked": [
+  "github-search",
+  "hn",
+  "npm",
+  "crates.io",
+  "homebrew",
+  "ossinsight-catalog",
+  "awesome",
+  "neighbor",
+  "hub-index",
+  "deps.dev"
+ ],
+ "unavailable": {},
+ "not_applicable": {
+  "channel embeddings": "fastembed is not installed (install builtalready[embeddings])"
+ },
+ "not_found": [],
+ "neighbors": [
+  "photos",
+  "self-hosted",
+  "gallery"
+ ],
+ "registry_matches": [],
+ "model": "model unavailable: off (--no-model)",
+ "searches": {
+  "summary": "GitHub searches: 7 run",
+  "used": [
+   "self-hosted photo",
+   "selfhosted photo"
+  ],
+  "skipped": []
+ }
+}

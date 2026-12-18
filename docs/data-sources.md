@@ -18,6 +18,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | deps.dev | OpenSSF Scorecard; latest version of a package, its known vulnerabilities and its (signed) source repository | CC BY 4.0 |
 | Packagist | repository of a PHP package | public metadata |
 | hex.pm, pub.dev | repository, latest release and its state (retired, discontinued) of an Elixir, Erlang or Dart package | public APIs |
+| ghcr.io (also for lscr.io, linuxserver's alias), Docker Hub, quay.io | whether a container image exists (ghcr.io: an anonymous pull token and the first tag; Docker Hub: its last update); public addresses only, no redirect to another host | public registry APIs |
 | npm, pypistats.org and pub.dev download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
 ## What is redistributed
@@ -33,3 +34,19 @@ open an issue.
 
 All other local files are built on your machine and are not redistributed: their sources have no clear license for that or a
 different one per list.
+
+## What the fresh catalog holds
+
+`fresh-catalog.db` holds the repositories that `catalog.db` lacks: those with at least 10 stars in the ClickHouse data set
+(its latest snapshot of each repository) and the small rows of `repositories.tsv.gz`. Both parts follow the same rule: a
+repository with fewer than 50 stars is kept only if it was pushed on or after 22 October 2024 (two years before the dump
+froze). Forks are left out. So a tool with fewer than 50 stars and no push since that day is not found locally; the GitHub
+search can still find it.
+
+Two details of that rule:
+
+- The small rows of the dump also need a description; the rows from ClickHouse do not.
+- The snapshot in ClickHouse can be older than the dump. A small repository whose old snapshot shows no recent push, but
+  which was pushed later, comes from the dump instead: with the dump's newer numbers, and only if it has a description
+  there and `repositories.tsv.gz` is on the machine. `builtalready setup` downloads that file when it builds `catalog.db`;
+  if the file was removed afterwards, the fresh catalog is built without the rows of the dump.

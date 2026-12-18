@@ -1,0 +1,160 @@
+[
+ {
+  "schema_version": 1,
+  "query": "markdown link checker",
+  "candidates": [
+   {
+    "name": "lycheeverse/lychee",
+    "url": "https://github.com/lycheeverse/lychee",
+    "description": "⚡ Fast, async, stream-based link checker written in Rust. Finds broken URLs and mail addresses inside Markdown, HTML, reStructuredText, websites and more!",
+    "stars": 4216,
+    "last_push": "2026-12-15",
+    "last_release": "2026-05-01",
+    "license": "Apache-2.0",
+    "usage": "88,541/month · 0 dependents",
+    "open_issues": 96,
+    "owner": "organization",
+    "scorecard": "5",
+    "quality_notes": "brew formula: 848 installs/30 days, need texts: awesome, tldr",
+    "sources": [
+     "github-search",
+     "homebrew",
+     "ossinsight-catalog",
+     "neighbor (topic:broken-links)",
+     "hub index: toolleeo/cli-apps > webdev (3 lists)",
+     "extra channel: dir"
+    ],
+    "in_registry": "in_use",
+    "recipes": [
+     "awesome",
+     "tldr"
+    ],
+    "language": "Rust",
+    "topics": [
+     "broken-links",
+     "check",
+     "link",
+     "link-checker",
+     "link-checkers",
+     "link-checking",
+     "validator"
+    ],
+    "archived": false,
+    "awesome": 3,
+    "monthly_downloads": 88541,
+    "dependents": 0,
+    "listed_in": 3,
+    "packages": [
+     {
+      "manager": "brew",
+      "name": "lychee",
+      "confirmed_by": "homebrew"
+     },
+     {
+      "manager": "pypi",
+      "name": "lychee-bin",
+      "confirmed_by": "manifest"
+     },
+     {
+      "manager": "cargo",
+      "name": "lychee",
+      "confirmed_by": "readme"
+     }
+    ],
+    "images": [
+     {
+      "name": "docker.io/lycheeverse/lychee",
+      "confirmed_by": null,
+      "stated_in": "readme"
+     }
+    ]
+   },
+   {
+    "name": "tcort/markdown-link-check",
+    "url": "https://github.com/tcort/markdown-link-check",
+    "description": "checks all of the hyperlinks in a markdown text to determine if they are alive or dead",
+    "stars": 722,
+    "last_push": "2026-10-22",
+    "last_release": "2026-07-28",
+    "license": "ISC",
+    "usage": "978,714/month · 720 dependents",
+    "open_issues": 19,
+    "owner": "person",
+    "scorecard": "4.5",
+    "sources": [
+     "github-search"
+    ],
+    "in_registry": "rejected: needs Node",
+    "language": "JavaScript",
+    "topics": [
+     "checker",
+     "hyperlinks",
+     "markdown"
+    ],
+    "archived": false,
+    "awesome": 2,
+    "monthly_downloads": 978714,
+    "dependents": 720,
+    "listed_in": 2,
+    "packages": [
+     {
+      "manager": "npm",
+      "name": "markdown-link-check",
+      "confirmed_by": "manifest"
+     }
+    ],
+    "images": [
+     {
+      "name": "ghcr.io/tcort/markdown-link-check",
+      "tag": "stable",
+      "confirmed_by": "owner",
+      "stated_in": "readme"
+     }
+    ]
+   }
+  ],
+  "candidates_total": 109,
+  "incomplete": false,
+  "incomplete_reasons": [],
+  "sources_checked": [
+   "github-search",
+   "hn",
+   "npm",
+   "crates.io",
+   "homebrew",
+   "ossinsight-catalog",
+   "awesome",
+   "neighbor",
+   "hub-index",
+   "deps.dev"
+  ],
+  "unavailable": {},
+  "not_applicable": {
+   "channel embeddings": "fastembed is not installed (install builtalready[embeddings])"
+  },
+  "not_found": [],
+  "neighbors": [
+   "broken-links",
+   "links",
+   "lint"
+  ],
+  "registry_matches": [
+   {
+    "status": "in_use",
+    "name": "lychee",
+    "url": "https://github.com/lycheeverse/lychee",
+    "note": "checks external links in the nightly job"
+   },
+   {
+    "status": "rejected",
+    "name": "markdown-link-check",
+    "url": "https://github.com/tcort/markdown-link-check",
+    "note": "needs Node"
+   }
+  ],
+  "model": "model unavailable: off (--no-model)",
+  "searches": {
+   "summary": "GitHub searches: 6 run"
+  }
+ }
+]

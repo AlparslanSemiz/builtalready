@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.llm import calls, relevance
+from builtalready.llm import calls, need_spec, relevance
 from builtalready.search import pipeline
 
 TODAY = date(2026, 12, 17)
@@ -136,3 +136,35 @@ def test_the_pool_takes_each_channel_row_once_in_list_order_up_to_the_limit():
     assert pool[: relevance.CHECKED] == names[: relevance.CHECKED]
     extra = pool[relevance.CHECKED :]
     assert extra[:2] == later[:2] and extra[2:] == later[2 : relevance.EXTRA]
+
+
+def test_a_quick_search_lists_the_names_no_candidate_stands_for_and_a_judged_one_does_not(
+    empty_network, monkeypatch
+):
+    items = [{"full_name": f"o/{name}", "stargazers_count": 50, "description": name}
+             for name in ("first", "meetings")]  # fmt: skip
+    for module in (pipeline, pipeline.remote_search):
+        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(calls, "asker", lambda *_: lambda _prompt: {"yes": [], "part": []})
+    suggestion = {"queries": ["meeting scheduler"], "names": ["meetings", "Cactus Comments"]}
+    quick = pipeline.scan("book meetings", model=suggestion)
+    assert quick["unresolved_names"] == ["Cactus Comments"]  # o/meetings stands for "meetings"
+    assert "Cactus Comments" not in {c["name"] for c in quick["candidates"]}
+    monkeypatch.setenv(need_spec.KEY, "1")
+    monkeypatch.setattr(pipeline.judge, "evaluate", lambda s, deep: s.update(judge={}))
+    assert "unresolved_names" not in pipeline.scan("book meetings", model=suggestion)
+
+
+def test_a_name_that_a_package_a_new_name_or_the_unverified_line_already_holds_is_not_listed():
+    candidate = {
+        "name": "o/tool-cli",
+        "moved_to": "n/renamed",
+        "packages": [
+            {"manager": "pypi", "name": "tool", "confirmed_by": "readme"},
+            {"manager": "npm", "name": "unsure", "confirmed_by": None},
+        ],
+    }
+    result = {"candidates": [candidate], "unverified": [{"name": "Cactus", "url": "https://c.x"}],
+              "model_names": ["tool", "renamed", "Cactus", "unsure"]}  # fmt: skip
+    pipeline._unresolved(result)  # pyright: ignore[reportPrivateUsage]
+    assert result["unresolved_names"] == ["unsure"]  # an unconfirmed package is not the tool

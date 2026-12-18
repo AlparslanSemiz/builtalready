@@ -33,6 +33,7 @@ CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name
 SEARCH_LOCK = threading.Lock()
 HOLDER = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
+LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
 
 
 @dataclasses.dataclass
@@ -113,9 +114,10 @@ def fetch_bytes(
         with in_turn():  # the permission and the time limit start after the wait for a slot
             if permission:
                 permission()
-            deadline = time.monotonic() + REQUEST_TIMEOUT + max_ / (1 << 20)
+            seconds = getattr(LIMIT, "value", None) or REQUEST_TIMEOUT + max_ / (1 << 20)
+            deadline = time.monotonic() + seconds
             DEADLINE.value = deadline
-            with OPENER.open(request, timeout=DEFAULT_TIMEOUT) as answer:
+            with OPENER.open(request, timeout=min(DEFAULT_TIMEOUT, seconds)) as answer:
                 body = _timed_read(answer, max_, deadline)
     except TimeoutError as error:
         raise Unavailable("timed out") from error
@@ -124,6 +126,17 @@ def fetch_bytes(
     if len(body) > max_:
         raise Unavailable(f"the response exceeds {max_} bytes")
     return body
+
+
+@contextlib.contextmanager
+def time_limit(seconds: float) -> Iterator[None]:
+    """The requests of this thread in the block take at most `seconds` each (a caller with a
+    deadline), counted from the moment the request has its slot."""
+    LIMIT.value = seconds
+    try:
+        yield
+    finally:
+        LIMIT.value = None
 
 
 def _request_error(error: BaseException) -> Unavailable:

@@ -10,6 +10,7 @@ from typing import Any
 
 from builtalready.cli import history, options
 from builtalready.core import defaults, json_view, render
+from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.parsing import sanitize
 from builtalready.core.spec_rules import CHOICES, Spec, is_given
 from builtalready.eval import exam
@@ -20,6 +21,7 @@ from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
 from builtalready.sources import (
     catalog,
+    container_images,
     ecosystems,
     github_allowance,
     github_batch,
@@ -128,7 +130,7 @@ def _measure(args: argparse.Namespace) -> None:
 
 def _with_defaults(
     parser: argparse.ArgumentParser, args: argparse.Namespace, given: Spec | None
-) -> tuple[Spec | None, dict[str, Any] | None]:
+) -> tuple[Spec | None, Defaults | None]:
     """The defaults of the configuration files: they join the spec when there is one (the
     caller gave one, or the judge runs); the `defaults` view of the result says what took part."""
     if (loaded := config.load()) is None:
@@ -141,8 +143,10 @@ def _with_defaults(
             given = need_spec.with_defaults(given, loaded.values)
         except ValueError as error:
             parser.error(str(error))
-    files = [(scope, str(path)) for scope, path in loaded.files]
-    keys = {key: scope for key, scope in loaded.origin.items() if key not in overridden}
+    files: list[tuple[Scope, str]] = [(scope, str(path)) for scope, path in loaded.files]
+    keys: dict[str, Scope] = {
+        key: scope for key, scope in loaded.origin.items() if key not in overridden
+    }
     return given, defaults.view(files, keys, loaded.values, judged=False)
 
 
@@ -169,6 +173,7 @@ def _enable_speedups() -> None:
     is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
     ecosystems.enable(paths.cache_dir() / "ecosystems")
+    container_images.enable(paths.cache_dir() / "images")
     github_allowance.read()
     if github_allowance.is_throttled():
         print(github_allowance.throttled_line(), file=sys.stderr)
