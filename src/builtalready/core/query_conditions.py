@@ -25,9 +25,14 @@ OTHER_WORDS = frozenset(
     {"für", "und", "zum", "zur", "eine", "einen", "einem", "eigenen", "nicht", "ohne", "oder",
      "werkzeug", "bibliothek", "avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una",
      "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta",
-     # how a request starts in Spanish, Portuguese and German
-     "busco", "buscamos", "quiero", "queremos", "necesito", "necesita", "necesitamos", "quero",
-     "preciso", "ich", "wir", "brauche", "suche", "möchte"}
+     "necesita"}
+)  # fmt: skip
+# how a request starts in Spanish, Portuguese and German; some are also English words or names
+# ("ICH E2B", "suche a search engine"), so one alone needs a second sign of the other language
+# (only "necesita", in OTHER_WORDS, counts alone: a Spanish need has no other sign)
+REQUEST_WORDS = frozenset(
+    {"busco", "buscamos", "quiero", "queremos", "necesito", "necesitamos", "quero", "preciso",
+     "ich", "wir", "brauche", "suche", "möchte"}
 )  # fmt: skip
 # Spanish function words that are also English words, formats or names (".las" files, LOS, CON,
 # the que gem, Las Vegas): two of them count, and only next to a word with a non-ASCII letter
@@ -53,16 +58,33 @@ def is_non_english(text: str) -> bool:
     """Tell whether the need is probably not in English: at least a third of its words have a
     non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
     word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
-    library") does not count, nor do `AMBIGUOUS` words without a non-ASCII letter ("Las Vegas and
-    Los Angeles")."""
+    library") does not count; a word in capitals in a text that is not in capitals is an acronym
+    or a name (ICH, DIE, CON); a `REQUEST_WORDS` word needs a second sign of the other language;
+    `AMBIGUOUS` words count only twice and next to a non-ASCII letter ("Las Vegas and Los
+    Angeles" is English)."""
     words = [_root(word) for word in WORD.findall(text)]
     foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
         return True
-    if foreign and sum(word in AMBIGUOUS for word in words) >= 2:
+    markers = _markers(text)
+    if foreign and sum(word in AMBIGUOUS for word in markers) >= 2:
         return True
-    common = TR_WORDS | OTHER_WORDS
-    return any(word in common or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)
+    signs = [word for word in markers if word in TR_WORDS | OTHER_WORDS or _turkish(word)]
+    requests = [word for word in markers if word in REQUEST_WORDS]
+    second = foreign or len(set(requests)) >= 2 or any(word in AMBIGUOUS for word in markers)
+    return bool(signs) or bool(requests and (second or not all(map(str.isascii, requests))))
+
+
+def _markers(text: str) -> list[str]:
+    """The words that may be function words: those in capitals are left out, unless the whole
+    text is in capitals."""
+    raw = WORD.findall(text)
+    shouting = sum(word.isupper() for word in raw) * 2 > len(raw)
+    return [_root(word) for word in raw if shouting or not (word.isupper() and len(word) >= 2)]
+
+
+def _turkish(word: str) -> bool:
+    return len(word) >= 6 and word.endswith(TR_SUFFIX)
 
 
 def is_conditional(text: str) -> bool:
