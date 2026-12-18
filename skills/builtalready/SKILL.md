@@ -50,7 +50,7 @@ command per need, without loops or variables; several commands can run at the sa
 
 | `judge.verdict` (deep) | What to do |
 |---|---|
-| `use` | The job and all conditions are proven by the tool's own text (`evidence`). Read `judge.details.risks` and `exclusions_unknown`, then try it. |
+| `use` | The job and every stated requirement are proven by the tool's own text (`evidence`). What you excluded ("without X") is often not mentioned at all: check `judge.details.exclusions_unknown` and `risks`, then try it. |
 | `verify` | It does the job; check the open points in `judge.details.verify` yourself. |
 | `partial` | Nothing proven does the whole job. Take a part, fork, or contribute the missing piece if the project is alive and one small feature is all that is missing. |
 | `no-strong-candidate` | Nothing proven among what was checked. Ask once more in other words before you build. |
