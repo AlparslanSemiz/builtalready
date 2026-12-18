@@ -1,9 +1,9 @@
 """The registry: what your project already knows about tools.
 
-`BUILTALREADY_REGISTRY` names a TOML file with the tools you use, try or have rejected
-(`[[tools]]`), the parts you built yourself (`[[in_house]]`) and extra lists to scan
-(`[[sources]]`); see docs/registry.md. Without it there are only the sources that ship with the
-package."""
+`BUILTALREADY_REGISTRY` (else the key `registry` of a configuration file) names a TOML file with
+the tools you use, try or have rejected (`[[tools]]`), the parts you built yourself
+(`[[in_house]]`) and extra lists to scan (`[[sources]]`); see docs/registry.md. Without it there
+are only the sources that ship with the package."""
 
 import os
 import tomllib
@@ -11,30 +11,50 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core.github_urls import repo_name
-from builtalready.infra import errors, json_schema
-from builtalready.infra.files import parse_toml, read_toml
+from builtalready.core.parsing import sanitize
+from builtalready.infra import config, errors, json_schema
+from builtalready.infra.files import parse_toml, read_regular, read_toml
 
 VARIABLE, BUNDLED = "BUILTALREADY_REGISTRY", "sources.toml"
+LIMIT = 4 * 2**20  # bytes of your registry file
 Registry = dict[str, list[dict[str, Any]]]  # "sources", "tools", "in_house"
 
 
 def load() -> Registry:
-    """The bundled sources plus your own file, if there is one."""
+    """The bundled sources plus your own file, if there is one. A registry that a project file
+    names comes with a cloned repository: its `[[sources]]` (lists that every search would scan)
+    are left out; its tools and in-house parts stay, for display only."""
     data: Registry = {"sources": read_toml(BUNDLED)["sources"], "tools": [], "in_house": []}
-    if path := os.environ.get(VARIABLE):
-        own = _read_own(Path(path))
-        data = {part: [*entries, *own.get(part, [])] for part, entries in data.items()}
+    if own := own_path():
+        path, from_project = own
+        parts = _read_own(path, follow=not from_project)
+        parts = {part: [] if from_project and part == "sources" else entries
+                 for part, entries in parts.items()}  # fmt: skip
+        data = {part: [*entries, *parts.get(part, [])] for part, entries in data.items()}
     return data
 
 
-def _read_own(path: Path) -> Registry:
-    """Your registry file; a file that cannot be read or breaks the schema ends the run."""
+def own_path() -> tuple[Path, bool] | None:
+    """Your registry and whether a project file named it: `BUILTALREADY_REGISTRY`, else the key
+    `registry` of the configuration files (`infra.config`), else none."""
+    if path := os.environ.get(VARIABLE):
+        return Path(path), False
+    if not (loaded := config.load()) or "registry" not in loaded.values:
+        return None
+    return Path(loaded.values["registry"]), loaded.origin["registry"] == "project"
+
+
+def _read_own(path: Path, follow: bool) -> Registry:
+    """Your registry file; a file that cannot be read or breaks the schema ends the run. Only a
+    regular file of at most `LIMIT` bytes is read (a configuration file can name it); one that a
+    project file names is not a link (a parent directory replaced in the meantime is not
+    covered). The path, the error and the problems are cleaned before they are printed."""
     try:
-        data = parse_toml(path.read_bytes())
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        errors.stop(f"cannot read the registry {path}: {error}")
+        data = parse_toml(read_regular(path, LIMIT, follow))
+    except (OSError, ValueError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        errors.stop(sanitize(f"cannot read the registry {path}: {error}"))
     if problems := json_schema.validator("registry")(data):
-        errors.stop(f"the registry {path} is malformed: {'; '.join(problems[:3])}")
+        errors.stop(sanitize(f"the registry {path} is malformed: {'; '.join(problems[:3])}"))
     return data
 
 

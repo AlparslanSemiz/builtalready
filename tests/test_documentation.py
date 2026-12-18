@@ -47,3 +47,11 @@ def test_the_session_reminder_of_the_plugin_is_the_line_that_the_readme_recommen
     reminder = command.removeprefix("echo '").removesuffix("'")
     assert "'" not in reminder  # one quoted argument, no shell syntax
     assert reminder in " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+
+
+def test_every_key_of_the_configuration_file_is_documented_and_nothing_else_is_promised():
+    document = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    table = document.split("**Keys.**", 1)[1].split("\n\n", 2)[1]
+    documented = set(re.findall(r"(?m)^\| `(\w+)`", table))
+    schema = json.loads((ROOT / "src/builtalready/data/schemas/config.json").read_text())
+    assert documented == set(schema["properties"])

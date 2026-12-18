@@ -36,7 +36,8 @@ Optional, but each one makes the results better:
 | `builtalready setup` | local data files (about 1.4 GB). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
-`builtalready setup --embeddings` it also searches by meaning. That helps most when no model is free.
+`builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
+and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
@@ -83,6 +84,10 @@ heavy prerequisites.
 inner part of it. builtalready asks the repository first (its manifest, the install commands in its README) and then checks
 that the registry points back. On 44 repositories it had not seen before, the most downloaded package was the right one for
 31 and this rule for 39; after fixing the causes of the misses 43, and one marked as not confirmed.
+
+**Defaults for a project.** A `builtalready.toml` in the repository says once what holds for every search there: language,
+platform, allowed or refused licenses and your own registry; your own file can add conditions in words
+([configuration](docs/configuration.md)).
 
 Other commands: `builtalready chose <owner/name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),

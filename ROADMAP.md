@@ -61,6 +61,7 @@ The maintainer decides together with the results below; no version is called 1.0
 - Judging an exclusion from language statistics, build files or release file names (see `docs/evaluation.md`)
 
 ## Ideas, not planned
+- Free-text conditions (`must`, `must_not`) in a project file, once there is a way to trust a project file
 - Follow a tool you depend on: warn when it is archived, changes its license or gets a better alternative
 - Suggest how to combine several found tools for one project
 - Share anonymous exam questions between users

@@ -10,7 +10,7 @@ not change here."""
 
 from typing import Any
 
-from builtalready.core import ownership, proof
+from builtalready.core import defaults, ownership, proof
 from builtalready.core.coverage import source_note
 from builtalready.core.parsing import METRICS, Candidate, cell, free_text, sanitize
 from builtalready.core.spec_rules import assumptions_line
@@ -208,6 +208,8 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
             for entry in matches
         ]
     candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
+    if "defaults" in result:  # standing conditions of a configuration file took part
+        rows += ["", cell(defaults.line(result["defaults"]))]
     if assumed := assumptions_line(result.get("assumptions") or []):  # write it, do not ask
         rows += ["", cell(assumed)]
     judged = "judge" in result  # verdict line and judge column
