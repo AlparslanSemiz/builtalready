@@ -6,14 +6,24 @@ the repository does not name the package and its origin is not signed. The rules
 for the registries it does not know, from the registry itself (`registry_records`)."""
 
 import functools
+import time
 from collections.abc import Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from builtalready.core import ownership, package_records, parsing
 from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import deps_dev, ecosystems, enrich, github_batch, homebrew, remote_search
+from builtalready.sources import (
+    container_images,
+    deps_dev,
+    ecosystems,
+    enrich,
+    github_batch,
+    homebrew,
+    remote_search,
+)
 
 CHECKED = 10  # first candidates
 DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
@@ -25,7 +35,8 @@ DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to 
 
 def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) -> None:
     """Write `packages` to the first `CHECKED` candidates; their confirmed package also renews
-    the release date, known vulnerabilities and downloads. A read that fails is a note."""
+    the release date, known vulnerabilities and downloads. Their container images are found at
+    the same time (`container_images`). A read that fails is a note."""
     chosen = [
         candidate
         for candidate in candidates[:CHECKED]
@@ -34,17 +45,22 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
     names = [candidate["name"] for candidate in chosen]
     if not chosen:
         return
-    with concurrency.pool(3) as pool:
+    with concurrency.pool(4) as pool:
         files = pool.submit(github_batch.read_files, names, tuple(ownership.MANIFESTS))
         readmes = pool.submit(github_batch.prefetch_readmes, names)
+        pictured = _images(pool, chosen, readmes)
         brewed, manifests = _homebrew_names(), files.result()
         readmes.result()
-    answers = concurrency.run_concurrently(
-        [
-            functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
-            for candidate in chosen
-        ]
-    )
+        answers = concurrency.run_concurrently(
+            [
+                functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
+                for candidate in chosen
+            ]
+        )
+        try:
+            unavailable.update(pictured.result())
+        except errors.ERRORS as error:  # images never hold up the package names
+            unavailable["images/step"] = errors.reason_of(error)[:120]
     for candidate, answer in zip(chosen, answers, strict=True):
         found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
         try:
@@ -53,6 +69,21 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
             unavailable[f"packages/{candidate['name']}"] = errors.reason_of(error)[:120]
         if found:
             candidate["packages"] = ownership.in_order(found, candidate["name"])
+
+
+def _images(
+    pool: ThreadPoolExecutor, chosen: list[parsing.Candidate], readmes: Future[None]
+) -> Future[dict[str, str]]:
+    """Start the image step at once, next to the package names: compose files in their own
+    batch, READMEs once the prefetch has put them into the run memory."""
+    started = time.monotonic()
+    texts = pool.submit(container_images.repository_texts, [c["name"] for c in chosen])
+
+    def readme(name: str) -> str:
+        readmes.result()
+        return _readme(name)
+
+    return pool.submit(container_images.add, chosen, texts, started, readme)
 
 
 def _homebrew_names() -> dict[str, Package]:

@@ -19,6 +19,7 @@ from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
 from builtalready.sources import (
     catalog,
+    container_images,
     ecosystems,
     github_allowance,
     github_batch,
@@ -136,6 +137,7 @@ def _enable_speedups() -> None:
     is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
     ecosystems.enable(paths.cache_dir() / "ecosystems")
+    container_images.enable(paths.cache_dir() / "images")
     github_allowance.read()
     if github_allowance.is_throttled():
         print(github_allowance.throttled_line(), file=sys.stderr)
