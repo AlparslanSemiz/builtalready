@@ -33,7 +33,7 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
         "outil pour fusionner des fichiers avec une interface web",
         "herramienta para comparar archivos",
-        "Busco un servidor de streaming de música compatible con Subsonic que consuma pocos recursos",
+        "Busco un servidor de streaming de música compatible con Subsonic y pocos recursos",
         "Quiero ejecutar en un dispositivo ARM un servidor HTTP que gaste poca memoria",
         "Ich brauche ein Audit-Log, das festhält, wer welches Feld geändert hat",
         "Preciso de um servidor de arquivos leve",

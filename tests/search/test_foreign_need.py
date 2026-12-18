@@ -6,7 +6,7 @@ import pytest
 
 from builtalready.search import pipeline
 
-NEED = "KeePass uyumlu, Android için bir şifre yöneticisi arıyorum"
+NEED = "KeePass uyumlu, Android için bir şifre yöneticisi ar\u0131yorum"
 ROWS = {"keepass": 117, "android": 27580}
 
 

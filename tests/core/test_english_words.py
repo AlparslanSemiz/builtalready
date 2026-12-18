@@ -27,9 +27,9 @@ def test_rare_names_stay_and_common_words_of_the_other_language_go():
 
 
 def test_a_word_is_cut_at_an_apostrophe_and_split_at_hyphens():
-    assert words("Docker'sız yedekleme, Linux’ta çalışan") == ["docker", "linux"]
+    assert words("Docker's\u0131z yedekleme, Linux\u2019ta çal\u0131şan") == ["docker", "linux"]
     assert words("Eine Python-Bibliothek für Yocto-Images") == ["python", "yocto"]
 
 
 def test_nothing_left_gives_an_empty_list():
-    assert words("sunucu izleme aracı for the team") == []
+    assert words("sunucu izleme arac\u0131 for the team") == []
