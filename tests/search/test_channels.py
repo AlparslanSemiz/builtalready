@@ -7,6 +7,7 @@ warning after 90 days. The fresh builder skips what the catalog has and broken r
 searchable file from fake parts without a network."""
 
 import gzip
+import urllib.parse
 from datetime import date
 from typing import Any
 
@@ -263,6 +264,17 @@ def test_fresh_build_writes_a_searchable_file_from_fake_parts_without_a_network(
     assert by_name["new/pdfcut"]["catalog"]["archived"]
     assert by_name["o/pdftiny"]["description"] == "join pdf files"
     assert catalog.metadata(output)["last_snapshot"] == "2026-11-19 09:00:00"
+
+
+def test_fresh_query_keeps_small_repositories_only_with_a_recent_push(monkeypatch):
+    """The dump's rule: under 50 stars only with a push since 2024-10-22 (no old small rows)."""
+    sent = []
+    monkeypatch.setattr(
+        fresh_builder, "fetch_bytes", lambda address, *_: sent.append(address) or b""
+    )
+    fresh_builder._fresh_part(3, 10)
+    query = urllib.parse.unquote(sent[0].removeprefix(fresh_builder.FRESH_ADDRESS))
+    assert "WHERE y >= 10 AND NOT f AND (y >= 50 OR p >= '2024-10-22') FORMAT" in query
 
 
 def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):

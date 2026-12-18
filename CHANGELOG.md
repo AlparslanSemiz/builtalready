@@ -31,6 +31,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   rows in the same order with the same scores. `builtalready setup` builds the fresh catalog in the new layout the next
   time it runs; for the catalog run `builtalready build-catalog` once. Files of the old layout keep working, and an
   older version of builtalready reads the new files too. A build that fails no longer leaves its temporary file behind.
+- The fresh catalog takes a repository with fewer than 50 stars from the ClickHouse data only if it was pushed on or after
+  22 October 2024, the rule that the small rows of the dump already followed. Measured: 395,114 rows fewer, none of them
+  an accepted tool of the exams, and the recorded searches find the same accepted tools (65 before, 65 after). Such a
+  tool is no longer found locally; the GitHub search can still find it. The file shrinks from 323 to 219 MB and `setup`
+  downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
