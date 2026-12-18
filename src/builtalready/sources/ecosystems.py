@@ -15,12 +15,15 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core import package_records, parsing
+from builtalready.core.output_types import Manager
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
 from builtalready.sources.enrich import is_not_found
 
-SYSTEMS = {  # main language of a repository: package ecosystem (name at ecosyste.ms and deps.dev)
+SYSTEMS: dict[
+    str, Manager
+] = {  # main language of a repository: package ecosystem (name at ecosyste.ms and deps.dev)
     "Python": "pypi",
     "JavaScript": "npm",
     "TypeScript": "npm",

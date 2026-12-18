@@ -26,6 +26,7 @@ other commands (each has its own --help):
   chose <owner/name> note which tool you took (`none`: you build it yourself)
   history            your searches and choices; they stay on this machine
   mcp                serve the search to agents over MCP (stdio)
+  schema             print the JSON Schema of the --json output
   exam <file>        measure the hit rate on your own questions
 
 exit codes: 0 complete

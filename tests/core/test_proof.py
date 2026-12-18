@@ -3,6 +3,7 @@
 from datetime import date
 
 from builtalready.core import evidence, judging, proof, render, verdict
+from builtalready.core.output_types import Evidence, EvidenceState
 from builtalready.core.parsing import empty_candidate
 
 JOB = {"kind": "job", "text": "lint markdown", "origin": "stated"}
@@ -44,7 +45,7 @@ def test_unknown_conditions_have_no_entry():
 
 
 def test_the_second_look_replaces_confirms_or_contradicts():
-    def entry(text, state, quote):
+    def entry(text: str, state: EvidenceState, quote: str) -> Evidence:
         return {"condition": text, "state": state, "quote": quote, "source": "readme"}
 
     first = [entry("a", "met", "old a"), entry("b", "met", "old b"), entry("c", "met", "old c")]
@@ -55,8 +56,13 @@ def test_the_second_look_replaces_confirms_or_contradicts():
 
 
 def test_the_table_shows_the_quotes_of_the_first_candidate_and_escapes_them():
-    entry = {"condition": "x", "state": "met", "quote": "a | b\x1b[2J", "source": "readme"}
-    link = entry | {"quote": "fast ![x](https://evil.example)"}
+    entry: Evidence = {
+        "condition": "x",
+        "state": "met",
+        "quote": "a | b\x1b[2J",
+        "source": "readme",
+    }
+    link: Evidence = {**entry, "quote": "fast ![x](https://evil.example)"}
     assert proof.lines([link]) == [
         r'- met: x: "fast !\[x\]\(https://evil.example\)" (readme)'
     ]  # no image or link in the terminal, an editor or a pull request

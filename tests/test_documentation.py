@@ -55,3 +55,10 @@ def test_every_key_of_the_configuration_file_is_documented_and_nothing_else_is_p
     documented = set(re.findall(r"(?m)^\| `(\w+)`", table))
     schema = json.loads((ROOT / "src/builtalready/data/schemas/config.json").read_text())
     assert documented == set(schema["properties"])
+
+
+def test_every_command_for_users_is_listed_in_the_help():
+    internal = {"find", "embedding-search"}  # `find` is the default; the other runs in a process
+    listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))
+    wanted = {name for name in COMMANDS if not name.startswith("build-")} - internal
+    assert wanted <= listed

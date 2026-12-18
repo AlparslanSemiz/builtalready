@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- `builtalready schema` prints the JSON Schema (draft 2020-12) of the `--json` output; its `$id` ends with `schema_version`.
+  It describes the short form, `--all` and `--in-house`, and says per field whether an unknown value is `?`, missing or (with
+  `--all`) empty. The documentation now names what the output already had: the judge's `incomplete`, the evidence states
+  `suspect` and `conflict`, ` · archived` in `owner`, the spec's `queries`, `names` and `anchors`, and the parts of
+  `searches`, `web` and `models`, and that `url` is missing for a package without a repository on GitHub and without a
+  registry page. `builtalready --help` lists the command.
+
+### Fixed
+- A description made only of control or format characters was printed as an empty text; it is now `?`.
+
 ## [0.8.1] - 2026-12-18
 
 The first published version with the changes of 0.8.0: the tag 0.8.0 exists, but its release stopped because two tests

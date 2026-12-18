@@ -19,6 +19,7 @@ COMMANDS = {  # name: (module, function)
     "chose": ("builtalready.cli.history", "chose"),
     "history": ("builtalready.cli.history", "show"),
     "mcp": ("builtalready.cli.mcp_server", "main"),
+    "schema": ("builtalready.cli.schema", "main"),
     "news": ("builtalready.news.scan", "main"),
     "build-repositories": ("builtalready.builders.repositories", "main"),
     "build-catalog": ("builtalready.builders.catalog_builder", "main"),

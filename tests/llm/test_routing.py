@@ -128,7 +128,9 @@ def test_expand_records_models_and_the_table_line(askers):
     routing.record(s, "judge", "claude")
     row = render.models_line(s["models"])
     assert " suggestion claude · web claude+codex · judge claude · failed: " in row
-    assert "web (codex: 90 s was not enough" in row and json_view.build(s)["models"] == s["models"]
+    assert (
+        "web (codex: 90 s was not enough" in row and json_view.build(s).get("models") == s["models"]
+    )
     only = {"candidates": [], "models": {"suggestion": "codex"}}  # nothing failed: no line
     assert render.models(only) is None and "models" not in json_view.build(only)
 

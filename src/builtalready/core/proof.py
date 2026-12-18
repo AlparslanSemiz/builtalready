@@ -7,17 +7,17 @@ kept, so that nobody has to trust a label. Sources: `readme`, `description`, `ho
 from typing import Any
 
 from builtalready.core import evidence, github_facts, judging
+from builtalready.core.output_types import EVIDENCE_STATES, Evidence, EvidenceSource
 from builtalready.core.parsing import Candidate, free_text
 from builtalready.core.spec_rules import Condition
 
-SOURCES = {
+SOURCES: dict[str, EvidenceSource] = {
     "readme": "readme",
     "description": "description",
     "homepage_and_lists": "homepage or list",
     "docs": "documentation",
 }
 QUOTE_MAX = 240  # characters
-GITHUB = {"quote": "", "source": "github"}
 
 
 def of(
@@ -25,16 +25,20 @@ def of(
     conditions: list[Condition],
     checks: list[dict[str, Any]],
     states: dict[int, str],
-) -> list[dict[str, str]]:
-    """One entry {condition, state, quote, source} per condition that is not unknown."""
+) -> list[Evidence]:
+    """One entry {condition, state, quote, source} per condition that is not unknown (a state
+    of `EVIDENCE_STATES`)."""
     data = judging.candidate_data(candidate)
-    entries = []
+    entries: list[Evidence] = []
     for i, condition in enumerate(conditions, 1):
-        if states[i] == "unknown":
+        if (state := states[i]) not in EVIDENCE_STATES:
             continue
-        quotes = [check["q"] for check in checks if (check["c"], check["s"]) == (i, states[i])]
+        quotes = [check["q"] for check in checks if (check["c"], check["s"]) == (i, state)]
         found = None if _from_github(candidate, condition) else _source(quotes, data)
-        entries.append({"condition": condition["text"], "state": states[i]} | (found or GITHUB))
+        quote, source = found or ("", "github")
+        entries.append(
+            {"condition": condition["text"], "state": state, "quote": quote, "source": source}
+        )
     return entries
 
 
@@ -49,19 +53,17 @@ def _from_github(candidate: Candidate, condition: Condition) -> bool:
     )
 
 
-def _source(quotes: list[str], data: dict[str, Any]) -> dict[str, str] | None:
+def _source(quotes: list[str], data: dict[str, Any]) -> tuple[str, EvidenceSource] | None:
     """The first quote that stands in one of the candidate's texts, and which text it is."""
     for quote in quotes:
         for field, name in SOURCES.items():
             haystack = evidence.text(str(data.get(field) or ""))
             if evidence.is_valid(quote, haystack, data["name"], conditional=True):
-                return {"quote": " ".join(quote.split())[:QUOTE_MAX], "source": name}
+                return " ".join(quote.split())[:QUOTE_MAX], name
     return None
 
 
-def merge(
-    first: list[dict[str, str]], second: list[dict[str, str]], states: dict[str, str]
-) -> list[dict[str, str]]:
+def merge(first: list[Evidence], second: list[Evidence], states: dict[str, str]) -> list[Evidence]:
     """The entries after a second look, in the order of `states` (condition text -> final state):
     the second look's entry if it gave the final state, else the first one; both if they
     contradict each other (`evidence.CONFLICT`)."""
@@ -76,7 +78,7 @@ def merge(
     return merged
 
 
-def lines(entries: list[dict[str, str]]) -> list[str]:
+def lines(entries: list[Evidence]) -> list[str]:
     """Readable lines like `- met: offline: "works offline" (readme)`; quotes are untrusted, so
     they cannot be links or markup."""
     quoted = [f'"{entry["quote"]}" ' if entry["quote"] else "" for entry in entries]
