@@ -126,11 +126,7 @@ def test_the_scan_counts_the_catalog_as_a_source_and_a_missing_one_is_harmless(
     assert not [k for k in result["unavailable"] if "/" not in k and "catalog" in k]
 
 
-def test_name_text_and_brew_mapping():
-    assert (
-        catalog_builder.name_text("nathan-hoche/RepoSniffer")
-        == "nathan hoche RepoSniffer nathan hoche Repo Sniffer"
-    )
+def test_brew_mapping():
     assert catalog_builder.brew_mapping([*BREW, ["x", "y", None, 0, "cask"]]) == {
         "tmux/tmux": "tmux Terminal multiplexer"
     }

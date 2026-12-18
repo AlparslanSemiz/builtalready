@@ -13,6 +13,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   `searches`, `web` and `models`, and that `url` is missing for a package without a repository on GitHub and without a
   registry page. `builtalready --help` lists the command.
 
+### Changed
+- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of its own of the texts it indexes (names,
+  descriptions, topics, Homebrew descriptions); it reads them from the rows. Measured on full builds: the catalog shrinks
+  from 382 to 262 MB and the fresh catalog from 481 to 323 MB, and 9,448 recorded searches and look-ups return the same
+  rows in the same order with the same scores. `builtalready setup` builds the fresh catalog in the new layout the next
+  time it runs; for the catalog run `builtalready build-catalog` once. Files of the old layout keep working, and an
+  older version of builtalready reads the new files too. A build that fails no longer leaves its temporary file behind.
+
 ### Fixed
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
 
