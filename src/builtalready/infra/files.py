@@ -3,6 +3,7 @@ local file without following a link."""
 
 import errno
 import os
+import stat
 import tomllib
 from pathlib import Path
 
@@ -31,3 +32,21 @@ def open_no_link(path: Path, flags: int, mode: int = 0o600) -> int:
     if not NOFOLLOW and (path.is_symlink() or path.is_junction()):
         raise OSError(errno.ELOOP, "a link is not followed", str(path))
     return os.open(path, flags | NOFOLLOW | BINARY, mode)
+
+
+def read_regular(path: Path, limit: int, follow: bool = True) -> bytes:
+    """The bytes of a regular file of at most `limit` bytes. The type is checked before the
+    file is opened (a FIFO would block) and the size before and during the read, so devices and
+    huge files are not read. `follow=False` opens it with `open_no_link`: a link at the last
+    component is refused. Raise `OSError` otherwise."""
+    info = path.stat() if follow else path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("not a regular file")
+    if info.st_size > limit:
+        raise OSError(f"larger than {limit // 1024} KB")
+    opened = os.open(path, os.O_RDONLY | BINARY) if follow else open_no_link(path, os.O_RDONLY)
+    with os.fdopen(opened, "rb") as f:
+        payload = f.read(limit + 1)
+    if len(payload) > limit:
+        raise OSError(f"larger than {limit // 1024} KB")
+    return payload

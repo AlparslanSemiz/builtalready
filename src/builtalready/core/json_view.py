@@ -8,7 +8,8 @@ and the whole result of a deep search had 190,000."""
 from typing import Any
 
 from builtalready.core import render
-from builtalready.core.parsing import METRICS, sanitize_data
+from builtalready.core.output_types import ResultView
+from builtalready.core.parsing import METRICS, sanitize, sanitize_data
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
 SHOWN, PROVEN = 10, 5  # candidates in the short form; with quotes
@@ -17,25 +18,30 @@ RESULT_FIELDS = (
     "schema_version", "query", "candidates", "candidates_total", "incomplete",
     "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
     "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
-    "assumptions", "web", "judge",
+    "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
-    "match", "judge", "evidence", "listed_in", "advisories", "packages",
+    "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip
 LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
 
 
-def build(result: dict[str, Any], everything: bool = False) -> dict[str, Any]:
+def build(result: dict[str, Any], everything: bool = False) -> ResultView:
     """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `FIELDS`), every
-    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`."""
+    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`. Its
+    shape is `output_types.ResultView` and `data/schemas/output.json`. The type checker does not
+    check it here: `result` is a plain dictionary and the cleaner returns `Any`; the tests
+    validate real outputs against the schema instead."""
     candidates = [
         {field: candidate[field] for field in FIELDS if field in candidate}
-        | {"description": str(candidate.get("description") or "?")[:DESCRIPTION]}
+        | {"description": _description(candidate)}
         for candidate in result["candidates"]
     ]
+    unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
     view = result | {
+        **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "candidates_total": len(candidates),
@@ -44,6 +50,13 @@ def build(result: dict[str, Any], everything: bool = False) -> dict[str, Any]:
     if not render.models(result):
         view.pop("models", None)
     return sanitize_data(view if everything else _short(view))
+
+
+def _description(candidate: dict[str, Any]) -> str:
+    """The description, cut to `DESCRIPTION`; `?` if there is none or nothing is left after the
+    cleaning (a text of control or format characters only)."""
+    text = str(candidate.get("description") or "?")[:DESCRIPTION]
+    return text if sanitize(text) else "?"
 
 
 def _short(view: dict[str, Any]) -> dict[str, Any]:

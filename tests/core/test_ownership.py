@@ -170,7 +170,9 @@ def test_only_go_modules_inside_the_repository_are_their_own_proof():
 
 def test_casks_count_like_formulas_and_capitals_do_not_matter():
     def order(*packages):
-        found = [{"manager": m, "name": n, "confirmed_by": "x"} for m, n in packages]
+        found: list[ownership.Package] = [
+            {"manager": m, "name": n, "confirmed_by": "homebrew"} for m, n in packages
+        ]
         return [package["name"] for package in ownership.in_order(found, "org/mytool")]
 
     assert order(("brew --cask", "other"), ("npm", "mytool")) == ["mytool", "other"]

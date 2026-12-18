@@ -1,0 +1,177 @@
+{
+ "schema_version": 1,
+ "query": "markdown link checker",
+ "candidates": [
+  {
+   "name": "lycheeverse/lychee",
+   "url": "https://github.com/lycheeverse/lychee",
+   "description": "⚡ Fast, async, stream-based link checker written in Rust. Finds broken URLs and mail addresses inside Markdown, HTML, reStructuredText, websites and more!",
+   "stars": 4216,
+   "last_push": "2026-12-15",
+   "last_release": "2026-05-01",
+   "license": "Apache-2.0",
+   "usage": "88,541/month · 0 dependents",
+   "open_issues": 96,
+   "owner": "organization",
+   "scorecard": "5",
+   "quality_notes": "brew formula: 848 installs/30 days, need texts: awesome, tldr",
+   "sources": [
+    "github-search",
+    "homebrew",
+    "ossinsight-catalog",
+    "neighbor (topic:broken-links)",
+    "hub index: toolleeo/cli-apps > webdev (3 lists)",
+    "extra channel: dir"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome",
+    "tldr"
+   ],
+   "language": "Rust",
+   "topics": [
+    "broken-links",
+    "check",
+    "link",
+    "link-checker",
+    "link-checkers",
+    "link-checking",
+    "validator"
+   ],
+   "archived": false,
+   "awesome": 3,
+   "monthly_downloads": 88541,
+   "dependents": 0,
+   "listed_in": 3,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "brew",
+     "name": "lychee",
+     "confirmed_by": "homebrew"
+    },
+    {
+     "manager": "pypi",
+     "name": "lychee-bin",
+     "confirmed_by": "manifest"
+    },
+    {
+     "manager": "cargo",
+     "name": "lychee",
+     "confirmed_by": "readme"
+    }
+   ],
+   "images": [
+    {
+     "name": "docker.io/lycheeverse/lychee",
+     "confirmed_by": null,
+     "stated_in": "readme"
+    }
+   ]
+  },
+  {
+   "name": "DavidAnson/markdownlint",
+   "url": "https://github.com/DavidAnson/markdownlint",
+   "description": "A Node.js style checker and lint tool for Markdown/CommonMark files.",
+   "stars": 6478,
+   "last_push": "2026-12-18",
+   "last_release": "2026-11-18",
+   "license": "MIT",
+   "usage": "22,274,244/month · 33,289 dependents",
+   "open_issues": 84,
+   "owner": "person",
+   "scorecard": "5",
+   "quality_notes": "need texts: awesome",
+   "sources": [
+    "github-search",
+    "ossinsight-catalog",
+    "neighbor (topic:lint)",
+    "hub index: mundimark/awesome-markdown > Awesome Markdown (& Beyond) › Markdown Building Bl (3 lists)",
+    "extra channel: dir"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "JavaScript",
+   "topics": [
+    "commonmark",
+    "lint",
+    "markdown",
+    "nodejs"
+   ],
+   "archived": false,
+   "awesome": 3,
+   "monthly_downloads": 22274244,
+   "dependents": 33289,
+   "listed_in": 3,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "npm",
+     "name": "markdownlint",
+     "confirmed_by": "manifest"
+    }
+   ]
+  }
+ ],
+ "candidates_total": 109,
+ "incomplete": false,
+ "incomplete_reasons": [],
+ "sources_checked": [
+  "github-search",
+  "hn",
+  "npm",
+  "crates.io",
+  "homebrew",
+  "ossinsight-catalog",
+  "awesome",
+  "neighbor",
+  "hub-index",
+  "deps.dev"
+ ],
+ "unavailable": {},
+ "not_applicable": {
+  "channel embeddings": "fastembed is not installed (install builtalready[embeddings])"
+ },
+ "not_found": [],
+ "neighbors": [
+  "broken-links",
+  "links",
+  "lint"
+ ],
+ "registry_matches": [],
+ "model": "model unavailable: off (--no-model)",
+ "searches": {
+  "summary": "GitHub searches: 6 run",
+  "used": [
+   "markdown link checker",
+   "markdown link checker in:name,description,readme"
+  ],
+  "skipped": []
+ },
+ "defaults": {
+  "files": [
+   {
+    "scope": "variable",
+    "path": "/tmp/builtalready.toml"
+   }
+  ],
+  "keys": {
+   "must": "variable",
+   "refuse_licenses": "variable",
+   "language": "variable"
+  },
+  "conditions": [
+   {
+    "kind": "must",
+    "text": "checks links offline"
+   },
+   {
+    "kind": "must_not",
+    "text": "licensed under GPL"
+   }
+  ],
+  "judged": false
+ }
+}

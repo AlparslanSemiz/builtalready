@@ -2,9 +2,10 @@
 handlers (proxy, TLS verification with `ssl.create_default_context`) and only recomputes the
 remaining absolute time of the request (`DEADLINE`) at every step: DNS lookup, each address
 attempt, the TLS handshake, sending and each socket read (status line, headers, body). A server
-that drips bytes or a stuck DNS lookup cannot hold the request. Redirects go only to HTTPS: http
-and ftp are rejected (the time limit and TLS exist only on the HTTPS path, and the opener has no
-handler for another scheme). The opener installed with `urllib.request.install_opener` is not
+that drips bytes or a stuck DNS lookup cannot hold the request. Redirects go only to HTTPS (and,
+inside `public_only(same_host=True)`, only to the same host): http and ftp are rejected (the time
+limit and TLS exist only on the HTTPS path, and the opener has no handler for another scheme). The
+opener installed with `urllib.request.install_opener` is not
 used on purpose; the proxy comes only from `urllib.request.getproxies` (environment variables,
 and the system settings on macOS)."""
 
@@ -17,24 +18,32 @@ import socket
 import ssl
 import threading
 import time
+import typing
+import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import Future
 from typing import Any
 
 DEADLINE = threading.local()  # end time of this thread's request (monotonic; the caller sets it)
-PUBLIC = threading.local()  # `only`: this thread may connect to public addresses only
+PUBLIC = (
+    threading.local()
+)  # `only`: public addresses only; `same_host`: no other host on a redirect
 
 
 @contextlib.contextmanager
-def public_only() -> Iterator[None]:
+def public_only(same_host: bool = False) -> Iterator[None]:
     """Requests of this thread (redirects too) connect only to addresses of the public internet.
-    For links from READMEs: a name can resolve to a machine in the user's own network."""
-    previous, PUBLIC.only = getattr(PUBLIC, "only", False), True
+    For links from READMEs: a name can resolve to a machine in the user's own network. With
+    `same_host` a redirect to another host is an error (a registry request: its headers, such as
+    a pull token, never travel to another host)."""
+    previous = getattr(PUBLIC, "only", False), getattr(PUBLIC, "same_host", False)
+    PUBLIC.only, PUBLIC.same_host = True, same_host
     try:
         yield
     finally:
-        PUBLIC.only = previous
+        PUBLIC.only, PUBLIC.same_host = previous
 
 
 def _is_public(target: tuple[Any, ...]) -> bool:
@@ -152,13 +161,32 @@ class _TimedHTTPS(urllib.request.HTTPSHandler):
         return self.do_open(_TimedConnection, req, context=self.context)
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """urllib's redirects, refused to another host inside `public_only(same_host=True)`."""
+
+    @typing.override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,  # the response
+        code: int,
+        msg: str,
+        headers: Any,  # the response headers
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        here, there = (urllib.parse.urlsplit(url).hostname for url in (req.full_url, newurl))
+        if getattr(PUBLIC, "same_host", False) and here != there:
+            raise urllib.error.HTTPError(newurl, code, "redirect to another host", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 # The defaults of `build_opener` without the http, ftp, file and data handlers: a redirect to
 # another scheme fails in `UnknownHandler` (`URLError: unknown url type`).
 HANDLERS = (
     urllib.request.ProxyHandler,
     urllib.request.UnknownHandler,
     urllib.request.HTTPDefaultErrorHandler,
-    urllib.request.HTTPRedirectHandler,
+    _Redirects,
     urllib.request.HTTPErrorProcessor,
     _TimedHTTPS,
 )

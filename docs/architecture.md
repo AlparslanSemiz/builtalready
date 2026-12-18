@@ -43,7 +43,7 @@ sequenceDiagram
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels
     P->>M: which of about 60 candidates do the job? (name and description only)
-    P->>S: package names of the first candidates (manifest, README, then the registry's side)
+    P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
     P->>U: table or JSON, with everything that was unavailable
 ```
 
@@ -83,5 +83,5 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 | `fresh-catalog.db` | newer and smaller repositories | `build-fresh-catalog` |
 | `hubs.db` | entries of curated lists and other hubs, with the number of independent lists per tool | `build-hubs` |
 | `needs.db` | how other people describe the tools (lists, tldr pages, Debian) | `build-needs` |
-| `embeddings-en/` | optional vectors for deep mode | `build-embeddings` |
+| `embeddings-en/` | optional vectors: more candidates in quick and deep searches, the ranking without a model | `build-embeddings` |
 | `cache/` | answers of GitHub, models, web searches and Homebrew | every run |

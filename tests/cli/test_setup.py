@@ -68,6 +68,28 @@ def test_status_keeps_the_limit_when_its_check_is_due(monkeypatch):
     assert setup._access()["codex"] == f"installed, {note}, the next call checks again"
 
 
+def test_status_says_when_the_semantic_index_has_no_package_to_read_it(
+    tmp_path, monkeypatch, capsys
+):
+    """Seen in a measurement: the index was on the disk, the optional package was gone, and every
+    search ran without the channel while nothing said so."""
+    monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    monkeypatch.delenv("BUILTALREADY_EMBEDDINGS", raising=False)
+    monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: None)
+    setup.status([])
+    assert "note:" not in capsys.readouterr().out  # no index: nothing to say
+    (tmp_path / "embeddings-en").mkdir()
+    (tmp_path / "embeddings-en" / "p-0000.npz").write_bytes(b"x")
+    setup.status([])
+    assert "note: the semantic index is on the disk, but the package" in capsys.readouterr().out
+    setup.status(["--json"])
+    assert "builtalready[embeddings]" in json.loads(capsys.readouterr().out)["notes"][0]
+    monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: object())
+    setup.status(["--json"])
+    assert json.loads(capsys.readouterr().out)["notes"] == []
+
+
 def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
     monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))

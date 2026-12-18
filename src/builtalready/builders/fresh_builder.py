@@ -2,8 +2,8 @@
 stars that the frozen catalog lacks (small tools born or grown after the dump, and the small
 ones of the dump), in the same schema at `catalog.fresh_path()`. The rule of the dump holds for
 both parts: under `repositories.MAIN_STARS` stars only with a push since
-`repositories.SMALL_SINCE` (the half million older ones held none of the accepted tools of the
-exams). Source: the public read-only ClickHouse playground (`play`, no key), table
+`repositories.SMALL_SINCE` (the 395,114 older rows of this source held none of the accepted tools
+of the exams). Source: the public read-only ClickHouse playground (`play`, no key), table
 `github_repos_history`, timed snapshots of GitHub repository metadata (since 2024-06); the last
 snapshot of each repository counts. It is read through `infra.net` in `FRESH_CHUNK` gzip TSV parts
 split by name hash (about 1 minute, 70 MB). It is rebuilt completely every week, not

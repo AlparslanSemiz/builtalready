@@ -52,7 +52,7 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     return SUSPECT if same_language else "unknown"
 
 
-# License conditions come from GitHub's license field (SPDX identifier).
+# License conditions come from GitHub's license field (SPDX identifier) and from nothing else.
 LICENSE_FAMILY = re.compile(
     r"(agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl)(?=v?\d|[^a-z]|$)"
 )
@@ -63,30 +63,49 @@ CLOSED_SOURCE = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
 EXACT_NAME = frozenset({"agpl", "gpl", "lgpl"})  # mean a license even without the word "license"
 
 
-def _requested_families(text: str) -> set[str]:
-    """Return the license families a condition names; empty if not about licenses ("Apache")."""
+UNKNOWN_LICENSE = frozenset({"", "?", "none", "noassertion", "other"})  # GitHub does not know it
+
+
+def _named_families(text: str) -> set[str]:
+    """Return the license families a text names: GPL, LGPL and AGPL always, the others only next
+    to the word "license" ("works with Apache" names a server)."""
     lowered = text.casefold()
     families = {
         found[1] for found in re.finditer(r"(?<![a-z0-9])" + LICENSE_FAMILY.pattern, lowered)
     }
-    if "licen" not in lowered and "copyleft" not in lowered:
-        families &= EXACT_NAME
-    elif re.search(r"permissive|liberal", lowered):
+    return families if "licen" in lowered or "copyleft" in lowered else families & EXACT_NAME
+
+
+def _requested_families(text: str, refusing: bool) -> set[str]:
+    """Return the license families a condition names; empty if not about licenses ("Apache").
+    Refusing the GPL refuses the AGPL too (it asks for more); allowing it does not allow the
+    AGPL."""
+    lowered, families = text.casefold(), _named_families(text)
+    if ("licen" in lowered or "copyleft" in lowered) and re.search(r"permissive|liberal", lowered):
         families |= FREE
     if "copyleft" in lowered:
         families |= COPYLEFT
-    return families | ({"agpl"} if "gpl" in families else set())  # no GPL means no AGPL either
+    return families | ({"agpl"} if refusing and "gpl" in families else set())
+
+
+def _refusing(text: str, kind: str) -> bool:
+    """A `must_not`, or a negated `must` ("not GPL licensed")."""
+    return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
 
 
 def license_state(text: str, kind: str, license_: object) -> str | None:
-    """Decide a license condition from GitHub's license: a matching `must` is met, else violated;
-    `must_not` and negated conditions ("not GPL") read the other way. None if not about licenses
-    or the license is unknown (NOASSERTION, none, ?): then the quote rule applies."""
-    family = LICENSE_FAMILY.match(str(license_ or "").casefold())
+    """Decide a license condition from GitHub's license: a license of a requested family meets a
+    `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
+    the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no
+    quote and no topic decides a license condition. None if not about licenses."""
+    name = str(license_ or "").casefold()
+    family = LICENSE_FAMILY.match(name)
     if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
-    requested = _requested_families(text)
-    if not requested or family is None:
+    requested = _requested_families(text, _refusing(text, kind))
+    if not requested:
         return None
-    opposite = (kind == "must_not") != bool(NEGATED & set(words_of(text)))
-    return "met" if (family[1] in requested) != opposite else "violated"
+    if name in UNKNOWN_LICENSE:
+        return "unknown"
+    wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
+    return "met" if wanted != _refusing(text, kind) else "violated"

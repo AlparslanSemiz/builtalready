@@ -56,3 +56,27 @@ def cache_root() -> Path:
 def cache_dir() -> Path:
     """The disk cache."""
     return FILES["cache"].path()
+
+
+CONFIG_VARIABLE = "BUILTALREADY_CONFIG"  # one file instead of the two below; /dev/null: none
+PROJECT_CONFIG = "builtalready.toml"  # in the working directory or above, up to the repository
+
+
+def user_config() -> Path:
+    """The user's defaults: `$XDG_CONFIG_HOME/builtalready/config.toml`, else under
+    `~/.config`."""
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "builtalready" / "config.toml"
+
+
+def project_config(start: Path) -> Path | None:
+    """The project's defaults: inside a git repository the first `PROJECT_CONFIG` from `start`
+    up to the repository root (a directory with `.git`); outside any repository only `start`
+    itself counts, so no file in `/tmp` or `/` speaks for every directory below it. A link or a
+    directory with that name is returned too: the reader refuses it."""
+    chain = [start, *start.parents]
+    root = next((i for i, directory in enumerate(chain) if (directory / ".git").exists()), None)
+    directories = chain[: root + 1] if root is not None else [start]
+    return next(
+        (d / PROJECT_CONFIG for d in directories if os.path.lexists(d / PROJECT_CONFIG)), None
+    )

@@ -6,23 +6,79 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
+  a project on a short, fixed list of public forges (gitlab.com, the GitLab instances of GNOME, freedesktop, Tor, Arch, Alpine
+  and Xfce, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sourcehut) gets the quality note "lives at
+  <address> (its GitHub homepage, not checked)" and the new JSON field `home`. The address is never requested; only a plain
+  https project address passes.
+- A repository whose description says that it is a mirror ("Mirror of …", "[mirror]", "Unofficial GitHub mirror") gets the
+  quality note `mirror`, or `unofficial mirror`. A mention of a mirror elsewhere or after a negation does not count. Nothing is
+  dropped and the order does not change.
+- In a search without a judge, up to 5 tool names that the model gave and that no candidate stands for are listed under the
+  table and in `unverified` with an empty `url`, so that you can search for them by name; before, they vanished. They are never
+  candidates.
+- `builtalready schema` prints the JSON Schema (draft 2020-12) of the `--json` output; its `$id` ends with `schema_version`.
+  It describes the short form, `--all` and `--in-house`, and says per field whether an unknown value is `?`, missing or (with
+  `--all`) empty. The documentation now names what the output already had: the judge's `incomplete`, the evidence states
+  `suspect` and `conflict`, ` · archived` in `owner`, the spec's `queries`, `names` and `anchors`, and the parts of
+  `searches`, `web` and `models`, and that `url` is missing for a package without a repository on GitHub and without a
+  registry page. `builtalready --help` lists the command.
+
+### Changed
+- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of its own of the texts it indexes (names,
+  descriptions, topics, Homebrew descriptions); it reads them from the rows. Measured on full builds: the catalog shrinks
+  from 382 to 262 MB and the fresh catalog from 481 to 323 MB, and 9,448 recorded searches and look-ups return the same
+  rows in the same order with the same scores. `builtalready setup` builds the fresh catalog in the new layout the next
+  time it runs; for the catalog run `builtalready build-catalog` once. Files of the old layout keep working, and an
+  older version of builtalready reads the new files too. A build that fails no longer leaves its temporary file behind.
+- The fresh catalog takes a repository with fewer than 50 stars from the ClickHouse data only if it was pushed on or after
+  22 October 2024, the rule that the small rows of the dump already followed. Measured: 395,114 rows fewer, none of them
+  an accepted tool of the exams, and the recorded searches find the same accepted tools (65 before, 65 after). Such a
+  tool is no longer found locally; the GitHub search can still find it. The file shrinks from 323 to 219 MB and `setup`
+  downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
+
+### Fixed
+- A description made only of control or format characters was printed as an empty text; it is now `?`.
+
+## [0.8.1] - 2026-12-18
+
+The first published version with the changes of 0.8.0: the tag 0.8.0 exists, but its release stopped because two tests
+failed on Windows.
+
+### Fixed
+- Two tests of the configuration file failed on Windows: one wrote its file in the code page instead of UTF-8, the other
+  expected an error for the home directory of an unknown user, which Windows expands without asking. The tool itself was
+  right. Pull requests of a release now run the tests on Windows before they can merge.
+
+## [0.8.0] - 2026-12-18
+
+### Added
 - **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
   an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
   (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
   commands; `builtalready status` and the README say so. WSL 2 runs everything.
+- A configuration file sets defaults for every search in a project (`builtalready.toml` in the working directory, or above it up
+  to the root of its git repository) or for you (`~/.config/builtalready/config.toml`): your own registry, language, platform,
+  allowed or refused license families, and, in your own file only, free-text conditions. Conditions become those of the spec,
+  so the judge of a deep search checks them; a license rule is decided by GitHub's license field. A quick search lists them and
+  says that they were not checked. The result shows which file took part (a line above the table, the JSON field `defaults`),
+  a line on standard error names a project file, `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null`
+  turns them off. A project file is data from outside: closed values only (its registry a short relative path of plain
+  characters), no links, its registry without `[[sources]]`; an unknown key or a wrong type stops the run with exit code 2.
+  Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
+- Your own registry is only read if it is a regular file of at most 4 MB, and its errors reach the terminal cleaned.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
+- Container images of self-hosted services (`images` in the JSON, after the packages in the table). An image in the
+  repository owner's own ghcr.io namespace that has a tag is `confirmed_by: "owner"` ("published by the GitHub owner"); an
+  image that the repository's README or compose file names, that the registry has and that carries the project's name is
+  `stated_in: "readme"` or `"compose"` and not confirmed. Client libraries, exporters and forks do not get the image of the
+  server they talk to or copy, and an image in another namespace needs more than a shared word (the owner is named after
+  the project, or the namespace is the owner's or the project's). The registries ghcr.io (also for lscr.io), Docker Hub and
+  quay.io are asked from public addresses only and without following a redirect to another host, for at most 3 s and 40
+  requests per step; a judged search has two steps (the leading candidate, then the first ten), so at most 6 s and 80.
 
 ### Changed
-- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of names, descriptions and topics of its own;
-  it reads them from the rows. The catalog shrinks from 382 to 262 MB and the fresh catalog from 481 to 323 MB, with the
-  same search results. `builtalready setup` builds the fresh catalog in the new layout the next time it runs; for the
-  catalog run `builtalready build-catalog` once (or `builtalready setup --renew`, which also rebuilds the other files).
-  Files of the old layout keep working, and an older version of builtalready reads the new files too.
-- The fresh catalog leaves out repositories with fewer than 50 stars and no push since 22 October 2024, as the small rows of
-  the dump already did: 395,114 rows, none of them an accepted tool of the exams. A tool like that is no longer found
-  locally (the GitHub search can still find it). The file shrinks from 323 to 219 MB and `setup` downloads 67 instead of
-  104 MB; the next `builtalready setup` applies it.
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
   it cannot be installed on the spot. In nine new tasks the agent with the plugin searched every time and wrote a median of
   13 lines of its own instead of 49, but in three of them the library was missing from `requirements.txt`. The numbers are
@@ -32,6 +88,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   that you have to check yourself.
 
 ### Fixed
+- `builtalready status` did not say when the semantic index was on the disk but the package that reads it was missing
+  (for example after an upgrade without the extra `embeddings`): every search then ran without that channel and nothing
+  showed it. It prints a note now, also with `--json` (`notes`).
+- License conditions: a known license outside the requested families (BSL-1.0, CC-BY-4.0) now breaks "licensed under MIT"
+  instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both). **A license
+  condition is decided by GitHub's license field and nothing else**: when GitHub does not know the license (`NOASSERTION`,
+  none), no README quote or topic proves or breaks it, and it stays open. Replayed on 83 recorded deep searches (5 license
+  conditions, 184 candidate-condition pairs), 4 states and 2 of 3,477 labels change: two tools without a license on GitHub
+  go from "fit" to "job proven".
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
   an answer, the family is used again at once; until then `builtalready status` adds "the next call checks again" to the

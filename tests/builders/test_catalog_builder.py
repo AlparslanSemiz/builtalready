@@ -6,6 +6,8 @@ import contextlib
 import re
 import sqlite3
 
+import pytest
+
 from builtalready.builders import catalog_builder
 from builtalready.sources import catalog
 
@@ -88,3 +90,14 @@ def test_the_pair_strength_counts_rows_without_reading_the_text(tmp_path, monkey
         connection.commit()
     monkeypatch.setattr(catalog, "PAIR_MIN", 1)
     assert catalog.sentence_pairs(["sandbox", "linux"], path) == [("sandbox", "linux")]
+
+
+def test_a_build_that_fails_leaves_the_old_file_and_no_temporary_one(tmp_path, monkeypatch):
+    output = tmp_path / "catalog.db"
+    catalog_builder.write(output, ROWS, {}, {"date": "2026-01-01"})
+    before = output.read_bytes()
+    monkeypatch.setattr(catalog_builder, "INDEX", "INSERT INTO no_such_table VALUES (1);")
+    with pytest.raises(sqlite3.OperationalError):
+        catalog_builder.write(output, ROWS[:2], {}, {"date": "2026-02-02"})
+    assert output.read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == ["catalog.db"]
