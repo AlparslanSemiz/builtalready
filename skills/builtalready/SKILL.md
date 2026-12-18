@@ -29,7 +29,8 @@ command per need, without loops or variables; several commands can run at the sa
    of it: an app for incoming invoices is a document manager plus one script.
 2. **Then the parts** that are left (login, queue, search, editor, deployment …). `--deep` for what you will build on, quick
    search for small helpers. Put the project's conditions into the need: language, license, self-hosted, what must not be
-   used.
+   used. If the repository has a `builtalready.toml`, it already adds its language, license rules and conditions to every
+   search (the field `defaults` shows them).
 3. **Check that they fit together** (versions, language, data formats) with a small trial.
 4. **Connect them.** Our own code is glue. Write a part yourself only if nothing fits, and note in one sentence what you
    searched for and why nothing fit.

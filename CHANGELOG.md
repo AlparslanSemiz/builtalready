@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- A configuration file sets defaults for every search in a project (`builtalready.toml`, found from the working directory up to
+  the repository root) or for you (`~/.config/builtalready/config.toml`): your own registry, language, platform, conditions,
+  and allowed or refused licenses. Conditions become those of the spec, so the judge of a deep search checks them; a license
+  rule is decided by GitHub's license field. A quick search lists them and says that they were not checked. The result shows
+  which file took part (a line above the table, the JSON field `defaults`), a line on standard error names a project file,
+  `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null` turns them off. An unknown key or a wrong type
+  stops the run with exit code 2. Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
+- Your own registry is only read if it is a regular file of at most 4 MB.
+
 ### Changed
 - The "use" line said "proven for the job and every stated condition", also when a tool's text does not mention something
   that you excluded ("without Docker"). It now says "every stated requirement" and names the exclusions of the first tool
