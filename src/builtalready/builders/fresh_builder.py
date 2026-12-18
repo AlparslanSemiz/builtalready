@@ -1,11 +1,13 @@
 """The fresh catalog (`builtalready build-fresh-catalog`) holds repositories with at least 10
 stars that the frozen catalog lacks (small tools born or grown after the dump, and the small
-ones of the dump), in the same schema at `catalog.fresh_path()`. Source: the public read-only
-ClickHouse playground (`play`, no key), table `github_repos_history`, timed snapshots of GitHub
-repository metadata (since 2024-06); the last snapshot of each repository counts. It is read
-through `infra.net` in `FRESH_CHUNK` gzip TSV parts split by name hash (about 1 minute, 110
-MB). It is rebuilt completely every week, not incrementally; `meta.last_snapshot` tells how
-fresh the source is."""
+ones of the dump), in the same schema at `catalog.fresh_path()`. The rule of the dump holds for
+both parts: under `repositories.MAIN_STARS` stars only with a push since
+`repositories.SMALL_SINCE` (the half million older ones held none of the accepted tools of the
+exams). Source: the public read-only ClickHouse playground (`play`, no key), table
+`github_repos_history`, timed snapshots of GitHub repository metadata (since 2024-06); the last
+snapshot of each repository counts. It is read through `infra.net` in `FRESH_CHUNK` gzip TSV parts
+split by name hash (about 1 minute, 70 MB). It is rebuilt completely every week, not
+incrementally; `meta.last_snapshot` tells how fresh the source is."""
 
 import argparse
 import pathlib
@@ -22,9 +24,9 @@ from builtalready.sources import catalog
 FRESH_ADDRESS = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
 FRESH_THRESHOLD, FRESH_CHUNK = 10, 8  # minimum stars; number of parts
 FRESH_MAX, FRESH_ENABLED = 64 << 20, 256 << 20  # bytes of a part: compressed, unpacked
-# Threshold and part come from code (int). TSVRaw has no escapes, so tabs and newlines are removed
-# from the text. Aliases: d description, k topics, y stars, l license, lang language, p push date,
-# a archived, f fork, z snapshot time.
+# Threshold, part and push rule come from code. TSVRaw has no escapes, so tabs and newlines are
+# removed from the text. Aliases: d description, k topics, y stars, l license, lang language,
+# p push date, a archived, f fork, z snapshot time.
 FRESH_QUERY = (
     "SELECT full_name, substring(replaceRegexpAll(d, '[\t\n\r]', ' '), 1, 300), "
     "replaceRegexpAll(arrayStringConcat(k, ' '), '[\t\n\r]', ' '), y, l, lang, toString(p), "
@@ -33,7 +35,8 @@ FRESH_QUERY = (
     "argMax(language, time) lang, toDate(argMax(pushed_at, time)) p, argMax(archived, time) a, "
     "argMax(fork, time) f, max(time) z FROM github_repos_history "
     "WHERE cityHash64(full_name) % {chunk_count} = {chunk} GROUP BY full_name) "
-    "WHERE y >= {threshold} AND NOT f FORMAT TSVRaw"
+    "WHERE y >= {threshold} AND NOT f "
+    "AND (y >= {main_stars} OR p >= '{since}') FORMAT TSVRaw"
 )
 
 
@@ -54,7 +57,13 @@ def fresh_rows(text: str, seen: set[str], metadata: dict[str, str]) -> Iterator[
 
 def _fresh_part(part: int, threshold: int) -> str:
     """Return the TSV body of one part, unpacked."""
-    query = FRESH_QUERY.format(chunk_count=FRESH_CHUNK, chunk=int(part), threshold=int(threshold))
+    query = FRESH_QUERY.format(
+        chunk_count=FRESH_CHUNK,
+        chunk=int(part),
+        threshold=int(threshold),
+        main_stars=repositories.MAIN_STARS,
+        since=repositories.SMALL_SINCE,
+    )
     address = FRESH_ADDRESS + urllib.parse.quote(query)
     body = fetch_bytes(address, {"Accept-Encoding": "gzip"}, FRESH_MAX)
     if body[:2] == b"\x1f\x8b":

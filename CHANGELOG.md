@@ -19,6 +19,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   same search results. `builtalready setup` builds the fresh catalog in the new layout the next time it runs; for the
   catalog run `builtalready build-catalog` once (or `builtalready setup --renew`, which also rebuilds the other files).
   Files of the old layout keep working, and an older version of builtalready reads the new files too.
+- The fresh catalog leaves out repositories with fewer than 50 stars and no push since 22 October 2024, as the small rows of
+  the dump already did: 395,114 rows, none of them an accepted tool of the exams. A tool like that is no longer found
+  locally (the GitHub search can still find it). The file shrinks from 323 to 219 MB and `setup` downloads 67 instead of
+  104 MB; the next `builtalready setup` applies it.
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
   it cannot be installed on the spot. In nine new tasks the agent with the plugin searched every time and wrote a median of
   13 lines of its own instead of 49, but in three of them the library was missing from `requirements.txt`. The numbers are
