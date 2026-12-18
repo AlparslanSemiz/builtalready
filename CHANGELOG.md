@@ -12,6 +12,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   `suspect` and `conflict`, ` · archived` in `owner`, the spec's `queries`, `names` and `anchors`, and the parts of
   `searches`, `web` and `models`. The output itself does not change.
 
+## [0.8.1] - 2026-12-18
+
+The first published version with the changes of 0.8.0: the tag 0.8.0 exists, but its release stopped because two tests
+failed on Windows.
+
+### Fixed
+- Two tests of the configuration file failed on Windows: one wrote its file in the code page instead of UTF-8, the other
+  expected an error for the home directory of an unknown user, which Windows expands without asking. The tool itself was
+  right. Pull requests of a release now run the tests on Windows before they can merge.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
