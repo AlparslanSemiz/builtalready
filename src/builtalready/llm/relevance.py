@@ -18,6 +18,7 @@ from datetime import date
 from typing import Any
 
 from builtalready.core import quality
+from builtalready.core.output_types import Match
 from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
@@ -112,7 +113,7 @@ def _helpful(
         routing.record(result, "relevance", "-", [str(error)])
         return None
     routing.record(result, "relevance", answer.family, answer.failed)
-    matches = dict.fromkeys(answer.data["yes"], "yes")
+    matches: dict[int, Match] = dict.fromkeys(answer.data["yes"], "yes")
     matches |= {number: "part" for number in answer.data["part"] if number not in matches}
     for number, candidate in enumerate(checked, 1):
         candidate["match"] = matches.get(number, "no")

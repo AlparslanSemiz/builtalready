@@ -1,0 +1,176 @@
+{
+ "schema_version": 1,
+ "query": "Our Vue build spends too long compiling .vue files; is there a native, much faster replacement for the official single-file-component compiler?",
+ "candidates": [
+  {
+   "name": "phoenix-ru/fervid",
+   "url": "https://github.com/phoenix-ru/fervid",
+   "description": "All-in-One Vue compiler written in Rust",
+   "stars": 430,
+   "last_push": "2026-12-17",
+   "last_release": "2025-06-15",
+   "license": "Apache-2.0",
+   "usage": "349/month · 1 dependents",
+   "open_issues": 16,
+   "owner": "person",
+   "scorecard": "none",
+   "quality_notes": "",
+   "sources": [
+    "github-search",
+    "ossinsight-catalog",
+    "model-query"
+   ],
+   "in_registry": "",
+   "language": "Rust",
+   "topics": [
+    "compiler",
+    "nuxt",
+    "rust",
+    "sfc",
+    "vue",
+    "vue3"
+   ],
+   "archived": false,
+   "awesome": 0,
+   "monthly_downloads": 349,
+   "dependents": 1,
+   "match": "yes",
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "npm",
+     "name": "@fervid/napi",
+     "confirmed_by": "readme"
+    }
+   ]
+  },
+  {
+   "name": "ubugeeei-prod/vize",
+   "url": "https://github.com/ubugeeei-prod/vize",
+   "description": "blazing fast Vue.js toolchain. compiler, linter, type checker, formatter, lsp, story system, editors.  already 40k+ tests.",
+   "stars": 966,
+   "last_push": "2026-12-17",
+   "last_release": "2026-12-17",
+   "license": "MIT",
+   "usage": "156,699/month · 0 dependents",
+   "open_issues": 129,
+   "owner": "organization",
+   "scorecard": "none",
+   "quality_notes": "",
+   "sources": [
+    "github-search",
+    "crates.io",
+    "model-query",
+    "model-name"
+   ],
+   "in_registry": "",
+   "language": "Rust",
+   "topics": [
+    "compiler",
+    "editor-extension",
+    "jsx",
+    "linter",
+    "lsp",
+    "parser",
+    "performance",
+    "semantic-analysis",
+    "sfc",
+    "storybook",
+    "toolchain",
+    "tsx",
+    "typechecker",
+    "vapor",
+    "vue",
+    "vuejs"
+   ],
+   "archived": false,
+   "awesome": 0,
+   "monthly_downloads": 156699,
+   "dependents": 0,
+   "match": "yes",
+   "listed_in": 0,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "npm",
+     "name": "@vizejs/vite-plugin",
+     "confirmed_by": "readme"
+    }
+   ]
+  },
+  {
+   "name": "HerringtonDarkholme/vue-compiler",
+   "url": "https://github.com/HerringtonDarkholme/vue-compiler",
+   "description": "Vue's template compiler reimplemented in Rust!",
+   "stars": 1117,
+   "last_push": "2026-12-14",
+   "last_release": "?",
+   "license": "MIT",
+   "usage": "?",
+   "open_issues": 16,
+   "owner": "person",
+   "scorecard": "none",
+   "quality_notes": "",
+   "sources": [
+    "extra channel"
+   ],
+   "in_registry": "",
+   "language": "Rust",
+   "topics": [
+    "compiler",
+    "rust",
+    "vue",
+    "vuejs"
+   ],
+   "archived": false,
+   "match": "yes"
+  }
+ ],
+ "candidates_total": 165,
+ "incomplete": false,
+ "incomplete_reasons": [],
+ "sources_checked": [
+  "github-search",
+  "hn",
+  "npm",
+  "crates.io",
+  "homebrew",
+  "ossinsight-catalog",
+  "awesome",
+  "model",
+  "hub-index",
+  "deps.dev"
+ ],
+ "unavailable": {
+  "repos/garage11/vuepack": "gh: Not Found (HTTP 404) (gh api repos/garage11/vuepack)",
+  "repos/itszzl-sudo/iris": "gh: Not Found (HTTP 404) (gh api repos/itszzl-sudo/iris)",
+  "repos/wenfangcao/gulp-vue-compiler": "gh: Not Found (HTTP 404) (gh api repos/wenfangcao/gulp-vue-compiler)"
+ },
+ "not_applicable": {},
+ "not_found": [
+  "garage11/vuepack",
+  "itszzl-sudo/iris",
+  "wenfangcao/gulp-vue-compiler"
+ ],
+ "neighbors": [],
+ "registry_matches": [],
+ "model": "model (claude): queries Vue SFC compiler Rust; fast vue compiler native; Vue single-file component compiler; name guesses 6/8 found in the catalog",
+ "models": {
+  "suggestion": "claude",
+  "failed": {
+   "suggestion": "codex: usage limit reached (until 22.12 20:09)"
+  },
+  "relevance": "claude"
+ },
+ "searches": {
+  "summary": "GitHub searches: 8 run, 22 skipped (22 budget)",
+  "used": [
+   "compiling compiler",
+   "vue single-file-component"
+  ],
+  "skipped": [
+   "spends much · budget",
+   "files single-file-component · budget"
+  ]
+ }
+}

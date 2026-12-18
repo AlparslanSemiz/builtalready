@@ -25,6 +25,14 @@ jobs:
       - run: uv run lint-imports
       - run: uv run vulture
       - run: uv run pytest -q
+      - name: Released sections of the changelog are unchanged
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$BASE" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/base-changelog.md"
+          uv run python .github/check_changelog.py "$RUNNER_TEMP/base-changelog.md"
       - name: The built package installs and runs without the repository
         run: |
           uv build --out-dir dist

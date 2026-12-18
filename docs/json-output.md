@@ -6,6 +6,13 @@ The command line and this JSON are the interface of builtalready. The Python mod
 are cleaned of control characters. Adding a field is compatible; removing a field, renaming it or changing its meaning raises
 `schema_version` and is listed in the [changelog](../CHANGELOG.md).
 
+`builtalready schema` prints the [JSON Schema](../src/builtalready/data/schemas/output.json) (draft 2020-12) of this
+output. Its `$id` ends with the `schema_version` it describes (`builtalready/schemas/output/1`), so both change together; a
+new field changes the schema but neither of them. The schema lets an object have fields it does not list, because adding a
+field is compatible: a reader should ignore what it does not know. The schema's root is the default (short) form,
+`#/$defs/all` the `--all` form, `#/$defs/in_house` and `#/$defs/in_house_all` the lists of `--in-house`. The JSON of
+`status`, `history` and `news` is not part of this contract.
+
 The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
 every field, the list of the web search and the label of every judged candidate.
@@ -28,9 +35,9 @@ every field, the list of the web search and the label of every judged candidate.
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
 | `model` | string | note on the model step, empty if no model was used |
-| `searches` | object | GitHub searches done and skipped |
-| `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`; what the model assumed |
-| `web`, `models` | object | web search notes; which model family answered each step |
+| `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
+| `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
+| `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
 
@@ -41,24 +48,28 @@ every field, the list of the web search and the label of every judged candidate.
 | `name`, `url` | `owner/name`, or the package name if there is no repository |
 | `description`, `topics`, `language` | as given by the source |
 | `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
-| `license` | SPDX id, `none` or `NOASSERTION` |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when GitHub says `NOASSERTION` and the package record names one |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
-| `scorecard` | OpenSSF Scorecard, if deps.dev has one |
+| `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
-| `owner` | `organization` or `person` |
-| `quality_notes` | warnings: archived, no license, no update for two years, no sign of use |
+| `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
+| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, about 60 candidates: does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
-A value that is not known is `?` or missing. Nothing is made up.
+A value that is not known is `?` or missing. Nothing is made up. `name`, `description` and the activity metrics (`stars`
+to `scorecard`) are always there and `?` when not known; every other field is missing. `url` is missing only for a package
+whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
+even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
+null. The schema says this per field.
 
 ## Packages
 
@@ -97,10 +108,11 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | Field | Meaning |
 |---|---|
 | `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer (the result is then incomplete) |
-| `reason` | why there is no verdict, or why it is inconclusive |
+| `reason` | why there is no verdict (a text; then only `verdict` and `reason` are there), or why it is inconclusive (a list, empty otherwise) |
+| `incomplete` | why the coverage is broken (sources that failed, candidates not judged, unreadable READMEs) |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
-| `coverage` | how many candidates and conditions were judged |
-| `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
+| `coverage` | how many candidates and conditions were judged: `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven` (with up to 5 `unproven_names`), `not_judged` |
+| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 
@@ -112,6 +124,39 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
 | `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
 | `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
+
+## Nested objects
+
+The fields of the objects inside the result (the schema has their types).
+
+| Object | Fields |
+|---|---|
+| `unverified` | `name`, `url` |
+| `registry_matches` | `status`, `name`, `url`, `note` |
+| `models` | `suggestion`, `relevance`, `web`, `judge`, `failed`; missing when only the suggestion and the relevance check ran and nothing failed |
+| `searches` | `summary`; with `--all` also `used`, `skipped` |
+| `spec` | `job`, `form`, `language`, `platform` (each `{value, origin}`), `must`, `must_not` (lists of `{text, origin}`), `anchors`, `queries`, `names` |
+| `assumptions` | `field`, `text` |
+| `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
+| `evidence` | `condition`, `state`, `quote`, `source` |
+| `packages` | `manager`, `name`, `confirmed_by` |
+| `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
+| `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
+| `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |
+| `files` | `scope`, `path` |
+| `conditions` | `kind`, `text` |
+
+## Adding a field to the output
+
+The tests fail until every step is done:
+
+1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/json_view.py`
+   (a nested object's field needs no constant);
+2. `data/schemas/output.json`: the property with its type, how an unknown value shows (`?`, missing, `""` or null), and
+   `required` only if the short form can never leave it out (an empty value is left out there);
+3. `core/output_types.py`: the same field with the same kind of value in the TypedDict (`NotRequired` unless required);
+4. this page: a row in its table (Result, Candidate, Judge, Defaults or Nested objects);
+5. a line in the changelog. `schema_version` stays: a new field is compatible.
 
 ## Exit codes
 

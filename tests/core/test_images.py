@@ -283,7 +283,7 @@ def test_the_owner_name_counts_only_if_the_repositorys_own_text_names_it():
 
 
 def test_only_the_owners_ghcr_namespace_confirms_and_it_comes_first():
-    named = [
+    named: list[images.Found] = [
         (Image("ghcr.io", "k8s-at-home", "sonarr", None), "readme"),  # a third party's
         (Image("docker.io", "linuxserver", "sonarr", "4"), "readme"),
     ]
@@ -295,13 +295,15 @@ def test_only_the_owners_ghcr_namespace_confirms_and_it_comes_first():
 
 
 def test_an_image_in_a_docker_hub_namespace_of_the_owners_name_is_only_stated():
-    named = [(Image("docker.io", "o", "xtool", None), "readme")]
+    named: list[images.Found] = [(Image("docker.io", "o", "xtool", None), "readme")]
     found = {"docker.io/o/xtool": True}
     assert images.decide("o/xtool", named, found)[0]["confirmed_by"] is None
 
 
 def test_at_most_three_images():
-    named = [(Image("docker.io", "o", f"x-{i}", None), "readme") for i in range(4)]
+    named: list[images.Found] = [
+        (Image("docker.io", "o", f"x-{i}", None), "readme") for i in range(4)
+    ]
     found = {image.name: True for image, _ in named}
     assert len(images.decide("o/x", named, found)) == images.SHOWN
 

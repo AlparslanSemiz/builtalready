@@ -11,8 +11,9 @@ import re
 from typing import Any
 
 from builtalready.core import spec_rules
+from builtalready.core.output_types import Defaults, DefaultsCondition, Scope
 
-Layer = tuple[str, dict[str, Any]]  # (scope: "user", "project" or "variable"; the file's keys)
+Layer = tuple[Scope, dict[str, Any]]  # (scope: "user", "project" or "variable"; the file's keys)
 
 
 FREE_TEXT = ("must", "must_not")  # only in the user file or the file named by the variable
@@ -60,11 +61,11 @@ def license_condition(names: list[str]) -> str:
     return f"licensed under {listed}"
 
 
-def merge(layers: list[Layer]) -> tuple[dict[str, Any], dict[str, str]]:
+def merge(layers: list[Layer]) -> tuple[dict[str, Any], dict[str, Scope]]:
     """Merge the files key by key, later layers first: a key of the project file replaces the
     same key of the user file (also a list), other keys stay. Return (values, key → scope)."""
     values: dict[str, Any] = {}
-    origin: dict[str, str] = {}
+    origin: dict[str, Scope] = {}
     for scope, data in layers:
         values |= data
         origin |= dict.fromkeys(data, scope)
@@ -84,15 +85,15 @@ def spec_input(values: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def conditions(values: dict[str, Any]) -> list[dict[str, str]]:
+def conditions(values: dict[str, Any]) -> list[DefaultsCondition]:
     """The conditions the defaults add to a spec, as {kind, text}."""
     data = spec_input(values)
     return [{"kind": kind, "text": text} for kind in spec_rules.LISTS for text in data[kind]]
 
 
 def view(
-    files: list[tuple[str, str]], keys: dict[str, str], values: dict[str, Any], judged: bool
-) -> dict[str, Any]:
+    files: list[tuple[Scope, str]], keys: dict[str, Scope], values: dict[str, Any], judged: bool
+) -> Defaults:
     """The `defaults` field of the result: the files (scope, path), the keys in effect with the
     scope of their file, the conditions they add, and whether a judge checks them in this run."""
     return {
@@ -103,7 +104,7 @@ def view(
     }
 
 
-def line(view: dict[str, Any]) -> str:
+def line(view: Defaults) -> str:
     """The line above the table: the files, the keys in effect, the conditions and whether a
     judge checks them."""
     files = ", ".join(f"{entry['scope']} {entry['path']}" for entry in view["files"])

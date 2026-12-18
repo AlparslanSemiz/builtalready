@@ -87,6 +87,8 @@ include = ["src", "tests"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
+# TypedDict fields are read by string keys; a test keeps them equal to the published schema
+exclude = ["src/builtalready/core/output_types.py"]
 ignore_decorators = ["@pytest.fixture*", "@server.tool*"]
 ignore_names = ["handle_*", "https_open", "pytest_*", "response_class"]  # called by the framework
 
