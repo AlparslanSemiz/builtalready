@@ -72,6 +72,9 @@ def _names(found):
         (f"quay.io/k/k:26.0@sha256:{'a' * 64}", ("quay.io/k/k", "26.0")),  # the tag stays apart
         ("lscr.io/linuxserver/sonarr", ("lscr.io/linuxserver/sonarr", None)),
         ("changedetection.io", ("docker.io/library/changedetection.io", None)),
+        ("${REGISTRY:-ghcr.io}/${OWNER:-o}/x:${V:-1.0}-alpine", ("ghcr.io/o/x", "1.0-alpine")),
+        ("${IMAGE:-o/x:2}", ("docker.io/o/x", "2")),
+        ("ghcr.io/o/x:${VERSION}", ("ghcr.io/o/x", None)),
     ],
 )
 def test_a_reference_names_its_registry_namespace_and_name(reference, expected):
@@ -111,6 +114,9 @@ def test_a_reference_names_its_registry_namespace_and_name(reference, expected):
         "ghcr.io/a/b:-bad",
         "a/b:1@sha256:abc",  # broken digest
         "${REGISTRY}/a/b",
+        "ghcr.io/o/x:${V}-alpine",  # a part of the tag unknown: not a silently cut tag
+        "lscr.io/acme/sonarr",  # lscr.io is linuxserver's only
+        "*anchor",
     ],
 )
 def test_a_hostile_reference_is_dropped_before_any_request(reference):
@@ -134,9 +140,28 @@ def test_a_continued_docker_run_skips_options_with_values():
     assert commands == ["postgres", "quay.io/prometheuscommunity/postgres-exporter"]
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("docker run --quiet o/xtool server", ["o/xtool"]),
+        ("docker run -dit --rm o/xtool", ["o/xtool"]),
+        ("docker run -d --name x -p 80:80 --net=host o/xtool serve", ["o/xtool"]),
+        ("docker run --unknown-option o/xtool server", []),  # its value or the image? none
+        ("docker run -dp 80:80 o/xtool", []),
+    ],
+)
+def test_an_unknown_docker_run_option_gives_no_image(command, expected):
+    assert readme_references(command) == expected
+
+
 def test_compose_services_give_their_images_and_a_built_service_is_skipped():
     built = "services:\n  app:\n    build: .\n    image: o/app\n  db:\n    image: postgres:16\n"
     assert compose_references(built) == ["postgres:16"]
+    published = "services:\n  app:\n    build: .\n    image: ghcr.io/o/app:${V:-2}\n"
+    assert compose_references(published) == ["ghcr.io/o/app:${V:-2}"]  # built and published
+    anchored = "services:\n  app:\n    image: &app ghcr.io/o/app\n  b:\n    image: *app\n"
+    assert [_image(ref).name for ref in compose_references(anchored)[:1]] == ["ghcr.io/o/app"]
+    assert parse(compose_references(anchored)[1]) is None  # an alias: dropped
     nested = "services:\n  app:\n    deploy:\n      image: nested/no\n"
     assert compose_references(nested) == []
     assert compose_references("x-anchor:\n  image: o/x\n") == []  # not under services
@@ -180,7 +205,7 @@ def test_a_library_with_a_compose_file_for_its_tests_gets_nothing():
 
 @pytest.mark.parametrize("fork", [True, None])
 def test_a_fork_or_an_unknown_repository_gets_no_image_from_its_text(fork):
-    readme = "docker run -d louislam/uptime-kuma:2"
+    readme = "docker run -d someone/uptime-kuma:2"
     assert images.stated(readme, [], "someone/uptime-kuma", fork) == []
     assert images.stated(readme, [], "someone/uptime-kuma", False) != []
 
@@ -195,9 +220,41 @@ def test_an_image_named_like_the_repository_makes_longer_names_side_images():
         "services:\n  web:\n    image: ghcr.io/k/karakeep\n"
         "  c:\n    image: ghcr.io/k/karakeep-chrome\n"
     )
-    assert _names(images.stated("", [compose], "k/karakeep", False)) == [
-        ("ghcr.io/k/karakeep", None, "compose")
+    named = images.stated("", [compose], "k/karakeep", False)
+    found = dict.fromkeys(["ghcr.io/k/karakeep", "ghcr.io/k/karakeep-chrome"], True)
+    assert [entry["name"] for entry in images.decide("k/karakeep", named, found)] == [
+        "ghcr.io/k/karakeep"
     ]
+
+
+def test_side_images_are_told_among_the_images_that_exist():
+    compose = "services:\n  a:\n    image: acme/myapp\n  b:\n    image: ghcr.io/acme/myapp-server\n"
+    named = images.stated("", [compose], "acme/myapp", False)
+    found = {"docker.io/acme/myapp": False, "ghcr.io/acme/myapp-server": True}
+    assert [entry["name"] for entry in images.decide("acme/myapp", named, found)] == [
+        "ghcr.io/acme/myapp-server"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("repo", "image", "expected"),
+    [
+        ("acme/mail", "stalwartlabs/mail-server", False),  # a README that compares itself
+        ("acme/proxy", "nginxproxy/nginx-proxy", False),
+        ("myuser/ollama", "ollama/ollama", False),  # a wrapper
+        ("dani-garcia/vaultwarden", "vaultwarden/server", True),  # the project's namespace
+        ("go-gitea/gitea", "gitea/gitea", True),  # the owner is named after the project
+        ("mealie-recipes/mealie", "hkotel/mealie", True),
+        ("AdguardTeam/AdGuardHome", "adguard/adguardhome", True),  # one starts with the other
+        ("Stirling-Tools/Stirling-PDF", "stirlingtools/stirling-pdf", True),  # separators aside
+        ("prometheus/prometheus", "prom/prometheus", True),
+        ("hargata/lubelog", "ghcr.io/hargata/lubelogger", True),  # the start, owner's ghcr.io
+        ("hargata/lubelog", "docker.io/hargata/lubelogger", False),
+        ("cloudnative-pg/cloudnative-pg", "ghcr.io/cloudnative-pg/postgresql", False),
+    ],
+)
+def test_a_stated_image_needs_more_than_a_shared_word(repo, image, expected):
+    assert images.belongs(_image(image), repo) is expected
 
 
 @pytest.mark.parametrize(
@@ -214,14 +271,15 @@ def test_a_short_or_common_repository_name_needs_the_owner_as_namespace(repo, im
     assert images.belongs(_image(image), repo) is expected
 
 
-def test_the_owner_name_is_tried_only_for_a_repository_name_that_says_nothing():
-    assert [i.name for i in images.owner_images("home-assistant/core")] == [
-        "ghcr.io/home-assistant/core",
-        "ghcr.io/home-assistant/home-assistant",
+def test_the_owner_name_counts_only_if_the_repositorys_own_text_names_it():
+    assert [i.name for i in images.owner_images("myproduct/app")] == ["ghcr.io/myproduct/app"]
+    readme = "docker run ghcr.io/miniflux/miniflux:latest"
+    named = images.stated(readme, [], "miniflux/v2", False)
+    found = {"ghcr.io/miniflux/miniflux": True, "ghcr.io/miniflux/v2": False}
+    assert images.decide("miniflux/v2", named, found) == [
+        {"name": "ghcr.io/miniflux/miniflux", "confirmed_by": "owner", "stated_in": "readme"}
     ]
-    assert [i.name for i in images.owner_images("Qdrant/qdrant-client")] == [
-        "ghcr.io/qdrant/qdrant-client"
-    ]
+    assert images.stated(readme, [], "jellyfin/jellyfin-web", False) == []  # a name: its own
 
 
 def test_only_the_owners_ghcr_namespace_confirms_and_it_comes_first():
@@ -280,7 +338,7 @@ HOSTILE = {
     "ghcr": lambda n: "ghcr.io/" + "a-" * n,
     "packages": lambda n: "github.com/" + "a" * 39 + "/b/pkgs/container/" * n,
     "badges": lambda n: "shields.io/docker/pulls/" + "a" * n,
-    "compose": lambda n: "services:\n" + "  s:\n    image: x\n    build: .\n" * n,
+    "compose": lambda n: "services:\n" + "  s:\n    image: x\n" * n,
     "deep compose": lambda n: "services:\n" + "".join(" " * (i % 50) + "a:\n" for i in range(n)),
 }
 READS = {

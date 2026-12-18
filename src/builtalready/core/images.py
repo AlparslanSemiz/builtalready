@@ -7,18 +7,22 @@ image is printed with one of two strengths that cannot be mixed up:
 
 - `confirmed_by: "owner"`: the image is `ghcr.io/<owner>/<x>` of the repository's own GitHub owner.
   GitHub ties the namespace to the account, so only the owner can publish there. `<x>` is the
-  repository name, the owner name if the repository name says nothing (`OWNER_WORDS`:
-  home-assistant/core), or an image the repository's own text names that passes the name rule.
-  The registry must list a tag (a package without tags answers the token request too).
+  repository name, or an image that the repository's own text names and that passes the name
+  rule. The registry must list a tag (a package without tags answers the token request too). A
+  fork's own image there is the fork's.
 - `stated_in: "readme" | "compose"` with `confirmed_by: None`: the repository's own text names the
-  image, the registry has it, and it is the project's by name (`belongs`). A fork gets no image
-  from its text: it names the image of the project it copies.
+  image, the registry has it, and it is the project's by the name rule. A fork gets no image from
+  its text: it names the image of the project it copies.
 
-`belongs` is the one name rule: the repository name (lower case, `_` and `.` as `-`) appears as
-whole words in the image's last part, or in its namespace if the last part is the same name or a
-common word (`vaultwarden/server`); an image named exactly like the repository makes the images
-that only hold the name among other words side images. A repository name that is one common
-word or shorter than 4 letters (`COMMON`) also needs the owner as the image's namespace."""
+The name rule (`belongs`; names in lower case, `_` and `.` as `-`, a "common" name is one of
+`COMMON` or under 4 letters):
+1. Name: the repo name is words of the last part (or its start, in the owner's ghcr.io namespace:
+   `lubelogger`), or of the namespace when the last part is that name or common.
+2. Owner: the namespace is the owner (separators aside, or one starts with the other: `adguard`),
+   the owner is named after the project (go-gitea/gitea), or it is `<repo name>/<common word>`.
+3. A common repository name needs the owner as namespace; the owner name then counts as its name.
+Among the images found, one named exactly like the repository makes those that only hold the name
+among other words side images (`karakeep-chrome`)."""
 
 import re
 from collections.abc import Iterable, Mapping
@@ -33,7 +37,6 @@ COMMON = {
     "server", "app", "core", "api", "web", "cli", "client", "docker", "sdk", "lib", "ui",
     "backend", "frontend", "service", "platform", "engine", "main", "python", "node", "go",
 }  # fmt: skip
-OWNER_WORDS = {"server", "app", "core", "docker", "backend", "service", "platform", "engine"}
 WORDING = {"owner": "published by the GitHub owner"}
 STATED_WORDING = {"readme": "named in its README", "compose": "named in its compose file"}
 Entry = dict[str, Any]  # name, tag (optional), confirmed_by, stated_in (optional)
@@ -55,15 +58,38 @@ def is_common(repo: str) -> bool:
     return name in COMMON or len(name.replace("-", "")) < 4
 
 
-def belongs(image: Image, repo: str) -> bool:
-    """The name rule (see the module text): is the image the project's by its name? Through the
-    namespace only if the last part says nothing else (`vaultwarden/server`, not the side image
-    `appwrite/hansi`)."""
-    owner, name = repo.lower().split("/")
+def _squashed(text: str) -> str:
+    return "".join(_words(text))
+
+
+def _named(image: Image, repo: str) -> bool:
+    """Rule 1: the name. Through the namespace only if the last part says nothing else
+    (`vaultwarden/server`, not the side image `appwrite/hansi`)."""
+    name = repo.split("/")[1]
     wanted, last = _words(name), _words(image.repository)
     plain = last == wanted or "-".join(last) in COMMON
-    found = _holds(last, wanted) or (plain and _holds(_words(image.namespace), wanted))
-    return found and (not is_common(repo) or image.namespace == owner)
+    start = is_owners(image, repo) and _squashed(image.repository).startswith(_squashed(name))
+    return _holds(last, wanted) or (plain and _holds(_words(image.namespace), wanted)) or start
+
+
+def _owned(image: Image, repo: str) -> bool:
+    """Rule 2: more than a shared word ties the image to the repository's owner (a wrapper
+    `someone/ollama` does not get `ollama/ollama`)."""
+    owner, name = (_squashed(part) for part in repo.split("/"))
+    space = _squashed(image.namespace)
+    short = min(len(space), len(owner))
+    same = space == owner or (short >= 4 and (space.startswith(owner) or owner.startswith(space)))
+    project = space == name and "-".join(_words(image.repository)) in COMMON
+    return same or name in owner or project
+
+
+def belongs(image: Image, repo: str) -> bool:
+    """The name rule (rules 1 to 3 of the module text): is the image the project's?"""
+    owner = repo.lower().split("/")[0]
+    if is_common(repo):
+        mine = _named(image, repo) or _words(image.repository) == _words(owner)
+        return image.namespace == owner and mine
+    return _named(image, repo) and _owned(image, repo)
 
 
 def _main_only(found: list[tuple[Image, str]], repo: str) -> list[tuple[Image, str]]:
@@ -85,12 +111,11 @@ def is_owners(image: Image, repo: str) -> bool:
 
 
 def owner_images(repo: str) -> list[Image]:
-    """The images to try in the owner's namespace: the repository name, and the owner name if the
-    repository name is one of `OWNER_WORDS`."""
-    owner, name = repo.lower().split("/")
-    names = [name, owner] if "-".join(_words(name)) in OWNER_WORDS else [name]
-    found = (parse(f"ghcr.io/{owner}/{x}") for x in names)
-    return [image for image in found if image is not None]
+    """The image to try in the owner's namespace without any text: the repository name. (The
+    owner name only if the repository's text names it: a side repository `myproduct/app` may be
+    a mobile app, not the product's image.)"""
+    image = parse(f"ghcr.io/{repo.lower()}")
+    return [image] if image else []
 
 
 def stated(
@@ -113,7 +138,7 @@ def stated(
             first[image.name] = (image, source)
         elif known[0].tag is None and image.tag:
             first[image.name] = (known[0]._replace(tag=image.tag), known[1])
-    return _main_only(list(first.values()), repo)[:STATED]
+    return list(first.values())[:STATED]
 
 
 def is_stale(updated: object, today: date) -> bool:
@@ -127,13 +152,12 @@ def is_stale(updated: object, today: date) -> bool:
 def decide(repo: str, named: list[tuple[Image, str]], found: Mapping[str, bool]) -> list[Entry]:
     """The images to print: owner-confirmed first, then stated ones, at most `SHOWN`. `found`
     tells for each checked image name whether the registry has it (with a tag for ghcr.io); an
-    image that was not checked is left out."""
-    stated_in = {image.name: (image, source) for image, source in named}
-    owned = [image for image in owner_images(repo) if image.name not in stated_in]
+    image that was not checked is left out. Side images are told among the images found."""
+    stated_in = {image.name for image, _ in named}
+    owned = [(image, "") for image in owner_images(repo) if image.name not in stated_in]
+    present = [(image, source) for image, source in [*owned, *named] if found.get(image.name)]
     entries: list[tuple[bool, Entry]] = []
-    for image, source in [*((image, "") for image in owned), *named]:
-        if not found.get(image.name):
-            continue
+    for image, source in _main_only(present, repo):
         entry: Entry = {"name": image.name} | ({"tag": image.tag} if image.tag else {})
         mine = is_owners(image, repo)
         entry["confirmed_by"] = "owner" if mine else None

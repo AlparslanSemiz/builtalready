@@ -5,6 +5,9 @@ registry requests. So `parse` is strict and runs before any request: only the ho
 no user info, no port, every path part in the OCI name grammar (lower case, bounded length; a
 grammar part cannot hold `..`), and exactly a namespace and a name. Everything else is dropped.
 
+A `${VAR:-default}` anywhere in a reference becomes its default; a variable without one leaves
+no tag if it is the whole tag and drops the reference anywhere else (never a silently cut tag).
+
 Every pattern is bounded, and the readers are one forward pass over the lines, so hostile text
 takes linear time."""
 
@@ -25,9 +28,20 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 DEFAULT = re.compile(r"\$\{[A-Za-z_]\w{0,63}:?-([^}]{1,128})\}")  # ${IMMICH_VERSION:-release}
 COMMAND = re.compile(r"\b(?:docker|podman)[ \t]+(?:container[ \t]+)?(?:pull|run|create)[ \t]+")
 COMMAND_END = re.compile(r"[^\n`|;&<>]{0,2000}")
-FLAGS = {"-d", "-i", "-t", "-it", "-ti", "-dit", "-itd", "-P", "--rm", "--detach", "--init"}
-FLAGS |= {"--interactive", "--tty", "--privileged", "--read-only", "--publish-all", "-q"}
-IMAGE_LINE = re.compile(r"[ \t>*-]{0,40}image:[ \t]*[\"']?([^\s\"'#]{1,300})")
+VARIABLE = re.compile(r"\$\{?[A-Za-z_]\w{0,63}\}?")  # a whole tag that is a variable: no tag
+BOOLEAN = {"--rm", "--detach", "--init", "--interactive", "--tty", "--privileged", "--read-only"}
+BOOLEAN |= {"--publish-all", "--quiet", "--no-healthcheck", "--sig-proxy", "--oom-kill-disable"}
+SHORT_BOOLEAN = re.compile(r"-[ditPq]{1,5}")  # -d, -it, -dit
+VALUED = {  # options of `docker run` whose value is the next word; any other option: no image
+    "-p", "--publish", "-v", "--volume", "-e", "--env", "--env-file", "--name", "--restart",
+    "--network", "--net", "-u", "--user", "-w", "--workdir", "--mount", "--device", "--cap-add",
+    "--cap-drop", "-h", "--hostname", "-l", "--label", "-m", "--memory", "--platform",
+    "--entrypoint", "--add-host", "--dns", "--gpus", "--shm-size", "--security-opt",
+    "--log-driver", "--log-opt", "--tmpfs", "--ulimit", "--cpus", "--sysctl", "--ipc", "--pid",
+    "--runtime", "--group-add", "--volumes-from", "--link", "--expose", "--pull", "--stop-signal",
+}  # fmt: skip
+ANCHOR = r"(?:&[\w-]{1,64}[ \t]+)?"  # a YAML anchor before the value: `image: &app o/x`
+IMAGE_LINE = re.compile(rf"[ \t>*-]{{0,40}}image:[ \t]*{ANCHOR}[\"']?([^\s\"'#]{{1,300}})")
 NAME = r"[\w.-]{1,128}"
 LINKS = (  # a link or badge that names an image: pattern, reference made from its groups
     (re.compile(rf"hub\.docker\.com/r/({NAME})/({NAME})"), "docker.io/{}/{}"),
@@ -40,7 +54,7 @@ LINKS = (  # a link or badge that names an image: pattern, reference made from i
     (re.compile(rf"github\.com/([\w-]{{1,39}})/{NAME}/pkgs/container/({NAME})"), "ghcr.io/{}/{}"),
 )
 BADGE_END = re.compile(r"(?:\.svg|\.png|\.json|\.)$")
-KEY = re.compile(r"(image|build):[ \t]*[\"']?([^\s\"'#]{0,300})")
+KEY = re.compile(rf"(image|build):[ \t]*{ANCHOR}[\"']?([^\s\"'#]{{0,300}})")
 
 
 class Image(NamedTuple):
@@ -58,13 +72,10 @@ class Image(NamedTuple):
 
 
 def _tag(text: str) -> tuple[bool, str | None]:
-    """(valid, tag): a `${VAR:-default}` gives its default; another variable gives no tag;
-    `latest` gives no tag (it is what a bare name pulls)."""
-    if text.startswith("$"):
-        found = DEFAULT.fullmatch(text)
-        if not found:
-            return True, None
-        text = found[1]
+    """(valid, tag) of a tag whose defaults are filled in: a whole variable gives no tag, a
+    variable in a part of it is not valid; `latest` gives no tag (it is what a bare name pulls)."""
+    if VARIABLE.fullmatch(text):
+        return True, None
     if not TAG.fullmatch(text):
         return False, None
     return True, None if text == "latest" else text
@@ -74,6 +85,7 @@ def _split(reference: str) -> tuple[list[str], str | None] | None:
     """(path parts, tag) of a reference; None for user info, a port, a broken digest or tag."""
     if len(reference) > REFERENCE_MAX or "\\" in reference:
         return None
+    reference = DEFAULT.sub(lambda variable: variable[1], reference)
     reference, _, digest = reference.partition("@")
     path, _, tag_text = reference.partition(":")
     valid, tag = _tag(tag_text) if tag_text else (True, None)
@@ -95,21 +107,32 @@ def parse(reference: str) -> Image | None:
     host, names = (HOSTS.get(parts[0]), parts[1:]) if is_host else ("docker.io", parts)
     names = ["library", *names] if host == "docker.io" and len(names) == 1 else names
     valid = all(len(part) <= PART_MAX and PART.fullmatch(part) for part in names)
-    return Image(host, names[0], names[1], tag) if host and len(names) == 2 and valid else None
+    alias = host == "lscr.io" and names[0] != "linuxserver"  # linuxserver's alias of ghcr.io only
+    if not host or len(names) != 2 or not valid or alias:
+        return None
+    return Image(host, names[0], names[1], tag)
+
+
+def qualified(reference: str) -> bool:
+    """Does the reference name its registry (`ghcr.io/o/x`, not `o/x`)?"""
+    first, slash, _ = DEFAULT.sub(lambda variable: variable[1], reference).partition("/")
+    return bool(slash) and first in HOSTS
 
 
 def _command_image(rest: str) -> str | None:
     """The image in the words after `docker run` (or pull, create): the first word that is not
-    an option or the value of one."""
-    words = rest.split()[:TOKENS]
+    an option or the value of one. After an option that is not known (`BOOLEAN`, `VALUED`) it
+    cannot be told whether the next word is its value or the image: no image."""
     skip = False
-    for word in words:
+    for word in rest.split()[:TOKENS]:
         if skip:
             skip = False
-        elif word.startswith("-"):
-            skip = "=" not in word and word not in FLAGS
-        else:
+        elif not word.startswith("-"):
             return word.strip("\"'").rstrip(".,")
+        elif word in VALUED:
+            skip = True
+        elif "=" not in word and word not in BOOLEAN and not SHORT_BOOLEAN.fullmatch(word):
+            return None
     return None
 
 
@@ -132,9 +155,8 @@ def readme_references(readme: str) -> list[str]:
 
 
 def compose_references(text: str) -> list[str]:
-    """The `image:` of each service under the top-level `services:` of a compose file. A service
-    with `build:` is built from the repository and its image name is only a local name, so it is
-    skipped. Only the direct keys of a service count, not keys nested deeper."""
+    """The `image:` of each service under the top-level `services:` of a compose file (a service
+    with `build:`: `_image_of`). Only the direct keys of a service count, not deeper ones."""
     found: list[str] = []
     service: dict[str, str] = {}
     inside, service_indent, key_indent = False, -1, -1
@@ -144,7 +166,8 @@ def compose_references(text: str) -> list[str]:
             continue
         indent = len(code) - len(code.lstrip(" "))
         if indent == 0 or indent <= service_indent:
-            found, service = found + _image_of(service), {}
+            found.extend(_image_of(service))
+            service = {}
             if indent == 0:
                 inside, service_indent = code.startswith("services:"), -1
             else:
@@ -162,4 +185,7 @@ def compose_references(text: str) -> list[str]:
 
 
 def _image_of(service: dict[str, str]) -> list[str]:
-    return [service["image"]] if service.get("image") and "build" not in service else []
+    """A service built from the repository has only a local image name, unless the name says
+    the registry it is published to (`build:` and `image: ghcr.io/o/x`)."""
+    image = service.get("image")
+    return [image] if image and ("build" not in service or qualified(image)) else []
