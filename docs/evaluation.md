@@ -106,6 +106,36 @@ empty caches and Claude for both model questions: median 28.6 s before and 16.8 
 same recorded answers of the model both versions return the same candidates in the same order. This is a measurement of the
 developer on one Mac, not a sealed exam; the missed limit stays in the table above.
 
+### Exclusions that READMEs do not state, the code after 0.7.2
+
+18 December 2026. A study of every miss of the finished exams (48 in the newest run of each set) asked whether a tool is
+ranked lower when its README does not say what it does not need ("no Docker", "no database server", "no JVM"). It is not:
+an exclusion that the text never mentions lowers neither the label nor the place. Seven of the 19 misses that could be
+traced were defects of the exams themselves (accepted lists that were too narrow). A plan to judge exclusions from language
+statistics and build files was written, attacked by two independent reviewers and dropped: it would have called tools that
+need a runtime clean (wrappers such as a Python package around a Java program) and tools that do not need it suspect (a Go
+server with a TypeScript front end), for about one question of gain in 53 recorded deep searches.
+
+Whether more is needed was then decided by a new sealed set: 20 needs by an author who had never seen the tool's output, 18
+with an exclusion, 12 of them where most fitting tools do not state the exclusion in their README; accepted lists of 3 to 9
+tools, each condition checked in manifests, default configurations or install documents. It ran once, deep search, sentence
+arm; the limits were written down before.
+
+| Measured | Result | Limit | |
+|---|---|---|---|
+| right tool in the top 10 | 20 of 20 | 15 | passed |
+| right tool in the top 3 (first place: 19) | 20 of 20 | 12 | passed |
+| a tool that breaks a condition in the top 3 | 0 | at most 2 | passed |
+| a tool that breaks a condition first, with "use" | 0 | 0 | passed |
+| "no strong candidate" or "inconclusive" although a right tool was found | 0 | at most 2 | passed |
+| median of a deep search | 160 s | 180 s | passed |
+
+What stands behind the numbers: the first tools have a median of about 6,800 stars (11 of 20 under 8,000, two over 20,000);
+a median of 3.5 accepted tools stand in the top 10 of a question, and of the 57 tools listed as breaking a condition one
+stands in a top 10. In 16 of the 20 results the first tool has an exclusion that its text does not mention: the order is right,
+but the exclusion itself is not proven, and the verdict line says so since this version. The measuring environment had no
+semantic index by mistake (the optional package was missing), so this is the tool without that channel.
+
 ### Agents with and without the plugin
 
 18 December 2026, the plugin of 0.7.2. Twelve small coding tasks that the skill text had never been tuned on, written by
