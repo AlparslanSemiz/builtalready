@@ -2,14 +2,18 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from builtalready.core import packages, verdict
+from builtalready.core import packages, quality, verdict
 from builtalready.infra.net import Http, Unavailable
 from builtalready.sources import github_batch, homebrew, package_names, remote_search
 
 DEPS = "https://api.deps.dev/v3/systems"
+RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"
+HEX_PUB = json.loads(RECORDED.read_text(encoding="utf-8"))  # trimmed answers of hex.pm and pub.dev
+TODAY = date(2026, 12, 18)
 
 
 def _candidate(**extra):
@@ -46,7 +50,9 @@ def world(monkeypatch):
 
         monkeypatch.setattr(remote_search, "read_https", read)
         monkeypatch.setattr(remote_search, "read_github", lambda *_, **__: readme)
-        monkeypatch.setattr(github_batch, "read_files", lambda *_: {"o/a": manifests})
+        monkeypatch.setattr(
+            github_batch, "read_files", lambda names, _: dict.fromkeys(names, manifests)
+        )
         monkeypatch.setattr(homebrew, "brew_index", lambda: (list(brew), None))
 
     return install
@@ -141,3 +147,105 @@ def test_known_vulnerabilities_of_the_confirmed_package_are_a_risk_and_a_quality
     assert packages.advisory_note(_candidate()) == []
     risks = verdict.risks(one, date(2026, 12, 17), "Needs care. It requires Redis.")
     assert risks == ["1 known vulnerability in the latest release", "needs Redis"]
+
+
+def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):
+    """felangel/bloc: the root pubspec.yaml is a foreign package `root`, the README names
+    `bloc_lint` before `bloc`; both of these point back into the repository's folders."""
+    pages = HEX_PUB | {
+        f"https://pub.dev/api/packages/{name}": {
+            "latest": {
+                "pubspec": {
+                    "repository": f"https://github.com/felangel/bloc/tree/master/packages/{name}"
+                }
+            }
+        }
+        for name in ("bloc_lint", "angular_bloc")
+    }
+    readme = "flutter pub add bloc_lint\n[b](https://pub.dev/packages/bloc)"
+    world({"pubspec.yaml": "name: root\n"}, readme, pages)
+    one = _candidate(name="felangel/bloc", language="Dart")
+    assert _run(one) == ([{"manager": "pub", "name": "bloc", "confirmed_by": "readme"}], {})
+    assert one["last_release"] == "2026-12-07"
+
+
+def test_a_pub_package_of_another_repository_with_the_same_prefix_is_not_confirmed(world):
+    pages = {
+        "https://pub.dev/api/packages/http": {
+            "latest": {"pubspec": {"homepage": "https://github.com/dart-lang/http2"}}
+        }
+    }
+    world({}, "dart pub add http", pages)
+    assert _run(_candidate(name="dart-lang/http"))[0] is None
+    world({}, "dart pub add http", HEX_PUB)
+    one = _candidate(name="dart-lang/http")
+    assert _run(one)[0] == [{"manager": "pub", "name": "http", "confirmed_by": "readme"}]
+    assert (
+        one["monthly_downloads"]
+        == HEX_PUB["https://pub.dev/api/packages/http/score"]["downloadCount30Days"]
+    )
+
+
+def test_a_package_that_is_never_published_is_no_manifest_name(world):
+    pages = {
+        "https://pub.dev/api/packages/a": {
+            "latest": {"pubspec": {"repository": "https://github.com/o/a"}}
+        }
+    }
+    world({"pubspec.yaml": "name: a\npublish_to: none\n"}, "", pages)
+    assert _run(_candidate(language="Dart"))[0] == [
+        {"manager": "pub", "name": "a", "confirmed_by": None}
+    ]
+
+
+def test_an_erlang_package_nobody_names_stays_unconfirmed(world):
+    """ninenines/cowboy builds with erlang.mk: no manifest or README line names the package."""
+    pages = {
+        "https://hex.pm/api/packages/cowboy": {
+            "meta": {"links": {"GitHub": "https://github.com/ninenines/cowboy"}}
+        }
+    }
+    world({}, "Cowboy is a small, fast and modern HTTP server.", pages)
+    one = _candidate(name="ninenines/cowboy", language="Erlang")
+    assert _run(one)[0] == [{"manager": "hex", "name": "cowboy", "confirmed_by": None}]
+
+
+def test_only_a_retired_latest_hex_version_gives_a_quality_note(world):
+    world({"mix.exs": "app: :oban,"}, "", HEX_PUB)  # 2.10.0 is retired, the latest 2.24.3 is not
+    one = _candidate(name="oban-bg/oban")
+    assert _run(one) == ([{"manager": "hex", "name": "oban", "confirmed_by": "manifest"}], {})
+    assert (one["last_release"], quality.quality_notes(one, TODAY)) == ("2026-12-14", [])
+    retired = json.loads(json.dumps(HEX_PUB))
+    retired["https://hex.pm/api/packages/oban"]["retirements"]["2.24.3"] = {"reason": "security"}
+    world({"mix.exs": "app: :oban,"}, "", retired)
+    one = _candidate(name="oban-bg/oban")
+    _run(one)
+    assert quality.quality_notes(one, TODAY) == ["the latest version is retired"]
+
+
+def test_a_retired_preview_does_not_count_when_the_stable_version_is_fine(world):
+    """postgrex: `latest_version` is a retired 1.0.0-rc.1; installers take 0.23.1."""
+    world({}, '{:postgrex, "~> 0.23"}', HEX_PUB)
+    one = _candidate(name="elixir-ecto/postgrex")
+    assert _run(one)[0] == [{"manager": "hex", "name": "postgrex", "confirmed_by": "readme"}]
+    assert quality.quality_notes(one, TODAY) == []
+
+
+def test_a_discontinued_pub_package_gives_a_quality_note(world):
+    world({"pubspec.yaml": "name: effective_dart\n"}, "", HEX_PUB)
+    one = _candidate(name="tenhobi/effective_dart")
+    assert _run(one)[0] == [
+        {"manager": "pub", "name": "effective_dart", "confirmed_by": "manifest"}
+    ]
+    notes = ["no update for 2 years", "the package is discontinued"]  # last release in 2021
+    assert quality.quality_notes(one, TODAY) == notes
+
+
+def test_a_failing_hex_registry_is_one_note(world, monkeypatch):
+    world({"mix.exs": "app: :a,"}, "", {})
+
+    def down(_url):
+        raise Unavailable("HTTP 502", None, Http(502))
+
+    monkeypatch.setattr(remote_search, "read_https", down)
+    assert _run(_candidate(language="Elixir")) == (None, {"packages/o/a": "HTTP 502"})

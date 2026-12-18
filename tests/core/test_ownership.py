@@ -23,46 +23,79 @@ from builtalready.core.ownership import Stated
         ("Cargo.toml", '[package]\nname = "fd-find"\n', ["fd-find"]),
         ("composer.json", '{"name": "laravel/framework"}', ["laravel/framework"]),
         ("go.mod", "module charm.land/bubbletea/v2\n\ngo 1.24\n", ["charm.land/bubbletea/v2"]),
+        ("mix.exs", "def project do\n  [\n    app: :oban,\n    version: @version,", ["oban"]),
+        ("mix.exs", 'app: :x_core,\npackage: [\n  name: "x",\n  maintainers: []', ["x"]),
+        ("mix.exs", 'app: :x_core,\npackage: package()]\ndefp package do\n  [name: "x"]', ["x"]),
+        ("mix.exs", 'def project do\n  [apps_path: "apps"]', []),  # umbrella
+        ("pubspec.yaml", "name: dio\nversion: 5.9.0\n", ["dio"]),
+        ("pubspec.yaml", "name: flutter_local_notifications_workspace\npublish_to: none\n", []),
+        ("pubspec.yaml", "name: 'quoted'\nenvironment:\n  sdk: ^3.5.0\n", ["quoted"]),
     ],
 )
 def test_names_in_manifests(file, text, names):
     assert ownership.manifest_names(file, text) == names
 
 
-@pytest.mark.parametrize(
-    ("readme", "names"),
-    [
-        ("```sh\nnpm install --save-dev @o/a@1.2 react\n```", [("npm", "@o/a"), ("npm", "react")]),
-        ("Run `npx create-app@latest my-app`", [("npm", "create-app"), ("npm", "my-app")]),
-        ("pip install 'typer[all]>=0.9'", [("pypi", "typer")]),
-        ("python -m pip install -U rich", [("pypi", "rich")]),
-        ("uv tool install ruff@latest  # global", [("pypi", "ruff")]),
-        ("uvx ruff check", [("pypi", "ruff"), ("pypi", "check")]),
-        ("cargo install fd-find --locked", [("cargo", "fd-find")]),
-        ('[dependencies]\ntokio = { version = "1", features = ["full"] }', [("cargo", "tokio")]),
-        ("gem install jekyll bundler", [("rubygems", "jekyll"), ("rubygems", "bundler")]),
-        ('source "x"\ngem "rails", "~> 8"', [("rubygems", "rails")]),
-        ("composer require --dev phpunit/phpunit", [("packagist", "phpunit/phpunit")]),
-        ("composer require phpunit", []),
-        ("dotnet add package Serilog", [("nuget", "Serilog")]),
-        ("dotnet tool install -g dotnet-ef", [("nuget", "dotnet-ef")]),
-        ('implementation("com.squareup:okhttp:5.0")', [("maven", "com.squareup:okhttp")]),
-        ("<groupId>g.h</groupId>\n  <artifactId>a-b</artifactId>", [("maven", "g.h:a-b")]),
-        ("implementation(platform('g:a-bom:1')) api 'g:a'", [("maven", "g:a")]),
-        ("[![v](https://img.shields.io/nuget/v/Serilog.svg)](https://x)", [("nuget", "Serilog")]),
-        ("[gem](https://rubygems.org/gems/jekyll)", [("rubygems", "jekyll")]),
-        ("https://central.sonatype.com/artifact/org.a/b-core/1.0", [("maven", "org.a:b-core")]),
-        ("pip install git+https://github.com/o/a ./local -r req/x.txt <name>", []),
-        ("We do not npm anything; see pipx.", []),
-    ],
-)
+README_CASES = [  # every ecosystem before Hex and pub.dev
+    ("```sh\nnpm install --save-dev @o/a@1.2 react\n```", [("npm", "@o/a"), ("npm", "react")]),
+    ("Run `npx create-app@latest my-app`", [("npm", "create-app"), ("npm", "my-app")]),
+    ("pip install 'typer[all]>=0.9'", [("pypi", "typer")]),
+    ("python -m pip install -U rich", [("pypi", "rich")]),
+    ("uv tool install ruff@latest  # global", [("pypi", "ruff")]),
+    ("uvx ruff check", [("pypi", "ruff"), ("pypi", "check")]),
+    ("cargo install fd-find --locked", [("cargo", "fd-find")]),
+    ('[dependencies]\ntokio = { version = "1", features = ["full"] }', [("cargo", "tokio")]),
+    ("gem install jekyll bundler", [("rubygems", "jekyll"), ("rubygems", "bundler")]),
+    ('source "x"\ngem "rails", "~> 8"', [("rubygems", "rails")]),
+    ("composer require --dev phpunit/phpunit", [("packagist", "phpunit/phpunit")]),
+    ("composer require phpunit", []),
+    ("dotnet add package Serilog", [("nuget", "Serilog")]),
+    ("dotnet tool install -g dotnet-ef", [("nuget", "dotnet-ef")]),
+    ('implementation("com.squareup:okhttp:5.0")', [("maven", "com.squareup:okhttp")]),
+    ("<groupId>g.h</groupId>\n  <artifactId>a-b</artifactId>", [("maven", "g.h:a-b")]),
+    ("implementation(platform('g:a-bom:1')) api 'g:a'", [("maven", "g:a")]),
+    ("[![v](https://img.shields.io/nuget/v/Serilog.svg)](https://x)", [("nuget", "Serilog")]),
+    ("[gem](https://rubygems.org/gems/jekyll)", [("rubygems", "jekyll")]),
+    ("https://central.sonatype.com/artifact/org.a/b-core/1.0", [("maven", "org.a:b-core")]),
+    ("pip install git+https://github.com/o/a ./local -r req/x.txt <name>", []),
+    ("We do not npm anything; see pipx.", []),
+]
+HEX_PUB_CASES = [
+    (
+        "flutter pub add flutter_riverpod riverpod_annotation",
+        [("pub", "flutter_riverpod"), ("pub", "riverpod_annotation")],
+    ),
+    (
+        "dart pub add dev:build_runner drift:^2.20.0 --dev",
+        [("pub", "build_runner"), ("pub", "drift")],
+    ),
+    ("dependencies:\n  dio: ^5.9.0\n  path: any", [("pub", "dio")]),
+    (
+        "[![pub](https://img.shields.io/pub/v/bloc.svg)](https://pub.dev/packages/bloc)",
+        [("pub", "bloc"), ("pub", "bloc")],
+    ),
+    (
+        'def deps do\n  [\n    {:jason, "~> 1.4"},\n    {:req, ">= 0.5.0-rc.1"}',
+        [("hex", "jason"), ("hex", "req")],
+    ),
+    ('{:phoenix, github: "phoenixframework/phoenix"}', []),
+    (
+        "[![Hex](https://img.shields.io/hexpm/v/oban.svg)](https://hex.pm/packages/oban)",
+        [("hex", "oban"), ("hex", "oban")],
+    ),
+]
+
+
+@pytest.mark.parametrize(("readme", "names"), README_CASES + HEX_PUB_CASES)
 def test_names_in_install_commands(readme, names):
     assert list(ownership.readme_names(readme)) == names
 
 
 def test_manifest_names_come_first_and_count_once():
     stated = ownership.stated(
-        {"pyproject.toml": '[project]\nname = "My_Tool"\n'}, "pip install my-tool\nnpm i my-tool"
+        {"pyproject.toml": '[project]\nname = "My_Tool"\n'},
+        "pip install my-tool\nnpm i my-tool",
+        "o/x",
     )
     assert stated == [Stated("pypi", "My_Tool", "manifest"), Stated("npm", "my-tool", "readme")]
 
@@ -122,3 +155,30 @@ def test_a_package_name_cannot_be_a_link():
     package = {"name": "x[y](https://evil.example)", "manager": "go", "confirmed_by": "manifest"}
     text = "\n".join(ownership.lines([{"name": "o/r", "packages": [package]}]))
     assert r"x\[y\]\(https://evil.example\) (go" in text
+
+
+def test_the_name_of_the_repository_goes_first_among_the_readme_names_of_its_ecosystem():
+    readme = "[c](https://pub.dev/packages/cronet_http) [h](https://pub.dev/packages/http)"
+    found = ownership.stated({}, readme + "\nnpm i x", "dart-lang/http")
+    assert [item.name for item in found] == ["x", "http", "cronet_http"]
+
+
+def test_a_manifest_name_stays_before_the_name_of_the_repository_in_the_readme():
+    found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add bloc", "o/bloc")
+    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "bloc", "readme")]
+
+
+@pytest.mark.parametrize(("readme", "names"), README_CASES)
+def test_the_name_of_the_repository_moves_no_name_of_another_ecosystem(readme, names):
+    """On every README of the existing ecosystems: without a name equal to the repository's the
+    order is the one of the README; with one, it only changes places within its ecosystem."""
+    assert [(i.ecosystem, i.name) for i in ownership.stated({}, readme, "o/unrelated")] == names
+    for ecosystem, name in names:
+        found = ownership.stated({}, readme, f"o/{name.rsplit('/', 1)[-1]}")
+        assert [item.ecosystem for item in found] == [item[0] for item in names]
+        assert next(i.name for i in found if i.ecosystem == ecosystem) == name
+
+
+def test_hex_and_pub_names_have_no_hyphen():
+    assert ownership.likely_names("pub", "o/Flutter-Foo.dart") == ["flutter_foo_dart"]
+    assert ownership.likely_names("npm", "o/a")[0] == "a"

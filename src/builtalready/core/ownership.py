@@ -24,6 +24,8 @@ MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosy
     "Cargo.toml": "cargo",
     "go.mod": "go",
     "composer.json": "packagist",
+    "mix.exs": "hex",
+    "pubspec.yaml": "pub",
 }
 HOMEBREW = ("brew", "brew --cask")
 PROOF = {
@@ -43,6 +45,7 @@ COMMANDS = (  # ecosystem, command with a subcommand or a runner, the packages a
     ("rubygems", r"(?:gem\s+install|bundle\s+add)"),
     ("packagist", r"composer\s+(?:global\s+)?(?:require|create-project)"),
     ("nuget", r"(?:dotnet\s+(?:add\s+(?:\S+\s+)?package|tool\s+install)|Install-Package)"),
+    ("pub", r"(?:flutter|dart)\s+pub\s+add"),
 )
 INSTALL = re.compile(
     "|".join(rf"(?<![\w/-])(?P<c{i}>{command})\s+" for i, (_, command) in enumerate(COMMANDS))
@@ -54,6 +57,8 @@ DECLARED = (  # a dependency in a project file that the README shows
     ("rubygems", re.compile(r"(?m)^\s*gem\s+[\"']([\w.-]+)[\"']")),
     ("maven", re.compile(r"<groupId>([\w.-]+)</groupId>\s*<artifactId>([\w.-]+)</artifactId>")),
     ("maven", re.compile(r"(?:implementation|api|classpath)[\s(]+[\"']([\w.-]+):([\w.-]+)[:\"']")),
+    ("hex", re.compile(r"\{:(\w+),\s*\"[~>=<\s]*\d")),  # {:jason, "~> 1.4"}
+    ("pub", re.compile(r"(?m)^\s+([a-z]\w*):\s*\^\d")),  # pubspec.yaml: `  dio: ^5.9.0`
 )
 VENDOR_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
 PAGES = (  # a link to the package's page or its version badge
@@ -67,10 +72,22 @@ PAGES = (  # a link to the package's page or its version badge
         re.compile(r"(?:packagist\.org/packages|shields\.io/packagist/v)/([\w.-]+/[\w.-]+)"),
     ),
     ("maven", re.compile(r"(?:/artifact|shields\.io/maven-central/v)/([\w.-]+)/([\w.-]+)")),
+    ("hex", re.compile(r"(?:hex\.pm/packages|shields\.io/hexpm/v)/(\w+)")),
+    (
+        "pub",
+        re.compile(r"(?:pub\.dev/packages|pub\.dartlang\.org/packages|shields\.io/pub/v)/(\w+)"),
+    ),
 )
 BADGE_END = re.compile(r"(?:\.svg|\.png|\.json)$")
 SETUP_PY_NAME = re.compile(r"\bname\s*=\s*[\"']([\w.-]+)[\"']")
 GO_MODULE = re.compile(r"(?m)^module\s+(\S+)")
+MIX_PACKAGE = re.compile(
+    r"(?:package:\s*|defp?\s+package(?:\(\))?\s+do\s*)\[[^\]]*?\bname:\s*\"(\w+)\""
+)
+MIX_APP = re.compile(r"\bapp:\s*:(\w+)")  # the Hex name, unless `package` names another
+PUB_NAME = re.compile(r"(?m)^name:\s*[\"']?([a-z]\w*)")
+PUB_PRIVATE = re.compile(r"(?m)^publish_to:\s*[\"']?none\b")  # never published
+PUB_ARGUMENT = re.compile(r"(?:dev:|override:)?(\w+)(?::\S*)?")  # dev:name, name:^1.2
 
 
 Package = dict[str, str | None]  # manager, name, confirmed_by
@@ -106,6 +123,14 @@ def _npm_names(text: str) -> list[Any]:
     return [] if data.get("private") else [data.get("name")]  # private: never published
 
 
+def _mix_names(text: str) -> list[Any]:
+    return (MIX_PACKAGE.findall(text) or MIX_APP.findall(text))[:1]
+
+
+def _pub_names(text: str) -> list[Any]:
+    return [] if PUB_PRIVATE.search(text) else PUB_NAME.findall(text)[:1]
+
+
 READERS: dict[str, Callable[[str], list[Any]]] = {
     "package.json": _npm_names,
     "pyproject.toml": _toml_names,
@@ -114,6 +139,8 @@ READERS: dict[str, Callable[[str], list[Any]]] = {
     "setup.py": SETUP_PY_NAME.findall,
     "go.mod": GO_MODULE.findall,
     "composer.json": lambda text: [json.loads(text).get("name")],
+    "mix.exs": _mix_names,
+    "pubspec.yaml": _pub_names,
 }
 
 
@@ -126,6 +153,17 @@ def manifest_names(file: str, text: str) -> list[str]:
     return [name for name in names if isinstance(name, str) and name]
 
 
+def _argument_name(ecosystem: str, word: str) -> str | None:
+    """The package name in one word after an install command; None for an option, path, address
+    or placeholder."""
+    if ecosystem == "pub":
+        found = PUB_ARGUMENT.fullmatch(word.strip("\"'(),"))
+        return found[1] if found else None
+    name = re.split(r"[\[=>~!]|(?<=.)@", word.strip("\"'(),:"), maxsplit=1)[0]
+    valid = VENDOR_NAME if ecosystem == "packagist" else NAME
+    return name if valid.fullmatch(name) else None
+
+
 def readme_names(readme: str) -> Iterator[tuple[str, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
@@ -133,9 +171,7 @@ def readme_names(readme: str) -> Iterator[tuple[str, str]]:
         ecosystem = COMMANDS[int((found.lastgroup or "c0")[1:])][0]
         arguments = ARGUMENTS.match(readme, found.end())
         for word in (arguments[0] if arguments else "").split():
-            name = re.split(r"[\[=>~!]|(?<=.)@", word.strip("\"'(),:"), maxsplit=1)[0]
-            valid = VENDOR_NAME if ecosystem == "packagist" else NAME
-            if valid.fullmatch(name):  # not an option, path, address or placeholder
+            if name := _argument_name(ecosystem, word):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):
         for found in line.finditer(readme):
@@ -144,26 +180,46 @@ def readme_names(readme: str) -> Iterator[tuple[str, str]]:
                 yield ecosystem, name
 
 
-def stated(manifests: dict[str, str], readme: str) -> list[Stated]:
-    """The packages the repository itself names: its manifests first, then its README."""
+def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
+    """The packages the repository itself names: its manifests first, then its README, where the
+    name of the repository goes first within its ecosystem (`_main_first`)."""
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
         for name in manifest_names(file, manifests.get(file, ""))
     ]
-    names += [Stated(ecosystem, name, "readme") for ecosystem, name in readme_names(readme)]
+    in_readme = [Stated(ecosystem, name, "readme") for ecosystem, name in readme_names(readme)]
+    names += _main_first(in_readme, repo)
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
         first.setdefault((item.ecosystem, normal(item.ecosystem, item.name)), item)
     return list(first.values())[:STATED]
 
 
+def _main_first(names: list[Stated], repo: str) -> list[Stated]:
+    """A name equal to the repository's takes the place of the first name of its ecosystem; every
+    other name keeps its order (a README may name a side package first: `cronet_http` before
+    `http` in dart-lang/http)."""
+    groups: dict[str, list[Stated]] = {}
+    for item in names:
+        groups.setdefault(item.ecosystem, []).append(item)
+    main = repo.rsplit("/", 1)[-1]
+
+    def is_side(item: Stated) -> bool:
+        return normal(item.ecosystem, item.name) != normal(item.ecosystem, main)
+
+    places = {ecosystem: iter(sorted(items, key=is_side)) for ecosystem, items in groups.items()}
+    return [next(places[item.ecosystem]) for item in names]
+
+
 def likely_names(ecosystem: str, repo: str) -> list[str]:
     """Names a package of `owner/name` may have if the repository does not say it: `next` for
-    vercel/next.js, `vue` for vuejs/core, `@scope/name`."""
+    vercel/next.js, `vue` for vuejs/core, `@scope/name`; Hex and pub.dev names use `_`."""
     if ecosystem == "packagist":
         return [repo.lower()]
     owner, name = repo.lower().split("/")
+    if ecosystem in ("hex", "pub"):
+        return [re.sub(r"[-.]", "_", name)]
     names = (name, name.removesuffix(".js"), f"@{owner}/{name}", owner, owner.removesuffix("js"))
     return list(dict.fromkeys(names))
 
