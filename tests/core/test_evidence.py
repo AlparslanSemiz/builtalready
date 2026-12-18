@@ -225,8 +225,8 @@ def test_exclusion_proof_must_name_the_excluded_thing(quote, state):
         ("not GPL licensed", "must", "Apache-2.0", "met"),
         ("copyleft license", "must_not", "LGPL-2.1", "violated"),
         ("MIT license", "must", "MIT", "met"),
-        ("AGPL licensed", "must_not", "NOASSERTION", None),  # unknown license: quote rule
-        ("AGPL licensed", "must_not", "none", None),
+        ("AGPL licensed", "must_not", "NOASSERTION", "unknown"),  # GitHub does not know it
+        ("AGPL licensed", "must_not", "none", "unknown"),
         ("works with Apache and nginx", "must", "MIT", None),  # a server name, not a license
         ("transmits data", "must", "MIT", None),
     ],

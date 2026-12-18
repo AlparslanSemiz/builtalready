@@ -84,6 +84,10 @@ inner part of it. builtalready asks the repository first (its manifest, the inst
 that the registry points back. On 44 repositories it had not seen before, the most downloaded package was the right one for
 31 and this rule for 39; after fixing the causes of the misses 43, and one marked as not confirmed.
 
+**Defaults for a project.** A `builtalready.toml` in the repository says once what holds for every search there: language,
+platform, allowed or refused licenses and your own registry; your own file can add conditions in words
+([configuration](docs/configuration.md)).
+
 Other commands: `builtalready chose <owner/name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
 `builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options.

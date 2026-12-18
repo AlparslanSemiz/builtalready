@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import query_conditions, spec_rules
+from builtalready.core import defaults, query_conditions, spec_rules
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import catalog
@@ -119,6 +119,20 @@ def from_arguments(
     if given is not None and not (args.query or args.in_house):
         args.query = given["job"] or None
     return given
+
+
+def with_defaults(given: spec_rules.Spec | None, values: dict[str, Any]) -> spec_rules.Spec:
+    """The caller's spec with the defaults of the configuration files (`core.defaults`): a
+    language or platform of the call wins, the call's conditions come first. Raise `ValueError`
+    if both together break a limit of the schema."""
+    spec = spec_rules.merge(spec_rules.from_input(defaults.spec_input(values)), given)
+    for field, limit in _limits().items():
+        if len(spec[field]) > limit:
+            raise ValueError(
+                f"{field}: the call and the configuration files give {len(spec[field])} "
+                f"conditions, at most {limit}"
+            )
+    return spec
 
 
 def _json(path: str) -> dict[str, Any]:
