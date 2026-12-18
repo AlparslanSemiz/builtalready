@@ -33,6 +33,9 @@ SYSTEMS = {  # main language of a repository: package ecosystem (name at ecosyst
     "Java": "maven",
     "Kotlin": "maven",
     "Scala": "maven",
+    "Elixir": "hex",
+    "Erlang": "hex",
+    "Dart": "pub",
 }
 CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"

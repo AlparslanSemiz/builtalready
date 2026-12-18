@@ -24,7 +24,8 @@ def as_date(text: object) -> date | None:
 
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
     """Return notes that push a candidate down without eliminating it: archived, no update for 2
-    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents)."""
+    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents), a
+    retired latest version (Hex) or a discontinued package (pub.dev)."""
     last = last_date(candidate)
     stars = candidate.get("stars")
     sign_of_use = any(
@@ -38,6 +39,8 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("no license detected", candidate.get("license") == "none"),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
         ("no sign of use", isinstance(stars, int) and stars < 20 and not sign_of_use),
+        ("the latest version is retired", candidate.get("package_status") == "retired"),
+        ("the package is discontinued", candidate.get("package_status") == "discontinued"),
     ]
     return [note for note, applies in checks if applies]
 
