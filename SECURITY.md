@@ -21,12 +21,15 @@ Only the latest version gets fixes.
 |---|---|
 | GitHub, Hacker News, npm, crates.io | the query or search terms made from it |
 | GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
+| ghcr.io, Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
 | OpenAI or Anthropic, through their CLI, if you use a model | the query and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query, never text of candidates |
 
 There is no telemetry. The user agent is neutral. Only `PATH`, `HOME`, `LANG` and `USER` are passed to a model CLI. Logins
-stay in the official CLIs; builtalready never reads or stores a token.
+stay in the official CLIs; builtalready never reads or stores a login token. The only token it handles is ghcr.io's
+anonymous pull token for a public image: it is kept in memory for the one request that lists the image's tags, and never
+stored, logged or cached.
 
 ## How model calls are contained
 

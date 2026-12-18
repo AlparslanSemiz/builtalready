@@ -8,6 +8,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Added
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
+- Container images of self-hosted services (`images` in the JSON, after the packages in the table). An image in the
+  repository owner's own ghcr.io namespace that has a tag is `confirmed_by: "owner"` ("published by the GitHub owner"); an
+  image that the repository's README or compose file names, that the registry has and that carries the project's name is
+  `stated_in: "readme"` or `"compose"` and not confirmed. Client libraries, exporters and forks do not get the image of the
+  server they talk to or copy. The registries ghcr.io, Docker Hub and quay.io are asked for at most 3 s and 40 requests
+  per search.
 
 ### Changed
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when

@@ -42,6 +42,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
 | `license` | SPDX id, `none` or `NOASSERTION` |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
+| `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard, if deps.dev has one |
@@ -70,6 +71,21 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `homebrew` | the formula or cask is in the reviewed Homebrew index |
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
+
+## Images
+
+For a self-hosted service the thing to install is a container image (first 10 candidates, at most 3 each, owner-confirmed
+first). `name` always has the registry (`ghcr.io/immich-app/immich-server`, `docker.io/library/redis`); `tag` is there only
+if the repository's text uses one other than `latest` (an image without `latest` cannot be pulled by its bare name).
+Only ghcr.io, Docker Hub, quay.io and lscr.io are asked; an image on another registry is not shown.
+
+| Field | Meaning |
+|---|---|
+| `confirmed_by: "owner"` | the image is in `ghcr.io/<owner>/` of the repository's own GitHub owner (only that account can publish there) and the registry lists a tag; its name is the repository's, the owner's (for a repository called `core`, `server` and the like), or one the repository's own text names |
+| `confirmed_by: null` with `stated_in: "readme"` or `"compose"` | the repository's README or compose file names the image, the registry has it, and its name is the project's (the repository name is a whole word of the image's name). Weaker than a confirmed package: nothing on the registry's side points back. A fork gets none |
+
+`stated_in` is also set on an owner-confirmed image that the text names; a missing key means "not stated". A Docker Hub
+image not updated for three years is not shown.
 
 ## Judge
 

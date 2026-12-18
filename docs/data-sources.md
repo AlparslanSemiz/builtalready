@@ -18,6 +18,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | deps.dev | OpenSSF Scorecard; latest version of a package, its known vulnerabilities and its (signed) source repository | CC BY 4.0 |
 | Packagist | repository of a PHP package | public metadata |
 | hex.pm, pub.dev | repository, latest release and its state (retired, discontinued) of an Elixir, Erlang or Dart package | public APIs |
+| ghcr.io, Docker Hub, quay.io | whether a container image exists (ghcr.io: an anonymous pull token and the first tag; Docker Hub: its last update) | public registry APIs |
 | npm, pypistats.org and pub.dev download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
 ## What is redistributed
