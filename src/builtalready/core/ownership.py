@@ -22,7 +22,7 @@ import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from builtalready.core import hex_pub
+from builtalready.core import hex_pub, images
 from builtalready.core.parsing import Candidate, cell, free_text
 
 MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
@@ -258,7 +258,7 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
 
 
 def lines(candidates: list[Candidate]) -> list[str]:
-    """The table lines with the package names of the first candidates."""
+    """The table lines with the package names and container images of the first candidates."""
     rows = []
     for candidate in candidates[:SHOWN]:
         names = [
@@ -266,6 +266,6 @@ def lines(candidates: list[Candidate]) -> list[str]:
             + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
             + ")"
             for package in candidate.get("packages", [])
-        ]
+        ] + images.labels(candidate)
         rows += [f"- {cell(candidate['name'])}: {' · '.join(names)}"] if names else []
     return ["", "Packages:", *rows] if rows else []
