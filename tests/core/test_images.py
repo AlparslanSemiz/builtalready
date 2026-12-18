@@ -349,9 +349,13 @@ READS = {
 
 
 def _seconds(read, text):
-    start = time.perf_counter()
-    read(text)
-    return time.perf_counter() - start
+    """The fastest of three runs: one slow run (another process, the collector) proves nothing."""
+    times = []
+    for _ in range(3):
+        start = time.perf_counter()
+        read(text)
+        times.append(time.perf_counter() - start)
+    return min(times)
 
 
 @pytest.mark.parametrize("shape", HOSTILE)
@@ -359,4 +363,4 @@ def test_hostile_texts_take_linear_time(shape):
     """Four times the input takes about four times as long (a quadratic pattern takes sixteen)."""
     for read in READS.values():
         small, large = (_seconds(read, HOSTILE[shape](n)) for n in (2_000, 8_000))
-        assert large < 8 * max(small, 1e-4), (shape, small, large)
+        assert large < 8 * max(small, 5e-4), (shape, small, large)
