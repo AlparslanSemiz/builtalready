@@ -36,7 +36,8 @@ DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to 
 def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) -> None:
     """Write `packages` to the first `CHECKED` candidates; their confirmed package also renews
     the release date, known vulnerabilities and downloads. Their container images are found at
-    the same time (`container_images`). A read that fails is a note."""
+    the same time (`container_images`); the packages are written without waiting for them. A read
+    that fails is a note."""
     chosen = [
         candidate
         for candidate in candidates[:CHECKED]
@@ -57,10 +58,20 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
                 for candidate in chosen
             ]
         )
+        _write(chosen, answers, brewed, unavailable)
         try:
             unavailable.update(pictured.result())
         except errors.ERRORS as error:  # images never hold up the package names
             unavailable["images/step"] = errors.reason_of(error)[:120]
+
+
+def _write(
+    chosen: list[parsing.Candidate],
+    answers: list[Future[list[Package]]],
+    brewed: dict[str, Package],
+    unavailable: dict[str, str],
+) -> None:
+    """Write the packages of each candidate; a failed read is a note."""
     for candidate, answer in zip(chosen, answers, strict=True):
         found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
         try:
@@ -77,7 +88,8 @@ def _images(
     """Start the image step at once, next to the package names: compose files in their own
     batch, READMEs once the prefetch has put them into the run memory."""
     started = time.monotonic()
-    texts = pool.submit(container_images.repository_texts, [c["name"] for c in chosen])
+    names = [c["name"] for c in chosen if not c.get(container_images.DONE)]
+    texts = pool.submit(container_images.repository_texts, names)
 
     def readme(name: str) -> str:
         readmes.result()
