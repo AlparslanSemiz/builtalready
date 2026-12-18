@@ -19,7 +19,7 @@ from builtalready.eval import exam
 from builtalready.infra import files
 from builtalready.llm import expansion
 from builtalready.search import pipeline
-from builtalready.sources import catalog
+from builtalready.sources import catalog_names
 from tests.conftest import stops
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
@@ -64,9 +64,9 @@ def env(tmp_path, monkeypatch):
         lambda text, ask=None, fresh=False: expansion.Answer(SUGGESTION, "", "codex", []),
     )
     monkeypatch.setattr(
-        catalog,
+        catalog_names,
         "resolve_names",
-        lambda names, groups: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
+        lambda names, groups, **_: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
     )
     (tmp_path / "s.toml").write_text(EXAM, encoding="utf-8")
     return tmp_path

@@ -38,7 +38,10 @@ sequenceDiagram
         P->>M: one question: search terms and tool names
         P->>S: GitHub search, Hacker News, npm, crates.io, Homebrew, catalog, need texts
     end
-    M->>S: the suggested search terms; suggested names are looked up, never trusted
+    par
+        M->>S: the suggested search terms
+        M->>S: suggested names: in the catalogs; an owner/name the frozen catalog lacks is read on GitHub (one batched request per 5 names, at most 2) and must pass the gate
+    end
     S->>P: candidates, merged by repository
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels

@@ -12,7 +12,7 @@ import pytest
 from builtalready.core import parsing
 from builtalready.eval import arms
 from builtalready.llm import expansion
-from builtalready.sources import catalog
+from builtalready.sources import catalog_names
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
 
@@ -64,14 +64,16 @@ def test_names_baseline_skips_the_search_and_is_unmeasured_without_a_catalog(
     calls = []
     o = meter(suggestion, calls)
     monkeypatch.setattr(
-        catalog, "resolve_names", lambda names, groups: [candidate("o/" + names[1])]
+        catalog_names, "resolve_names", lambda names, groups, **_: [candidate("o/" + names[1])]
     )
     assert [a["name"] for a in o.result("sentence-names", SENTENCE)["candidates"]] == ["o/name2"]
     assert calls == []  # no search pipeline
     monkeypatch.setattr(
-        catalog,
+        catalog_names,
         "resolve_names",
-        lambda *_: (_ for _ in ()).throw(arms.NotApplicable("no catalog file on this machine")),
+        lambda *_, **__: (_ for _ in ()).throw(
+            arms.NotApplicable("no catalog file on this machine")
+        ),
     )
     assert "catalog" in o.result("sentence-names", SENTENCE)["unavailable"]
     assert o.result("sentence-names", "short") == o.result(
@@ -103,7 +105,7 @@ def test_query_baseline_drops_a_repository_that_a_subquery_found_missing(suggest
         return original(text, is_open) | ({"not_found": ["o/original"]} if text == "q1" else {})
 
     o = arms.Meter(scan, {"https": 0, "gh": 0, "model": 0})
-    monkeypatch.setattr(catalog, "resolve_names", lambda *_: [])
+    monkeypatch.setattr(catalog_names, "resolve_names", lambda *_: [])
     assert [a["name"] for a in o.result("sentence-query", SENTENCE)["candidates"]] == ["o/query"]
 
 
