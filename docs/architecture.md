@@ -44,8 +44,15 @@ sequenceDiagram
     P->>P: rank, fill the last slots from small-tool channels
     P->>M: which of up to 85 candidates do the job? (name and description only)
     P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
+    P->>P: inside those that do the job and inside those that do a part, little-used repositories last
     P->>U: table or JSON, with everything that was unavailable
 ```
+
+The order after the check: tools that do the job, then tools that do a part, then the others as they were. Inside each of
+the first two groups, neglected tools and repositories that hardly anybody uses stand last. Little use (`core/use_order.py`)
+is a known number of stars under 50 and no other sign: 10,000 downloads a month (3,000 for a crate), a dependent, a list, a
+Homebrew formula or a need text. Unknown stars are no penalty. This last step runs after the package facts are read, so it
+sees the final measures.
 
 The small-tool channels are local files: the main catalog without stars, the fresh catalog, the hub index and the semantic
 index (if it was built). They start as soon as the model answers and run, at most four scans at a time, while its

@@ -19,13 +19,13 @@ from typing import Any
 
 from builtalready.core import quality
 from builtalready.core.output_types import Match
+from builtalready.core.use_order import HELPFUL
 from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
 # rows of the extra channels after the first `CHECKED` (today's pool, then the other queries')
 EXTRA = 60
 TIMEOUT = 25  # seconds per family
-HELPFUL = ("yes", "part")
 JUDGED_MIN, JUDGED_MAX, UNSCREENED_MAX = 8, 30, 60  # candidates for the judge of a deep search
 VERSION = "1"  # bump when the prompt changes
 PROMPT = """A developer needs: {need}
@@ -81,7 +81,8 @@ def pool(result: dict[str, Any]) -> list[dict[str, Any]]:
 def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:
     """Order the list of a quick search: candidates that do the job (neglected ones last, as behind
     the judge), those that do a part, then all others as they were. Each one that was asked about
-    gets its `match` (`yes`, `part` or `no`)."""
+    gets its `match` (`yes`, `part` or `no`). The pipeline puts little-used rows last inside both
+    groups once their measures are final (`use_order.little_used_last`)."""
     helpful = _helpful(result, pool(result), ask)
     if helpful is None:
         return

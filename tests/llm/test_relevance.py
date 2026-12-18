@@ -126,6 +126,25 @@ def test_a_quick_search_with_a_model_ends_with_the_check_and_one_without_does_no
     assert "match" not in plain[0] and len(asked) == 1
 
 
+def test_a_quick_search_puts_a_little_used_tool_after_a_used_one_of_its_group(
+    empty_network, monkeypatch
+):
+    items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
+             for name, stars in (("small", 30), ("used", 4000))]  # fmt: skip
+    for module in (pipeline, pipeline.remote_search):
+        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+
+    def ask(prompt):  # the small one is named first
+        rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
+        ids = {row["name"]: row["id"] for row in rows}
+        return {"yes": [ids["o/small"], ids["o/used"]], "part": []}
+
+    monkeypatch.setattr(calls, "asker", lambda *_: ask)
+    suggestion = {"queries": ["meeting scheduler"], "names": []}
+    found = pipeline.scan("book meetings", model=suggestion)["candidates"]
+    assert [c["name"] for c in found] == ["o/used", "o/small"]
+
+
 def test_the_pool_takes_each_channel_row_once_in_list_order_up_to_the_limit():
     names = [f"o/a{i}" for i in range(relevance.CHECKED + relevance.EXTRA + 10)]
     result = _result(*names)

@@ -11,7 +11,14 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import github_urls, judging, name_guesses, query_conditions, render
+from builtalready.core import (
+    github_urls,
+    judging,
+    name_guesses,
+    query_conditions,
+    render,
+    use_order,
+)
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.ranking import demote_dead, rank_all, term_groups
 from builtalready.infra import concurrency, errors, progress
@@ -150,6 +157,8 @@ def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, dep
         result["candidates"] = demote_dead(result["candidates"], today)
     if depsdev:
         _score(result)
+    if not judged:  # only now are stars, downloads and package facts final
+        result["candidates"] = use_order.little_used_last(result["candidates"])
 
 
 def _score(result: Result) -> None:
