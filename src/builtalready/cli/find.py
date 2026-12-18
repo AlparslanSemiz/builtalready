@@ -14,7 +14,7 @@ from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.parsing import sanitize
 from builtalready.core.spec_rules import CHOICES, Spec, is_given
 from builtalready.eval import exam
-from builtalready.infra import config, errors, paths, progress
+from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
@@ -87,6 +87,11 @@ def _run(argv: list[str] | None) -> None:
         with config.ignored():
             _measure(args)
         return
+    with github_quota.limited_waits():  # a search answers in time; measurements stay patient
+        _search(parser, args)
+
+
+def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     # The spec from the caller (without a query, its job becomes the query).
     given = need_spec.from_arguments(parser, args)
     options.verify(parser, args)

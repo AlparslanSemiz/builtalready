@@ -72,6 +72,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
+- A quick search no longer hangs when another process with the same GitHub login keeps the search quota (30 calls a
+  minute) used up. Every search call waited up to a minute for the quota, without a limit for the run: one quick search
+  took 39 minutes. Now the quota waits of a search take at most 65 s together; after that its GitHub calls fail at
+  once, the search returns what the local catalogs and other sources found, and the result is incomplete (exit code 3)
+  with one reason: "GitHub quota used up, probably by other searches on this login (waited N s)". Each wait still
+  prints its line on standard error. Builders, the news scan and exams keep waiting as long as the quota needs.
 - A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
   8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
   (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider

@@ -4,12 +4,11 @@ through `builtalready.infra.github_cli`, with a list of arguments."""
 
 import contextlib
 import dataclasses
+import functools
 import http.client
 import json
-import math
 import re
 import subprocess
-import sys
 import threading
 import time
 import urllib.error
@@ -19,35 +18,26 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from builtalready.infra.github_cli import gh, is_installed
+from builtalready.infra.github_quota import (
+    QUOTA_CAP,
+    QUOTA_WAIT,
+    SEARCH,
+    SEARCH_LOCK,
+    UsedUp,
+    take_slot,
+    wait_for_quota,
+)
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
 DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
 # Seconds per request in total (connect, headers and body; +1 s for each MB of the body limit).
 # Every socket read is limited by the time left, so a server that drips bytes cannot hold the run.
 REQUEST_TIMEOUT, CHUNK = 30, 64 * 1024
-SEARCH_INTERVAL = 2.1  # seconds between calls if the search quota cannot be read (30 calls/minute)
-QUOTA_WAIT = 30  # seconds before the single retry after a quota error (the window is a minute)
-QUOTA_CAP = 65  # seconds: the longest wait for a quota reset (the window is 60 s)
 CONCURRENCY_MAX = 8  # most requests at once (GitHub's secondary limit punishes bursts)
 CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name
-SEARCH_LOCK = threading.Lock()
 HOLDER = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
 LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
-
-
-@dataclasses.dataclass
-class Quota:
-    """Search quota: the remaining calls the server reported (None: unknown), the reset time
-    (epoch) and, while the quota is unknown, the time of the last search (monotonic)."""
-
-    remaining: int | None = None
-    reset: float = 0.0
-    last: float = 0.0
-    unreachable: bool = False  # `rate_limit` failed with a network or server error: no waiting
-
-
-SEARCH = Quota()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -176,13 +166,6 @@ def _is_quota(path: str, error: Unavailable) -> bool:
     return info.state == 403 and (secondary or search)
 
 
-def wait(seconds: float) -> None:
-    """Sleep for a quota wait, after telling stderr why and how long (no silent waiting)."""
-    if seconds > 0:
-        print(f"GitHub quota: {math.ceil(seconds)} s wait", file=sys.stderr)
-        time.sleep(seconds)
-
-
 def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
     """Read the body in chunks (`read1`: one socket read, as much as has arrived), at most
     `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes."""
@@ -198,20 +181,28 @@ def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable
 
 def github(path: str, param: dict[str, str | int] | None = None, raw: bool = False) -> str:
     """GitHub REST GET: through `gh` if it is installed (logged in, higher rate limit), else
-    keyless. A search call takes a unit of the search quota first (`_await_search_slot`), so
+    keyless. A search call takes a unit of the search quota first (`github_quota.take_slot`), so
     concurrent calls take turns. If the quota is exceeded anyway (another process may use the
     same identity; 429 and the secondary limit on every path), it waits for Retry-After (at
-    most `QUOTA_CAP`) or `QUOTA_WAIT` and tries once more."""
+    most `QUOTA_CAP`) or `QUOTA_WAIT` and tries once more. A quota wait beyond the budget of the
+    run (`github_quota.limited_waits`) is `Unavailable` at once."""
     try:
-        return _github(path, param or {}, raw)
+        return _with_retry(path, param or {}, raw)
+    except UsedUp as error:
+        raise Unavailable(str(error)) from error
+
+
+def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
+    try:
+        return _github(path, param, raw)
     except Unavailable as error:
         if not _is_quota(path, error):
             raise
         seconds = QUOTA_WAIT if error.wait is None else min(QUOTA_CAP, error.wait)
     with SEARCH_LOCK:
         SEARCH.reset = 0.0  # the server disagreed: read the quota again at the next search
-    wait(seconds)
-    return _github(path, param or {}, raw)
+    wait_for_quota(seconds)
+    return _github(path, param, raw)
 
 
 def _read_quota() -> None:
@@ -227,24 +218,6 @@ def _read_quota() -> None:
         SEARCH.remaining, SEARCH.reset, SEARCH.unreachable = None, time.time() + 60, True
     except FORMAT_ERRORS:
         SEARCH.remaining, SEARCH.reset, SEARCH.unreachable = None, time.time() + 60, False
-
-
-def _await_search_slot() -> None:
-    """Take one unit of the search quota. A renewed window means the quota is read again; with
-    none left, wait for the reset (at most `QUOTA_CAP`); with the quota unknown, wait the old
-    interval (not at all if the quota endpoint cannot be reached). Every sleep prints a line to
-    stderr first (`wait`)."""
-    with SEARCH_LOCK:
-        if time.time() >= SEARCH.reset:
-            _read_quota()
-        if SEARCH.remaining is not None and SEARCH.remaining <= 0:
-            wait(min(QUOTA_CAP, max(0.0, SEARCH.reset - time.time() + 1)))
-            _read_quota()
-        if SEARCH.remaining is not None:
-            SEARCH.remaining -= 1
-        elif not SEARCH.unreachable:
-            wait(max(0.0, SEARCH.last + SEARCH_INTERVAL - time.monotonic()))
-            SEARCH.last = time.monotonic()
 
 
 @contextlib.contextmanager
@@ -263,10 +236,11 @@ def in_turn() -> Iterator[None]:
 
 
 def _github(path: str, param: dict[str, str | int], raw: bool) -> str:
-    """One GitHub request. The search quota unit (`_await_search_slot`) is taken just before
+    """One GitHub request. The search quota unit (`github_quota.take_slot`) is taken just before
     sending (if the window renews while waiting, an old permission must not cause a double
     send)."""
-    permission = _await_search_slot if path.startswith("search/") else None
+    slot = functools.partial(take_slot, _read_quota)
+    permission = slot if path.startswith("search/") else None
     accepted = "application/vnd.github.raw" if raw else "application/vnd.github+json"
     if is_installed():
         args = ["api", "-X", "GET", path, "-H", f"Accept: {accepted}"]

@@ -222,6 +222,7 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     if budget["used"] or budget["skipped"]:
         result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
+    github_allowance.quota_used_up(result)  # quota waits used up: one reason, not one per query
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
