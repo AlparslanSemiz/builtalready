@@ -90,8 +90,8 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 |---|---|
 | `files` | list of `{scope, path}`: the files read; `scope` is `user`, `project` or `variable` (named by `BUILTALREADY_CONFIG`) |
 | `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
-| `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under …"); after a deep search they are in `spec` too |
-| `judged` | whether a judge checked the conditions in this search; `false` in a quick search |
+| `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
+| `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
 
 ## Exit codes
 

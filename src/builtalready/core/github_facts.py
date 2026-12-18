@@ -4,7 +4,7 @@ building and license. These fields are exact data, so no quote from the README i
 import re
 from collections.abc import Sequence
 
-from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, words_of
+from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, Tokens, is_valid, words_of
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
@@ -63,36 +63,75 @@ CLOSED_SOURCE = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
 EXACT_NAME = frozenset({"agpl", "gpl", "lgpl"})  # mean a license even without the word "license"
 
 
-def _requested_families(text: str) -> set[str]:
-    """Return the license families a condition names; empty if not about licenses ("Apache")."""
+UNKNOWN_LICENSE = frozenset({"", "?", "none", "noassertion", "other"})  # GitHub does not know it
+
+
+def _named_families(text: str) -> set[str]:
+    """Return the license families a text names: GPL, LGPL and AGPL always, the others only next
+    to the word "license" ("works with Apache" names a server)."""
     lowered = text.casefold()
     families = {
         found[1] for found in re.finditer(r"(?<![a-z0-9])" + LICENSE_FAMILY.pattern, lowered)
     }
-    if "licen" not in lowered and "copyleft" not in lowered:
-        families &= EXACT_NAME
-    elif re.search(r"permissive|liberal", lowered):
+    return families if "licen" in lowered or "copyleft" in lowered else families & EXACT_NAME
+
+
+def _requested_families(text: str, refusing: bool) -> set[str]:
+    """Return the license families a condition names; empty if not about licenses ("Apache").
+    Refusing the GPL refuses the AGPL too (it asks for more); allowing it does not allow the
+    AGPL."""
+    lowered, families = text.casefold(), _named_families(text)
+    if ("licen" in lowered or "copyleft" in lowered) and re.search(r"permissive|liberal", lowered):
         families |= FREE
     if "copyleft" in lowered:
         families |= COPYLEFT
-    return families | ({"agpl"} if "gpl" in families else set())  # no GPL means no AGPL either
+    return families | ({"agpl"} if refusing and "gpl" in families else set())
 
 
-def names_a_license(name: str) -> bool:
-    """Tell whether a license id or word ("Apache-2.0", "copyleft") names a license family that
-    `license_state` can check."""
-    return bool(_requested_families(f"license {name}"))
+def _refusing(text: str, kind: str) -> bool:
+    """A `must_not`, or a negated `must` ("not GPL licensed")."""
+    return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
+
+
+def is_license_condition(text: str) -> bool:
+    """Tell whether a condition is about license families (`license_state` decides it)."""
+    return bool(_requested_families(text, refusing=False))
 
 
 def license_state(text: str, kind: str, license_: object) -> str | None:
-    """Decide a license condition from GitHub's license: a matching `must` is met, else violated;
-    `must_not` and negated conditions ("not GPL") read the other way. None if not about licenses
-    or the license is unknown (NOASSERTION, none, ?): then the quote rule applies."""
-    family = LICENSE_FAMILY.match(str(license_ or "").casefold())
+    """Decide a license condition from GitHub's license: a license of a requested family meets a
+    `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
+    the other way. None if not about licenses or GitHub does not know the license (NOASSERTION,
+    none, ?): then only a quote that names a license decides (`quote_state`)."""
+    name = str(license_ or "").casefold()
+    family = LICENSE_FAMILY.match(name)
     if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
-    requested = _requested_families(text)
-    if not requested or family is None:
+    requested = _requested_families(text, _refusing(text, kind))
+    if not requested or name in UNKNOWN_LICENSE:
         return None
-    opposite = (kind == "must_not") != bool(NEGATED & set(words_of(text)))
-    return "met" if (family[1] in requested) != opposite else "violated"
+    wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
+    return "met" if wanted != _refusing(text, kind) else "violated"
+
+
+def quote_proof(condition: dict[str, str], quote: str, haystack: Tokens, name: str) -> str | None:
+    """The state a judge's quote proves for a license condition (`quote_state`), "" if nothing;
+    None if the condition is not about licenses."""
+    if (state := quote_state(condition, quote)) is None:
+        return None
+    return state if state != "unknown" and is_valid(quote, haystack, name) else ""
+
+
+def quote_state(condition: dict[str, str], quote: str) -> str | None:
+    """Decide a license condition from a quote of the README (when GitHub does not know the
+    license): the quote must name a license; one of a requested family counts as that license,
+    only others as another license. A negated quote ("no GPL code") or one that names no license
+    decides nothing ("unknown"). None if the condition is not about licenses."""
+    text, kind = condition["text"], condition["kind"]
+    if kind == "job" or not is_license_condition(text):
+        return None
+    named = _named_families(quote)
+    if not named or NEGATED & set(words_of(quote)):
+        return "unknown"
+    requested = _requested_families(text, _refusing(text, kind))
+    return license_state(text, kind, min(named & requested or named))

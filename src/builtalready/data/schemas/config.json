@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "builtalready/schemas/config.json",
-  "title": "Defaults of every search (builtalready.toml in a project, config.toml of the user); docs/configuration.md. A project file is data from outside: it may set these keys and nothing else",
+  "title": "Defaults of every search (builtalready.toml in a project, config.toml of the user); docs/configuration.md. A project file is data from outside: only these keys, closed values, and no free text (must, must_not; core/defaults.py)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -9,26 +9,57 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 1000,
-      "description": "own registry (docs/registry.md); a relative path counts from the file"
+      "description": "own registry (docs/registry.md); a relative path counts from the file",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+$"
     },
-    "language": { "type": "string", "minLength": 1, "maxLength": 40 },
-    "platform": { "type": "string", "minLength": 1, "maxLength": 40 },
-    "must": { "$ref": "#/$defs/texts" },
-    "must_not": { "$ref": "#/$defs/texts" },
-    "allow_licenses": { "$ref": "#/$defs/licenses" },
-    "refuse_licenses": { "$ref": "#/$defs/licenses" }
+    "language": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+#.-]{1,20}$",
+      "description": "one token, e.g. Python, C++, C#, Node.js"
+    },
+    "platform": {
+      "enum": [
+        "Linux",
+        "macOS",
+        "Windows",
+        "BSD",
+        "Android",
+        "iOS"
+      ]
+    },
+    "must": {
+      "$ref": "#/$defs/texts"
+    },
+    "must_not": {
+      "$ref": "#/$defs/texts"
+    },
+    "allow_licenses": {
+      "$ref": "#/$defs/licenses"
+    },
+    "refuse_licenses": {
+      "$ref": "#/$defs/licenses"
+    }
   },
   "$defs": {
     "texts": {
       "type": "array",
       "maxItems": 8,
-      "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+$"
+      }
     },
     "licenses": {
       "type": "array",
-      "minItems": 1,
-      "maxItems": 6,
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{0,30}$" }
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+$"
+      },
+      "description": "license families (core/defaults.py LICENSES)"
     }
   }
 }

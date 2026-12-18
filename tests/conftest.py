@@ -257,9 +257,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @contextlib.contextmanager
-def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[None]:
-    """The block ends the run as a usage error: exit code 2 and the message on stderr."""
+def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[dict[str, str]]:
+    """The block ends the run as a usage error: exit code 2 and the message on stderr. The
+    yielded dictionary gets the whole standard error ("err") after the block."""
+    captured: dict[str, str] = {}
     with pytest.raises(SystemExit) as exit_info:
-        yield
+        yield captured
     assert exit_info.value.code == 2
-    assert message in capsys.readouterr().err
+    captured["err"] = capsys.readouterr().err
+    assert message in captured["err"]

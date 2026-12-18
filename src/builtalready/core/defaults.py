@@ -3,27 +3,44 @@
 A file sets standing conditions of every search: language, platform, conditions, license rules
 and the own registry. They become the conditions that already exist (`spec_rules`): a license
 rule is one `must` or `must_not` in the wording that `github_facts.license_state` decides from
-GitHub's license field. The files are read in `infra.config`; nothing here touches a file."""
+GitHub's license field. A project file comes with a cloned repository, so it may set only closed
+values: no free text reaches a model prompt from it (`FREE_TEXT`). The files are read in
+`infra.config`; nothing here touches a file."""
 
 from typing import Any
 
-from builtalready.core import github_facts, spec_rules
+from builtalready.core import spec_rules
 
 Layer = tuple[str, dict[str, Any]]  # (scope: "user", "project" or "variable"; the file's keys)
 
 
-def unknown_licenses(values: dict[str, Any]) -> list[str]:
-    """Return `key: id` for each license that names no family the license check knows."""
-    return [
-        f"{key}: {name}"
+FREE_TEXT = ("must", "must_not")  # only in the user file or the file named by the variable
+LICENSES = {name.casefold(): name for name in (
+    "MIT", "Apache", "BSD", "ISC", "Unlicense", "Zlib", "0BSD", "CC0", "WTFPL", "MPL", "EPL",
+    "LGPL", "GPL", "AGPL", "EUPL", "permissive", "copyleft",
+)}  # fmt: skip  # families that `github_facts.license_state` decides exactly
+
+
+def problems(scope: str, data: dict[str, Any]) -> list[str]:
+    """Return what a file may not say: free text in a project file, a license name that is not a
+    family the license check decides exactly (an SPDX id such as GPL-2.0 would stand for every GPL
+    version, MIT-0 for MIT)."""
+    found = [
+        f"{key}: free text may stand only in the user file or in the file named by the variable"
+        for key in FREE_TEXT
+        if scope == "project" and key in data
+    ]
+    return found + [
+        f"{key}: {name} is not one of {', '.join(LICENSES.values())}"
         for key in ("allow_licenses", "refuse_licenses")
-        for name in values.get(key, [])
-        if not github_facts.names_a_license(name)
+        for name in data.get(key, [])
+        if name.casefold() not in LICENSES
     ]
 
 
 def license_condition(names: list[str]) -> str:
-    """The condition text of a license list: "licensed under MIT, Apache-2.0 or BSD-3-Clause"."""
+    """The condition text of a license list: "licensed under MIT, Apache or BSD"."""
+    names = [LICENSES[name.casefold()] for name in names]
     listed = ", ".join(names[:-1]) + f" or {names[-1]}" if len(names) > 1 else names[0]
     return f"licensed under {listed}"
 
@@ -81,5 +98,5 @@ def line(view: dict[str, Any]) -> str:
     listed = "; ".join(
         f"{spec_rules.LABEL[entry['kind']]}: {entry['text']}" for entry in view["conditions"]
     )
-    checked = "checked by the judge" if view["judged"] else "not checked (no judge: use --deep)"
+    checked = "checked by the judge" if view["judged"] else "not checked (no verdict: use --deep)"
     return f"{text}. Conditions, {checked}: {listed}"

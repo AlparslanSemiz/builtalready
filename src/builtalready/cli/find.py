@@ -105,8 +105,9 @@ def _run(argv: list[str] | None) -> None:
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
-    for item in results if defaults_view else []:
-        item["defaults"] = defaults_view
+    for item in results if defaults_view else []:  # checked only if the judge gave a verdict
+        judged = (item.get("judge") or {}).get("verdict") is not None
+        item["defaults"] = defaults_view | {"judged": judged}
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)
@@ -139,10 +140,9 @@ def _with_defaults(
             given = need_spec.with_defaults(given, loaded.values)
         except ValueError as error:
             parser.error(str(error))
-    judged = not args.no_model and need_spec.is_enabled(args.deep)
     files = [(scope, str(path)) for scope, path in loaded.files]
     keys = {key: scope for key, scope in loaded.origin.items() if key not in overridden}
-    return given, defaults.view(files, keys, loaded.values, judged)
+    return given, defaults.view(files, keys, loaded.values, judged=False)
 
 
 def _print(results: list[Result], args: argparse.Namespace) -> None:

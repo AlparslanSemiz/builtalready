@@ -1,11 +1,12 @@
 """Reading the configuration files (docs/configuration.md): the user file, the project file
-(`paths.project_config`, from the working directory upwards) or the one file that
-`BUILTALREADY_CONFIG` names (`/dev/null`: none). What the keys mean is in `core.defaults`.
+(`paths.project_config`) or the one file that `BUILTALREADY_CONFIG` names (`/dev/null`: none).
+What the keys mean is in `core.defaults`.
 
 A project file can come with a cloned repository, so it is data from outside: it may set only the
-keys of the schema (`schemas/config.json`); a wrong key or type ends the run (exit 2) with the key
-named, its registry must lie inside the project, a file of another user is not read, and a line on
-standard error says when one is in effect."""
+closed keys of the schema (`schemas/config.json`, `defaults.problems`); anything else ends the run
+(exit 2) with the key named. A link is refused, a file of another user or in a directory of
+another user is not read, its registry must lie inside the folder of the file, and a line on
+standard error says when one is in effect. Nothing in here may end in a traceback."""
 
 import contextlib
 import os
@@ -21,6 +22,7 @@ from builtalready.infra import errors, json_schema, paths
 from builtalready.infra.files import parse_toml, read_regular
 
 LIMIT = 64 * 1024  # bytes of one file
+READ_ERRORS = (OSError, ValueError, UnicodeDecodeError, tomllib.TOMLDecodeError)
 _STATE = {"ignored": False}  # measurements (exams, the golden run) read no file
 _NOTED: set[Path] = set()  # project files already named on standard error
 
@@ -44,13 +46,19 @@ def ignored() -> Iterator[None]:
 
 
 def locate() -> list[tuple[str, Path]]:
-    """The files that take part, user file first; only existing ones. The variable replaces
-    both."""
+    """The files that take part, user file first. The variable replaces both. A project file of
+    another user, or in another user's directory, is left out with a note."""
     if (named := os.environ.get(paths.CONFIG_VARIABLE)) is not None:
         return [] if named in ("", os.devnull) else [("variable", Path(named))]
-    project = paths.project_config(Path.cwd())
     user = paths.user_config()
-    found = [("user", user)] if user.is_file() else []
+    found = [("user", user)] if os.path.lexists(user) else []
+    try:
+        project = paths.project_config(Path.cwd())
+    except OSError:  # the working directory was deleted: no project
+        project = None
+    if project is not None and _foreign(project):
+        _note(project, "belongs to another user (or lies in a directory of one); it is not read")
+        project = None
     return found + ([("project", project)] if project is not None else [])
 
 
@@ -63,40 +71,56 @@ def load() -> Loaded | None:
     if problems := json_schema.validator("spec")(spec):
         _stop(files[-1][1], f"its conditions do not fit a spec: {'; '.join(problems[:3])}")
     for scope, path in files:
-        if scope == "project" and path not in _NOTED:
-            _NOTED.add(path)
-            print(
-                f"builtalready: defaults from the project file {sanitize(path)} are in effect "
-                f"({paths.CONFIG_VARIABLE}=/dev/null turns them off)",
-                file=sys.stderr,
+        if scope == "project":
+            sources = " without its [[sources]]" if origin.get("registry") == "project" else ""
+            _note(
+                path,
+                f"sets the defaults of this search (its registry is read{sources}); "
+                f"{paths.CONFIG_VARIABLE}=/dev/null turns them off",
             )
     return Loaded(files, values, origin)
 
 
 def _read(scope: str, path: Path) -> dict[str, Any]:
-    """One file: read as TOML, checked against the schema, the registry path resolved."""
+    """One file: read as TOML, checked against the schema and the rules, the registry path
+    resolved. Every way it can fail ends the run with exit code 2 and the file named."""
     try:
-        if scope == "project" and path.stat().st_uid != os.getuid():
-            _stop(path, "it belongs to another user; it is not read")
+        if scope == "project" and path.is_symlink():
+            _stop(path, "a link is not read as a project file")
         data = parse_toml(read_regular(path, LIMIT))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        _stop(path, f"cannot read it ({sanitize(error)})")
-    if problems := json_schema.validator("config")(data):
-        _stop(path, "; ".join(problems[:3]))
-    if unknown := defaults.unknown_licenses(data):
-        _stop(path, f"not a license family that can be checked: {', '.join(unknown)}")
-    if "registry" in data:
-        data["registry"] = str(_registry(scope, path, data["registry"]))
+        if problems := json_schema.validator("config")(data) or defaults.problems(scope, data):
+            _stop(path, "; ".join(problems[:3]))
+        if "registry" in data:
+            data["registry"] = str(_registry(scope, path, data["registry"]))
+    except READ_ERRORS as error:
+        _stop(path, f"cannot read it ({type(error).__name__}: {error})")
     return data
 
 
 def _registry(scope: str, path: Path, value: str) -> Path:
-    """The registry path: relative to the file; the one of a project file inside the project."""
-    base = path.resolve().parent
-    target = (base / Path(value).expanduser() if scope != "project" else base / value).resolve()
+    """The registry path, relative to the folder of the file; that of a project file must lie
+    inside that folder after every link is followed."""
+    base = path.parent.resolve()
+    target = (base / (value if scope == "project" else Path(value).expanduser())).resolve()
     if scope == "project" and not target.is_relative_to(base):
-        _stop(path, "registry: a project file can only name a file inside the project")
+        _stop(path, "registry: a project file can only name a file inside its own folder")
     return target
+
+
+def _foreign(path: Path) -> bool:
+    """Is the file, or the directory it lies in, owned by another user?"""
+    try:
+        owners = {path.lstat().st_uid, path.parent.stat().st_uid}
+    except OSError:
+        return True
+    return owners != {os.getuid()}
+
+
+def _note(path: Path, message: str) -> None:
+    """One line on standard error per project file and run."""
+    if path not in _NOTED:
+        _NOTED.add(path)
+        print(f"builtalready: the project file {sanitize(path)} {message}", file=sys.stderr)
 
 
 def _stop(path: Path, message: str) -> NoReturn:
