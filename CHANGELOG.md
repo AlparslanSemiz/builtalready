@@ -25,11 +25,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 - A quick search with a model now also reads the local catalogs and the hub index with your own text and every query the
-  model wrote, not only with the model's first query. The first two tools of each of these lists that the check would not
-  see anyway go to the relevance check after the others, so a tool that only your words or a later model query describe
-  can still reach the list. On 124 recorded quick searches this brought the right tool into the check for 2 more
-  questions, added about 14 tools to the check and took none out. The scans read local files only and run while the
-  model's queries wait for the network.
+  model wrote, not only with the model's first query. Of each of these lists, the first two tools that are not among the
+  first 25 rows go to the relevance check after the others (a tool that the check reads already is skipped, not replaced),
+  so a tool that only your words or a later model query describe can still reach the list. On 124 recorded quick searches
+  this brought the right tool into the check for 2 more questions, added 14 tools to the check on average and took none
+  out. The scans read local files only, at most four at a time, while the model's queries wait for the network; with the
+  relevance check off (`BUILTALREADY_RELEVANCE=0`) and in a deep search nothing changes.
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
   it cannot be installed on the spot. In nine new tasks the agent with the plugin searched every time and wrote a median of
   13 lines of its own instead of 49, but in three of them the library was missing from `requirements.txt`. The numbers are

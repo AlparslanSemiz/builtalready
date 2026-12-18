@@ -124,3 +124,15 @@ def test_a_quick_search_with_a_model_ends_with_the_check_and_one_without_does_no
     assert [c.get("match") for c in first] == ["yes", "no"] and len(asked) == 1
     plain = pipeline.scan("book meetings", model=False)["candidates"]
     assert "match" not in plain[0] and len(asked) == 1
+
+
+def test_the_pool_takes_each_channel_row_once_in_list_order_up_to_the_limit():
+    names = [f"o/a{i}" for i in range(relevance.CHECKED + relevance.EXTRA + 10)]
+    result = _result(*names)
+    later = names[relevance.CHECKED :]
+    result["channel_pool"] = [later[1], later[0], names[0]]  # a first row is not taken again
+    result["channel_others"] = [later[0], *reversed(later[2:])]  # one also in `channel_pool`
+    pool = [candidate["name"] for candidate in relevance.pool(result)]
+    assert pool[: relevance.CHECKED] == names[: relevance.CHECKED]
+    extra = pool[relevance.CHECKED :]
+    assert extra[:2] == later[:2] and extra[2:] == later[2 : relevance.EXTRA]

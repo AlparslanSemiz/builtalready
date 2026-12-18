@@ -1,9 +1,13 @@
 """The extra channels of a quick search with a model read every query of the run: the lists of the
 first model query stay as they were and come first, the first new names of the user's text and
 of the other model queries follow up to the new maximum, a failing query costs only itself, and
-nothing changes without a model or in a judged run (fake channels; no network, no model)."""
+nothing changes without a model, without the check or in a judged run. At most `AT_ONCE` channel
+scans run at a time and leaving the search cancels the rest (fake channels; no network, no
+model)."""
 
 import sqlite3
+import threading
+import time
 from typing import Any
 
 import pytest
@@ -57,7 +61,7 @@ def test_the_maximum_cuts_only_the_other_queries():
     ]
     before, after = _pools(others)
     assert after["channel_pool"] == before["channel_pool"]
-    assert len(after["channel_pool"]) + len(after["channel_others"]) == channels.CHECK_MAX == 60
+    assert len(after["channel_pool"]) + len(after["channel_others"]) == relevance.EXTRA == 60
     assert after["channel_others"][:2] == ["catalog-a/0", "catalog-a/1"]
     assert after["channel_others"][-1] == "fresh-c/0"  # 2 x 7 lists + 1
 
@@ -67,46 +71,118 @@ def scanned(monkeypatch):
     """Fake channels: (query, with embeddings) of every scan; the query "broken" fails."""
     calls: list[tuple[str, bool]] = []
 
-    def scan(query, _not_applicable, embedded=False):
-        calls.append((query, embedded))
-        if query == "broken":
-            raise sqlite3.OperationalError("database disk image is malformed")
-        return {"catalog": _rows(query.replace(" ", "-"), 2)}
+    def scanners(deep=False):
+        def scan(query):
+            calls.append((query, deep))
+            if query == "broken":
+                raise sqlite3.OperationalError("database disk image is malformed")
+            return _rows(query.replace(" ", "-"), 2)
 
-    monkeypatch.setattr(prescan.channels, "channels", scan)
+        return {"catalog": scan}
+
+    monkeypatch.setattr(prescan.channels, "scanners", scanners)
     return calls
 
 
 def test_ahead_starts_every_query_and_a_failing_one_costs_only_itself(scanned):
-    ahead = prescan.Ahead(True, "my need")
-    ahead.start(["first", "broken", "my need", "second", "first"])
-    others = ahead.others()
+    with prescan.Ahead(True, "my need") as ahead:
+        ahead.start([])  # no query: nothing
+        ahead.start(["first", "broken", "my need", "second", "first"])
+        others = ahead.others()
+        assert ahead.lists("first")[0]["catalog"][0]["name"] == "first/0"
     assert sorted(scanned) == sorted(
         [("first", True), ("my need", False), ("broken", False), ("second", False)]
     )
     assert [lists["catalog"][0]["name"] for lists in others] == ["my-need/0", "second/0"]
-    assert ahead.lists("first")[0]["catalog"][0]["name"] == "first/0"
 
 
-@pytest.mark.usefixtures("empty_network")
-def test_a_judged_run_and_a_search_without_a_model_read_one_query(scanned):
-    judged = prescan.Ahead(True)
-    judged.start(["first", "second"])
-    assert judged.others() == [] and prescan.Ahead(True, "my need").others() == []
-    pipeline.scan("photo backup tool", model=False)
-    assert [query for query, _ in scanned] == ["first", "photo backup tool"]
+def test_at_most_four_scans_run_at_once_and_leaving_cancels_the_rest(monkeypatch):
+    running, most, lock, release = [0], [0], threading.Lock(), threading.Event()
+
+    def scan(_query):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        release.wait(5)
+        time.sleep(0.01)
+        with lock:
+            running[0] -= 1
+        return []
+
+    names = ("catalog", "fresh", "dir", "embeddings")
+    monkeypatch.setattr(prescan.channels, "scanners", lambda deep=False: dict.fromkeys(names, scan))
+    with prescan.Ahead(True, "my need") as ahead:
+        ahead.start(["first", "second", "third"])
+        time.sleep(0.05)
+    futures = [future for jobs in ahead.running.values() for future in jobs.values()]
+    release.set()
+    assert most[0] == prescan.AT_ONCE == 4
+    assert sum(future.cancelled() for future in futures) == len(futures) - 4 == 12
 
 
-@pytest.mark.usefixtures("empty_network")
-def test_a_quick_search_with_a_model_scans_the_text_and_every_model_query(scanned):
-    result = pipeline.scan(
-        "back up my photos", model={"queries": ["photo backup", "image sync"], "names": []}
+def _scan_with(query, **plan):
+    return pipeline.scan(
+        query,
+        model=pipeline.expansion.ModelPlan(
+            suggestion={"queries": ["photo backup", "image sync"], "names": []}, **plan
+        ),
     )
+
+
+@pytest.fixture
+def check(monkeypatch, empty_network, with_model):
+    """The relevance check on, with a fake model that says `yes` to the first row; the prompts."""
+    monkeypatch.setenv("BUILTALREADY_RELEVANCE", "1")
+    asked: list[str] = []
+    sort = relevance.sort
+
+    def answer(prompt):
+        asked.append(prompt)
+        return {"yes": [1], "part": []}
+
+    monkeypatch.setattr(
+        pipeline.relevance, "sort", lambda result, today: sort(result, today, answer)
+    )
+    return asked
+
+
+def test_a_quick_search_with_the_check_scans_the_text_and_every_model_query(scanned, check):
+    result = _scan_with("back up my photos")
     assert sorted(scanned) == [
         ("back up my photos", False),
         ("image sync", False),
         ("photo backup", True),
     ]
-    assert result["channel_others"] == [
-        f"{name}/{i}" for name in ("back-up-my-photos", "image-sync") for i in (0, 1)
-    ]
+    added = [f"{name}/{i}" for name in ("back-up-my-photos", "image-sync") for i in (0, 1)]
+    assert result["channel_others"] == added
+    assert all(f'"name": "{name}"' in check[0] for name in added)
+
+
+@pytest.mark.parametrize("off", ["no model", "no check", "deep", "judge"])
+def test_without_the_check_one_query_is_read_and_nothing_is_added(scanned, check, monkeypatch, off):
+    if off == "no check":
+        monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")
+    if off == "judge":
+        monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
+    monkeypatch.setattr(pipeline.web_search, "add", lambda *_: None)
+    monkeypatch.setattr(pipeline.judge, "evaluate", lambda *_, **__: None)
+    if off == "no model":
+        result = pipeline.scan("back up my photos", model=False)
+        assert scanned == [("back up my photos", False)]
+    else:
+        result = _scan_with("back up my photos", deep=off == "deep")
+        assert scanned == [("photo backup", off != "judge")]
+    assert "channel_others" not in result
+
+
+def test_leaving_the_search_closes_the_scans(scanned, check, monkeypatch):
+    closed = []
+    monkeypatch.setattr(prescan.Ahead, "close", lambda ahead: closed.append(ahead.queries))
+
+    def broken(*_):
+        raise RuntimeError("broken step")
+
+    monkeypatch.setattr(pipeline.slots, "add", broken)
+    with pytest.raises(RuntimeError):
+        _scan_with("back up my photos")
+    assert closed == [["photo backup", "image sync"]]

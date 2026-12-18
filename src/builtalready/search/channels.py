@@ -16,6 +16,7 @@ unmeasurable."""
 import functools
 import pathlib
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -23,6 +24,7 @@ from builtalready.core import judging, ranking, small_tool_score
 from builtalready.core.parsing import Candidate
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
+from builtalready.llm import relevance
 from builtalready.sources import catalog, embeddings, hub_index, remote_search
 
 QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); order breaks ties
@@ -31,7 +33,7 @@ POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
 POOL_MAX = 20  # new candidates of all extra channels together
 # The relevance check of a quick search looks at names and descriptions only, so it can see more.
 # Measured: with 30 of the embeddings a lesser-known tool is first 38 times of 45 instead of 36.
-CHECK_PER_CHANNEL, CHECK_MAX = {"embeddings": 30}, 60
+CHECK_PER_CHANNEL = {"embeddings": 30}  # at most `relevance.EXTRA` rows in all
 # The keyword channels also read the user's text and the other model queries (`prescan`): their
 # first names outside the main part go after the lists of the first query (at most 45 rows).
 CHECK_OTHERS = 2
@@ -65,19 +67,33 @@ def channels(
     """Channel name -> ranked candidate list (in `QUOTA` order); no `dir` when the hub index is
     off. A deep run adds the embeddings channel (judge pool only). A broken or missing channel
     goes to `not_applicable` with a note (the hub index as "hub-index")."""
-    scanners: dict[str, Callable[[str], list[Candidate]]] = {
+    found = scanners(deep)
+    futures = concurrency.run_concurrently(
+        [functools.partial(scan, query) for scan in found.values()]
+    )
+    return collect(dict(zip(found, futures, strict=True)), not_applicable)
+
+
+def scanners(deep: bool = False) -> dict[str, Callable[[str], list[Candidate]]]:
+    """The scan of every open channel, in `QUOTA` order (`deep`: with the embeddings channel)."""
+    found: dict[str, Callable[[str], list[Candidate]]] = {
         "catalog": lambda text: _list(text, None),
         "fresh": lambda text: _list(text, catalog.fresh_path()),
     }
     if hub_index.is_enabled():
-        scanners["dir"] = hub_index.candidate_list
+        found["dir"] = hub_index.candidate_list
     if deep and embeddings.is_enabled():
-        scanners["embeddings"] = lambda text: embeddings.scan(text, FIRST + judging.POOL)
+        found["embeddings"] = lambda text: embeddings.scan(text, FIRST + judging.POOL)
+    return found
+
+
+def collect(
+    futures: dict[str, Future[list[Candidate]]], not_applicable: dict[str, str]
+) -> dict[str, list[Candidate]]:
+    """The lists of the channel scans, waited for; a channel that says `NotApplicable` is left
+    out with a note, any other error is raised."""
     lists = {}
-    futures = concurrency.run_concurrently(
-        [functools.partial(scan, query) for scan in scanners.values()]
-    )
-    for name, future in zip(scanners, futures, strict=True):
+    for name, future in futures.items():
         try:
             lists[name] = future.result()
         except NotApplicable as error:
@@ -141,7 +157,7 @@ def into_pool(
     (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
     the other queries (`others`) follow in `channel_others`. A candidate that is already further
     down keeps its row. Above the maximum the tail is cut, never the main list."""
-    share, most = (CHECK_PER_CHANNEL, CHECK_MAX) if for_check else ({}, POOL_MAX)
+    share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
     listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)
     extras: list[Candidate] = []
