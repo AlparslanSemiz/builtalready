@@ -7,7 +7,8 @@ from builtalready.core.english_words import COMMON_MIN, NAME_MIN, english_words
 ROWS = {  # catalog rows that hold the word itself
     "keepass": NAME_MIN + 60, "android": COMMON_MIN * 9, "linux": COMMON_MIN * 5,
     "docker": COMMON_MIN * 4, "python": COMMON_MIN * 15, "subsonic": NAME_MIN * 4,
-    "servidor": NAME_MIN + 10, "streaming": COMMON_MIN * 2, "zeit": NAME_MIN * 3, "api": COMMON_MIN * 9,
+    "servidor": NAME_MIN + 10, "streaming": COMMON_MIN * 2, "zeit": NAME_MIN * 3,
+    "api": COMMON_MIN * 9,
     "audio": COMMON_MIN * 3, "ocr": NAME_MIN * 40, "ki": NAME_MIN * 7, "mit": COMMON_MIN + 260,
     "ffmpeg": COMMON_MIN + 500, "video": COMMON_MIN * 8, "pdf": COMMON_MIN * 3,
 }  # fmt: skip
