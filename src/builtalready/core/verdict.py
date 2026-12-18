@@ -23,6 +23,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core import evidence, judging, proof
 from builtalready.core.coverage import missing_sources
+from builtalready.core.output_types import Verdict
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
 from builtalready.core.prerequisites import heavy
@@ -117,7 +118,7 @@ def coverage(result: dict[str, Any], judged: int, pool_length: int, answer: Answ
     return broken
 
 
-def decide(labels: Labels, broken: list[str]) -> str:
+def decide(labels: Labels, broken: list[str]) -> Verdict:
     """Return the overall verdict (see the module docstring); `broken` lists coverage reasons."""
     plain_labels = [label for label, _ in labels.values()]
     if "fit" in plain_labels:

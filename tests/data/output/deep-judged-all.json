@@ -1,0 +1,437 @@
+{
+ "schema_version": 1,
+ "query": "SQL schema migration tool that works with plain SQL files and SQLite, without an ORM.",
+ "candidates": [
+  {
+   "name": "amacneil/dbmate",
+   "url": "https://github.com/amacneil/dbmate",
+   "description": "🚀 A lightweight, framework-agnostic database migration tool.",
+   "stars": 7598,
+   "last_push": "2026-12-16",
+   "last_release": "2026-12-09",
+   "license": "MIT",
+   "usage": "?/month · 6 dependents",
+   "open_issues": 23,
+   "owner": "person",
+   "scorecard": "4.7",
+   "quality_notes": "need texts: awesome",
+   "sources": [
+    "npm",
+    "ossinsight-catalog",
+    "neighbor (topic:migrations)",
+    "model-query",
+    "model-name",
+    "web"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "Go",
+   "topics": [
+    "clickhouse",
+    "cpp",
+    "database",
+    "database-migrations",
+    "database-schema",
+    "docker",
+    "go",
+    "golang",
+    "migration",
+    "migrations",
+    "mysql",
+    "nodejs",
+    "postgres",
+    "postgresql",
+    "python",
+    "rust",
+    "sqlite"
+   ],
+   "archived": false,
+   "awesome": 3,
+   "monthly_downloads": null,
+   "dependents": 6,
+   "judge": "fit: Standalone tool, plain SQL, SQLite supported; framework-agnostic so no ORM.",
+   "evidence": [
+    {
+     "condition": "SQL schema migration tool",
+     "state": "met",
+     "quote": "Dbmate is a database migration tool",
+     "source": "readme"
+    },
+    {
+     "condition": "plain SQL migration files",
+     "state": "met",
+     "quote": "Uses plain SQL for writing schema migrations",
+     "source": "readme"
+    },
+    {
+     "condition": "SQLite support",
+     "state": "met",
+     "quote": "Supports MySQL, MariaDB, PostgreSQL, SQLite, and ClickHouse",
+     "source": "readme"
+    }
+   ],
+   "listed_in": 3,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "brew",
+     "name": "dbmate",
+     "confirmed_by": "homebrew"
+    },
+    {
+     "manager": "go",
+     "name": "github.com/amacneil/dbmate/v2",
+     "confirmed_by": "manifest"
+    },
+    {
+     "manager": "npm",
+     "name": "dbmate",
+     "confirmed_by": "readme"
+    }
+   ]
+  },
+  {
+   "name": "rubenv/sql-migrate",
+   "url": "https://github.com/rubenv/sql-migrate",
+   "description": "SQL schema migration tool for Go.",
+   "stars": 3415,
+   "last_push": "2026-07-14",
+   "last_release": "2025-11-20",
+   "license": "MIT",
+   "usage": "?/month · 0 dependents",
+   "open_issues": 97,
+   "owner": "person",
+   "scorecard": "3.6",
+   "quality_notes": "brew formula: 4 installs/30 days, need texts: awesome, debian",
+   "sources": [
+    "github-search",
+    "homebrew",
+    "ossinsight-catalog",
+    "model-query",
+    "model-name",
+    "web"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome",
+    "debian"
+   ],
+   "language": "Go",
+   "topics": [
+    "bindata",
+    "go",
+    "sql",
+    "sql-schema-migration"
+   ],
+   "archived": false,
+   "awesome": 2,
+   "monthly_downloads": null,
+   "dependents": 0,
+   "judge": "fit: SQL-file migrations with SQLite; gorp is a driver layer, not stated as required ORM.",
+   "evidence": [
+    {
+     "condition": "SQL schema migration tool",
+     "state": "met",
+     "quote": "SQL Schema migration tool for Go",
+     "source": "readme"
+    },
+    {
+     "condition": "plain SQL migration files",
+     "state": "met",
+     "quote": "Migrations are defined with SQL for full flexibility",
+     "source": "readme"
+    },
+    {
+     "condition": "SQLite support",
+     "state": "met",
+     "quote": "Supports SQLite, PostgreSQL, MySQL, MSSQL and Oracle databases",
+     "source": "readme"
+    }
+   ],
+   "listed_in": 2,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "brew",
+     "name": "sql-migrate",
+     "confirmed_by": "homebrew"
+    },
+    {
+     "manager": "go",
+     "name": "github.com/rubenv/sql-migrate",
+     "confirmed_by": "manifest"
+    }
+   ]
+  },
+  {
+   "name": "pressly/goose",
+   "url": "https://github.com/pressly/goose",
+   "description": "A database migration tool. Supports SQL migrations and Go functions. ",
+   "stars": 11874,
+   "last_push": "2026-12-15",
+   "last_release": "2026-11-25",
+   "license": "MIT (package record)",
+   "usage": "?/month · 0 dependents",
+   "open_issues": 154,
+   "owner": "organization",
+   "scorecard": "4.6",
+   "quality_notes": "brew formula: 711 installs/30 days, need texts: awesome",
+   "sources": [
+    "github-search",
+    "ossinsight-catalog",
+    "neighbor (topic:migrations)",
+    "model-query",
+    "model-name",
+    "web"
+   ],
+   "in_registry": "",
+   "recipes": [
+    "awesome"
+   ],
+   "language": "Go",
+   "topics": [
+    "database",
+    "database-migrations",
+    "go",
+    "golang",
+    "migration",
+    "migrations",
+    "mysql",
+    "postgres",
+    "postgresql",
+    "schema",
+    "sql",
+    "sqlite"
+   ],
+   "archived": false,
+   "awesome": 4,
+   "monthly_downloads": null,
+   "dependents": 0,
+   "judge": "fit: SQL migration files on SQLite; no ORM requirement stated.",
+   "evidence": [
+    {
+     "condition": "SQL schema migration tool",
+     "state": "met",
+     "quote": "Goose is a database migration tool.",
+     "source": "readme"
+    },
+    {
+     "condition": "plain SQL migration files",
+     "state": "met",
+     "quote": "creating incremental SQL changes or Go functions",
+     "source": "readme"
+    },
+    {
+     "condition": "SQLite support",
+     "state": "met",
+     "quote": "Postgres, MySQL, MariaDB, Spanner, SQLite",
+     "source": "readme"
+    }
+   ],
+   "listed_in": 4,
+   "advisories": [],
+   "packages": [
+    {
+     "manager": "brew",
+     "name": "goose",
+     "confirmed_by": "homebrew"
+    },
+    {
+     "manager": "go",
+     "name": "github.com/pressly/goose/v3",
+     "confirmed_by": "manifest"
+    }
+   ]
+  }
+ ],
+ "candidates_total": 174,
+ "incomplete": false,
+ "incomplete_reasons": [],
+ "sources_checked": [
+  "github-search",
+  "hn",
+  "npm",
+  "crates.io",
+  "homebrew",
+  "ossinsight-catalog",
+  "awesome",
+  "neighbor",
+  "model",
+  "web",
+  "deps.dev",
+  "hub-index"
+ ],
+ "unavailable": {
+  "repos/prashant1k99/libsql_migration": "not on GitHub (cached for 1 day)",
+  "repos/chaitugsk07/soma-schema": "not on GitHub (cached for 1 day)",
+  "repos/aidankmcalister/locallytics": "not on GitHub (cached for 1 day)"
+ },
+ "not_applicable": {},
+ "not_found": [
+  "aidankmcalister/locallytics",
+  "chaitugsk07/soma-schema",
+  "prashant1k99/libsql_migration"
+ ],
+ "neighbors": [
+  "database",
+  "mysql",
+  "migrations"
+ ],
+ "registry_matches": [],
+ "model": "model (claude): queries SQL migration tool SQLite; database schema migrations plain SQL; sqlite migration cli; name guesses 8/8 found in the catalog",
+ "models": {
+  "suggestion": "claude",
+  "web": "claude",
+  "failed": {
+   "web": "codex: usage limit reached (until 22.12 20:09)",
+   "judge": "codex: usage limit reached (until 22.12 20:09)"
+  },
+  "judge": "claude"
+ },
+ "searches": {
+  "summary": "GitHub searches: 8 run, 20 skipped (20 budget)",
+  "used": [
+   "sql sqlite",
+   "schema migration"
+  ],
+  "skipped": [
+   "migration sqlite · budget",
+   "sql migration · budget"
+  ]
+ },
+ "spec": {
+  "job": "SQL schema migration tool",
+  "form": {
+   "value": "any",
+   "origin": "assumed"
+  },
+  "language": {
+   "value": "",
+   "origin": "assumed"
+  },
+  "platform": {
+   "value": "",
+   "origin": "assumed"
+  },
+  "must": [
+   {
+    "text": "plain SQL migration files",
+    "origin": "stated"
+   },
+   {
+    "text": "SQLite support",
+    "origin": "stated"
+   }
+  ],
+  "must_not": [
+   {
+    "text": "requires an ORM",
+    "origin": "stated"
+   }
+  ],
+  "anchors": [],
+  "queries": [
+   "SQL migration tool SQLite",
+   "database schema migrations plain SQL",
+   "sqlite migration cli"
+  ],
+  "names": [
+   "golang-migrate/migrate",
+   "pressly/goose",
+   "amacneil/dbmate",
+   "sqitchers/sqitch",
+   "rubenv/sql-migrate",
+   "flyway/flyway",
+   "liquibase/liquibase",
+   "ariga/atlas"
+  ]
+ },
+ "assumptions": [
+  {
+   "field": "job",
+   "text": "SQL schema migration tool"
+  }
+ ],
+ "web": {
+  "family": "claude",
+  "note": "claude, single call; failed: codex: usage limit reached (until 22.12 20:09)",
+  "incomplete": false,
+  "candidates": [
+   {
+    "name": "amacneil/dbmate",
+    "urls": [
+     "https://alternativeto.net/software/dbmate/",
+     "https://best-of-web.builder.io/library/amacneil/dbmate"
+    ],
+    "reason": "Standalone, framework-agnostic migration tool that uses plain SQL migration files and supports SQLite, PostgreSQL, MySQL",
+    "flag": []
+   },
+   {
+    "name": "pressly/goose",
+    "urls": [
+     "https://alternativeto.net/software/goose"
+    ],
+    "reason": "Go migration tool and library that runs annotated plain SQL files (Go functions are optional) and supports SQLite.",
+    "flag": []
+   }
+  ]
+ },
+ "judge": {
+  "verdict": "use",
+  "reason": [],
+  "incomplete": [],
+  "counts": {
+   "fit": 13,
+   "job_proven": 18,
+   "unknown": 3,
+   "assumption_violated": 18
+  },
+  "coverage": {
+   "sources": 12,
+   "candidate": 174,
+   "pool": 52,
+   "judged": 52,
+   "conditions": 4,
+   "unproven": 3,
+   "unproven_names": [
+    "yoyo-migrations",
+    "bytebase/bytebase",
+    "gobuffalo/pop"
+   ],
+   "not_judged": 122
+  },
+  "labels": {
+   "pressly/goose": "fit",
+   "amacneil/dbmate": "fit",
+   "rubenv/sql-migrate": "fit"
+  },
+  "details": {
+   "candidate": "amacneil/dbmate",
+   "proven": [
+    "SQL schema migration tool",
+    "plain SQL migration files",
+    "SQLite support"
+   ],
+   "unknown": [
+    "requires an ORM"
+   ],
+   "violated": [],
+   "verify": [],
+   "exclusions_unknown": [
+    "requires an ORM"
+   ],
+   "full_readme": true,
+   "risks": [
+    "needs PostgreSQL"
+   ]
+  },
+  "adapter": "claude/sonnet",
+  "over_budget": 20,
+  "notes": [
+   "searcher and judge are the same family (claude)",
+   "second look: 10 candidates, 4 conditions proven"
+  ]
+ }
+}
