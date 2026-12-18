@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import package_records, parsing, quality, ranking
+from builtalready.core import language_filter, package_records, parsing, quality, ranking
 from builtalready.infra.files import read_toml
 
 DICTIONARY = {
@@ -413,3 +413,16 @@ def test_dead_candidate_moves_behind_ten_live_ones_without_elimination():
         "o/c2",
         "o/dead1",
     ]  # to the end if there are not enough live ones
+
+
+def test_javascript_filter_keeps_typescript_but_not_the_other_way_round():
+    """A JavaScript library is often written in TypeScript; a TypeScript one is not JavaScript."""
+    dictionary = read_toml("dictionary.toml")
+    language = ranking.parse_terms("scroll snap javascript", dictionary)[1]
+    assert language == "javascript"
+    assert language_filter.kept(language) == ["javascript", "typescript"]
+    assert language_filter.kept("typescript") == ["typescript"]
+    both = " language:javascript language:typescript"
+    assert all(q.endswith(both) for q, _ in ranking.variants("scroll snap javascript", dictionary))
+    for query, _ in ranking.variants("scroll snap typescript", dictionary):
+        assert query.endswith(" language:typescript") and "javascript" not in query
