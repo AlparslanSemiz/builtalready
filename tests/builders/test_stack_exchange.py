@@ -96,12 +96,19 @@ def test_a_page_in_another_form_stops_the_download_and_stores_nothing(env, monke
     another name) must not move the date on, or the questions would be skipped for good."""
     b, _ = env
     assert stack_exchange.write_page(b, {"items": [_question(1)]}, HUB, "creation_date") == 1001
-    renamed = {key if key != "link" else "url": value for key, value in _question(2).items()}
-    monkeypatch.setattr(stack_exchange, "fetch", lambda *_: json.dumps({"items": [renamed]}))
+
+    def renamed(no):
+        return {key if key != "link" else "url": value for key, value in _question(no).items()}
+
+    page = json.dumps({"items": [renamed(2), renamed(3)]})
+    monkeypatch.setattr(stack_exchange, "fetch", lambda *_: page)
     with pytest.raises(Unavailable):
         stack_exchange.download(b, 5, HUB)
     assert stack_exchange._read(b, "stack_last", "0") == "0"
     assert [r[0] for r in b.execute("SELECT part FROM done")] == ["stack:1"]
+    # one question alone that cannot be read: it keeps its rows and does not stop the download
+    assert stack_exchange.write_page(b, {"items": [renamed(1)]}, HUB, "creation_date") == 1001
+    assert b.execute("SELECT count(*) FROM entry").fetchone()[0] == 2
 
 
 def test_a_saved_date_without_any_stored_question_starts_again(env):
@@ -112,6 +119,14 @@ def test_a_saved_date_without_any_stored_question_starts_again(env):
     assert state["request"] == [0]
     stack_exchange.download(b, 1, HUB)
     assert state["request"] == [0, 1002]  # with stored questions the saved date counts
+
+
+def test_it_starts_again_even_when_the_activity_scan_stores_questions_first(env):
+    b, state = env
+    stack_exchange._write(b, last=4000, active=1)  # the activity scan is due and runs first
+    stack_exchange.download(b, 50, HUB, now=1 + stack_exchange.ACTIVE_INTERVAL)
+    creation = [request for request in state["request"] if not isinstance(request, tuple)]
+    assert creation[0] == 0
 
 
 def test_a_failed_request_counts_too(env, monkeypatch):

@@ -71,10 +71,12 @@ def address(last: int, rank: str = "creation") -> str:
 def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub, field: str) -> int:
     """Write the questions of a page to the index, one part per question.
 
-    A question that is written again is refreshed in place. Return the largest value of `field`
-    (creation or last activity date). If no question of the page gives a row, the answer has
+    A question that is written again is refreshed in place; one that gives no row (an address
+    that is not https) is left out and keeps what it had. Return the largest value of `field`
+    (creation or last activity date). If none of several questions gives a row, the answer has
     another form than expected (a renamed field): `Unavailable` and nothing is written, so that
-    the download never moves past questions that it did not store."""
+    the download never moves past questions that it did not store. A single question that
+    cannot be read does not stop it: the same page would come again with every run."""
     questions = data.get("items")
     parts = [
         (question["question_id"], question[field], hub_text.question(question))
@@ -83,9 +85,10 @@ def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub,
         and isinstance(question.get("question_id"), int)
         and isinstance(question.get(field), int)
     ]
-    if parts and not any(rows for _, _, rows in parts):
+    readable = [(identity, rows) for identity, _, rows in parts if rows]
+    if len(parts) > 1 and not readable:
         raise Unavailable(f"none of the {len(parts)} questions of a page could be read")
-    for identity, _, rows in parts:
+    for identity, rows in readable:
         hub_index.write(db, f"stack:{identity}", hub, rows)
     return max((day for _, day, _ in parts), default=0)
 
@@ -146,15 +149,16 @@ def download(
     quota = Quota(
         today, int(_read(db, "stack_counter", "0")) if _read(db, "stack_day") == today else 0
     )
+    if not db.execute("SELECT 1 FROM section WHERE hub = ? LIMIT 1", (hub.name,)).fetchone():
+        # 0.2.0 to 0.7.2 moved the date on without storing a question: start again (asked
+        # before the activity scan, which stores questions of its own)
+        _write(db, last=0)
     if not (active := int(_read(db, "stack_active", "0"))):
         _write(db, active=now)
     elif now - active >= ACTIVE_INTERVAL:
         quota.limit = min(max_requests, ACTIVE_MAX)
         _scan(db, hub, "active", quota)
     quota.limit = max_requests
-    if not db.execute("SELECT 1 FROM section WHERE hub = ? LIMIT 1", (hub.name,)).fetchone():
-        # 0.2.0 to 0.7.2 moved the date on without storing a question: start again
-        _write(db, last=0)
     _scan(db, hub, "last", quota)
     db.commit()
     question_count = db.execute("SELECT count(*) FROM done WHERE part LIKE 'stack:%'").fetchone()[0]
