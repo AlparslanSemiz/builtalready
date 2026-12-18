@@ -11,9 +11,9 @@ people come last.
 - [ ] Every coding session searches before it writes. The reminder at the start of a session is what makes an agent
       search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
       maintainer's own agent profiles
-- [ ] Know what was really used. The first 37 real searches hold no recorded choice: agents do not call
-      `builtalready chose` by themselves. Find the taken tool from the project itself (its dependency files, some time
-      after the search) and show in `history` how often a search led to a tool that stayed
+- [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
+      it in 7 of 19 trial runs. For a month, real use is graded by hand every week from the history and the agents' own
+      session logs; only a rule that proves right there moves into `history`
 - [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
       (`builtalready history`) go into the exam, so that it keeps growing
 - [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
@@ -80,6 +80,9 @@ The maintainer decides together with the results below; no version is called 1.0
 - More of Stack Exchange than the download now brings by itself: the 10,000 questions of an older build named 31 of 929
   accepted tools and decided none of 157 questions
 - Judging an exclusion from language statistics, build files or release file names (see `docs/evaluation.md`)
+- Finding the taken tool from the project's dependency files, as a first step: right in 25 of 28 agent trial runs, but in
+  the real searches so far it would have shown nothing (most were surveys, and the one take was a command line tool that
+  no dependency file names), and worktrees, monorepos and later unrelated additions give wrong answers
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
   so the cut would cost a download of 98 MB at every renewal
 

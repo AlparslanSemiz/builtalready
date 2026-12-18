@@ -25,6 +25,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   registry page. `builtalready --help` lists the command.
 
 ### Changed
+- The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
 - The language filter `javascript` (the word "javascript" or "node" in a query) also keeps TypeScript repositories, in GitHub
   search (`language:javascript language:typescript`), the catalog, the fresh catalog and the need texts; `typescript` still
   keeps TypeScript alone. Measured on 167 recorded query variants with a language filter (15 of them `javascript`): 5
