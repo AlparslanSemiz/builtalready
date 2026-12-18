@@ -78,6 +78,12 @@ def _requested_families(text: str) -> set[str]:
     return families | ({"agpl"} if "gpl" in families else set())  # no GPL means no AGPL either
 
 
+def names_a_license(name: str) -> bool:
+    """Tell whether a license id or word ("Apache-2.0", "copyleft") names a license family that
+    `license_state` can check."""
+    return bool(_requested_families(f"license {name}"))
+
+
 def license_state(text: str, kind: str, license_: object) -> str | None:
     """Decide a license condition from GitHub's license: a matching `must` is met, else violated;
     `must_not` and negated conditions ("not GPL") read the other way. None if not about licenses

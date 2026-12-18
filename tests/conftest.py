@@ -83,6 +83,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
     directory and the in-process mark is empty."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
     monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))

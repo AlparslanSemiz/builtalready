@@ -1,5 +1,7 @@
 """The registry file: merged with the bundled sources, checked against its schema."""
 
+import os
+
 import pytest
 
 from builtalready.sources import registry
@@ -62,4 +64,16 @@ def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
 def test_a_malformed_file_stops_the_run_with_the_reason(own, capsys, text, message):
     own.write_text(text)
     with stops(capsys, message):
+        registry.load()
+
+
+def test_only_a_regular_file_of_limited_size_is_read(own, capsys, monkeypatch):
+    own.unlink()
+    os.mkfifo(own)  # opening it would block
+    with stops(capsys, "not a regular file"):
+        registry.load()
+    own.unlink()
+    own.write_text("#" * 64)
+    monkeypatch.setattr(registry, "LIMIT", 32)
+    with stops(capsys, "larger than"):
         registry.load()

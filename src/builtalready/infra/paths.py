@@ -56,3 +56,29 @@ def cache_root() -> Path:
 def cache_dir() -> Path:
     """The disk cache."""
     return FILES["cache"].path()
+
+
+CONFIG_VARIABLE = "BUILTALREADY_CONFIG"  # one file instead of the two below; /dev/null: none
+PROJECT_CONFIG = "builtalready.toml"  # in the working directory or above, up to the repository
+
+
+def user_config() -> Path:
+    """The user's defaults: `$XDG_CONFIG_HOME/builtalready/config.toml`, else under
+    `~/.config`."""
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "builtalready" / "config.toml"
+
+
+def project_config(start: Path) -> Path | None:
+    """The project's defaults: the first `PROJECT_CONFIG` from `start` upwards. The search
+    ends at the repository root (a directory with `.git`), before the home directory (it is not
+    a project; the user file is for that) and at the file system root."""
+    home = Path.home().resolve()
+    for directory in (start.resolve(), *start.resolve().parents):
+        if directory == home:
+            return None
+        if (candidate := directory / PROJECT_CONFIG).is_file():
+            return candidate
+        if (directory / ".git").exists():
+            return None
+    return None
