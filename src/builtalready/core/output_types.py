@@ -146,6 +146,7 @@ class CandidateView(TypedDict):
     monthly_downloads: NotRequired[int | None]
     dependents: NotRequired[int | None]
     moved_to: NotRequired[str]
+    home: NotRequired[str]
     match: NotRequired[Match]
     judge: NotRequired[str]
     evidence: NotRequired[list[Evidence]]
@@ -156,7 +157,8 @@ class CandidateView(TypedDict):
 
 
 class Unverified(TypedDict):
-    """A name from an extra channel that could not be checked."""
+    """A name that could not be checked: an extra-channel candidate, or a name the model gave
+    that no candidate stands for (`url` empty when there is no checked address)."""
 
     name: str
     url: str

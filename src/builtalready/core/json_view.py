@@ -23,7 +23,7 @@ RESULT_FIELDS = (
 FIELDS = (
     "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
-    "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
+    "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip
 LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
 
@@ -39,7 +39,9 @@ def build(result: dict[str, Any], everything: bool = False) -> ResultView:
         | {"description": _description(candidate)}
         for candidate in result["candidates"]
     ]
+    unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
     view = result | {
+        **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "candidates_total": len(candidates),
