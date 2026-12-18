@@ -41,10 +41,23 @@ def test_a_search_is_noted_and_a_choice_counts_where_the_tool_stood(file, capsys
     assert "a → o/first (use)" in out and "chose none (glue · nothing fits)" in out
 
 
-def test_a_choice_must_be_a_repository_or_none(file, capsys):
+@pytest.mark.parametrize(
+    "name", ["two words", "../etc/passwd", "-rf", "@/x", "a" * 101, "x\x1b[2J"]
+)
+def test_a_choice_must_be_a_repository_a_package_or_none(file, capsys, name):
     with pytest.raises(SystemExit) as stop:
-        history.chose(["just-a-name"])
-    assert stop.value.code == 2 and "owner/name" in capsys.readouterr().err and not file.exists()
+        history.chose([name, "--for", "x"] if not name.startswith("-") else ["--", name])
+    error = capsys.readouterr().err
+    assert stop.value.code == 2 and "package name" in error and "\x1b" not in error
+    assert not file.exists()
+
+
+def test_a_package_without_a_repository_can_be_noted(file, capsys):
+    for name in ("ruamel.yaml", "@scope/pkg", "python-stdnum"):
+        history.chose([name])
+    assert [json.loads(line)["chose"] for line in file.read_text().splitlines()] == [
+        "ruamel.yaml", "@scope/pkg", "python-stdnum"
+    ]  # fmt: skip
 
 
 def test_the_command_writes_the_history_and_an_unwritable_one_does_not_matter(

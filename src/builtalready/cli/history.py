@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core.parsing import is_repo, sanitize
+from builtalready.core.parsing import is_tool_name, sanitize
 from builtalready.infra import errors, jsonl, paths
 
 TOP, SHOWN = 5, 20  # names kept per search; searches printed
@@ -44,17 +44,21 @@ def add_search(result: dict[str, Any], deep: bool, seconds: float) -> None:
 
 
 def chose(argv: Sequence[str]) -> None:
-    """`builtalready chose <owner/name|none>`: note what was taken after the last searches."""
+    """`builtalready chose <name|none>`: note what was taken after the last searches."""
     parser = argparse.ArgumentParser(
         prog="builtalready chose",
         description="Note which tool you took (local; shows how often a search helps).",
     )
-    parser.add_argument("tool", help="owner/name, or `none` if you build it yourself")
+    parser.add_argument(
+        "tool",
+        help="the name as the result lists it (owner/name, or the package name if there is no "
+        "repository), or `none` if you build the part yourself",
+    )
     parser.add_argument("--for", dest="need", default="", help="the part of the project it is for")
     parser.add_argument("--why", default="", help="one sentence, above all for `none`")
     args = parser.parse_args(argv)
-    if args.tool != "none" and not is_repo(args.tool):
-        errors.stop(f"give owner/name or none, not: {sanitize(args.tool)}")
+    if args.tool != "none" and not is_tool_name(args.tool):
+        errors.stop(f"give owner/name, a package name or none, not: {sanitize(args.tool)}")
     record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why} | _session()
     if error := jsonl.append(paths.FILES["history"].path(), record):
         errors.stop(f"could not write the history ({error})")

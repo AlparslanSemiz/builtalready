@@ -8,11 +8,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Added
 - The Claude Code plugin reminds an agent to note its choice. At the end of a turn (`Stop`) or a subagent (`SubagentStop`)
   whose session searched in the last two hours and noted no choice since, the hook `builtalready remind` names the searches
-  and asks for `builtalready chose <owner/name>` or `chose none`, once per search; a subagent is asked only about searches in
-  its own transcript, the main agent not while a subagent is still running. Searches and choices in the history now carry
-  the Claude Code session (`session`, from `CLAUDE_CODE_SESSION_ID`), so parallel sessions are kept apart; what was reminded
-  is kept in its own file next to the history (`history.jsonl.reminded`). Any failure, a missing tool or
-  `BUILTALREADY_HISTORY=/dev/null` means no reminder; a stop without a search takes about 70 ms.
+  and asks for `builtalready chose <name>` or `chose none`. The main agent is asked at most twice per search, at two
+  different turns (the second says that it is the last); a subagent once, and only about searches in its own tool calls,
+  and the main agent is then not asked about them again, nor while a subagent is still running. Searches and choices in the
+  history now carry the Claude Code session (`session`, from `CLAUDE_CODE_SESSION_ID`), so parallel sessions are kept
+  apart. Covered are searches by the command line and by the MCP server in a Claude Code session; an MCP server keeps the
+  session it was started in, so after `/clear` its searches are no longer matched and get no reminder. What was reminded is
+  kept in its own file next to the history (`history.jsonl.reminded`). Only the last 256 KB of both files are read. Any
+  failure, an unreadable file, a missing tool or `BUILTALREADY_HISTORY=/dev/null` means no reminder; a stop without a
+  search takes about 70 ms.
+- `builtalready chose` (and the MCP tool `note_choice`) also takes a package name, as a result lists a tool without a
+  repository (`ruamel.yaml`, `@scope/name`); before, only `owner/name` or `none`.
 - Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
   a project on a short, fixed list of public forges (gitlab.com, the GitLab instances of GNOME, freedesktop, Tor, Arch, Alpine
   and Xfce, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sourcehut) gets the quality note "lives at

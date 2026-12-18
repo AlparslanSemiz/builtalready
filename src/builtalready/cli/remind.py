@@ -1,8 +1,10 @@
 """`builtalready remind`: the plugin's Stop and SubagentStop hook. It reads the hook's input on
-standard input and asks the agent once per search to note its choice (`core.reminder`).
+standard input and asks the agent to note its choice (`core.reminder`): a subagent once about its
+own searches, the main agent at most twice per search, at two different turns.
 
-It is never in the way: no search, the history switched off, a broken file or input, or any other
-failure means no output and exit code 0, and so does a turn that a stop hook already continued."""
+It is never in the way: no search, the history switched off, a broken or unreadable file or
+input, or any other failure means no output and exit code 0, and so does a turn that a stop hook
+already continued."""
 
 import json
 import sys
@@ -15,6 +17,10 @@ from builtalready.core import reminder
 from builtalready.infra import errors, jsonl, paths
 
 TRANSCRIPT_MAX = 64 * 1024 * 1024  # bytes of a subagent's transcript that are read at most
+# Only the end of the history and of the state is read: far more than two hours of heavy use
+# (a search record is about 400 bytes), and a stop without a search stays fast however old the
+# history grows.
+TAIL = 256 * 1024
 
 
 def _transcript(path: object) -> str:
@@ -38,35 +44,44 @@ def _subagent_running(hook: dict[str, Any]) -> bool:
 
 
 def _attributed(hook: dict[str, Any], searches: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """A subagent is asked only about the searches in its own transcript (several run at once
+    """A subagent is asked only about the searches in its own tool calls (several run at once
     and share the session); the main agent about all, unless a subagent is still running."""
-    if hook.get("hook_event_name") == "SubagentStop":
-        transcript = _transcript(hook.get("agent_transcript_path"))
-        return [search for search in searches if reminder.mentions(transcript, search)]
+    if hook.get("hook_event_name") == reminder.SUBAGENT:
+        calls = reminder.tool_calls(_transcript(hook.get("agent_transcript_path")))
+        return [search for search in searches if reminder.mentions(calls, search)]
     return [] if _subagent_running(hook) else searches
+
+
+def _state(path: Path) -> list[dict[str, Any]]:
+    """The reminder state; empty if there is none yet. One that cannot be read raises: then
+    nothing is known, and no reminder is given (it could repeat at every stop)."""
+    try:
+        return jsonl.tail(path, TAIL)
+    except FileNotFoundError:
+        return []
 
 
 def reply(raw: str, now: datetime) -> str | None:
     """The hook's JSON answer to its input `raw`, or None for no reminder."""
     hook = json.loads(raw)
-    if not isinstance(hook, dict) or hook.get("stop_hook_active"):
+    session = hook.get("session_id") if isinstance(hook, dict) else None
+    if not isinstance(session, str) or not session or hook.get("stop_hook_active"):
         return None
-    session = hook.get("session_id")
-    if not isinstance(session, str) or not session:
-        return None
+    event = reminder.SUBAGENT if hook.get("hook_event_name") == reminder.SUBAGENT else reminder.STOP
     history = paths.FILES["history"].path()
-    state = history.with_name(history.name + ".reminded")  # never in the history: old readers
-    reminded = {r.get("search") for r in jsonl.records(state) if r.get("session") == session}
-    due = reminder.due(jsonl.records(history), {str(k) for k in reminded}, session, now)
-    searches = _attributed(hook, due)
-    for search in searches:  # noted first: a reminder that cannot be noted is not given
-        if jsonl.append(state, {"session": session, "search": reminder.key(search)}):
-            return None
+    state_path = history.with_name(history.name + ".reminded")  # not in the history: old readers
+    state = reminder.asked(_state(state_path), session)
+    mine = [record for record in jsonl.tail(history, TAIL) if record.get("session") == session]
+    searches = _attributed(hook, reminder.due(mine, state, event, now))
     if not searches:
         return None
+    last = reminder.is_last(searches, state, event)
+    for search in searches:  # noted first: a reminder that cannot be noted is not given
+        line = {"session": session, "search": reminder.key(search), "event": event}
+        if jsonl.append(state_path, line):
+            return None
     # Non-error feedback that continues the turn; `decision: block` would show the user a problem.
-    event = hook.get("hook_event_name") or "Stop"
-    context = {"hookEventName": event, "additionalContext": reminder.message(searches)}
+    context = {"hookEventName": event, "additionalContext": reminder.message(searches, last)}
     return json.dumps({"hookSpecificOutput": context})
 
 

@@ -66,8 +66,8 @@ package, and any that hardly anybody uses, before you install it (4 seconds, not
 you may not install it here, keep the library all the same and say which command installs it; that is no reason to write the
 part yourself.
 
-**Note the choice** once it is made: `builtalready chose <owner/name> --for "<part>"`, or `builtalready chose none --for "<part>"
---why "<reason>"` if you build the part yourself. It stays on this machine and shows how often a search helps.
+**Note the choice** once it is made: `builtalready chose <name> --for "<part>"` with the name as the result lists it, or
+`builtalready chose none --for "<part>" --why "<reason>"` if you build the part yourself. It stays on this machine and shows how often a search helps.
 
 Exit codes: 0 complete, 1 no source available, 2 usage error, 3 incomplete (not the same as "nothing exists"), 130 or 143
 interrupted.

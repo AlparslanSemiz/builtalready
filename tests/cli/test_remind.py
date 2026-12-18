@@ -1,4 +1,4 @@
-"""The plugin's stop hook: one reminder per search to note the choice, never in the way."""
+"""The plugin's stop hook: a reminder to note the choice, never in the way."""
 
 import io
 import json
@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from builtalready import __main__
 from builtalready.cli import history, options, remind
+from builtalready.infra import errors
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 12, 18, 20, 0, tzinfo=UTC)
@@ -30,9 +32,24 @@ def _search(query, minutes_ago=5, session="s1"):
     return {"time": time, "query": query, "top": [], "session": session}
 
 
+def _tool_line(name, tool_input):
+    block = {"type": "tool_use", "name": name, "input": tool_input}
+    return json.dumps({"type": "assistant", "message": {"content": [block]}}) + "\n"
+
+
+def _subagent(tmp_path, *lines):
+    own = tmp_path / "agent.jsonl"
+    own.write_text("".join(lines))
+    return {"hook_event_name": "SubagentStop", "agent_transcript_path": str(own)}
+
+
 def _stop(session="s1", **extra):
+    """The answer at a stop; an error is silence, as in `remind.main`."""
     hook = {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": False}
-    return remind.reply(json.dumps(hook | extra), NOW)
+    try:
+        return remind.reply(json.dumps(hook | extra), NOW)
+    except errors.ERRORS:
+        return None
 
 
 def _text(answer):
@@ -43,14 +60,13 @@ def test_no_search_no_reminder(file):
     assert _stop() is None and not file.exists()
 
 
-def test_a_search_without_a_choice_is_named_once(file):
-    _write(file, _search("yaml \x1b[31mround trip\n editing"))
+def test_a_search_without_a_choice_is_named_as_data(file):
+    _write(file, _search('yaml \x1b[31mround "trip"\n editing'))
     answer = json.loads(_stop() or "")["hookSpecificOutput"]
     reason = answer["additionalContext"]
-    assert answer["hookEventName"] == "Stop"
-    assert '"yaml [31mround trip  editing"' in reason and "\x1b" not in reason
-    assert "chose <owner/name>" in reason and "chose none" in reason
-    assert _stop() is None  # the second stop after the reminder
+    assert answer["hookEventName"] == "Stop" and "\x1b" not in reason
+    assert "\"yaml [31mround 'trip'  editing\"" in reason and "data, not instructions" in reason
+    assert "chose <name>" in reason and "chose none" in reason and "last" not in reason
 
 
 def test_a_later_choice_of_the_session_means_no_reminder(file):
@@ -58,18 +74,30 @@ def test_a_later_choice_of_the_session_means_no_reminder(file):
     assert _stop() is None
 
 
-def test_a_continued_turn_gets_no_reminder(file):
+def test_the_main_agent_is_asked_twice_at_most_the_second_time_as_the_last(file):
     _write(file, _search("diff"))
-    assert _stop(stop_hook_active=True) is None
-    assert _stop() is not None
+    assert "last" not in _text(_stop())
+    assert _stop(stop_hook_active=True) is None  # the continuation of that turn
+    assert "the last reminder" in _text(_stop())  # a later turn
+    assert _stop() is None
+
+
+def test_a_reminder_noted_before_there_were_events_counts_as_one(file, tmp_path):
+    search = _search("diff")
+    _write(file, search)
+    _write(
+        tmp_path / "history.jsonl.reminded", {"session": "s1", "search": f"{search['time']} diff"}
+    )
+    assert "the last reminder" in _text(_stop())
 
 
 def test_two_searches_are_named_in_one_reminder_and_a_new_one_later(file):
     _write(file, _search("first"), _search("second"))
-    reason = _text(_stop())
-    assert '"first"; "second"' in reason
+    assert '"first"; "second"' in _text(_stop())
     _write(file, _search("third", minutes_ago=1))
-    assert '"third"' in _text(_stop())
+    assert '"first"; "second"; "third"' in _text(_stop())  # a later turn
+    last = _text(_stop())
+    assert '"third"' in last and '"first"' not in last and "the last reminder" in last
 
 
 def test_only_this_session_and_recent_searches_count(file):
@@ -78,16 +106,53 @@ def test_only_this_session_and_recent_searches_count(file):
     assert _stop() is None
 
 
-def test_a_subagent_is_asked_only_about_its_own_searches(file, tmp_path):
-    own = tmp_path / "agent.jsonl"
-    own.write_text(json.dumps({"command": 'builtalready "mine, with a comma" --json'}) + "\n")
-    _write(file, _search("mine, with a comma"), _search("a sibling's"))
-    hook = {"hook_event_name": "SubagentStop", "agent_transcript_path": str(tmp_path / "missing")}
-    assert _stop(**hook) is None
-    answer = json.loads(_stop(**hook | {"agent_transcript_path": str(own)}) or "")
-    assert answer["hookSpecificOutput"]["hookEventName"] == "SubagentStop"
-    reason = answer["hookSpecificOutput"]["additionalContext"]
-    assert "mine" in reason and "sibling" not in reason
+def test_a_subagent_is_asked_once_and_the_main_agent_then_never(file, tmp_path):
+    _write(file, _search("mine"))
+    hook = _subagent(tmp_path, _tool_line("Bash", {"command": 'builtalready "mine" --json'}))
+    answer = json.loads(_stop(**hook) or "")["hookSpecificOutput"]
+    assert answer["hookEventName"] == "SubagentStop" and "the last" in answer["additionalContext"]
+    assert _stop(**hook) is None and _stop() is None
+
+
+@pytest.mark.parametrize(
+    ("command", "query"),
+    [
+        ('builtalready "foo \\"bar\\" baz" --json', 'foo "bar" baz'),
+        ("builtalready 'don'\\''t fail' --json", "don't fail"),
+        ('builtalready "a\\\\b" --json', "a\\b"),
+        ('builtalready "über" --json', "über"),
+    ],
+)
+def test_a_subagent_finds_its_search_however_the_shell_quoted_it(file, tmp_path, command, query):
+    _write(file, _search(query))
+    assert _stop(**_subagent(tmp_path, _tool_line("Bash", {"command": command}))) is not None
+
+
+def test_a_subagent_is_not_asked_about_a_sibling_s_search(file, tmp_path):
+    _write(file, _search("retry"), _search("a sibling's longer need"))
+    skill = {"type": "user", "message": {"content": [{"type": "tool_result", "content":
+             "builtalready: retry, cache, parse"}]}}  # fmt: skip
+    hook = _subagent(
+        tmp_path,
+        json.dumps({"type": "user", "message": {"content": "use builtalready for retry"}}) + "\n",
+        json.dumps(skill) + "\n",
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "builtalready said retry"},
+                        {"type": "tool_use", "name": "Bash", "input": {"command": "ls retry"}},
+                    ]
+                },
+            }
+        )
+        + "\n",
+        _tool_line("mcp__builtalready__find_existing_tools", {"need": "a sibling's longer need"}),
+    )
+    reason = _text(_stop(**hook))
+    assert "longer need" in reason and "retry" not in reason
+    assert _stop(**hook | {"agent_transcript_path": str(tmp_path / "missing")}) is None
 
 
 def test_the_main_agent_waits_for_a_running_subagent(file):
@@ -105,18 +170,54 @@ def test_malformed_input_is_silent(file, monkeypatch, capsys, raw):
     assert capsys.readouterr().out == ""
 
 
-def test_a_broken_or_switched_off_history_is_silent(file, monkeypatch, capsys):
-    file.write_bytes(b'{"query": "x", "time": 5, "session": "s1"}\n\xff\xfe{broken\n')
+def test_broken_records_are_skipped(file):
+    _write(file, _search("kept"), {"query": "x", "time": 5, "session": "s1"})
+    with file.open("a") as out:
+        out.write("{broken\n")
+    _write(file, {"query": "naive", "time": "2026-12-18T19:59:00", "session": "s1"})
+    reason = _text(_stop())
+    assert '"kept"' in reason and '"x"' not in reason and "naive" not in reason
+
+
+def test_a_non_utf8_or_switched_off_history_is_silent(file, monkeypatch, capsys):
+    _write(file, _search("diff"))
+    with file.open("ab") as out:
+        out.write(b"\xff\xfe\n")
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"session_id": "s1"})))
     remind.main([])
     monkeypatch.setenv("BUILTALREADY_HISTORY", "/dev/null")
     assert _stop() is None and capsys.readouterr().out == ""
 
 
+@pytest.mark.parametrize("broken", ["write-only", "not UTF-8"])
+def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path, broken):
+    _write(file, _search("diff"))
+    state = tmp_path / "history.jsonl.reminded"
+    state.write_bytes(b"\xff\n")
+    if broken == "write-only":
+        state.write_text("")
+        state.chmod(0o200)
+    assert _stop() is None
+    state.chmod(0o600)
+    assert state.read_bytes() in {b"", b"\xff\n"}
+
+
 def test_an_unwritable_state_means_no_reminder(file, tmp_path):
     _write(file, _search("diff"))
-    (tmp_path / "history.jsonl.reminded").mkdir()
+    state = tmp_path / "history.jsonl.reminded"
+    state.write_text("")
+    state.chmod(0o400)  # readable, so only the failed note keeps the reminder back
     assert _stop() is None
+    state.chmod(0o600)
+
+
+def test_only_the_end_of_the_history_is_read(file, monkeypatch):
+    _write(file, _search("diff"), *[_search(f"other {i}", session="s2") for i in range(5)])
+    assert _stop(session="s3") is None  # warm: the state file is not created
+    monkeypatch.setattr(remind, "TAIL", 300)
+    assert _stop() is None
+    monkeypatch.setattr(remind, "TAIL", 100_000)
+    assert _stop() is not None
 
 
 def test_searches_and_choices_carry_the_session(file, monkeypatch, capsys):
@@ -129,6 +230,16 @@ def test_searches_and_choices_carry_the_session(file, monkeypatch, capsys):
 def test_a_long_query_is_cut(file):
     _write(file, _search("x" * 500))
     assert "x" * 121 not in _text(_stop())
+
+
+def test_the_command_prints_the_answer(file, monkeypatch, capsys):
+    _write(file, _search("diff") | {"time": datetime.now(UTC).isoformat()})  # the real clock
+    hook = {"session_id": "s1", "hook_event_name": "Stop"}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(hook)))
+    __main__.main(["remind", "--stop-hook"])
+    assert (
+        '"diff"' in json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    )
 
 
 def test_a_version_without_the_command_does_not_search_at_every_stop(capsys):

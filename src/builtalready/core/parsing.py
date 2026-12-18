@@ -13,6 +13,8 @@ LIST_MAX = 6
 DESCRIPTION_MAX = 350  # GitHub's limit for a repository description; other sources get the same
 # repository name: no `..`, owner does not start with `.`, name is not a lone `.` (stays in the API)
 REPO_NAME = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
+# a package name as a candidate's `name` shows it when there is no repository (npm may add @scope/)
+PACKAGE_NAME, PACKAGE_MAX = re.compile(r"(?:@[A-Za-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]*"), 100
 GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 # Unicode categories control (Cc: C0, C1; ESC, CSI, OSC) and format (Cf: zero width, direction
@@ -29,6 +31,14 @@ FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 def is_repo(name: object) -> TypeGuard[str]:
     """Tell whether `name` is an `owner/name` safe to put in a GitHub API path (`REPO_NAME`)."""
     return isinstance(name, str) and bool(REPO_NAME.fullmatch(name))
+
+
+def is_tool_name(name: object) -> TypeGuard[str]:
+    """Tell whether `name` names a tool as a result lists it: `owner/name`, or a package name
+    (`PACKAGE_NAME`, at most `PACKAGE_MAX` characters) when there is no repository."""
+    return is_repo(name) or (
+        isinstance(name, str) and len(name) <= PACKAGE_MAX and bool(PACKAGE_NAME.fullmatch(name))
+    )
 
 
 def candidate_from_repo(repo: dict[str, Any]) -> Candidate:

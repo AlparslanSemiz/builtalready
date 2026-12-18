@@ -23,7 +23,7 @@ other commands (each has its own --help):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
   news               new tools of the last days
-  chose <owner/name> note which tool you took (`none`: you build it yourself)
+  chose <name>       note which tool you took, as the result names it (`none`: built yourself)
   history            your searches and choices; they stay on this machine
   mcp                serve the search to agents over MCP (stdio)
   schema             print the JSON Schema of the --json output
