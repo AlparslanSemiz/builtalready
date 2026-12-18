@@ -51,6 +51,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
+- A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
+  8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
+  (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider
+  named: the family is tried again after one minute.
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
 
 ## [0.8.1] - 2026-12-18
