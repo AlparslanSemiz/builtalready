@@ -137,7 +137,8 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
     model. Empty if there is no catalog or no pair (the caller keeps the sentence order)."""
     try:
         with _connect(path) as connection:
-            total = connection.execute("SELECT count(*) FROM search").fetchone()[0]
+            # one index entry per row; counting the rows does not read the indexed text
+            total = connection.execute("SELECT count(*) FROM repo").fetchone()[0]
             single = {term: _number(connection, term) for term in terms}
             pairs = [
                 (left, right, _number(connection, left, right))
