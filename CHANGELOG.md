@@ -51,8 +51,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Fixed
 - The check for a need in another language missed half of the Spanish needs ("Busco un servidor …") and some German ones;
   they ran as English without a warning and with exit code 0. It now knows the common request words of Spanish,
-  Portuguese and German; Spanish words that are also English ("para", "que", "con", "los", "las") count only twice or
-  next to a word with a non-ASCII letter.
+  Portuguese and German; Spanish words that are also English ("para", "que", "con", "los", "las") count only when two
+  of them stand next to a word with a non-ASCII letter. A need in capitals with the Turkish capital dotted I ("İLE",
+  "İSTEMEDEN") was not recognised as Turkish, nor its negation.
 - A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
   8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
   (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider
