@@ -37,7 +37,7 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "Quiero ejecutar en un dispositivo ARM un servidor HTTP que gaste poca memoria",
         "Ich brauche ein Audit-Log, das festhält, wer welches Feld geändert hat",
         "Preciso de um servidor de arquivos leve",
-        "copias de un servidor Linux en un almacenamiento compatible con S3, con cifrado y deduplicación",
+        "copias de un servidor Linux en un disco compatible con S3, con cifrado y deduplicación",
         "PYTHON DOCKER \u0130LE WEB",
     ):
         assert query_conditions.is_non_english(text), text
