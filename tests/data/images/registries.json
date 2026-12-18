@@ -1,0 +1,13 @@
+{
+  "_note": "Answers of the registries on 18 December 2026, trimmed to the fields that are read; the ghcr.io token is replaced.",
+  "docker_hub_vaultwarden_server": {"name": "server", "namespace": "vaultwarden", "is_private": false, "last_updated": "2026-12-13T17:33:13.306905Z", "content_types": ["image"], "repository_type": "image"},
+  "docker_hub_redis_stack": {"name": "redis-stack", "namespace": "redis", "is_private": false, "last_updated": "2025-11-03T13:49:52.133698Z", "content_types": ["image"], "repository_type": "image"},
+  "docker_hub_bitnamicharts_redis": {"name": "redis", "namespace": "bitnamicharts", "is_private": false, "last_updated": "2026-12-08T11:47:18.783256Z", "content_types": ["helm", "image", "unrecognized"], "repository_type": "image"},
+  "docker_hub_missing": {"message": "object not found", "errinfo": {}},
+  "quay_keycloak": {"namespace": "keycloak", "name": "keycloak", "is_public": true, "kind": "image", "state": "NORMAL"},
+  "quay_missing": {"detail": "Requires authentication", "error_type": "invalid_token", "status": 401},
+  "ghcr_token": {"token": "SECRET-PULL-TOKEN"},
+  "ghcr_denied": {"errors": [{"code": "DENIED", "message": "requested access to the resource is denied"}]},
+  "ghcr_tags_immich_server": {"name": "immich-app/immich-server", "tags": ["v1.36.0_55-dev"]},
+  "ghcr_tags_none": {"name": "o/empty", "tags": []}
+}

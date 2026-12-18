@@ -92,7 +92,7 @@ class Step:
     first failure of each registry."""
 
     deadline: float
-    left: int = REQUESTS
+    left: int
     failed: dict[str, str] = dataclasses.field(default_factory=dict)
     lock: threading.Lock = dataclasses.field(default_factory=threading.Lock)
 
@@ -136,7 +136,7 @@ def add(
         return {}
     for candidate in chosen:
         candidate[DONE] = True
-    step = Step(started + TIME)
+    step = Step(started + TIME, REQUESTS)
     with concurrency.pool(WORKERS) as pool:
         checks: dict[str, Future[bool]] = {}
         for candidate in chosen:
@@ -274,7 +274,7 @@ def _docker_hub(namespace: str, name: str, step: Step) -> bool:
     if not record or record.get("is_private") is True:
         return False
     kinds = record.get("content_types")
-    if isinstance(kinds, list) and kinds and "image" not in kinds:
+    if isinstance(kinds, list) and ("helm" in kinds or (kinds and "image" not in kinds)):
         return False  # a Helm chart or another artifact
     return not images.is_stale(record.get("last_updated"), datetime.now(UTC).date())
 

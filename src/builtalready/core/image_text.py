@@ -77,8 +77,9 @@ def _split(reference: str) -> tuple[list[str], str | None] | None:
     reference, _, digest = reference.partition("@")
     path, _, tag_text = reference.partition(":")
     valid, tag = _tag(tag_text) if tag_text else (True, None)
-    # `ghcr.io@evil.example/a/b` has no digest after the @; `localhost:5000/a` has a / after the :
-    if (digest and not DIGEST.fullmatch(digest)) or "/" in tag_text or not valid:
+    # `ghcr.io@evil.example/a/b` has no digest after the @; in `localhost:5000/a` the "tag" holds
+    # a / that no tag can hold
+    if (digest and not DIGEST.fullmatch(digest)) or not valid:
         return None
     return path.split("/"), tag
 

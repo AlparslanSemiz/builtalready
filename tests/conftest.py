@@ -78,11 +78,15 @@ def _forbidden(what: str) -> Callable[..., NoReturn]:
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
     """In every test the network, Codex and Claude are off, and GitHub calls go to HTTPS, not to
     the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
-    directory and the in-process mark is empty."""
+    directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    if request.node.get_closest_marker("live"):
+        return
     monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
@@ -235,7 +239,10 @@ def fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return [a["name"] for a in channels.channels("split pdf", {})["fresh"]]
 
 
-SMOKE_REASON = "real model call: run with `-m smoke`"
+ASKED_FOR = {  # marker: why it is skipped unless `-m <marker>` asks for it
+    "smoke": "real model call: run with `-m smoke`",
+    "live": "real registries: run with `-m live`",
+}
 
 
 def pytest_configure() -> None:
@@ -247,12 +254,14 @@ def pytest_configure() -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """`smoke` tests are skipped unless `-m smoke` asks for them."""
-    if "smoke" in (config.getoption("markexpr") or "").replace("not smoke", ""):
-        return
-    for item in items:
-        if "smoke" in item.keywords:
-            item.add_marker(pytest.mark.skip(reason=SMOKE_REASON))
+    """`smoke` and `live` tests are skipped unless `-m smoke` or `-m live` asks for them."""
+    asked = config.getoption("markexpr") or ""
+    for marker, reason in ASKED_FOR.items():
+        if marker in asked.replace(f"not {marker}", ""):
+            continue
+        for item in items:
+            if marker in item.keywords:
+                item.add_marker(pytest.mark.skip(reason=reason))
 
 
 @contextlib.contextmanager
