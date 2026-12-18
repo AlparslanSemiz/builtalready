@@ -25,6 +25,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   registry page. `builtalready --help` lists the command.
 
 ### Changed
+- A quick search with a model now also reads the local catalogs and the hub index with your own text and every query the
+  model wrote, not only with the model's first query. Of each of these lists, the first two tools that are not among the
+  first 25 rows go to the relevance check after the others (a tool that the check reads already is skipped, not replaced),
+  so a tool that only your words or a later model query describe can still reach the list. On 124 recorded quick searches
+  this brought the right tool into the check for 2 more questions, added 14 tools to the check on average and took none
+  out. The scans read local files only, at most four at a time, while the model's queries wait for the network; with the
+  relevance check off (`BUILTALREADY_RELEVANCE=0`) and in a deep search nothing changes.
 - The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
 - The language filter `javascript` (the word "javascript" or "node" in a query) also keeps TypeScript repositories, in GitHub
   search (`language:javascript language:typescript`), the catalog, the fresh catalog and the need texts; `typescript` still
@@ -44,6 +51,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
+- A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
+  8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
+  (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider
+  named: the family is tried again after one minute.
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
 - A tool that the model named as `owner/name` and the frozen catalog lacks (a maintained fork, a repository renamed or
   made after the catalog froze, a small one) was lost: dropped in a quick search, and with a spec swapped for a namesake in

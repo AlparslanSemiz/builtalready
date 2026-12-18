@@ -114,7 +114,7 @@ class ModelPlan(NamedTuple):
     off: bool = False  # model path off (`--no-model`); the caller's spec still applies
     web: str | None = None  # web search family (`--deep`: both; the exam's web arm)
     deep: bool = False  # `--deep`: the judge's second look
-    on_query: Callable[[str], None] | None = None  # gets the model's first query at once
+    on_query: Callable[[list[str]], None] | None = None  # gets the model's queries at once
 
     @classmethod
     def build(cls, model: "Model") -> "ModelPlan":
@@ -213,7 +213,7 @@ def expand(
         suggested = need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
     if plan.on_query and suggested["queries"]:
-        plan.on_query(suggested["queries"][0])
+        plan.on_query(suggested["queries"])
     extras, checked = _queries(suggested, scan, result)
     render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
     resolve = functools.partial(named.resolve, loose=with_spec, checked=checked)
