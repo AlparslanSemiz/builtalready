@@ -1,0 +1,50 @@
+name: news
+# The weekly scan for new tools, kept as an artifact for 90 days, so that after four weeks one can
+# count which feeds contribute (`sources` of every item in `best` and `relevant`). The fresh catalog
+# is not on the runner: that feed reports itself as failed and the scan ends with exit code 3.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read # the record of what earlier scans showed comes from the last run's artifact
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BUILTALREADY_HOME: ${{ github.workspace }}/.home
+      BUILTALREADY_HISTORY: /dev/null
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: What earlier scans showed
+        run: |
+          mkdir -p .home/cache/news
+          last=$(gh run list --workflow news.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$last" ]; then
+            gh run download "$last" --name seen --dir .home/cache/news || echo "no record yet"
+          fi
+      - name: Scan
+        run: |
+          code=0
+          uv run builtalready news --json --output news.json || code=$?
+          test "$code" -eq 0 || test "$code" -eq 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: news-${{ github.run_number }}
+          path: news.json
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seen
+          path: .home/cache/news/seen.json
+          retention-days: 90
+          if-no-files-found: warn

@@ -106,6 +106,36 @@ empty caches and Claude for both model questions: median 28.6 s before and 16.8 
 same recorded answers of the model both versions return the same candidates in the same order. This is a measurement of the
 developer on one Mac, not a sealed exam; the missed limit stays in the table above.
 
+### Agents with and without the plugin
+
+18 December 2026, the plugin of 0.7.2. Twelve small coding tasks that the skill text had never been tuned on, written by
+somebody who did not see the tool's output: a short script, and a request in the words of a normal user that names the
+wanted output and never mentions libraries or searching. Nine tasks have a well-known library that does most of the work,
+three are controls where a search would be wrong (a bug fix in the project's own logic, a rename, a changed text). The same
+model (Claude Sonnet, headless, the same allowed tools) got every task once in a fresh folder without the plugin and once with
+it. A hidden check then ran each result on three to six hard cases (for example a Turkish dotless i in a slug, a wrong IBAN
+with a valid length, daylight saving in a time zone change); packages that the agent had used were installed for the check.
+
+| | Without the plugin | With the plugin |
+|---|---|---|
+| Library tasks: searched with builtalready | 0 of 9 | 9 of 9 |
+| took a library | 0 of 9 | 9 of 9 |
+| own lines per task: median, smallest to largest, sum | 49, 19 to 133, 538 | 13, 7 to 24, 114 |
+| passed the hidden check | 9 of 9 | 9 of 9 |
+| added the library to the project's dependency file | – | 6 of 9 |
+| seconds per task, median | 14 | 40 |
+| Control tasks: searched | 0 of 3 | 0 of 3 |
+| passed the hidden check | 3 of 3 | 3 of 3 |
+
+What it does not say: one run per task and one model; the tasks are small, and the model wrote correct code by hand in all
+nine, so the gain is less code of your own, not fewer mistakes; the agent was not allowed every install command, so "the
+result runs as it was left" cannot be judged from these runs (four of nine did). In three of the nine tasks the library
+was used but not written into `requirements.txt`. The skill has a sentence for that now. It was tried on the five Python tasks again, which
+are the tasks that showed the gap, so this is an example and not a measurement: a first wording made the agent write two of
+the five by hand again, because it was not allowed to install the package; with the wording that is in the skill it kept the
+library in five of five and wrote it into `requirements.txt` in five of five (before: two of five). One of these five results
+missed a hard case of the hidden check.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 
