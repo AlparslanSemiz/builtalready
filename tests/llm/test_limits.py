@@ -3,6 +3,7 @@ providers sometimes lift a limit long before the end they announced. The disk ma
 truth; a probe lifts only the marker it claimed; a cached answer is not a probe."""
 
 import json
+from concurrent import futures
 
 import pytest
 
@@ -128,19 +129,31 @@ def test_a_limit_shorter_than_an_hour_is_never_probed(clock):
     assert limits.claim("codex") == (None, None)
 
 
-def test_a_cached_web_answer_does_not_lift_the_marker_or_use_the_probe(clock, monkeypatch):
+@pytest.mark.parametrize("paired", [False, True])
+def test_a_cached_web_answer_does_not_lift_the_marker(clock, monkeypatch, paired):
     monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: {"candidates": []})
     web_search.ask("codex", "need", 5)  # cached
     limits.reason_of("codex", f"codex 1: {FOUR_DAYS}")
-    before = marker()
+    end_ = end()
     clock[0] += HOUR
     monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: pytest.fail("codex asked"))
     monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": []})
-    for paired in (False, True):
-        ready, failed = web_search._call(("codex", "claude"), "need", paired)
-        assert ready["codex"][1]["cache"] is True and not failed
-        assert marker() == before  # still full, and the probe is still due
-    assert limits.claim("codex")[1] is not None
+    ready, _ = web_search._call(("codex", "claude"), "need", paired)
+    assert ready["codex"][1]["cache"] is True
+    assert marker() == {"end": end_, "checked": clock[0]}  # still full; this hour's probe used
+
+
+def test_paired_uses_a_call_done_just_after_the_wait_and_its_probe_lifts(clock, monkeypatch):
+    limits.reason_of("codex", f"codex 1: {FOUR_DAYS}")
+    clock[0] += HOUR
+
+    def no_wait(pending, ready, deadline):  # the wait ends before any call is harvested
+        futures.wait(pending)
+        yield from ()
+
+    monkeypatch.setattr(routing, "_wait", no_wait)
+    ready, failed = routing.paired(("codex", "claude"), str, expansion.ModelUnavailable)
+    assert ready == {"codex": "codex", "claude": "claude"} and not failed and marker() is None
 
 
 def test_another_run_lifting_the_marker_frees_the_family_at_once(clock):
@@ -184,3 +197,16 @@ def test_a_check_time_in_the_future_is_due_at_once(clock, move):
         clock[0] -= 2 * HOUR
     note, probe = limits.claim("codex")
     assert note is None and probe is not None and probe.checked == clock[0]
+
+
+def test_a_late_probe_answer_does_not_lift_a_fresh_marker_with_the_same_end(clock):
+    message = f"codex 1: usage limit reached|{int(clock[0]) + 2 * 86400}"
+    limits.reason_of("codex", message)
+    clock[0] += HOUR
+    probe = limits.claim("codex")[1]
+    assert probe is not None
+    clock[0] += 60
+    limits.reason_of("codex", message)  # the provider reports the same reset again
+    fresh = marker()
+    limits.lift("codex", probe)
+    assert fresh and fresh["end"] == probe.end and marker() == fresh

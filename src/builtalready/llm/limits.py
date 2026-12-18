@@ -5,12 +5,14 @@ and is read again on every check, so all runs share it; only a marker that could
 stays in the process (`FULL`), under the same rules. It holds until the end time in the message,
 or for `DEFAULT_S` if that cannot be parsed (`reason_of`). Providers sometimes lift a limit early,
 so a marker is trusted only for `RECHECK_S` after it was last checked: then the next call that
-would skip the family claims the probe (`claim`; the check time is set first, so other threads
-and runs wait for the next hour) and goes through. Its answer removes the marker it claimed
-(`lift`); the limit again marks it again; another failure keeps it until the next probe. A
-marker without a check time (older versions) or with one in the future is due at once; a broken
-marker file is ignored. There is no lock between processes, on purpose: two runs that check at
-the same instant can both probe, which costs one extra failing call. `now` is the clock.
+would skip the family claims the probe (`claim`; the check time is set first, so the other
+threads of the run wait for the next hour, and so do runs that read the marker later) and goes
+through. Its answer from the provider removes the marker it claimed (`lift`; a cached answer
+does not, but uses up the probe); the limit again marks it again; another failure keeps it until
+the next probe. A marker without a check time (older versions) or with one in the future is due
+at once; a broken marker file is ignored. There is no lock between processes, on purpose: two
+runs that check at the same instant can both probe, which costs one extra failing call. `now` is
+the clock.
 """
 
 import contextlib
@@ -109,9 +111,9 @@ def claim(family: str) -> tuple[str | None, Marker | None]:
 
 def lift(family: str, claimed: Marker) -> None:
     """The family answered its probe: remove the marker if it is still the claimed one (a
-    fresh limit hit meanwhile has another end and stays)."""
+    fresh limit hit meanwhile has a later check time, maybe the same end, and stays)."""
     with LOCK:
-        if (marker := current(family)) is None or marker.end != claimed.end:
+        if current(family) != claimed:
             return
         FULL.pop(family, None)
         with contextlib.suppress(OSError):

@@ -54,13 +54,17 @@ def who(step: str) -> tuple[list[str], str]:
 
 
 def attempt[T](
-    families: Sequence[str], invoke: Callable[[str], T], error_type: type[Exception]
+    families: Sequence[str],
+    invoke: Callable[[str], T],
+    error_type: type[Exception],
+    provided: Callable[[T], bool] | None = None,
 ) -> tuple[T, str, list[str]]:
     """Try the families in order, skipping full ones (but a full family's hourly probe goes
-    through, `limits.claim`; its answer lifts the marker). If all fail and the last failure is a
-    passing one (`TEMP`: the model tried to call a tool, the answer was dropped), that family
-    gets one more try. Return (answer, family, "family: reason" notes); raise `error_type` with all
-    reasons if it still fails."""
+    through, `limits.claim`; its answer lifts the marker if it came from the provider:
+    `provided`, default yes. A cached answer still uses up that hour's probe). If all fail and
+    the last failure is a passing one (`TEMP`: the model tried to call a tool, the answer was
+    dropped), that family gets one more try. Return (answer, family, "family: reason" notes);
+    raise `error_type` with all reasons if it still fails."""
     failed: list[str] = []
 
     def one(family: str) -> T | None:
@@ -75,7 +79,7 @@ def attempt[T](
         if note is not None:
             failed.append(f"{family}: {note}")
         elif (answer := one(family)) is not None:
-            if probe:
+            if probe and (provided is None or provided(answer)):
                 limits.lift(family, probe)
             return answer, family, failed
     last = next((name for name in reversed(families) if not limits.is_skipped(name)), None)
@@ -86,9 +90,12 @@ def attempt[T](
 
 
 def paired[T](
-    families: Sequence[str], invoke: Callable[[str], T], error_type: type[Exception]
+    families: Sequence[str],
+    invoke: Callable[[str], T],
+    error_type: type[Exception],
+    provided: Callable[[T], bool] | None = None,
 ) -> tuple[dict[str, T], list[str]]:
-    """Run the families at once (full ones skipped, probes go through as in `attempt`): the
+    """Run the families at once (full ones skipped, probes and `provided` as in `attempt`): the
     answers and the failure notes, in family order. All are awaited, but after `LATENESS` s
     with an answer ready, the process groups of the unfinished ones are stopped (`cancel`) and
     noted as dropped."""
@@ -116,9 +123,9 @@ def paired[T](
                 continue
             cancel(tokens[family])
             failed[family] = f"{LATENESS} s was not enough, dropped"
-    for family in ready:
-        if probe := turns[family][1]:  # the probe answered
-            limits.lift(family, probe)
+    for family, answer in ready.items():
+        if (probe := turns[family][1]) and (provided is None or provided(answer)):
+            limits.lift(family, probe)  # the probe answered
     return ready, [f"{family}: {failed[family]}" for family in families if family in failed]
 
 
