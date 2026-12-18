@@ -106,3 +106,14 @@ def test_with_the_batched_read_off_the_old_way_stays(with_model, monkeypatch):
     found = named.resolve(["fork/caddy", "caddy"], [], True, checked)
     assert names(found) == names(need_spec.resolve_names(["fork/caddy", "caddy"], [], True))
     assert names(found) == ["caddyserver/caddy"]
+
+
+def test_a_disk_record_without_the_fork_fields_is_read_again(graphql):
+    """Measures written before the fork fields were fetched do not reach the gate as "no fork"."""
+    nodes, queries = graphql
+    nodes["fork/caddy"] = node("fork/caddy", LIVE_PARENT)
+    old = json.dumps({"full_name": "fork/caddy", "stargazers_count": 500, "pushed_at": RECENT})
+    github_batch.persistent("repos/fork/caddy", False, lambda: old)
+    with disk_cache.run_scope():
+        checked = named.check(["fork/caddy"])
+    assert list(checked.refused) == ["fork/caddy"] and len(queries) == 1

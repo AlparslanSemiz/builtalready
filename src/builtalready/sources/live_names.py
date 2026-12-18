@@ -70,13 +70,14 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
     ask = []
     for name in names:
         try:
-            found[name] = _record(github_batch.persistent(f"repos/{name}", False, _not_on_disk))
+            record: Repo = _record(github_batch.persistent(f"repos/{name}", False, _not_on_disk))
         except Unavailable as error:
-            if error.http.state == 404:
-                found[name] = None
-            else:
-                ask.append(name)
+            record = None if error.http.state == 404 else {}
         except FORMAT_ERRORS:
+            record = {}
+        if record is None or "fork" in record:  # a record without the fork fields is read again
+            found[name] = record
+        else:
             ask.append(name)
     if ask and net.is_installed():
         size = github_batch.BATCH

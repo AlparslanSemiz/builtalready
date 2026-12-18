@@ -32,9 +32,6 @@ FIELDS = (
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
 )
-SHAPE = (
-    "fork"  # in the disk key of measures: records written before `fork` and `parent` are not read
-)
 PERSISTENT: dict[str, Path | None] = {"dir": None}
 COUNTER = {"graphql": 0, "disk": 0}
 
@@ -55,8 +52,7 @@ def _file(path: str, raw: bool) -> Path | None:
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
-    shape = "" if raw else f"|{SHAPE}"
-    return directory / hashlib.sha256(f"{path}|{raw}{shape}".encode()).hexdigest()
+    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
 
 
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
