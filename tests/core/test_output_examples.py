@@ -1,0 +1,87 @@
+"""Outputs pass the strict copy of the published schema (`tests/output_schema.py`): real ones,
+trimmed to a few candidates (`tests/data/output`), and the edge cases of the short form."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from builtalready.core import json_view
+from builtalready.core.parsing import empty_candidate
+from builtalready.llm import judge
+from tests.output_schema import PUBLISHED, problems
+
+OUTPUTS = Path(__file__).parents[1] / "data" / "output"
+
+
+def _read(name: str) -> Any:
+    return json.loads((OUTPUTS / name).read_text(encoding="utf-8"))
+
+
+def _form(name: str) -> str:
+    """`-all`: `--all`; `in-house`: the list of `--in-house`."""
+    house = "in_house" if name.startswith("in-house") else ""
+    if name.endswith("-all.json"):
+        return f"{house}_all" if house else "all"
+    return house
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in OUTPUTS.glob("*.json")))
+def test_real_outputs_pass_the_strict_schema(name):
+    assert problems(_read(name), _form(name)) == []
+
+
+def test_the_strict_copy_refuses_a_field_that_the_published_schema_allows():
+    data = _read("quick.json")
+    data["candidates"][0]["internal"] = 1
+    assert problems(data) == ["candidates/0: Additional properties are not allowed "
+                              "('internal' was unexpected)"]  # fmt: skip
+    assert "additionalProperties" not in json.dumps(PUBLISHED["$defs"]["candidate"])
+
+
+def test_the_short_form_refuses_the_long_lists_of_all():
+    for name in ("defaults-all.json", "deep-judged-all.json"):
+        found = problems(_read(name))
+        assert any(line.startswith(("searches", "judge", "web")) for line in found), name
+
+
+def test_coverage_counts_cannot_be_negative():
+    data = _read("deep-judged-all.json")
+    data["judge"]["coverage"]["not_judged"] = -1
+    assert problems(data, "all") == ["judge/coverage/not_judged: -1 is less than the minimum of 0"]
+
+
+def _empty_result() -> dict[str, Any]:
+    """A result where every value that the short form may drop is empty."""
+    lists = ("sources", "recipes", "topics", "evidence", "advisories", "packages", "images")
+    candidate = empty_candidate("o/a", "") | {
+        "description": "\u200b\x1b",  # only characters that the cleaning removes
+        **dict.fromkeys(("quality_notes", "in_registry", "language", "moved_to"), ""),
+        **{field: [] for field in lists},
+        **dict.fromkeys(("monthly_downloads", "dependents"), None),
+        "archived": False, "awesome": 0, "listed_in": 0,
+    }  # fmt: skip
+    return {
+        "query": "q", "candidates": [candidate], "incomplete": False, "incomplete_reasons": [],
+        "sources_checked": [], "unavailable": {}, "not_applicable": {}, "not_found": [],
+        "neighbors": [], "registry_matches": [], "model": "", "models": {},
+        "judge": {"verdict": None, "reason": "no spec"},
+    }  # fmt: skip
+
+
+def test_empty_values_keep_both_forms_valid():
+    result = _empty_result()
+    short, everything = json_view.build(result), json_view.build(result, everything=True)
+    assert problems(short) == [] and problems(everything, "all") == []
+    assert short["candidates"][0]["description"] == "?"  # cleaned first, then `?`
+    assert "url" not in short["candidates"][0] and everything["candidates"][0].get("url") == ""
+
+
+def test_a_judge_without_a_verdict_passes_in_both_forms():
+    data = _read("deep-judged-all.json")
+    data.pop("spec")
+    judge.evaluate(data)  # a real way to no verdict: there is no spec to judge by
+    assert data["judge"] == {"verdict": None, "reason": "no spec"}
+    assert problems(json_view.build(data)) == []
+    assert problems(json_view.build(data, everything=True), "all") == []

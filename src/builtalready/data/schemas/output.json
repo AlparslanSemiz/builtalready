@@ -1,223 +1,299 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "builtalready/schemas/output/1",
-  "title": "What `builtalready \"<need>\" --json` prints: one result (docs/json-output.md). `--in-house` prints a list of them (`#/$defs/in_house`); `--json --all` also passes `#/$defs/all`. The last part of `$id` is `schema_version`. Objects allow fields that are not listed: adding a field is compatible, so a reader must ignore what it does not know. A value that is not known is `?` or the field is missing; each field says which, and where `--all` keeps an empty value (`\"\"`, null) that the short form leaves out",
-  "type": "object",
-  "required": [
-    "schema_version",
-    "query",
-    "candidates",
-    "candidates_total",
-    "incomplete",
-    "incomplete_reasons",
-    "sources_checked",
-    "unavailable",
-    "not_applicable",
-    "not_found",
-    "neighbors",
-    "registry_matches",
-    "model"
-  ],
+  "title": "What `builtalready \"<need>\" --json` prints: one result (docs/json-output.md), in the short form: the first 10 candidates, the first 8 topics, evidence for the first 5, no long lists. `#/$defs/all` is `--json --all`; `#/$defs/in_house` and `#/$defs/in_house_all` are the lists of `--in-house`. The last part of `$id` is `schema_version`. Objects allow fields that are not listed: adding a field is compatible, so a reader must ignore what it does not know. A value that is not known is `?` or the field is missing; each field says which, and where `--all` keeps an empty value (`\"\"`, null) that the short form leaves out",
+  "$ref": "#/$defs/result",
   "properties": {
-    "schema_version": { "const": 1, "description": "version of this format; the last part of the schema's `$id`" },
-    "query": { "type": "string", "description": "what was searched" },
     "candidates": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/candidate" },
-      "description": "ranked candidates; the short form has the first 10"
-    },
-    "candidates_total": { "$ref": "#/$defs/count", "description": "how many were found" },
-    "incomplete": { "type": "boolean", "description": "something important was unavailable (exit code 3)" },
-    "incomplete_reasons": { "$ref": "#/$defs/texts" },
-    "sources_checked": { "$ref": "#/$defs/texts" },
-    "unavailable": { "$ref": "#/$defs/notes", "description": "source or request: reason" },
-    "not_applicable": { "$ref": "#/$defs/notes", "description": "source: why it cannot answer this query" },
-    "not_found": { "$ref": "#/$defs/texts", "description": "repositories that do not exist (404), lower case" },
-    "unverified": {
-      "type": "array",
-      "description": "names from extra channels that could not be checked; missing when there are none",
-      "items": {
-        "type": "object",
-        "required": ["name", "url"],
-        "properties": { "name": { "type": "string" }, "url": { "type": "string" } }
-      }
-    },
-    "neighbors": { "$ref": "#/$defs/texts", "description": "related topics that were searched as well" },
-    "registry_matches": {
-      "type": "array",
-      "description": "matches in your own registry",
-      "items": {
-        "type": "object",
-        "required": ["status", "name", "url", "note"],
-        "properties": {
-          "status": { "$ref": "#/$defs/registry_status" },
-          "name": { "type": "string" },
-          "url": { "type": "string" },
-          "note": { "type": "string" }
-        }
-      }
-    },
-    "model": { "type": "string", "description": "note on the model step; empty if no model was used" },
-    "models": {
-      "type": "object",
-      "description": "the model family that answered each step (`-`: none); missing when only the suggestion step ran",
-      "properties": {
-        "suggestion": { "type": "string" },
-        "relevance": { "type": "string" },
-        "web": { "type": "string" },
-        "judge": { "type": "string" },
-        "failed": { "$ref": "#/$defs/notes", "description": "step: why a family failed" }
-      }
-    },
-    "searches": {
-      "type": "object",
-      "description": "GitHub searches; missing when none ran or was skipped. `used` and `skipped` only with `--all`",
-      "required": ["summary"],
-      "properties": {
-        "summary": { "type": "string" },
-        "used": { "$ref": "#/$defs/texts" },
-        "skipped": { "$ref": "#/$defs/texts", "description": "`query · reason`" }
-      }
-    },
-    "spec": { "$ref": "#/$defs/spec" },
-    "assumptions": {
-      "type": "array",
-      "description": "what the model assumed; missing without a spec",
-      "items": {
-        "type": "object",
-        "required": ["field", "text"],
-        "properties": {
-          "field": { "enum": ["job", "form", "language", "platform", "must", "must_not", "note"] },
-          "text": { "type": "string" }
-        }
-      }
-    },
-    "web": { "$ref": "#/$defs/web" },
-    "judge": { "$ref": "#/$defs/judge" },
-    "defaults": { "$ref": "#/$defs/defaults" }
-  },
-  "$defs": {
-    "in_house": { "type": "array", "items": { "$ref": "#" }, "description": "`--in-house <name>`: one result per saved query" },
-    "all": {
-      "description": "`--json --all`: every candidate with every field it has, and the long lists",
+      "maxItems": 10,
       "allOf": [
-        { "$ref": "#" },
-        {
-          "properties": {
-            "candidates": {
-              "items": { "required": ["sources", "quality_notes", "in_registry"] }
-            },
-            "searches": { "required": ["used", "skipped"] },
-            "web": { "required": ["candidates"] },
-            "judge": {
-              "if": { "required": ["verdict"], "properties": { "verdict": { "type": "string" } } },
-              "then": { "required": ["labels"] }
-            }
-          }
-        }
+        {"items": {"properties": {"topics": {"maxItems": 8}}}},
+        {"prefixItems": [true, true, true, true, true], "items": {"properties": {"evidence": false}}}
       ]
     },
-    "count": { "type": "integer", "minimum": 0 },
-    "texts": { "type": "array", "items": { "type": "string" } },
-    "notes": { "type": "object", "additionalProperties": { "type": "string" } },
-    "unknown": { "const": "?" },
-    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
-    "registry_status": { "enum": ["in_use", "trial", "watch", "rejected"] },
+    "searches": {"properties": {"used": false, "skipped": false}},
+    "web": {"properties": {"candidates": false}},
+    "judge": {"properties": {"labels": false}}
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "description": "one result, in both forms",
+      "required": [
+        "schema_version",
+        "query",
+        "candidates",
+        "candidates_total",
+        "incomplete",
+        "incomplete_reasons",
+        "sources_checked",
+        "unavailable",
+        "not_applicable",
+        "not_found",
+        "neighbors",
+        "registry_matches",
+        "model"
+      ],
+      "properties": {
+        "schema_version": {"const": 1, "description": "version of this format; the last part of the schema's `$id`"},
+        "query": {"type": "string", "description": "what was searched"},
+        "candidates": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/candidate"},
+          "description": "ranked candidates; the short form has the first 10"
+        },
+        "candidates_total": {"$ref": "#/$defs/count", "description": "how many were found"},
+        "incomplete": {"type": "boolean", "description": "something important was unavailable (exit code 3)"},
+        "incomplete_reasons": {"$ref": "#/$defs/texts"},
+        "sources_checked": {"$ref": "#/$defs/texts"},
+        "unavailable": {"$ref": "#/$defs/notes", "description": "source or request: reason"},
+        "not_applicable": {"$ref": "#/$defs/notes", "description": "source: why it cannot answer this query"},
+        "not_found": {"$ref": "#/$defs/texts", "description": "repositories that do not exist (404), lower case"},
+        "unverified": {
+          "type": "array",
+          "description": "names from extra channels that could not be checked; missing when there are none",
+          "items": {
+            "type": "object",
+            "required": ["name", "url"],
+            "properties": {"name": {"type": "string"}, "url": {"type": "string"}}
+          }
+        },
+        "neighbors": {"$ref": "#/$defs/texts", "description": "related topics that were searched as well"},
+        "registry_matches": {
+          "type": "array",
+          "description": "matches in your own registry",
+          "items": {
+            "type": "object",
+            "required": ["status", "name", "url", "note"],
+            "properties": {
+              "status": {"$ref": "#/$defs/registry_status"},
+              "name": {"type": "string"},
+              "url": {"type": "string"},
+              "note": {"type": "string"}
+            }
+          }
+        },
+        "model": {"type": "string", "description": "note on the model step; empty if no model was used"},
+        "models": {
+          "type": "object",
+          "description": "the model family that answered each step (`-`: none) and why one failed; missing when only the suggestion and the relevance check ran and nothing failed",
+          "properties": {
+            "suggestion": {"type": "string"},
+            "relevance": {"type": "string"},
+            "web": {"type": "string"},
+            "judge": {"type": "string"},
+            "failed": {"$ref": "#/$defs/notes", "description": "step: why a family failed"}
+          }
+        },
+        "searches": {
+          "type": "object",
+          "description": "GitHub searches; missing when none ran or was skipped. `used` and `skipped` only with `--all`",
+          "required": ["summary"],
+          "properties": {
+            "summary": {"type": "string"},
+            "used": {"$ref": "#/$defs/texts"},
+            "skipped": {"$ref": "#/$defs/texts", "description": "`query · reason`"}
+          }
+        },
+        "spec": {"$ref": "#/$defs/spec"},
+        "assumptions": {
+          "type": "array",
+          "description": "what the model assumed; missing without a spec",
+          "items": {
+            "type": "object",
+            "required": ["field", "text"],
+            "properties": {
+              "field": {"enum": ["job", "form", "language", "platform", "must", "must_not", "note"]},
+              "text": {"type": "string"}
+            }
+          }
+        },
+        "web": {"$ref": "#/$defs/web"},
+        "judge": {"$ref": "#/$defs/judge"},
+        "defaults": {"$ref": "#/$defs/defaults"}
+      }
+    },
+    "in_house": {
+      "type": "array",
+      "items": {"$ref": "#"},
+      "description": "`--in-house <name>`: one result per saved query"
+    },
+    "all": {
+      "description": "`--json --all`: every candidate with every field it has, and the long lists",
+      "$ref": "#/$defs/result",
+      "properties": {
+        "candidates": {"items": {"required": ["url", "sources", "quality_notes", "in_registry"]}},
+        "searches": {"required": ["used", "skipped"]},
+        "web": {"required": ["candidates"]},
+        "judge": {
+          "if": {"required": ["verdict"], "properties": {"verdict": {"type": "string"}}},
+          "then": {"required": ["labels"]}
+        }
+      }
+    },
+    "count": {"type": "integer", "minimum": 0},
+    "texts": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "object", "additionalProperties": {"type": "string"}},
+    "unknown": {"const": "?"},
+    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "registry_status": {"enum": ["in_use", "trial", "watch", "rejected"]},
     "candidate": {
       "type": "object",
-      "description": "One tool. Always there: name, url, description and the metrics (stars to scorecard), which are `?` when not known. Every other field is missing when not known or empty; with `--all` the fields that were looked up are kept even when empty",
-      "required": ["name", "url", "description", "stars", "last_push", "last_release", "license", "usage", "open_issues", "owner", "scorecard"],
+      "description": "One tool. Always there: name, description and the metrics (stars to scorecard), which are `?` when not known. Every other field is missing when not known or empty; with `--all` the fields that were looked up are kept even when empty",
+      "required": [
+        "name",
+        "description",
+        "stars",
+        "last_push",
+        "last_release",
+        "license",
+        "usage",
+        "open_issues",
+        "owner",
+        "scorecard"
+      ],
       "properties": {
-        "name": { "type": "string", "minLength": 1, "description": "`owner/name`, or the package name if there is no repository" },
-        "url": { "type": "string" },
-        "description": { "type": "string", "minLength": 1, "maxLength": 300, "description": "as given by the source; `?` when there is none" },
-        "stars": { "anyOf": [{ "$ref": "#/$defs/count" }, { "$ref": "#/$defs/unknown" }] },
-        "last_push": { "anyOf": [{ "$ref": "#/$defs/date" }, { "$ref": "#/$defs/unknown" }] },
-        "last_release": { "anyOf": [{ "$ref": "#/$defs/date" }, { "$ref": "#/$defs/unknown" }] },
-        "license": { "type": "string", "minLength": 1, "description": "SPDX id, `none`, `NOASSERTION`, `<SPDX id> (package record)` when GitHub said NOASSERTION, or `?`" },
-        "usage": { "type": "string", "minLength": 1, "description": "downloads and dependents as text, or `?`" },
-        "open_issues": { "anyOf": [{ "$ref": "#/$defs/count" }, { "$ref": "#/$defs/unknown" }] },
-        "owner": { "type": "string", "pattern": "^(organization|person|\\?)( · archived)?$" },
-        "scorecard": { "type": "string", "pattern": "^(\\?|none|[0-9]+(\\.[0-9]+)?)$", "description": "OpenSSF Scorecard score as text; `none`: deps.dev has none; `?`: not asked" },
-        "quality_notes": { "type": "string", "description": "warnings, separated by commas; empty (`--all`) or missing when there are none" },
-        "sources": { "$ref": "#/$defs/texts", "description": "who found it" },
-        "in_registry": { "type": "string", "pattern": "^(|in_use|trial|watch|rejected: .*)$", "description": "its status in your registry; empty (`--all`) or missing when it is not there" },
-        "recipes": { "$ref": "#/$defs/texts" },
-        "language": { "type": "string", "description": "GitHub's language; empty (`--all`) or missing when not known" },
-        "topics": { "$ref": "#/$defs/texts", "description": "the short form has the first 8" },
-        "archived": { "type": "boolean" },
-        "awesome": { "$ref": "#/$defs/count" },
-        "monthly_downloads": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }], "description": "null (`--all`) or missing when not known" },
-        "dependents": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }], "description": "null (`--all`) or missing when not known" },
-        "moved_to": { "type": "string" },
-        "match": { "enum": ["yes", "part", "no"] },
-        "judge": { "type": "string", "pattern": "^(fit|job_proven|partial|unknown|assumption_violated|eliminated): ", "description": "label and one line from the judge" },
-        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" }, "description": "the short form has it for the first 5" },
-        "listed_in": { "$ref": "#/$defs/count" },
-        "advisories": { "$ref": "#/$defs/texts" },
-        "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
-        "images": { "type": "array", "items": { "$ref": "#/$defs/image" } }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "`owner/name`, or the package name if there is no repository"
+        },
+        "url": {
+          "type": "string",
+          "description": "the repository or package page; empty (`--all`) or missing when there is none (a package whose repository is not on GitHub and whose registry gives no https address)"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "as given by the source; `?` when there is none"
+        },
+        "stars": {"anyOf": [{"$ref": "#/$defs/count"}, {"$ref": "#/$defs/unknown"}]},
+        "last_push": {"anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}]},
+        "last_release": {"anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}]},
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SPDX id, `none`, `NOASSERTION`, `<SPDX id> (package record)` when GitHub said NOASSERTION, or `?`"
+        },
+        "usage": {"type": "string", "minLength": 1, "description": "downloads and dependents as text, or `?`"},
+        "open_issues": {"anyOf": [{"$ref": "#/$defs/count"}, {"$ref": "#/$defs/unknown"}]},
+        "owner": {"type": "string", "pattern": "^(organization|person|\\?)( · archived)?$"},
+        "scorecard": {
+          "type": "string",
+          "pattern": "^(\\?|none|[0-9]+(\\.[0-9]+)?)$",
+          "description": "OpenSSF Scorecard score as text; `none`: deps.dev has none; `?`: not asked"
+        },
+        "quality_notes": {
+          "type": "string",
+          "description": "warnings, separated by commas; empty (`--all`) or missing when there are none"
+        },
+        "sources": {"$ref": "#/$defs/texts", "description": "who found it"},
+        "in_registry": {
+          "type": "string",
+          "pattern": "^(|in_use|trial|watch|rejected: .*)$",
+          "description": "its status in your registry; empty (`--all`) or missing when it is not there"
+        },
+        "recipes": {"$ref": "#/$defs/texts"},
+        "language": {"type": "string", "description": "GitHub's language; empty (`--all`) or missing when not known"},
+        "topics": {"$ref": "#/$defs/texts", "description": "the short form has the first 8"},
+        "archived": {"type": "boolean"},
+        "awesome": {"$ref": "#/$defs/count"},
+        "monthly_downloads": {
+          "anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}],
+          "description": "null (`--all`) or missing when not known"
+        },
+        "dependents": {
+          "anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}],
+          "description": "null (`--all`) or missing when not known"
+        },
+        "moved_to": {"type": "string"},
+        "match": {"enum": ["yes", "part", "no"]},
+        "judge": {
+          "type": "string",
+          "pattern": "^(fit|job_proven|partial|unknown|assumption_violated|eliminated): ",
+          "description": "label and one line from the judge"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/evidence"},
+          "description": "the short form has it for the first 5"
+        },
+        "listed_in": {"$ref": "#/$defs/count"},
+        "advisories": {"$ref": "#/$defs/texts"},
+        "packages": {"type": "array", "items": {"$ref": "#/$defs/package"}},
+        "images": {"type": "array", "items": {"$ref": "#/$defs/image"}}
       }
     },
     "evidence": {
       "type": "object",
       "required": ["condition", "state", "quote", "source"],
       "properties": {
-        "condition": { "type": "string" },
-        "state": { "enum": ["met", "violated", "suspect", "conflict"] },
-        "quote": { "type": "string", "maxLength": 240, "description": "empty when `source` is `github`" },
-        "source": { "enum": ["readme", "description", "documentation", "homepage or list", "github"] }
+        "condition": {"type": "string"},
+        "state": {"enum": ["met", "violated", "suspect", "conflict"]},
+        "quote": {"type": "string", "maxLength": 240, "description": "empty when `source` is `github`"},
+        "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github"]}
       }
     },
     "package": {
       "type": "object",
       "required": ["manager", "name", "confirmed_by"],
       "properties": {
-        "manager": { "enum": ["npm", "pypi", "cargo", "go", "rubygems", "packagist", "nuget", "maven", "hex", "pub", "brew", "brew --cask"] },
-        "name": { "type": "string", "minLength": 1 },
-        "confirmed_by": { "enum": ["manifest", "readme", "homebrew", "attestation", null] }
+        "manager": {
+          "enum": [
+            "npm",
+            "pypi",
+            "cargo",
+            "go",
+            "rubygems",
+            "packagist",
+            "nuget",
+            "maven",
+            "hex",
+            "pub",
+            "brew",
+            "brew --cask"
+          ]
+        },
+        "name": {"type": "string", "minLength": 1},
+        "confirmed_by": {"enum": ["manifest", "readme", "homebrew", "attestation", null]}
       }
     },
     "image": {
       "type": "object",
       "required": ["name", "confirmed_by"],
       "properties": {
-        "name": { "type": "string", "pattern": "^(ghcr\\.io|docker\\.io|quay\\.io|lscr\\.io)/" },
-        "tag": { "type": "string", "minLength": 1, "description": "missing when it is `latest`" },
-        "confirmed_by": { "enum": ["owner", null] },
-        "stated_in": { "enum": ["readme", "compose"], "description": "missing: not stated" }
+        "name": {"type": "string", "pattern": "^(ghcr\\.io|docker\\.io|quay\\.io|lscr\\.io)/"},
+        "tag": {"type": "string", "minLength": 1, "description": "missing when it is `latest`"},
+        "confirmed_by": {"enum": ["owner", null]},
+        "stated_in": {"enum": ["readme", "compose"], "description": "missing: not stated"}
       }
     },
     "condition": {
       "type": "object",
       "required": ["text", "origin"],
-      "properties": { "text": { "type": "string" }, "origin": { "$ref": "#/$defs/origin" } }
+      "properties": {"text": {"type": "string"}, "origin": {"$ref": "#/$defs/origin"}}
     },
-    "origin": { "enum": ["stated", "assumed"] },
+    "origin": {"enum": ["stated", "assumed"]},
     "choice": {
       "type": "object",
       "required": ["value", "origin"],
-      "properties": { "value": { "type": "string" }, "origin": { "$ref": "#/$defs/origin" } }
+      "properties": {"value": {"type": "string"}, "origin": {"$ref": "#/$defs/origin"}}
     },
     "spec": {
       "type": "object",
       "description": "what the need asks for (`--deep`, or given with `--must` and the like); missing without one",
       "required": ["job", "form", "language", "platform", "must", "must_not", "anchors", "queries", "names"],
       "properties": {
-        "job": { "type": "string" },
-        "form": {
-          "allOf": [
-            { "$ref": "#/$defs/choice" },
-            { "properties": { "value": { "enum": ["cli", "library", "service", "action", "app", "any"] } } }
-          ]
-        },
-        "language": { "$ref": "#/$defs/choice" },
-        "platform": { "$ref": "#/$defs/choice" },
-        "must": { "type": "array", "items": { "$ref": "#/$defs/condition" } },
-        "must_not": { "type": "array", "items": { "$ref": "#/$defs/condition" } },
-        "anchors": { "$ref": "#/$defs/texts", "description": "tools an alternative is wanted for" },
-        "queries": { "$ref": "#/$defs/texts", "description": "the model's search terms" },
-        "names": { "$ref": "#/$defs/texts", "description": "the model's `owner/name` guesses" }
+        "job": {"type": "string"},
+        "form": {"$ref": "#/$defs/form"},
+        "language": {"$ref": "#/$defs/choice"},
+        "platform": {"$ref": "#/$defs/choice"},
+        "must": {"type": "array", "items": {"$ref": "#/$defs/condition"}},
+        "must_not": {"type": "array", "items": {"$ref": "#/$defs/condition"}},
+        "anchors": {"$ref": "#/$defs/texts", "description": "tools an alternative is wanted for"},
+        "queries": {"$ref": "#/$defs/texts", "description": "the model's search terms"},
+        "names": {"$ref": "#/$defs/texts", "description": "the model's `owner/name` guesses"}
       }
     },
     "web": {
@@ -225,78 +301,86 @@
       "description": "the web search; missing when it was off. `candidates` only with `--all`",
       "required": ["family", "note", "incomplete"],
       "properties": {
-        "family": { "type": ["string", "null"], "description": "null when no family answered" },
-        "note": { "type": "string" },
-        "incomplete": { "type": "boolean" },
+        "family": {"type": ["string", "null"], "description": "null when no family answered"},
+        "note": {"type": "string"},
+        "incomplete": {"type": "boolean"},
         "candidates": {
           "type": "array",
           "items": {
             "type": "object",
             "required": ["name", "urls", "reason", "flag"],
             "properties": {
-              "name": { "type": "string" },
-              "urls": { "$ref": "#/$defs/texts" },
-              "reason": { "type": "string" },
-              "flag": { "$ref": "#/$defs/texts" }
+              "name": {"type": "string"},
+              "urls": {"$ref": "#/$defs/texts"},
+              "reason": {"type": "string"},
+              "flag": {"$ref": "#/$defs/texts"}
             }
           }
         }
       }
     },
-    "label": { "enum": ["fit", "job_proven", "partial", "unknown", "assumption_violated", "eliminated"] },
+    "label": {"enum": ["fit", "job_proven", "partial", "unknown", "assumption_violated", "eliminated"]},
     "judge": {
       "type": "object",
       "description": "missing when no judge was asked for. Without a verdict only `verdict` (null) and `reason` (text) are there; `labels` only with `--all`",
       "required": ["verdict", "reason"],
       "properties": {
-        "verdict": { "enum": ["use", "verify", "partial", "no-strong-candidate", "inconclusive", null] },
+        "verdict": {"enum": ["use", "verify", "partial", "no-strong-candidate", "inconclusive", null]},
         "reason": {
-          "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/texts" }],
+          "anyOf": [{"type": "string"}, {"$ref": "#/$defs/texts"}],
           "description": "text: why there is no verdict; list: why it is inconclusive (empty otherwise)"
         },
-        "incomplete": { "$ref": "#/$defs/texts", "description": "why coverage is broken" },
-        "counts": { "type": "object", "propertyNames": { "$ref": "#/$defs/label" }, "additionalProperties": { "$ref": "#/$defs/count" } },
-        "labels": { "type": "object", "additionalProperties": { "$ref": "#/$defs/label" }, "description": "candidate name: label" },
+        "incomplete": {"$ref": "#/$defs/texts", "description": "why coverage is broken"},
+        "counts": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/label"},
+          "additionalProperties": {"$ref": "#/$defs/count"}
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/label"},
+          "description": "candidate name: label"
+        },
         "coverage": {
           "type": "object",
           "required": ["sources", "candidate", "pool", "judged", "conditions", "unproven", "unproven_names", "not_judged"],
           "properties": {
-            "sources": { "$ref": "#/$defs/count" },
-            "candidate": { "$ref": "#/$defs/count" },
-            "pool": { "$ref": "#/$defs/count" },
-            "judged": { "$ref": "#/$defs/count" },
-            "conditions": { "$ref": "#/$defs/count" },
-            "unproven": { "$ref": "#/$defs/count" },
-            "unproven_names": { "$ref": "#/$defs/texts" },
-            "not_judged": { "type": "integer" }
+            "sources": {"$ref": "#/$defs/count"},
+            "candidate": {"$ref": "#/$defs/count"},
+            "pool": {"$ref": "#/$defs/count"},
+            "judged": {"$ref": "#/$defs/count"},
+            "conditions": {"$ref": "#/$defs/count"},
+            "unproven": {"$ref": "#/$defs/count"},
+            "unproven_names": {"$ref": "#/$defs/texts"},
+            "not_judged": {"$ref": "#/$defs/count"}
           }
         },
-        "details": { "$ref": "#/$defs/details" },
-        "notes": { "$ref": "#/$defs/texts" },
-        "adapter": { "type": "string" },
-        "over_budget": { "$ref": "#/$defs/count" }
+        "details": {"$ref": "#/$defs/details"},
+        "notes": {"$ref": "#/$defs/texts"},
+        "adapter": {"type": "string"},
+        "over_budget": {"$ref": "#/$defs/count"}
       },
-      "if": { "properties": { "verdict": { "type": "string" } } },
+      "if": {"properties": {"verdict": {"type": "string"}}},
       "then": {
         "required": ["incomplete", "counts", "coverage", "notes", "adapter", "over_budget"],
-        "properties": { "reason": { "$ref": "#/$defs/texts" } }
+        "properties": {"reason": {"$ref": "#/$defs/texts"}}
       },
-      "else": { "properties": { "reason": { "type": "string" } } }
+      "else": {"properties": {"reason": {"type": "string"}}}
     },
     "details": {
       "type": "object",
       "description": "the first judged candidate; missing when none was judged",
       "required": ["candidate", "proven", "unknown", "violated", "verify", "exclusions_unknown", "full_readme"],
       "properties": {
-        "candidate": { "type": "string" },
-        "proven": { "$ref": "#/$defs/texts" },
-        "unknown": { "$ref": "#/$defs/texts" },
-        "violated": { "$ref": "#/$defs/texts" },
-        "verify": { "$ref": "#/$defs/texts" },
-        "exclusions_unknown": { "$ref": "#/$defs/texts" },
-        "full_readme": { "type": "boolean" },
-        "risks": { "$ref": "#/$defs/texts" },
-        "fit_but_neglected": { "$ref": "#/$defs/texts" }
+        "candidate": {"type": "string"},
+        "proven": {"$ref": "#/$defs/texts"},
+        "unknown": {"$ref": "#/$defs/texts"},
+        "violated": {"$ref": "#/$defs/texts"},
+        "verify": {"$ref": "#/$defs/texts"},
+        "exclusions_unknown": {"$ref": "#/$defs/texts"},
+        "full_readme": {"type": "boolean"},
+        "risks": {"$ref": "#/$defs/texts"},
+        "fit_but_neglected": {"$ref": "#/$defs/texts"}
       }
     },
     "defaults": {
@@ -309,21 +393,30 @@
           "items": {
             "type": "object",
             "required": ["scope", "path"],
-            "properties": { "scope": { "$ref": "#/$defs/scope" }, "path": { "type": "string" } }
+            "properties": {"scope": {"$ref": "#/$defs/scope"}, "path": {"type": "string"}}
           }
         },
-        "keys": { "type": "object", "additionalProperties": { "$ref": "#/$defs/scope" } },
+        "keys": {"type": "object", "additionalProperties": {"$ref": "#/$defs/scope"}},
         "conditions": {
           "type": "array",
           "items": {
             "type": "object",
             "required": ["kind", "text"],
-            "properties": { "kind": { "enum": ["must", "must_not"] }, "text": { "type": "string" } }
+            "properties": {"kind": {"enum": ["must", "must_not"]}, "text": {"type": "string"}}
           }
         },
-        "judged": { "type": "boolean" }
+        "judged": {"type": "boolean"}
       }
     },
-    "scope": { "enum": ["user", "project", "variable"] }
+    "scope": {"enum": ["user", "project", "variable"]},
+    "form": {
+      "type": "object",
+      "required": ["value", "origin"],
+      "properties": {
+        "value": {"enum": ["cli", "library", "service", "action", "app", "any"]},
+        "origin": {"$ref": "#/$defs/origin"}
+      }
+    },
+    "in_house_all": {"type": "array", "items": {"$ref": "#/$defs/all"}, "description": "`--in-house <name> --all`"}
   }
 }

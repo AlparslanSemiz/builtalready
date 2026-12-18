@@ -9,8 +9,9 @@ are cleaned of control characters. Adding a field is compatible; removing a fiel
 `builtalready schema` prints the [JSON Schema](../src/builtalready/data/schemas/output.json) (draft 2020-12) of this
 output. Its `$id` ends with the `schema_version` it describes (`builtalready/schemas/output/1`), so both change together; a
 new field changes the schema but neither of them. The schema lets an object have fields it does not list, because adding a
-field is compatible: a reader should ignore what it does not know. Its `#/$defs/all` is the `--all` form and
-`#/$defs/in_house` the list of `--in-house`. The JSON of `status`, `history` and `news` is not part of this contract.
+field is compatible: a reader should ignore what it does not know. The schema's root is the default (short) form,
+`#/$defs/all` the `--all` form, `#/$defs/in_house` and `#/$defs/in_house_all` the lists of `--in-house`. The JSON of
+`status`, `history` and `news` is not part of this contract.
 
 The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
@@ -64,10 +65,11 @@ every field, the list of the web search and the label of every judged candidate.
 | `judge` | label and one line from the judge |
 | `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
-A value that is not known is `?` or missing. Nothing is made up. `name`, `url`, `description` and the activity metrics
-(`stars` to `scorecard`) are always there and `?` when not known; every other field is missing. With `--all` a field that was
-looked up stays even when it is empty: `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and
-`dependents` as null. The schema says this per field.
+A value that is not known is `?` or missing. Nothing is made up. `name`, `description` and the activity metrics (`stars`
+to `scorecard`) are always there and `?` when not known; every other field is missing. `url` is missing only for a package
+whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
+even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
+null. The schema says this per field.
 
 ## Packages
 
@@ -122,6 +124,39 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
 | `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
 | `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
+
+## Nested objects
+
+The fields of the objects inside the result (the schema has their types).
+
+| Object | Fields |
+|---|---|
+| `unverified` | `name`, `url` |
+| `registry_matches` | `status`, `name`, `url`, `note` |
+| `models` | `suggestion`, `relevance`, `web`, `judge`, `failed`; missing when only the suggestion and the relevance check ran and nothing failed |
+| `searches` | `summary`; with `--all` also `used`, `skipped` |
+| `spec` | `job`, `form`, `language`, `platform` (each `{value, origin}`), `must`, `must_not` (lists of `{text, origin}`), `anchors`, `queries`, `names` |
+| `assumptions` | `field`, `text` |
+| `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
+| `evidence` | `condition`, `state`, `quote`, `source` |
+| `packages` | `manager`, `name`, `confirmed_by` |
+| `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
+| `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
+| `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |
+| `files` | `scope`, `path` |
+| `conditions` | `kind`, `text` |
+
+## Adding a field to the output
+
+The tests fail until every step is done:
+
+1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/json_view.py`
+   (a nested object's field needs no constant);
+2. `data/schemas/output.json`: the property with its type, how an unknown value shows (`?`, missing, `""` or null), and
+   `required` only if the short form can never leave it out (an empty value is left out there);
+3. `core/output_types.py`: the same field with the same kind of value in the TypedDict (`NotRequired` unless required);
+4. this page: a row in its table (Result, Candidate, Judge, Defaults or Nested objects);
+5. a line in the changelog. `schema_version` stays: a new field is compatible.
 
 ## Exit codes
 

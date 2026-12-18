@@ -23,10 +23,12 @@ from collections.abc import Callable, Iterator
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core import hex_pub, images
-from builtalready.core.output_types import Package
+from builtalready.core.output_types import Manager, Package
 from builtalready.core.parsing import Candidate, cell, free_text
 
-MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
+MANIFESTS: dict[
+    str, Manager
+] = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
     "package.json": "npm",
     "pyproject.toml": "pypi",
     "setup.cfg": "pypi",
@@ -37,7 +39,7 @@ MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosy
     "mix.exs": "hex",
     "pubspec.yaml": "pub",
 }
-HOMEBREW = ("brew", "brew --cask")
+HOMEBREW: tuple[Manager, ...] = ("brew", "brew --cask")
 PROOF = {
     "homebrew": "Homebrew index",
     "attestation": "signed origin, may be an inner part",
@@ -47,7 +49,9 @@ PROOF = {
 SHOWN, STATED = 3, 10  # candidates in the table's package lines; stated names that are looked up
 OWN_SHARE = ("hex", "pub")  # added later: their names never take a place of another ecosystem's
 PYTHON = r"(?:python3?\s+-m\s+)?pip3?|pipx|uv(?:\s+(?:pip|tool))?|poetry|pdm"
-COMMANDS = (  # ecosystem, command with a subcommand or a runner, the packages after it
+COMMANDS: tuple[
+    tuple[Manager, str], ...
+] = (  # ecosystem, command with a subcommand or a runner, the packages after it
     ("npm", r"(?:npm|pnpm|yarn|bun)\s+(?:global\s+)?(?:install|i|add|dlx|exec)"),
     ("npm", r"(?:npx|pnpx|bunx)"),
     ("pypi", rf"(?:{PYTHON})\s+(?:install|add|run)"),
@@ -63,7 +67,9 @@ INSTALL = re.compile(
 )
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 NAME = re.compile(r"(@[\w.-]+/)?[A-Za-z0-9][\w.-]*")
-DECLARED = (  # a dependency in a project file that the README shows
+DECLARED: tuple[
+    tuple[Manager, re.Pattern[str]], ...
+] = (  # a dependency in a project file that the README shows
     ("cargo", re.compile(r"(?m)^([\w-]+)\s*=\s*(?:\"\d|\{[^}\n]*\bversion\s*=)")),
     ("rubygems", re.compile(r"(?m)^\s*gem\s+[\"']([\w.-]+)[\"']")),
     ("maven", re.compile(r"<groupId>([\w.-]+)</groupId>\s*<artifactId>([\w.-]+)</artifactId>")),
@@ -71,7 +77,9 @@ DECLARED = (  # a dependency in a project file that the README shows
     ("hex", re.compile(r"\{:(\w+),\s*\"[~>=<\s]*\d")),  # {:jason, "~> 1.4"}
 )
 VENDOR_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
-PAGES = (  # a link to the package's page or its version badge
+PAGES: tuple[
+    tuple[Manager, re.Pattern[str]], ...
+] = (  # a link to the package's page or its version badge
     ("npm", re.compile(r"(?:npmjs\.com/package|shields\.io/npm/v)/((?:@[\w.-]+/)?[\w.-]+)")),
     ("pypi", re.compile(r"(?:pypi\.org/(?:project|p)|shields\.io/pypi/v)/([\w.-]+)")),
     ("cargo", re.compile(r"(?:crates\.io/crates|shields\.io/crates/v)/([\w-]+)")),
@@ -97,7 +105,7 @@ PUB_ARGUMENT = re.compile(r"(?:dev:|override:)?(\w+)(?::\S*)?")  # dev:name, nam
 class Stated(NamedTuple):
     """A package name that a repository states, and where (a key of `PROOF`)."""
 
-    ecosystem: str
+    ecosystem: Manager
     name: str
     source: Literal["manifest", "readme"]
 
@@ -157,7 +165,7 @@ def _argument_name(ecosystem: str, word: str) -> str | None:
     return name if valid.fullmatch(name) else None
 
 
-def readme_names(readme: str) -> Iterator[tuple[str, str]]:
+def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
     for found in INSTALL.finditer(readme):
@@ -171,7 +179,8 @@ def readme_names(readme: str) -> Iterator[tuple[str, str]]:
             name = BADGE_END.sub("", ":".join(found.groups()))
             if not name.endswith("-bom"):  # a list of versions, not a library
                 yield ecosystem, name
-    yield from (("pub", name) for name in hex_pub.pub_dependencies(readme))
+    for name in hex_pub.pub_dependencies(readme):
+        yield "pub", name
 
 
 def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:

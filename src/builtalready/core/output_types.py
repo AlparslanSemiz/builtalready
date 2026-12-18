@@ -6,11 +6,19 @@ plain dictionaries.
 Internally a candidate is still `parsing.Candidate` (`dict[str, Any]`): typing it would touch
 about 40 modules at once; the output boundary is typed here first."""
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 Verdict = Literal["use", "verify", "partial", "no-strong-candidate", "inconclusive"]
 Label = Literal["fit", "job_proven", "partial", "unknown", "assumption_violated", "eliminated"]
 Match = Literal["yes", "part", "no"]
+Manager = Literal[
+    "npm", "pypi", "cargo", "go", "rubygems", "packagist", "nuget", "maven", "hex", "pub", "brew",
+    "brew --cask",
+]  # fmt: skip
+RegistryStatus = Literal["in_use", "trial", "watch", "rejected"]
+Form = Literal["cli", "library", "service", "action", "app", "any"]
+Origin = Literal["stated", "assumed"]
+AssumptionField = Literal["job", "form", "language", "platform", "must", "must_not", "note"]
 EvidenceState = Literal["met", "violated", "suspect", "conflict"]
 EvidenceSource = Literal["readme", "description", "documentation", "homepage or list", "github"]
 PackageProof = Literal["manifest", "readme", "homebrew", "attestation"]
@@ -34,7 +42,7 @@ class Evidence(TypedDict):
 class Package(TypedDict):
     """What to install (`sources.package_names`); `confirmed_by` None: nothing confirms it."""
 
-    manager: str
+    manager: Manager
     name: str
     confirmed_by: PackageProof | None
 
@@ -117,11 +125,11 @@ class CandidateView(TypedDict):
     """A printed candidate (`json_view.FIELDS`); unknown metrics are `?`."""
 
     name: str
-    url: str
+    url: NotRequired[str]
     description: str
     stars: int | Unknown
-    last_push: str
-    last_release: str
+    last_push: str | Unknown
+    last_release: str | Unknown
     license: str
     usage: str
     open_issues: int | Unknown
@@ -147,10 +155,104 @@ class CandidateView(TypedDict):
     images: NotRequired[list[Image]]
 
 
+class Unverified(TypedDict):
+    """A name from an extra channel that could not be checked."""
+
+    name: str
+    url: str
+
+
+class RegistryMatch(TypedDict):
+    """A match in your own registry (`registry_match`)."""
+
+    status: RegistryStatus
+    name: str
+    url: str
+    note: str
+
+
+class Models(TypedDict):
+    """The family that answered each model step (`routing.record`)."""
+
+    suggestion: NotRequired[str]
+    relevance: NotRequired[str]
+    web: NotRequired[str]
+    judge: NotRequired[str]
+    failed: NotRequired[dict[str, str]]
+
+
+class Searches(TypedDict):
+    """GitHub searches (`pipeline._finish`); `used` and `skipped` only with `--all`."""
+
+    summary: str
+    used: NotRequired[list[str]]
+    skipped: NotRequired[list[str]]
+
+
+class SpecCondition(TypedDict):
+    """A condition of the spec."""
+
+    text: str
+    origin: Origin
+
+
+class Choice(TypedDict):
+    """A value of the spec and whether the need stated it."""
+
+    value: str
+    origin: Origin
+
+
+class FormChoice(TypedDict):
+    """The form of the tool."""
+
+    value: Form
+    origin: Origin
+
+
+class Spec(TypedDict):
+    """The spec of the need (`need_spec.write`)."""
+
+    job: str
+    form: FormChoice
+    language: Choice
+    platform: Choice
+    must: list[SpecCondition]
+    must_not: list[SpecCondition]
+    anchors: list[str]
+    queries: list[str]
+    names: list[str]
+
+
+class Assumption(TypedDict):
+    """What the model assumed."""
+
+    field: AssumptionField
+    text: str
+
+
+class WebCandidate(TypedDict):
+    """A tool that the web search named."""
+
+    name: str
+    urls: list[str]
+    reason: str
+    flag: list[str]
+
+
+class Web(TypedDict):
+    """The web search (`web_search.add`); `candidates` only with `--all`."""
+
+    family: str | None
+    note: str
+    incomplete: bool
+    candidates: NotRequired[list[WebCandidate]]
+
+
 class ResultView(TypedDict):
     """The printed result (`json_view.RESULT_FIELDS`)."""
 
-    schema_version: int
+    schema_version: Literal[1]
     query: str
     candidates: list[CandidateView]
     candidates_total: int
@@ -160,14 +262,14 @@ class ResultView(TypedDict):
     unavailable: dict[str, str]
     not_applicable: dict[str, str]
     not_found: list[str]
-    unverified: NotRequired[list[dict[str, str]]]
+    unverified: NotRequired[list[Unverified]]
     neighbors: list[str]
-    registry_matches: list[dict[str, str]]
+    registry_matches: list[RegistryMatch]
     model: str
-    models: NotRequired[dict[str, Any]]
-    searches: NotRequired[dict[str, Any]]
-    spec: NotRequired[dict[str, Any]]
-    assumptions: NotRequired[list[dict[str, str]]]
-    web: NotRequired[dict[str, Any]]
+    models: NotRequired[Models]
+    searches: NotRequired[Searches]
+    spec: NotRequired[Spec]
+    assumptions: NotRequired[list[Assumption]]
+    web: NotRequired[Web]
     judge: NotRequired[Judge]
     defaults: NotRequired[Defaults]

@@ -10,7 +10,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   It describes the short form, `--all` and `--in-house`, and says per field whether an unknown value is `?`, missing or (with
   `--all`) empty. The documentation now names what the output already had: the judge's `incomplete`, the evidence states
   `suspect` and `conflict`, ` · archived` in `owner`, the spec's `queries`, `names` and `anchors`, and the parts of
-  `searches`, `web` and `models`. The output itself does not change.
+  `searches`, `web` and `models`, and that `url` is missing for a package without a repository on GitHub and without a
+  registry page. `builtalready --help` lists the command.
+
+### Fixed
+- A description made only of control or format characters was printed as an empty text; it is now `?`.
 
 ## [0.8.1] - 2026-12-18
 
