@@ -153,11 +153,17 @@ def _claimed(candidate: parsing.Candidate) -> list[Package]:
         return []
     known = (candidate.get("package") or (None,))[0]
     for name in dict.fromkeys([*ownership.likely_names(system, candidate["name"]), known]):
-        record = deps_dev.latest(system, name) if name else {}
+        if not name:  # no known package
+            continue
+        record = deps_dev.latest(system, name)
         if (signed := _origin(record, candidate["name"])) is not None:
             _warnings(candidate, record)
-            proof = "attestation" if signed else None
-            return [{"manager": system, "name": name, "confirmed_by": proof}]
+            package: Package = {
+                "manager": system,
+                "name": name,
+                "confirmed_by": "attestation" if signed else None,
+            }
+            return [package]
     return []
 
 

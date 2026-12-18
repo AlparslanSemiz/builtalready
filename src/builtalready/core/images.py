@@ -27,9 +27,11 @@ among other words side images (`karakeep-chrome`)."""
 import re
 from collections.abc import Iterable, Mapping
 from datetime import date
-from typing import Any
+from typing import Literal
 
 from builtalready.core.image_text import Image, compose_references, parse, readme_references
+from builtalready.core.output_types import Image as Entry
+from builtalready.core.output_types import StatedIn
 from builtalready.core.parsing import Candidate, cell, free_text
 
 SHOWN, STATED, STALE_DAYS = 3, 4, 3 * 365  # images per candidate; stated ones checked; days
@@ -38,8 +40,8 @@ COMMON = {
     "backend", "frontend", "service", "platform", "engine", "main", "python", "node", "go",
 }  # fmt: skip
 WORDING = {"owner": "published by the GitHub owner"}
+Found = tuple[Image, StatedIn | Literal[""]]  # an image and where the text names it ("": not named)
 STATED_WORDING = {"readme": "named in its README", "compose": "named in its compose file"}
-Entry = dict[str, Any]  # name, tag (optional), confirmed_by, stated_in (optional)
 
 
 def _words(text: str) -> list[str]:
@@ -92,7 +94,7 @@ def belongs(image: Image, repo: str) -> bool:
     return _named(image, repo) and _owned(image, repo)
 
 
-def _main_only(found: list[tuple[Image, str]], repo: str) -> list[tuple[Image, str]]:
+def _main_only(found: list[Found], repo: str) -> list[Found]:
     """If an image is named exactly like the repository, the images whose last part only holds
     the name among other words are side images (`karakeep-chrome` next to `karakeep`)."""
     wanted = _words(repo.split("/")[1])
@@ -118,17 +120,18 @@ def owner_images(repo: str) -> list[Image]:
     return [image] if image else []
 
 
-def stated(
-    readme: str, compose: Iterable[str], repo: str, fork: bool | None
-) -> list[tuple[Image, str]]:
+def stated(readme: str, compose: Iterable[str], repo: str, fork: bool | None) -> list[Found]:
     """(image, where) for the images the repository's text names that pass the name rule:
     README first, then the compose files; one entry per image, with the first tag stated. At
     most `STATED`. None for a fork, and if it is not known whether the repository is one."""
     if fork is not False:
         return []
-    named = [("readme", reference) for reference in readme_references(readme)]
-    named += [("compose", ref) for text in compose for ref in compose_references(text)]
-    first: dict[str, tuple[Image, str]] = {}
+    in_readme: list[tuple[StatedIn, str]] = [("readme", ref) for ref in readme_references(readme)]
+    in_compose: list[tuple[StatedIn, str]] = [
+        ("compose", ref) for text in compose for ref in compose_references(text)
+    ]
+    named = in_readme + in_compose
+    first: dict[str, Found] = {}
     for source, reference in named:
         image = parse(reference)
         if image is None or not belongs(image, repo):
@@ -149,19 +152,25 @@ def is_stale(updated: object, today: date) -> bool:
         return False  # no date: the registry did not say
 
 
-def decide(repo: str, named: list[tuple[Image, str]], found: Mapping[str, bool]) -> list[Entry]:
+def decide(repo: str, named: list[Found], found: Mapping[str, bool]) -> list[Entry]:
     """The images to print: owner-confirmed first, then stated ones, at most `SHOWN`. `found`
     tells for each checked image name whether the registry has it (with a tag for ghcr.io); an
     image that was not checked is left out. Side images are told among the images found."""
     stated_in = {image.name for image, _ in named}
-    owned = [(image, "") for image in owner_images(repo) if image.name not in stated_in]
-    present = [(image, source) for image, source in [*owned, *named] if found.get(image.name)]
+    owned: list[Found] = [
+        (image, "") for image in owner_images(repo) if image.name not in stated_in
+    ]
+    present: list[Found] = [pair for pair in [*owned, *named] if found.get(pair[0].name)]
     entries: list[tuple[bool, Entry]] = []
     for image, source in _main_only(present, repo):
-        entry: Entry = {"name": image.name} | ({"tag": image.tag} if image.tag else {})
         mine = is_owners(image, repo)
+        entry: Entry = {"name": image.name, "tag": image.tag or "", "confirmed_by": None}
+        if not image.tag:  # the key order stays: name, tag, confirmed_by, stated_in
+            del entry["tag"]
         entry["confirmed_by"] = "owner" if mine else None
-        entries.append((not mine, entry | ({"stated_in": source} if source else {})))
+        if source:
+            entry["stated_in"] = source
+        entries.append((not mine, entry))
     return [entry for _, entry in sorted(entries, key=lambda pair: pair[0])][:SHOWN]
 
 

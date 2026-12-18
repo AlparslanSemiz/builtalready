@@ -124,7 +124,7 @@ def _read_texts(texts: Future[Texts], step: Step) -> tuple[Texts, str]:
 
 def _named(
     pool: Any, own: list[tuple[str, list[str]]], readme: Callable[[str], str], step: Step
-) -> tuple[dict[str, list[tuple[Image, str]]], set[str]]:
+) -> tuple[dict[str, list[images.Found]], set[str]]:
     """(repo → the images its own text names (`images.stated`), the repos whose README did not
     arrive in time), for the repositories that are no fork, with their compose files. A README
     that did not arrive counts as empty."""

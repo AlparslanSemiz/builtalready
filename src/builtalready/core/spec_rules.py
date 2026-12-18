@@ -10,6 +10,8 @@ assumptions."""
 import re
 from typing import Any
 
+from builtalready.core.output_types import ConditionKind
+
 FORMS = ("cli", "library", "service", "action", "app", "any")
 FORM_TEXT = {  # the judge's condition, compared with the candidate's text
     "cli": "is a command-line tool",
@@ -18,7 +20,7 @@ FORM_TEXT = {  # the judge's condition, compared with the candidate's text
     "action": "is a CI action (e.g. a GitHub Action)",
     "app": "is an end-user application",
 }
-LISTS = ("must", "must_not")
+LISTS: tuple[ConditionKind, ConditionKind] = ("must", "must_not")
 CHOICES = ("language", "platform")
 Spec = dict[str, Any]
 Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin

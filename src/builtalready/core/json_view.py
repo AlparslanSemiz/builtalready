@@ -8,6 +8,7 @@ and the whole result of a deep search had 190,000."""
 from typing import Any
 
 from builtalready.core import render
+from builtalready.core.output_types import ResultView
 from builtalready.core.parsing import METRICS, sanitize_data
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
@@ -27,9 +28,10 @@ FIELDS = (
 LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
 
 
-def build(result: dict[str, Any], everything: bool = False) -> dict[str, Any]:
+def build(result: dict[str, Any], everything: bool = False) -> ResultView:
     """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `FIELDS`), every
-    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`."""
+    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`. Its
+    shape is `output_types.ResultView` and `data/schemas/output.json`."""
     candidates = [
         {field: candidate[field] for field in FIELDS if field in candidate}
         | {"description": str(candidate.get("description") or "?")[:DESCRIPTION]}

@@ -20,9 +20,10 @@ import json
 import re
 import tomllib
 from collections.abc import Callable, Iterator
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from builtalready.core import hex_pub, images
+from builtalready.core.output_types import Package
 from builtalready.core.parsing import Candidate, cell, free_text
 
 MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
@@ -93,15 +94,12 @@ GO_MODULE = re.compile(r"(?m)^module\s+(\S+)")
 PUB_ARGUMENT = re.compile(r"(?:dev:|override:)?(\w+)(?::\S*)?")  # dev:name, name:^1.2
 
 
-Package = dict[str, str | None]  # manager, name, confirmed_by
-
-
 class Stated(NamedTuple):
     """A package name that a repository states, and where (a key of `PROOF`)."""
 
     ecosystem: str
     name: str
-    source: str
+    source: Literal["manifest", "readme"]
 
 
 def normal(ecosystem: str, name: str) -> str:

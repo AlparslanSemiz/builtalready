@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
 
 from builtalready.core import defaults, spec_rules
+from builtalready.core.output_types import Scope
 from builtalready.core.parsing import sanitize
 from builtalready.infra import errors, json_schema, paths
 from builtalready.infra.files import parse_toml, read_regular
@@ -30,9 +31,9 @@ _NOTED: set[Path] = set()  # project files already named on standard error
 class Loaded(NamedTuple):
     """The defaults in effect: the files read (scope, path), the merged keys, key → scope."""
 
-    files: list[tuple[str, Path]]
+    files: list[tuple[Scope, Path]]
     values: dict[str, Any]
-    origin: dict[str, str]
+    origin: dict[str, Scope]
 
 
 @contextlib.contextmanager
@@ -45,13 +46,13 @@ def ignored() -> Iterator[None]:
         _STATE["ignored"] = False
 
 
-def locate() -> list[tuple[str, Path]]:
+def locate() -> list[tuple[Scope, Path]]:
     """The files that take part, user file first. The variable replaces both. A project file of
     another user, or in another user's directory, is left out with a note."""
     if (named := os.environ.get(paths.CONFIG_VARIABLE)) is not None:
         return [] if named in ("", os.devnull) else [("variable", Path(named))]
     user = paths.user_config()
-    found = [("user", user)] if os.path.lexists(user) else []
+    found: list[tuple[Scope, Path]] = [("user", user)] if os.path.lexists(user) else []
     try:
         project = paths.project_config(Path.cwd())
     except OSError:  # the working directory was deleted: no project
@@ -59,7 +60,9 @@ def locate() -> list[tuple[str, Path]]:
     if project is not None and _foreign(project):
         _note(project, "belongs to another user (or lies in a directory of one); it is not read")
         project = None
-    return found + ([("project", project)] if project is not None else [])
+    if project is not None:
+        found.append(("project", project))
+    return found
 
 
 def load() -> Loaded | None:

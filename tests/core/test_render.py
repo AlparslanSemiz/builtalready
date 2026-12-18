@@ -111,7 +111,9 @@ def test_the_default_json_is_short_enough_for_an_agent():
     short, full = json_view.build(whole), json_view.build(whole, everything=True)
     assert len(json.dumps(short, indent=1)) < 30_000 < len(json.dumps(full))
     assert (len(short["candidates"]), short["candidates_total"]) == (json_view.SHOWN, 150)
-    assert short["judge"] == {"verdict": "use"} and full["judge"]["labels"] == labels
+    assert (
+        short.get("judge") == {"verdict": "use"} and full.get("judge", {}).get("labels") == labels
+    )
     assert "advisories" not in short["candidates"][0]  # empty
     assert "evidence" in short["candidates"][0] and "evidence" not in short["candidates"][9]
 
@@ -142,7 +144,7 @@ def test_list_count_shows_in_the_usage_cell_and_json():
     rows = render.table(s, []).splitlines()
     assert "| ? · 7 lists |" in next(x for x in rows if "[o/a0]" in x)
     assert "listed_in" not in next(x for x in rows if "[o/a1]" in x)
-    assert json_view.build(s)["candidates"][0]["listed_in"] == 7
+    assert json_view.build(s)["candidates"][0].get("listed_in") == 7
 
 
 def test_free_text_cannot_become_a_link_or_markup_other_output_is_unchanged():
