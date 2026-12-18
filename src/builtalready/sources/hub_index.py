@@ -269,8 +269,9 @@ def list_counts(
     path: pathlib.Path | None = None,
     alias: dict[str, set[str]] | None = None,
 ) -> None:
-    """Write into every candidate in how many independent lists it appears (`listed_in`; display
-    only: the order and the judge do not see it). For a known rename (`alias`: new name to old
+    """Write into every candidate in how many independent lists it appears (`listed_in`; the
+    judge does not see it, the last order of a quick search counts it as a sign of use:
+    `use_order`). For a known rename (`alias`: new name to old
     names, from the verification) the lists of both names merge; an unknown rename is counted by
     the name as it is. A missing or broken file raises `NotApplicable`."""
     keys = {

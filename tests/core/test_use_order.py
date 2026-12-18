@@ -1,8 +1,12 @@
 """The last order of a quick search: little-used repositories last inside `yes` and `part`."""
 
+from datetime import date
+
 import pytest
 
 from builtalready.core import use_order
+
+TODAY = date(2026, 12, 18)
 
 
 def _row(name, match, stars, **facts):
@@ -10,13 +14,13 @@ def _row(name, match, stars, **facts):
 
 
 def _names(rows):
-    return [row["name"] for row in use_order.little_used_last(rows)]
+    return [row["name"] for row in use_order.little_used_last(rows, TODAY)]
 
 
 def test_little_used_rows_go_last_inside_yes_and_inside_part_and_yes_stays_before_part():
     rows = [
         _row("small-yes", "yes", 3),
-        _row("old-yes", "yes", 5000, archived=True),  # neglected but used: before the small one
+        _row("old-yes", "yes", 5000, last_push="2020-01-01"),  # neglected, used: before the small
         _row("small-part", "part", 0),
         _row("big-part", "part", 900),
     ]
@@ -44,6 +48,7 @@ def test_unknown_or_enough_stars_are_no_penalty(stars):
         {"brew_installs": 12},
         {"packaged_in": ["brew formula"]},
         {"recipes": ["tldr"]},
+        {"packages": [{"manager": "brew", "name": "tool", "confirmed_by": "homebrew"}]},
     ],
 )
 def test_each_sign_of_use_keeps_a_row_in_place(facts):
@@ -72,3 +77,19 @@ def test_rows_after_the_leading_helpful_ones_are_untouched():
         _row("dead-used", "yes", 4000),
     ]
     assert _names(rows) == ["used", "small", "unasked", "dead-small", "dead-used"]
+
+
+def test_a_true_or_false_is_not_a_number():
+    assert not use_order.is_little_used({"stars": False})
+    assert use_order.is_little_used({"stars": 10, "dependents": True})
+
+
+def test_a_dead_row_keeps_the_place_that_the_demotion_gave_it():
+    live_yes = [_row(f"yes{n}", "yes", 500) for n in range(5)]
+    parts = [_row(f"part{n}", "part", 500) for n in range(6)]
+    archived = _row("archived-yes", "yes", 500, archived=True)
+    rows = [*live_yes, *parts[:5], archived, parts[5]]  # as `ranking.demote_dead` left them
+    assert _names(rows) == [row["name"] for row in rows]
+    small = _row("small-yes", "yes", 3)
+    rows = [small, *live_yes[1:], *parts[:5], archived, parts[5]]
+    assert _names(rows)[4:6] == ["small-yes", "part0"] and _names(rows)[10] == "archived-yes"

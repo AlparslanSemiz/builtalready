@@ -59,15 +59,20 @@ def _package(system: str, name: str, version: str | None = None) -> dict[str, An
         raise
 
 
+def first_repos(candidates: Iterable[parsing.Candidate]) -> list[parsing.Candidate]:
+    """The first `SCORECARD_MAX` GitHub candidates (known stars): those that get a Scorecard."""
+    return [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
+        :SCORECARD_MAX
+    ]
+
+
 def score_all(
     candidates: Iterable[parsing.Candidate], examined: list[str], unavailable: dict[str, str]
 ) -> None:
     """The Scorecard score of the first GitHub candidates in order (concurrent). An error is a
     note per candidate ("deps.dev/owner/name"). If at least one answer arrives, deps.dev counts
     as examined; if none does, the source is unavailable."""
-    repos = [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
-        :SCORECARD_MAX
-    ]
+    repos = first_repos(candidates)
     if not repos:
         return  # nothing to look at: deps.dev does not count as examined
     answers = concurrency.run_concurrently(
