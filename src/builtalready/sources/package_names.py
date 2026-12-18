@@ -2,7 +2,8 @@
 
 `packages` of a candidate is a list of {manager, name, confirmed_by}; `confirmed_by` is None when
 the repository does not name the package and its origin is not signed. The rules are in
-`core.ownership`; manifests and READMEs come from GitHub, the registry's side from deps.dev."""
+`core.ownership`; manifests and READMEs come from GitHub, the registry's side from deps.dev or,
+for the registries it does not know, from the registry itself (`registry_records`)."""
 
 import functools
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ CHECKED = 10  # first candidates
 DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
     "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),
+    "pub": ("https://pub.dev/api/packages/{}/score", ("downloadCount30Days",)),
 }
 
 
@@ -76,7 +78,7 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
     nothing is confirmed."""
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
     failure: Unavailable | None = None
-    for item in ownership.stated(manifests, _readme(candidate["name"])):
+    for item in ownership.stated(manifests, _readme(candidate["name"]), candidate["name"]):
         if item.ecosystem in confirmed:
             continue
         if ownership.is_module_of(item, candidate["name"]):
@@ -110,7 +112,7 @@ def _claimed(candidate: parsing.Candidate) -> list[Package]:
     for name in dict.fromkeys([*ownership.likely_names(system, candidate["name"]), known]):
         record = deps_dev.latest(system, name) if name else {}
         if (signed := _origin(record, candidate["name"])) is not None:
-            candidate["advisories"] = _advisories(record)
+            _warnings(candidate, record)
             proof = "attestation" if signed else None
             return [{"manager": system, "name": name, "confirmed_by": proof}]
     return []
@@ -138,16 +140,19 @@ def _origin(record: dict[str, Any], repo: str) -> bool | None:
     return None
 
 
-def _advisories(record: dict[str, Any]) -> list[str]:
-    """Ids of the known vulnerabilities in this version (deps.dev, from OSV)."""
-    return [entry["id"] for entry in record.get("advisoryKeys") or []]
+def _warnings(candidate: parsing.Candidate, record: dict[str, Any]) -> None:
+    """Ids of the known vulnerabilities in this version (deps.dev, from OSV), and whether the
+    registry has retired the version or discontinued the package (`status`)."""
+    candidate["advisories"] = [entry["id"] for entry in record.get("advisoryKeys") or []]
+    if status := record.get("status"):
+        candidate["package_status"] = status
 
 
 def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -> None:
     """Facts of the confirmed package. The downloads are asked only if the known ones are missing
     or belong to another package of the repository; the larger number stays."""
     if record:
-        candidate["advisories"] = _advisories(record)
+        _warnings(candidate, record)
         candidate["last_release"] = str(record.get("publishedAt") or candidate["last_release"])[:10]
     known = (candidate.get("package") or (None,))[0]
     same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])

@@ -128,8 +128,23 @@ builtalready skill first, even if you already know a library or could write it q
 only this project has.
 ```
 
-These are a few runs with one model: an example, not a measurement. In two of the small tasks the agent searched and chose, but
-left the file unchanged, once because it was not allowed to install the package.
+These are a few runs with one model: an example, not a measurement.
+
+**How much code it saves.** Twelve further small tasks, one run each in fresh folders, with and without the plugin; the
+requests never mention libraries. For nine of them a well-known library does most of the work (recurring dates, time zones,
+URL slugs, IBAN checks, version ranges, `.gitignore` rules, CSV with odd quoting, HTML to text, money formats); for three,
+searching would be wrong (a bug fix, a rename, a changed text). A hidden check ran every result on the hard cases.
+
+| Nine tasks with a fitting library | Without the plugin | With the plugin |
+|---|---|---|
+| searched before writing | 0 | 9 |
+| took a library | 0 | 9 |
+| own code per task, median (all nine together) | 49 lines (538) | 13 lines (114) |
+| passed the hidden check | 9 | 9 |
+| time per task, median | 14 s | 40 s |
+
+In the three other tasks neither run searched, and all six results were right. The code written by hand passed every hard
+case too: what the search saved here is code to maintain, not mistakes. [Details and limits](docs/evaluation.md#agents-with-and-without-the-plugin).
 
 ## How good is it?
 

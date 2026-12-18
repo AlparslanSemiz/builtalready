@@ -62,6 +62,10 @@ means that nothing on the repository's side names it; look at the project's own 
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
 
+**Add what you take to the project's own dependency file** (`requirements.txt`, `pyproject.toml`, `package.json` …). If
+you may not install it here, keep the library all the same and say which command installs it; that is no reason to write the
+part yourself.
+
 **Note the choice** once it is made: `builtalready chose <owner/name> --for "<part>"`, or `builtalready chose none --for "<part>"
 --why "<reason>"` if you build the part yourself. It stays on this machine and shows how often a search helps.
 

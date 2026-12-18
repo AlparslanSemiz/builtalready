@@ -1,9 +1,13 @@
 """Which package belongs to a repository: manifests, install commands and signed origins."""
 
+import time
+
 import pytest
 
 from builtalready.core import ownership
 from builtalready.core.ownership import Stated
+
+PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
 
 
 @pytest.mark.parametrize(
@@ -23,46 +27,101 @@ from builtalready.core.ownership import Stated
         ("Cargo.toml", '[package]\nname = "fd-find"\n', ["fd-find"]),
         ("composer.json", '{"name": "laravel/framework"}', ["laravel/framework"]),
         ("go.mod", "module charm.land/bubbletea/v2\n\ngo 1.24\n", ["charm.land/bubbletea/v2"]),
+        ("mix.exs", "def project do\n  [\n    app: :oban,\n    version: @version,", ["oban"]),
+        ("mix.exs", "def project, do: [app: :x_core]", ["x_core"]),
+        (
+            "mix.exs",
+            "def project do [app: :x_core, package: package()] end\n" + PACKAGE,
+            ["x", "x_core"],
+        ),
+        ("mix.exs", 'def project do\n  [apps_path: "apps"]', []),  # umbrella
+        ("mix.exs", "def project do\n  # app: :old_name\n  [app: :actual]", ["actual"]),
+        ("mix.exs", 'docs: [name: "Phoenix"],\ndescription: "#{x}", app: :b\napp: :c', ["c"]),
+        # candidates only: the registry confirms the one that points back to the repository
+        ("mix.exs", '[description: "text, app: :fake", app: :actual]', ["fake", "actual"]),
+        ("mix.exs", "app: :a\napp: :b\napp: :c\napp: :d\napp: :a", ["a", "b", "c"]),
+        ("pubspec.yaml", "name: dio\nversion: 5.9.0\n", ["dio"]),
+        ("pubspec.yaml", "name: flutter_local_notifications_workspace\npublish_to: none\n", []),
+        ("pubspec.yaml", "name: 'quoted'\nenvironment:\n  sdk: ^3.5.0\n", ["quoted"]),
+        ("pubspec.yaml", '"name": actual\n', ["actual"]),
+        ("pubspec.yaml", 'name: a\n"publish_to": none\n', []),
+        ("pubspec.yaml", "'name': actual\n", ["actual"]),
+        ("pubspec.yaml", "# name: old\nname: actual\n", ["actual"]),
     ],
 )
 def test_names_in_manifests(file, text, names):
     assert ownership.manifest_names(file, text) == names
 
 
-@pytest.mark.parametrize(
-    ("readme", "names"),
-    [
-        ("```sh\nnpm install --save-dev @o/a@1.2 react\n```", [("npm", "@o/a"), ("npm", "react")]),
-        ("Run `npx create-app@latest my-app`", [("npm", "create-app"), ("npm", "my-app")]),
-        ("pip install 'typer[all]>=0.9'", [("pypi", "typer")]),
-        ("python -m pip install -U rich", [("pypi", "rich")]),
-        ("uv tool install ruff@latest  # global", [("pypi", "ruff")]),
-        ("uvx ruff check", [("pypi", "ruff"), ("pypi", "check")]),
-        ("cargo install fd-find --locked", [("cargo", "fd-find")]),
-        ('[dependencies]\ntokio = { version = "1", features = ["full"] }', [("cargo", "tokio")]),
-        ("gem install jekyll bundler", [("rubygems", "jekyll"), ("rubygems", "bundler")]),
-        ('source "x"\ngem "rails", "~> 8"', [("rubygems", "rails")]),
-        ("composer require --dev phpunit/phpunit", [("packagist", "phpunit/phpunit")]),
-        ("composer require phpunit", []),
-        ("dotnet add package Serilog", [("nuget", "Serilog")]),
-        ("dotnet tool install -g dotnet-ef", [("nuget", "dotnet-ef")]),
-        ('implementation("com.squareup:okhttp:5.0")', [("maven", "com.squareup:okhttp")]),
-        ("<groupId>g.h</groupId>\n  <artifactId>a-b</artifactId>", [("maven", "g.h:a-b")]),
-        ("implementation(platform('g:a-bom:1')) api 'g:a'", [("maven", "g:a")]),
-        ("[![v](https://img.shields.io/nuget/v/Serilog.svg)](https://x)", [("nuget", "Serilog")]),
-        ("[gem](https://rubygems.org/gems/jekyll)", [("rubygems", "jekyll")]),
-        ("https://central.sonatype.com/artifact/org.a/b-core/1.0", [("maven", "org.a:b-core")]),
-        ("pip install git+https://github.com/o/a ./local -r req/x.txt <name>", []),
-        ("We do not npm anything; see pipx.", []),
-    ],
-)
+README_CASES = [  # every ecosystem before Hex and pub.dev
+    ("```sh\nnpm install --save-dev @o/a@1.2 react\n```", [("npm", "@o/a"), ("npm", "react")]),
+    ("Run `npx create-app@latest my-app`", [("npm", "create-app"), ("npm", "my-app")]),
+    ("pip install 'typer[all]>=0.9'", [("pypi", "typer")]),
+    ("python -m pip install -U rich", [("pypi", "rich")]),
+    ("uv tool install ruff@latest  # global", [("pypi", "ruff")]),
+    ("uvx ruff check", [("pypi", "ruff"), ("pypi", "check")]),
+    ("cargo install fd-find --locked", [("cargo", "fd-find")]),
+    ('[dependencies]\ntokio = { version = "1", features = ["full"] }', [("cargo", "tokio")]),
+    ("gem install jekyll bundler", [("rubygems", "jekyll"), ("rubygems", "bundler")]),
+    ('source "x"\ngem "rails", "~> 8"', [("rubygems", "rails")]),
+    ("composer require --dev phpunit/phpunit", [("packagist", "phpunit/phpunit")]),
+    ("composer require phpunit", []),
+    ("dotnet add package Serilog", [("nuget", "Serilog")]),
+    ("dotnet tool install -g dotnet-ef", [("nuget", "dotnet-ef")]),
+    ('implementation("com.squareup:okhttp:5.0")', [("maven", "com.squareup:okhttp")]),
+    ("<groupId>g.h</groupId>\n  <artifactId>a-b</artifactId>", [("maven", "g.h:a-b")]),
+    ("implementation(platform('g:a-bom:1')) api 'g:a'", [("maven", "g:a")]),
+    ("[![v](https://img.shields.io/nuget/v/Serilog.svg)](https://x)", [("nuget", "Serilog")]),
+    ("[gem](https://rubygems.org/gems/jekyll)", [("rubygems", "jekyll")]),
+    ("https://central.sonatype.com/artifact/org.a/b-core/1.0", [("maven", "org.a:b-core")]),
+    ("pip install git+https://github.com/o/a ./local -r req/x.txt <name>", []),
+    ("We do not npm anything; see pipx.", []),
+]
+HEX_PUB_CASES = [
+    (
+        "flutter pub add flutter_riverpod riverpod_annotation",
+        [("pub", "flutter_riverpod"), ("pub", "riverpod_annotation")],
+    ),
+    (
+        "dart pub add dev:build_runner drift:^2.20.0 --dev",
+        [("pub", "build_runner"), ("pub", "drift")],
+    ),
+    ("dependencies:\n  dio: ^5.9.0\n  path: any", [("pub", "dio")]),
+    ("environment:\n  sdk: ^3.5.0\ndependencies:\n  flutter:\n    sdk: ^1.0.0", []),
+    ("dev_dependencies:\n  test: ^1.2.0\nother:\n  sdk: ^3.5.0\n  b: ^1.0.0", [("pub", "test")]),
+    ("dependencies: # add\n  # the client\n\n  dio: ^5.9.0", [("pub", "dio")]),
+    (
+        "dependencies:\n      # a comment\n  flutter:\n    sdk: ^3.5.0\n  dio: ^5.9.0",
+        [("pub", "dio")],
+    ),
+    ("```yaml\ndependencies:\n  dio: ^5.9.0\n```\n```yaml\n  sdk: ^3.5.0\n```", [("pub", "dio")]),
+    ("dependencies:\n  dio: ^5.9.0\n  ```\n  ```yaml\n  sdk: ^3.5.0", [("pub", "dio")]),
+    (
+        "[![pub](https://img.shields.io/pub/v/bloc.svg)](https://pub.dev/packages/bloc)",
+        [("pub", "bloc"), ("pub", "bloc")],
+    ),
+    (
+        'def deps do\n  [\n    {:jason, "~> 1.4"},\n    {:req, ">= 0.5.0-rc.1"}',
+        [("hex", "jason"), ("hex", "req")],
+    ),
+    ('{:phoenix, github: "phoenixframework/phoenix"}', []),
+    (
+        "[![Hex](https://img.shields.io/hexpm/v/oban.svg)](https://hex.pm/packages/oban)",
+        [("hex", "oban"), ("hex", "oban")],
+    ),
+]
+
+
+@pytest.mark.parametrize(("readme", "names"), README_CASES + HEX_PUB_CASES)
 def test_names_in_install_commands(readme, names):
     assert list(ownership.readme_names(readme)) == names
 
 
 def test_manifest_names_come_first_and_count_once():
     stated = ownership.stated(
-        {"pyproject.toml": '[project]\nname = "My_Tool"\n'}, "pip install my-tool\nnpm i my-tool"
+        {"pyproject.toml": '[project]\nname = "My_Tool"\n'},
+        "pip install my-tool\nnpm i my-tool",
+        "o/x",
     )
     assert stated == [Stated("pypi", "My_Tool", "manifest"), Stated("npm", "my-tool", "readme")]
 
@@ -122,3 +181,72 @@ def test_a_package_name_cannot_be_a_link():
     package = {"name": "x[y](https://evil.example)", "manager": "go", "confirmed_by": "manifest"}
     text = "\n".join(ownership.lines([{"name": "o/r", "packages": [package]}]))
     assert r"x\[y\]\(https://evil.example\) (go" in text
+
+
+def test_the_name_of_the_repository_goes_first_among_the_readme_names_of_its_ecosystem():
+    readme = "[c](https://pub.dev/packages/cronet_http) [h](https://pub.dev/packages/http)"
+    found = ownership.stated({}, readme + "\nnpm i x", "dart-lang/http")
+    assert [item.name for item in found] == ["x", "http", "cronet_http"]
+
+
+def test_a_manifest_name_stays_before_the_name_of_the_repository_in_the_readme():
+    found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add bloc", "o/bloc")
+    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "bloc", "readme")]
+
+
+@pytest.mark.parametrize(("readme", "names"), README_CASES)
+def test_the_name_of_the_repository_moves_no_name_of_another_ecosystem(readme, names):
+    """On every README of the existing ecosystems: without a name equal to the repository's the
+    order is the one of the README; with one, it only changes places within its ecosystem."""
+    assert [(i.ecosystem, i.name) for i in ownership.stated({}, readme, "o/unrelated")] == names
+    for ecosystem, name in names:
+        found = ownership.stated({}, readme, f"o/{name.rsplit('/', 1)[-1]}")
+        assert [item.ecosystem for item in found] == [item[0] for item in names]
+        assert next(i.name for i in found if i.ecosystem == ecosystem) == name
+
+
+def test_hex_and_pub_names_have_no_hyphen():
+    assert ownership.likely_names("pub", "o/Flutter-Foo.dart") == ["flutter_foo_dart"]
+    assert ownership.likely_names("npm", "o/a")[0] == "a"
+
+
+def test_hex_and_pub_names_never_push_a_name_of_another_ecosystem_out():
+    others = " ".join(f"pkg{i}" for i in range(ownership.STATED))
+    readme = f'[![h](https://img.shields.io/hexpm/v/h.svg)]\n{{:e, "~> 1.0"}}\nnpm i {others}'
+    found = ownership.stated({"mix.exs": "def project do [app: :m] end"}, readme, "o/x")
+    assert [i.name for i in found if i.ecosystem == "npm"] == others.split()
+    assert [i.name for i in found if i.ecosystem == "hex"] == ["m", "e", "h"]
+
+
+def _seconds(read, text):
+    """The best of three times (a single one is noisy)."""
+    times = []
+    for _ in range(3):
+        head = time.perf_counter()
+        read(text)
+        times.append(time.perf_counter() - head)
+    return min(times)
+
+
+HOSTILE = {  # input of size n, from the shapes that break a careless pattern
+    "escaped quotes": lambda n: 'name: "' + '\\"' * n,
+    "brackets": lambda n: "def project do " + "[" * n,
+    "one long line": lambda n: "app: :a" + "a" * n + " name" * n,
+    "app on one line": lambda n: "app: :x, " * n,
+    "names in quotes": lambda n: '"name' * n + "\n" + "'publish_to " * n,
+    "dependency block": lambda n: "dependencies:\n" + "  a: ^1\n  # c\n" * n + "  " * n,
+    "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
+}
+READS = {
+    "mix.exs": lambda text: ownership.manifest_names("mix.exs", text),
+    "pubspec.yaml": lambda text: ownership.manifest_names("pubspec.yaml", text),
+    "readme": lambda text: list(ownership.readme_names(text)),
+}
+
+
+@pytest.mark.parametrize("shape", HOSTILE)
+def test_hostile_texts_take_linear_time(shape):
+    """Four times the input takes about four times as long (a quadratic pattern takes sixteen)."""
+    for read in READS.values():
+        small, large = (_seconds(read, HOSTILE[shape](n)) for n in (5_000, 20_000))
+        assert large < 8 * max(small, 1e-4), (shape, small, large)

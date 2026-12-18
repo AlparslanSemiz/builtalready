@@ -1,0 +1,136 @@
+{
+ "https://hex.pm/api/packages/oban": {
+  "name": "oban",
+  "meta": {
+   "links": {
+    "Changelog": "https://github.com/oban-bg/oban/blob/main/CHANGELOG.md",
+    "GitHub": "https://github.com/oban-bg/oban",
+    "Website": "https://oban.pro"
+   }
+  },
+  "latest_version": "2.24.3",
+  "latest_stable_version": "2.24.3",
+  "retirements": {
+   "2.10.0": {
+    "message": "Reverting a telemetry change before it gets any use",
+    "reason": "other"
+   }
+  },
+  "releases": [
+   {
+    "version": "2.24.3",
+    "inserted_at": "2026-12-14T15:30:52.326254Z"
+   },
+   {
+    "version": "2.10.0",
+    "inserted_at": "2021-11-09T21:20:58.410831Z"
+   }
+  ]
+ },
+ "https://hex.pm/api/packages/postgrex": {
+  "name": "postgrex",
+  "meta": {
+   "links": {
+    "Changelog": "https://hexdocs.pm/postgrex/changelog.html",
+    "GitHub": "https://github.com/elixir-ecto/postgrex"
+   }
+  },
+  "latest_version": "1.0.0-rc.1",
+  "latest_stable_version": "0.23.1",
+  "retirements": {
+   "0.23.0": {
+    "message": "Security issue when using SCRAM authentication",
+    "reason": "security"
+   },
+   "1.0.0-rc.0": {
+    "message": "Superseded by v0.13.0-rc.0",
+    "reason": "invalid"
+   },
+   "1.0.0-rc.1": {
+    "message": "Superseded by v0.13.0-rc.0",
+    "reason": "invalid"
+   }
+  },
+  "releases": [
+   {
+    "version": "1.0.0-rc.1",
+    "inserted_at": "2016-11-16T22:11:46.212815Z"
+   },
+   {
+    "version": "0.23.1",
+    "inserted_at": "2026-12-15T19:07:53.724422Z"
+   },
+   {
+    "version": "0.23.0",
+    "inserted_at": "2026-11-22T08:58:11.930989Z"
+   }
+  ]
+ },
+ "https://pub.dev/api/packages/http": {
+  "name": "http",
+  "latest": {
+   "version": "1.7.0",
+   "published": "2026-12-10T20:47:16.351550Z",
+   "pubspec": {
+    "name": "http",
+    "version": "1.7.0",
+    "repository": "https://github.com/dart-lang/http/tree/master/pkgs/http"
+   }
+  }
+ },
+ "https://pub.dev/api/packages/effective_dart": {
+  "name": "effective_dart",
+  "latest": {
+   "version": "1.3.2",
+   "published": "2021-06-20T16:28:20.454833Z",
+   "pubspec": {
+    "name": "effective_dart",
+    "version": "1.3.2",
+    "repository": "https://github.com/tenhobi/effective_dart",
+    "homepage": "https://github.com/tenhobi/effective_dart"
+   }
+  },
+  "isDiscontinued": true,
+  "replacedBy": "lints"
+ },
+ "https://pub.dev/api/packages/bloc": {
+  "name": "bloc",
+  "latest": {
+   "version": "9.2.3",
+   "published": "2026-12-07T18:07:00.746253Z",
+   "pubspec": {
+    "name": "bloc",
+    "version": "9.2.3",
+    "repository": "https://github.com/felangel/bloc/tree/master/packages/bloc",
+    "homepage": "https://github.com/felangel/bloc"
+   }
+  }
+ },
+ "https://pub.dev/api/packages/root": {
+  "name": "root",
+  "latest": {
+   "version": "2.0.4",
+   "published": "2022-09-22T13:37:46.195605Z",
+   "pubspec": {
+    "name": "root",
+    "version": "2.0.4",
+    "homepage": "https://github.com/gokul1630/root"
+   }
+  }
+ },
+ "https://pub.dev/api/packages/cronet_http": {
+  "name": "cronet_http",
+  "latest": {
+   "version": "1.10.3",
+   "published": "2026-12-10T21:22:05.745922Z",
+   "pubspec": {
+    "name": "cronet_http",
+    "version": "1.10.3",
+    "repository": "https://github.com/dart-lang/http/tree/master/pkgs/cronet_http"
+   }
+  }
+ },
+ "https://pub.dev/api/packages/http/score": {
+  "downloadCount30Days": 17491521
+ }
+}

@@ -17,7 +17,8 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | Debian package descriptions | long descriptions | per package |
 | deps.dev | OpenSSF Scorecard; latest version of a package, its known vulnerabilities and its (signed) source repository | CC BY 4.0 |
 | Packagist | repository of a PHP package | public metadata |
-| npm and pypistats.org download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
+| hex.pm, pub.dev | repository, latest release and its state (retired, discontinued) of an Elixir, Erlang or Dart package | public APIs |
+| npm, pypistats.org and pub.dev download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
 ## What is redistributed
 

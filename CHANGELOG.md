@@ -14,8 +14,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null` turns them off. An unknown key or a wrong type
   stops the run with exit code 2. Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
 - Your own registry is only read if it is a regular file of at most 4 MB.
+- Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
+  and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
 
 ### Changed
+- The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
+  it cannot be installed on the spot. In nine new tasks the agent with the plugin searched every time and wrote a median of
+  13 lines of its own instead of 49, but in three of them the library was missing from `requirements.txt`. The numbers are
+  in the README and in `docs/evaluation.md`.
 - The "use" line said "proven for the job and every stated condition", also when a tool's text does not mention something
   that you excluded ("without Docker"). It now says "every stated requirement" and names the exclusions of the first tool
   that you have to check yourself.
