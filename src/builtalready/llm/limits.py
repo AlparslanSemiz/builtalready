@@ -1,13 +1,16 @@
 """Usage limits of the model families: a family that hit its limit is marked full.
 
-The marker lives in the process (`FULL`) and on disk (`cache_dir()/family/<family>.json`,
-`{"end": <epoch>, "checked": <epoch>}`), until the end time in the message, or for `DEFAULT_S`
-if that cannot be parsed (`reason_of`). Providers sometimes lift a limit early, so a marker is
-trusted only for `RECHECK_S` after it was last checked: then the next call that would skip the
-family claims the probe (`claim`; the check time is set first, so parallel threads and other
-runs wait for the next hour) and goes through. An answer removes the marker (`lift`); the limit
-again marks it again; another failure keeps it until the next probe. A marker without a check
-time (older versions) is probed at once; a broken marker file is ignored. `now` is the clock.
+The marker (`{"end": <epoch>, "checked": <epoch>}`) is on disk (`cache_dir()/family/<family>.json`)
+and is read again on every check, so all runs share it; only a marker that could not be written
+stays in the process (`FULL`), under the same rules. It holds until the end time in the message,
+or for `DEFAULT_S` if that cannot be parsed (`reason_of`). Providers sometimes lift a limit early,
+so a marker is trusted only for `RECHECK_S` after it was last checked: then the next call that
+would skip the family claims the probe (`claim`; the check time is set first, so other threads
+and runs wait for the next hour) and goes through. Its answer removes the marker it claimed
+(`lift`); the limit again marks it again; another failure keeps it until the next probe. A
+marker without a check time (older versions) or with one in the future is due at once; a broken
+marker file is ignored. There is no lock between processes, on purpose: two runs that check at
+the same instant can both probe, which costs one extra failing call. `now` is the clock.
 """
 
 import contextlib
@@ -52,7 +55,7 @@ class Marker(NamedTuple):
     checked: float
 
 
-FULL: dict[str, Marker] = {}  # family → marker, in this process
+FULL: dict[str, Marker] = {}  # family → marker that could not be written to disk
 
 
 def now() -> float:
@@ -76,57 +79,66 @@ def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) ->
     return _text(marker.end)
 
 
+def is_skipped(family: str) -> bool:
+    """Whether calls skip the family now: full and not due for its check."""
+    marker = current(family)
+    return marker is not None and not _is_due(marker)
+
+
 def limit_note(family: str) -> str | None:
-    """The limit note if calls skip the family now (full, not due for its check), or None.
-    Reading only: a due probe is not claimed (`claim` does that)."""
-    marker = _marker(family)
-    return _text(marker.end) if marker and not _is_due(marker) else None
+    """What to show while the family is full (also when its check is due), or None. Reading
+    only: a due probe is not claimed (`claim` does that)."""
+    if (marker := current(family)) is None:
+        return None
+    return _text(marker.end) + (", the next call checks again" if _is_due(marker) else "")
 
 
-def claim(family: str) -> tuple[str | None, bool]:
-    """Before a call: (note, False) if the call must skip the family; (None, False) if it is
-    free; (None, True) if this call takes the family's probe (the check time is set now, in the
-    process and on disk, so others skip it for another `RECHECK_S`)."""
+def claim(family: str) -> tuple[str | None, Marker | None]:
+    """Before a call: (note, None) if the call must skip the family; (None, None) if it is
+    free; (None, marker) if this call takes the family's probe (the check time is set now, so
+    others skip it for another `RECHECK_S`); give that marker to `lift` after an answer."""
     with LOCK:
-        marker = _marker(family)
-        if marker is None:
-            return None, False
+        if (marker := current(family)) is None:
+            return None, None
         if not _is_due(marker):
-            return _text(marker.end), False
-        _store(family, marker._replace(checked=now()))
-        return None, True
+            return _text(marker.end), None
+        claimed = marker._replace(checked=now())
+        _store(family, claimed)
+        return None, claimed
 
 
-def lift(family: str) -> None:
-    """The family answered its probe: remove the marker (process and disk)."""
+def lift(family: str, claimed: Marker) -> None:
+    """The family answered its probe: remove the marker if it is still the claimed one (a
+    fresh limit hit meanwhile has another end and stays)."""
     with LOCK:
+        if (marker := current(family)) is None or marker.end != claimed.end:
+            return
         FULL.pop(family, None)
         with contextlib.suppress(OSError):
             _path(family).unlink(missing_ok=True)
 
 
+def current(family: str) -> Marker | None:
+    """The family's live marker: the one kept in the process (not writable), else the disk."""
+    with LOCK:
+        if (marker := FULL.get(family)) is not None and now() < marker.end:
+            return marker
+        FULL.pop(family, None)
+        return _from_disk(family)
+
+
 def _is_due(marker: Marker) -> bool:
-    return now() - marker.checked >= RECHECK_S
+    """Checked `RECHECK_S` ago or more, or in the future (a broken file, a clock set back)."""
+    return not 0 <= now() - marker.checked < RECHECK_S
 
 
 def _store(family: str, marker: Marker) -> None:
+    """Write the marker to disk; keep it in the process only if that fails."""
     with LOCK:
-        FULL[family] = marker
-        disk_cache.write(_path(family), json.dumps(marker._asdict()))
-
-
-def _marker(family: str) -> Marker | None:
-    """The family's current marker: the process one while it holds and is not due, else the
-    disk one (another run may have checked or removed it), or None."""
-    with LOCK:
-        marker = FULL.get(family)
-        if marker is None or marker.end <= now() or _is_due(marker):
-            marker = _from_disk(family)
-            if marker is None:
-                FULL.pop(family, None)
-            else:
-                FULL[family] = marker
-        return marker
+        if disk_cache.write(_path(family), json.dumps(marker._asdict())):
+            FULL[family] = marker
+        else:
+            FULL.pop(family, None)
 
 
 def _from_disk(family: str) -> Marker | None:

@@ -154,12 +154,14 @@ def cache_dir() -> Path:
     return Path(os.environ.get("BUILTALREADY_WEB_CACHE") or paths.cache_dir() / "web")
 
 
-def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]:
-    """(schema-checked answer, info: duration, from cache), disk cache first. No answer raises
-    `WebUnavailable`; only a valid answer is cached."""
-    validate = json_schema.validator("web")
+def _cache_path(family: str, prompt: str) -> Path:
     key = hashlib.sha256(f"{VERSION}\n{family}\n{prompt}".encode()).hexdigest()[:32]
-    path = cache_dir() / family / f"{key}.json"
+    return cache_dir() / family / f"{key}.json"
+
+
+def from_cache(family: str, prompt: str) -> tuple[dict, dict[str, Any]] | None:
+    """The family's fresh, schema-checked cached answer and its info, or None."""
+    validate = json_schema.validator("web")
 
     def valid(text: str) -> bool:
         try:
@@ -168,9 +170,18 @@ def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]
             return False
         return isinstance(record, dict) and not validate(record.get("data") or {})
 
-    if (record := disk_cache.read(path, TTL, valid)) is not None:
-        stored = read_json(record[0])
-        return stored["data"], {"duration_s": stored.get("duration_s", 0), "cache": True}
+    if (record := disk_cache.read(_cache_path(family, prompt), TTL, valid)) is None:
+        return None
+    stored = read_json(record[0])
+    return stored["data"], {"duration_s": stored.get("duration_s", 0), "cache": True}
+
+
+def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]:
+    """(schema-checked answer, info: duration, from cache), disk cache first. No answer raises
+    `WebUnavailable`; only a valid answer is cached."""
+    if (cached := from_cache(family, prompt)) is not None:
+        return cached
+    validate, path = json_schema.validator("web"), _cache_path(family, prompt)
     start = time.monotonic()
     data = ASKERS[family](prompt, seconds)
     if problems := validate(data):
@@ -180,28 +191,37 @@ def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]
     return data, {"duration_s": duration_s, "cache": False}
 
 
-def _round(family: str, prompt: str) -> tuple[list[web_candidates.WebCandidate], dict[str, Any]]:
-    """One call of the family (may run concurrently): filtered candidates and info (duration,
-    cache, raw count, dropped by the filter). The caller verifies the merged list once."""
-    data, info = ask(family, prompt, CALL_TIMEOUT)
+def _round(
+    family: str, prompt: str, answer: tuple[dict, dict[str, Any]] | None = None
+) -> tuple[list[web_candidates.WebCandidate], dict[str, Any]]:
+    """One call of the family (may run concurrently), or its cached `answer`: filtered
+    candidates and info (duration, cache, raw count, dropped by the filter). The caller
+    verifies the merged list once."""
+    data, info = answer or ask(family, prompt, CALL_TIMEOUT)
     candidates, failed = web_candidates.parse(data)
     return candidates, info | {"raw": len(data["candidates"]), "failed": failed}
 
 
 def _call(order: tuple[str, ...], prompt: str, paired: bool) -> tuple[dict, list[str]]:
-    """The families' answers ({family: (candidates, info)}) and failures: both at once if
-    `paired` (`routing.paired`), else the first to answer (`routing.attempt`). None:
-    `WebUnavailable`."""
-    if paired and len(order) > 1:
-        ready, failed = routing.paired(
-            order, functools.partial(_round, prompt=prompt), WebUnavailable
-        )
-        if not ready:
+    """The families' answers ({family: (candidates, info)}) and failures. Cached answers come
+    first and ask no family (so they never count as the answer of a limit probe); then the
+    others both at once if `paired` (`routing.paired`), else the first to answer
+    (`routing.attempt`). None: `WebUnavailable`."""
+    both, rounds = paired and len(order) > 1, functools.partial(_round, prompt=prompt)
+    cached = {
+        family: _round(family, prompt, answer)
+        for family in order
+        if (answer := from_cache(family, prompt)) is not None
+    }
+    if cached and not both:
+        return dict([next(iter(cached.items()))]), []
+    if both:
+        rest = tuple(family for family in order if family not in cached)
+        ready, failed = routing.paired(rest, rounds, WebUnavailable) if rest else ({}, [])
+        if not (ready := ready | cached):
             raise WebUnavailable("; ".join(failed))
         return ready, failed
-    answer, family, failed = routing.attempt(
-        order, functools.partial(_round, prompt=prompt), WebUnavailable
-    )
+    answer, family, failed = routing.attempt(order, rounds, WebUnavailable)
     return {family: answer}, failed
 
 

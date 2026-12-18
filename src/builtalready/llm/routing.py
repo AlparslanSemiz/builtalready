@@ -47,9 +47,9 @@ def in_order(step: str, searcher: Iterable[str] = ()) -> tuple[str, ...]:
 
 def who(step: str) -> tuple[list[str], str]:
     """The families that a step can ask now, and a line that also names those at their limit."""
-    notes = {family: limits.limit_note(family) for family in in_order(step)}
-    free = [family for family, note in notes.items() if note is None]
-    full = [f"{family}: {note}" for family, note in notes.items() if note]
+    order = in_order(step)
+    free = [family for family in order if not limits.is_skipped(family)]
+    full = [f"{family}: {note}" for family in order if (note := limits.limit_note(family))]
     return free, "; ".join([", then ".join(free) or "no model is free", *full])
 
 
@@ -76,9 +76,9 @@ def attempt[T](
             failed.append(f"{family}: {note}")
         elif (answer := one(family)) is not None:
             if probe:
-                limits.lift(family)
+                limits.lift(family, probe)
             return answer, family, failed
-    last = next((name for name in reversed(families) if limits.limit_note(name) is None), None)
+    last = next((name for name in reversed(families) if not limits.is_skipped(name)), None)
     own = next((note for note in reversed(failed) if note.startswith(f"{last}: ")), "")
     if last and TEMP in own and (answer := one(last)) is not None:
         return answer, last, failed
@@ -109,12 +109,16 @@ def paired[T](
                     str(error) if isinstance(error, error_type) else errors.reason_of(error)
                 )
         for call, family in futures.items():
-            if not call.done() or (family not in ready and family not in failed):
-                cancel(tokens[family])
-                failed[family] = f"{LATENESS} s was not enough, dropped"
+            if family in ready or family in failed:
+                continue
+            if call.done() and call.exception() is None:  # done in the instant after the wait
+                ready[family] = call.result()
+                continue
+            cancel(tokens[family])
+            failed[family] = f"{LATENESS} s was not enough, dropped"
     for family in ready:
-        if turns[family][1]:  # the probe answered
-            limits.lift(family)
+        if probe := turns[family][1]:  # the probe answered
+            limits.lift(family, probe)
     return ready, [f"{family}: {failed[family]}" for family in families if family in failed]
 
 
