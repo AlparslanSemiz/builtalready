@@ -28,9 +28,12 @@ DISK_MAX = 50 * 1024 * 1024  # bytes: pruned at start (oldest first)
 REPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
 FIELDS = (
     "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
-    "owner { __typename } "
+    "isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
+)
+SHAPE = (
+    "fork"  # in the disk key of measures: records written before `fork` and `parent` are not read
 )
 PERSISTENT: dict[str, Path | None] = {"dir": None}
 COUNTER = {"graphql": 0, "disk": 0}
@@ -52,7 +55,8 @@ def _file(path: str, raw: bool) -> Path | None:
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
-    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
+    shape = "" if raw else f"|{SHAPE}"
+    return directory / hashlib.sha256(f"{path}|{raw}{shape}".encode()).hexdigest()
 
 
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
@@ -84,7 +88,7 @@ def rest_shape(repo: dict) -> dict:
     topics = [
         node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
     ]
-    license_ = repo.get("licenseInfo")
+    license_, parent = repo.get("licenseInfo"), repo.get("parent")
     return {
         "full_name": repo.get("nameWithOwner"),
         "html_url": repo.get("url"),
@@ -94,6 +98,14 @@ def rest_shape(repo: dict) -> dict:
         "created_at": repo.get("createdAt"),
         "homepage": repo.get("homepageUrl"),
         "archived": repo.get("isArchived"),
+        "fork": repo.get("isFork"),
+        "parent": {
+            "full_name": parent.get("nameWithOwner"),
+            "pushed_at": parent.get("pushedAt"),
+            "archived": parent.get("isArchived"),
+        }
+        if isinstance(parent, dict)
+        else None,
         "owner": {"type": (repo.get("owner") or {}).get("__typename")},
         "license": {"spdx_id": license_.get("spdxId")} if isinstance(license_, dict) else None,
         "language": (repo.get("primaryLanguage") or {}).get("name"),
