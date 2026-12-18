@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core import hub_text
-from builtalready.infra.net import fetch, read_json
+from builtalready.infra.net import Unavailable, fetch, read_json
 from builtalready.sources import hub_index
 
 ROOT = "https://api.stackexchange.com/2.3/questions"
@@ -72,17 +72,22 @@ def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub,
     """Write the questions of a page to the index, one part per question.
 
     A question that is written again is refreshed in place. Return the largest value of `field`
-    (creation or last activity date)."""
+    (creation or last activity date). If no question of the page gives a row, the answer has
+    another form than expected (a renamed field): `Unavailable` and nothing is written, so that
+    the download never moves past questions that it did not store."""
     questions = data.get("items")
-    last = 0
-    for question in questions if isinstance(questions, list) else []:
-        if not isinstance(question, dict):
-            continue
-        identity, day = question.get("question_id"), question.get(field)
-        if isinstance(identity, int) and isinstance(day, int):
-            hub_index.write(db, f"stack:{identity}", hub, hub_text.question(question))
-            last = max(last, day)
-    return last
+    parts = [
+        (question["question_id"], question[field], hub_text.question(question))
+        for question in (questions if isinstance(questions, list) else [])
+        if isinstance(question, dict)
+        and isinstance(question.get("question_id"), int)
+        and isinstance(question.get(field), int)
+    ]
+    if parts and not any(rows for _, _, rows in parts):
+        raise Unavailable(f"none of the {len(parts)} questions of a page could be read")
+    for identity, _, rows in parts:
+        hub_index.write(db, f"stack:{identity}", hub, rows)
+    return max((day for _, day, _ in parts), default=0)
 
 
 @dataclasses.dataclass
@@ -134,7 +139,8 @@ def download(
 
     If the activity cursor is older than `ACTIVE_INTERVAL`, it scans again first (at most
     `ACTIVE_MAX` requests), then takes the new questions. The first run sets the cursor to now:
-    what it downloads is current."""
+    what it downloads is current. While no question is stored, it starts at the first one,
+    whatever the saved date says."""
     now = now or int(time.time())
     today = datetime.now(UTC).date().isoformat()
     quota = Quota(
@@ -146,6 +152,9 @@ def download(
         quota.limit = min(max_requests, ACTIVE_MAX)
         _scan(db, hub, "active", quota)
     quota.limit = max_requests
+    if not db.execute("SELECT 1 FROM section WHERE hub = ? LIMIT 1", (hub.name,)).fetchone():
+        # 0.2.0 to 0.7.2 moved the date on without storing a question: start again
+        _write(db, last=0)
     _scan(db, hub, "last", quota)
     db.commit()
     question_count = db.execute("SELECT count(*) FROM done WHERE part LIKE 'stack:%'").fetchone()[0]
