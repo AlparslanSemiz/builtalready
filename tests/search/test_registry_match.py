@@ -232,3 +232,18 @@ def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_t
     unavailable: dict = {}
     assert catalog.scan_neighbors("q", {}, [{"q"}], ([], unavailable, [])) == ["sandbox"]
     assert "neighbor" in unavailable
+
+
+def test_marking_labels_a_mirror_and_names_its_home_without_moving_any_row():
+    copy = parsing.candidate_from_repo(
+        _repo("x/foot", description="Unofficial Mirror: a terminal",
+              homepage="https://codeberg.org/dnkl/foot/")
+    )  # fmt: skip
+    real = parsing.candidate_from_repo(_repo("o/term", homepage="https://codeberg.org/o/term"))
+    result = {"candidates": [copy, real], "registry_matches": [], "sources_checked": [],
+              "unavailable": {}}  # fmt: skip
+    registry_match.mark({"tools": []}, result)
+    assert [c["name"] for c in result["candidates"]] == ["x/foot", "o/term"]
+    assert copy["home"] == "https://codeberg.org/dnkl/foot"
+    assert "unofficial mirror, lives at https://codeberg.org/dnkl/foot" in copy["quality_notes"]
+    assert "home" not in real and "mirror" not in real["quality_notes"]

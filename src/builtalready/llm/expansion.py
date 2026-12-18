@@ -200,6 +200,7 @@ def expand(
     with search_budget.sub_queries(suggested["queries"]):
         extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
     names = _name_guess(query, suggested, result, with_spec)
+    result["model_names"] = list(suggested["names"])  # what the catalog lacks: `name_guesses`
     render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
     found = {candidate["name"].lower(): candidate for candidate in names}
     catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out

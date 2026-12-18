@@ -11,7 +11,7 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import github_urls, judging, query_conditions, render
+from builtalready.core import github_urls, judging, name_guesses, query_conditions, render
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.ranking import demote_dead, rank_all, term_groups
 from builtalready.infra import concurrency, errors, progress
@@ -101,7 +101,18 @@ def scan(
         sources = select_sources(data, area)
         _verify(result, plan, ahead, any(source["scanner"] == "depsdev" for source in sources))
         registry_match.mark(data, result)
+        _unresolved(result)
     return _finish(result, query, budget)
+
+
+def _unresolved(result: Result) -> None:
+    """Unjudged search: the model's names that no candidate stands for, for the "unverified" line
+    (a judged search checks `owner/name` guesses on GitHub itself: `judge.name_guesses`)."""
+    if "judge" in result or not result.get("model_names"):
+        return
+    known = [candidate["name"] for candidate in result["candidates"]] + render.not_found(result)
+    if names := name_guesses.unresolved(result["model_names"], known):
+        result["unresolved_names"] = names
 
 
 def _verify(result: Result, plan: expansion.ModelPlan, ahead: slots.Ahead, depsdev: bool) -> None:

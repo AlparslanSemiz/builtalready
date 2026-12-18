@@ -31,6 +31,7 @@ STEPS = (  # model steps, in order
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
+UNRESOLVED = "\nNamed by the model, not among the candidates (not checked; search by name): "
 
 
 def address_cell(address: object) -> str:
@@ -226,5 +227,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
         rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
     if unverified := result.get("unverified"):  # only verified candidates get a slot
         rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
+    if names := result.get("unresolved_names"):  # never candidates: search for them by name
+        rows.append(UNRESOLVED + ", ".join(free_text(name) for name in names))
     web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
     return "\n".join(rows + _footer(result, attributions) + web)
