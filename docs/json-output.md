@@ -82,11 +82,15 @@ Only ghcr.io, Docker Hub, quay.io and lscr.io are asked; an image on another reg
 
 | Field | Meaning |
 |---|---|
-| `confirmed_by: "owner"` | the image is in `ghcr.io/<owner>/` of the repository's own GitHub owner (only that account can publish there) and the registry lists a tag; its name is the repository's, the owner's (for a repository called `core`, `server` and the like), or one the repository's own text names |
-| `confirmed_by: null` with `stated_in: "readme"` or `"compose"` | the repository's README or compose file names the image, the registry has it, and its name is the project's (the repository name is a whole word of the image's name). Weaker than a confirmed package: nothing on the registry's side points back. A fork gets none |
+| `confirmed_by: "owner"` | the image is in `ghcr.io/<owner>/` of the repository's own GitHub owner (only that account can publish there) and the registry lists a tag; its name is the repository's, or one that the repository's own README or compose file names and that passes the name rule below (the owner's name counts only for a repository whose name says nothing, such as `core` or `v2`). Images named in the text count only when GitHub says the repository is no fork, so without `gh` and under the exam cache only the repository's own name is asked. A fork's own image in its owner's namespace is the fork's and is shown |
+| `confirmed_by: null` with `stated_in: "readme"` or `"compose"` | the repository's README or compose file names the image, the registry has it, and it passes the name rule: the repository name is whole words of the image's name, and an image outside the owner's namespace needs more than a shared word (the owner is named after the project, as go-gitea for `gitea/gitea`, or the namespace is the owner's apart from separators, or it is `<repository name>/<common word>` as `vaultwarden/server`). Weaker than a confirmed package: nothing on the registry's side points back. A fork gets none from its text |
 
 `stated_in` is also set on an owner-confirmed image that the text names; a missing key means "not stated". A Docker Hub
-image not updated for three years is not shown.
+image not updated for three years is not shown. At most 4 images named in the text are checked per candidate; among the
+images that exist, one named exactly like the repository makes those that only hold its name among other words side
+images, which are not shown. The budget is 3 s and 40 registry requests per step; a judged search has two steps (the
+judge's leading candidate, then the first ten). What was not checked is a line in `unavailable` (`images/time`,
+`images/budget`, `images/compose`, `images/<registry>`).
 
 ## Judge
 
