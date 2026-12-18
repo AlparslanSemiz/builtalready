@@ -35,16 +35,21 @@ def _stop(session="s1", **extra):
     return remind.reply(json.dumps(hook | extra), NOW)
 
 
+def _text(answer):
+    return json.loads(answer or "")["hookSpecificOutput"]["additionalContext"]
+
+
 def test_no_search_no_reminder(file):
     assert _stop() is None and not file.exists()
 
 
 def test_a_search_without_a_choice_is_named_once(file):
     _write(file, _search("yaml \x1b[31mround trip\n editing"))
-    answer = json.loads(_stop() or "")
-    assert answer["decision"] == "block"
-    assert '"yaml [31mround trip  editing"' in answer["reason"] and "\x1b" not in answer["reason"]
-    assert "chose <owner/name>" in answer["reason"] and "chose none" in answer["reason"]
+    answer = json.loads(_stop() or "")["hookSpecificOutput"]
+    reason = answer["additionalContext"]
+    assert answer["hookEventName"] == "Stop"
+    assert '"yaml [31mround trip  editing"' in reason and "\x1b" not in reason
+    assert "chose <owner/name>" in reason and "chose none" in reason
     assert _stop() is None  # the second stop after the reminder
 
 
@@ -61,10 +66,10 @@ def test_a_continued_turn_gets_no_reminder(file):
 
 def test_two_searches_are_named_in_one_reminder_and_a_new_one_later(file):
     _write(file, _search("first"), _search("second"))
-    reason = json.loads(_stop() or "")["reason"]
+    reason = _text(_stop())
     assert '"first"; "second"' in reason
     _write(file, _search("third", minutes_ago=1))
-    assert '"third"' in json.loads(_stop() or "")["reason"]
+    assert '"third"' in _text(_stop())
 
 
 def test_only_this_session_and_recent_searches_count(file):
@@ -79,7 +84,9 @@ def test_a_subagent_is_asked_only_about_its_own_searches(file, tmp_path):
     _write(file, _search("mine, with a comma"), _search("a sibling's"))
     hook = {"hook_event_name": "SubagentStop", "agent_transcript_path": str(tmp_path / "missing")}
     assert _stop(**hook) is None
-    reason = json.loads(_stop(**hook | {"agent_transcript_path": str(own)}) or "")["reason"]
+    answer = json.loads(_stop(**hook | {"agent_transcript_path": str(own)}) or "")
+    assert answer["hookSpecificOutput"]["hookEventName"] == "SubagentStop"
+    reason = answer["hookSpecificOutput"]["additionalContext"]
     assert "mine" in reason and "sibling" not in reason
 
 
@@ -121,7 +128,7 @@ def test_searches_and_choices_carry_the_session(file, monkeypatch, capsys):
 
 def test_a_long_query_is_cut(file):
     _write(file, _search("x" * 500))
-    assert "x" * 121 not in json.loads(_stop() or "")["reason"]
+    assert "x" * 121 not in _text(_stop())
 
 
 def test_a_version_without_the_command_does_not_search_at_every_stop(capsys):

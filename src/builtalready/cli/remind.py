@@ -64,7 +64,10 @@ def reply(raw: str, now: datetime) -> str | None:
             return None
     if not searches:
         return None
-    return json.dumps({"decision": "block", "reason": reminder.message(searches)})
+    # Non-error feedback that continues the turn; `decision: block` would show the user a problem.
+    event = hook.get("hook_event_name") or "Stop"
+    context = {"hookEventName": event, "additionalContext": reminder.message(searches)}
+    return json.dumps({"hookSpecificOutput": context})
 
 
 def main(argv: Sequence[str]) -> None:
