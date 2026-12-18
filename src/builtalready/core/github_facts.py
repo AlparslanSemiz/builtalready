@@ -4,7 +4,7 @@ building and license. These fields are exact data, so no quote from the README i
 import re
 from collections.abc import Sequence
 
-from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, Tokens, is_valid, words_of
+from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, words_of
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
@@ -52,7 +52,7 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     return SUSPECT if same_language else "unknown"
 
 
-# License conditions come from GitHub's license field (SPDX identifier).
+# License conditions come from GitHub's license field (SPDX identifier) and from nothing else.
 LICENSE_FAMILY = re.compile(
     r"(agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl)(?=v?\d|[^a-z]|$)"
 )
@@ -93,45 +93,19 @@ def _refusing(text: str, kind: str) -> bool:
     return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
 
 
-def is_license_condition(text: str) -> bool:
-    """Tell whether a condition is about license families (`license_state` decides it)."""
-    return bool(_requested_families(text, refusing=False))
-
-
 def license_state(text: str, kind: str, license_: object) -> str | None:
     """Decide a license condition from GitHub's license: a license of a requested family meets a
     `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
-    the other way. None if not about licenses or GitHub does not know the license (NOASSERTION,
-    none, ?): then only a quote that names a license decides (`quote_state`)."""
+    the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no
+    quote and no topic decides a license condition. None if not about licenses."""
     name = str(license_ or "").casefold()
     family = LICENSE_FAMILY.match(name)
     if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
     requested = _requested_families(text, _refusing(text, kind))
-    if not requested or name in UNKNOWN_LICENSE:
+    if not requested:
         return None
+    if name in UNKNOWN_LICENSE:
+        return "unknown"
     wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
     return "met" if wanted != _refusing(text, kind) else "violated"
-
-
-def quote_proof(condition: dict[str, str], quote: str, haystack: Tokens, name: str) -> str | None:
-    """The state a judge's quote proves for a license condition (`quote_state`), "" if nothing;
-    None if the condition is not about licenses."""
-    if (state := quote_state(condition, quote)) is None:
-        return None
-    return state if state != "unknown" and is_valid(quote, haystack, name) else ""
-
-
-def quote_state(condition: dict[str, str], quote: str) -> str | None:
-    """Decide a license condition from a quote of the README (when GitHub does not know the
-    license): the quote must name a license; one of a requested family counts as that license,
-    only others as another license. A negated quote ("no GPL code") or one that names no license
-    decides nothing ("unknown"). None if the condition is not about licenses."""
-    text, kind = condition["text"], condition["kind"]
-    if kind == "job" or not is_license_condition(text):
-        return None
-    named = _named_families(quote)
-    if not named or NEGATED & set(words_of(quote)):
-        return "unknown"
-    requested = _requested_families(text, _refusing(text, kind))
-    return license_state(text, kind, min(named & requested or named))

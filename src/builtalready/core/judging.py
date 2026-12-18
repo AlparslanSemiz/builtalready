@@ -169,32 +169,26 @@ def build_prompt(
     )
 
 
-def _quoted(entry: Condition, check: dict[str, Any], haystack: evidence.Tokens, name: str) -> str:
-    """The state that one check of the judge proves with its quote, or "" (nothing)."""
-    if (licensed := github_facts.quote_proof(entry, check["q"], haystack, name)) is not None:
-        return licensed
-    job_named = (entry["kind"], check["s"]) == ("job", "met") and evidence.text_mentions(
-        entry["text"], haystack
-    )
-    return check["s"] if job_named or evidence.directed(entry, check, haystack, name) else ""
-
-
 def proven(
     candidate: Candidate, conditions: list[Condition], checks: list[dict[str, Any]]
 ) -> dict[int, str]:
     """Return the proven state per condition. A met/violated counts if its quote passes the rules
     and direction table in the candidate's description or README (`evidence.directed`). Language,
     license and build exclusions ("built with Electron") come from GitHub fields; a must without
-    README proof can come from GitHub topics (`evidence.topic_satisfies`); a license quote must
-    name the license (`github_facts.quote_state`). All else is "unknown"."""
+    README proof can come from GitHub topics (`evidence.topic_satisfies`). All else is
+    "unknown"."""
     data = candidate_data(candidate)
     haystack = evidence.text(*(data.get(entry, "") for entry in TEXT_FIELDS))
     states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
     for check in checks:
-        if check["c"] in states and (
-            quoted := _quoted(conditions[check["c"] - 1], check, haystack, data["name"])
+        if check["c"] not in states:
+            continue
+        entry = conditions[check["c"] - 1]
+        if evidence.directed(entry, check, haystack, data["name"]) or (
+            (entry["kind"], check["s"]) == ("job", "met")
+            and evidence.text_mentions(entry["text"], haystack)
         ):
-            states[check["c"]] = quoted
+            states[check["c"]] = check["s"]
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
             states[i] = github_facts.language_state(entry["value"], data["language"])

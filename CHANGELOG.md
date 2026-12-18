@@ -34,9 +34,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 - License conditions: a known license outside the requested families (BSL-1.0, CC-BY-4.0) now breaks "licensed under MIT"
-  instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both); and when GitHub does
-  not know the license, a README quote proves such a condition only if it names a license of the requested family ("licensed
-  under the AGPL-3.0 license" no longer proves "licensed under MIT").
+  instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both). **A license
+  condition is decided by GitHub's license field and nothing else**: when GitHub does not know the license (`NOASSERTION`,
+  none), no README quote or topic proves or breaks it, and it stays open. Replayed on 83 recorded deep searches (5 license
+  conditions, 184 candidate-condition pairs), 4 states and 2 of 3,477 labels change: two tools without a license on GitHub
+  go from "fit" to "job proven".
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
   an answer, the family is used again at once; until then `builtalready status` adds "the next call checks again" to the

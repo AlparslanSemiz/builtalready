@@ -59,10 +59,10 @@ model is told, but still nothing checks them.
 list) or `copyleft` (GPL, LGPL, AGPL, EUPL). A family covers every version (`GPL` is GPL-2.0 and GPL-3.0, `MIT` also MIT-0).
 Refusing `GPL` refuses `AGPL` too; allowing `GPL` does not allow `AGPL`. Anything else (`GPL-2.0`, `MIT-0`, `BSL-1.0`) is an
 error, so that no rule pretends to be more exact than the check. A tool with a license outside the families (BSL-1.0,
-CC-BY-4.0) meets a refusal and breaks an allow list. When GitHub does not know the license (`NOASSERTION`, none), its field
-decides nothing: only a quote from the README that names the license can, and a quote that names no license or is negated ("no
-GPL code") decides nothing. Without such a quote the condition stays unknown and is listed among the open points; it never
-eliminates the tool.
+CC-BY-4.0) meets a refusal and breaks an allow list. A license condition, from a file or typed in a call ("MIT license", "not
+GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When GitHub does not know
+the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it never eliminates the
+tool.
 
 Every result that defaults took part in says so: a line above the table and the field `defaults` in the
 [JSON output](json-output.md).
@@ -72,7 +72,9 @@ model prompts as if you had written them, and a stranger's sentence must not sta
 values (registry, a language word, a platform, license families), and free-text conditions are read only from your own file or
 the one you name with `BUILTALREADY_CONFIG`. An unknown key, a wrong type or a free-text key in a project file stops the run (exit
 code 2) and names the key, so a typo cannot pass silently; so does a file that cannot be read. A project file that is a link is
-refused; one that belongs to another user or lies in another user's directory is not read (a note says so). Its `registry` must
+refused; one that belongs to another user or lies in another user's directory is not read (a note says so). On Windows the
+owners are not checked (there is no owner id to compare), so there a project file of another user is read; the other checks
+hold. Its `registry` must
 lie inside the folder of the file, is only ever read as TOML, and is read without its `[[sources]]`, so a repository cannot add
 lists that every search scans; its tools and in-house parts stay. Their status and notes (for example "rejected: too slow") come
 from the project and are only shown: they do not move or remove a candidate. A line on standard error says when a project file
