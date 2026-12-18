@@ -91,6 +91,20 @@ def test_real_needs_in_other_languages_stay_recognised(need):
     assert query_conditions.is_non_english(need)
 
 
+def test_a_request_word_with_an_article_is_enough_and_alone_it_is_not():
+    for need in (
+        "Busco un servidor de correo autoalojado",
+        "Preciso de um servidor de arquivos leve",
+    ):
+        assert query_conditions.is_non_english(need), need
+    for text in (
+        "tool named Quiero for flashcards",
+        "busco alternative: job search scraper",
+        "un de la",
+    ):
+        assert not query_conditions.is_non_english(text), text
+
+
 def test_negative_condition_markers():
     for text in (
         "linter without node",

@@ -37,6 +37,11 @@ REQUEST_WORDS = frozenset(
 # Spanish function words that are also English words, formats or names (".las" files, LOS, CON,
 # the que gem, Las Vegas): two of them count, and only next to a word with a non-ASCII letter
 AMBIGUOUS = frozenset({"para", "que", "los", "las", "con"})
+# articles and prepositions that count only together with a request word ("Busco un servidor",
+# "Preciso de um servidor"), never alone
+WITH_REQUEST = frozenset(
+    {"un", "una", "de", "el", "la", "um", "uma", "ein", "eine", "und", "mit", "für"}
+)
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
              "inde")  # fmt: skip
@@ -59,7 +64,8 @@ def is_non_english(text: str) -> bool:
     non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
     word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
     library") does not count; a word in capitals in a text that is not in capitals is an acronym
-    or a name (ICH, DIE, CON); a `REQUEST_WORDS` word needs a second sign of the other language;
+    or a name (ICH, DIE, CON); a `REQUEST_WORDS` word needs a second sign of the other language
+    (also a `WITH_REQUEST` article or preposition);
     `AMBIGUOUS` words count only twice and next to a non-ASCII letter ("Las Vegas and Los
     Angeles" is English)."""
     words = [_root(word) for word in WORD.findall(text)]
@@ -71,7 +77,11 @@ def is_non_english(text: str) -> bool:
         return True
     signs = [word for word in markers if word in TR_WORDS | OTHER_WORDS or _turkish(word)]
     requests = [word for word in markers if word in REQUEST_WORDS]
-    second = foreign or len(set(requests)) >= 2 or any(word in AMBIGUOUS for word in markers)
+    second = (
+        foreign
+        or len(set(requests)) >= 2
+        or any(word in AMBIGUOUS | WITH_REQUEST for word in markers)
+    )
     return bool(signs) or bool(requests and (second or not all(map(str.isascii, requests))))
 
 
