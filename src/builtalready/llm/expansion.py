@@ -18,7 +18,7 @@ from typing import Any, NamedTuple
 from builtalready.core import query_conditions, ranking, render, spec_rules
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable
-from builtalready.llm import calls, need_spec, routing
+from builtalready.llm import calls, named, need_spec, routing
 from builtalready.llm.calls import DEFAULT_TIMEOUT, Answer, ModelUnavailable, Question
 from builtalready.sources import catalog, remote_search, search_budget
 
@@ -146,8 +146,11 @@ def _with_spec(
     return scan(text) | {"query": query}, suggestion
 
 
-def _name_guess(query: str, suggested: dict, result: Result, with_spec: bool) -> list:
-    """Name guesses resolved in the catalog; without a catalog a `not_applicable` note."""
+def _name_guess(
+    query: str, suggested: dict, result: Result, resolve: Callable[[list, list], list]
+) -> list:
+    """Name guesses resolved in the catalogs or live on GitHub (`named.resolve`); without a
+    catalog a `not_applicable` note."""
     try:
         # on a name clash, prefer the repo that overlaps the need and the model queries
         dictionary = remote_search.dictionary()
@@ -156,10 +159,20 @@ def _name_guess(query: str, suggested: dict, result: Result, with_spec: bool) ->
             for text in (query, *suggested["queries"])
             for group in ranking.term_groups(text, dictionary)
         ]
-        return need_spec.resolve_names(suggested["names"], groups, with_spec)
+        return resolve(suggested["names"], groups)
     except NotApplicable as error:
         result["not_applicable"]["model-name"] = str(error)[:120]
         return []
+
+
+def _queries(
+    suggested: dict, scan: Callable[[str], Result], result: Result
+) -> tuple[list[Result], named.Checked]:
+    """The model's queries and, at the same time, the live check of its `owner/name` guesses."""
+    with search_budget.sub_queries(suggested["queries"]), concurrency.pool(1) as pool:
+        live = pool.submit(named.check, suggested["names"])
+        extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
+        return extras, live.result()
 
 
 def _prepare(provided: dict) -> Future[Answer]:
@@ -197,10 +210,11 @@ def expand(
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
     if plan.on_query and suggested["queries"]:
         plan.on_query(suggested["queries"][0])
-    with search_budget.sub_queries(suggested["queries"]):
-        extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
-    names = _name_guess(query, suggested, result, with_spec)
-    result["model_names"] = list(suggested["names"])  # what the catalog lacks: `name_guesses`
+    extras, checked = _queries(suggested, scan, result)
+    resolve = functools.partial(named.resolve, loose=with_spec, checked=checked)
+    names = _name_guess(query, suggested, result, resolve)
+    # what no local catalog holds and GitHub did not answer for: `name_guesses.unresolved`
+    result["model_names"] = [n for n in suggested["names"] if n.lower() not in checked.settled()]
     render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
     found = {candidate["name"].lower(): candidate for candidate in names}
     catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out
@@ -243,5 +257,6 @@ def _finish(
     result["queries"] = suggested["queries"]
     result["model"] = (
         f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; name guesses "
-        f"{found}/{len(suggested['names'])} found in the catalog" + (f"; {note}" if note else "")
+        f"{found}/{len(suggested['names'])} found in the catalog or on GitHub"
+        + (f"; {note}" if note else "")
     )

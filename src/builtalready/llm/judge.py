@@ -19,10 +19,10 @@ from builtalready.sources import (
     enrich,
     extra_evidence,
     github_batch,
+    live_names,
     package_names,
     remote_search,
     search_budget,
-    web_verify,
 )
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
@@ -116,10 +116,12 @@ def _risk(result: dict[str, Any]) -> None:
 
 
 def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
-    """(name guesses for the pool, unreadable count, tried with `repos/` but not added). The
-    guesses found in the catalog, plus `owner/name` guesses outside it that exist on GitHub
-    (`web_verify`; added with source "model"). A 404 is made up, not a gap; only unreadable
-    ones count. Verified guesses count once in the coverage denominator, in the pool."""
+    """(name guesses for the pool, unreadable count, tried on GitHub but not added). The guesses
+    found in the catalogs or live, plus `owner/name` guesses outside them that GitHub has and
+    the gate admits (`live_names`, the same check as the quick search; batched, else by REST;
+    added with source "model"). A 404 is made up and a refused one is not a tool for the pool:
+    neither is a gap; only unreadable ones count. Verified guesses count once in the coverage
+    denominator, in the pool."""
     guess = result.get("name_guesses") or {}
     found = list(guess.get("found", []))
     seen = {item.lower() for item in found} | {
@@ -130,13 +132,20 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
     ]
     if not outside:
         return found, 0, 0
-    guessed = [{"name": item, "record": "github", "urls": [], "reason": ""} for item in outside]
-    verified, counts = web_verify.verify(guessed)
-    for entry in verified:
-        if entry["name"].lower() not in seen:  # an old name: the repo is listed under its new one
-            result["candidates"].append(entry["candidate"] | {"sources": ["model"]})
-        found.append(entry["name"])
-    return found, counts["unreadable"], len(outside) - len(verified)
+    checked = live_names.check(outside, rest=True)
+    admitted = {  # two names of one moved repository lead to it once
+        candidate["name"].lower(): candidate
+        for item in outside
+        if (candidate := checked.admitted.get(item.lower())) is not None
+    }
+    for candidate in admitted.values():
+        # an old name: the repo is listed under its new one
+        if candidate["name"].lower() not in seen:
+            seen.add(candidate["name"].lower())
+            result["candidates"].append(candidate | {"sources": ["model"]})
+        found.append(candidate["name"])
+    unread = sum(item.lower() not in checked.settled() for item in outside)
+    return found, unread, len(outside) - len(admitted)
 
 
 def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:

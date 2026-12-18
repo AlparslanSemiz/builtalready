@@ -200,9 +200,10 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
     def read_github(path, param=None, raw=False):
         if path.endswith("/readme"):
             return "# x\nA markdown linter."
-        if path == "repos/o/real":
-            return json.dumps({"full_name": "o/real", "html_url": "https://github.com/o/real",
-                               "stargazers_count": 3})  # fmt: skip
+        if path in ("repos/o/real", "repos/o/old"):  # o/old is archived: the gate refuses it
+            name = path.removeprefix("repos/")
+            return json.dumps({"full_name": name, "html_url": f"https://github.com/{name}",
+                               "stargazers_count": 300, "archived": name == "o/old"})  # fmt: skip
         if path == "repos/o/quota":
             raise pipeline.Unavailable("HTTP", None, net.Http(503))
         raise pipeline.Unavailable("gh: Not Found", None, net.Http(404))
@@ -230,6 +231,8 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
     assert judge.name_guesses(s) == ([], 0, 1)  # a 404 is made up, not unreadable
     s = result() | {"name_guesses": {"given": ["o/real", "o/made-up"], "found": []}}
     assert judge.name_guesses(s) == (["o/real"], 0, 1)  # the verified one counts once, in the pool
+    s = result() | {"name_guesses": {"given": ["o/old"], "found": []}}
+    assert judge.name_guesses(s) == ([], 0, 1)  # the same gate as the quick search
 
 
 def test_same_family_choice_adds_a_note_to_the_verdict(judged, monkeypatch):
@@ -327,7 +330,7 @@ def test_every_id_of_the_largest_pool_fits_the_schema():
 
 
 def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypatch):
-    repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 5}
+    repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 50}
     monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
     s: dict[str, Any] = result() | {"name_guesses": {"given": ["old/good"], "found": []}}
     assert judge.name_guesses(s) == (["o/good"], 0, 0)
