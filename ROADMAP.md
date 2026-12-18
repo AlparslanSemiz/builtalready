@@ -21,8 +21,9 @@ people come last.
 - [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
       (`builtalready history`) go into the exam, so that it keeps growing. The first ten (week of 14 December 2026): the
       right tool first in 10 of 10. Fixed from those results: a repository that hardly anybody uses no longer stands
-      between used tools of its group. Next, found the same evening: a search waits without any limit for GitHub's
-      search quota when other searches on the same login use it up (one quick search took 39 minutes)
+      between used tools of its group, and a search no longer waits without limit for GitHub's quota when other
+      searches on the same login use it up (one quick search had taken 39 minutes; now at most 65 s of waiting, then
+      an answer that says what is missing)
 
 ## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
@@ -36,8 +37,11 @@ people come last.
 ## Works when a model is busy
 - [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
       good as in English; without one the search only says that it is weak. Searching with the English words of the
-      need was built and not taken (see "Measured and decided against"); the check that recognises the language is being
-      widened on its own
+      need was built and not taken (see "Measured and decided against"). The check that recognises the language now
+      knows requests in Spanish, Portuguese and German. Open, from an experiment on 120 needs without a model: when the
+      English semantic index also reads the need as written, the right tool is in the top 10 for 16 of 80 German and
+      Spanish needs instead of 9, but for 7 of 40 Turkish needs instead of 9. Switching it on for every language
+      missed its limit (two needs lost a hit); switching it on per language needs a new sealed set first
 
 ## Finds more
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
