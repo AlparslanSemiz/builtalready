@@ -78,3 +78,13 @@ def test_an_old_layout_file_is_still_read_and_gives_the_same_results(tmp_path, m
     for search in searches:
         found = search(new)
         assert found and found == search(old)
+
+
+def test_the_pair_strength_counts_rows_without_reading_the_text(tmp_path, monkeypatch):
+    """The text view computes every name: a count over it took 0.6 s instead of 0.03 s."""
+    path = _build(tmp_path)
+    with contextlib.closing(sqlite3.connect(path)) as connection:
+        connection.execute("DROP VIEW search_text")
+        connection.commit()
+    monkeypatch.setattr(catalog, "PAIR_MIN", 1)
+    assert catalog.sentence_pairs(["sandbox", "linux"], path) == [("sandbox", "linux")]
