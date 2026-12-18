@@ -10,6 +10,7 @@ import pytest
 from builtalready import __main__
 from builtalready.cli import history, options, remind
 from builtalready.infra import errors
+from tests.platforms import WINDOWS
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 12, 18, 20, 0, tzinfo=UTC)
@@ -197,7 +198,15 @@ def test_a_non_utf8_or_switched_off_history_is_silent(file, monkeypatch, capsys)
     assert _stop() is None and capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("broken", ["write-only", "not UTF-8"])
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param(
+            "write-only", marks=pytest.mark.skipif(WINDOWS, reason="no write-only file there")
+        ),
+        "not UTF-8",
+    ],
+)
 def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path, broken):
     _write(file, _search("diff"))
     state = tmp_path / "history.jsonl.reminded"
@@ -270,7 +279,7 @@ def test_the_state_is_read_from_its_end_even_if_the_cut_splits_a_character(
     state = tmp_path / "history.jsonl.reminded"
     older = json.dumps({"session": "s2", "search": "ü" * 200, "event": "Stop"}, ensure_ascii=False)
     mine = json.dumps({"session": "s1", "search": f"{search['time']} diff", "event": "Stop"})
-    state.write_text(f"{older}\n{mine}\n")
+    state.write_bytes(f"{older}\n{mine}\n".encode())  # as the tool writes it, on every platform
     cut = older.encode().index("ü".encode()) + 1  # inside the first two-byte character
     monkeypatch.setattr(remind, "TAIL", len(older.encode()) - cut + len(mine) + 2)
     assert file.stat().st_size < remind.TAIL
