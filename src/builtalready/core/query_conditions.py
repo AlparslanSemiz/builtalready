@@ -20,15 +20,22 @@ TR_WORDS = frozenset(  # words that are also English ("her", "de") are left out
      "araci", "kütüphane", "kutuphane", "bana", "nas\u0131l", "nasil", "hangi", "tüm", "tum",
      "çok", "cok", "olmal\u0131", "olmali", "yerel", "dosya", "otomatik", "kendi"}
 )  # fmt: skip
-# function words and "tool", "library" of other languages; words that are also English are left out
-OTHER_WORDS = frozenset(
+# German function words and "tool", "library": capitals there are grammar, not names
+GERMAN_WORDS = frozenset(
     {"für", "und", "zum", "zur", "eine", "einen", "einem", "eigenen", "nicht", "ohne", "oder",
-     "werkzeug", "bibliothek", "avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una",
-     "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta",
-     # how a request starts in Spanish, Portuguese and German, and common Spanish function words
-     "busco", "buscamos", "quiero", "queremos", "necesito", "necesita", "necesitamos", "para",
-     "que", "los", "las", "con", "quero", "preciso", "ich", "wir", "brauche", "suche", "möchte"}
+     "werkzeug", "bibliothek", "ich", "wir", "brauche", "suche", "möchte"}
 )  # fmt: skip
+# function words and "tool", "library" of other languages; words that are also English are left out
+OTHER_WORDS = GERMAN_WORDS | frozenset(
+    {"avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una", "herramienta",
+     "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta",
+     # how a request starts in Spanish and Portuguese
+     "busco", "buscamos", "quiero", "queremos", "necesito", "necesita", "necesitamos", "quero",
+     "preciso"}
+)  # fmt: skip
+# Spanish function words that are also English words, formats or names (".las" files, LOS, CON,
+# the que gem): they count only twice, or next to a word with a non-ASCII letter
+AMBIGUOUS = frozenset({"para", "que", "los", "las", "con"})
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
              "inde")  # fmt: skip
@@ -45,10 +52,13 @@ def is_non_english(text: str) -> bool:
     """Tell whether the need is probably not in English: at least a third of its words have a
     non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
     word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
-    library") does not count."""
+    library") does not count, nor does one `AMBIGUOUS` word alone ("read .las files")."""
     words = [_root(word) for word in WORD.findall(text)]
     foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
+        return True
+    ambiguous = sum(word in AMBIGUOUS for word in words)
+    if ambiguous >= 2 or (ambiguous and foreign):
         return True
     common = TR_WORDS | OTHER_WORDS
     return any(word in common or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)

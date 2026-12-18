@@ -8,12 +8,10 @@ repository and no shell runs; a source that fails becomes "unavailable" and no v
 up. The model gives the verdict."""
 
 import functools
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core import (
-    english_words,
     github_urls,
     judging,
     name_guesses,
@@ -26,7 +24,7 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
-from builtalready.search import registry_match, semantic, slots
+from builtalready.search import foreign_need, registry_match, semantic, slots
 from builtalready.sources import (
     catalog,
     deps_dev,
@@ -42,13 +40,7 @@ from builtalready.sources import (
 )
 
 __all__ = ["REPO_NAME", "Unavailable"]  # tests and callers import them from here
-NON_ENGLISH_WARNING = (
-    "a non-English query is weak without a model, ask in English (the model is off or unavailable)"
-)
-ENGLISH_WORDS_WARNING = (
-    "a non-English query without a model: searched only its English words ({words}); ask in"
-    " English or turn on a model"
-)
+NON_ENGLISH_WARNING = foreign_need.NON_ENGLISH_WARNING  # tests read it here
 # output of `scan`: query, registry_matches, sources_checked, candidates, ... (goes to JSON)
 Result = dict[str, Any]
 
@@ -106,10 +98,12 @@ def scan(
             if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
                 slots.local_list_counts(result["candidates"])
                 ecosystems.add(result["candidates"], result["unavailable"])
-            elif words := _english_words(query, plan):  # no model answered
-                result = _in_english(single, query, words) | _model_notes(result)
-        elif words := _english_words(query, plan):
-            result = _in_english(single, query, words)
+            elif words := foreign_need.words_for(query, plan):  # no model answered
+                result = _again_in_english(
+                    result, foreign_need.Need(single, data, query, words), budget
+                )
+        elif words := foreign_need.words_for(query, plan):
+            result = foreign_need.scan(foreign_need.Need(single, data, query, words))
             result["model"] = "model unavailable: off (--no-model)"
         else:
             result = need_spec.without_model(query, single, plan.given)
@@ -122,24 +116,13 @@ def scan(
     return _finish(result, query, budget)
 
 
-def _english_words(query: str, plan: expansion.ModelPlan) -> list[str]:
-    """The English words to scan instead of a need in another language that no model answers
-    (`core.english_words`; empty for an English need, a caller's spec or no word left)."""
-    if plan.given is not None or not query_conditions.is_non_english(query):
-        return []
-    filler = remote_search.dictionary()["filler"]
-    return english_words.english_words(query, catalog.row_count, filler)
-
-
-def _in_english(single: Callable[[str], Result], query: str, words: list[str]) -> Result:
-    """Scan only the English words; the need stays the query, `searched_text` says what ran."""
-    searched = " ".join(words)
-    return single(searched) | {"query": query, "searched_text": searched}
-
-
-def _model_notes(result: Result) -> Result:
-    """Why no model answered (`model`, `models`), kept from the scan that is replaced."""
-    return {key: result[key] for key in ("model", "models") if key in result}
+def _again_in_english(result: Result, need: foreign_need.Need, budget: dict) -> Result:
+    """No model answered: scan the English words instead (`foreign_need`); `searches` describes
+    that scan, and the note why no model answered stays."""
+    for searches in budget.values():
+        searches.clear()
+    notes = {key: result[key] for key in ("model", "models") if key in result}
+    return foreign_need.scan(need) | notes
 
 
 def _unresolved(result: Result) -> None:
@@ -219,18 +202,10 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
-        result.setdefault("extra_incomplete", []).append(_weak(result))
+        result.setdefault("extra_incomplete", []).append(foreign_need.reason(result))
     result["incomplete_reasons"] = render.incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result
-
-
-def _weak(result: Result) -> str:
-    """The reason of a non-English need without a model; it names the English words scanned."""
-    if searched := result.get("searched_text"):
-        words = ", ".join(searched.split())
-        return ENGLISH_WORDS_WARNING.format(words=words)
-    return NON_ENGLISH_WARNING
 
 
 def pool_names(result: Result) -> list[str]:

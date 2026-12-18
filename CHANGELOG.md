@@ -24,9 +24,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   `searches`, `web` and `models`, and that `url` is missing for a package without a repository on GitHub and without a
   registry page. `builtalready --help` lists the command.
 - Without a model, a need in another language is searched with the English words it holds (names such as KeePass or S3, and
-  words that many repositories of the local catalog hold, such as linux or streaming), not with its own words, which found
-  repositories written in that language. The result stays incomplete; its reason names the words, and the new JSON field
-  `searched_text` holds them. Without a catalog or without such words the search is as before.
+  words that many repositories of the local catalog hold as written, such as linux or streaming), not with its own words,
+  which found repositories written in that language. The result stays incomplete; its reason names the words, and the new
+  JSON field `searched_text` holds them. Your registry is matched with the need as written. Without a catalog, or with
+  fewer than two such words, the search is as before.
 
 ### Changed
 - The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
@@ -50,7 +51,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Fixed
 - The check for a need in another language missed half of the Spanish needs ("Busco un servidor …") and some German ones;
   they ran as English without a warning and with exit code 0. It now knows the common request words of Spanish,
-  Portuguese and German.
+  Portuguese and German; Spanish words that are also English ("para", "que", "con", "los", "las") count only twice or
+  next to a word with a non-ASCII letter.
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
 
 ## [0.8.1] - 2026-12-18

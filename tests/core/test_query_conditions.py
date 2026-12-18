@@ -37,6 +37,7 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "Quiero ejecutar en un dispositivo ARM un servidor HTTP que gaste poca memoria",
         "Ich brauche ein Audit-Log, das festhält, wer welches Feld geändert hat",
         "Preciso de um servidor de arquivos leve",
+        "copias de un servidor Linux en un almacenamiento compatible con S3, con cifrado",
     ):
         assert query_conditions.is_non_english(text), text
     for text in (
@@ -50,6 +51,10 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "die rolling library with MIT license",
         "cost per user, pour over coffee timer",
         "I need a tool for my team that finds unused css",
+        "read .las lidar point cloud files in Python",
+        "compute RF LOS coverage from terrain DEM",
+        "detect Windows reserved filenames like CON and NUL",
+        "benchmark sidekiq vs que in ruby",
     ):
         assert not query_conditions.is_non_english(text), text
 
