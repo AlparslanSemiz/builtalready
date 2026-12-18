@@ -310,7 +310,16 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
     line = verdict.summary_line(h)
-    assert "no data on these exclusions for the first one: Node.js)" in line
+    assert "every stated requirement; exclusion that the first one's text does not mention" in line
+    assert line.count("check yourself: Node.js)") == 1 and "every stated condition" not in line
+    h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
+    assert (
+        "exclusions that the first one's text does not mention, check yourself: requires Java, "
+        in (verdict.summary_line(h))
+    )
+    # a later fitting candidate may have an open exclusion too: the line never claims them all
+    h["details"]["exclusions_unknown"] = []
+    assert "proven for the job and every stated requirement)" in verdict.summary_line(h)
 
 
 def test_limitation_at_the_end_of_the_readme_reaches_the_judge():
