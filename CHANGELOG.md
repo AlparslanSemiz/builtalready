@@ -40,6 +40,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   registry page. `builtalready --help` lists the command.
 
 ### Changed
+- Quick search with a model: among the tools that do the job, and among those that do a part, a repository with under 50
+  stars and no other sign of use (10,000 downloads a month, 3,000 for a crate, a dependent, a list, a Homebrew formula or a
+  need text) now stands after the others. Registry searches used to put packages with 0 to 3 stars, whose few downloads come
+  from mirrors and robots, between tools that thousands use. A tool that does the job still comes before one that does a
+  part, and unknown stars (a package without a repository) are no penalty. On 207 recorded quick searches no right tool left
+  the top 3 and none lost its first place.
 - A quick search with a model now also reads the local catalogs and the hub index with your own text and every query the
   model wrote, not only with the model's first query. Of each of these lists, the first two tools that are not among the
   first 25 rows go to the relevance check after the others (a tool that the check reads already is skipped, not replaced),

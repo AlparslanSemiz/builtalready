@@ -11,7 +11,14 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import github_urls, judging, name_guesses, query_conditions, render
+from builtalready.core import (
+    github_urls,
+    judging,
+    name_guesses,
+    query_conditions,
+    render,
+    use_order,
+)
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.ranking import demote_dead, rank_all, term_groups
 from builtalready.infra import concurrency, errors, progress
@@ -150,6 +157,41 @@ def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, dep
         result["candidates"] = demote_dead(result["candidates"], today)
     if depsdev:
         _score(result)
+    if not judged:  # only now are stars, downloads and package facts final
+        _last_order(result, depsdev)
+
+
+def _last_order(result: Result, depsdev: bool) -> None:
+    """Little-used rows last inside their group (`use_order`). A row that this moves up into the
+    first rows gets the facts that `_score` gave the rows there (Scorecard, packages, images);
+    rows that were there already are not asked again. No second pass is needed: only rows that
+    are not little used move up, and new facts can only add signs of use."""
+    before = result["candidates"]
+    after = use_order.little_used_last(before, datetime.now(UTC).date())
+    result["candidates"] = after
+    if not depsdev:
+        return
+    scored = _newcomers(deps_dev.first_repos(after), deps_dev.first_repos(before))
+    named = _newcomers(after[: package_names.CHECKED], before[: package_names.CHECKED])
+    notes: dict[str, str] = {}  # a failure here does not make the whole source unavailable
+    answers = concurrency.run_concurrently(
+        [
+            functools.partial(deps_dev.score_all, scored, [], notes),
+            functools.partial(package_names.add, named, result["unavailable"]),
+        ]
+    )
+    for answer in answers:
+        try:
+            answer.result()
+        except errors.ERRORS as error:
+            result["unavailable"]["packages/names"] = errors.reason_of(error)
+    result["unavailable"] |= {key: note for key, note in notes.items() if key != "deps.dev"}
+
+
+def _newcomers(rows: list[Candidate], earlier: list[Candidate]) -> list[Candidate]:
+    """The rows that are not among `earlier` (the same row object, not an equal one)."""
+    seen = {id(row) for row in earlier}
+    return [row for row in rows if id(row) not in seen]
 
 
 def _score(result: Result) -> None:
