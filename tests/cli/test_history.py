@@ -41,10 +41,32 @@ def test_a_search_is_noted_and_a_choice_counts_where_the_tool_stood(file, capsys
     assert "a → o/first (use)" in out and "chose none (glue · nothing fits)" in out
 
 
-def test_a_choice_must_be_a_repository_or_none(file, capsys):
+@pytest.mark.parametrize(
+    "name",
+    ["two words", "../etc/passwd", "a..b", "@scope/a..b", "-rf", "@/x", "a" * 101, "x\x1b[2J"],
+)
+def test_a_choice_must_be_a_repository_a_package_or_none(file, capsys, name):
     with pytest.raises(SystemExit) as stop:
-        history.chose(["just-a-name"])
-    assert stop.value.code == 2 and "owner/name" in capsys.readouterr().err and not file.exists()
+        history.chose([name, "--for", "x"] if not name.startswith("-") else ["--", name])
+    error = capsys.readouterr().err
+    assert stop.value.code == 2 and "package name" in error and "\x1b" not in error
+    assert not file.exists()
+
+
+def test_a_package_without_a_repository_can_be_noted(file, capsys):
+    names = ["ruamel.yaml", "@scope/pkg", "python-stdnum", "golang.org/x/sync"]
+    for name in names:
+        history.chose([name])
+    assert [json.loads(line)["chose"] for line in file.read_text().splitlines()] == names
+
+
+def test_a_package_name_counts_where_the_search_listed_it(file, capsys):
+    history.add_search(_result("yaml", "ruamel.yaml", "o/other"), False, 5)
+    history.chose(["ruamel.yaml"])
+    capsys.readouterr()
+    history.show(["--json"])
+    summary = json.loads(capsys.readouterr().out)["summary"]
+    assert (summary["chosen"], summary["found_first"], summary["found_top"]) == (1, 1, 1)
 
 
 def test_the_command_writes_the_history_and_an_unwritable_one_does_not_matter(

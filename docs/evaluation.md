@@ -150,6 +150,27 @@ limit: in four of the ten lists a repository with 0 to 25 stars stands among the
 use, because the relevance check orders by how well the description fits. Repositories that GitHub has renamed since the
 catalog froze were listed under today's name in all eight cases of the list of right tools.
 
+### Needs in other languages without a model: a rule that was not taken
+
+18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the
+semantic index are English. A rule was built that searches only with the English words of such a need (words counted in
+the catalog, names kept). On the 90 needs it was built with, the right tool in the top 10 went from 9 to 22. A sealed
+set then decided: 30 needs in the three languages, each also in English, by an author who had seen neither the tool's
+output nor those 90 needs; no model, each version once, limits written down before.
+
+| Measured | Before | With the rule | Limit | |
+|---|---|---|---|---|
+| Turkish and Spanish (20): right tool in the top 10 | 7 | 7 | at least 4 more | **missed** |
+| German (10): right tool in the top 10 | 3 | 3 | not lower | passed |
+| the English forms (30): a top-10 hit lost | | 0 | 0 | passed |
+| needs in another language that get the "weak without a model" reason | 25 | 30 | 30 | passed |
+| English forms taken for another language | 0 | 0 | 0 | passed |
+
+Three needs got a better place and none a worse one, but nothing entered the top 10. By the rule written before the run
+the word rule was not taken: its gain on the needs it was built with did not carry over. Only the wider language check
+goes on (five Spanish needs were not recognised before). With a model the same needs do as well as in English, so the
+answer for now stays: ask in English or keep a model on.
+
 ### Exclusions that READMEs do not state, the code after 0.7.2
 
 18 December 2026. A study of every miss of the finished exams (48 in the newest run of each set) asked whether a tool is
@@ -227,6 +248,27 @@ the dependency file, at least 7 passing, both controls passing without a search 
 
 The median of own lines was 17. What the runs also showed: only 2 of the 9 noted their choice with `builtalready chose`
 (7 of 19 in the runs before), so the history does not learn what was taken. A sentence in the skill does not do that.
+
+So the plugin got a reminder: at the end of a turn that searched and noted no choice, it asks once (the main agent at most
+twice, at two different turns) for `builtalready chose`. The same nine tasks and two controls, one run each, limits
+written down before:
+
+| With the reminder | Result | Limit |
+|---|---|---|
+| noted a choice (4 after the reminder, 5 on their own) | 9 of 9 | at least 7 |
+| the note names what the run really took | 9 of 9 | 9 of 9 |
+| controls: no search, no reminder, passed | 2 of 2 | 2 of 2 |
+| searched, took a library, added it to the dependency file | 9, 9 and 9 of 9 | at most one missing each |
+| passed the hidden check | 8 of 9 | at least 8 |
+| sessions of two turns (search and show first, decide in the second): no note in the first turn | 3 of 3 | 3 of 3 |
+| sessions of two turns: a right note after the second turn | 3 of 3 | at least 2 |
+| median time of a session | 36 s (36 s without it) | at most 15 s more |
+| a stop without a search | 72 ms | at most 150 ms |
+
+In the first version of the reminder one run had taken a package without a repository, which `chose` refused, and noted
+`none` instead; `chose` now takes a package name as a result lists it. The run that failed the hidden check could not
+install its library and got no reminder. All of this is one run per task with one model, in sessions that last under a
+minute; whether real sessions note their choice is counted from the history.
 
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.

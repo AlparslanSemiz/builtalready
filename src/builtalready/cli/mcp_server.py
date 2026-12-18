@@ -69,8 +69,10 @@ def build() -> "MCPServer":
 
     @server.tool(structured_output=False)
     async def note_choice(tool: str, part: str = "", why: str = "") -> str:
-        """Note which tool was taken (`owner/name`) or `none` if the part is written by hand. The
-        note stays on this machine and shows how often a search helps."""
+        """Note which tool was taken, by the name the result lists (`owner/name`, or the package
+        name if there is no repository), or `none` if the part is written by hand (glue around a
+        tool that was taken is not `none`). The note stays on this machine and shows how often a
+        search helps."""
         return await asyncio.to_thread(call, ["chose", f"--for={part}", f"--why={why}", "--", tool])
 
     return server

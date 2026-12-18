@@ -19,7 +19,7 @@ from typing import Any
 from builtalready.core import defaults, query_conditions, spec_rules
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import catalog
+from builtalready.sources import catalog_names
 
 VERSION = "4"  # bump when the prompt changes (part of the model cache key)
 PROMPT = (
@@ -217,12 +217,17 @@ def without_model(
 
 
 def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False) -> list:
-    """Resolve name guesses in the catalog (`catalog.resolve_names`). With `loose` (spec on:
-    names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner) is
-    also tried by repo name; on a clash the one that overlaps the need wins."""
+    """Resolve name guesses in the catalogs (`catalog_names.resolve_names`). With `loose` (spec
+    on: names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner)
+    is also tried by repo name; on a clash the one that overlaps the need wins. `loose` reads the
+    frozen catalog only: an "owner/name" it lacks is read live first (`named`), and the fresh
+    catalog would answer with another name of a catalog repository."""
+    fresh = not loose
     if loose:
         names = [
-            name if "/" not in name or catalog.resolve_names([name]) else name.rsplit("/", 1)[1]
+            name
+            if "/" not in name or catalog_names.resolve_names([name], fresh=False)
+            else name.rsplit("/", 1)[1]
             for name in names
         ]
-    return catalog.resolve_names(names, groups)
+    return catalog_names.resolve_names(names, groups, fresh=fresh)

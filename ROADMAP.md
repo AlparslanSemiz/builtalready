@@ -12,13 +12,17 @@ people come last.
       search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
       maintainer's own agent profiles
 - [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
-      it in 9 of 28 trial runs, although the skill asks for it. Next: the plugin reminds once, at the end of a session
-      that searched and noted no choice. For a month, real use is also graded by hand every week from the history and the
-      agents' own session logs; only a rule that proves right there moves into `history`
+      it in 9 of 28 trial runs, although the skill asks for it. Built: the plugin reminds at the end of a turn that
+      searched and noted no choice (a choice noted in 9 of 9 trial runs, 2 of 9 before; in sessions of two turns the note
+      came after the decision in 3 of 3), and `chose` takes the package names that a result lists. Open: like the
+      reminder at the start, it only works where the plugin is installed. For a month, real use is also graded by hand
+      every week from the history and the agents' own session logs; only a rule that proves right there moves into
+      `history`
 - [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
       (`builtalready history`) go into the exam, so that it keeps growing. The first ten (week of 14 December 2026): the
-      right tool first in 10 of 10. Next, seen in those results: a repository that hardly anybody uses (0 to 25 stars)
-      stands among the first five in 4 of the 10 lists, between tools that thousands use
+      right tool first in 10 of 10. Fixed from those results: a repository that hardly anybody uses no longer stands
+      between used tools of its group. Next, found the same evening: a search waits without any limit for GitHub's
+      search quota when other searches on the same login use it up (one quick search took 39 minutes)
 
 ## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
@@ -31,12 +35,17 @@ people come last.
 
 ## Works when a model is busy
 - [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
-      good as in English; without one the search only says that it is weak
+      good as in English; without one the search only says that it is weak. Searching with the English words of the
+      need was built and not taken (see "Measured and decided against"); the check that recognises the language is being
+      widened on its own
 
 ## Finds more
-- [ ] Forks with 50 or more stars: the catalog leaves every fork out, and 9 of the 30 accepted tools of the exams that no
-      local file holds are forks (about 10 MB). Repositories that were renamed after the frozen dump are held under their
-      old name (7 of the 30)
+- [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
+      and the frozen catalog lacks (a maintained fork, a repository renamed or made after the dump) is read on GitHub and
+      has to pass a gate, instead of being dropped or swapped for a namesake (16 real cases: 15 right and none swapped;
+      before, 5 swapped). Open: in a plain quick search the model gives bare names, so the check has little to read
+      there; asking the model for `owner/name` when it is sure needs its own measured design. Rows of renamed
+      repositories stand twice in the fresh catalog (drop them by GitHub id when it is built)
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
       nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). Done without any new
       service: an archived or mirror repository says where the project lives, mirrors are labeled, and names of the model
@@ -84,6 +93,11 @@ The maintainer decides together with the results below; no version is called 1.0
 - Finding the taken tool from the project's dependency files, as a first step: right in 25 of 28 agent trial runs, but in
   the real searches so far it would have shown nothing (most were surveys, and the one take was a command line tool that
   no dependency file names), and worktrees, monorepos and later unrelated additions give wrong answers
+- Without a model, searching only with the English words of a need in another language: on the 90 needs it was built
+  with, the right tool in the first ten went from 9 to 22; on a sealed set of 30 needs it stayed at 10 (three needs got
+  a better place, none a worse one). The gain did not carry over, so the rule and its three modules were not taken
+- Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
+  named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
   so the cut would cost a download of 98 MB at every renewal
 

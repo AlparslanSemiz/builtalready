@@ -126,6 +126,60 @@ def test_a_quick_search_with_a_model_ends_with_the_check_and_one_without_does_no
     assert "match" not in plain[0] and len(asked) == 1
 
 
+def test_a_quick_search_puts_a_little_used_tool_after_a_used_one_of_its_group(
+    empty_network, monkeypatch
+):
+    items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
+             for name, stars in (("small", 30), ("used", 4000))]  # fmt: skip
+    for module in (pipeline, pipeline.remote_search):
+        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+
+    def ask(prompt):  # the small one is named first
+        rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
+        ids = {row["name"]: row["id"] for row in rows}
+        return {"yes": [ids["o/small"], ids["o/used"]], "part": []}
+
+    monkeypatch.setattr(calls, "asker", lambda *_: ask)
+    suggestion = {"queries": ["meeting scheduler"], "names": []}
+    found = pipeline.scan("book meetings", model=suggestion)["candidates"]
+    assert [c["name"] for c in found] == ["o/used", "o/small"]
+
+
+def test_rows_moved_up_by_the_last_order_get_the_facts_of_the_first_rows_once(
+    empty_network, monkeypatch
+):
+    small = [(f"small{n}", 30) for n in range(6)]
+    used = [(f"used{n}", 4000) for n in range(8)]
+    items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
+             for name, stars in small + used]  # fmt: skip
+    for module in (pipeline, pipeline.remote_search):
+        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+
+    def ask(prompt):  # the small ones are named first
+        rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
+        ids = {row["name"]: row["id"] for row in rows}
+        return {"yes": [ids[f"o/{name}"] for name, _ in small + used], "part": []}
+
+    named: list[str] = []
+    scored: list[str] = []
+
+    def names(candidates, _unavailable):
+        for candidate in candidates[: pipeline.package_names.CHECKED]:
+            named.append(candidate["name"])
+            candidate["packages"] = []
+
+    monkeypatch.setattr(calls, "asker", lambda *_: ask)
+    monkeypatch.setattr(pipeline.package_names, "add", names)
+    monkeypatch.setattr(pipeline.deps_dev, "scorecard", lambda name: scored.append(name) or "7.0")
+    suggestion = {"queries": ["meeting scheduler"], "names": []}
+    found = pipeline.scan("book meetings", model=suggestion)["candidates"]
+    assert [c["name"] for c in found[:8]] == [f"o/{name}" for name, _ in used]
+    assert all("packages" in c for c in found[:10]) and all(
+        c["scorecard"] == "7.0" for c in found[:5]
+    )
+    assert len(named) == len(set(named)) == 14 and len(scored) == len(set(scored)) == 10  # once
+
+
 def test_the_pool_takes_each_channel_row_once_in_list_order_up_to_the_limit():
     names = [f"o/a{i}" for i in range(relevance.CHECKED + relevance.EXTRA + 10)]
     result = _result(*names)

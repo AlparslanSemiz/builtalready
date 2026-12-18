@@ -6,6 +6,21 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- The Claude Code plugin reminds an agent to note its choice. At the end of a turn (`Stop`) or a subagent (`SubagentStop`)
+  whose session searched in the last two hours and noted no choice since, the hook `builtalready remind` names the searches
+  and asks for `builtalready chose <name>` (or the MCP tool `note_choice`) or `chose none`. The main agent is asked at most
+  twice per search, at two different turns; a subagent once, and only about searches in its own tool calls,
+  and the main agent is then not asked about them again, nor while a subagent is still running (a subagent whose own search
+  text contains a shorter search of the main agent's is asked about both). Searches and choices in the
+  history now carry the Claude Code session (`session`, from `CLAUDE_CODE_SESSION_ID`), so parallel sessions are kept
+  apart. Covered are searches by the command line and by the MCP server in a Claude Code session; an MCP server keeps the
+  session it was started in, so after `/clear` its searches are no longer matched and get no reminder. What was reminded is
+  kept in its own file next to the history (`history.jsonl.reminded`). Only the last 256 KB of both files are read. Any
+  failure, an unreadable file, a missing tool or `BUILTALREADY_HISTORY=/dev/null` means no reminder; a stop without a
+  search takes about 70 ms.
+- `builtalready chose` (and the MCP tool `note_choice`) also takes a package name, as a result lists a tool without a
+  repository (`ruamel.yaml`, `@scope/name`, a Go module path such as `golang.org/x/sync`; never `..`); before, only
+  `owner/name` or `none`.
 - Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
   a project on a short, fixed list of public forges (gitlab.com, the GitLab instances of GNOME, freedesktop, Tor, Arch, Alpine
   and Xfce, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sourcehut) gets the quality note "lives at
@@ -25,6 +40,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   registry page. `builtalready --help` lists the command.
 
 ### Changed
+- Quick search with a model: among the tools that do the job, and among those that do a part, a repository with under 50
+  stars and no other sign of use (10,000 downloads a month, 3,000 for a crate, a dependent, a list, a Homebrew formula or a
+  need text) now stands after the others. Registry searches used to put packages with 0 to 3 stars, whose few downloads come
+  from mirrors and robots, between tools that thousands use. A tool that does the job still comes before one that does a
+  part, and unknown stars (a package without a repository) are no penalty. On 207 recorded quick searches no right tool left
+  the top 3 and none lost its first place.
 - A quick search with a model now also reads the local catalogs and the hub index with your own text and every query the
   model wrote, not only with the model's first query. Of each of these lists, the first two tools that are not among the
   first 25 rows go to the relevance check after the others (a tool that the check reads already is skipped, not replaced),
@@ -63,6 +84,25 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider
   named: the family is tried again after one minute.
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
+- A tool that the model named as `owner/name` and the frozen catalog lacks (a maintained fork, a repository renamed or
+  made after the catalog froze, a small one) was lost: dropped in a quick search, and with a spec swapped for a namesake in
+  the catalog, often the dead parent (`collectiveidea/delayed_job` became `tobi/delayed_job`). Such names are now read on
+  GitHub in the batched request, at the same time as the model's queries: at most 2 GraphQL requests a search (5 names a
+  request), none when every name is in the frozen catalog. A deep search's judge does not read again what this check
+  answered; when the batched read did not answer (no `gh`, the request failed) it reads the rest one by one by REST, at
+  most 8 requests, as before. A repository that passes the gate stands where the model named it, under today's name.
+  The gate: not archived, at least 10 stars, at least 50 stars or a push within two years, and a fork only with at least
+  500 stars, or pushed later than its parent, or with an archived or deleted parent (on 100 forks sorted by hand: 41 of
+  46 useful ones kept, 16 of 54 copies). Every other name is treated as before, except that a name GitHub does not have
+  is no longer listed as "named by the model, not checked", and neither it nor a refused one is taken from the fresh
+  catalog by its exact name. Only GitHub's NOT_FOUND counts as "does not exist"; another error leaves the name unread
+  and nothing is kept. The judge's own check of the model's names uses the same gate (before, it took any repository that
+  exists). Measured with the 9 accepted forks and the 7 repositories renamed after the dump as model names: before, all
+  16 were dropped in a quick search, and with a spec 5 were swapped and 5 dropped; now none is swapped, and 8 forks and 7
+  renamed ones resolve to the right repository. The fork refused (`theredsix/agent-browser-protocol`) is behind its live
+  parent with 489 stars (a deep search used to admit it). Without the batched read (the `exam` command, no `gh`) nothing
+  changes: 98 recorded name lists resolve exactly as before.
+- A tool stored only in the fresh catalog is now found by its name in a search without a spec.
 
 ## [0.8.1] - 2026-12-18
 
