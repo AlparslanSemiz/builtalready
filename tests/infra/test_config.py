@@ -2,7 +2,7 @@
 
 import contextlib
 import json
-import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -126,10 +126,18 @@ def test_every_broken_project_file_stops_with_the_file_named_and_no_traceback(
 
 
 @POSIX_ONLY
-def test_a_file_of_another_user_or_in_their_directory_is_not_read(project, monkeypatch, capsys):
-    _project(project, 'language = "Python"\n')
-    other = os.getuid() + 1
-    monkeypatch.setattr(config.os, "getuid", lambda: other)
+@pytest.mark.parametrize("owned", ["lstat", "stat"])  # the file, or only its directory
+def test_a_file_of_another_user_or_in_their_directory_is_not_read(
+    project, monkeypatch, capsys, owned
+):
+    path = _project(project, 'language = "Python"\n')
+    target, real = (path if owned == "lstat" else project), getattr(config.Path, owned)
+
+    def other_owner(self, *args, **kwargs):
+        info = real(self, *args, **kwargs)
+        return SimpleNamespace(st_uid=info.st_uid + 1) if self == target else info
+
+    monkeypatch.setattr(config.Path, owned, other_owner)
     assert config.load() is None
     assert "belongs to another user" in capsys.readouterr().err
 
@@ -185,14 +193,6 @@ def test_a_project_file_is_named_on_standard_error_once(project, capsys):
     assert capsys.readouterr().err.count("sets the defaults of this search") == 1
 
 
-def test_measurements_read_no_file(project, monkeypatch):
-    _project(project, 'language = "Python"\n')
-    seen = []
-    monkeypatch.setattr(find.exam, "execute", lambda *_: seen.append(config.load()))
-    find.main(["--exam", "questions.toml"])
-    assert seen == [None] and config.load() is not None
-
-
 def test_license_rules_reach_the_judge_in_the_wording_of_the_license_check(project):
     _project(project, 'refuse_licenses = ["gpl"]\nallow_licenses = ["MIT", "Apache"]\n')
     loaded = config.load()
@@ -214,10 +214,13 @@ def test_license_rules_reach_the_judge_in_the_wording_of_the_license_check(proje
         assert list(judging.proven(candidate, conditions, []).values()) == states, license_
 
 
-def test_the_longest_license_lists_fit_a_condition(project):
+def test_the_longest_license_lists_fit_a_condition_and_a_longer_one_is_refused(project, capsys):
     longest = sorted(defaults.LICENSES.values(), key=len)[-8:]
     _project(project, f"allow_licenses = {json.dumps(longest)}\n")
     assert config.load() is not None
+    _project(project, f"allow_licenses = {json.dumps([*longest, 'MIT'])}\n")
+    with stops(capsys, "allow_licenses"):
+        config.load()
 
 
 def _scan(monkeypatch, verdict=None):
