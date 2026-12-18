@@ -65,16 +65,18 @@ def test_tldr_uses_the_link_first_else_an_unambiguous_name():
     assert recipe_text.tldr_repo("none", None, [debian, brew]) is None
 
 
-def _cpu_time(row: int) -> float:
+def _cpu_time(row: int, runs: int = 1) -> float:
+    """CPU time of one run, averaged over `runs` (the clock of Windows ticks every 15.6 ms)."""
     text = "Package: x\nDescription-en: short\n" + " line line line\n" * row
     start = time.process_time()
-    (p,) = recipe_text.paragraphs(text)
-    assert p["Description-en"].count("\n") == row
-    return time.process_time() - start
+    for _ in range(runs):
+        (p,) = recipe_text.paragraphs(text)
+        assert p["Description-en"].count("\n") == row
+    return (time.process_time() - start) / runs
 
 
 def test_paragraph_continuation_lines_take_linear_time():
     """With quadratic joining, 10 times the lines take about 100 times as long; linear about 10
     times. CPU time and a ratio of two sizes, not wall time, so it holds under load."""
-    small = min(_cpu_time(20_000) for _ in range(3))
+    small = min(_cpu_time(20_000, runs=10) for _ in range(3))
     assert _cpu_time(200_000) < 30 * small + 0.05

@@ -5,10 +5,10 @@ to it that catches the undefended form."""
 
 import hashlib
 import json
-import os
 import re
 import socket
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -210,7 +210,7 @@ def test_only_the_need_goes_into_the_prompt(monkeypatch):
     prompt = seen[0]
     assert prompt == expansion.PROMPT + "need a json diff tool"
     assert not any(word in prompt.lower() for word in FORBIDDEN)
-    assert "ghp_" not in prompt and os.environ["HOME"] not in prompt
+    assert "ghp_" not in prompt and str(Path.home()) not in prompt
 
 
 @pytest.mark.parametrize(

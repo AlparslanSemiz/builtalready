@@ -23,6 +23,7 @@ from concurrent.futures import Future
 from pathlib import Path
 
 from builtalready.infra import net
+from builtalready.infra.files import open_no_link
 
 TTL = 7 * 24 * 3600  # seconds: an older record is ignored and fetched again from the network
 DISK_MAX = 50 * 1024 * 1024  # bytes: cap of the GitHub disk cache (the oldest go first)
@@ -134,8 +135,9 @@ def read(
     path: Path, ttl: float | None, valid: Callable[[str], bool] | None = None
 ) -> tuple[str, float] | None:
     """The record text and its age in seconds, or None for a miss. A symlink, an unusual file,
-    a record dated in the future and one older than `ttl` are misses. A record that cannot be
-    read, is not UTF-8 or fails `valid` is deleted (the next read downloads it again)."""
+    a record dated in the future and one older than `ttl` are misses, and so is one that cannot
+    be opened. A record that is not UTF-8 or fails `valid` is deleted (the next read downloads it
+    again)."""
     delete_partials(path.parent)
     try:
         info = path.lstat()
@@ -145,11 +147,11 @@ def read(
     if not stat.S_ISREG(info.st_mode) or age < 0 or (ttl is not None and age >= ttl):
         return None
     try:
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as f:
+        with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8") as f:
             text = f.read()
-    except FileNotFoundError:  # deleted while reading (pruning, another run): a miss; keep what
-        return None  # replaced it
-    except (OSError, ValueError):  # including UnicodeDecodeError
+    except OSError:  # deleted or locked while opening (pruning, another run, a Windows writer
+        return None  # that replaces it): a miss; keep what is there
+    except ValueError:  # including UnicodeDecodeError
         text = None
     if text is None or (valid is not None and not valid(text)):
         _delete(path)

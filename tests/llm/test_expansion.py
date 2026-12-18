@@ -12,10 +12,11 @@ import time
 import pytest
 
 from builtalready.cli import find
-from builtalready.infra import net, paths
+from builtalready.infra import net, paths, process
 from builtalready.llm import calls, claude_cli, codex_cli, expansion
 from builtalready.search import pipeline
 from builtalready.sources import catalog
+from tests.platforms import POSIX_MODES
 
 SENTENCE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 SUGGESTION = {
@@ -188,7 +189,7 @@ def test_real_path_runs_codex_read_only(with_model, claude_fails, monkeypatch):
     command, env = commands[0]
     assert command[:4] == ["codex", "exec", "-s", "read-only"] and "--ephemeral" in command
     assert env.given == expansion.PROMPT + SENTENCE and env.timeout == expansion.DEFAULT_TIMEOUT
-    assert set(env.variables) <= {"PATH", "HOME", "LANG", "USER"}
+    assert set(env.variables) <= {*process.ENV_NAMES, *process.WINDOWS_ENV_NAMES}
     assert [o.given for o in claude_fails] == [expansion.PROMPT + SENTENCE]  # once to Claude
 
 
@@ -223,6 +224,7 @@ def test_cache_does_not_follow_links_and_writes_atomically(with_model, tmp_path)
     assert not [p for p in path.parent.iterdir() if p.suffix == ".tmp"]  # no temp file left
 
 
+@POSIX_MODES
 def test_cache_directory_is_created_0700(with_model):
     ask, _ = counting(SUGGESTION)
     expansion.suggest(SENTENCE, ask)

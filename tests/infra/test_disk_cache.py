@@ -15,6 +15,7 @@ import pytest
 from builtalready.infra import disk_cache, net
 from builtalready.infra.net import Unavailable
 from builtalready.sources import homebrew
+from tests.platforms import POSIX_MODES, WINDOWS
 
 RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
 
@@ -29,6 +30,7 @@ def _directory(tmp_path, monkeypatch):
     return tmp_path / "cache" / "builtalready/cache"
 
 
+@POSIX_MODES
 def test_an_unwritable_cache_does_not_fail_the_run_and_returns_a_note(directory):
     directory.mkdir(parents=True)
     directory.chmod(0o500)
@@ -82,7 +84,7 @@ def test_concurrent_writes_leave_no_partial_file(directory):
     for i in jobs:
         i.join()
     assert errors == [] and not list(directory.glob(".write-*"))
-    assert directory.stat().st_mode & 0o777 == 0o700
+    assert WINDOWS or directory.stat().st_mode & 0o777 == 0o700  # no POSIX modes on Windows
 
 
 def _fake_github(monkeypatch, answer):
@@ -292,16 +294,17 @@ def test_unfinished_writes_are_deleted_in_every_directory_on_write_and_on_read(t
         assert (tmp_path / lower / ".write-new.tmp").exists(), lower  # another run is writing
 
 
-def test_a_record_deleted_while_opening_is_a_miss_and_its_replacement_stays(tmp_path, monkeypatch):
-    """If pruning or another run deletes the record between `lstat` and opening it, it is a
-    miss. A new record that appeared in between is not deleted."""
+@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
+def test_a_record_deleted_or_locked_while_opening_is_a_miss_and_stays(tmp_path, monkeypatch, error):
+    """If pruning or another run deletes the record between `lstat` and opening it, or a writer
+    holds it (Windows), it is a miss. What is there then is not deleted."""
     path = tmp_path / "k.json"
     path.write_text("{}", encoding="utf-8")
     original = os.open
 
     def deleted_while_opening(name, *a, **k):
         if name == path:
-            raise FileNotFoundError(name)
+            raise error(name)
         return original(name, *a, **k)
 
     monkeypatch.setattr(disk_cache.os, "open", deleted_while_opening)

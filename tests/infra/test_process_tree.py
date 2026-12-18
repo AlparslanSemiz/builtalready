@@ -1,0 +1,59 @@
+"""Child processes on every platform: a time box ends the child with its grandchild; on Windows
+the program is found in PATH (not in the current directory) and a batch file gets no argument
+that `cmd.exe` could read as a command."""
+
+import os
+import sys
+import time
+
+import pytest
+
+from builtalready.infra.process import ProcessTimeout, run
+from builtalready.infra.process_tree import UnsafeArgument, check_batch, program
+from builtalready.llm import codex_cli
+
+GRANDCHILD = (
+    "import sys, time\nwhile True:\n    open(sys.argv[1], 'a').write('.')\n    time.sleep(0.05)"
+)
+CHILD = (
+    "import subprocess, sys, time\n"
+    "subprocess.Popen([sys.executable, '-c', sys.argv[1], sys.argv[2]])\n"
+    "time.sleep(60)"
+)
+
+
+def test_a_time_box_ends_the_child_and_its_grandchild(tmp_path):
+    beat = tmp_path / "beat"
+    with pytest.raises(ProcessTimeout):
+        run([sys.executable, "-c", CHILD, GRANDCHILD, str(beat)], timeout=4)
+    size = beat.stat().st_size  # the grandchild was running
+    time.sleep(0.5)
+    assert size and beat.stat().st_size == size  # and is gone
+
+
+@pytest.mark.parametrize("argument", ['a"b', "%PATH%", "x&calc", "a|b", "^x", "!x!", "(x)", "a\nb"])
+def test_a_batch_file_gets_no_argument_that_cmd_could_read_as_a_command(argument):
+    with pytest.raises(UnsafeArgument):
+        check_batch(r"C:\npm\codex.CMD", ["exec", argument])
+    check_batch(r"C:\bin\codex.exe", ["exec", argument])  # an .exe parses its own arguments
+
+
+def test_the_codex_call_passes_through_an_npm_shim():
+    folder = r"C:\Users\someone\AppData\Local\Temp\builtalready-codex-k2_x9"
+    argv = codex_cli._argv("codex", folder, rf"{folder}\schema.json", rf"{folder}\answer.json")
+    check_batch(r"C:\npm\codex.cmd", argv[1:])
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows looks the program up itself")
+def test_windows_finds_the_program_in_path_not_in_the_current_directory(tmp_path, monkeypatch):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "tool.cmd").write_text("@echo off\n")
+    (tmp_path / "tool.cmd").write_text("@echo off\n")  # planted in the working directory
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", f".;{tmp_path / 'bin'}")
+    found, argument = program(["tool", "-x"])
+    assert os.path.normcase(found) == os.path.normcase(tmp_path / "bin" / "tool.cmd")
+    assert argument == "-x"
+    monkeypatch.setenv("PATH", ".")
+    with pytest.raises(FileNotFoundError):
+        program(["tool"])

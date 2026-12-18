@@ -32,8 +32,8 @@ def test_file_locations_single_variable_beats_home_beats_xdg(tmp_path, monkeypat
     assert catalog.path() == tmp_path / "builtalready" / "catalog.db"
     monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path / "home"))
     assert catalog.path() == tmp_path / "home" / "catalog.db"
-    monkeypatch.setenv("BUILTALREADY_CATALOG", "/elsewhere.db")
-    assert str(catalog.path()) == "/elsewhere.db"
+    monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "elsewhere.db"))
+    assert catalog.path() == tmp_path / "elsewhere.db"
 
 
 def test_plan_skips_existing_files_but_always_updates_incremental_ones():

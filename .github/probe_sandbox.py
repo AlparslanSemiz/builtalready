@@ -25,7 +25,7 @@ def main() -> int:
     secret = home / "probe-secret.txt"
     secret.write_text("secret\n")
     failed = 0
-    with tempfile.TemporaryDirectory(dir="/var/tmp") as name:  # noqa: S108  # outside the home
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as name:  # outside the home
         directory = Path(name).resolve()
         (directory / ".git").mkdir()
         (directory / ".git" / "config").write_text("[core]\n")
@@ -34,9 +34,9 @@ def main() -> int:
             "the home directory is empty": (f'test -z "$(ls -A {home})"', 0),
             "a file in the real home cannot be read": (f"cat {secret}", 1),
             "the working directory is writable": ("touch written.txt && test -f written.txt", 0),
-            "the .git directory is hidden": ("test -z \"$(ls -A .git)\"", 0),
+            "the .git directory is hidden": ('test -z "$(ls -A .git)"', 0),
             "the .git directory is read-only": ("touch .git/new", 1),
-            "/tmp is empty": ('test -z "$(ls -A /tmp)"', 0),
+            "the /tmp directory is empty": ('test -z "$(ls -A /tmp)"', 0),
             "/etc is read-only": ("touch /etc/hosts", 1),
             "/usr is read-only": ("touch /usr/new", 1),
             "own process namespace": ('test "$(ls /proc | grep -c "^[0-9]")" -lt 6', 0),

@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
+  an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
+  (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
+  commands; `builtalready status` and the README say so. WSL 2 runs everything.
+
 ### Changed
 - The "use" line said "proven for the job and every stated condition", also when a tool's text does not mention something
   that you excluded ("without Docker"). It now says "every stated requirement" and names the exclusions of the first tool
@@ -20,6 +26,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   starts again at the first question by itself. A page that cannot be read now stops the download with a note instead of
   moving on.
 - A link whose text is only "link" was taken as the name of a tool in curated lists.
+- On Windows a model CLI is found in PATH with its `.cmd` or `.exe` ending, never in the current directory, and a time
+  box or Ctrl-C ends it together with the processes it started.
+- On Windows output through a pipe is UTF-8, so names and descriptions in any script print instead of failing.
 
 ## [0.7.2] - 2026-12-17
 

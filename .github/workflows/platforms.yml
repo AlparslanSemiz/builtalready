@@ -1,5 +1,6 @@
 name: platforms
-# A probe, not a gate: what works on Windows, and does the Linux sandbox isolate on a real kernel?
+# Run by hand: the full test suite and the commands on Windows; does the Linux sandbox isolate on a
+# real kernel? Windows is also tested before every release (release.yml).
 on:
   push:
     branches: ["platform-probe"]
@@ -16,18 +17,16 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
-      - name: Tests
-        continue-on-error: true
-        run: uv run pytest -q --maxfail=60 -p no:cacheprovider
-      - name: Help
-        continue-on-error: true
-        run: uv run builtalready --help
-      - name: Status
-        continue-on-error: true
-        run: uv run builtalready status
-      - name: A search without a model and without local data
-        continue-on-error: true
-        run: uv run builtalready --no-model "markdown link checker"
+      - run: uv run pytest -q -p no:cacheprovider -rfE
+      - run: uv run builtalready --help
+      - run: uv run builtalready status
+      - run: uv run builtalready setup --dry-run
+      - name: A search without a model and without local data (3 = incomplete, without a GitHub token)
+        run: |
+          uv run builtalready --no-model "markdown link checker"
+          if ($LASTEXITCODE -notin 0, 3) { exit 1 } else { exit 0 }
+      - name: The search was written to the history
+        run: uv run builtalready history
   linux-sandbox:
     strategy:
       fail-fast: false

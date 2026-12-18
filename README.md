@@ -41,6 +41,20 @@ With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+ht
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
 
+### Platforms
+
+macOS and Linux are supported. On Windows (PowerShell, no WSL) the search, `setup`, `status` and `history` work,
+and the test suite (MCP server included) passes there before every release. What does not work on Windows:
+
+- Claude gets no web tools, because there is no sandbox for it (as on Linux until the bubblewrap sandbox is verified); the
+  web search of `--deep` runs with Codex only.
+- A model CLI installed as a `.cmd` file (npm) only gets arguments that `cmd.exe` cannot read as commands. Codex passes;
+  Claude and Antigravity pass JSON on their command line and need their `.exe` builds (Claude's native installer).
+- The model CLIs themselves have not been tried on Windows yet, because the test machines have no login.
+
+[WSL 2](https://learn.microsoft.com/windows/wsl/install) runs everything as on Linux. `builtalready status` says what is
+missing on Windows.
+
 ## Use
 
 **Quick search** (about 17 seconds), before any new file, module or script:
