@@ -28,18 +28,23 @@ PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, na
         ("composer.json", '{"name": "laravel/framework"}', ["laravel/framework"]),
         ("go.mod", "module charm.land/bubbletea/v2\n\ngo 1.24\n", ["charm.land/bubbletea/v2"]),
         ("mix.exs", "def project do\n  [\n    app: :oban,\n    version: @version,", ["oban"]),
-        ("mix.exs", "def project, do: [app: :x_core]", []),  # not the form mix new writes
-        ("mix.exs", 'def project do\n  [app: :x_core, package: [name: "x", files: []]]', ["x"]),
-        ("mix.exs", "def project do [app: :x_core, package: package()] end", ["x_core"]),
-        ("mix.exs", "def project do [app: :x_core, package: package()] end\n" + PACKAGE, ["x"]),
+        ("mix.exs", "def project, do: [app: :x_core]", ["x_core"]),
+        (
+            "mix.exs",
+            "def project do [app: :x_core, package: package()] end\n" + PACKAGE,
+            ["x", "x_core"],
+        ),
         ("mix.exs", 'def project do\n  [apps_path: "apps"]', []),  # umbrella
         ("mix.exs", "def project do\n  # app: :old_name\n  [app: :actual]", ["actual"]),
-        ("mix.exs", "def project do\n  [deps: [{:a, app: :dep}], app: :actual]", ["actual"]),
-        ("mix.exs", 'def project do [description: "#{x} [", app: :b] # ]', ["b"]),
+        ("mix.exs", 'docs: [name: "Phoenix"],\ndescription: "#{x}", app: :b\napp: :c', ["c"]),
+        # candidates only: the registry confirms the one that points back to the repository
+        ("mix.exs", '[description: "text, app: :fake", app: :actual]', ["fake", "actual"]),
+        ("mix.exs", "app: :a\napp: :b\napp: :c\napp: :d\napp: :a", ["a", "b", "c"]),
         ("pubspec.yaml", "name: dio\nversion: 5.9.0\n", ["dio"]),
         ("pubspec.yaml", "name: flutter_local_notifications_workspace\npublish_to: none\n", []),
         ("pubspec.yaml", "name: 'quoted'\nenvironment:\n  sdk: ^3.5.0\n", ["quoted"]),
-        ("pubspec.yaml", '"name": actual\n"publish_to": none\n', []),
+        ("pubspec.yaml", '"name": actual\n', ["actual"]),
+        ("pubspec.yaml", 'name: a\n"publish_to": none\n', []),
         ("pubspec.yaml", "'name': actual\n", ["actual"]),
         ("pubspec.yaml", "# name: old\nname: actual\n", ["actual"]),
     ],
@@ -84,6 +89,13 @@ HEX_PUB_CASES = [
     ("dependencies:\n  dio: ^5.9.0\n  path: any", [("pub", "dio")]),
     ("environment:\n  sdk: ^3.5.0\ndependencies:\n  flutter:\n    sdk: ^1.0.0", []),
     ("dev_dependencies:\n  test: ^1.2.0\nother:\n  sdk: ^3.5.0\n  b: ^1.0.0", [("pub", "test")]),
+    ("dependencies: # add\n  # the client\n\n  dio: ^5.9.0", [("pub", "dio")]),
+    (
+        "dependencies:\n      # a comment\n  flutter:\n    sdk: ^3.5.0\n  dio: ^5.9.0",
+        [("pub", "dio")],
+    ),
+    ("```yaml\ndependencies:\n  dio: ^5.9.0\n```\n```yaml\n  sdk: ^3.5.0\n```", [("pub", "dio")]),
+    ("dependencies:\n  dio: ^5.9.0\n  ```\n  ```yaml\n  sdk: ^3.5.0", [("pub", "dio")]),
     (
         "[![pub](https://img.shields.io/pub/v/bloc.svg)](https://pub.dev/packages/bloc)",
         [("pub", "bloc"), ("pub", "bloc")],
@@ -206,21 +218,35 @@ def test_hex_and_pub_names_never_push_a_name_of_another_ecosystem_out():
     assert [i.name for i in found if i.ecosystem == "hex"] == ["m", "e", "h"]
 
 
-def test_hostile_texts_take_linear_time():
-    """Each new pattern and scanner on a long hostile input finishes fast (a quadratic one would
-    take minutes)."""
-    pieces = [
-        '{:a, "' * 50_000,
-        "def project do [" * 20_000 + "[" * 100_000,
-        '"' + "\\" * 100_000 + "#" * 10_000,
-        "dependencies:\n" + "  a: ^1\n    " * 50_000,
-        "name:" * 100_000 + '"name": ' * 50_000 + "'publish_to' " * 50_000,
-        "flutter pub add " + "dev:" * 100_000,
-        "hex.pm/packages/" * 50_000 + "pub.dev/packages/" * 50_000,
-    ]
-    head = time.perf_counter()
-    for text in pieces:
-        ownership.manifest_names("mix.exs", text)
-        ownership.manifest_names("pubspec.yaml", text)
-        list(ownership.readme_names(text))
-    assert time.perf_counter() - head < 3
+def _seconds(read, text):
+    """The best of three times (a single one is noisy)."""
+    times = []
+    for _ in range(3):
+        head = time.perf_counter()
+        read(text)
+        times.append(time.perf_counter() - head)
+    return min(times)
+
+
+HOSTILE = {  # input of size n, from the shapes that break a careless pattern
+    "escaped quotes": lambda n: 'name: "' + '\\"' * n,
+    "brackets": lambda n: "def project do " + "[" * n,
+    "one long line": lambda n: "app: :a" + "a" * n + " name" * n,
+    "app on one line": lambda n: "app: :x, " * n,
+    "names in quotes": lambda n: '"name' * n + "\n" + "'publish_to " * n,
+    "dependency block": lambda n: "dependencies:\n" + "  a: ^1\n  # c\n" * n + "  " * n,
+    "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
+}
+READS = {
+    "mix.exs": lambda text: ownership.manifest_names("mix.exs", text),
+    "pubspec.yaml": lambda text: ownership.manifest_names("pubspec.yaml", text),
+    "readme": lambda text: list(ownership.readme_names(text)),
+}
+
+
+@pytest.mark.parametrize("shape", HOSTILE)
+def test_hostile_texts_take_linear_time(shape):
+    """Four times the input takes about four times as long (a quadratic pattern takes sixteen)."""
+    for read in READS.values():
+        small, large = (_seconds(read, HOSTILE[shape](n)) for n in (5_000, 20_000))
+        assert large < 8 * max(small, 1e-4), (shape, small, large)
