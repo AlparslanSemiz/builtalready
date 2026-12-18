@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
+  a project on another code forge (gitlab.com and `gitlab.<name>.<tld>` instances, salsa.debian.org, invent.kde.org,
+  framagit.org, codeberg.org, sr.ht) gets the quality note "lives at <address> (its GitHub homepage, not checked)" and the new
+  JSON field `home`. The address is never requested; only a plain https project address passes.
+- A repository whose description says it is a mirror gets the quality note `mirror`, or `unofficial mirror` when it also says
+  it is not official. Nothing is dropped and the order does not change.
+- In a search without a judge, up to 5 tool names that the model gave and that no candidate stands for (not in the local
+  catalog) are listed under the table and in `unverified` with an empty `url`, so that you can search for them by name; before,
+  they vanished. They are never candidates.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
