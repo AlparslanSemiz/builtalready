@@ -33,6 +33,12 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
         "outil pour fusionner des fichiers avec une interface web",
         "herramienta para comparar archivos",
+        "Busco un servidor de streaming de música compatible con Subsonic y pocos recursos",
+        "Quiero ejecutar en un dispositivo ARM un servidor HTTP que gaste poca memoria",
+        "Ich brauche ein Audit-Log, das festhält, wer welches Feld geändert hat",
+        "Preciso de um servidor de arquivos leve",
+        "copias de un servidor Linux en un disco compatible con S3, con cifrado y deduplicación",
+        "PYTHON DOCKER \u0130LE WEB",
     ):
         assert query_conditions.is_non_english(text), text
     for text in (
@@ -45,6 +51,14 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "naïve bayes classifier library",
         "die rolling library with MIT license",
         "cost per user, pour over coffee timer",
+        "Las Vegas and Los Angeles map viewer",
+        "convert .las lidar files for LOS calculation",
+        "naïve parser for .las lidar files",
+        "Zürich LOS coverage tool",
+        "read .las lidar point cloud files in Python",
+        "compute RF LOS coverage from terrain DEM",
+        "detect Windows reserved filenames like CON and NUL",
+        "benchmark sidekiq vs que in ruby",
     ):
         assert not query_conditions.is_non_english(text), text
 
@@ -57,6 +71,7 @@ def test_negative_condition_markers():
         "Docker's\u0131z",
         "bağ\u0131ml\u0131l\u0131ks\u0131z kurulum",
         "node olmas\u0131n",
+        "DOCKER \u0130STEMEDEN KURULUM",
     ):
         assert query_conditions.is_conditional(text), text
     assert not query_conditions.is_conditional(
