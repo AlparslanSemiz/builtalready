@@ -24,7 +24,10 @@ TR_WORDS = frozenset(  # words that are also English ("her", "de") are left out
 OTHER_WORDS = frozenset(
     {"für", "und", "zum", "zur", "eine", "einen", "einem", "eigenen", "nicht", "ohne", "oder",
      "werkzeug", "bibliothek", "avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una",
-     "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta"}
+     "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta",
+     # how a request starts in Spanish, Portuguese and German, and common Spanish function words
+     "busco", "buscamos", "quiero", "queremos", "necesito", "necesita", "necesitamos", "para",
+     "que", "los", "las", "con", "quero", "preciso", "ich", "wir", "brauche", "suche", "möchte"}
 )  # fmt: skip
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",

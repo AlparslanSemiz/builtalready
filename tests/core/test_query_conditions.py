@@ -33,6 +33,10 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
         "outil pour fusionner des fichiers avec une interface web",
         "herramienta para comparar archivos",
+        "Busco un servidor de streaming de música compatible con Subsonic que consuma pocos recursos",
+        "Quiero ejecutar en un dispositivo ARM un servidor HTTP que gaste poca memoria",
+        "Ich brauche ein Audit-Log, das festhält, wer welches Feld geändert hat",
+        "Preciso de um servidor de arquivos leve",
     ):
         assert query_conditions.is_non_english(text), text
     for text in (
@@ -45,6 +49,7 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "naïve bayes classifier library",
         "die rolling library with MIT license",
         "cost per user, pour over coffee timer",
+        "I need a tool for my team that finds unused css",
     ):
         assert not query_conditions.is_non_english(text), text
 
