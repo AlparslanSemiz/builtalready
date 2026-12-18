@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
 ### Added
 - The Claude Code plugin reminds an agent to note its choice. At the end of a turn (`Stop`) or a subagent (`SubagentStop`)
   whose session searched in the last two hours and noted no choice since, the hook `builtalready remind` names the searches
