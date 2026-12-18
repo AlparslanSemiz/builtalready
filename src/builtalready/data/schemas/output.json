@@ -51,7 +51,7 @@
         "not_found": {"$ref": "#/$defs/texts", "description": "repositories that do not exist (404), lower case"},
         "unverified": {
           "type": "array",
-          "description": "names from extra channels that could not be checked; missing when there are none",
+          "description": "names that could not be checked: extra-channel candidates, and the model's names that no candidate stands for (search without a judge); `url` is empty when there is no checked address; missing when there are none",
           "items": {
             "type": "object",
             "required": ["name", "url"],
@@ -208,6 +208,11 @@
           "description": "null (`--all`) or missing when not known"
         },
         "moved_to": {"type": "string"},
+        "home": {
+          "type": "string",
+          "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+){2,}$",
+          "description": "where an archived or mirror repository says the project lives: its GitHub homepage on a known code forge, not checked; missing otherwise"
+        },
         "match": {"enum": ["yes", "part", "no"]},
         "judge": {
           "type": "string",

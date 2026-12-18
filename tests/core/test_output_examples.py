@@ -85,3 +85,21 @@ def test_a_judge_without_a_verdict_passes_in_both_forms():
     assert data["judge"] == {"verdict": None, "reason": "no spec"}
     assert problems(json_view.build(data)) == []
     assert problems(json_view.build(data, everything=True), "all") == []
+
+
+def test_a_forge_home_a_mirror_note_and_unresolved_names_pass_both_forms():
+    result = _empty_result()
+    result["candidates"][0] |= {
+        "name": "x/foot", "url": "https://github.com/x/foot", "home": "https://codeberg.org/dnkl/foot",
+        "quality_notes": "unofficial mirror, lives at https://codeberg.org/dnkl/foot "
+                         "(its GitHub homepage, not checked)",
+    }  # fmt: skip
+    result["unverified"] = [{"name": "borgbackup.org", "url": "https://borgbackup.org"}]
+    result["unresolved_names"] = ["Cactus Comments", "@biomejs/biome"]
+    short, everything = json_view.build(result), json_view.build(result, everything=True)
+    assert problems(short) == [] and problems(everything, "all") == []
+    assert short.get("unverified", [])[1:] == [{"name": "Cactus Comments", "url": ""},
+                                       {"name": "@biomejs/biome", "url": ""}]  # fmt: skip
+    assert short["candidates"][0].get("home") == "https://codeberg.org/dnkl/foot"
+    result["candidates"][0]["home"] = "javascript:alert(1)"
+    assert problems(json_view.build(result))  # the schema takes a plain https address only
