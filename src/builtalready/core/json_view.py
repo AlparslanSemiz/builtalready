@@ -15,7 +15,7 @@ SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its mean
 SHOWN, PROVEN = 10, 5  # candidates in the short form; with quotes
 DESCRIPTION, TOPICS = 300, 8  # characters; topics in the short form
 RESULT_FIELDS = (
-    "schema_version", "query", "candidates", "candidates_total", "incomplete",
+    "schema_version", "query", "searched_text", "candidates", "candidates_total", "incomplete",
     "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
     "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
     "assumptions", "web", "judge", "defaults",

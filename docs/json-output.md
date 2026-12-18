@@ -23,6 +23,7 @@ every field, the list of the web search and the label of every judged candidate.
 |---|---|---|
 | `schema_version` | number | version of this format, now 1 |
 | `query` | string | what was searched |
+| `searched_text` | string | the English words that were scanned instead of a need in another language that no model answered (the reason in `incomplete_reasons` names them); missing otherwise |
 | `candidates` | list | ranked candidates, see below |
 | `candidates_total` | number | how many were found; `--all` shows them |
 | `incomplete` | bool | something important was unavailable (exit code 3) |

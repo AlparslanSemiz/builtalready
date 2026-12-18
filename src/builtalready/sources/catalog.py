@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 from builtalready.core import parsing, ranking
 from builtalready.infra import errors, paths
+from builtalready.infra.disk_cache import once
 from builtalready.infra.net import NotApplicable
 from builtalready.sources import remote_search
 
@@ -158,6 +159,20 @@ def _number(connection: sqlite3.Connection, *terms: str) -> int:
     return connection.execute(
         "SELECT count(*) FROM search WHERE search MATCH ?", (expression,)
     ).fetchone()[0]
+
+
+def row_count(word: str) -> int:
+    """How many catalog rows hold the word (one full-text count, kept for the run); 0 without a
+    catalog. The measure of a word of the field for `core.english_words`."""
+
+    def count() -> str:
+        try:
+            with _connect(None) as connection:
+                return str(_number(connection, word))
+        except NotApplicable:
+            return "0"
+
+    return int(once(repr(("catalog rows", word)), count))
 
 
 def search_catalog(

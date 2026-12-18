@@ -8,10 +8,11 @@ repository and no shell runs; a source that fails becomes "unavailable" and no v
 up. The model gives the verdict."""
 
 import functools
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import github_urls, judging, query_conditions, render
+from builtalready.core import english_words, github_urls, judging, query_conditions, render
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.ranking import demote_dead, rank_all, term_groups
 from builtalready.infra import concurrency, errors, progress
@@ -36,6 +37,10 @@ from builtalready.sources import (
 __all__ = ["REPO_NAME", "Unavailable"]  # tests and callers import them from here
 NON_ENGLISH_WARNING = (
     "a non-English query is weak without a model, ask in English (the model is off or unavailable)"
+)
+ENGLISH_WORDS_WARNING = (
+    "a non-English query without a model: searched only its English words ({words}); ask in"
+    " English or turn on a model"
 )
 # output of `scan`: query, registry_matches, sources_checked, candidates, ... (goes to JSON)
 Result = dict[str, Any]
@@ -94,6 +99,11 @@ def scan(
             if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
                 slots.local_list_counts(result["candidates"])
                 ecosystems.add(result["candidates"], result["unavailable"])
+            elif words := _english_words(query, plan):  # no model answered
+                result = _in_english(single, query, words) | _model_notes(result)
+        elif words := _english_words(query, plan):
+            result = _in_english(single, query, words)
+            result["model"] = "model unavailable: off (--no-model)"
         else:
             result = need_spec.without_model(query, single, plan.given)
             if expansion.needs_model(query):
@@ -104,21 +114,43 @@ def scan(
     return _finish(result, query, budget)
 
 
+def _english_words(query: str, plan: expansion.ModelPlan) -> list[str]:
+    """The English words to scan instead of a need in another language that no model answers
+    (`core.english_words`; empty for an English need, a caller's spec or no word left)."""
+    if plan.given is not None or not query_conditions.is_non_english(query):
+        return []
+    filler = remote_search.dictionary()["filler"]
+    return english_words.english_words(query, catalog.row_count, filler)
+
+
+def _in_english(single: Callable[[str], Result], query: str, words: list[str]) -> Result:
+    """Scan only the English words; the need stays the query, `searched_text` says what ran."""
+    searched = " ".join(words)
+    return single(searched) | {"query": query, "searched_text": searched}
+
+
+def _model_notes(result: Result) -> Result:
+    """Why no model answered (`model`, `models`), kept from the scan that is replaced."""
+    return {key: result[key] for key in ("model", "models") if key in result}
+
+
 def _verify(result: Result, plan: expansion.ModelPlan, ahead: slots.Ahead, depsdev: bool) -> None:
     """The steps after the search: web search and judge (if asked for), today's measures, extra
-    channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
+    channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?). The
+    channels get the text that was scanned (`searched_text`, else the need)."""
     query = result["query"]
     web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
     enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
     result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     judged = not plan.off and need_spec.is_enabled(plan.deep)
     modelled = "model" in result["sources_checked"]
-    if modelled or judged or not semantic.applies(query):
+    scanned = result.get("searched_text") or query
+    if modelled or judged or not semantic.applies(scanned):
         mode = "deep" if plan.deep else "pool" if judged else "check" if modelled else ""
         early = ahead if modelled else None  # without a model answer nothing was started
-        slots.add(result, need_spec.channel_query(query, result), mode, early)
+        slots.add(result, need_spec.channel_query(scanned, result), mode, early)
     else:
-        semantic.fuse(result, query)
+        semantic.fuse(result, scanned)
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     if judged:
         enrich.refresh(result, pool_names(result))  # channel candidates added later show once
@@ -166,10 +198,18 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
-        result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
+        result.setdefault("extra_incomplete", []).append(_weak(result))
     result["incomplete_reasons"] = render.incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result
+
+
+def _weak(result: Result) -> str:
+    """The reason of a non-English need without a model; it names the English words scanned."""
+    if searched := result.get("searched_text"):
+        words = ", ".join(searched.split())
+        return ENGLISH_WORDS_WARNING.format(words=words)
+    return NON_ENGLISH_WARNING
 
 
 def pool_names(result: Result) -> list[str]:

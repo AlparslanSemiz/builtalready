@@ -37,6 +37,7 @@
       "properties": {
         "schema_version": {"const": 1, "description": "version of this format; the last part of the schema's `$id`"},
         "query": {"type": "string", "description": "what was searched"},
+        "searched_text": {"type": "string", "description": "the English words that were scanned instead of a need in another language that no model answered; missing otherwise"},
         "candidates": {
           "type": "array",
           "items": {"$ref": "#/$defs/candidate"},

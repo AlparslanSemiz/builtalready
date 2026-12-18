@@ -254,6 +254,7 @@ class ResultView(TypedDict):
 
     schema_version: Literal[1]
     query: str
+    searched_text: NotRequired[str]
     candidates: list[CandidateView]
     candidates_total: int
     incomplete: bool
