@@ -64,25 +64,29 @@ def brew_mapping(records: Iterable[list]) -> dict[str, str]:
 def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], metadata: dict) -> int:
     """Write the rows (id, name, description, topics, stars, license, language, push, archived)
     to an FTS5 file and index them; when it is complete, the temporary file replaces `output`.
-    Return the row count."""
+    A build that fails (a full disk while the index is written) leaves `output` as it was and no
+    temporary file of several hundred megabytes behind. Return the row count."""
     temp = output.with_suffix(".tmp")
     temp.unlink(missing_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     count = 0
-    with contextlib.closing(sqlite3.connect(temp)) as connection:
-        connection.executescript(SCHEMA)
-        for chunk in _parts(rows):
-            repo = [
-                (repo_id, name, text, topics, brew.get(name.lower()), *rest, name_split(name))
-                for repo_id, name, text, topics, *rest in chunk
-            ]
-            connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repo)
-            count += len(chunk)
-        connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
-        connection.commit()
-        connection.executescript(INDEX)
-        connection.commit()
-    temp.replace(output)
+    try:
+        with contextlib.closing(sqlite3.connect(temp)) as connection:
+            connection.executescript(SCHEMA)
+            for chunk in _parts(rows):
+                repo = [
+                    (repo_id, name, text, topics, brew.get(name.lower()), *rest, name_split(name))
+                    for repo_id, name, text, topics, *rest in chunk
+                ]
+                connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repo)
+                count += len(chunk)
+            connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
+            connection.commit()
+            connection.executescript(INDEX)
+            connection.commit()
+        temp.replace(output)
+    finally:
+        temp.unlink(missing_ok=True)
     return count
 
 
