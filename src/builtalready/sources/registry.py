@@ -27,7 +27,7 @@ def load() -> Registry:
     data: Registry = {"sources": read_toml(BUNDLED)["sources"], "tools": [], "in_house": []}
     if own := own_path():
         path, from_project = own
-        parts = _read_own(path)
+        parts = _read_own(path, follow=not from_project)
         parts = {part: [] if from_project and part == "sources" else entries
                  for part, entries in parts.items()}  # fmt: skip
         data = {part: [*entries, *parts.get(part, [])] for part, entries in data.items()}
@@ -44,12 +44,13 @@ def own_path() -> tuple[Path, bool] | None:
     return Path(loaded.values["registry"]), loaded.origin["registry"] == "project"
 
 
-def _read_own(path: Path) -> Registry:
+def _read_own(path: Path, follow: bool) -> Registry:
     """Your registry file; a file that cannot be read or breaks the schema ends the run. Only a
-    regular file of at most `LIMIT` bytes is read (a configuration file can name it); the path,
-    the error and the problems are cleaned before they are printed."""
+    regular file of at most `LIMIT` bytes is read (a configuration file can name it); one that a
+    project file names is not a link (a parent directory replaced in the meantime is not
+    covered). The path, the error and the problems are cleaned before they are printed."""
     try:
-        data = parse_toml(read_regular(path, LIMIT))
+        data = parse_toml(read_regular(path, LIMIT, follow))
     except (OSError, ValueError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         errors.stop(sanitize(f"cannot read the registry {path}: {error}"))
     if problems := json_schema.validator("registry")(data):

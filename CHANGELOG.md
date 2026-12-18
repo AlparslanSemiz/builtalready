@@ -16,9 +16,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   so the judge of a deep search checks them; a license rule is decided by GitHub's license field. A quick search lists them and
   says that they were not checked. The result shows which file took part (a line above the table, the JSON field `defaults`),
   a line on standard error names a project file, `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null`
-  turns them off. A project file is data from outside: closed values only, no links, its registry without `[[sources]]`; an
-  unknown key or a wrong type stops the run with exit code 2. Exams and `--golden` ignore the files. See
-  [configuration](docs/configuration.md).
+  turns them off. A project file is data from outside: closed values only (its registry a short relative path of plain
+  characters), no links, its registry without `[[sources]]`; an unknown key or a wrong type stops the run with exit code 2.
+  Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
 - Your own registry is only read if it is a regular file of at most 4 MB, and its errors reach the terminal cleaned.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.

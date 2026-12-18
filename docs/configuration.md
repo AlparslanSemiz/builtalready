@@ -42,7 +42,7 @@ added: `--must` and `--must-not` of a call come first, then those of the files; 
 
 | Key | Value | What it does in a deep search |
 |---|---|---|
-| `registry` | path | [your own registry](registry.md), in every search and in `news`; `BUILTALREADY_REGISTRY` beats it |
+| `registry` | path; in a project file a relative path of letters, digits, `.`, `_` and `-` (parts separated by `/`, at most 200 characters) | [your own registry](registry.md), in every search and in `news`; `BUILTALREADY_REGISTRY` beats it |
 | `language` | one word: letters, digits, `+ # . -`, e.g. `Python`, `C++`, `Node.js` | the model is told; the condition "written in Python" is met by GitHub's language field (another language does not eliminate a tool, because GitHub names only one per repository) |
 | `platform` | `Linux`, `macOS`, `Windows`, `BSD`, `Android` or `iOS` | the model is told; the condition "runs on Linux" must be quoted |
 | `must` | list of texts; not in a project file | conditions, each one proven by a quote |
@@ -75,7 +75,7 @@ code 2) and names the key, so a typo cannot pass silently; so does a file that c
 refused; one that belongs to another user or lies in another user's directory is not read (a note says so). On Windows the
 owners are not checked (there is no owner id to compare), so there a project file of another user is read; the other checks
 hold. Its `registry` must
-lie inside the folder of the file, is only ever read as TOML, and is read without its `[[sources]]`, so a repository cannot add
+lie inside the folder of the file, is not a link itself, is only ever read as TOML, and is read without its `[[sources]]`, so a repository cannot add
 lists that every search scans; its tools and in-house parts stay. Their status and notes (for example "rejected: too slow") come
 from the project and are only shown: they do not move or remove a candidate. A line on standard error says when a project file
 is in effect. Exams and `--golden` read no configuration file, so measurements do not depend on it. Left out on purpose: the

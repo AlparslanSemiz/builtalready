@@ -7,6 +7,7 @@ GitHub's license field. A project file comes with a cloned repository, so it may
 values: no free text reaches a model prompt from it (`FREE_TEXT`). The files are read in
 `infra.config`; nothing here touches a file."""
 
+import re
 from typing import Any
 
 from builtalready.core import spec_rules
@@ -15,6 +16,8 @@ Layer = tuple[str, dict[str, Any]]  # (scope: "user", "project" or "variable"; t
 
 
 FREE_TEXT = ("must", "must_not")  # only in the user file or the file named by the variable
+PORTABLE_PATH = re.compile(r"(?!\.+(?:/|\Z))[\w.-]+(?:/(?!\.+(?:/|\Z))[\w.-]+)*", re.ASCII)
+PATH_MAX = 200  # characters of a project file's registry path
 LICENSES = {name.casefold(): name for name in (
     "MIT", "Apache", "BSD", "ISC", "Unlicense", "Zlib", "0BSD", "CC0", "WTFPL", "MPL", "EPL",
     "LGPL", "GPL", "AGPL", "EUPL", "permissive", "copyleft",
@@ -22,7 +25,8 @@ LICENSES = {name.casefold(): name for name in (
 
 
 def problems(scope: str, data: dict[str, Any]) -> list[str]:
-    """Return what a file may not say: free text in a project file, a license name that is not a
+    """Return what a file may not say: free text in a project file (also as a registry path: only
+    a short relative path of letters, digits, `.`, `_` and `-`), a license name that is not a
     family the license check decides exactly (an SPDX id such as GPL-2.0 would stand for every GPL
     version, MIT-0 for MIT)."""
     found = [
@@ -30,12 +34,23 @@ def problems(scope: str, data: dict[str, Any]) -> list[str]:
         for key in FREE_TEXT
         if scope == "project" and key in data
     ]
+    path = data.get("registry")
+    if scope == "project" and isinstance(path, str) and not _portable(path):
+        found.append(
+            f"registry: a project file names its registry by a relative path of at most {PATH_MAX}"
+            " characters: letters, digits, '.', '_' and '-', parts separated by '/'"
+        )
     return found + [
         f"{key}: {name} is not one of {', '.join(LICENSES.values())}"
         for key in ("allow_licenses", "refuse_licenses")
         for name in data.get(key, [])
         if name.casefold() not in LICENSES
     ]
+
+
+def _portable(path: str) -> bool:
+    """Tell whether a path is relative and made of portable parts, none of them only dots."""
+    return len(path) <= PATH_MAX and PORTABLE_PATH.fullmatch(path) is not None
 
 
 def license_condition(names: list[str]) -> str:

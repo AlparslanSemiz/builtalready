@@ -87,7 +87,9 @@ def _read(scope: str, path: Path) -> dict[str, Any]:
     try:
         if scope == "project" and path.is_symlink():
             _stop(path, "a link is not read as a project file")
-        data = parse_toml(read_regular(path, LIMIT))
+        # No link at the last component is followed; a parent directory that is replaced
+        # between the check above and the open is not covered.
+        data = parse_toml(read_regular(path, LIMIT, follow=scope != "project"))
         if problems := json_schema.validator("config")(data) or defaults.problems(scope, data):
             _stop(path, "; ".join(problems[:3]))
         if "registry" in data:
@@ -101,10 +103,15 @@ def _registry(scope: str, path: Path, value: str) -> Path:
     """The registry path, relative to the folder of the file; that of a project file must lie
     inside that folder after every link is followed."""
     base = path.parent.resolve()
-    target = (base / (value if scope == "project" else Path(value).expanduser())).resolve()
-    if scope == "project" and not target.is_relative_to(base):
+    try:
+        target = (base / (value if scope == "project" else Path(value).expanduser())).resolve()
+    except RuntimeError as error:  # "~someone" without such a user
+        _stop(path, f"registry: cannot find the path ({error})")
+    if scope != "project":
+        return target
+    if not target.is_relative_to(base):
         _stop(path, "registry: a project file can only name a file inside its own folder")
-    return target
+    return base / value  # its last part is opened without following a link (`sources.registry`)
 
 
 def _foreign(path: Path) -> bool:
