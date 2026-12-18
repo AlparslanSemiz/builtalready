@@ -61,7 +61,8 @@ A value that is not known is `?` or missing. Nothing is made up.
 ## Packages
 
 A package can name any repository as its source, so a similar name is not proof. `confirmed_by` says why the package belongs to
-the repository (first 10 candidates):
+the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`, `cargo`, `go`, `rubygems`, `packagist`,
+`nuget`, `maven`, `hex` (Elixir and Erlang), `pub` (Dart and Flutter), or `brew` / `brew --cask` (Homebrew).
 
 | `confirmed_by` | Meaning |
 |---|---|

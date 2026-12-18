@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
   (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
   commands; `builtalready status` and the README say so. WSL 2 runs everything.
+- Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
+  and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
 
 ### Changed
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when
