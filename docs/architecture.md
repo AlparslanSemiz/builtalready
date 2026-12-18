@@ -42,10 +42,17 @@ sequenceDiagram
     S->>P: candidates, merged by repository
     P->>S: fresh metrics, downloads, dependents, scorecard
     P->>P: rank, fill the last slots from small-tool channels
-    P->>M: which of about 60 candidates do the job? (name and description only)
+    P->>M: which of up to 85 candidates do the job? (name and description only)
     P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
     P->>U: table or JSON, with everything that was unavailable
 ```
+
+The small-tool channels are local files: the main catalog without stars, the fresh catalog, the hub index and the semantic
+index (if it was built). They start as soon as the model answers and run, at most four scans at a time, while its
+queries wait for the network. All of them read the model's first query. With the relevance check on, the keyword channels
+also read your own text and the model's other queries: of each of these lists, the first two tools that are not among the
+first 25 rows are checked after the others (one that the check reads already is skipped, not replaced); at most 60 rows
+come from the channels.
 
 Without a model the semantic index (if it was built) takes part in the ranking instead of the two model questions.
 

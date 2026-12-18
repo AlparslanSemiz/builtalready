@@ -30,6 +30,9 @@ LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 4:17 PM."
         (LIMIT, datetime(2026, 12, 16, 16, 17, tzinfo=LOCAL)),
         ("usage limit, try again at 2:10 PM.", datetime(2026, 12, 17, 14, 10, tzinfo=LOCAL)),
         ("You've hit your limit · resets 2:10pm", datetime(2026, 12, 17, 14, 10, tzinfo=LOCAL)),
+        ("usage limit, try again at 3:00 PM.", NOW + timedelta(minutes=1)),  # this minute: ends now
+        ("usage limit, try again at 2:56 PM.", NOW + timedelta(minutes=1)),  # the answer came late
+        ("usage limit, try again at 2:55 PM.", datetime(2026, 12, 17, 14, 55, tzinfo=LOCAL)),
         ("hit your limit · resets 4pm (Europe/Istanbul)",
          datetime(2026, 12, 16, 13, 0, tzinfo=UTC)),
         ("try again at Dec 17th, 2026 4:17 PM.", datetime(2026, 12, 17, 16, 17, tzinfo=LOCAL)),
