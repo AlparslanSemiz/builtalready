@@ -8,8 +8,8 @@ maintainer has reviewed and approved it.
       what they do *not* need)
 - [ ] Packages: container images (for self-hosted services the image is what you install; only 5 of 25 READMEs name it, so
       another source is needed), Hex and pub.dev
-- [ ] More requests for the comparison "agent with and without the skill" (five so far), with the size of the own code as the
-      result
+- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
+      sentence of the skill on tasks it was not written for
 
 ## Works when a model is busy
 - [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
@@ -20,7 +20,8 @@ maintainer has reviewed and approved it.
 - [ ] More sources: PyPI, Go, Maven, Docker Hub, GitLab, Codeberg, MCP registries, VS Code and JetBrains marketplaces
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News
-- [ ] Weekly news: run it on a schedule, measure four weeks, keep only feeds that contribute
+- [ ] Weekly news: it runs every Monday since 21 December 2026 (workflow `news`); after four runs count per feed how many
+      of the shown tools only that feed named, and keep only feeds that contribute
 - [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
