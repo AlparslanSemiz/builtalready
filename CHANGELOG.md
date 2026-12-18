@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
+  and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
+
 ### Fixed
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
