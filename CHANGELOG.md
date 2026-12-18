@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
+  limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
+  an answer, the family is used again at once. You no longer need to delete the marker file by hand.
+
 ## [0.7.2] - 2026-12-17
 
 ### Changed
