@@ -29,6 +29,7 @@ from builtalready.infra import disk_cache, paths
 from builtalready.infra.net import Unavailable, read_json
 
 DEFAULT_S, MAX_S, RECHECK_S = 15 * 60, 7 * 24 * 3600, 3600
+JUST_PAST = timedelta(minutes=5)  # a clock time this little ago is the limit's end, not tomorrow
 LOCK = threading.RLock()  # `claim` reads and writes the marker in one step
 STATUS = re.compile(r"(?:API Error|status|code)\D{0,10}([45]\d\d)\b", re.I)
 LIMIT = re.compile(
@@ -190,8 +191,11 @@ def _plausible(end: datetime | None, now_: datetime) -> datetime | None:
 def parse_reset(message: str, now_: datetime) -> datetime | None:
     """End time in a limit message (pure; `now_` has a time zone): "try again at 4:17 PM",
     "resets 2:10pm (Europe/Istanbul)", "try again at Dec 17th, 2026 4:17 PM", "try again in
-    2 hours 5 minutes", "…|<epoch>". Without a zone `now_`'s zone is used; a past time means the
-    next day. None if it cannot be parsed or is implausible (past, beyond `MAX_S`)."""
+    2 hours 5 minutes", "…|<epoch>". Without a zone `now_`'s zone is used. A clock time up to
+    `JUST_PAST` ago is the end that the provider named, read after it passed (the message names
+    the minute, and the answer takes a while): the limit holds for one more minute. An older
+    clock time means the next day. None if it cannot be parsed or is implausible (past, beyond
+    `MAX_S`)."""
     if stamp := STAMP.search(message):
         return _plausible(datetime.fromtimestamp(int(stamp[1]), UTC), now_)
     if inside := INSIDE.search(message):
@@ -215,6 +219,8 @@ def _from_clock(clock: re.Match[str], now_: datetime) -> datetime | None:
     local = now_.astimezone(_zone(clock["zone"]) or now_.tzinfo)
     if not clock["month"]:
         candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if timedelta(0) <= local - candidate < JUST_PAST:  # the answer came late: ends now
+            return local + timedelta(minutes=1)
         return candidate if candidate > local else candidate + timedelta(days=1)
     if (month := MONTHS.get(clock["month"][:3].lower())) is None:
         return None

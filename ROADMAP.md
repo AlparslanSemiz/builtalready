@@ -12,12 +12,11 @@ people come last.
       search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
       maintainer's own agent profiles
 - [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
-      it in 7 of 19 trial runs. For a month, real use is graded by hand every week from the history and the agents' own
-      session logs; only a rule that proves right there moves into `history`
+      it in 9 of 28 trial runs, although the skill asks for it. Next: the plugin reminds once, at the end of a session
+      that searched and noted no choice. For a month, real use is also graded by hand every week from the history and the
+      agents' own session logs; only a rule that proves right there moves into `history`
 - [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
       (`builtalready history`) go into the exam, so that it keeps growing
-- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
-      sentence of the skill on tasks it was not written for
 
 ## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
