@@ -15,13 +15,13 @@ the channel files or without the embeddings package, the result equals one witho
 channels."""
 
 import contextlib
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Sequence
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core import hub_text
 from builtalready.core.parsing import Candidate, empty_candidate, is_repo
 from builtalready.infra.net import NotApplicable
-from builtalready.search import channels
+from builtalready.search import channels, prescan
 from builtalready.sources import catalog, enrich, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
@@ -29,14 +29,13 @@ UNSEEN = 3  # at most in the "unverified" line under the table
 NEIGHBORS_OF_TOP, NEIGHBORS_PER = 2, 3  # leading candidates with neighbors; neighbors per candidate
 # pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
 Mode = Literal["", "pool", "deep", "check"]
-Scanned = tuple[dict[str, list[Candidate]], dict[str, str]]  # channel lists, notes
 
 
 class Prepared(NamedTuple):
     """The part that is prepared without touching the product list: channel lists for the pool
     (with the verified new name, none dropped), the candidates for the slots, the unverified
     ones (`{name, url}`), verification notes, repositories not found on GitHub, renames (new
-    name -> old names) and channel notes."""
+    name -> old names), channel notes and the pool lists of the other queries."""
 
     lists: dict[str, list[Candidate]]
     selected: list[Candidate]
@@ -45,6 +44,7 @@ class Prepared(NamedTuple):
     absent: list[str]
     alias: dict[str, set[str]]
     not_applicable: dict[str, str]
+    others: tuple[prescan.Lists, ...] = ()  # pool lists of the other queries (`prescan`)
 
 
 def identity(candidate: Candidate) -> str:
@@ -141,44 +141,41 @@ def _select(
         verification.verify([from_channel[name] for name in to_examine])
 
 
-class Ahead:
-    """The channel lists of a query, computed while the model queries still run: the channels are
-    local files, the model queries wait for the network."""
-
-    def __init__(self, embedded: bool) -> None:
-        self.embedded = embedded  # with the embeddings channel
-        self.running: dict[str, Future[Scanned]] = {}
-
-    def start(self, query: str) -> None:
-        """Begin in the background."""
-        executor = ThreadPoolExecutor(1)
-        self.running[query] = executor.submit(_scan, query, self.embedded)
-        executor.shutdown(wait=False)  # the job itself still runs
-
-    def lists(self, query: str) -> Scanned:
-        """The lists and notes of the query, waited for or computed now."""
-        ready = self.running.get(query)
-        return ready.result() if ready else _scan(query, self.embedded)
-
-
-def _scan(query: str, embedded: bool) -> Scanned:
-    not_applicable: dict[str, str] = {}
-    return channels.channels(query, not_applicable, embedded), not_applicable
-
-
-def prepare(scanned: Scanned, candidates: list[Candidate]) -> Prepared:
+def prepare(
+    scanned: prescan.Scanned, candidates: list[Candidate], others: Sequence[prescan.Lists] = ()
+) -> Prepared:
     """Slot selection and verification of the channel lists; `candidates` is the list of the
-    product (only read). In the pool lists an unverified catalog candidate gets the stale metrics
-    of the catalog (no network)."""
+    product (only read). The lists of the other queries (`others`) only go to the pool."""
     found, not_applicable = scanned
-    lists = {
-        channel: [candidate | {"extra_channel": True} for candidate in channel_list]
-        for channel, channel_list in found.items()
-    }
+    lists = _tagged(found)
     listed, verification = {candidate["name"].lower() for candidate in candidates}, Verification()
     top = {candidate["name"].lower() for candidate in candidates[: channels.FIRST]}
     selected = _select(top, listed, lists, verification)
     visible = _visible(lists, verification, {identity(candidate) for candidate in candidates})
+    pool = [_for_pool(each, verification, listed) for each in (lists, *map(_tagged, others))]
+    return Prepared(
+        pool[0],
+        selected,
+        visible,
+        verification.notes,
+        verification.absent,
+        verification.alias,
+        not_applicable,
+        tuple(pool[1:]),
+    )
+
+
+def _tagged(found: prescan.Lists) -> prescan.Lists:
+    """Channel candidates carry `extra_channel` (see the module text)."""
+    return {
+        channel: [candidate | {"extra_channel": True} for candidate in channel_list]
+        for channel, channel_list in found.items()
+    }
+
+
+def _for_pool(lists: prescan.Lists, verification: Verification, listed: set[str]) -> prescan.Lists:
+    """Pool lists: an examined candidate in its verified form or dropped; an unverified catalog
+    candidate gets the stale metrics of the catalog (no network)."""
     pool = {
         channel: verification.apply(channel_list, False, listed)
         for channel, channel_list in lists.items()
@@ -187,15 +184,7 @@ def prepare(scanned: Scanned, candidates: list[Candidate]) -> Prepared:
         catalog.fill_from_catalog(
             {candidate["name"].lower(): candidate for candidate in channel_list}, ()
         )
-    return Prepared(
-        pool,
-        selected,
-        visible,
-        verification.notes,
-        verification.absent,
-        verification.alias,
-        not_applicable,
-    )
+    return pool
 
 
 def _visible(
@@ -233,15 +222,18 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
     )
 
 
-def add(result: dict[str, Any], query: str, mode: Mode = "", ahead: Ahead | None = None) -> None:
+def add(
+    result: dict[str, Any], query: str, mode: Mode = "", ahead: prescan.Ahead | None = None
+) -> None:
     """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
     neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
-    the relevance check; `deep` and `check` use the embeddings channel too."""
-    ahead = ahead or Ahead(mode in ("deep", "check"))
-    prepared = prepare(ahead.lists(query), list(result["candidates"]))
+    the relevance check, then those of the other queries (`prescan.Ahead.others`); `deep` and
+    `check` use the embeddings channel too."""
+    ahead = ahead or prescan.Ahead(mode in ("deep", "check"))
+    prepared = prepare(ahead.lists(query), list(result["candidates"]), ahead.others())
     _place(result, prepared)
     if mode:
-        channels.into_pool(result, prepared.lists, for_check=mode in ("check", "deep"))
+        channels.into_pool(result, prepared.lists, mode in ("check", "deep"), prepared.others)
     if mode in ("pool", "deep"):
         add_neighbors(result)
 

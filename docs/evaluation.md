@@ -106,6 +106,50 @@ empty caches and Claude for both model questions: median 28.6 s before and 16.8 
 same recorded answers of the model both versions return the same candidates in the same order. This is a measurement of the
 developer on one Mac, not a sealed exam; the missed limit stays in the table above.
 
+### The local files read every query of the model, and ten needs from real use, the code after 0.8.1
+
+18 December 2026. In a quick search the local catalogs and the hub index now also read your own text and every query the
+model wrote. On 124 recorded quick searches this brought the right tool into the relevance check for 2 more questions and
+took none out. Whether it may do harm was decided by a new sealed set: 50 needs by an author who had never seen the tool's
+output (30 lesser-known tools, 12 known ones, 8 needs without a tool). The same questions ran once with the code before
+and once with the change, both model families open; the limits were written down before.
+
+| Measured | Before | With the change | Limit | |
+|---|---|---|---|---|
+| lesser-known (30): right tool in the top 3 | 30 | 30 | 20 | passed |
+| lesser-known (30): right tool in the top 10 | 30 | 30 | 23 | passed |
+| known (12): right tool first | 12 | 12 | 9 | passed |
+| known (12): right tool in the top 3 | 12 | 12 | 11 | passed |
+| questions in the top 3 before and not with the change | | 0 | at most 1 | passed |
+| questions in the top 3, with the change minus before | | 0 | at least 0 | passed |
+| median of a search | 20.5 s | 10 s | 20 s, and at most 1.5 s slower | passed, but see below |
+
+What the numbers do not say: the set did not separate the two versions. The code before already had every right tool in the
+top 3 (41 of 42 first), so the run shows that the change does no harm and nothing about its gain; the gain is the replay
+number above. Why this set was so much easier than the earlier ones (40 of 45 in the top 3 the day before) is not studied
+yet. The times do not compare the code: the change ran second and found the model's answers in the cache; 20.5 s is the
+median with a model that has to answer. In two of the eight needs without a tool one candidate in the first ten was
+marked as doing the job, with both versions.
+
+The first set from real use ran the same day: ten needs out of the 31 different searches that were really typed into the
+tool that week, with a list of right tools by an author who did not see the tool's results. Quick search, once, limits
+written down before.
+
+| Measured | Result | Limit | |
+|---|---|---|---|
+| right tool first | 10 of 10 | 6 | passed |
+| right tool in the top 3 | 10 of 10 | 8 | passed |
+| right tool in the top 10 | 10 of 10 | 9 | passed |
+| questions with a tool that breaks a condition in the top 3 | 2 | at most 1 | **missed** |
+| median of a search | 16 s | 20 s | passed |
+
+The two questions: a secrets manager whose short-lived credentials need a paid license stood third (a quick search reads
+names and descriptions only), and a Go program stood third for a need that asks for a Python library; the list marks that
+one as doing only a part of the job, and only one tool did all of it. Seen in the same results and not counted by any
+limit: in four of the ten lists a repository with 0 to 25 stars stands among the first five, between tools that thousands
+use, because the relevance check orders by how well the description fits. Repositories that GitHub has renamed since the
+catalog froze were listed under today's name in all eight cases of the list of right tools.
+
 ### Exclusions that READMEs do not state, the code after 0.7.2
 
 18 December 2026. A study of every miss of the finished exams (48 in the newest run of each set) asked whether a tool is

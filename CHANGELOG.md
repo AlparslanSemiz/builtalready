@@ -25,6 +25,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   registry page. `builtalready --help` lists the command.
 
 ### Changed
+- A quick search with a model now also reads the local catalogs and the hub index with your own text and every query the
+  model wrote, not only with the model's first query. Of each of these lists, the first two tools that are not among the
+  first 25 rows go to the relevance check after the others (a tool that the check reads already is skipped, not replaced),
+  so a tool that only your words or a later model query describe can still reach the list. On 124 recorded quick searches
+  this brought the right tool into the check for 2 more questions, added 14 tools to the check on average and took none
+  out. The scans read local files only, at most four at a time, while the model's queries wait for the network; with the
+  relevance check off (`BUILTALREADY_RELEVANCE=0`) and in a deep search nothing changes.
 - The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
 - The language filter `javascript` (the word "javascript" or "node" in a query) also keeps TypeScript repositories, in GitHub
   search (`language:javascript language:typescript`), the catalog, the fresh catalog and the need texts; `typescript` still

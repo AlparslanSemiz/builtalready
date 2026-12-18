@@ -22,6 +22,8 @@ from builtalready.core.output_types import Match
 from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
+# rows of the extra channels after the first `CHECKED` (today's pool, then the other queries')
+EXTRA = 60
 TIMEOUT = 25  # seconds per family
 HELPFUL = ("yes", "part")
 JUDGED_MIN, JUDGED_MAX, UNSCREENED_MAX = 8, 30, 60  # candidates for the judge of a deep search
@@ -60,10 +62,20 @@ def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
 
 
 def pool(result: dict[str, Any]) -> list[dict[str, Any]]:
-    """The first `CHECKED` candidates and those of the extra channels (`channel_pool`)."""
+    """The first `CHECKED` candidates, then in list order those of the extra channels
+    (`channel_pool`) and those that the channels found for the other queries of the run
+    (`channel_others`): each once, at most `EXTRA`."""
     first, others = result["candidates"][:CHECKED], result["candidates"][CHECKED:]
-    wanted = {name.lower() for name in result.get("channel_pool", [])}
-    return [*first, *(candidate for candidate in others if candidate["name"].lower() in wanted)]
+    seen: set[str] = set()
+    extra = []
+    for key in ("channel_pool", "channel_others"):
+        wanted = {name.lower() for name in result.get(key, [])}
+        for candidate in others:
+            name = candidate["name"].lower()
+            if name in wanted and name not in seen:
+                seen.add(name)
+                extra.append(candidate)
+    return [*first, *extra[:EXTRA]]
 
 
 def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:

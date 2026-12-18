@@ -18,7 +18,7 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
-from builtalready.search import registry_match, semantic, slots
+from builtalready.search import prescan, registry_match, semantic, slots
 from builtalready.sources import (
     catalog,
     deps_dev,
@@ -84,9 +84,11 @@ def scan(
     def single(variant: str) -> Result:
         return _scan(data, variant, area, starred)
 
-    with run_scope(), search_budget.record() as budget:
-        judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
-        ahead = slots.Ahead(embedded=plan.deep or not judged)
+    judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
+    # a quick search with the relevance check: the keyword channels read every query of the run
+    checked = not judged and relevance.is_enabled()
+    ahead = prescan.Ahead(plan.deep or not judged, query if checked else "")
+    with run_scope(), search_budget.record() as budget, ahead:
         if not plan.off and (plan.given is not None or judged or expansion.needs_model(query)):
             # the original query leaves a share of the search budget to the sub-queries
             with search_budget.with_model(query):
@@ -118,7 +120,7 @@ def _unresolved(result: Result) -> None:
         result["unresolved_names"] = names
 
 
-def _verify(result: Result, plan: expansion.ModelPlan, ahead: slots.Ahead, depsdev: bool) -> None:
+def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, depsdev: bool) -> None:
     """The steps after the search: web search and judge (if asked for), today's measures, extra
     channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
     query = result["query"]
