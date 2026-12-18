@@ -119,16 +119,19 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
     """(name guesses for the pool, unreadable count, tried on GitHub but not added). The guesses
     found in the catalogs or live, plus `owner/name` guesses outside them that GitHub has and
     the gate admits (`live_names`, the same check as the quick search; batched, else by REST;
-    added with source "model"). A 404 is made up and a refused one is not a tool for the pool:
-    neither is a gap; only unreadable ones count. Verified guesses count once in the coverage
-    denominator, in the pool."""
+    added with source "model"; a guess that the first check answered is not read again). A 404 is
+    made up and a refused one is not a tool for the pool: neither is a gap; only unreadable ones
+    count. Verified guesses count once in the coverage denominator, in the pool."""
     guess = result.get("name_guesses") or {}
     found = list(guess.get("found", []))
     seen = {item.lower() for item in found} | {
         str(item["name"]).lower() for item in result["candidates"]
     }
+    seen_live = {str(item).lower() for item in guess.get("checked", [])}  # answered already
     outside = [
-        item for item in guess.get("given", []) if is_repo(item) and item.lower() not in seen
+        item
+        for item in guess.get("given", [])
+        if is_repo(item) and item.lower() not in seen | seen_live
     ]
     if not outside:
         return found, 0, 0
@@ -143,7 +146,8 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
         if candidate["name"].lower() not in seen:
             seen.add(candidate["name"].lower())
             result["candidates"].append(candidate | {"sources": ["model"]})
-        found.append(candidate["name"])
+        if candidate["name"].lower() not in {item.lower() for item in found}:
+            found.append(candidate["name"])
     unread = sum(item.lower() not in checked.settled() for item in outside)
     return found, unread, len(outside) - len(admitted)
 

@@ -214,8 +214,8 @@ def expand(
     extras, checked = _queries(suggested, scan, result)
     resolve = functools.partial(named.resolve, loose=with_spec, checked=checked)
     names = _name_guess(query, suggested, result, resolve)
-    # what no local catalog holds and GitHub did not answer for: `name_guesses.unresolved`
-    result["model_names"] = [n for n in suggested["names"] if n.lower() not in checked.settled()]
+    # for `name_guesses.unresolved`; a name that GitHub does not have is not listed
+    result["model_names"] = [n for n in suggested["names"] if n.lower() not in checked.missing]
     render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
     found = {candidate["name"].lower(): candidate for candidate in names}
     catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out
@@ -227,6 +227,7 @@ def expand(
         result["name_guesses"] = {
             "given": suggested["names"],
             "found": [candidate["name"] for candidate in names],
+            "checked": sorted(checked.settled()),  # the judge does not read them again
         }
     _finish(result, extras, suggested, (len(names), note, family, failed))
     return result

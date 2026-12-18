@@ -39,7 +39,7 @@ NONE = Checked({}, [], {})
 def check(names: Sequence[str], rest: bool = False) -> Checked:
     """Read the `owner/name` guesses live (batched; with `rest` the rest one by one by REST) and
     sort them by the gate."""
-    wanted = list(dict.fromkeys(name for name in names if parsing.is_repo(name)))
+    wanted = list({name.lower(): name for name in names if parsing.is_repo(name)}.values())
     repos = batched(wanted)
     if rest:
         repos |= _by_rest([name for name in wanted if name not in repos])
@@ -88,24 +88,41 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
 
 
 def _read(names: Sequence[str]) -> dict[str, Repo]:
-    """One GraphQL request; a failed request gives nothing (the names stay unread)."""
-    data, found = github_batch.graphql(github_batch.query(names)), {}
+    """One GraphQL request; a failed request gives nothing (the names stay unread). Only a
+    NOT_FOUND error of its alias makes a name missing; a null node for another reason (FORBIDDEN,
+    a rate limit) leaves it unread. What arrives replaces the record on disk."""
+    whole, found = github_batch.answer(github_batch.query(names)), {}
+    data = whole.get("data")
+    data = data if isinstance(data, dict) else {}
+    gone = _not_found(whole.get("errors"))
     for i, name in enumerate(names):
-        path, node = f"repos/{name}", data.get(f"r{i}", False)
-        if node is None:  # NOT_FOUND
-            try:
-                github_batch.persistent(path, False, _gone)
-            except Unavailable:
-                found[name] = None
+        path, node = f"repos/{name}", data.get(f"r{i}")
+        if node is None and f"r{i}" in gone:
+            github_batch.store(path, None)
+            found[name] = None
         elif isinstance(node, dict):
             try:
                 text = json.dumps(github_batch.rest_shape(node), ensure_ascii=False)
             except FORMAT_ERRORS:
                 continue
-            github_batch.persistent(path, False, lambda text=text: text)  # to disk
+            github_batch.store(path, text)
             disk_cache.put(github_batch.key(path, None, False), text)  # and for this run
             found[name] = json.loads(text)
     return found
+
+
+def _not_found(errors_: object) -> set[str]:
+    """The aliases that GitHub answered NOT_FOUND for."""
+    if not isinstance(errors_, list):
+        return set()
+    return {
+        str(error["path"][0])
+        for error in errors_
+        if isinstance(error, dict)
+        and error.get("type") == "NOT_FOUND"
+        and isinstance(error.get("path"), list)
+        and error["path"]
+    }
 
 
 def _by_rest(names: Sequence[str]) -> dict[str, Repo]:
@@ -114,10 +131,13 @@ def _by_rest(names: Sequence[str]) -> dict[str, Repo]:
     found: dict[str, Repo] = {}
     for name, future in zip(names, concurrency.run_concurrently(reads), strict=True):
         try:
-            found[name] = _record(future.result())
+            record = _record(future.result())
         except errors.ERRORS as error:
             if enrich.is_not_found(error):
                 found[name] = None
+            continue
+        if "fork" in record:  # a cached GraphQL record of before may lack it: not read
+            found[name] = record
     return found
 
 
@@ -130,7 +150,3 @@ def _record(text: str) -> dict[str, Any]:
 
 def _not_on_disk() -> str:
     raise Unavailable("not on disk")
-
-
-def _gone() -> str:
-    raise Unavailable("not on GitHub", None, net.Http(404))

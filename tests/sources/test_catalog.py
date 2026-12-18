@@ -269,6 +269,21 @@ def test_a_name_the_catalog_lacks_is_found_in_the_fresh_catalog(with_model, fres
     found = catalog_names.resolve_names(["t/one", "two", "caddyserver/caddy", "x/none"])
     assert [a["name"] for a in found] == ["t/one", "t/two", "caddyserver/caddy"]
     assert catalog_names.resolve_names(["t/one"], path=with_model) == []  # one file asked for
-    # with a spec the frozen catalog alone: the fresh file also holds other names of its rows
-    assert need_spec.resolve_names(["t/one"], [], True) == []
     assert [a["name"] for a in need_spec.resolve_names(["t/one"], [])] == ["t/one"]
+    assert need_spec.resolve_names(["t/one"], [], True) == []  # nor by its bare name ("one")
+
+
+def test_with_a_spec_an_older_name_in_the_fresh_catalog_does_not_replace_the_catalog_row(
+    with_model, tmp_path, monkeypatch
+):
+    """The fresh file also holds other names of catalog repositories (here an older name of
+    caddy): with a spec a wrong `owner/name` finds the catalog's row by its bare name, as before;
+    without a spec the exact name is taken from the fresh file."""
+    path = tmp_path / "fresh-old-names.db"
+    row = (1, "old-owner/caddy", "web server", None, 900, "mit", "Go", "2026-11-01", 0)
+    catalog_builder.write(path, [row], {}, {"date": "2026-12-01"})
+    monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(path))
+    spec = need_spec.resolve_names(["old-owner/caddy"], [], True)
+    assert [a["name"] for a in spec] == ["caddyserver/caddy"]
+    plain = need_spec.resolve_names(["old-owner/caddy"], [])
+    assert [a["name"] for a in plain] == ["old-owner/caddy"]

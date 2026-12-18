@@ -78,6 +78,16 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     return text
 
 
+def store(path: str, text: str | None) -> None:
+    """Write repo measures to disk over an older record, or with None GitHub's "missing" over it
+    (`persistent` keeps a fresh record; the live check reads fields that older records lack)."""
+    if (file := _file(path, False)) is None:
+        return
+    keep, drop = (".missing", ".txt") if text is None else (".txt", ".missing")
+    disk_cache.write(file.with_suffix(keep), text or "")
+    file.with_suffix(drop).unlink(missing_ok=True)
+
+
 def rest_shape(repo: dict) -> dict:
     """GraphQL repo node to the fields of a REST repo object that `parsing.candidate_from_repo`
     reads (as in REST: the open count is open issues + open PRs, topics are sorted by name)."""
@@ -135,6 +145,13 @@ def query(names: Sequence[str], body: str | None = None) -> str:
 
 def graphql(text_query: str) -> dict:
     """One GraphQL request: `data` (also on a partial error) or {} if the request failed."""
+    data = answer(text_query).get("data")
+    return data if isinstance(data, dict) else {}
+
+
+def answer(text_query: str) -> dict:
+    """One GraphQL request: the whole answer, with `errors` (each names its alias in `path` and
+    its `type`, such as NOT_FOUND); {} if the request failed."""
     with net.in_turn():
         try:
             text = github_cli.gh(
@@ -147,10 +164,10 @@ def graphql(text_query: str) -> dict:
             text = str(getattr(error, "output", "") or "")
     COUNTER["graphql"] += 1
     try:
-        data = read_json(text)["data"]
+        whole = read_json(text)
     except (Unavailable, *FORMAT_ERRORS):
         return {}
-    return data if isinstance(data, dict) else {}
+    return whole if isinstance(whole, dict) else {}
 
 
 def _in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:

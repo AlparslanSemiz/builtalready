@@ -40,7 +40,7 @@ sequenceDiagram
     end
     par
         M->>S: the suggested search terms
-        M->>S: suggested names: in the catalogs; an owner/name they lack is read on GitHub (one batched request per 5) and must pass the gate
+        M->>S: suggested names: in the catalogs; an owner/name the frozen catalog lacks is read on GitHub (one batched request per 5 names, at most 2) and must pass the gate
     end
     S->>P: candidates, merged by repository
     P->>S: fresh metrics, downloads, dependents, scorecard

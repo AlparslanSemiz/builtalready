@@ -203,7 +203,8 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
         if path in ("repos/o/real", "repos/o/old"):  # o/old is archived: the gate refuses it
             name = path.removeprefix("repos/")
             return json.dumps({"full_name": name, "html_url": f"https://github.com/{name}",
-                               "stargazers_count": 300, "archived": name == "o/old"})  # fmt: skip
+                               "stargazers_count": 300, "archived": name == "o/old",
+                               "fork": False})  # fmt: skip
         if path == "repos/o/quota":
             raise pipeline.Unavailable("HTTP", None, net.Http(503))
         raise pipeline.Unavailable("gh: Not Found", None, net.Http(404))
@@ -330,11 +331,20 @@ def test_every_id_of_the_largest_pool_fits_the_schema():
 
 
 def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypatch):
-    repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 50}
+    repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 50,
+            "fork": False}  # fmt: skip
     monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
     s: dict[str, Any] = result() | {"name_guesses": {"given": ["old/good"], "found": []}}
     assert judge.name_guesses(s) == (["o/good"], 0, 0)
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
+    s = result() | {"name_guesses": {"given": ["old/good"], "found": ["o/good"]}}
+    assert judge.name_guesses(s)[0] == ["o/good"]  # each repository once
+
+
+def test_the_judge_does_not_read_again_what_the_first_check_answered(with_model, monkeypatch):
+    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: pytest.fail("read"))
+    guesses = {"given": ["o/gone", "o/small"], "found": [], "checked": ["o/gone", "o/small"]}
+    assert judge.name_guesses(result() | {"name_guesses": guesses}) == ([], 0, 0)
 
 
 def test_limitation_at_the_end_of_the_readme_reaches_the_prompt(with_model, monkeypatch):

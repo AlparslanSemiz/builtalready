@@ -1,8 +1,9 @@
-"""The model's `owner/name` guesses that the local catalogs lack are read live in the batched
+"""The model's `owner/name` guesses that the frozen catalog lacks are read live in the batched
 GraphQL request (a fake `gh` here): a confirmed repository that passes the gate stands where the
-model named it and is not swapped for a namesake; a refused or missing one is dropped and is not
-"unverified"; with nothing unmatched no request goes out; with the batched read off the old way
-stays."""
+model named it and is not swapped for a namesake; a refused one goes the old way, a missing one is
+not "unverified", and neither is an exact hit in the fresh catalog; only NOT_FOUND means missing;
+what arrives replaces the disk record; with nothing unmatched no request goes out; with the batched
+read off the old way stays."""
 
 import json
 import re
@@ -17,9 +18,10 @@ from builtalready.sources import github_batch
 
 RECENT, OLD = "2026-12-01T00:00:00Z", "2020-01-01T00:00:00Z"
 NEED = "I need a web server that gets TLS certificates on its own"
+FORBIDDEN = "FORBIDDEN"  # a node value: null with a FORBIDDEN error
 
 
-def node(name, parent=None, stars=500, pushed=RECENT):
+def node(name, parent=None, stars=300, pushed=RECENT):
     """A GraphQL repository node; with `parent` a fork."""
     return {"nameWithOwner": name, "url": f"https://github.com/{name}", "description": "web server",
             "stargazerCount": stars, "pushedAt": pushed, "isArchived": False,
@@ -33,8 +35,9 @@ LIVE_PARENT = DEAD_PARENT | {"pushedAt": "2026-12-10T00:00:00Z"}
 
 @pytest.fixture
 def graphql(with_model, tmp_path, monkeypatch):
-    """The batched read is on (disk directory, `gh` present); GitHub answers from `nodes` (a name
-    that is absent is NOT_FOUND). Returns (nodes, the queries sent)."""
+    """The batched read is on (disk directory, `gh` present); GitHub answers from `nodes`: a name
+    that is absent is NOT_FOUND, `FORBIDDEN` is a null node for another reason. Returns (nodes,
+    the queries sent)."""
     (tmp_path / "repos").mkdir()
     monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path / "repos")
     monkeypatch.setattr(net, "is_installed", lambda: True)
@@ -43,10 +46,15 @@ def graphql(with_model, tmp_path, monkeypatch):
     def gh(*arg, **_):
         queries.append(arg[-1])
         asked = re.findall(r'repository\(owner: "([^"]+)", name: "([^"]+)"\)', arg[-1])
-        data = {f"r{i}": nodes.get(f"{owner}/{name}") for i, (owner, name) in enumerate(asked)}
-        output = json.dumps({"data": data})
-        if None in data.values():  # as `gh` does on a partial error
-            raise subprocess.CalledProcessError(1, ["gh"], output=output, stderr="NOT_FOUND")
+        found = [nodes.get(f"{owner}/{name}") for owner, name in asked]
+        data = {
+            f"r{i}": value if isinstance(value, dict) else None for i, value in enumerate(found)
+        }
+        problems = [{"type": value or "NOT_FOUND", "path": [f"r{i}"]}
+                    for i, value in enumerate(found) if not isinstance(value, dict)]  # fmt: skip
+        output = json.dumps({"data": data, "errors": problems})
+        if problems:  # as `gh` does on a partial error
+            raise subprocess.CalledProcessError(1, ["gh"], output=output, stderr="error")
         return output
 
     monkeypatch.setattr(github_batch.github_cli, "gh", gh)
@@ -57,34 +65,87 @@ def names(found):
     return [candidate["name"] for candidate in found]
 
 
+def check(guesses):
+    with disk_cache.run_scope():
+        return named.check(guesses)
+
+
 def test_a_maintained_fork_is_not_swapped_for_its_namesake(graphql):
     nodes, queries = graphql
     nodes["fork/caddy"] = node("fork/caddy", DEAD_PARENT)
-    nodes["stale/caddy"] = node("stale/caddy", LIVE_PARENT)
-    guesses = ["stale/caddy", "fork/caddy"]
-    assert names(need_spec.resolve_names(guesses, [], True)) == ["caddyserver/caddy"]  # old way
-    with disk_cache.run_scope():
-        checked = named.check([*guesses, "wrong/caddy"])
-    found = named.resolve(guesses, [], True, checked)
-    # the stale fork is refused, not retried by its bare name; the maintained one stands
-    assert names(found) == ["fork/caddy"] and found[0]["stars"] == 500
-    assert list(checked.refused) == ["stale/caddy"] and len(queries) == 1
-    # a guess that GitHub does not have is not confirmed: it is still tried by its bare name
+    assert names(need_spec.resolve_names(["fork/caddy"], [], True)) == ["caddyserver/caddy"]
+    checked = check(["fork/caddy", "wrong/caddy"])
+    found = named.resolve(["fork/caddy"], [], True, checked)
+    assert names(found) == ["fork/caddy"] and found[0]["stars"] == 300 and len(queries) == 1
+    # a guess that GitHub does not have still gets the bare name with the spec on
     assert names(named.resolve(["wrong/caddy"], [], True, checked)) == ["caddyserver/caddy"]
 
 
-def test_a_quick_search_keeps_a_confirmed_guess_and_does_not_list_a_404(graphql):
+def test_a_refused_guess_goes_the_old_way(graphql):
+    """A wrong owner that someone owns with 2 stars: with the spec on, the bare name finds the
+    catalog's tool as on main; without the spec the name stays among the unverified ones."""
+    nodes, _ = graphql
+    nodes["randomuser/caddy"] = node("randomuser/caddy", stars=2)
+    checked = check(["randomuser/caddy"])
+    assert list(checked.refused) == ["randomuser/caddy"]
+    assert names(named.resolve(["randomuser/caddy"], [], True, checked)) == ["caddyserver/caddy"]
+    assert named.resolve(["randomuser/caddy"], [], False, checked) == []
+
+
+def test_a_name_github_does_not_have_or_refuses_is_no_exact_hit_in_the_fresh_catalog(
+    graphql, fresh
+):
+    nodes, _ = graphql
+    nodes["t/two"] = node("t/two", stars=3)
+    nodes["t/three"] = FORBIDDEN
+    checked = check(["t/one", "t/two", "t/three"])  # t/three: not read
+    assert checked.missing == ["t/one"] and list(checked.refused) == ["t/two"]
+    assert names(named.resolve(["t/one", "t/two"], [], False, checked)) == []
+    assert names(named.resolve(["t/three"], [], False, named.live_names.NONE)) == ["t/three"]
+
+
+def test_a_quick_search_keeps_a_confirmed_guess_and_lists_only_what_github_has(graphql):
     nodes, queries = graphql
     nodes["fork/caddy"] = node("fork/caddy", DEAD_PARENT)
+    nodes["other/tool"] = node("other/tool", stars=3)  # refused: under 10 stars
     suggestion = {"queries": [], "names": ["fork/caddy", "o/made-up", "caddy", "other/tool"]}
     s = {"query": NEED, "candidates": [], "sources_checked": ["hn"], "unavailable": {},
          "not_applicable": {}}  # fmt: skip
-    nodes["other/tool"] = node("other/tool", stars=3)  # refused: under 10 stars
     expansion.expand(NEED, lambda q: s, lambda prompt: suggestion)
     pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
     assert names(s["candidates"]) == ["fork/caddy", "caddyserver/caddy"]
     assert s["candidates"][0]["sources"] == ["model-name"]
-    assert "unresolved_names" not in s and len(queries) == 1  # GitHub answered for all three
+    assert s["unresolved_names"] == ["other/tool"] and len(queries) == 1  # not the 404
+
+
+def test_only_not_found_is_missing_and_nothing_else_is_kept(graphql):
+    nodes, queries = graphql
+    nodes["o/locked"] = FORBIDDEN
+    first = check(["o/locked", "o/gone"])
+    assert first.missing == ["o/gone"] and first.settled() == {"o/gone"}
+    second = check(["o/locked", "o/gone"])  # the 404 comes from disk; FORBIDDEN is asked again
+    assert second.missing == ["o/gone"] and len(queries) == 2 and '"locked"' in queries[1]
+    assert '"gone"' not in queries[1]
+
+
+def test_a_disk_record_without_the_fork_fields_is_replaced(graphql):
+    """Measures written before the fork fields were fetched are read again once and replaced,
+    also by GitHub's "missing" when the repository has gone since."""
+    nodes, queries = graphql
+    nodes["fork/caddy"] = node("fork/caddy", LIVE_PARENT)
+    for name in ("fork/caddy", "gone/caddy"):
+        old = json.dumps({"full_name": name, "stargazers_count": 300, "pushed_at": RECENT})
+        github_batch.persistent(f"repos/{name}", False, lambda old=old: old)
+    for _ in range(2):  # the second check reads both from disk
+        checked = check(["fork/caddy", "gone/caddy"])
+        assert list(checked.refused) == ["fork/caddy"] and checked.missing == ["gone/caddy"]
+    assert len(queries) == 1
+
+
+def test_names_in_other_case_are_asked_once(graphql):
+    _, queries = graphql
+    assert check(["O/Missing", "o/missing"]).missing == ["o/missing"]
+    assert len(re.findall(r"repository\(", queries[0])) == 1
 
 
 def test_no_request_when_every_guess_is_local_and_at_most_two_for_eight(graphql):
@@ -100,20 +161,17 @@ def test_with_the_batched_read_off_the_old_way_stays(with_model, monkeypatch):
     """As in the exam command: `gh` is there, but the batched read is not turned on."""
     monkeypatch.setattr(net, "is_installed", lambda: True)
     monkeypatch.setattr(github_batch.github_cli, "gh", lambda *_, **__: pytest.fail("gh call"))
-    with disk_cache.run_scope():
-        checked = named.check(["fork/caddy"])
+    checked = check(["fork/caddy"])
     assert checked == named.live_names.NONE
     found = named.resolve(["fork/caddy", "caddy"], [], True, checked)
     assert names(found) == names(need_spec.resolve_names(["fork/caddy", "caddy"], [], True))
     assert names(found) == ["caddyserver/caddy"]
 
 
-def test_a_disk_record_without_the_fork_fields_is_read_again(graphql):
-    """Measures written before the fork fields were fetched do not reach the gate as "no fork"."""
-    nodes, queries = graphql
-    nodes["fork/caddy"] = node("fork/caddy", LIVE_PARENT)
-    old = json.dumps({"full_name": "fork/caddy", "stargazers_count": 500, "pushed_at": RECENT})
-    github_batch.persistent("repos/fork/caddy", False, lambda: old)
+def test_a_rest_record_without_the_fork_fields_is_not_taken_as_no_fork(with_model, monkeypatch):
+    """The judge's REST read can meet a cached GraphQL record of before: it is not read."""
+    old = json.dumps({"full_name": "fork/caddy", "stargazers_count": 300, "pushed_at": RECENT})
+    monkeypatch.setattr(named.live_names.remote_search, "read_github", lambda *_, **__: old)
     with disk_cache.run_scope():
-        checked = named.check(["fork/caddy"])
-    assert list(checked.refused) == ["fork/caddy"] and len(queries) == 1
+        checked = named.live_names.check(["fork/caddy"], rest=True)
+    assert checked.settled() == set()

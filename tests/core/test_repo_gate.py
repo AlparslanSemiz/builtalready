@@ -30,3 +30,17 @@ def test_a_fork_passes_only_if_it_continues_its_parent():
     archived = {"pushed_at": "2026-12-01T00:00:00Z", "archived": True}
     assert refusal(fork | {"parent": archived}, TODAY) is None  # the parent is archived
     assert refusal(fork | {"parent": None}, TODAY) is None  # the parent is gone
+
+
+def test_an_established_fork_passes_and_push_times_compare_as_instants():
+    fork = REPO | {
+        "fork": True,
+        "pushed_at": RECENT,
+        "parent": {"pushed_at": "2026-12-01T00:00:00Z"},
+    }
+    assert refusal(fork | {"stargazers_count": 500}, TODAY) is None  # established: 500 stars
+    assert refusal(fork | {"stargazers_count": 499}, TODAY) is not None
+    later = fork | {"pushed_at": "2026-12-01T00:00:00.500Z"}  # half a second after its parent
+    assert refusal(later, TODAY) is None
+    same = fork | {"pushed_at": "2026-12-01T01:00:00+01:00"}  # the same instant
+    assert refusal(same, TODAY) == "a fork not pushed after its live parent"

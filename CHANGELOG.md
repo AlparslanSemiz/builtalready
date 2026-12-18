@@ -45,19 +45,24 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 - A description made only of control or format characters was printed as an empty text; it is now `?`.
-- A tool that the model named as `owner/name` and the local catalog lacks (a maintained fork, a repository renamed or made
-  after the catalog froze, a small one) was lost: dropped in a quick search, and with a spec swapped for a namesake in the
-  catalog, often the dead parent (`collectiveidea/delayed_job` became `tobi/delayed_job`). Such names are now read on GitHub
-  in the batched request (at most 2 requests a search, at the same time as the model's queries; none when every name is
-  local). A repository that passes the gate stands where the model named it, under today's name; only a name that GitHub
-  did not confirm is still tried by its bare name. The gate: not archived, at least 10 stars, at least 50 stars or a push
-  within two years, and a fork only if its parent is archived or gone or the fork was pushed later. A name that GitHub does
-  not have, or that the gate refuses, is no longer listed as "named by the model, not checked". The judge's own check of
-  the model's names uses the same gate (before, it took any repository that exists). Measured with the 9 accepted forks and
-  the 7 repositories renamed after the dump as model names: today 16 of 16 are dropped in a quick search, and with a spec
-  5 are swapped and 5 dropped; after the change none is swapped, and 7 forks and 7 renamed ones resolve to the right
-  repository. The 2 forks refused are behind their live parent (a deep search used to admit them). Without the batched
-  read (the `exam` command, no `gh`) nothing changes: 98 recorded name lists resolve exactly as before.
+- A tool that the model named as `owner/name` and the frozen catalog lacks (a maintained fork, a repository renamed or
+  made after the catalog froze, a small one) was lost: dropped in a quick search, and with a spec swapped for a namesake in
+  the catalog, often the dead parent (`collectiveidea/delayed_job` became `tobi/delayed_job`). Such names are now read on
+  GitHub in the batched request, at the same time as the model's queries: at most 2 GraphQL requests a search (5 names a
+  request), none when every name is in the frozen catalog. A deep search's judge does not read again what this check
+  answered; when the batched read did not answer (no `gh`, the request failed) it reads the rest one by one by REST, at
+  most 8 requests, as before. A repository that passes the gate stands where the model named it, under today's name.
+  The gate: not archived, at least 10 stars, at least 50 stars or a push within two years, and a fork only with at least
+  500 stars, or pushed later than its parent, or with an archived or deleted parent (on 100 forks sorted by hand: 41 of
+  46 useful ones kept, 16 of 54 copies). Every other name is treated as before, except that a name GitHub does not have
+  is no longer listed as "named by the model, not checked", and neither it nor a refused one is taken from the fresh
+  catalog by its exact name. Only GitHub's NOT_FOUND counts as "does not exist"; another error leaves the name unread
+  and nothing is kept. The judge's own check of the model's names uses the same gate (before, it took any repository that
+  exists). Measured with the 9 accepted forks and the 7 repositories renamed after the dump as model names: before, all
+  16 were dropped in a quick search, and with a spec 5 were swapped and 5 dropped; now none is swapped, and 8 forks and 7
+  renamed ones resolve to the right repository. The fork refused (`theredsix/agent-browser-protocol`) is behind its live
+  parent with 489 stars (a deep search used to admit it). Without the batched read (the `exam` command, no `gh`) nothing
+  changes: 98 recorded name lists resolve exactly as before.
 - A tool stored only in the fresh catalog is now found by its name in a search without a spec.
 
 ## [0.8.1] - 2026-12-18
