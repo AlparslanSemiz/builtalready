@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import stat
+import sys
 import tempfile
 import threading
 import time
@@ -135,9 +136,9 @@ def read(
     path: Path, ttl: float | None, valid: Callable[[str], bool] | None = None
 ) -> tuple[str, float] | None:
     """The record text and its age in seconds, or None for a miss. A symlink, an unusual file,
-    a record dated in the future and one older than `ttl` are misses, and so is one that cannot
-    be opened. A record that is not UTF-8 or fails `valid` is deleted (the next read downloads it
-    again)."""
+    a record dated in the future and one older than `ttl` are misses. A record that cannot be
+    read, is not UTF-8 or fails `valid` is deleted (the next read downloads it again), unless it
+    was being replaced meanwhile (`_replaced_meanwhile`)."""
     delete_partials(path.parent)
     try:
         info = path.lstat()
@@ -149,14 +150,25 @@ def read(
     try:
         with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8") as f:
             text = f.read()
-    except OSError:  # deleted or locked while opening (pruning, another run, a Windows writer
-        return None  # that replaces it): a miss; keep what is there
+    except OSError as error:
+        if _replaced_meanwhile(error):  # a miss; keep what is there
+            return None
+        text = None
     except ValueError:  # including UnicodeDecodeError
         text = None
     if text is None or (valid is not None and not valid(text)):
         _delete(path)
         return None
     return text, age
+
+
+def _replaced_meanwhile(error: OSError) -> bool:
+    """Whether the open failed because another run deleted or replaces the record. Everywhere: it
+    is gone (pruning, another run). Windows also: permission denied, because a file that is
+    being replaced cannot be opened there. On POSIX permission denied means a broken record."""
+    if isinstance(error, FileNotFoundError):
+        return True
+    return sys.platform == "win32" and isinstance(error, PermissionError)
 
 
 def write(path: Path, text: str) -> str:

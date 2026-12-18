@@ -8,9 +8,11 @@ group, waits up to `TERMINATION_WAIT` for the whole group, then sends SIGKILL to
 Windows: the standard library has no tree kill (`Popen.kill` ends only the child). The child
 starts in a new process group, so a Ctrl-C in the console does not reach it (`kill_children`
 closes it), and `taskkill /T /F`, which ships with Windows, ends it with its descendants. There is
-no SIGTERM step: a console program has nothing it must answer, so it is ended at once. A
-descendant whose parent has already ended is no longer in the tree and is not found (`taskkill`
-follows the parent links)."""
+no SIGTERM step: a console program has nothing it must answer, so it is ended at once.
+Not covered on Windows: `taskkill` follows the parent links, so a descendant whose parent has
+already ended is not found, and when the child itself has ended, its descendants that still run
+are not looked for. A job object would close that gap; it is not built, because it needs
+`ctypes` code that cannot be verified beyond the test runner."""
 
 import contextlib
 import os
@@ -20,7 +22,7 @@ import signal
 import subprocess
 import sys
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 TERMINATION_WAIT = 2.0  # seconds from SIGTERM to SIGKILL (POSIX)
@@ -42,23 +44,31 @@ def group_options() -> dict[str, Any]:
     return {"start_new_session": True}
 
 
+def find(name: str) -> str | None:
+    """Where the program `name` is, or None; every lookup of a program goes through here.
+    POSIX: `shutil.which`. Windows: only the absolute folders of PATH, with the extensions of
+    PATHEXT; never the current directory or a relative entry, where a file from outside could
+    lie (`shutil.which` and `CreateProcess` look in the current directory first)."""
+    if sys.platform != "win32":
+        return shutil.which(name)
+    path = Path(name)
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    candidates = [path] if path.name != name else [Path(f) / path for f in folders if f]
+    # A path with a folder is looked up there only (no current directory; PATHEXT applies).
+    return next((hit for c in candidates if c.is_absolute() and (hit := shutil.which(c))), None)
+
+
 def program(command: list[str]) -> list[str]:
     """The command as it is started. POSIX: unchanged (exec looks the name up in PATH). Windows:
-    the name is looked up in the absolute folders of PATH with the extensions of PATHEXT
-    (`CreateProcess` would try only `.exe`, and the current directory first, where a file from
-    outside could lie); a batch file gets only plain arguments (`check_batch`). A missing program
-    raises `FileNotFoundError`, as `Popen` would."""
+    the program comes from `find` (`CreateProcess` would try only `.exe`, and the current
+    directory first) and a batch file gets only plain arguments (`check_batch`). A missing
+    program raises `FileNotFoundError`, as `Popen` would."""
     if sys.platform != "win32":
         return command
-    name = Path(command[0])
-    folders = os.environ.get("PATH", "").split(os.pathsep)
-    candidates = [name] if name.name != command[0] else [Path(f) / name for f in folders if f]
-    for candidate in candidates:
-        # A path with a folder is looked up there only (no current directory, PATHEXT applies).
-        if candidate.is_absolute() and (found := shutil.which(candidate)):
-            check_batch(found, command[1:])
-            return [found, *command[1:]]
-    raise FileNotFoundError(f"program not found: {command[0]}")
+    if (found := find(command[0])) is None:
+        raise FileNotFoundError(f"program not found: {command[0]}")
+    check_batch(found, command[1:])
+    return [found, *command[1:]]
 
 
 def check_batch(path: str, arguments: list[str]) -> None:
@@ -81,16 +91,24 @@ def close(processes: list[subprocess.Popen[str]]) -> None:
         _close_groups(processes)
 
 
+def taskkill_path(system_root: str) -> str:
+    """`taskkill.exe` in the system folder. An empty or relative SYSTEMROOT would make Windows
+    look the program up from the current directory: the default folder is used instead."""
+    root = system_root if PureWindowsPath(system_root).is_absolute() else r"C:\Windows"
+    return str(PureWindowsPath(root, "System32", "taskkill.exe"))
+
+
 def _end_trees(processes: list[subprocess.Popen[str]]) -> None:
     """Windows: `taskkill /T /F` from the system folder (not from PATH), then `Popen.kill` for a
     child that is still alive. A running child keeps its handle open, so its pid is not reused."""
-    taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+    taskkill = taskkill_path(os.environ.get("SYSTEMROOT", ""))
     for process in processes:
         if process.poll() is not None:
             continue
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
-                [str(taskkill), "/T", "/F", "/PID", str(process.pid)],
+                [taskkill, "/T", "/F", "/PID", str(process.pid)],
+                stdin=subprocess.DEVNULL,  # under `builtalready mcp` stdin is the protocol
                 capture_output=True,
                 timeout=TERMINATION_WAIT,
                 check=False,

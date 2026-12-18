@@ -12,10 +12,11 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import judging, render, spec_rules
-from builtalready.infra import json_schema, net, process
+from builtalready.infra import json_schema, net
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
 from builtalready.search import channels, pipeline, slots
 from builtalready.sources import search_budget
+from tests.platforms import CHILD_ENV
 
 SPEC = spec_rules.merge(
     {"job": "Lint markdown.", "must": [{"text": "lint markdown", "origin": "stated"}],
@@ -129,7 +130,7 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
         and "--no-session-persistence" in command
     )
     assert env.given == "prompt" and env.timeout == judge_calls.TIMEOUT == 90
-    assert set(env.variables) <= {*process.ENV_NAMES, *process.WINDOWS_ENV_NAMES}
+    assert set(env.variables) <= CHILD_ENV
     monkeypatch.setenv(judge_calls.MODEL, "opus")
     assert judge_calls.adapter() == (("claude",), "opus")
     monkeypatch.setattr(claude_cli, "execute", lambda *_: (1, "", "login TOKEN=secret"))

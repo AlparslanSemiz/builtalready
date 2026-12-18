@@ -294,10 +294,16 @@ def test_unfinished_writes_are_deleted_in_every_directory_on_write_and_on_read(t
         assert (tmp_path / lower / ".write-new.tmp").exists(), lower  # another run is writing
 
 
-@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
-def test_a_record_deleted_or_locked_while_opening_is_a_miss_and_stays(tmp_path, monkeypatch, error):
-    """If pruning or another run deletes the record between `lstat` and opening it, or a writer
-    holds it (Windows), it is a miss. What is there then is not deleted."""
+@pytest.mark.parametrize(
+    ("error", "stays"),
+    [(FileNotFoundError, True), (PermissionError, WINDOWS)],  # POSIX: an unreadable record goes
+)
+def test_a_record_deleted_or_replaced_while_opening_is_a_miss_and_stays(
+    tmp_path, monkeypatch, error, stays
+):
+    """If pruning or another run deletes the record between `lstat` and opening it, or (Windows)
+    another run replaces it, it is a miss and what is there is not deleted. On POSIX a record
+    that cannot be opened for another reason is deleted."""
     path = tmp_path / "k.json"
     path.write_text("{}", encoding="utf-8")
     original = os.open
@@ -308,4 +314,4 @@ def test_a_record_deleted_or_locked_while_opening_is_a_miss_and_stays(tmp_path, 
         return original(name, *a, **k)
 
     monkeypatch.setattr(disk_cache.os, "open", deleted_while_opening)
-    assert disk_cache.read(path, None) is None and path.exists()
+    assert disk_cache.read(path, None) is None and path.exists() == stays

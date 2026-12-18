@@ -12,11 +12,12 @@ import time
 import pytest
 
 from builtalready.cli import find
-from builtalready.infra import net, paths, process
+from builtalready.infra import net, paths
+from builtalready.infra.process_tree import UnsafeArgument
 from builtalready.llm import calls, claude_cli, codex_cli, expansion
 from builtalready.search import pipeline
 from builtalready.sources import catalog
-from tests.platforms import POSIX_MODES
+from tests.platforms import CHILD_ENV, POSIX_MODES
 
 SENTENCE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 SUGGESTION = {
@@ -189,8 +190,27 @@ def test_real_path_runs_codex_read_only(with_model, claude_fails, monkeypatch):
     command, env = commands[0]
     assert command[:4] == ["codex", "exec", "-s", "read-only"] and "--ephemeral" in command
     assert env.given == expansion.PROMPT + SENTENCE and env.timeout == expansion.DEFAULT_TIMEOUT
-    assert set(env.variables) <= {*process.ENV_NAMES, *process.WINDOWS_ENV_NAMES}
+    assert set(env.variables) <= CHILD_ENV
     assert [o.given for o in claude_fails] == [expansion.PROMPT + SENTENCE]  # once to Claude
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [FileNotFoundError(2, "No such file", "claude"), UnsafeArgument("claude.cmd is a batch file")],
+)
+def test_a_claude_that_cannot_start_is_a_failed_call_and_the_search_goes_on(
+    with_model, monkeypatch, refusal
+):
+    """Codex fails, Claude is not installed (or is a refused npm batch file on Windows): the
+    suggestion is unavailable with a short reason per family, no exception escapes."""
+    monkeypatch.setattr(codex_cli, "execute", lambda _c, _e: (1, "", "codex broke"))
+
+    def cannot_start(_command, _env):
+        raise refusal
+
+    monkeypatch.setattr(claude_cli, "execute", cannot_start)
+    with pytest.raises(expansion.ModelUnavailable, match="claude: claude did not run"):
+        expansion.suggest(SENTENCE)
 
 
 def cache_path(query=SENTENCE):

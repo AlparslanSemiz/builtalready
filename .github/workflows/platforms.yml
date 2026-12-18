@@ -2,6 +2,8 @@ name: platforms
 # Run by hand: the full test suite and the commands on Windows; does the Linux sandbox isolate on a
 # real kernel? Windows is also tested before every release (release.yml).
 on:
+  push:
+    branches: ["platform-probe"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +26,10 @@ jobs:
           uv run builtalready --no-model "markdown link checker"
           if ($LASTEXITCODE -notin 0, 3) { exit 1 } else { exit 0 }
       - name: The search was written to the history
-        run: uv run builtalready history
+        run: |
+          $history = uv run builtalready history
+          $history
+          if (-not ($history -match "searches: [1-9]")) { exit 1 }
   linux-sandbox:
     strategy:
       fail-fast: false

@@ -9,7 +9,13 @@ import time
 import pytest
 
 from builtalready.infra.process import ProcessTimeout, run
-from builtalready.infra.process_tree import UnsafeArgument, check_batch, program
+from builtalready.infra.process_tree import (
+    UnsafeArgument,
+    check_batch,
+    find,
+    program,
+    taskkill_path,
+)
 from builtalready.llm import codex_cli
 
 GRANDCHILD = (
@@ -55,5 +61,19 @@ def test_windows_finds_the_program_in_path_not_in_the_current_directory(tmp_path
     assert os.path.normcase(found) == os.path.normcase(tmp_path / "bin" / "tool.cmd")
     assert argument == "-x"
     monkeypatch.setenv("PATH", ".")
+    assert find("tool") is None  # what `status` reports and `gh` counts on
     with pytest.raises(FileNotFoundError):
         program(["tool"])
+
+
+@pytest.mark.parametrize(
+    ("root", "used"),
+    [
+        (r"D:\Win", r"D:\Win"),
+        ("", r"C:\Windows"),
+        ("Windows", r"C:\Windows"),
+        ("\\", r"C:\Windows"),
+    ],
+)
+def test_taskkill_comes_from_an_absolute_system_folder(root, used):
+    assert taskkill_path(root) == used + r"\System32\taskkill.exe"

@@ -50,6 +50,8 @@ and the test suite (MCP server included) passes there before every release. What
   web search of `--deep` runs with Codex only.
 - A model CLI installed as a `.cmd` file (npm) only gets arguments that `cmd.exe` cannot read as commands. Codex passes;
   Claude and Antigravity pass JSON on their command line and need their `.exe` builds (Claude's native installer).
+- A time box or Ctrl-C ends a model CLI with the processes it started, but not a process whose parent has already ended:
+  Windows finds descendants only through their running parents.
 - The model CLIs themselves have not been tried on Windows yet, because the test machines have no login.
 
 [WSL 2](https://learn.microsoft.com/windows/wsl/install) runs everything as on Linux. `builtalready status` says what is

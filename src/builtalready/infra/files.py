@@ -25,10 +25,9 @@ def parse_toml(payload: bytes) -> dict:
 
 def open_no_link(path: Path, flags: int, mode: int = 0o600) -> int:
     """`os.open` that refuses a symbolic link at `path` (`OSError`). POSIX: `O_NOFOLLOW`, in the
-    same call as the open. Windows has no such flag, so a link or junction is refused by a check
-    right before the open. The gap between check and open is no practical risk there: creating a
-    symbolic link needs administrator rights or developer mode, and these files lie in the
-    user's own profile, which other users cannot write to."""
+    same call as the open, so no link is ever followed. Windows has no such flag: a link or
+    junction that is there at the moment of a check right before the open is refused, but one
+    put there in the instant between the check and the open is followed."""
     if not NOFOLLOW and (path.is_symlink() or path.is_junction()):
         raise OSError(errno.ELOOP, "a link is not followed", str(path))
     return os.open(path, flags | NOFOLLOW | BINARY, mode)

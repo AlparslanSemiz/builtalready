@@ -6,14 +6,13 @@ import argparse
 import importlib
 import importlib.util
 import json
-import shutil
 import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.infra import errors, paths
+from builtalready.infra import errors, paths, process_tree
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.llm import gemini_cli, limits, routing
 
@@ -105,7 +104,8 @@ def _file_state(file: paths.DataFile) -> dict[str, object]:
 def _access() -> dict[str, str]:
     """Which CLIs are installed; for `gh` also whether it is logged in (exit code only)."""
     access = {
-        name: "installed" if shutil.which(name) else "missing" for name in (*routing.FAMILIES, "gh")
+        name: "installed" if process_tree.find(name) else "missing"
+        for name in (*routing.FAMILIES, "gh")
     }
     if gemini_cli.is_installed():
         access[routing.RESERVE] = "installed (reserve)"

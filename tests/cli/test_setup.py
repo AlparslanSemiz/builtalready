@@ -53,14 +53,14 @@ def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
 
 
 def test_status_names_a_model_at_its_limit(monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: None if name == "gh" else name)
     note = setup.limits.reason_of("codex", "usage limit reached")
     access = setup._access()
     assert access == {"codex": f"installed, {note}", "claude": "installed", "gh": "missing"}
 
 
 def test_status_keeps_the_limit_when_its_check_is_due(monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: None if name == "gh" else name)
     clock = [1_800_000_000.0]
     monkeypatch.setattr(setup.limits, "now", lambda: clock[0])
     note = setup.limits.reason_of("codex", "usage limit reached, try again in 2 days")

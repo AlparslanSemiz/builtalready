@@ -7,11 +7,11 @@ workflows, but `search_web` ran in spite of its rule. So this family never sees 
 when Codex and Claude give no answer. An answer is dropped if a tool ran."""
 
 import json
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from builtalready.infra import process_tree
 from builtalready.infra.limits import ERROR_CAP
 from builtalready.infra.process import Environment, ProcessTimeout, execute, minimal_env
 
@@ -26,7 +26,7 @@ SETTINGS = {"permissions": {"deny": [f"{tool}(*)" for tool in DENIED]}}
 
 def is_installed() -> bool:
     """Is the CLI on this machine?"""
-    return shutil.which(BINARY) is not None
+    return process_tree.find(BINARY) is not None
 
 
 def _plain(schema: Any) -> Any:

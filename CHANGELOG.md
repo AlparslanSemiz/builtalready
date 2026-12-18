@@ -30,6 +30,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   starts again at the first question by itself. A page that cannot be read now stops the download with a note instead of
   moving on.
 - A link whose text is only "link" was taken as the name of a tool in curated lists.
+- A search ended with an error when Codex gave no answer and Claude was not installed. Now that call fails with "claude did
+  not run" and the search goes on without it.
 - On Windows a model CLI is found in PATH with its `.cmd` or `.exe` ending, never in the current directory, and a time
   box or Ctrl-C ends it together with the processes it started.
 - On Windows output through a pipe is UTF-8, so names and descriptions in any script print instead of failing.
