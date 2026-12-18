@@ -13,7 +13,13 @@ from typing import Any
 
 from builtalready.infra import process_tree
 from builtalready.infra.limits import ERROR_CAP
-from builtalready.infra.process import Environment, ProcessTimeout, execute, minimal_env
+from builtalready.infra.process import (
+    Environment,
+    ProcessTimeout,
+    execute,
+    minimal_env,
+    not_started,
+)
 
 BINARY, MODEL = "agy", "gemini-4-carbon-low"
 DENIED = (
@@ -54,8 +60,10 @@ def ask(prompt: str, schema: dict[str, Any], seconds: float) -> tuple[Any, str]:
             code, output, error = execute(_argv(prompt, schema), environment)
         except ProcessTimeout:
             return None, f"time box used up ({seconds:g} s)"
-        except (OSError, ValueError) as failure:  # not installed, or the output is not UTF-8
-            return None, f"gemini did not run: {failure}"[:ERROR_CAP]
+        except OSError as error:  # not installed or refused; a shutdown is raised again
+            return None, not_started("gemini", error)
+        except ValueError:  # the output is not UTF-8
+            return None, "gemini output is not UTF-8"
     result, used_tool = _parse(output)
     if used_tool:
         return None, "gemini called a tool"

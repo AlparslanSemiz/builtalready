@@ -58,6 +58,14 @@ def find(name: str) -> str | None:
     return next((hit for c in candidates if c.is_absolute() and (hit := shutil.which(c))), None)
 
 
+def text_options() -> dict[str, Any]:
+    """The `Popen` arguments for text pipes. POSIX: the locale's encoding, as before. Windows:
+    UTF-8, which the CLIs speak; the code page would garble or refuse other characters."""
+    if sys.platform == "win32":
+        return {"encoding": "utf-8"}
+    return {"text": True}
+
+
 def program(command: list[str]) -> list[str]:
     """The command as it is started. POSIX: unchanged (exec looks the name up in PATH). Windows:
     the program comes from `find` (`CreateProcess` would try only `.exe`, and the current

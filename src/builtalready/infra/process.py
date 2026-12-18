@@ -34,6 +34,23 @@ class ShuttingDown(OSError):
     """The command is shutting down (Ctrl-C): no new child process was started."""
 
 
+class NotInstalled(FileNotFoundError):
+    """The program is not on this machine (not found in PATH)."""
+
+
+def not_started(program: str, error: OSError) -> str:
+    """The short reason for a program that could not start, in fixed words (no outside text;
+    nothing after a colon, which `limits.reason_of` would cut). `ShuttingDown` is no failure of
+    the program: it is raised again, so a cancelled call does not fall back to another family."""
+    if isinstance(error, ShuttingDown):
+        raise error
+    if isinstance(error, NotInstalled):
+        return f"{program} is not installed"
+    if isinstance(error, process_tree.UnsafeArgument):
+        return f"{program} is a .cmd file that Windows cannot call safely (install the .exe build)"
+    return f"{program} did not run ({type(error).__name__})"
+
+
 def kill_children() -> None:
     """Close every running process group (on Ctrl-C, before the command exits, so that no
     process stays orphaned). No new child process starts after this (`ShuttingDown`)."""
@@ -99,6 +116,26 @@ def _defer_sigint() -> Iterator[None]:
             signal.raise_signal(signal.SIGINT)
 
 
+def _popen(
+    command: list[str], given: str | None, env: "Environment | None"
+) -> subprocess.Popen[str]:
+    """`Popen` without a shell, in a group of its own; a program that is not found raises
+    `NotInstalled`."""
+    try:
+        return subprocess.Popen(
+            process_tree.program(command),
+            stdin=subprocess.PIPE if given is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **process_tree.text_options(),
+            **process_tree.group_options(),
+            cwd=env.directory if env else None,
+            env=env.variables if env else None,
+        )
+    except FileNotFoundError as error:
+        raise NotInstalled(f"not installed: {command[0]}") from error
+
+
 def _start(
     command: list[str], given: str | None, env: "Environment | None"
 ) -> subprocess.Popen[str]:
@@ -109,16 +146,7 @@ def _start(
         if _stopping():
             raise ShuttingDown("shutting down: no new process started")
     with _defer_sigint():
-        process = subprocess.Popen(
-            process_tree.program(command),
-            stdin=subprocess.PIPE if given is not None else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            encoding="utf-8",  # the CLIs speak UTF-8; Windows would use its code page otherwise
-            **process_tree.group_options(),
-            cwd=env.directory if env else None,
-            env=env.variables if env else None,
-        )
+        process = _popen(command, given, env)
         late = not _register(process)
     if late:
         with process:

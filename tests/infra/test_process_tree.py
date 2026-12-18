@@ -15,6 +15,7 @@ from builtalready.infra.process_tree import (
     find,
     program,
     taskkill_path,
+    text_options,
 )
 from builtalready.llm import codex_cli
 
@@ -77,3 +78,12 @@ def test_windows_finds_the_program_in_path_not_in_the_current_directory(tmp_path
 )
 def test_taskkill_comes_from_an_absolute_system_folder(root, used):
     assert taskkill_path(root) == used + r"\System32\taskkill.exe"
+
+
+@pytest.mark.parametrize(
+    ("platform", "options"), [("win32", {"encoding": "utf-8"}), ("darwin", {"text": True})]
+)
+def test_only_windows_forces_utf8_on_the_pipes(monkeypatch, platform, options):
+    """POSIX keeps the locale's encoding as before; Windows would get its code page."""
+    monkeypatch.setattr(sys, "platform", platform)
+    assert text_options() == options
