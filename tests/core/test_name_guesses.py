@@ -5,7 +5,9 @@ from builtalready.core import name_guesses
 
 def test_a_name_without_a_candidate_is_kept_as_written_and_a_resolved_one_is_not():
     guesses = ["Cactus Comments", "remark42", "dnkl/foot", "Mailman", "cactus comments", "giscus"]
+    guesses.append("String Manipulation")
     known = ["umputun/remark42", "foot", "giscus/giscus", "mailman/mailman"]
+    known.append("krasa/StringManipulation")
     assert name_guesses.unresolved(guesses, known) == ["Cactus Comments"]
 
 

@@ -17,9 +17,11 @@ def key(name: str) -> str:
 
 
 def _keys(name: str) -> set[str]:
-    """`owner/name` stands for itself and for its repository name."""
+    """`owner/name` stands for itself and for its repository name, each also without dashes,
+    dots and underscores ("String Manipulation" is `StringManipulation`)."""
     whole = key(name)
-    return {whole, whole.rsplit("/", 1)[-1]}
+    keys = {whole, whole.rsplit("/", 1)[-1]}
+    return keys | {re.sub(r"[-._]", "", part) for part in keys}
 
 
 def unresolved(guesses: Iterable[object], known: Iterable[str], most: int = MOST) -> list[str]:
