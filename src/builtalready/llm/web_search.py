@@ -31,7 +31,7 @@ from builtalready.core.spec_rules import FORM_TEXT
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.sandbox import SandboxError
-from builtalready.llm import calls, routing
+from builtalready.llm import calls, limits, routing
 from builtalready.llm.claude_cli import ModelError
 from builtalready.sources import hub_index, web_verify
 
@@ -126,7 +126,7 @@ def _claude(prompt: str, seconds: float) -> dict:
             data = runner.execute(prompt, json_schema.read("web"))
         except ModelError as error:
             raise WebUnavailable(
-                routing.reason_of("claude", str(error), runner.measurement[-1].get("quota"))
+                limits.reason_of("claude", str(error), runner.measurement[-1].get("quota"))
             ) from error
     if outside := set(runner.measurement[-1].get("read") or []) - {
         f"<{tool}>" for tool in WEB_TOOLS
@@ -141,7 +141,7 @@ def _codex(prompt: str, seconds: float) -> dict:
     runner = calls.codex_runner("web", seconds, ("--search",))
     if (data := runner.ask(prompt)) is None:
         raise WebUnavailable(
-            routing.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
+            limits.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
         )
     return data
 
@@ -191,18 +191,19 @@ def _round(family: str, prompt: str) -> tuple[list[web_candidates.WebCandidate],
 def _call(order: tuple[str, ...], prompt: str, paired: bool) -> tuple[dict, list[str]]:
     """The families' answers ({family: (candidates, info)}) and failures: both at once if
     `paired` (`routing.paired`), else the first to answer (`routing.attempt`). None:
-    `WebUnavailable`."""
+    `WebUnavailable`. A cached answer is not the provider's: it lifts no limit marker."""
+    rounds = functools.partial(_round, prompt=prompt)
     if paired and len(order) > 1:
-        ready, failed = routing.paired(
-            order, functools.partial(_round, prompt=prompt), WebUnavailable
-        )
+        ready, failed = routing.paired(order, rounds, WebUnavailable, _provided)
         if not ready:
             raise WebUnavailable("; ".join(failed))
         return ready, failed
-    answer, family, failed = routing.attempt(
-        order, functools.partial(_round, prompt=prompt), WebUnavailable
-    )
+    answer, family, failed = routing.attempt(order, rounds, WebUnavailable, _provided)
     return {family: answer}, failed
+
+
+def _provided(answer: tuple[list[web_candidates.WebCandidate], dict[str, Any]]) -> bool:
+    return not answer[1]["cache"]
 
 
 def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[str, Any]:

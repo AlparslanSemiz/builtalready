@@ -24,7 +24,7 @@ from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.files import read_toml
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
-from builtalready.llm import gemini_cli, launcher, routing
+from builtalready.llm import gemini_cli, launcher, limits, routing
 from builtalready.llm.claude_cli import ClaudeRunner
 from builtalready.llm.codex_cli import CodexRunner
 
@@ -98,7 +98,7 @@ def ask_codex(
     data = runner.ask(prompt)
     if data is None:  # the raw error never reaches the table: only its class ("codex 3")
         raise ModelUnavailable(
-            routing.reason_of("codex", str(measurement[-1].get("error", "no answer")))
+            limits.reason_of("codex", str(measurement[-1].get("error", "no answer")))
         )
     return data
 
@@ -117,7 +117,7 @@ def ask_claude(
         output, measurement = runner.reviewer(prompt, json_schema.read(schema_name))
     if output is None:
         raise ModelUnavailable(
-            routing.reason_of(
+            limits.reason_of(
                 "claude", str(measurement.get("error") or "no answer"), measurement.get("quota")
             )
         )
@@ -132,7 +132,7 @@ def ask_gemini(
     data, reason = gemini_cli.ask(prompt, json_schema.read(schema_name), seconds)
     if data is None or _validator(schema_name)(data):
         reason = reason or "gemini: the answer does not match the schema"
-        raise ModelUnavailable(routing.reason_of(routing.RESERVE, reason))
+        raise ModelUnavailable(limits.reason_of(routing.RESERVE, reason))
     return data
 
 

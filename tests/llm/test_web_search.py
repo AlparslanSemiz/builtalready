@@ -4,6 +4,7 @@ verification drops made-up names (404), marks archived repos and resolves packag
 the families can run one after the other or both at once; when off, nothing changes."""
 
 import json
+import time
 
 import pytest
 
@@ -11,6 +12,7 @@ from builtalready.cli import find
 from builtalready.core import json_view
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
+from builtalready.infra.process import run
 from builtalready.llm import claude_cli, codex_cli, launcher, web_search
 from builtalready.search import pipeline
 from builtalready.sources import web_verify
@@ -270,3 +272,27 @@ def test_both_families_run_at_once_shared_finds_first_one_failing_is_enough(monk
     empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
     web_search.add(empty, "a third need", web_search.deep(True))
     assert empty["web"]["incomplete"] and empty["unavailable"]["web"] == "codex: x; claude: y"
+
+
+def test_a_cached_later_family_does_not_skip_the_first(monkeypatch, web_network):
+    monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": [CANDIDATE]})
+    web_search.ask("claude", "x", 5)  # Claude cached, Codex not
+    web_search.ask("claude", "y", 5)
+    monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: {"candidates": []})
+    assert list(web_search._call(("codex", "claude"), "x", False)[0]) == ["codex"]
+    monkeypatch.setitem(
+        web_search.ASKERS, "codex", lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("x"))
+    )
+    ready, failed = web_search._call(("codex", "claude"), "y", False)  # Codex not cached
+    assert list(ready) == ["claude"] and failed == ["codex: x"]
+
+
+def test_paired_with_one_cached_answer_still_drops_the_late_family(monkeypatch, web_network):
+    monkeypatch.setattr(web_search.routing, "LATENESS", 0.3)
+    monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": []})
+    web_search.ask("claude", "x", 5)  # cached
+    monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: run(["sleep", "30"], 60))
+    head = time.monotonic()
+    ready, failed = web_search._call(("codex", "claude"), "x", True)
+    assert list(ready) == ["claude"] and failed == ["codex: 0.3 s was not enough, dropped"]
+    assert time.monotonic() - head < 5

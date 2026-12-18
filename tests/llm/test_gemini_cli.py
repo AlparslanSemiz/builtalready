@@ -5,7 +5,7 @@ import json
 import pytest
 
 from builtalready.infra.process import ProcessTimeout
-from builtalready.llm import calls, expansion, gemini_cli, routing
+from builtalready.llm import calls, expansion, gemini_cli, limits, routing
 
 ANSWER = {"queries": ["photo backup"], "names": ["immich"]}
 
@@ -72,7 +72,7 @@ def test_a_used_up_quota_marks_the_family_and_other_failures_are_short(agy, monk
     agy["output"] = _stream({"error": "Individual quota reached. Resets in 15h37m31s"})
     with pytest.raises(calls.ModelUnavailable, match="usage limit reached"):
         calls.ask_gemini("x")
-    assert routing.limit_note("gemini") is not None
+    assert limits.limit_note("gemini") is not None
 
     def slow(command, environment):
         raise ProcessTimeout(command, environment.timeout)

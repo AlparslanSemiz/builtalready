@@ -22,7 +22,7 @@ from builtalready.cli import find
 from builtalready.core.hub_text import Row
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
-from builtalready.llm import claude_cli, codex_cli, gemini_cli, routing
+from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
 from builtalready.search import channels, pipeline
 from builtalready.sources import catalog as catalog_source
 from builtalready.sources import ecosystems, homebrew, hub_index, registry, remote_search
@@ -83,7 +83,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
     directory and the in-process mark is empty."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(routing, "FULL", {})
+    monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))

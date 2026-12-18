@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.infra import errors, paths
-from builtalready.llm import gemini_cli, routing
+from builtalready.llm import gemini_cli, limits, routing
 
 REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 
@@ -104,7 +104,7 @@ def _access() -> dict[str, str]:
     if gemini_cli.is_installed():
         access[routing.RESERVE] = "installed (reserve)"
     for family in [name for name in access if name != "gh"]:
-        if access[family].startswith("installed") and (note := routing.limit_note(family)):
+        if access[family].startswith("installed") and (note := limits.limit_note(family)):
             access[family] += f", {note}"
     if access["gh"] == "installed":
         auth = subprocess.run(
