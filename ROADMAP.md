@@ -23,18 +23,16 @@ maintainer has reviewed and approved it.
       local file holds are forks (about 10 MB). Repositories that were renamed after the frozen dump are held under their
       old name (7 of the 30)
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
-      nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). First without any new
-      service: show the homepage on another forge of an archived or mirror repository as where the project lives, list the
-      names that the model gave and that could not be resolved, label mirrors. Name lookups on gitlab.com only if a sealed
-      set shows a gap after that
+      nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). Done without any new
+      service: an archived or mirror repository says where the project lives, mirrors are labeled, and names of the model
+      that no candidate stands for are listed. Open: name lookups on gitlab.com, only if a sealed set shows a gap now
 - [ ] Weekly news: it runs every Monday since 21 December 2026 (workflow `news`); after four runs count per feed how many
       of the shown tools only that feed named, and keep only feeds that contribute
 - [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
-- [ ] Smaller data (measured, each cut loses none of 500 recorded hits): store the full-text index of both catalogs
-      without its own copy of the text (297 MB); drop the 520,000 rows of the fresh catalog without a push in two years
-      (130 to 150 MB); keep only the small rows of the repository file after the build (60 MB). Needs its own on/off run
+- [ ] Smaller data: the two catalogs went from 863 to 481 MB with the same results (the index keeps no copy of the text;
+      the fresh catalog leaves out small repositories without a push in two years). Open, and it needs its own on/off run
       first: rows under 200 stars without a recent push in catalog and semantic index (260 MB)
 - [ ] Claude's web search on Linux: the isolation holds on a real kernel (probe in the `platforms` workflow), but three
       things are open: distributions ship bubblewrap older than the 0.12 that the profile asks for; Ubuntu 24.04 blocks
@@ -44,7 +42,9 @@ maintainer has reviewed and approved it.
       a model, `status`, `setup` and `history` run natively
 
 ## Ready for other people
-- [ ] Typed result objects instead of plain dictionaries; a JSON Schema for the output (it has a version field)
+- [ ] Typed result objects instead of plain dictionaries. Done: a JSON Schema for the output (`builtalready schema`) and
+      typed dictionaries for everything that is printed. Open: the candidates inside the search are still plain
+      dictionaries (typing them at once gave 455 errors, so it goes module by module)
 - [ ] Choose a license; check names, trademarks and the licenses of all bundled lists
 - [ ] Publish on PyPI with trusted publishing; signed releases
 - [ ] A short video or recording
@@ -66,6 +66,8 @@ The maintainer decides together with the results below; no version is called 1.0
 - More of Stack Exchange than the download now brings by itself: the 10,000 questions of an older build named 31 of 929
   accepted tools and decided none of 157 questions
 - Judging an exclusion from language statistics, build files or release file names (see `docs/evaluation.md`)
+- Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
+  so the cut would cost a download of 98 MB at every renewal
 
 ## Ideas, not planned
 - Free-text conditions (`must`, `must_not`) in a project file, once there is a way to trust a project file
