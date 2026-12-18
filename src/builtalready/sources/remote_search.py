@@ -12,7 +12,7 @@ import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 
-from builtalready.core import github_urls, package_records, parsing, ranking
+from builtalready.core import github_urls, language_filter, package_records, parsing, ranking
 from builtalready.infra import disk_cache, errors, json_schema, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
@@ -141,7 +141,7 @@ def _retry_with_quota[T](
 def search_neighbors(query: str, topic: str) -> list[parsing.Candidate]:
     """Second round for a neighbor topic (`topic:<topic>`, by stars, with the language filter)."""
     _, language = ranking.parse_terms(query, dictionary())
-    github_query = f"topic:{topic}" + (f" language:{language}" if language else "")
+    github_query = f"topic:{topic}" + language_filter.github_qualifier(language)
     found = read_json(
         read_github(
             "search/repositories", {"q": github_query, "per_page": GITHUB_MAX, "sort": "stars"}

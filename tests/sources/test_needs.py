@@ -72,6 +72,30 @@ def test_recipe_lists_merge_with_the_catalog_and_the_candidate_carries_source_an
     ]
 
 
+def test_javascript_filter_keeps_typescript_in_the_need_texts(tmp_path):
+    """Only the need text says "snap", so the recipe query's filter decides."""
+    catalog = tmp_path / "catalog.db"
+    rows = [  # same columns as `CATALOG`
+        (1, "a/kit-ts", "Widgets", None, 500, "mit", "TypeScript", "2026-01-01", False),
+        (2, "b/kit-js", "Widgets", None, 400, "mit", "JavaScript", "2026-01-01", False),
+    ]
+    catalog_builder.write(catalog, rows, {}, {})
+    partial = tmp_path / "needs.partial"
+    with contextlib.closing(sqlite3.connect(partial)) as y:
+        y.executescript(needs_builder.RAW)
+        y.executemany(
+            "INSERT INTO raw VALUES (?, ?, ?)",
+            [("a/kit-ts", "awesome", "scroll snap"), ("b/kit-js", "awesome", "scroll snap")],
+        )
+        y.commit()
+    need = tmp_path / "needs.db"
+    needs_builder.write(need, partial, catalog, {"attribution": needs.ATTRIBUTION})
+    found = needs.search_needs([{"snap"}], "javascript", need, catalog)
+    assert sorted(a["name"] for a in found) == ["a/kit-ts", "b/kit-js"]
+    found = needs.search_needs([{"snap"}], "typescript", need, catalog)
+    assert [a["name"] for a in found] == ["a/kit-ts"]
+
+
 def test_source_lists_are_weighted_by_stars(files):
     """In the Debian list the short "terminal notes" (50 stars) leads by bm25; log stars bring tmux
     ahead."""
