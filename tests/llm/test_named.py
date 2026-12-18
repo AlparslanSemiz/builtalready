@@ -6,13 +6,16 @@ what arrives replaces the disk record; with nothing unmatched no request goes ou
 read off the old way stays."""
 
 import json
+import os
+import pathlib
 import re
 import subprocess
+import time
 
 import pytest
 
 from builtalready.infra import disk_cache, net
-from builtalready.llm import expansion, named, need_spec
+from builtalready.llm import expansion, judge, named, need_spec
 from builtalready.search import pipeline
 from builtalready.sources import github_batch
 
@@ -175,3 +178,81 @@ def test_a_rest_record_without_the_fork_fields_is_not_taken_as_no_fork(with_mode
     with disk_cache.run_scope():
         checked = named.live_names.check(["fork/caddy"], rest=True)
     assert checked.settled() == set()
+
+
+def test_a_guess_github_moved_is_a_candidate_and_not_also_unverified(graphql):
+    nodes, _ = graphql
+    nodes["acme/legacy-tool"] = node("acme/modern-tool")  # GitHub follows the rename
+    suggestion = {"queries": [], "names": ["acme/legacy-tool"]}
+    s = {"query": NEED, "candidates": [], "sources_checked": ["hn"], "unavailable": {},
+         "not_applicable": {}}  # fmt: skip
+    expansion.expand(NEED, lambda q: s, lambda prompt: suggestion)
+    pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
+    assert names(s["candidates"]) == ["acme/modern-tool"] and "unresolved_names" not in s
+
+
+def test_after_the_first_check_the_judge_reads_by_rest_only(graphql, monkeypatch):
+    _, queries = graphql
+    record = json.dumps({"full_name": "o/x", "stargazers_count": 300, "fork": False})
+    rest = []
+    monkeypatch.setattr(
+        named.live_names.remote_search,
+        "read_github",
+        lambda path, *_, **__: rest.append(path) or record,
+    )
+    tried = {"given": ["o/x"], "found": [], "checked": []}  # the first check could not read it
+    with disk_cache.run_scope():
+        assert judge.name_guesses({"candidates": [], "name_guesses": tried})[0] == ["o/x"]
+    assert not queries and rest == ["repos/o/x"]
+
+
+def disk(name, suffix):
+    file = github_batch.disk_file(f"repos/{name}", False)
+    assert file is not None
+    return file.with_suffix(suffix)
+
+
+def test_a_failed_write_keeps_the_other_record_and_missing_comes_after_the_record_went(
+    graphql, monkeypatch
+):
+    nodes, _ = graphql
+    nodes["o/a"] = node("o/a")
+    write = disk_cache.write
+    write(disk("o/a", ".missing"), "")
+    old = time.time() - 2 * github_batch.MISSING_TTL  # expired: o/a is asked again
+    os.utime(disk("o/a", ".missing"), (old, old))
+    monkeypatch.setattr(named.live_names.disk_cache, "write", lambda *_: "could not write")
+    check(["o/a"])
+    assert disk("o/a", ".missing").exists()  # the new record was not written: "missing" stays
+    write(disk("o/b", ".txt"), json.dumps({"full_name": "o/b"}))
+    seen = []
+    monkeypatch.setattr(
+        named.live_names.disk_cache,
+        "write",
+        lambda path, text: seen.append(disk("o/b", ".txt").exists()) or write(path, text),
+    )
+    check(["o/b"])  # o/b is not on GitHub now
+    assert seen == [False] and disk("o/b", ".missing").exists()
+
+
+def test_a_file_that_cannot_be_removed_does_not_lose_the_batch(graphql, monkeypatch):
+    nodes, _ = graphql
+    nodes["o/a"] = node("o/a")
+
+    def refuse(*_, **__):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(pathlib.Path, "unlink", refuse)
+    assert list(check(["o/a", "o/gone"]).admitted) == ["o/a"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"errors": [{"type": "NOT_FOUND", "path": ["r0"]}]},  # no data at all
+        {"data": {"r0": None}, "errors": [{"type": "NOT_FOUND", "path": ["r0", "parent"]}]},
+    ],
+)
+def test_only_a_not_found_of_the_alias_itself_means_missing(graphql, monkeypatch, answer):
+    monkeypatch.setattr(github_batch, "answer", lambda _: answer)
+    assert check(["o/a"]).settled() == set() and not disk("o/a", ".missing").exists()

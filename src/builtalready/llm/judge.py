@@ -135,7 +135,8 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
     ]
     if not outside:
         return found, 0, 0
-    checked = live_names.check(outside, rest=True)
+    # after the first check (`checked` given) what it could not read goes straight to REST
+    checked = live_names.check(outside, rest=True, batch="checked" not in guess)
     admitted = {  # two names of one moved repository lead to it once
         candidate["name"].lower(): candidate
         for item in outside

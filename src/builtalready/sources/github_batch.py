@@ -48,7 +48,8 @@ def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
     return repr(("github", path, sorted((param or {}).items()), raw))
 
 
-def _file(path: str, raw: bool) -> Path | None:
+def disk_file(path: str, raw: bool) -> Path | None:
+    """The disk record of a repo read (without suffix), or None when the cache is off."""
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
@@ -59,7 +60,7 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
     kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
     stored."""
-    if (file := _file(path, raw)) is None:
+    if (file := disk_file(path, raw)) is None:
         return fetch()
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
     if (record := disk_cache.read(file.with_suffix(".txt"), ttl)) is not None:
@@ -76,16 +77,6 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
         raise
     disk_cache.write(file.with_suffix(".txt"), text)
     return text
-
-
-def store(path: str, text: str | None) -> None:
-    """Write repo measures to disk over an older record, or with None GitHub's "missing" over it
-    (`persistent` keeps a fresh record; the live check reads fields that older records lack)."""
-    if (file := _file(path, False)) is None:
-        return
-    keep, drop = (".missing", ".txt") if text is None else (".txt", ".missing")
-    disk_cache.write(file.with_suffix(keep), text or "")
-    file.with_suffix(drop).unlink(missing_ok=True)
 
 
 def rest_shape(repo: dict) -> dict:

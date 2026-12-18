@@ -6,6 +6,7 @@ like a REST 404. When the batched read is off (the exam, no `gh`) nothing is rea
 caller asks for the REST read one by one (`rest`: the judge's own check). Text from GitHub is
 data: it fills candidate cells and is never followed."""
 
+import contextlib
 import functools
 import json
 from collections.abc import Sequence
@@ -36,11 +37,12 @@ class Checked(NamedTuple):
 NONE = Checked({}, [], {})
 
 
-def check(names: Sequence[str], rest: bool = False) -> Checked:
-    """Read the `owner/name` guesses live (batched; with `rest` the rest one by one by REST) and
-    sort them by the gate."""
+def check(names: Sequence[str], rest: bool = False, batch: bool = True) -> Checked:
+    """Read the `owner/name` guesses live (batched, unless `batch` is off because the batched
+    read tried them already; with `rest` the rest one by one by REST) and sort them by the
+    gate."""
     wanted = list({name.lower(): name for name in names if parsing.is_repo(name)}.values())
-    repos = batched(wanted)
+    repos = batched(wanted) if batch else {}
     if rest:
         repos |= _by_rest([name for name in wanted if name not in repos])
     return sort(repos, datetime.now(UTC).date())
@@ -96,16 +98,16 @@ def _read(names: Sequence[str]) -> dict[str, Repo]:
     data = data if isinstance(data, dict) else {}
     gone = _not_found(whole.get("errors"))
     for i, name in enumerate(names):
-        path, node = f"repos/{name}", data.get(f"r{i}")
+        path, node = f"repos/{name}", data.get(f"r{i}", False)  # False: absent, not null
         if node is None and f"r{i}" in gone:
-            github_batch.store(path, None)
+            store(path, None)
             found[name] = None
         elif isinstance(node, dict):
             try:
                 text = json.dumps(github_batch.rest_shape(node), ensure_ascii=False)
             except FORMAT_ERRORS:
                 continue
-            github_batch.store(path, text)
+            store(path, text)
             disk_cache.put(github_batch.key(path, None, False), text)  # and for this run
             found[name] = json.loads(text)
     return found
@@ -121,8 +123,25 @@ def _not_found(errors_: object) -> set[str]:
         if isinstance(error, dict)
         and error.get("type") == "NOT_FOUND"
         and isinstance(error.get("path"), list)
-        and error["path"]
+        and len(error["path"]) == 1  # the alias itself, not a field inside it
     }
+
+
+def store(path: str, text: str | None) -> None:
+    """Write repo measures to disk over an older record, or with None GitHub's "missing" over it
+    (`persistent` keeps a fresh record; the live check reads fields that older records lack).
+    Readers look at the record first, so it goes before "missing" is written; "missing" goes only
+    after the new record was written. A failure is not fatal: the next read asks again."""
+    if (file := github_batch.disk_file(path, False)) is None:
+        return
+    record, missing = file.with_suffix(".txt"), file.with_suffix(".missing")
+    if text is None:
+        with contextlib.suppress(OSError):
+            record.unlink(missing_ok=True)
+        disk_cache.write(missing, "")
+    elif not disk_cache.write(record, text):  # an empty note: written
+        with contextlib.suppress(OSError):
+            missing.unlink(missing_ok=True)
 
 
 def _by_rest(names: Sequence[str]) -> dict[str, Repo]:

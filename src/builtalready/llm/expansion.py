@@ -150,8 +150,9 @@ def _with_spec(
 def _name_guess(
     query: str, suggested: dict, result: Result, resolve: Callable[[list, list], list]
 ) -> list:
-    """Name guesses resolved in the catalogs or live on GitHub (`named.resolve`); without a
-    catalog a `not_applicable` note."""
+    """Name guesses resolved in the catalogs or live on GitHub (`named.resolve`), with the stale
+    catalog measures filled in (a repo that gave 404 drops out); without a catalog a
+    `not_applicable` note."""
     try:
         # on a name clash, prefer the repo that overlaps the need and the model queries
         dictionary = remote_search.dictionary()
@@ -160,10 +161,15 @@ def _name_guess(
             for text in (query, *suggested["queries"])
             for group in ranking.term_groups(text, dictionary)
         ]
-        return resolve(suggested["names"], groups)
+        found = {
+            candidate["name"].lower(): candidate
+            for candidate in resolve(suggested["names"], groups)
+        }
     except NotApplicable as error:
         result["not_applicable"]["model-name"] = str(error)[:120]
         return []
+    catalog.fill_from_catalog(found, render.not_found(result))
+    return list(found.values())
 
 
 def _queries(
@@ -203,34 +209,37 @@ def expand(
         suggested, note, family, failed = suggestion.result()
     except ModelUnavailable as error:
         return _failed(result, str(error), plan.given)
-    suggested = (
-        need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
-        if with_spec
-        else suggested
-    )
+    if with_spec:
+        suggested = need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
     if plan.on_query and suggested["queries"]:
         plan.on_query(suggested["queries"][0])
     extras, checked = _queries(suggested, scan, result)
+    render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
     resolve = functools.partial(named.resolve, loose=with_spec, checked=checked)
     names = _name_guess(query, suggested, result, resolve)
-    # for `name_guesses.unresolved`; a name that GitHub does not have is not listed
-    result["model_names"] = [n for n in suggested["names"] if n.lower() not in checked.missing]
-    render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
-    found = {candidate["name"].lower(): candidate for candidate in names}
-    catalog.fill_from_catalog(found, render.not_found(result))  # repos that gave 404 drop out
-    names = list(found.values())
+    result["model_names"] = _unlisted(suggested["names"], checked)
     lists = [extra["candidates"] for extra in extras]
     result["candidates"] = ranking.fuse(result["candidates"], lists, names)
     render.drop_not_found(result)  # also repos that only a sub-query found missing
     if with_spec:  # the judge also judges the model's own name guesses
-        result["name_guesses"] = {
-            "given": suggested["names"],
-            "found": [candidate["name"] for candidate in names],
-            "checked": sorted(checked.settled()),  # the judge does not read them again
-        }
+        result["name_guesses"] = _for_judge(suggested["names"], names, checked)
     _finish(result, extras, suggested, (len(names), note, family, failed))
     return result
+
+
+def _unlisted(guesses: list[str], checked: named.Checked) -> list[str]:
+    """The guesses for `name_guesses.unresolved`: not one that GitHub does not have, nor one
+    that it admitted (it is a candidate, maybe under another name)."""
+    done = {*checked.missing, *checked.admitted}
+    return [name for name in guesses if name.lower() not in done]
+
+
+def _for_judge(guesses: list[str], names: list, checked: named.Checked) -> dict[str, Any]:
+    """What the judge's own name check needs: the guesses, the ones found, and the ones that the
+    live check answered (not read again; the rest is read by REST only)."""
+    found = [candidate["name"] for candidate in names]
+    return {"given": guesses, "found": found, "checked": sorted(checked.settled())}
 
 
 def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Result:
