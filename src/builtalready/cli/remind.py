@@ -68,8 +68,10 @@ def reply(raw: str, now: datetime) -> str | None:
 
 
 def main(argv: Sequence[str]) -> None:
-    """Print the hook's answer, if any. Only for the plugin's hook, so not in `--help`."""
-    del argv  # no options
+    """Print the hook's answer, if any. Only for the plugin's hook, so not in `--help`. The hook
+    passes `--stop-hook`: a version without this command takes it for an unknown search option
+    and stops (exit 2) instead of searching for "remind" at every stop."""
+    del argv
     try:
         raw = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
         if answer := reply(raw, datetime.now(UTC)):

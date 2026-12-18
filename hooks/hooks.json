@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "builtalready remind 2>/dev/null || true",
+            "command": "builtalready remind --stop-hook 2>/dev/null || true",
             "timeout": 10
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "builtalready remind 2>/dev/null || true",
+            "command": "builtalready remind --stop-hook 2>/dev/null || true",
             "timeout": 10
           }
         ]

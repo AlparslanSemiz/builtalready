@@ -3,11 +3,13 @@
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from builtalready.cli import history, remind
+from builtalready.cli import history, options, remind
 
+ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 12, 18, 20, 0, tzinfo=UTC)
 
 
@@ -120,3 +122,12 @@ def test_searches_and_choices_carry_the_session(file, monkeypatch, capsys):
 def test_a_long_query_is_cut(file):
     _write(file, _search("x" * 500))
     assert "x" * 121 not in json.loads(_stop() or "")["reason"]
+
+
+def test_a_version_without_the_command_does_not_search_at_every_stop(capsys):
+    hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
+    for event in ("Stop", "SubagentStop"):
+        words = hooks[event][0]["hooks"][0]["command"].split()
+        assert words[:2] == ["builtalready", "remind"]
+        with pytest.raises(SystemExit):  # how an older version reads it: a search for "remind"
+            options.build_parser().parse_args(words[1 : words.index("2>/dev/null")])
