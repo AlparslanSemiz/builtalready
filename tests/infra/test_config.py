@@ -273,7 +273,7 @@ def test_a_quick_search_lists_the_defaults_but_does_not_pretend_to_check_them(
     output = capsys.readouterr()
     assert "Defaults from project" in output.out and "not checked" in output.out
     assert "must not: licensed under copyleft" in output.out
-    assert "sets the defaults of this search" in output.err
+    assert "sets the defaults of this search;" in output.err  # no word of a registry: none named
 
 
 def test_too_many_conditions_of_call_and_files_together_are_a_usage_error(project, capsys):

@@ -72,10 +72,11 @@ def load() -> Loaded | None:
         _stop(files[-1][1], f"its conditions do not fit a spec: {'; '.join(problems[:3])}")
     for scope, path in files:
         if scope == "project":
-            sources = " without its [[sources]]" if origin.get("registry") == "project" else ""
+            named = origin.get("registry") == "project"
+            registry_note = " (its registry is read without its [[sources]])" if named else ""
             _note(
                 path,
-                f"sets the defaults of this search (its registry is read{sources}); "
+                f"sets the defaults of this search{registry_note}; "
                 f"{paths.CONFIG_VARIABLE}=/dev/null turns them off",
             )
     return Loaded(files, values, origin)
