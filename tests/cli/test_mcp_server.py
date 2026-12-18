@@ -29,6 +29,7 @@ def test_a_search_runs_the_command_line_and_returns_its_json(monkeypatch):
     assert commands[0][2:] == ["builtalready", "--json", "--deep", "--", "--help me"]
     _ask("note_choice", {"tool": "o/a", "part": "login"})
     assert commands[1][3:] == ["chose", "--for=login", "--why=", "--", "o/a"]
+    assert "note_choice" in mcp_server.INSTRUCTIONS  # an agent records only what it is told of
 
 
 @pytest.mark.parametrize(

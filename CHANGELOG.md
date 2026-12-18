@@ -32,6 +32,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   this brought the right tool into the check for 2 more questions, added 14 tools to the check on average and took none
   out. The scans read local files only, at most four at a time, while the model's queries wait for the network; with the
   relevance check off (`BUILTALREADY_RELEVANCE=0`) and in a deep search nothing changes.
+- The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
 - The language filter `javascript` (the word "javascript" or "node" in a query) also keeps TypeScript repositories, in GitHub
   search (`language:javascript language:typescript`), the catalog, the fresh catalog and the need texts; `typescript` still
   keeps TypeScript alone. Measured on 167 recorded query variants with a language filter (15 of them `javascript`): 5
