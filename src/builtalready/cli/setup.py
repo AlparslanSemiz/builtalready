@@ -15,6 +15,7 @@ from typing import NamedTuple
 from builtalready.infra import config, errors, paths, process_tree
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.llm import gemini_cli, limits, routing
+from builtalready.sources import embeddings
 
 REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 WINDOWS_NOTE = (
@@ -134,8 +135,9 @@ def status(argv: Sequence[str]) -> None:
     args = parser.parse_args(argv)
     files, access = [_file_state(file) for file in paths.FILES.values()], _access()
     settings = [{"scope": scope, "path": str(path)} for scope, path in config.locate()]
+    notes = [note for note in (embeddings.missing_package(),) if note]
     if args.json:
-        output = {"files": files, "configuration": settings, "access": access}
+        output = {"files": files, "configuration": settings, "access": access, "notes": notes}
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return
     for file in files:
@@ -146,6 +148,8 @@ def status(argv: Sequence[str]) -> None:
     for entry in settings or [{"scope": "none", "path": f"(see {paths.CONFIG_VARIABLE})"}]:
         print(f"{'configuration':<14} {entry['scope']:<26} {entry['path']}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
+    for note in notes:
+        print(f"note: {note}")
     if sys.platform == "win32":
         print(WINDOWS_NOTE)
     needed = [step.file for step in STEPS if step.file != "embeddings"]

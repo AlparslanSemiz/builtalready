@@ -33,6 +33,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   that you have to check yourself.
 
 ### Fixed
+- `builtalready status` did not say when the semantic index was on the disk but the package that reads it was missing
+  (for example after an upgrade without the extra `embeddings`): every search then ran without that channel and nothing
+  showed it. It prints a note now, also with `--json` (`notes`).
 - License conditions: a known license outside the requested families (BSL-1.0, CC-BY-4.0) now breaks "licensed under MIT"
   instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both). **A license
   condition is decided by GitHub's license field and nothing else**: when GitHub does not know the license (`NOASSERTION`,

@@ -36,7 +36,8 @@ Optional, but each one makes the results better:
 | `builtalready setup` | local data files (about 1.4 GB). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
-`builtalready setup --embeddings` it also searches by meaning. That helps most when no model is free.
+`builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
+and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
