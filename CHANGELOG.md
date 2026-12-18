@@ -72,6 +72,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
+- A quick search no longer hangs when another process with the same GitHub login keeps the search quota (30 calls a
+  minute) used up. Every search call waited up to a minute for the quota, without a limit for the run: one quick search
+  took 39 minutes. Now the quota waits of a search (including the pace between calls when the quota cannot be read) take
+  at most 65 s together. From the first wait that does not fit, nothing in the search waits any more: a GitHub search
+  call that would have to wait fails at once, without a request (one is still made if the window has renewed); a
+  repository or README read is still sent, and only its retry after a quota error is dropped. The search returns what
+  the local catalogs and the other sources found, and the result is incomplete (exit code 3) with one reason: "GitHub
+  quota waits of this search used up (waited N s, the 30 searches a minute are shared by every process on this login)",
+  whichever read met it; with several queries in one run (`--in-house`) only the results made while a wait was refused
+  carry it. Each wait still prints its line on standard error. Builders, the news scan and exams keep waiting as long as
+  the quota needs. An empty quota whose reset time lies already in the past (the clocks differ) now waits 30 s, as
+  after a quota error, instead of sending at once.
 - A need in Spanish, Portuguese or German that the language check did not recognise ("Busco un servidor de correo
   autoalojado", "Ich brauche ein Backup-Tool") ran without a model as if it were English, with exit code 0. It now gets
   the reason "a non-English query is weak without a model" and exit code 3. Recognised: 90 of 90 needs of a development

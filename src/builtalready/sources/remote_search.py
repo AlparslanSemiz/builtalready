@@ -18,6 +18,7 @@ from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
 from builtalready.infra.files import read_toml
+from builtalready.infra.github_quota import USED_UP
 from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
 from builtalready.sources import github_batch, search_budget
 
@@ -96,7 +97,10 @@ def search_github(
         except NotApplicable:
             continue  # GitHub did not accept this variant (422): not applicable, not missing
         except ERRORS as error:
-            failures.append(f"{variant_query}: {reason_of(error)}")
+            reason = reason_of(error)
+            failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
+    # the run's quota waits used up: one note for all variants, first (the joined text is cut)
+    failures = sorted(dict.fromkeys(failures), key=lambda failure: USED_UP not in failure)
     if failures and not candidates:
         raise Unavailable("; ".join(failures)[:300])
     return list(candidates.values()), failures

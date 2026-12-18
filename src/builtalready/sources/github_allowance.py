@@ -8,6 +8,8 @@ resets at HH:MM". The result is incomplete."""
 
 import time
 
+from builtalready.infra import github_quota
+from builtalready.infra.github_quota import USED_UP
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, github, read_json
 
 ALLOWANCE_CAP = 500  # below this remaining core allowance the throttled mode is on
@@ -56,7 +58,7 @@ def process(result: dict) -> None:
     """Delete the notes that come from an exhausted core allowance (repo, README, list) and put one
     reason in their place (`result["extra_incomplete"]`). The search allowance is separate
     (30/min): `remote_search.search_github` waits for it, and if it is skipped the note
-    "github-search unavailable" stays."""
+    "github-search unavailable" stays; when the run's waits for it are used up, `quota_used_up`."""
     exhausted = [
         name for name, note in result["unavailable"].items()
         if not name.startswith("github-search") and is_exhausted(str(note))
@@ -68,3 +70,18 @@ def process(result: dict) -> None:
     result.setdefault("extra_incomplete", []).append(
         f"GitHub allowance used up, resets at {reset_note()}"
     )
+
+
+def quota_used_up(result: dict) -> None:
+    """If a quota wait was refused while this result was made (`github_quota.take_refusal`, on
+    any path: search, repository, README), the result is incomplete with that one reason
+    (`result["extra_incomplete"]`); the copies of it in "unavailable" notes go (a note with
+    nothing else goes too)."""
+    if (reason := github_quota.take_refusal()) is None:
+        return
+    for name, note in list(result["unavailable"].items()):
+        if kept := [part for part in str(note).split("; ") if USED_UP not in part]:
+            result["unavailable"][name] = "; ".join(kept)
+        else:
+            del result["unavailable"][name]
+    result.setdefault("extra_incomplete", []).append(reason)

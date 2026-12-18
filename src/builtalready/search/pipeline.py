@@ -17,7 +17,6 @@ from builtalready.core import (
     name_guesses,
     query_conditions,
     render,
-    use_order,
 )
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.ranking import demote_dead, rank_all, term_groups
@@ -25,7 +24,7 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
-from builtalready.search import prescan, registry_match, semantic, slots
+from builtalready.search import last_order, prescan, registry_match, semantic, slots
 from builtalready.sources import (
     catalog,
     deps_dev,
@@ -158,40 +157,7 @@ def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, dep
     if depsdev:
         _score(result)
     if not judged:  # only now are stars, downloads and package facts final
-        _last_order(result, depsdev)
-
-
-def _last_order(result: Result, depsdev: bool) -> None:
-    """Little-used rows last inside their group (`use_order`). A row that this moves up into the
-    first rows gets the facts that `_score` gave the rows there (Scorecard, packages, images);
-    rows that were there already are not asked again. No second pass is needed: only rows that
-    are not little used move up, and new facts can only add signs of use."""
-    before = result["candidates"]
-    after = use_order.little_used_last(before, datetime.now(UTC).date())
-    result["candidates"] = after
-    if not depsdev:
-        return
-    scored = _newcomers(deps_dev.first_repos(after), deps_dev.first_repos(before))
-    named = _newcomers(after[: package_names.CHECKED], before[: package_names.CHECKED])
-    notes: dict[str, str] = {}  # a failure here does not make the whole source unavailable
-    answers = concurrency.run_concurrently(
-        [
-            functools.partial(deps_dev.score_all, scored, [], notes),
-            functools.partial(package_names.add, named, result["unavailable"]),
-        ]
-    )
-    for answer in answers:
-        try:
-            answer.result()
-        except errors.ERRORS as error:
-            result["unavailable"]["packages/names"] = errors.reason_of(error)
-    result["unavailable"] |= {key: note for key, note in notes.items() if key != "deps.dev"}
-
-
-def _newcomers(rows: list[Candidate], earlier: list[Candidate]) -> list[Candidate]:
-    """The rows that are not among `earlier` (the same row object, not an equal one)."""
-    seen = {id(row) for row in earlier}
-    return [row for row in rows if id(row) not in seen]
+        last_order.apply(result, depsdev)
 
 
 def _score(result: Result) -> None:
@@ -222,6 +188,7 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     if budget["used"] or budget["skipped"]:
         result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
+    github_allowance.quota_used_up(result)  # quota waits used up: one reason, not one per query
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)

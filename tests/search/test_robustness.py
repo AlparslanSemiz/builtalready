@@ -13,7 +13,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import parsing
-from builtalready.infra import concurrency, net, progress
+from builtalready.infra import concurrency, github_quota, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.llm import expansion
 from builtalready.search import pipeline
@@ -341,7 +341,7 @@ def test_secondary_quota_is_retried_and_retry_after_is_capped(monkeypatch):
     message = "You have exceeded a secondary rate limit"
     error = Unavailable(f"HTTP Error 403: {message}", 600, net.Http(403, {}, message))
     _, sleep = _quota_network(monkeypatch, error)
-    assert net.github("repos/o/r/readme", raw=True) == "{}" and sleep == [net.QUOTA_CAP]
+    assert net.github("repos/o/r/readme", raw=True) == "{}" and sleep == [github_quota.QUOTA_CAP]
     _, sleep = _quota_network(
         monkeypatch, Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
     )
