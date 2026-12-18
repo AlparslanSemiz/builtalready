@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- The Claude Code plugin reminds an agent to note its choice. At the end of a turn (`Stop`) or a subagent (`SubagentStop`)
+  whose session searched in the last two hours and noted no choice since, the hook `builtalready remind` names the searches
+  and asks for `builtalready chose <owner/name>` or `chose none`, once per search; a subagent is asked only about searches in
+  its own transcript, the main agent not while a subagent is still running. Searches and choices in the history now carry
+  the Claude Code session (`session`, from `CLAUDE_CODE_SESSION_ID`), so parallel sessions are kept apart; what was reminded
+  is kept in its own file next to the history (`history.jsonl.reminded`). Any failure, a missing tool or
+  `BUILTALREADY_HISTORY=/dev/null` means no reminder; a stop without a search takes about 70 ms.
 - Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
   a project on a short, fixed list of public forges (gitlab.com, the GitLab instances of GNOME, freedesktop, Tor, Arch, Alpine
   and Xfce, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sourcehut) gets the quality note "lives at
