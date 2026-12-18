@@ -68,7 +68,7 @@ def save(part: pathlib.Path, vectors: Any, ids: Any, stars: Any) -> None:
     packed, scale = embedding_worker.pack(vectors)
     temp = part.with_suffix(".partial.npz")
     np.savez(temp, vectors=packed, scale=scale, id=ids, stars=stars)
-    temp.rename(part)
+    temp.replace(part)
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -32,6 +32,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`; what the model assumed |
 | `web`, `models` | object | web search notes; which model family answered each step |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
+| `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
 
 ## Candidate
 
@@ -55,7 +56,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, about 60 candidates: does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote) |
+| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition; `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
 A value that is not known is `?` or missing. Nothing is made up.
 
@@ -98,6 +99,15 @@ image not updated for three years is not shown.
 | `details` | the first candidate: `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
+
+## Defaults
+
+| Field | Meaning |
+|---|---|
+| `files` | list of `{scope, path}`: the files read; `scope` is `user`, `project` or `variable` (named by `BUILTALREADY_CONFIG`) |
+| `keys` | key → scope of the file it came from, for the keys in effect (a key that an environment variable or the call replaced is missing) |
+| `conditions` | list of `{kind, text}`: the conditions the files add (`must`, `must_not`; license rules as "licensed under MIT or Apache"); after a deep search they are in `spec` too |
+| `judged` | whether a judge gave a verdict in this search, so that the conditions were checked; `false` in a quick search and when the judge could not answer |
 
 ## Exit codes
 

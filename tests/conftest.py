@@ -10,6 +10,7 @@ import json
 import os
 import socket
 import sqlite3
+import sys
 import urllib.request
 from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
@@ -77,6 +78,18 @@ def _forbidden(what: str) -> Callable[..., NoReturn]:
     return call
 
 
+def _local_only(original: Callable[..., None]) -> Callable[..., None]:
+    """The socket guard. On Windows `socket.socketpair` (asyncio's event loop) is a pair over
+    loopback, so a connection to loopback passes there; everywhere else every connection fails."""
+
+    def connect(self: socket.socket, address: Any) -> None:
+        if sys.platform == "win32" and address[0] in ("127.0.0.1", "::1"):
+            return original(self, address)
+        return _forbidden("socket")()
+
+    return connect
+
+
 @pytest.fixture(autouse=True)
 def offline(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest
@@ -85,13 +98,14 @@ def offline(
     the CLI. The user cache (model answers, the mark of a "full" family) is in a temporary
     directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
     if request.node.get_closest_marker("live"):
         return
     monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
-    monkeypatch.setattr(socket.socket, "connect", _forbidden("socket"))
+    monkeypatch.setattr(socket.socket, "connect", _local_only(socket.socket.connect))
     monkeypatch.setattr(
         socket, "getaddrinfo", _forbidden("dns")
     )  # the name lookup before the connection too
@@ -265,9 +279,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @contextlib.contextmanager
-def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[None]:
-    """The block ends the run as a usage error: exit code 2 and the message on stderr."""
+def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[dict[str, str]]:
+    """The block ends the run as a usage error: exit code 2 and the message on stderr. The
+    yielded dictionary gets the whole standard error ("err") after the block."""
+    captured: dict[str, str] = {}
     with pytest.raises(SystemExit) as exit_info:
-        yield
+        yield captured
     assert exit_info.value.code == 2
-    assert message in capsys.readouterr().err
+    captured["err"] = capsys.readouterr().err
+    assert message in captured["err"]

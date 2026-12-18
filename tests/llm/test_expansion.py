@@ -7,15 +7,19 @@ import collections
 import json
 import os
 import socket
+import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from builtalready.cli import find
-from builtalready.infra import net, paths
-from builtalready.llm import calls, claude_cli, codex_cli, expansion
+from builtalready.infra import net, paths, process
+from builtalready.infra.process_tree import UnsafeArgument
+from builtalready.llm import calls, claude_cli, codex_cli, expansion, gemini_cli
 from builtalready.search import pipeline
 from builtalready.sources import catalog
+from tests.platforms import CHILD_ENV, POSIX_MODES
 
 SENTENCE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"
 SUGGESTION = {
@@ -188,8 +192,52 @@ def test_real_path_runs_codex_read_only(with_model, claude_fails, monkeypatch):
     command, env = commands[0]
     assert command[:4] == ["codex", "exec", "-s", "read-only"] and "--ephemeral" in command
     assert env.given == expansion.PROMPT + SENTENCE and env.timeout == expansion.DEFAULT_TIMEOUT
-    assert set(env.variables) <= {"PATH", "HOME", "LANG", "USER"}
+    assert set(env.variables) <= CHILD_ENV
     assert [o.given for o in claude_fails] == [expansion.PROMPT + SENTENCE]  # once to Claude
+
+
+@pytest.mark.parametrize(
+    ("refusal", "reason"),
+    [
+        (None, "claude: claude is not installed"),
+        (UnsafeArgument("claude.cmd: arguments"), "claude: claude is a .cmd file that Windows "
+         "cannot call safely (install the .exe build)"),
+    ],
+)  # fmt: skip
+def test_a_claude_that_cannot_start_is_a_failed_call_with_a_fixed_reason(
+    with_model, monkeypatch, refusal, reason
+):
+    """Codex fails, Claude is not installed (an empty PATH, the real start) or is a refused npm
+    batch file on Windows: the search goes on and the reason says what to do, in fixed words."""
+    monkeypatch.setattr(codex_cli, "execute", lambda _c, _e: (1, "", "codex broke"))
+    monkeypatch.setattr(claude_cli, "execute", process.execute)
+    monkeypatch.setenv("PATH", str(Path(__file__).parent / "no-such-folder"))
+    if refusal is not None:
+
+        def refuse(_command):
+            raise refusal
+
+        monkeypatch.setattr(process.process_tree, "program", refuse)
+    with pytest.raises(expansion.ModelUnavailable) as caught:
+        expansion.suggest(SENTENCE)
+    assert str(caught.value).endswith(reason) and "arguments" not in str(caught.value)
+
+
+def test_a_cancelled_call_is_not_a_failure_that_falls_back(monkeypatch):
+    """Ctrl-C or a set token: the start is refused with `ShuttingDown`, which no adapter turns
+    into a failed call (routing would ask the next family)."""
+    for adapter in (claude_cli, codex_cli, gemini_cli):
+        monkeypatch.setattr(adapter, "execute", process.execute)
+    token = threading.Event()
+    token.set()
+    with process.cancellable(token):
+        for ask in (
+            lambda: calls.ask_claude("x"),
+            lambda: calls.ask_codex("x"),
+            lambda: gemini_cli.ask("x", {}, 5),
+        ):
+            with pytest.raises(process.ShuttingDown):
+                ask()
 
 
 def cache_path(query=SENTENCE):
@@ -223,6 +271,7 @@ def test_cache_does_not_follow_links_and_writes_atomically(with_model, tmp_path)
     assert not [p for p in path.parent.iterdir() if p.suffix == ".tmp"]  # no temp file left
 
 
+@POSIX_MODES
 def test_cache_directory_is_created_0700(with_model):
     ask, _ = counting(SUGGESTION)
     expansion.suggest(SENTENCE, ask)

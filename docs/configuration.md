@@ -1,11 +1,93 @@
 # Configuration
 
-builtalready works without any configuration. These environment variables change it.
+builtalready works without any configuration. A configuration file sets defaults for every search; environment variables
+change everything else.
+
+## Configuration file
+
+Say once what holds for every search in a project: "we use Python on Linux, no copyleft licenses, this is our registry".
+
+```toml
+# builtalready.toml in the project: closed values only
+registry = "tools/registry.toml"        # your own registry; relative to this file
+language = "Python"
+platform = "Linux"
+allow_licenses = ["MIT", "Apache", "BSD"]
+refuse_licenses = ["copyleft"]
+```
+
+```toml
+# ~/.config/builtalready/config.toml: your own file may also hold free-text conditions
+must = ["typed API"]
+must_not = ["requires Docker"]
+```
+
+**Where.** Two files take part:
+
+| File | Where |
+|---|---|
+| project | `builtalready.toml`: inside a git repository in the working directory or above it, up to the repository root (a directory with `.git`); outside any repository only in the working directory itself |
+| user | `$XDG_CONFIG_HOME/builtalready/config.toml`, else `~/.config/builtalready/config.toml` |
+
+`BUILTALREADY_CONFIG` names one file that replaces both; `BUILTALREADY_CONFIG=/dev/null` turns all files off. `builtalready status`
+shows the files that take part.
+
+**Order.** An option of the call beats an environment variable, which beats the project file, which beats the user file, which
+beats the built-in default. The two files are merged key by key: a key in the project file replaces the same key of the user
+file (a list too: `refuse_licenses = []` drops a license rule of the user), the other keys of the user file stay. Conditions are
+added: `--must` and `--must-not` of a call come first, then those of the files; a language or platform of the call
+(`--spec-json`) replaces the file's. A call that should run without the files sets `BUILTALREADY_CONFIG=/dev/null`.
+
+**Keys.** Conditions are checked by the judge, which runs in a deep search (`--deep`, or `BUILTALREADY_JUDGE=1`).
+
+| Key | Value | What it does in a deep search |
+|---|---|---|
+| `registry` | path; in a project file a relative path of letters, digits, `.`, `_` and `-` (parts separated by `/`, at most 200 characters) | [your own registry](registry.md), in every search and in `news`; `BUILTALREADY_REGISTRY` beats it |
+| `language` | one word: letters, digits, `+ # . -`, e.g. `Python`, `C++`, `Node.js` | the model is told; the condition "written in Python" is met by GitHub's language field (another language does not eliminate a tool, because GitHub names only one per repository) |
+| `platform` | `Linux`, `macOS`, `Windows`, `BSD`, `Android` or `iOS` | the model is told; the condition "runs on Linux" must be quoted |
+| `must` | list of texts; not in a project file | conditions, each one proven by a quote |
+| `must_not` | list of texts; not in a project file | exclusions: one that is proven eliminates a tool; their words stay out of search queries |
+| `allow_licenses` | license families, see below | one condition "licensed under MIT, Apache or BSD": a tool whose license GitHub names and that is not among them is eliminated |
+| `refuse_licenses` | the same | one exclusion "licensed under …": a tool with such a license is eliminated |
+
+A quick search has no judge. There every key except `registry` is only listed, and the result says that the conditions were not
+checked. If the call gives a spec itself (`--must`, `--must-not`, `--job`, `--form`, `--spec-json`), the defaults join it and the
+model is told, but still nothing checks them.
+
+**Licenses** are named by family, because GitHub's license field is checked by family: `MIT`, `Apache`, `BSD`, `ISC`,
+`Unlicense`, `Zlib`, `0BSD`, `CC0`, `WTFPL`, `MPL`, `EPL`, `LGPL`, `GPL`, `AGPL`, `EUPL`, and `permissive` (MIT to WTFPL in this
+list) or `copyleft` (GPL, LGPL, AGPL, EUPL). A family covers every version (`GPL` is GPL-2.0 and GPL-3.0, `MIT` also MIT-0).
+Refusing `GPL` refuses `AGPL` too; allowing `GPL` does not allow `AGPL`. Anything else (`GPL-2.0`, `MIT-0`, `BSL-1.0`) is an
+error, so that no rule pretends to be more exact than the check. A tool with a license outside the families (BSL-1.0,
+CC-BY-4.0) meets a refusal and breaks an allow list. A license condition, from a file or typed in a call ("MIT license", "not
+GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When GitHub does not know
+the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it never eliminates the
+tool.
+
+Every result that defaults took part in says so: a line above the table and the field `defaults` in the
+[JSON output](json-output.md).
+
+**Safety.** A project file comes with a cloned repository, so it is data from outside. Its `must` and `must_not` would reach the
+model prompts as if you had written them, and a stranger's sentence must not stand there; so a project file may set only closed
+values (registry, a language word, a platform, license families), and free-text conditions are read only from your own file or
+the one you name with `BUILTALREADY_CONFIG`. An unknown key, a wrong type or a free-text key in a project file stops the run (exit
+code 2) and names the key, so a typo cannot pass silently; so does a file that cannot be read. A project file that is a link is
+refused; one that belongs to another user or lies in another user's directory is not read (a note says so). On Windows the
+owners are not checked (there is no owner id to compare), so there a project file of another user is read; the other checks
+hold. Its `registry` must
+lie inside the folder of the file, is not a link itself, is only ever read as TOML, and is read without its `[[sources]]`, so a repository cannot add
+lists that every search scans; its tools and in-house parts stay. Their status and notes (for example "rejected: too slow") come
+from the project and are only shown: they do not move or remove a candidate. A line on standard error says when a project file
+is in effect. Exams and `--golden` read no configuration file, so measurements do not depend on it. Left out on purpose: the
+environment variables below have no keys, because they change how the tool works, not what a project needs.
+
+## Environment variables
 
 | Variable | Values | Effect |
 |---|---|---|
 | `BUILTALREADY_HOME` | path | directory of all local files (default: `~/.cache/builtalready`) |
 | `BUILTALREADY_REGISTRY` | path | [your own registry](registry.md) |
+| `BUILTALREADY_CONFIG` | path, `/dev/null` | the only configuration file; `/dev/null`: none |
 | `BUILTALREADY_NO_MODEL` | `1` | never call a model, like `--no-model` |
 | `BUILTALREADY_JUDGE` | `1`, `0` | judge in quick searches too, or never (default: in deep searches) |
 | `BUILTALREADY_JUDGE_FAMILY` | `codex`, `claude` | only this family judges (default: preferably the one that did not search) |

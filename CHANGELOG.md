@@ -6,6 +6,20 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
+  an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
+  (no sandbox), and a model CLI installed as an npm `.cmd` file only gets arguments that `cmd.exe` cannot read as
+  commands; `builtalready status` and the README say so. WSL 2 runs everything.
+- A configuration file sets defaults for every search in a project (`builtalready.toml` in the working directory, or above it up
+  to the root of its git repository) or for you (`~/.config/builtalready/config.toml`): your own registry, language, platform,
+  allowed or refused license families, and, in your own file only, free-text conditions. Conditions become those of the spec,
+  so the judge of a deep search checks them; a license rule is decided by GitHub's license field. A quick search lists them and
+  says that they were not checked. The result shows which file took part (a line above the table, the JSON field `defaults`),
+  a line on standard error names a project file, `builtalready status` lists the files, and `BUILTALREADY_CONFIG=/dev/null`
+  turns them off. A project file is data from outside: closed values only (its registry a short relative path of plain
+  characters), no links, its registry without `[[sources]]`; an unknown key or a wrong type stops the run with exit code 2.
+  Exams and `--golden` ignore the files. See [configuration](docs/configuration.md).
+- Your own registry is only read if it is a regular file of at most 4 MB, and its errors reach the terminal cleaned.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
 - Container images of self-hosted services (`images` in the JSON, after the packages in the table). An image in the
@@ -25,6 +39,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   that you have to check yourself.
 
 ### Fixed
+- `builtalready status` did not say when the semantic index was on the disk but the package that reads it was missing
+  (for example after an upgrade without the extra `embeddings`): every search then ran without that channel and nothing
+  showed it. It prints a note now, also with `--json` (`notes`).
+- License conditions: a known license outside the requested families (BSL-1.0, CC-BY-4.0) now breaks "licensed under MIT"
+  instead of leaving it open; allowing the GPL no longer allows the AGPL (refusing it still refuses both). **A license
+  condition is decided by GitHub's license field and nothing else**: when GitHub does not know the license (`NOASSERTION`,
+  none), no README quote or topic proves or breaks it, and it stays open. Replayed on 83 recorded deep searches (5 license
+  conditions, 184 candidate-condition pairs), 4 states and 2 of 3,477 labels change: two tools without a license on GitHub
+  go from "fit" to "job proven".
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets
   an answer, the family is used again at once; until then `builtalready status` adds "the next call checks again" to the
@@ -34,6 +57,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   starts again at the first question by itself. A page that cannot be read now stops the download with a note instead of
   moving on.
 - A link whose text is only "link" was taken as the name of a tool in curated lists.
+- A search ended with an error when Codex gave no answer and Claude was not installed. Now that call fails with "claude is not
+  installed" and the search goes on without it; on Windows a refused `.cmd` install says to install the `.exe` build.
+- On Windows a model CLI is found in PATH with its `.cmd` or `.exe` ending, never in the current directory, and a time
+  box or Ctrl-C ends it together with the processes it started.
+- On Windows output through a pipe is UTF-8, so names and descriptions in any script print instead of failing.
 
 ## [0.7.2] - 2026-12-17
 

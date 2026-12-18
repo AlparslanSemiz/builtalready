@@ -2,6 +2,7 @@
 find`); every other command is listed in `COMMANDS` and loaded only when it is called."""
 
 import importlib
+import io
 import sys
 
 from builtalready.core.parsing import sanitize
@@ -41,8 +42,18 @@ def route(argv: list[str]) -> tuple[str, str, list[str]]:
     return *COMMANDS[first], rest
 
 
+def utf8_streams() -> None:
+    """Windows: standard input and output in UTF-8. A pipe would get the code page, which cannot
+    print every name or description (and JSON readers expect UTF-8); a console has UTF-8."""
+    if sys.platform == "win32":
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if isinstance(stream, io.TextIOWrapper):
+                stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Console entry point."""
+    utf8_streams()
     module, function, rest = route(sys.argv[1:] if argv is None else argv)
     try:
         getattr(importlib.import_module(module), function)(rest)

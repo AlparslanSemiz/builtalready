@@ -32,8 +32,8 @@ def test_file_locations_single_variable_beats_home_beats_xdg(tmp_path, monkeypat
     assert catalog.path() == tmp_path / "builtalready" / "catalog.db"
     monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path / "home"))
     assert catalog.path() == tmp_path / "home" / "catalog.db"
-    monkeypatch.setenv("BUILTALREADY_CATALOG", "/elsewhere.db")
-    assert str(catalog.path()) == "/elsewhere.db"
+    monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "elsewhere.db"))
+    assert catalog.path() == tmp_path / "elsewhere.db"
 
 
 def test_plan_skips_existing_files_but_always_updates_incremental_ones():
@@ -53,19 +53,41 @@ def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
 
 
 def test_status_names_a_model_at_its_limit(monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: None if name == "gh" else name)
     note = setup.limits.reason_of("codex", "usage limit reached")
     access = setup._access()
     assert access == {"codex": f"installed, {note}", "claude": "installed", "gh": "missing"}
 
 
 def test_status_keeps_the_limit_when_its_check_is_due(monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: None if name == "gh" else name)
     clock = [1_800_000_000.0]
     monkeypatch.setattr(setup.limits, "now", lambda: clock[0])
     note = setup.limits.reason_of("codex", "usage limit reached, try again in 2 days")
     clock[0] += setup.limits.RECHECK_S
     assert setup._access()["codex"] == f"installed, {note}, the next call checks again"
+
+
+def test_status_says_when_the_semantic_index_has_no_package_to_read_it(
+    tmp_path, monkeypatch, capsys
+):
+    """Seen in a measurement: the index was on the disk, the optional package was gone, and every
+    search ran without the channel while nothing said so."""
+    monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    monkeypatch.delenv("BUILTALREADY_EMBEDDINGS", raising=False)
+    monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: None)
+    setup.status([])
+    assert "note:" not in capsys.readouterr().out  # no index: nothing to say
+    (tmp_path / "embeddings-en").mkdir()
+    (tmp_path / "embeddings-en" / "p-0000.npz").write_bytes(b"x")
+    setup.status([])
+    assert "note: the semantic index is on the disk, but the package" in capsys.readouterr().out
+    setup.status(["--json"])
+    assert "builtalready[embeddings]" in json.loads(capsys.readouterr().out)["notes"][0]
+    monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: object())
+    setup.status(["--json"])
+    assert json.loads(capsys.readouterr().out)["notes"] == []
 
 
 def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys):

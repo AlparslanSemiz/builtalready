@@ -5,10 +5,10 @@ to it that catches the undefended form."""
 
 import hashlib
 import json
-import os
 import re
 import socket
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +18,7 @@ from builtalready.infra import disk_cache, json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
 from builtalready.llm import calls, expansion
 from builtalready.sources import enrich, homebrew, remote_search
+from tests.platforms import CHILD_ENV, POSIX_ENV, WINDOWS_ENV
 
 FORBIDDEN = ("builtalready", "jdoe")  # the project name and a sample user name
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # C0 and C1 except \n (CSI included)
@@ -89,6 +90,12 @@ def test_model_cli_environment_carries_no_secret(monkeypatch):
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.setenv(name, "secret_value")
     assert "secret_value" not in minimal_env().values()
+
+
+def test_model_cli_environment_has_only_the_names_of_this_platform(monkeypatch):
+    for name in (*POSIX_ENV, *WINDOWS_ENV, "PYTHONPATH", "SSH_AUTH_SOCK"):
+        monkeypatch.setenv(name, "x")
+    assert set(minimal_env()) == CHILD_ENV
 
 
 def test_identity_control_detector_catches_a_header_with_the_project_name():
@@ -210,7 +217,7 @@ def test_only_the_need_goes_into_the_prompt(monkeypatch):
     prompt = seen[0]
     assert prompt == expansion.PROMPT + "need a json diff tool"
     assert not any(word in prompt.lower() for word in FORBIDDEN)
-    assert "ghp_" not in prompt and os.environ["HOME"] not in prompt
+    assert "ghp_" not in prompt and str(Path.home()) not in prompt
 
 
 @pytest.mark.parametrize(

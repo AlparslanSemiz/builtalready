@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from builtalready.core import json_view, parsing
+from builtalready.core import defaults, json_view, parsing
 
 DOCUMENT = (Path(__file__).parents[2] / "docs" / "json-output.md").read_text(encoding="utf-8")
 
@@ -28,3 +28,8 @@ def test_internal_fields_stay_out_of_the_output():
     view = json_view.build({"query": "q", "candidates": [candidate], "channel_pool": ["o/b"]})
     assert "channel_pool" not in view
     assert not {"rrf", "text"} & set(view["candidates"][0])
+
+
+def test_the_defaults_field_is_documented():
+    view = defaults.view([("project", "/p/builtalready.toml")], {}, {}, judged=False)
+    assert _section("Defaults") == set(view)
