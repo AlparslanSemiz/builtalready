@@ -20,7 +20,8 @@ maintainer has reviewed and approved it.
 - [ ] More sources: PyPI, Go, Maven, Docker Hub, GitLab, Codeberg, MCP registries, VS Code and JetBrains marketplaces
 - [ ] Complete the index of software questions from Stack Exchange
 - [ ] Show HN as a source, measured with questions that do not come from Hacker News
-- [ ] Weekly news: run it on a schedule, measure four weeks, keep only feeds that contribute
+- [ ] Weekly news: it runs every Monday since 21 December 2026 (workflow `news`); after four runs count per feed how many
+      of the shown tools only that feed named, and keep only feeds that contribute
 - [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
