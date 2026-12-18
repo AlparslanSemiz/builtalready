@@ -24,7 +24,7 @@ def _question(no: int) -> dict:
         "last_activity_date": 5000 + no,
         "title": f"need {no}",
         "body": "b",
-        "url": f"https://softwarerecs.stackexchange.com/questions/{no}",
+        "link": f"https://softwarerecs.stackexchange.com/questions/{no}",
         "answers": [{"score": 1, "body": f'<a href="https://t{no}.x">T</a>'}],
     }
 
@@ -88,6 +88,45 @@ def test_it_obeys_the_daily_limit_the_quota_and_backoff_and_stops_at_the_end(env
     state["has_more"] = False
     stack_exchange.download(b, 50, HUB)
     assert len(state["request"]) == 5  # the end
+
+
+def test_a_page_in_another_form_stops_the_download_and_stores_nothing(env, monkeypatch):
+    """Field names as the API returns them (a real answer of 18 December 2026, shortened): the
+    address of a question is `link`. A page of which no question can be read (here: the field has
+    another name) must not move the date on, or the questions would be skipped for good."""
+    b, _ = env
+    assert stack_exchange.write_page(b, {"items": [_question(1)]}, HUB, "creation_date") == 1001
+
+    def renamed(no):
+        return {key if key != "link" else "url": value for key, value in _question(no).items()}
+
+    page = json.dumps({"items": [renamed(2), renamed(3)]})
+    monkeypatch.setattr(stack_exchange, "fetch", lambda *_: page)
+    with pytest.raises(Unavailable):
+        stack_exchange.download(b, 5, HUB)
+    assert stack_exchange._read(b, "stack_last", "0") == "0"
+    assert [r[0] for r in b.execute("SELECT part FROM done")] == ["stack:1"]
+    # one question alone that cannot be read: it keeps its rows and does not stop the download
+    assert stack_exchange.write_page(b, {"items": [renamed(1)]}, HUB, "creation_date") == 1001
+    assert b.execute("SELECT count(*) FROM entry").fetchone()[0] == 2
+
+
+def test_a_saved_date_without_any_stored_question_starts_again(env):
+    """Versions 0.2.0 to 0.7.2 moved the date on without storing a question."""
+    b, state = env
+    stack_exchange._write(b, last=4000)
+    stack_exchange.download(b, 1, HUB)
+    assert state["request"] == [0]
+    stack_exchange.download(b, 1, HUB)
+    assert state["request"] == [0, 1002]  # with stored questions the saved date counts
+
+
+def test_it_starts_again_even_when_the_activity_scan_stores_questions_first(env):
+    b, state = env
+    stack_exchange._write(b, last=4000, active=1)  # the activity scan is due and runs first
+    stack_exchange.download(b, 50, HUB, now=1 + stack_exchange.ACTIVE_INTERVAL)
+    creation = [request for request in state["request"] if not isinstance(request, tuple)]
+    assert creation[0] == 0
 
 
 def test_a_failed_request_counts_too(env, monkeypatch):

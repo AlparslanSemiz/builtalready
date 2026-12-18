@@ -98,7 +98,7 @@ def test_csv_row():
 def test_question_score_filter_noise_and_personal_fields():
     answer = '<a href="https://restic.net/">Restic</a> and <a href="https://stackoverflow.com/q/1">SO</a>'
     question = {
-        "url": "https://softwarerecs.stackexchange.com/questions/1",
+        "link": "https://softwarerecs.stackexchange.com/questions/1",
         "title": "Need &amp; a tool",
         "body": "<p>I want <b>backup</b></p>",
         "owner": {"display_name": "Asker Name"},
@@ -114,7 +114,7 @@ def test_question_score_filter_noise_and_personal_fields():
     assert rows[0].address == rows[0].section_address  # the question: a source to mine
     assert rows[1].description == "Need & a tool I want backup"
     assert not any("Asker" in str(s) or "Answerer" in str(s) for s in rows)
-    assert hub_text.question({"url": "ftp://x"}) == []
+    assert hub_text.question({"link": "ftp://x"}) == []
 
 
 def test_key_and_is_http():
@@ -134,6 +134,7 @@ def test_generic_link_text_is_no_name_and_query_is_a_separate_page():
     ]
     assert hub_text.key("https://o.example/f?id=1") != hub_text.key("https://o.example/f?id=2")
     assert hub_text.is_general("📄 Paper:") and not hub_text.is_general("Papers With Code")
+    assert hub_text.is_general("Link") and hub_text.is_general("URL")
     assert [
         s.section for s in hub_text.markdown("## Backup ## \n- [T](https://t.example)", "k")
     ] == ["Backup"]
@@ -203,7 +204,7 @@ def test_hostile_large_document_takes_linear_time():
     hub_text.plain_yaml("items:\n" + document)
     hub_text.question(
         {
-            "url": "https://q.example/1",
+            "link": "https://q.example/1",
             "title": document,
             "body": document,
             "answers": [{"score": 2, "body": document}],

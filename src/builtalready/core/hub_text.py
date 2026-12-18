@@ -39,7 +39,7 @@ YAML_KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
 YAML_ITEM = re.compile(r"^\s*-\s+(.+)$")
 GENERAL = frozenset({  # link texts that are not tool names (the most common ones in the index)
     "paper", "pub", "github", "gitlab", "pypi", "conda", "npm", "view", "here", "repo", "website",
-    "pdf", "twitter", "arxiv", "url", "source", "source code", "code", "demo", "docs",
+    "pdf", "twitter", "arxiv", "link", "url", "source", "source code", "code", "demo", "docs",
     "documentation", "homepage", "home", "download", "app store", "play store", "blog", "video",
     "slides", "project", "official", "官网", "地址", "web", "site", "more", "details",
 })  # fmt: skip
@@ -283,8 +283,9 @@ def csv_row(fields: dict[str, str], root: str) -> Row | None:
 def question(data: Any, votes_min: int = 1) -> list[Row]:  # an untrusted JSON object
     """Read a Stack Exchange question: the plain title and body are need text; links in answers
     scoring at least `votes_min` are tools. The first row is the question itself (a source to
-    mine, named by its title). User names and personal fields are not read."""
-    link = data.get("url") if isinstance(data, dict) else None
+    mine, named by its title). User names and personal fields are not read. `link` is the
+    field name of the API (its question object has no `url`)."""
+    link = data.get("link") if isinstance(data, dict) else None
     if not isinstance(data, dict) or not str(link).startswith("https://") or len(str(link)) > 500:
         return []
     title, body = plain(data.get("title"), 200), plain(data.get("body"), 600)
