@@ -22,6 +22,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Your own registry is only read if it is a regular file of at most 4 MB, and its errors reach the terminal cleaned.
 - Packages of Hex (Elixir, Erlang) and pub.dev (Dart, Flutter): `mix.exs`, `pubspec.yaml` and the README name them, hex.pm
   and pub.dev confirm them, and a retired latest version or a discontinued package gives a quality note.
+- Container images of self-hosted services (`images` in the JSON, after the packages in the table). An image in the
+  repository owner's own ghcr.io namespace that has a tag is `confirmed_by: "owner"` ("published by the GitHub owner"); an
+  image that the repository's README or compose file names, that the registry has and that carries the project's name is
+  `stated_in: "readme"` or `"compose"` and not confirmed. Client libraries, exporters and forks do not get the image of the
+  server they talk to or copy, and an image in another namespace needs more than a shared word (the owner is named after
+  the project, or the namespace is the owner's or the project's). The registries ghcr.io (also for lscr.io), Docker Hub and
+  quay.io are asked from public addresses only and without following a redirect to another host, for at most 3 s and 40
+  requests per step; a judged search has two steps (the leading candidate, then the first ten), so at most 6 s and 80.
 
 ### Changed
 - The agent skill asks to add a library that is taken to the project's own dependency file, and to keep the library when

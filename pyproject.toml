@@ -44,7 +44,10 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-rs", "--import-mode=importlib", "--strict-markers"]
-markers = ["smoke: calls a real model CLI; runs only with `-m smoke`"]
+markers = [
+    "smoke: calls a real model CLI; runs only with `-m smoke`",
+    "live: asks real registries; runs only with `-m live`",
+]
 
 [tool.ruff]
 line-length = 100

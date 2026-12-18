@@ -22,7 +22,7 @@ RESULT_FIELDS = (
 FIELDS = (
     "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
-    "match", "judge", "evidence", "listed_in", "advisories", "packages",
+    "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip
 LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
 
