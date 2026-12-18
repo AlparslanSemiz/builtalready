@@ -72,6 +72,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
+- A need in Spanish, Portuguese or German that the language check did not recognise ("Busco un servidor de correo
+  autoalojado", "Ich brauche ein Backup-Tool") ran without a model as if it were English, with exit code 0. It now gets
+  the reason "a non-English query is weak without a model" and exit code 3. Recognised: 90 of 90 needs of a development
+  set in Turkish, German and Spanish (74 before) and 30 of 30 of a sealed set (25 before); English texts flagged: none of
+  30, 30 and 783. A request word that is also an English word or name ("busco", "suche", "ich") counts only with a second
+  sign of the other language (an article or preposition such as "un", "de", "ein" counts as one), a word in capitals in a
+  text that is not in capitals is an acronym ("ICH E2B", "WIR"), and Spanish words that are also English ("para", "que",
+  "con", "los", "las") count only when two of them stand next to a word with a non-ASCII letter. A need in capitals with
+  the Turkish capital dotted I ("İLE", "İSTEMEDEN") was not recognised as Turkish, nor its negation.
 - A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
   8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
   (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider

@@ -2,6 +2,8 @@
 
 The Turkish samples are on purpose: the module parses Turkish queries."""
 
+import pytest
+
 from builtalready.core import query_conditions
 
 
@@ -33,6 +35,9 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
         "outil pour fusionner des fichiers avec une interface web",
         "herramienta para comparar archivos",
+        "Busco un servidor de streaming de música compatible con Subsonic y pocos recursos",
+        "copias de un servidor Linux en un disco compatible con S3, con cifrado y deduplicación",
+        "PYTHON DOCKER \u0130LE WEB",
     ):
         assert query_conditions.is_non_english(text), text
     for text in (
@@ -45,6 +50,57 @@ def test_language_gate_uses_letters_function_words_and_suffixes():
         "naïve bayes classifier library",
         "die rolling library with MIT license",
         "cost per user, pour over coffee timer",
+        "Las Vegas and Los Angeles map viewer",
+        "ICH E2B R3 XML validator for pharmacovigilance",
+        "parser for ICH M4 eCTD submissions",
+        "WIR wavelet impulse response library",
+        "busco alternative: job search scraper",
+        "tool named Quiero for flashcards",
+        "preciso time tracking",
+        "suche a search engine",
+        "convert .las lidar files for LOS calculation",
+        "naïve parser for .las lidar files",
+        "Zürich LOS coverage tool",
+        "read .las lidar point cloud files in Python",
+        "compute RF LOS coverage from terrain DEM",
+        "detect Windows reserved filenames like CON and NUL",
+        "benchmark sidekiq vs que in ruby",
+    ):
+        assert not query_conditions.is_non_english(text), text
+
+
+@pytest.mark.parametrize(
+    "need",
+    [  # real needs, two per language: a request word with a second sign, or one that stands alone
+        "Ich suche einen Subsonic-kompatiblen Musik-Streaming-Server, der mit wenig Ressourcen "
+        "auskommt; er soll nicht auf Java basieren.",
+        "Ich brauche ein Audit-Log, das festhält, wie sich meine Java-Domänenobjekte im Lauf der "
+        "Zeit verändert haben, wer welches Feld geändert hat.",
+        "Busco un pastebin autoalojado para nuestro equipo que funcione sin un servidor de base de "
+        "datos aparte (nada de PostgreSQL, MySQL ni MongoDB).",
+        "Mi pipeline de entrenamiento necesita leer fotogramas de archivos mp4 directamente a "
+        "tensores de Torch, idealmente decodificados en la GPU y sin llamar a ffmpeg desde fuera.",
+        "Android için KeePass veritaban\u0131 açabilen, hesap ya da bulut sunucusu "
+        "gerektirmeyen bir parola yöneticisi ar\u0131yorum.",
+        "Birkaç yüz sat\u0131r C ile kodlay\u0131p çözebileceğim, "
+        "bağ\u0131ml\u0131l\u0131ğ\u0131 olmayan, PNG'den çok daha h\u0131zl\u0131, küçük "
+        "ve kay\u0131ps\u0131z bir görüntü biçimi istiyorum.",
+    ],
+)
+def test_real_needs_in_other_languages_stay_recognised(need):
+    assert query_conditions.is_non_english(need)
+
+
+def test_a_request_word_with_an_article_is_enough_and_alone_it_is_not():
+    for need in (
+        "Busco un servidor de correo autoalojado",
+        "Preciso de um servidor de arquivos leve",
+    ):
+        assert query_conditions.is_non_english(need), need
+    for text in (
+        "tool named Quiero for flashcards",
+        "busco alternative: job search scraper",
+        "un de la",
     ):
         assert not query_conditions.is_non_english(text), text
 
@@ -57,6 +113,7 @@ def test_negative_condition_markers():
         "Docker's\u0131z",
         "bağ\u0131ml\u0131l\u0131ks\u0131z kurulum",
         "node olmas\u0131n",
+        "DOCKER \u0130STEMEDEN KURULUM",
     ):
         assert query_conditions.is_conditional(text), text
     assert not query_conditions.is_conditional(
