@@ -54,7 +54,7 @@ def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
 
 def test_status_names_a_model_at_its_limit(monkeypatch):
     monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "gh" else name)
-    note = setup.routing.reason_of("codex", "usage limit reached")
+    note = setup.limits.reason_of("codex", "usage limit reached")
     access = setup._access()
     assert access == {"codex": f"installed, {note}", "claude": "installed", "gh": "missing"}
 

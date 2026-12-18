@@ -14,7 +14,7 @@ import pytest
 from builtalready.core import json_view, render
 from builtalready.infra import paths
 from builtalready.infra.process import run
-from builtalready.llm import claude_cli, codex_cli, expansion, routing, web_search
+from builtalready.llm import claude_cli, codex_cli, expansion, limits, routing, web_search
 
 LOCAL = timezone(timedelta(hours=3))
 NOW = datetime(2026, 12, 16, 15, 0, tzinfo=LOCAL)
@@ -41,15 +41,15 @@ LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 4:17 PM."
     ],
 )  # fmt: skip
 def test_end_time_is_parsed_or_none(message, expected):
-    assert routing.parse_reset(message, NOW) == expected
+    assert limits.parse_reset(message, NOW) == expected
 
 
 def test_family_at_limit_is_marked_full_skipped_and_read_from_disk_broken_marker_ignored():
-    assert routing.reason_of("codex", "codex 1: auth failed TOKEN=x") == "codex 1"  # not a limit
-    assert routing.limit_note("codex") is None
-    note = routing.reason_of("codex", "codex 1: You've hit your usage limit.")  # no time: 15 min
-    assert note.startswith("usage limit reached (until ") and routing.limit_note("codex") == note
-    assert 14 * 60 < routing.FULL["codex"] - time.time() <= 15 * 60
+    assert limits.reason_of("codex", "codex 1: auth failed TOKEN=x") == "codex 1"  # not a limit
+    assert limits.limit_note("codex") is None
+    note = limits.reason_of("codex", "codex 1: You've hit your usage limit.")  # no time: 15 min
+    assert note.startswith("usage limit reached (until ") and limits.limit_note("codex") == note
+    assert 14 * 60 < limits.FULL["codex"].end - time.time() <= 15 * 60
     called = []
     result = routing.attempt(
         ("codex", "claude"), lambda a: called.append(a) or a, expansion.ModelUnavailable
@@ -57,18 +57,18 @@ def test_family_at_limit_is_marked_full_skipped_and_read_from_disk_broken_marker
     assert called == ["claude"] and result == ("claude", "claude", [f"codex: {note}"])
     free, line = routing.who("suggestion")
     assert free == ["claude"] and line == f"claude; codex: {note}"
-    routing.FULL.clear()  # new process: marker from disk
-    assert routing.limit_note("codex") == note
+    limits.FULL.clear()  # new process: marker from disk
+    assert limits.limit_note("codex") == note
     path = paths.cache_dir() / "family" / "codex.json"
     for broken in ("{broken", '{"end": "tomorrow"}'):
         path.write_text(broken)
-        routing.FULL.clear()
-        assert routing.limit_note("codex") is None and not path.exists()  # broken: deleted
+        limits.FULL.clear()
+        assert limits.limit_note("codex") is None and not path.exists()  # broken: deleted
     path.write_text(json.dumps({"end": time.time() - 5}))  # expired
-    assert routing.limit_note("codex") is None
+    assert limits.limit_note("codex") is None
     quota = {"percent": 100.0, "resets_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat()}
-    routing.reason_of("claude", "claude 1: success", quota)  # Claude's quota event is a limit too
-    assert 3500 < routing.FULL["claude"] - time.time() <= 3600
+    limits.reason_of("claude", "claude 1: success", quota)  # Claude's quota event is a limit too
+    assert 3500 < limits.FULL["claude"].end - time.time() <= 3600
 
 
 def test_stream_message_carries_the_limit_text():
@@ -87,7 +87,7 @@ def askers(with_model, monkeypatch):
 
     def codex(prompt, schema_name, seconds):
         asked.append(("codex", prompt))
-        raise expansion.ModelUnavailable(routing.reason_of("codex", f"codex 1: {LIMIT}"))
+        raise expansion.ModelUnavailable(limits.reason_of("codex", f"codex 1: {LIMIT}"))
 
     def claude(prompt, schema_name, model, seconds):
         asked.append(("claude", prompt))
@@ -104,7 +104,7 @@ def test_suggestion_goes_to_claude_with_same_prompt_and_family_cache_key(askers)
     assert [a for a, _ in askers] == ["codex", "claude"]
     assert askers[0][1] == askers[1][1] == expansion.PROMPT + SENTENCE
     assert answer.failed[0].startswith("codex: usage limit reached (until ")
-    routing.FULL.clear()
+    limits.FULL.clear()
     (paths.cache_dir() / "family" / "codex.json").unlink()
     assert expansion.suggest(SENTENCE).family == "claude" and len(askers) == 2  # cached
     claude_path = expansion.calls._path(
@@ -182,7 +182,7 @@ def test_real_path_codex_at_limit_claude_answers_codex_not_tried_again(with_mode
         and command[command.index("--model") + 1] == "sonnet"
     )
     assert expansion.suggest(SENTENCE + " too").family == "claude" and len(codex) == 1  # full
-    routing.FULL.clear()
+    limits.FULL.clear()
     with pytest.raises(web_search.WebUnavailable, match="usage limit reached"):  # web marks too
         web_search._codex("need", 5)
 

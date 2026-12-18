@@ -31,7 +31,7 @@ from builtalready.core.spec_rules import FORM_TEXT
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.sandbox import SandboxError
-from builtalready.llm import calls, routing
+from builtalready.llm import calls, limits, routing
 from builtalready.llm.claude_cli import ModelError
 from builtalready.sources import hub_index, web_verify
 
@@ -126,7 +126,7 @@ def _claude(prompt: str, seconds: float) -> dict:
             data = runner.execute(prompt, json_schema.read("web"))
         except ModelError as error:
             raise WebUnavailable(
-                routing.reason_of("claude", str(error), runner.measurement[-1].get("quota"))
+                limits.reason_of("claude", str(error), runner.measurement[-1].get("quota"))
             ) from error
     if outside := set(runner.measurement[-1].get("read") or []) - {
         f"<{tool}>" for tool in WEB_TOOLS
@@ -141,7 +141,7 @@ def _codex(prompt: str, seconds: float) -> dict:
     runner = calls.codex_runner("web", seconds, ("--search",))
     if (data := runner.ask(prompt)) is None:
         raise WebUnavailable(
-            routing.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
+            limits.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
         )
     return data
 
