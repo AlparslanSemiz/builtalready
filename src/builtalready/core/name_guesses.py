@@ -8,7 +8,9 @@ import re
 from collections.abc import Iterable
 
 MOST = 5  # names at most
-SHOWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+_/-]{0,59}")  # plain text, at most 60 characters
+# plain text, at most 60 characters: letters and digits of any script, `@ # + . _ / -` and spaces;
+# nothing that means something in Markdown, HTML or a terminal (`render` escapes it anyway)
+SHOWN_NAME = re.compile(r"(?:[^\W_]|@)(?:[^\W_]|[ @#+._/-]){0,59}")
 
 
 def key(name: str) -> str:
@@ -19,21 +21,24 @@ def key(name: str) -> str:
 def _keys(name: str) -> set[str]:
     """`owner/name` stands for itself and for its repository name, each also without dashes,
     dots and underscores ("String Manipulation" is `StringManipulation`)."""
-    whole = key(name)
+    whole = key(name).rstrip("/")  # a non-GitHub candidate's visible name ends in "/"
     keys = {whole, whole.rsplit("/", 1)[-1]}
     return keys | {re.sub(r"[-._]", "", part) for part in keys}
 
 
 def unresolved(guesses: Iterable[object], known: Iterable[str], most: int = MOST) -> list[str]:
     """The guesses (in the model's order, cleaned, each once, at most `most`) that match none of
-    the `known` names (candidates and repositories that GitHub does not have) by full name or by
-    repository name. A guess that is not plain text of at most 60 characters is left out."""
-    seen = {part for name in known for part in _keys(name)}
-    names = []
+    the `known` names (candidates, their packages and new names, names already listed, and
+    repositories that GitHub does not have) by full name or by repository name. Two guesses are
+    the same only by full name (`alice/core` and `bob/core` are two). A guess that is not plain
+    text of at most 60 characters is left out."""
+    stands_for = {part for name in known for part in _keys(name)}
+    names, listed = [], set()
     for guess in guesses:
         name = " ".join(str(guess).split())
-        if not SHOWN_NAME.fullmatch(name) or _keys(name) & seen:
+        if not SHOWN_NAME.fullmatch(name) or _keys(name) & stands_for:
             continue
-        seen |= _keys(name)
-        names.append(name)
+        if (whole := re.sub(r"[-._]", "", key(name))) not in listed:
+            listed.add(whole)
+            names.append(name)
     return names[:most]

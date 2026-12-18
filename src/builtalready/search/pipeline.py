@@ -110,7 +110,10 @@ def _unresolved(result: Result) -> None:
     (a judged search checks `owner/name` guesses on GitHub itself: `judge.name_guesses`)."""
     if "judge" in result or not result.get("model_names"):
         return
-    known = [candidate["name"] for candidate in result["candidates"]] + render.not_found(result)
+    known = [*render.not_found(result), *(item["name"] for item in result.get("unverified", []))]
+    for candidate in result["candidates"]:
+        packages = [p["name"] for p in candidate.get("packages") or [] if p["confirmed_by"]]
+        known += [candidate["name"], *packages, *filter(None, [candidate.get("moved_to")])]
     if names := name_guesses.unresolved(result["model_names"], known):
         result["unresolved_names"] = names
 
