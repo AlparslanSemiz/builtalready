@@ -12,9 +12,8 @@ import itertools
 import json
 import math
 import pathlib
-import re
 import sqlite3
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator
 from datetime import UTC, datetime
 
 from builtalready.core import language_filter, parsing, ranking
@@ -61,7 +60,7 @@ def fresh_path() -> pathlib.Path:
 def names(path: pathlib.Path | None = None) -> set[str]:
     """Lower-case repository names in the catalog (the fresh one skips them); empty if no file."""
     try:
-        return {name.lower() for (name,) in _read(path, "SELECT name FROM repo", ())}
+        return {name.lower() for (name,) in read_rows(path, "SELECT name FROM repo", ())}
     except NotApplicable:
         return set()
 
@@ -70,7 +69,8 @@ def metadata(path: pathlib.Path | None = None) -> dict[str, str]:
     """The `meta` table of the file (build date, source); empty if it is missing or broken."""
     try:
         return {
-            str(key): str(value) for key, value in _read(path, "SELECT key, value FROM meta", ())
+            str(key): str(value)
+            for key, value in read_rows(path, "SELECT key, value FROM meta", ())
         }
     except NotApplicable:
         return {}
@@ -80,7 +80,7 @@ def fts_expression(groups: Iterable[set[str]]) -> str:
     """FTS5 query from term groups: OR inside and between groups. Each term is a double-quoted
     string (quotes inside are doubled), so a user term cannot become an FTS5 operator."""
     terms = sorted({term for group in groups for term in group if term.strip()})
-    return " OR ".join(_quoted(term) for term in terms)
+    return " OR ".join(quoted(term) for term in terms)
 
 
 def _license(key: str | None) -> str:
@@ -128,13 +128,13 @@ def _connect(path: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
         ) from error
 
 
-def _read(path: pathlib.Path | None, query: str, params: tuple) -> list:
+def read_rows(path: pathlib.Path | None, query: str, params: tuple) -> list:
     """Run a query with parameters on the read-only catalog (`_connect`)."""
     with _connect(path) as connection:
         return connection.execute(query, params).fetchall()
 
 
-def _quoted(term: str) -> str:
+def quoted(term: str) -> str:
     """Make the term an FTS5 string (quotes inside are doubled): a user term is no operator."""
     return '"{}"'.format(term.replace('"', '""'))
 
@@ -164,7 +164,7 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
 
 
 def _number(connection: sqlite3.Connection, *terms: str) -> int:
-    expression = " AND ".join(_quoted(term) for term in terms)
+    expression = " AND ".join(quoted(term) for term in terms)
     return connection.execute(
         "SELECT count(*) FROM search WHERE search MATCH ?", (expression,)
     ).fetchone()[0]
@@ -180,7 +180,7 @@ def search_catalog(
     `STARLESS` for plain bm25). A missing or broken file raises `NotApplicable` (`_read`)."""
     expression = fts_expression(groups)
     languages = sql_languages(language)
-    rows = _read(path, query, (expression or '""', languages, languages, CATALOG_MAX))
+    rows = read_rows(path, query, (expression or '""', languages, languages, CATALOG_MAX))
     if not expression:
         return []
     candidates = (catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
@@ -199,7 +199,7 @@ def search_topic(topic: str, language: str | None, path: pathlib.Path | None = N
     file raises `NotApplicable`."""
     expression = 'topics : "{}"'.format(" ".join(topic.replace('"', " ").replace("-", " ").split()))
     languages = sql_languages(language)
-    rows = _read(path, TOPIC_QUERY, (expression, languages, languages, 5 * CATALOG_MAX))
+    rows = read_rows(path, TOPIC_QUERY, (expression, languages, languages, 5 * CATALOG_MAX))
     exact = [row for row in rows if topic in (row[2] or "").split()][:CATALOG_MAX]
     candidates = (catalog_candidate(row, rank) for rank, row in enumerate(exact, 1))
     return [candidate for candidate in candidates if candidate]
@@ -225,53 +225,6 @@ def scan_catalog(query: str) -> list:
     return search_catalog(
         ranking.term_groups(query, dictionary), ranking.parse_terms(query, dictionary)[1]
     )
-
-
-NAME_QUERY = (  # model name guess: full "owner/name" or only the repo name (most starred first)
-    "SELECT r.name, r.description, r.topics, r.brew, r.stars, r.license, r.language, r.pushed_at, "
-    "r.archived FROM search JOIN repo r ON r.id = search.rowid WHERE search MATCH ? AND "
-    "(lower(r.name) = ? OR (? AND lower(r.name) LIKE ? ESCAPE '\\')) "  # the index alone is loose
-    "ORDER BY r.stars DESC LIMIT 10"
-)
-NAME_PATTERN = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
-
-
-def _pick_name(rows: list, name: str, groups: Sequence[set[str]]) -> list[tuple]:
-    """The repository row for a name guess. "owner/name" matches exactly. A bare name with one
-    repository (or a need without terms) gives the most starred. With several (a name clash: cog,
-    fabric) the row whose description overlaps the need most (`ranking.relevance`) wins alone. If
-    none overlaps or the best tie, nothing is chosen: stars do not settle a name clash."""
-    if "/" in name or len(rows) <= 1 or not groups:
-        return rows[:1]
-    scores = [
-        ranking.relevance({"name": row[0], "text": " ".join(filter(None, row[:4]))}, groups)
-        for row in rows
-    ]
-    best = max(scores)
-    return [rows[scores.index(best)]] if best > 0 and scores.count(best) == 1 else []
-
-
-def resolve_names(
-    names: list[str], groups: Sequence[set[str]] = (), path: pathlib.Path | None = None
-) -> list:
-    """Repositories for the model's name guesses, only those found in the catalog (no candidate is
-    invented). "owner/name" matches exactly; a bare name gives the repository with that name, and
-    on a name clash the term groups of the need pick the one whose description overlaps
-    (`_pick_name`). A name with a bad form is skipped."""
-    found = []
-    for guess in names:
-        name = "-".join(guess.strip().lower().split())
-        if not NAME_PATTERN.fullmatch(name):
-            continue
-        pattern = "%/" + re.sub(r"([\\%_])", r"\\\1", name)
-        rows = _read(path, NAME_QUERY, (f"name : {_quoted(name)}", name, "/" not in name, pattern))
-        for row in _pick_name(rows, name, groups):
-            candidate = catalog_candidate(row, len(found) + 1)
-            if candidate and candidate["name"].lower() not in {
-                seen["name"].lower() for seen in found
-            }:
-                found.append(candidate)
-    return found
 
 
 def fill_from_catalog(candidates: dict[str, dict], absent: Collection[str]) -> None:
