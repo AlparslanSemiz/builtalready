@@ -108,7 +108,10 @@ def _registry(scope: str, path: Path, value: str) -> Path:
 
 
 def _foreign(path: Path) -> bool:
-    """Is the file, or the directory it lies in, owned by another user?"""
+    """Is the file, or the directory it lies in, owned by another user? Windows has no owner ids
+    here: there the check is left out."""
+    if not hasattr(os, "getuid"):
+        return False
     try:
         owners = {path.lstat().st_uid, path.parent.stat().st_uid}
     except OSError:

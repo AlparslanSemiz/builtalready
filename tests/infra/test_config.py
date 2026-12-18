@@ -13,6 +13,9 @@ from builtalready.llm import need_spec
 from builtalready.search import pipeline
 from builtalready.sources import registry
 from tests.conftest import stops
+from tests.platforms import WINDOWS
+
+POSIX_ONLY = pytest.mark.skipif(WINDOWS, reason="links, file modes and owner ids of POSIX")
 
 TOOLS = '[[tools]]\nname = "lychee"\nurl = "https://github.com/lycheeverse/lychee"\n'
 TOOLS += 'status = "rejected"\nnote = "too slow"\n'
@@ -86,7 +89,7 @@ def test_a_project_file_carries_no_free_text(project, capsys, key):
     ("content", "named"),
     [
         ('langauge = "Python"\n', "langauge"),
-        ('language = 3\n', "language"),
+        ("language = 3\n", "language"),
         ('language = "Python 3"\n', "language"),
         ('platform = "my laptop"\n', "platform"),
         ('refuse_licenses = ["BSL-1.0"]\n', "refuse_licenses: BSL-1.0"),
@@ -98,13 +101,14 @@ def test_a_project_file_carries_no_free_text(project, capsys, key):
         ("language = [\n", "TOMLDecodeError"),
         (b'language = "\xff"\n', "UnicodeDecodeError"),
         (None, "not a regular file"),
-        ("unreadable", "PermissionError"),
-        ("link", "a link"),
+        pytest.param("unreadable", "PermissionError", marks=POSIX_ONLY),
+        pytest.param("link", "a link", marks=POSIX_ONLY),
     ],
 )
 def test_every_broken_project_file_stops_with_the_file_named_and_no_traceback(
-    project, capsys, tmp_path, content, named
+    project, capsys, content, named
 ):
+    tmp_path = project.parent
     path = project / "builtalready.toml"
     if content is None:
         path.mkdir()
@@ -121,6 +125,7 @@ def test_every_broken_project_file_stops_with_the_file_named_and_no_traceback(
     assert "builtalready.toml" in captured["err"] and "Traceback" not in captured["err"]
 
 
+@POSIX_ONLY
 def test_a_file_of_another_user_or_in_their_directory_is_not_read(project, monkeypatch, capsys):
     _project(project, 'language = "Python"\n')
     other = os.getuid() + 1
@@ -157,6 +162,7 @@ def test_the_variable_beats_the_registry_of_a_file_and_keeps_its_sources(
     assert "x" in [source["name"] for source in registry.load()["sources"]]
 
 
+@POSIX_ONLY
 def test_a_link_in_the_project_cannot_lead_the_registry_outside(project, capsys, tmp_path):
     (tmp_path / "outside.toml").write_text(TOOLS)
     (project / "tools").symlink_to(tmp_path)
@@ -244,8 +250,9 @@ def test_the_call_beats_the_files_and_the_result_says_what_took_part(project, mo
     assert shown["judged"] is False
 
 
-@pytest.mark.parametrize(("verdict", "judged"), [(None, False), ("use", True)])
-def test_judged_means_that_the_judge_gave_a_verdict(project, monkeypatch, capsys, verdict, judged):
+@pytest.mark.parametrize("verdict", [None, "use"])
+def test_judged_means_that_the_judge_gave_a_verdict(project, monkeypatch, capsys, verdict):
+    judged = verdict is not None
     _project(project, 'refuse_licenses = ["copyleft"]\n')
     _scan(monkeypatch, verdict)
     with pytest.raises(SystemExit) if verdict is None else contextlib.nullcontext():

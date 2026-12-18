@@ -14,7 +14,7 @@ from pathlib import Path
 from time import monotonic
 
 from builtalready.infra.limits import ERROR_CAP
-from builtalready.infra.process import Environment, ProcessTimeout, execute
+from builtalready.infra.process import Environment, ProcessTimeout, execute, not_started
 
 FLAGS = (
     "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk",
@@ -165,7 +165,8 @@ class ClaudeRunner:
         self.measurement.append(measurement)
         output = measurement.get("output")
         if code != 0 or measurement.get("error") or not isinstance(output, dict):
-            raise ModelError(f"claude {code}: {measurement.get('error')}")
+            prefix = "" if code is None else f"claude {code}: "  # None: it did not start
+            raise ModelError(f"{prefix}{measurement.get('error')}")
         return output
 
     def reviewer(self, prompt: str, schema: dict) -> tuple[dict | None, dict]:
@@ -188,14 +189,18 @@ class ClaudeRunner:
             }
         return output, measurement
 
-    def _run(self, command: list[str], prompt: str) -> tuple[int, dict]:
-        """(exit code, measurement); a used-up time box or an unreadable stream sets `error`."""
+    def _run(self, command: list[str], prompt: str) -> tuple[int | None, dict]:
+        """(exit code, measurement); a used-up time box or an unreadable stream sets `error`. A
+        program that cannot start (not installed, or refused: a batch file on Windows) has no
+        exit code (None)."""
         if self.wrap:
             command = self.wrap(command, self.env.directory)
         try:
             code, dump, error = execute(command, replace(self.env, given=prompt))
         except ProcessTimeout:
             return -1, {"error": f"time box used up ({self.env.timeout:g} s)"}
+        except OSError as error:  # not installed or refused; a shutdown is raised again
+            return None, {"error": not_started("claude", error)}
         if not dump:
             return code, {"error": error[-ERROR_CAP:]}
         try:

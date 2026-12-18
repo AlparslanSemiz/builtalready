@@ -6,6 +6,7 @@ import pytest
 
 from builtalready.sources import registry
 from tests.conftest import stops
+from tests.platforms import WINDOWS
 
 OWN = """
 [[tools]]
@@ -67,6 +68,7 @@ def test_a_malformed_file_stops_the_run_with_the_reason(own, capsys, text, messa
         registry.load()
 
 
+@pytest.mark.skipif(WINDOWS, reason="no FIFO on Windows")
 def test_only_a_regular_file_of_limited_size_is_read(own, capsys, monkeypatch):
     own.unlink()
     os.mkfifo(own)  # opening it would block

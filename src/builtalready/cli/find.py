@@ -105,9 +105,10 @@ def _run(argv: list[str] | None) -> None:
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
     results = [pipeline.scan(item, args.area, **extra) for item in queries]
-    for item in results if defaults_view else []:  # checked only if the judge gave a verdict
-        judged = (item.get("judge") or {}).get("verdict") is not None
-        item["defaults"] = defaults_view | {"judged": judged}
+    for item in results:  # the conditions were checked only if the judge gave a verdict
+        if defaults_view is not None:
+            judged = (item.get("judge") or {}).get("verdict") is not None
+            item["defaults"] = defaults_view | {"judged": judged}
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)

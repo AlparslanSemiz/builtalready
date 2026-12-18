@@ -10,6 +10,7 @@ import json
 import os
 import socket
 import sqlite3
+import sys
 import urllib.request
 from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
@@ -77,6 +78,18 @@ def _forbidden(what: str) -> Callable[..., NoReturn]:
     return call
 
 
+def _local_only(original: Callable[..., None]) -> Callable[..., None]:
+    """The socket guard. On Windows `socket.socketpair` (asyncio's event loop) is a pair over
+    loopback, so a connection to loopback passes there; everywhere else every connection fails."""
+
+    def connect(self: socket.socket, address: Any) -> None:
+        if sys.platform == "win32" and address[0] in ("127.0.0.1", "::1"):
+            return original(self, address)
+        return _forbidden("socket")()
+
+    return connect
+
+
 @pytest.fixture(autouse=True)
 def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """In every test the network, Codex and Claude are off, and GitHub calls go to HTTPS, not to
@@ -88,7 +101,7 @@ def offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
-    monkeypatch.setattr(socket.socket, "connect", _forbidden("socket"))
+    monkeypatch.setattr(socket.socket, "connect", _local_only(socket.socket.connect))
     monkeypatch.setattr(
         socket, "getaddrinfo", _forbidden("dns")
     )  # the name lookup before the connection too

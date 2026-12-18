@@ -297,7 +297,7 @@ def test_sigterm_prints_interrupted_to_stdout_and_exits_143(monkeypatch, capsys)
     exit_info, killed = [], []
 
     def interrupted(*_a, **_k):
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)  # os.kill would end the process on Windows
         time.sleep(0.5)  # the handler runs here
         return pytest.fail("SIGTERM was not handled")
 
