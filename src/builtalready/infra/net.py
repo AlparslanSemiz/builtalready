@@ -17,16 +17,9 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
-from builtalready.infra.github_quota import (
-    QUOTA_CAP,
-    QUOTA_WAIT,
-    SEARCH,
-    SEARCH_LOCK,
-    UsedUp,
-    take_slot,
-    wait_for_quota,
-)
+from builtalready.infra.github_quota import QUOTA_CAP, QUOTA_WAIT
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
 DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
@@ -188,7 +181,7 @@ def github(path: str, param: dict[str, str | int] | None = None, raw: bool = Fal
     run (`github_quota.limited_waits`) is `Unavailable` at once."""
     try:
         return _with_retry(path, param or {}, raw)
-    except UsedUp as error:
+    except github_quota.UsedUp as error:
         raise Unavailable(str(error)) from error
 
 
@@ -199,9 +192,9 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
         if not _is_quota(path, error):
             raise
         seconds = QUOTA_WAIT if error.wait is None else min(QUOTA_CAP, error.wait)
-    with SEARCH_LOCK:
-        SEARCH.reset = 0.0  # the server disagreed: read the quota again at the next search
-    wait_for_quota(seconds)
+    github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time
+    with github_quota.SEARCH_LOCK:
+        github_quota.SEARCH.reset = 0.0  # the server disagreed: read the quota again
     return _github(path, param, raw)
 
 
@@ -210,14 +203,15 @@ def _read_quota() -> None:
     fails, the quota is unknown for a minute: after an answer in the wrong shape calls wait
     `SEARCH_INTERVAL` apart; after a network or server error they do not wait (the searches
     will probably fail too)."""
+    search = github_quota.SEARCH
     try:
-        search = read_json(_github("rate_limit", {}, False))["resources"]["search"]
-        SEARCH.remaining, SEARCH.reset = int(search["remaining"]), float(search["reset"])
-        SEARCH.unreachable = False
+        found = read_json(_github("rate_limit", {}, False))["resources"]["search"]
+        search.remaining, search.reset = int(found["remaining"]), float(found["reset"])
+        search.unreachable = False
     except Unavailable:
-        SEARCH.remaining, SEARCH.reset, SEARCH.unreachable = None, time.time() + 60, True
+        search.remaining, search.reset, search.unreachable = None, time.time() + 60, True
     except FORMAT_ERRORS:
-        SEARCH.remaining, SEARCH.reset, SEARCH.unreachable = None, time.time() + 60, False
+        search.remaining, search.reset, search.unreachable = None, time.time() + 60, False
 
 
 @contextlib.contextmanager
@@ -239,7 +233,7 @@ def _github(path: str, param: dict[str, str | int], raw: bool) -> str:
     """One GitHub request. The search quota unit (`github_quota.take_slot`) is taken just before
     sending (if the window renews while waiting, an old permission must not cause a double
     send)."""
-    slot = functools.partial(take_slot, _read_quota)
+    slot = functools.partial(github_quota.take_slot, _read_quota)
     permission = slot if path.startswith("search/") else None
     accepted = "application/vnd.github.raw" if raw else "application/vnd.github+json"
     if is_installed():

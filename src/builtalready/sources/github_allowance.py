@@ -8,6 +8,7 @@ resets at HH:MM". The result is incomplete."""
 
 import time
 
+from builtalready.infra import github_quota
 from builtalready.infra.github_quota import USED_UP
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, github, read_json
 
@@ -72,16 +73,14 @@ def process(result: dict) -> None:
 
 
 def quota_used_up(result: dict) -> None:
-    """The parts of "unavailable" notes that say the run's quota waits are used up
-    (`github_quota.USED_UP`: one per search call, model query or repository) go, and one reason
-    takes their place (`result["extra_incomplete"]`). A note with nothing else goes too."""
-    reasons = []
+    """If the run refused a quota wait (`github_quota.refusal`, on any path: search, repository,
+    README), the result is incomplete with that one reason (`result["extra_incomplete"]`); the
+    copies of it in "unavailable" notes go (a note with nothing else goes too)."""
+    if (reason := github_quota.refusal()) is None:
+        return
     for name, note in list(result["unavailable"].items()):
-        parts = str(note).split("; ")
-        reasons += [part[part.index(USED_UP) :] for part in parts if USED_UP in part]
-        if kept := [part for part in parts if USED_UP not in part]:
+        if kept := [part for part in str(note).split("; ") if USED_UP not in part]:
             result["unavailable"][name] = "; ".join(kept)
         else:
             del result["unavailable"][name]
-    if reasons:
-        result.setdefault("extra_incomplete", []).append(max(reasons, key=len))
+    result.setdefault("extra_incomplete", []).append(reason)

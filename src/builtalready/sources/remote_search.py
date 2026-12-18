@@ -97,9 +97,10 @@ def search_github(
         except NotApplicable:
             continue  # GitHub did not accept this variant (422): not applicable, not missing
         except ERRORS as error:
-            reason = reason_of(error)  # the run's quota waits used up: one note for all variants
+            reason = reason_of(error)
             failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
-    failures = list(dict.fromkeys(failures))
+    # the run's quota waits used up: one note for all variants, first (the joined text is cut)
+    failures = sorted(dict.fromkeys(failures), key=lambda failure: USED_UP not in failure)
     if failures and not candidates:
         raise Unavailable("; ".join(failures)[:300])
     return list(candidates.values()), failures

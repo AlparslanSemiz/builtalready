@@ -89,7 +89,7 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 - **Budgets everywhere.** GitHub searches per need, time per model call, size per download, rows per file, and waits
   for GitHub's search quota (30 calls a minute per login, shared with every other process on it): a search waits at
   most 65 s in total (`infra/github_quota.py`); after that its GitHub calls fail at once and the result is incomplete
-  with one reason. Builders, the news scan and exams wait as long as the quota needs.
+  with one reason, whichever read was refused. Builders, the news scan and exams wait as long as the quota needs.
 - **Cheap first.** Local files before the network, one batched request before many small ones, cache before both.
 - **Two families.** Every model step works with Codex or Claude; if one is at its limit the other one answers. The judge is
   preferably not the family that searched.

@@ -37,10 +37,12 @@ class Quota:
 
 @dataclasses.dataclass
 class Budget:
-    """Seconds of quota waits this run may still spend (None: no limit) and seconds spent."""
+    """Seconds of quota waits this run may still spend (None: no limit), seconds spent, and
+    whether a wait was refused (then the result is incomplete: `refusal`)."""
 
     left: float | None = None
     spent: float = 0.0
+    refused: bool = False
 
 
 SEARCH, BUDGET = Quota(), Budget()
@@ -52,14 +54,28 @@ class UsedUp(Exception):
 
 @contextlib.contextmanager
 def limited_waits(seconds: float = RUN_BUDGET) -> Iterator[None]:
-    """Inside the block the quota waits of this process together take at most `seconds`."""
+    """Inside the block the quota waits of this process together take at most `seconds`; after
+    it, the budget that was there before is back."""
     with BUDGET_LOCK:
-        BUDGET.left, BUDGET.spent = seconds, 0.0
+        before = dataclasses.replace(BUDGET)
+        BUDGET.left, BUDGET.spent, BUDGET.refused = seconds, 0.0, False
     try:
         yield
     finally:
         with BUDGET_LOCK:
-            BUDGET.left = None
+            BUDGET.left, BUDGET.spent, BUDGET.refused = before.left, before.spent, before.refused
+
+
+def refusal() -> str | None:
+    """The one reason for the result if a quota wait of this run was refused, else None."""
+    with BUDGET_LOCK:
+        return f"{USED_UP} (waited {math.ceil(BUDGET.spent)} s)" if BUDGET.refused else None
+
+
+def _refuse() -> None:
+    """Note the refusal and fail the call (`UsedUp`); the caller holds `BUDGET_LOCK`."""
+    BUDGET.refused = True
+    raise UsedUp(f"{USED_UP} (waited {math.ceil(BUDGET.spent)} s)")
 
 
 def wait(seconds: float) -> None:
@@ -77,7 +93,7 @@ def wait_for_quota(seconds: float) -> None:
     with BUDGET_LOCK:
         if BUDGET.left is not None:
             if seconds > BUDGET.left:
-                raise UsedUp(f"{USED_UP} (waited {math.ceil(BUDGET.spent)} s)")
+                _refuse()
             BUDGET.left -= seconds
             BUDGET.spent += seconds
     wait(seconds)
@@ -86,16 +102,31 @@ def wait_for_quota(seconds: float) -> None:
 def take_slot(read_quota: Callable[[], None]) -> None:
     """Take one unit of the search quota. A renewed window means the quota is read again
     (`read_quota` sets `SEARCH`); with none left, wait for the reset (at most `QUOTA_CAP`, within
-    the budget); with the quota unknown, wait the old interval (not at all if the quota endpoint
-    cannot be reached). Every sleep prints a line to stderr first (`wait`)."""
+    the budget; under a budget a quota still empty after the wait fails the call instead of
+    sending it); with the quota unknown, wait the old interval (within the budget; not at all if
+    the quota endpoint cannot be reached). Every sleep prints a line to stderr first (`wait`)."""
     with SEARCH_LOCK:
         if time.time() >= SEARCH.reset:
             read_quota()
-        if SEARCH.remaining is not None and SEARCH.remaining <= 0:
+        if _empty():
             wait_for_quota(min(QUOTA_CAP, max(0.0, SEARCH.reset - time.time() + 1)))
             read_quota()
+            _refuse_if_empty()
         if SEARCH.remaining is not None:
             SEARCH.remaining -= 1
         elif not SEARCH.unreachable:
-            wait(max(0.0, SEARCH.last + SEARCH_INTERVAL - time.monotonic()))
+            wait_for_quota(max(0.0, SEARCH.last + SEARCH_INTERVAL - time.monotonic()))
             SEARCH.last = time.monotonic()
+
+
+def _empty() -> bool:
+    """Has the server said that no search call is left in this window?"""
+    return SEARCH.remaining is not None and SEARCH.remaining <= 0
+
+
+def _refuse_if_empty() -> None:
+    """Under a budget, a quota still empty after its wait fails the call: sending it would only
+    bring a quota error and one more wait."""
+    with BUDGET_LOCK:
+        if BUDGET.left is not None and _empty():
+            _refuse()
