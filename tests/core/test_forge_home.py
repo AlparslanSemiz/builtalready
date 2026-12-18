@@ -2,7 +2,7 @@
 
 import pytest
 
-from builtalready.core import forge_home, json_view, render
+from builtalready.core import forge_home, json_view, parsing, render
 from builtalready.core.parsing import empty_candidate
 
 
@@ -20,6 +20,21 @@ from builtalready.core.parsing import empty_candidate
         ("THIS MIRROR IS NO LONGER UPDATED. Application launcher for Wayland", "mirror"),
         ("FireDragon is a privacy-focused web browser (mirrored from GitLab)", "mirror"),
         ("Automatically mirrored from https://gitlab.com/x/y", "mirror"),
+        ("Fast terminal. Mirror of https://codeberg.org/dnkl/foot", "mirror"),
+        ("Automated mirror of https://gitlab.com/org/repo", "mirror"),
+        ("Read only mirror of https://gitlab.com/org/repo", "mirror"),
+        ("Unofficial GitHub mirror", "unofficial mirror"),
+        ("Mirror: https://gitlab.com/org/repo", "mirror"),
+        ("Official mirror (not an official support channel)", "mirror"),
+        # a real home that names its mirror, a negation, a tool that uses mirrors: no label
+        ("Main repository (read-only mirror at Codeberg)", ""),
+        ("Main repo; official mirror at gitlab.com/x/y", ""),
+        ("Not a read-only mirror, actively maintained fork", ""),
+        ("This is a smart mirror for Raspberry Pi", ""),
+        ("Use this mirror selector for Arch Linux", ""),
+        ("Package downloader using HTTPS mirrors only", ""),
+        ("(Mirror-Sync) Synchronize directories", ""),
+        ("[Mirror Mode] Wayland output mirroring", ""),
         # a verb, a part of another word, or a tool that makes mirrors: no label
         ("Mirrors your dotfiles to a git repository", ""),
         ("Mirror your Android screen to the desktop", ""),
@@ -46,6 +61,19 @@ def test_mirror_label_reads_only_a_description_that_calls_itself_a_mirror(descri
         ("https://salsa.debian.org/debian/devscripts", "https://salsa.debian.org/debian/devscripts"),
         # not a forge project, or not plain
         ("http://gitlab.com/a/b", None),
+        ("https://a<b>`c`.sr.ht/~u/r", None),
+        ("https://a\x9b2J.sr.ht/~u/r", None),
+        ("https://a\u202eb.sr.ht/~u/r", None),
+        ("https://a|b.sr.ht/~u/r", None),
+        ("https://sr.ht/~/r", None),
+        ("https://pages.sr.ht/~u/r", None),
+        ("https://gitlab.com/~u/r", None),  # "~" only for a sourcehut owner
+        ("https://gitlab.evil.example/org/tool", None),
+        ("https://gitlab.pages.dev/org/tool", None),
+        ("https://git\tlab.com/a/b", None),
+        ("https://gitlab.com/a\nb/c", None),
+        ("https://gitlab.com/a/b?", None),
+        ("https://gitlab.com/a/b#", None),
         ("https://user:pw@gitlab.com/a/b", None),
         ("https://gitlab.com:8443/a/b", None),
         ("javascript:alert(1)//gitlab.com/a/b", None),
@@ -74,6 +102,13 @@ def test_mirror_label_reads_only_a_description_that_calls_itself_a_mirror(descri
 )  # fmt: skip
 def test_forge_address_takes_only_a_plain_https_project_on_a_known_forge(address, cleaned):
     assert forge_home.forge_address(address) == cleaned
+
+
+def test_every_character_an_address_may_have_needs_no_escaping():
+    allowed = [chr(code) for code in range(0x110000) if forge_home.SAFE.fullmatch(chr(code))]
+    assert len(allowed) == 26 + 26 + 10 + 6  # letters, digits and . : / _ ~ -
+    for char in allowed:
+        assert parsing.cell(char) == parsing.free_text(char) == char
 
 
 def _repo(name: str, description: str, homepage: str, archived: bool = False) -> dict:
