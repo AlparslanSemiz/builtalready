@@ -20,7 +20,7 @@ dependencies = ["jsonschema>=4.26,<5"]
 [project.optional-dependencies]
 build = ["duckdb>=2.0,<3"]             # `builtalready setup`: build the local catalog
 mcp = ["mcp>=2.3,<3"]                  # `builtalready mcp`: server for agents without a shell
-embeddings = ["fastembed>=0.10,<0.11", "numpy>=2"]  # semantic channel of `--deep`
+embeddings = ["fastembed>=0.10,<0.11", "numpy>=2"]  # semantic channel of quick and deep searches
 
 [project.scripts]
 builtalready = "builtalready.__main__:main"
