@@ -18,6 +18,7 @@ COMMANDS = {  # name: (module, function)
     "status": ("builtalready.cli.setup", "status"),
     "chose": ("builtalready.cli.history", "chose"),
     "history": ("builtalready.cli.history", "show"),
+    "remind": ("builtalready.cli.remind", "main"),  # the plugin's stop hook, not in --help
     "mcp": ("builtalready.cli.mcp_server", "main"),
     "schema": ("builtalready.cli.schema", "main"),
     "news": ("builtalready.news.scan", "main"),

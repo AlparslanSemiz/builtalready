@@ -31,6 +31,11 @@ def records(path: Path) -> list[dict[str, Any]]:
             rows = file.read().splitlines()
     except (OSError, ValueError):
         return []
+    return _parse(rows)
+
+
+def _parse(rows: list[str]) -> list[dict[str, Any]]:
+    """The records of the lines; a broken line is skipped."""
     found = []
     for row in rows:
         try:
@@ -38,3 +43,16 @@ def records(path: Path) -> list[dict[str, Any]]:
         except Unavailable:
             continue
     return found
+
+
+def tail(path: Path, size: int) -> list[dict[str, Any]]:
+    """The records in the last `size` bytes of the file; a line cut at the start is dropped, a
+    broken line skipped. Unlike `records`, a missing, unreadable or non-UTF-8 file raises
+    (OSError, ValueError): the caller tells "nothing yet" from "cannot know"."""
+    with os.fdopen(open_no_link(path, os.O_RDONLY), "rb") as file:
+        start = max(file.seek(0, os.SEEK_END) - size, 0)
+        file.seek(start)
+        chunk = file.read(size)
+    if start:
+        chunk = chunk.partition(b"\n")[2]
+    return _parse(chunk.decode().splitlines())

@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from builtalready import __main__
 from builtalready.cli import mcp_server
 
 
@@ -30,6 +31,14 @@ def test_a_search_runs_the_command_line_and_returns_its_json(monkeypatch):
     _ask("note_choice", {"tool": "o/a", "part": "login"})
     assert commands[1][3:] == ["chose", "--for=login", "--why=", "--", "o/a"]
     assert "note_choice" in mcp_server.INSTRUCTIONS  # an agent records only what it is told of
+
+
+def test_a_package_name_is_noted_through_the_server(tmp_path, monkeypatch):
+    path = tmp_path / "history.jsonl"
+    monkeypatch.setenv("BUILTALREADY_HISTORY", str(path))
+    monkeypatch.setattr(mcp_server, "run", lambda cmd, **_: __main__.main(cmd[3:]) or "noted")
+    _ask("note_choice", {"tool": "ruamel.yaml", "part": "yaml"})
+    assert json.loads(path.read_text())["chose"] == "ruamel.yaml"
 
 
 @pytest.mark.parametrize(
