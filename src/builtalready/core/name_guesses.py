@@ -1,0 +1,37 @@
+"""The model's tool names that no candidate stands for (pure).
+
+In a quick search a name guess is looked up in the local catalog only; a name that is not there
+would vanish. `unresolved` keeps a few of them, as the model wrote them, so that a user or an
+agent can search for them by name. They are never candidates and take no part in the ranking."""
+
+import re
+from collections.abc import Iterable
+
+MOST = 5  # names at most
+SHOWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+_/-]{0,59}")  # plain text, at most 60 characters
+
+
+def key(name: str) -> str:
+    """A name the way the catalog looks it up: lower case, spaces as dashes."""
+    return "-".join(name.lower().split())
+
+
+def _keys(name: str) -> set[str]:
+    """`owner/name` stands for itself and for its repository name."""
+    whole = key(name)
+    return {whole, whole.rsplit("/", 1)[-1]}
+
+
+def unresolved(guesses: Iterable[object], known: Iterable[str], most: int = MOST) -> list[str]:
+    """The guesses (in the model's order, cleaned, each once, at most `most`) that match none of
+    the `known` names (candidates and repositories that GitHub does not have) by full name or by
+    repository name. A guess that is not plain text of at most 60 characters is left out."""
+    seen = {part for name in known for part in _keys(name)}
+    names = []
+    for guess in guesses:
+        name = " ".join(str(guess).split())
+        if not SHOWN_NAME.fullmatch(name) or _keys(name) & seen:
+            continue
+        seen |= _keys(name)
+        names.append(name)
+    return names[:most]
