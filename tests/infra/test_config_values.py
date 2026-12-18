@@ -26,7 +26,8 @@ def project(tmp_path, monkeypatch):
 
 def _write(project, scope, text):
     folder = project if scope == "project" else project.parent / "xdg" / "builtalready"
-    (folder / ("builtalready.toml" if scope == "project" else "config.toml")).write_text(text)
+    name = "builtalready.toml" if scope == "project" else "config.toml"
+    (folder / name).write_text(text, encoding="utf-8")  # not the code page of Windows
 
 
 @pytest.mark.parametrize(
@@ -74,6 +75,7 @@ def test_the_user_file_may_name_any_registry_path(project):
     assert loaded is not None and loaded.values["registry"].endswith("my registry.toml")
 
 
+@pytest.mark.skipif(WINDOWS, reason="Windows expands the home of any user name without asking")
 def test_a_home_of_an_unknown_user_stops_with_the_key_named(project, capsys):
     _write(project, "user", 'registry = "~nonexistent_user_of_builtalready/x.toml"\n')
     with stops(capsys, "registry") as captured:
