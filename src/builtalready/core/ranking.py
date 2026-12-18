@@ -14,6 +14,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
+from builtalready.core import language_filter
 from builtalready.core.parsing import Candidate, fill, matched, small
 from builtalready.core.quality import last_date, quality_notes
 
@@ -71,7 +72,7 @@ def variants(
     description lacks a term); a joined topic for 2-3 terms (`topic:a-b-c`); every pair
     (neighbors first, original before singular); single topics for 2 terms. Over `LONG` terms the
     first three go (AND matches nothing) and `strong` catalog pairs lead. Topics and pairs sort
-    by stars. Every variant gets the language filter; repeats drop."""
+    by stars. Every variant gets the language filter (`language_filter`); repeats drop."""
     terms, language = parse_terms(query, dictionary)
     if not terms:
         return []
@@ -106,8 +107,8 @@ def variants(
     searches += [(" ".join(i), "stars") for i in pairs]
     if len(terms) == 2:
         searches += [(f"topic:{term}", "stars") for term in terms]
-    language_filter = f" language:{language}" if language else ""
-    return list(dict.fromkeys((text + language_filter, order) for text, order in searches))[:max_]
+    qualifier = language_filter.github_qualifier(language)
+    return list(dict.fromkeys((text + qualifier, order) for text, order in searches))[:max_]
 
 
 def fit_within(words: Sequence[str], max_: int) -> str:

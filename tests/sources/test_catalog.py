@@ -126,11 +126,7 @@ def test_the_scan_counts_the_catalog_as_a_source_and_a_missing_one_is_harmless(
     assert not [k for k in result["unavailable"] if "/" not in k and "catalog" in k]
 
 
-def test_name_text_and_brew_mapping():
-    assert (
-        catalog_builder.name_text("nathan-hoche/RepoSniffer")
-        == "nathan hoche RepoSniffer nathan hoche Repo Sniffer"
-    )
+def test_brew_mapping():
     assert catalog_builder.brew_mapping([*BREW, ["x", "y", None, 0, "cask"]]) == {
         "tmux/tmux": "tmux Terminal multiplexer"
     }
@@ -141,6 +137,23 @@ def test_a_long_description_is_cut_at_the_github_limit():
         ("o/r", "a" * 5000, None, "b" * 5000, 1, "", "", "", 0), 1
     )
     assert candidate and len(candidate["text"]) <= 3 * 350
+
+
+def test_javascript_filter_keeps_typescript_rows_and_typescript_keeps_its_own(tmp_path):
+    rows = [  # same columns as `ROWS`
+        (1, "a/snap-ts", "Scroll snap", "scroll", 500, "mit", "TypeScript", "2026-01-01", False),
+        (2, "b/snap-js", "Scroll snap", "scroll", 400, "mit", "JavaScript", "2026-01-01", False),
+    ]
+    path = tmp_path / "catalog.db"
+    catalog_builder.write(path, rows, {}, {})
+    for query in (catalog.QUERY, catalog.STARLESS):
+        assert names(catalog.search_catalog([{"snap"}], "javascript", path, query)) == [
+            "a/snap-ts",
+            "b/snap-js",
+        ]
+        assert names(catalog.search_catalog([{"snap"}], "typescript", path, query)) == ["a/snap-ts"]
+    assert names(catalog.search_topic("scroll", "javascript", path)) == ["a/snap-ts", "b/snap-js"]
+    assert names(catalog.search_topic("scroll", "typescript", path)) == ["a/snap-ts"]
 
 
 def test_neighbor_topic_comes_from_the_catalog_by_exact_topic_and_stars_else_github(

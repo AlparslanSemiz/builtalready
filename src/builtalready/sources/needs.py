@@ -18,10 +18,12 @@ from builtalready.infra.net import NotApplicable
 from builtalready.sources import remote_search
 from builtalready.sources.catalog import (
     CATALOG_MAX,
+    LANGUAGE,
     QUERY,
     catalog_candidate,
     catalog_path,
     fts_expression,
+    sql_languages,
 )
 from builtalready.sources.catalog import scan_catalog as only_catalog
 
@@ -35,8 +37,8 @@ NOTE_KEY = (
     "need-texts/file"  # "/": not counted as unavailable in the measurement, shown in the table
 )
 RECIPE = (  # per source: bm25 * log stars (the star weight is needed: measured), language filter
-    "SELECT m.catalog_id, m.name FROM recipe JOIN text m ON m.id = recipe.rowid "
-    "WHERE recipe MATCH ? AND m.source = ? AND (? IS NULL OR lower(m.language) = ?) "
+    "SELECT m.catalog_id, m.name FROM recipe JOIN text m ON m.id = recipe.rowid "  # noqa: S608  # constants only
+    f"WHERE recipe MATCH ? AND m.source = ? AND {LANGUAGE.format('m')} "
     "ORDER BY bm25(recipe) * log10(m.stars + 10) LIMIT ?"
 )
 CATALOG_ROW = QUERY.partition(" FROM ")[0] + " FROM repo r WHERE r.id = ?"  # same columns
@@ -74,9 +76,10 @@ def _lists(
     """The catalog list and the recipe list of each source (lower-case names), and a map from name
     to catalog row or catalog id."""
     rows: dict[str, tuple | int] = {}
+    languages = sql_languages(language)
     catalog_rows = [
         row
-        for row in connection.execute(QUERY, (expression, language, language, DEEP))
+        for row in connection.execute(QUERY, (expression, languages, languages, DEEP))
         if isinstance(row[0], str)
     ]
     lists = [[row[0].lower() for row in catalog_rows]]
@@ -85,7 +88,7 @@ def _lists(
         found = [
             (catalog_id, name)
             for catalog_id, name in connection.execute(
-                RECIPE, (expression, source, language, language, DEEP)
+                RECIPE, (expression, source, languages, languages, DEEP)
             )
             if isinstance(catalog_id, int) and isinstance(name, str)
         ]

@@ -67,6 +67,9 @@ builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
+A language word in the query (`python`, `rust`, `go`, `javascript`, …) keeps only repositories in that language; `javascript`
+also keeps TypeScript repositories, because libraries for JavaScript are often written in TypeScript (not the other way round).
+
 **Deep search** (2-4 minutes), before you build on something:
 
 ```sh

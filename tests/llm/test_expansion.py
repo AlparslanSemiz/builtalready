@@ -128,6 +128,16 @@ def test_queries_go_through_search_and_names_only_through_the_catalog(with_model
     assert "model" in s["sources_checked"] and "1/3 found in the catalog" in s["model"]
 
 
+def test_a_name_no_candidate_stands_for_is_listed_only_when_no_judge_checks_names(with_model):
+    s = result([candidate("x/y")])
+    expand(s, lambda q: {"candidates": [], "unavailable": {}}, counting(SUGGESTION)[0])
+    judged = s | {"judge": {"verdict": None}}
+    pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
+    pipeline._unresolved(judged)  # pyright: ignore[reportPrivateUsage]
+    assert s["unresolved_names"] == ["made-up-tool"]  # caddy resolved; "../x" is not plain
+    assert "unresolved_names" not in judged and len(s["candidates"]) == 2  # never a candidate
+
+
 def test_name_resolution_is_exact_and_skips_bad_formats(with_model):
     found = catalog.resolve_names(["Baska/Caddy", "b_c", "a b", "caddy", "x;y"], path=with_model)
     assert [a["name"] for a in found] == [

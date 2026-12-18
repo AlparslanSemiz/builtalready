@@ -32,7 +32,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
 | `not_found` | list of strings | repositories that do not exist (404) |
-| `unverified` | list of `{name, url}` | names that could not be checked |
+| `unverified` | list of `{name, url}` | names that could not be checked: extra-channel candidates that could not be verified, and, in a search without a judge, up to 5 tool names the model gave that no candidate stands for (by name, confirmed package or new name; a name the local catalog lacks, or one that several of its repositories share), with an empty `url`, so that you can search for them by name. They are never candidates and do not change the ranking. A judged search checks the model's `owner/name` guesses on GitHub instead and does not list them |
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
 | `model` | string | note on the model step, empty if no model was used |
@@ -57,10 +57,11 @@ every field, the list of the web search and the label of every judged candidate.
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use |
+| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
+| `home` | where the project says it lives now: the GitHub `homepage` of an archived or mirror repository when it is a project on one of these hosts: gitlab.com, gitlab.gnome.org, gitlab.freedesktop.org, gitlab.torproject.org, gitlab.archlinux.org, gitlab.alpinelinux.org, gitlab.xfce.org, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sr.ht, git.sr.ht, hg.sr.ht. The list is short on purpose: a host that merely starts with `gitlab.` can belong to anybody, and other Gitea, Forgejo or GitLab hosts are not recognised. Taken from the repository's GitHub page and not checked (the quality note says so); https, letters, digits and `. : / _ ~ -` only, never requested |
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, about 60 candidates: does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at |
 | `judge` | label and one line from the judge |

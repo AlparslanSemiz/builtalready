@@ -9,6 +9,7 @@ stale: they only fill the empty cells of a candidate that got no live data."""
 
 import contextlib
 import itertools
+import json
 import math
 import pathlib
 import re
@@ -16,7 +17,7 @@ import sqlite3
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from datetime import UTC, datetime
 
-from builtalready.core import parsing, ranking
+from builtalready.core import language_filter, parsing, ranking
 from builtalready.infra import errors, paths
 from builtalready.infra.disk_cache import once
 from builtalready.infra.net import NotApplicable
@@ -29,15 +30,23 @@ ATTRIBUTION = "OSSInsight (PingCAP), ODC-BY"
 FRESH_ATTRIBUTION = (
     "ClickHouse play github_repos_history (GitHub metadata; unclear license, demo service)"
 )
+# the language filter: one parameter twice, `sql_languages` (`{}`: the table alias)
+LANGUAGE = "(? IS NULL OR lower({}.language) IN (SELECT value FROM json_each(?)))"
 COLUMNS = "r.name, r.description, r.topics, r.brew, r.stars, r.license, r.language, r.pushed_at"
 QUERY = (  # bm25 * log(stars); all fields weigh the same
     f"SELECT {COLUMNS}, r.archived FROM search JOIN repo r ON r.id = search.rowid "  # noqa: S608  # constants only
-    "WHERE search MATCH ? AND (? IS NULL OR lower(r.language) = ?) "
+    f"WHERE search MATCH ? AND {LANGUAGE.format('r')} "
     "ORDER BY bm25(search) * log10(r.stars + 10) LIMIT ?"
 )
 # extra channels: plain bm25, 5 * `CATALOG_MAX` rows (pool for the small-tool score)
 STARLESS = QUERY.replace(" * log10(r.stars + 10)", "").replace("LIMIT ?", "LIMIT 5 * ?")
 FROZEN = "2026-10-22"  # day the dump froze (age is measured from it; `small_tool_score`)
+
+
+def sql_languages(language: str | None) -> str | None:
+    """The SQL parameter of the language filter: the languages it keeps as a JSON list for
+    `json_each` (`language_filter.kept`); None without a filter."""
+    return json.dumps(language_filter.kept(language)) if language else None
 
 
 def catalog_path() -> pathlib.Path:
@@ -138,7 +147,8 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
     model. Empty if there is no catalog or no pair (the caller keeps the sentence order)."""
     try:
         with _connect(path) as connection:
-            total = connection.execute("SELECT count(*) FROM search").fetchone()[0]
+            # one index entry per row; counting the rows does not read the indexed text
+            total = connection.execute("SELECT count(*) FROM repo").fetchone()[0]
             single = {term: _number(connection, term) for term in terms}
             pairs = [
                 (left, right, _number(connection, left, right))
@@ -184,7 +194,8 @@ def search_catalog(
     """The first `CATALOG_MAX` candidates by bm25 * log(stars) with the language filter (`query`:
     `STARLESS` for plain bm25). A missing or broken file raises `NotApplicable` (`_read`)."""
     expression = fts_expression(groups)
-    rows = _read(path, query, (expression or '""', language, language, CATALOG_MAX))
+    languages = sql_languages(language)
+    rows = _read(path, query, (expression or '""', languages, languages, CATALOG_MAX))
     if not expression:
         return []
     candidates = (catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
@@ -193,7 +204,7 @@ def search_catalog(
 
 TOPIC_QUERY = (  # neighbor topic: phrase in `topics`, by stars; Python checks the exact topic
     f"SELECT {COLUMNS}, r.archived FROM search JOIN repo r ON r.id = search.rowid "  # noqa: S608  # constants only
-    "WHERE search MATCH ? AND (? IS NULL OR lower(r.language) = ?) ORDER BY r.stars DESC LIMIT ?"
+    f"WHERE search MATCH ? AND {LANGUAGE.format('r')} ORDER BY r.stars DESC LIMIT ?"
 )
 
 
@@ -202,7 +213,8 @@ def search_topic(topic: str, language: str | None, path: pathlib.Path | None = N
     this topic, by stars, the first `CATALOG_MAX` (the topic is a quoted FTS5 phrase). A missing
     file raises `NotApplicable`."""
     expression = 'topics : "{}"'.format(" ".join(topic.replace('"', " ").replace("-", " ").split()))
-    rows = _read(path, TOPIC_QUERY, (expression, language, language, 5 * CATALOG_MAX))
+    languages = sql_languages(language)
+    rows = _read(path, TOPIC_QUERY, (expression, languages, languages, 5 * CATALOG_MAX))
     exact = [row for row in rows if topic in (row[2] or "").split()][:CATALOG_MAX]
     candidates = (catalog_candidate(row, rank) for rank, row in enumerate(exact, 1))
     return [candidate for candidate in candidates if candidate]

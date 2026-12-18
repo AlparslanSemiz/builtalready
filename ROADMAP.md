@@ -3,7 +3,23 @@
 What is planned, in order. Finished items move to the [changelog](CHANGELOG.md). Version 1.0 is released only after the
 maintainer has reviewed and approved it.
 
-## Next: verdicts you can trust
+The tool is built for its maintainer's own daily work first: that it is used there, is right and does what is wanted
+decides what comes next. Use by other people follows from that and is not a goal of its own, so the items for other
+people come last.
+
+## Next: used in our own work every day
+- [ ] Every coding session searches before it writes. The reminder at the start of a session is what makes an agent
+      search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
+      maintainer's own agent profiles
+- [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
+      it in 7 of 19 trial runs. For a month, real use is graded by hand every week from the history and the agents' own
+      session logs; only a rule that proves right there moves into `history`
+- [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
+      (`builtalready history`) go into the exam, so that it keeps growing
+- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
+      sentence of the skill on tasks it was not written for
+
+## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
       state (sealed set of 20 passed, see `docs/evaluation.md`). Open: the remaining misses of the quick search: let the
       local channels read every query of the model, not only the first (a sealed set of 50 needs is written and decides);
@@ -11,8 +27,6 @@ maintainer has reviewed and approved it.
       were renamed
 - [ ] Container images: images that are built in another repository of the same owner, and compose files in sub-folders,
       are not found (7 of 30 services in a fresh sample)
-- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
-      sentence of the skill on tasks it was not written for
 
 ## Works when a model is busy
 - [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
@@ -23,18 +37,15 @@ maintainer has reviewed and approved it.
       local file holds are forks (about 10 MB). Repositories that were renamed after the frozen dump are held under their
       old name (7 of the 30)
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
-      nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). First without any new
-      service: show the homepage on another forge of an archived or mirror repository as where the project lives, list the
-      names that the model gave and that could not be resolved, label mirrors. Name lookups on gitlab.com only if a sealed
-      set shows a gap after that
+      nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). Done without any new
+      service: an archived or mirror repository says where the project lives, mirrors are labeled, and names of the model
+      that no candidate stands for are listed. Open: name lookups on gitlab.com, only if a sealed set shows a gap now
 - [ ] Weekly news: it runs every Monday since 21 December 2026 (workflow `news`); after four runs count per feed how many
       of the shown tools only that feed named, and keep only feeds that contribute
-- [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
-- [ ] Smaller data (measured, each cut loses none of 500 recorded hits): store the full-text index of both catalogs
-      without its own copy of the text (297 MB); drop the 520,000 rows of the fresh catalog without a push in two years
-      (130 to 150 MB); keep only the small rows of the repository file after the build (60 MB). Needs its own on/off run
+- [ ] Smaller data: the two catalogs went from 863 to 481 MB with the same results (the index keeps no copy of the text;
+      the fresh catalog leaves out small repositories without a push in two years). Open, and it needs its own on/off run
       first: rows under 200 stars without a recent push in catalog and semantic index (260 MB)
 - [ ] Claude's web search on Linux: the isolation holds on a real kernel (probe in the `platforms` workflow), but three
       things are open: distributions ship bubblewrap older than the 0.12 that the profile asks for; Ubuntu 24.04 blocks
@@ -44,7 +55,10 @@ maintainer has reviewed and approved it.
       a model, `status`, `setup` and `history` run natively
 
 ## Ready for other people
-- [ ] Typed result objects instead of plain dictionaries; a JSON Schema for the output (it has a version field)
+Not before the tool has proved itself in our own work.
+- [ ] Typed result objects instead of plain dictionaries. Done: a JSON Schema for the output (`builtalready schema`) and
+      typed dictionaries for everything that is printed. Open: the candidates inside the search are still plain
+      dictionaries (typing them at once gave 455 errors, so it goes module by module)
 - [ ] Choose a license; check names, trademarks and the licenses of all bundled lists
 - [ ] Publish on PyPI with trusted publishing; signed releases
 - [ ] A short video or recording
@@ -66,6 +80,11 @@ The maintainer decides together with the results below; no version is called 1.0
 - More of Stack Exchange than the download now brings by itself: the 10,000 questions of an older build named 31 of 929
   accepted tools and decided none of 157 questions
 - Judging an exclusion from language statistics, build files or release file names (see `docs/evaluation.md`)
+- Finding the taken tool from the project's dependency files, as a first step: right in 25 of 28 agent trial runs, but in
+  the real searches so far it would have shown nothing (most were surveys, and the one take was a command line tool that
+  no dependency file names), and worktrees, monorepos and later unrelated additions give wrong answers
+- Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
+  so the cut would cost a download of 98 MB at every renewal
 
 ## Ideas, not planned
 - Free-text conditions (`must`, `must_not`) in a project file, once there is a way to trust a project file

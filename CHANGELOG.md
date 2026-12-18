@@ -6,6 +6,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ## [Unreleased]
 
 ### Added
+- Where a project lives when its GitHub repository is not its home. An archived or mirror repository whose GitHub homepage is
+  a project on a short, fixed list of public forges (gitlab.com, the GitLab instances of GNOME, freedesktop, Tor, Arch, Alpine
+  and Xfce, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sourcehut) gets the quality note "lives at
+  <address> (its GitHub homepage, not checked)" and the new JSON field `home`. The address is never requested; only a plain
+  https project address passes.
+- A repository whose description says that it is a mirror ("Mirror of …", "[mirror]", "Unofficial GitHub mirror") gets the
+  quality note `mirror`, or `unofficial mirror`. A mention of a mirror elsewhere or after a negation does not count. Nothing is
+  dropped and the order does not change.
+- In a search without a judge, up to 5 tool names that the model gave and that no candidate stands for are listed under the
+  table and in `unverified` with an empty `url`, so that you can search for them by name; before, they vanished. They are never
+  candidates.
 - `builtalready schema` prints the JSON Schema (draft 2020-12) of the `--json` output; its `$id` ends with `schema_version`.
   It describes the short form, `--all` and `--in-house`, and says per field whether an unknown value is `?`, missing or (with
   `--all`) empty. The documentation now names what the output already had: the judge's `incomplete`, the evidence states
@@ -16,6 +27,25 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   words that many repositories of the local catalog hold, such as linux or streaming), not with its own words, which found
   repositories written in that language. The result stays incomplete; its reason names the words, and the new JSON field
   `searched_text` holds them. Without a catalog or without such words the search is as before.
+
+### Changed
+- The MCP server's instructions name `note_choice`, so that an agent that finds a tool through MCP also records what it took.
+- The language filter `javascript` (the word "javascript" or "node" in a query) also keeps TypeScript repositories, in GitHub
+  search (`language:javascript language:typescript`), the catalog, the fresh catalog and the need texts; `typescript` still
+  keeps TypeScript alone. Measured on 167 recorded query variants with a language filter (15 of them `javascript`): 5
+  accepted tools more in the local lists, none lost or moved down, and the lists of every other language are unchanged. A
+  condition "written in JavaScript" is judged as before.
+- The full-text index of `catalog.db` and `fresh-catalog.db` keeps no copy of its own of the texts it indexes (names,
+  descriptions, topics, Homebrew descriptions); it reads them from the rows. Measured on full builds: the catalog shrinks
+  from 382 to 262 MB and the fresh catalog from 481 to 323 MB, and 9,448 recorded searches and look-ups return the same
+  rows in the same order with the same scores. `builtalready setup` builds the fresh catalog in the new layout the next
+  time it runs; for the catalog run `builtalready build-catalog` once. Files of the old layout keep working, and an
+  older version of builtalready reads the new files too. A build that fails no longer leaves its temporary file behind.
+- The fresh catalog takes a repository with fewer than 50 stars from the ClickHouse data only if it was pushed on or after
+  22 October 2024, the rule that the small rows of the dump already followed. Measured: 395,114 rows fewer, none of them
+  an accepted tool of the exams, and the recorded searches find the same accepted tools (65 before, 65 after). Such a
+  tool is no longer found locally; the GitHub search can still find it. The file shrinks from 323 to 219 MB and `setup`
+  downloads 67 instead of 104 MB; the next `builtalready setup` applies it.
 
 ### Fixed
 - The check for a need in another language missed half of the Spanish needs ("Busco un servidor …") and some German ones;
