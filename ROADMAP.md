@@ -3,7 +3,23 @@
 What is planned, in order. Finished items move to the [changelog](CHANGELOG.md). Version 1.0 is released only after the
 maintainer has reviewed and approved it.
 
-## Next: verdicts you can trust
+The tool is built for its maintainer's own daily work first: that it is used there, is right and does what is wanted
+decides what comes next. Use by other people follows from that and is not a goal of its own, so the items for other
+people come last.
+
+## Next: used in our own work every day
+- [ ] Every coding session searches before it writes. The reminder at the start of a session is what makes an agent
+      search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
+      maintainer's own agent profiles
+- [ ] Know what was really used. The first 37 real searches hold no recorded choice: agents do not call
+      `builtalready chose` by themselves. Find the taken tool from the project itself (its dependency files, some time
+      after the search) and show in `history` how often a search led to a tool that stayed
+- [ ] A miss or an annoyance in real use is fixed before a miss of an exam; ten new questions a week from real use
+      (`builtalready history`) go into the exam, so that it keeps growing
+- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
+      sentence of the skill on tasks it was not written for
+
+## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
       state (sealed set of 20 passed, see `docs/evaluation.md`). Open: the remaining misses of the quick search: let the
       local channels read every query of the model, not only the first (a sealed set of 50 needs is written and decides);
@@ -11,8 +27,6 @@ maintainer has reviewed and approved it.
       were renamed
 - [ ] Container images: images that are built in another repository of the same owner, and compose files in sub-folders,
       are not found (7 of 30 services in a fresh sample)
-- [ ] Agents that take a library do not always add it to the project's dependency file (3 of 9 runs): measure the new
-      sentence of the skill on tasks it was not written for
 
 ## Works when a model is busy
 - [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
@@ -28,7 +42,6 @@ maintainer has reviewed and approved it.
       that no candidate stands for are listed. Open: name lookups on gitlab.com, only if a sealed set shows a gap now
 - [ ] Weekly news: it runs every Monday since 21 December 2026 (workflow `news`); after four runs count per feed how many
       of the shown tools only that feed named, and keep only feeds that contribute
-- [ ] Ten new questions a week from real use (`builtalready history`), so that the exam keeps growing
 
 ## Easy to set up
 - [ ] Smaller data: the two catalogs went from 863 to 481 MB with the same results (the index keeps no copy of the text;
@@ -42,6 +55,7 @@ maintainer has reviewed and approved it.
       a model, `status`, `setup` and `history` run natively
 
 ## Ready for other people
+Not before the tool has proved itself in our own work.
 - [ ] Typed result objects instead of plain dictionaries. Done: a JSON Schema for the output (`builtalready schema`) and
       typed dictionaries for everything that is printed. Open: the candidates inside the search are still plain
       dictionaries (typing them at once gave 455 errors, so it goes module by module)
