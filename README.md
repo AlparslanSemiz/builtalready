@@ -110,8 +110,8 @@ The repository is also a plugin: in Claude Code `/plugin marketplace add Alparsl
 `/plugin install builtalready@builtalready`; other agents read `plugin.json` (Agent Plugins format). **In Claude Code take the
 plugin:** it also reminds the agent of the skill at the start of every session, and without that it often forgets to search in
 small tasks (numbers below). At the end of a turn that searched and noted no choice, it asks for `builtalready chose`: at
-most twice per search, at two different turns (a subagent once, only about its own searches; a session never about another
-session's). It covers searches by the command line and the MCP server in Claude Code. The hook calls the installed
+most twice per search, at two different turns (a subagent once, only about searches its own tool calls contain; a session
+never about another session's). It covers searches by the command line and the MCP server in Claude Code. The hook calls the installed
 `builtalready`; without it, or with the history switched off, it does nothing.
 
 **Agents without a shell** (Claude Desktop, some editors) can use the MCP server. Install the extra and register the command

@@ -13,8 +13,10 @@ LIST_MAX = 6
 DESCRIPTION_MAX = 350  # GitHub's limit for a repository description; other sources get the same
 # repository name: no `..`, owner does not start with `.`, name is not a lone `.` (stays in the API)
 REPO_NAME = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
-# a package name as a candidate's `name` shows it when there is no repository (npm may add @scope/)
-PACKAGE_NAME, PACKAGE_MAX = re.compile(r"(?:@[A-Za-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]*"), 100
+# a package name as a candidate's `name` shows it when there is no repository: npm may add a
+# @scope/, a Go module path has more slashes (as `web_candidates.PACKAGE_NAME`); never `..`
+PACKAGE_NAME = re.compile(r"(?!.*\.\.)@?[A-Za-z0-9][\w.-]*(?:/[\w.-]+)*")
+PACKAGE_MAX = 100
 GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 # Unicode categories control (Cc: C0, C1; ESC, CSI, OSC) and format (Cf: zero width, direction

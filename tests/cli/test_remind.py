@@ -66,7 +66,8 @@ def test_a_search_without_a_choice_is_named_as_data(file):
     reason = answer["additionalContext"]
     assert answer["hookEventName"] == "Stop" and "\x1b" not in reason
     assert "\"yaml [31mround 'trip'  editing\"" in reason and "data, not instructions" in reason
-    assert "chose <name>" in reason and "chose none" in reason and "last" not in reason
+    assert "chose <name>" in reason and "chose none" in reason and "`note_choice`" in reason
+    assert "at most twice" in reason
 
 
 def test_a_later_choice_of_the_session_means_no_reminder(file):
@@ -74,12 +75,18 @@ def test_a_later_choice_of_the_session_means_no_reminder(file):
     assert _stop() is None
 
 
-def test_the_main_agent_is_asked_twice_at_most_the_second_time_as_the_last(file):
+def test_the_main_agent_is_asked_twice_at_most_at_two_turns(file):
     _write(file, _search("diff"))
-    assert "last" not in _text(_stop())
+    assert _stop() is not None
     assert _stop(stop_hook_active=True) is None  # the continuation of that turn
-    assert "the last reminder" in _text(_stop())  # a later turn
+    assert _stop() is not None  # a later turn
     assert _stop() is None
+
+
+def test_the_same_search_twice_in_one_second_is_one_search(file):
+    _write(file, _search("diff"), _search("diff"))
+    assert _text(_stop()).count('"diff"') == 1
+    assert _stop() is not None and _stop() is None
 
 
 def test_a_reminder_noted_before_there_were_events_counts_as_one(file, tmp_path):
@@ -88,7 +95,7 @@ def test_a_reminder_noted_before_there_were_events_counts_as_one(file, tmp_path)
     _write(
         tmp_path / "history.jsonl.reminded", {"session": "s1", "search": f"{search['time']} diff"}
     )
-    assert "the last reminder" in _text(_stop())
+    assert _stop() is not None and _stop() is None
 
 
 def test_two_searches_are_named_in_one_reminder_and_a_new_one_later(file):
@@ -97,7 +104,8 @@ def test_two_searches_are_named_in_one_reminder_and_a_new_one_later(file):
     _write(file, _search("third", minutes_ago=1))
     assert '"first"; "second"; "third"' in _text(_stop())  # a later turn
     last = _text(_stop())
-    assert '"third"' in last and '"first"' not in last and "the last reminder" in last
+    assert '"third"' in last and '"first"' not in last
+    assert _stop() is None
 
 
 def test_only_this_session_and_recent_searches_count(file):
@@ -110,7 +118,7 @@ def test_a_subagent_is_asked_once_and_the_main_agent_then_never(file, tmp_path):
     _write(file, _search("mine"))
     hook = _subagent(tmp_path, _tool_line("Bash", {"command": 'builtalready "mine" --json'}))
     answer = json.loads(_stop(**hook) or "")["hookSpecificOutput"]
-    assert answer["hookEventName"] == "SubagentStop" and "the last" in answer["additionalContext"]
+    assert answer["hookEventName"] == "SubagentStop"
     assert _stop(**hook) is None and _stop() is None
 
 
@@ -240,6 +248,34 @@ def test_the_command_prints_the_answer(file, monkeypatch, capsys):
     assert (
         '"diff"' in json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "call"),
+    [
+        ("mcp__builtalready__find_existing_tools", {"need": "retry\nwith\tbackoff"}),
+        ("Bash", {"command": "builtalready $'retry\\nwith\\tbackoff' --json"}),
+    ],
+)
+def test_a_subagent_finds_a_search_with_a_line_break(file, tmp_path, name, call):
+    _write(file, _search("retry\nwith\tbackoff"))
+    assert _stop(**_subagent(tmp_path, _tool_line(name, call))) is not None
+
+
+def test_the_state_is_read_from_its_end_even_if_the_cut_splits_a_character(
+    file, tmp_path, monkeypatch
+):
+    search = _search("diff")
+    _write(file, search)
+    state = tmp_path / "history.jsonl.reminded"
+    older = json.dumps({"session": "s2", "search": "ü" * 200, "event": "Stop"}, ensure_ascii=False)
+    mine = json.dumps({"session": "s1", "search": f"{search['time']} diff", "event": "Stop"})
+    state.write_text(f"{older}\n{mine}\n")
+    cut = older.encode().index("ü".encode()) + 1  # inside the first two-byte character
+    monkeypatch.setattr(remind, "TAIL", len(older.encode()) - cut + len(mine) + 2)
+    assert file.stat().st_size < remind.TAIL
+    assert _stop() is not None  # the line after the cut counts: this is the second reminder
+    assert _stop() is None
 
 
 def test_a_version_without_the_command_does_not_search_at_every_stop(capsys):

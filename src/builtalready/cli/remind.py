@@ -75,13 +75,12 @@ def reply(raw: str, now: datetime) -> str | None:
     searches = _attributed(hook, reminder.due(mine, state, event, now))
     if not searches:
         return None
-    last = reminder.is_last(searches, state, event)
     for search in searches:  # noted first: a reminder that cannot be noted is not given
         line = {"session": session, "search": reminder.key(search), "event": event}
         if jsonl.append(state_path, line):
             return None
     # Non-error feedback that continues the turn; `decision: block` would show the user a problem.
-    context = {"hookEventName": event, "additionalContext": reminder.message(searches, last)}
+    context = {"hookEventName": event, "additionalContext": reminder.message(searches)}
     return json.dumps({"hookSpecificOutput": context})
 
 
