@@ -3,7 +3,8 @@
 Each reader returns the newest version in the shape of a deps.dev version record, so the rules of
 `core.ownership` work unchanged: `publishedAt`, `relatedProjects` (the GitHub repositories the
 record names, never signed) and `status` (`retired` or `discontinued`, if the registry says so).
-An unknown package gives an empty record; every address is read once per run."""
+An unknown package, or one without a release, gives an empty record; an answer of another shape
+is `Unavailable`. Every address is read once per run."""
 
 import urllib.parse
 from collections.abc import Callable, Iterable
@@ -18,8 +19,8 @@ from builtalready.sources.enrich import is_not_found
 def packagist(name: str) -> dict[str, Any]:
     """The newest version of a PHP package."""
     data = _read(f"https://repo.packagist.org/p2/{name}.json")
-    newest = next(iter((data.get("packages") or {}).get(name) or []), {})
-    return _record(newest.get("time"), [(newest.get("source") or {}).get("url")])
+    newest = next(iter(_dicts(_shape(data.get("packages"), dict).get(name))), {})
+    return _record(newest.get("time"), [_shape(newest.get("source"), dict).get("url")])
 
 
 def hex_package(name: str) -> dict[str, Any]:
@@ -29,9 +30,12 @@ def hex_package(name: str) -> dict[str, Any]:
     if not data:
         return {}
     version = data.get("latest_stable_version") or data.get("latest_version")
-    release = next((r for r in data.get("releases") or [] if r.get("version") == version), {})
-    links = ((data.get("meta") or {}).get("links") or {}).values()
-    retired = version is not None and version in (data.get("retirements") or {})
+    releases = _dicts(data.get("releases"))
+    release = next((r for r in releases if version and r.get("version") == version), None)
+    if release is None:
+        return {}  # nothing to install
+    links = _shape(_shape(data.get("meta"), dict).get("links"), dict).values()
+    retired = version in _shape(data.get("retirements"), dict)
     return _record(release.get("inserted_at"), links, "retired" if retired else None)
 
 
@@ -41,16 +45,30 @@ def pub_package(name: str) -> dict[str, Any]:
     data = _read(f"https://pub.dev/api/packages/{urllib.parse.quote(name, safe='')}")
     if not data:
         return {}
-    latest = data.get("latest") or {}
-    spec = latest.get("pubspec") or {}
+    latest = _shape(data.get("latest"), dict)
+    spec = _shape(latest.get("pubspec"), dict)
+    if not latest.get("version"):
+        return {}  # nothing to install
     status = "discontinued" if data.get("isDiscontinued") is True else None
     return _record(latest.get("published"), [spec.get("repository"), spec.get("homepage")], status)
 
 
+def _named(registry: str, reader: Callable[[str], dict[str, Any]]) -> Callable[[str], dict]:
+    """The reader, whose failure names the registry (one line in `unavailable`)."""
+
+    def read(name: str) -> dict[str, Any]:
+        try:
+            return reader(name)
+        except Unavailable as error:
+            raise Unavailable(f"{registry}: {error}", error.wait, error.http) from error
+
+    return read
+
+
 READERS: dict[str, Callable[[str], dict[str, Any]]] = {
-    "packagist": packagist,
-    "hex": hex_package,
-    "pub": pub_package,
+    "packagist": _named("packagist.org", packagist),
+    "hex": _named("hex.pm", hex_package),
+    "pub": _named("pub.dev", pub_package),
 }
 
 
@@ -61,6 +79,24 @@ def _read(address: str) -> dict[str, Any]:
         if is_not_found(error):
             return {}
         raise
+
+
+def _shape(value: Any, kind: type) -> Any:  # a part of the JSON answer
+    """The part if it has the expected kind (`dict` or `list`; missing is empty), else
+    `Unavailable`, so that one malformed answer does not stop the other registries."""
+    if value is None:
+        return kind()
+    if not isinstance(value, kind):
+        raise Unavailable(f"unexpected answer: {kind.__name__} expected")
+    return value
+
+
+def _dicts(value: Any) -> list[dict[str, Any]]:  # a part of the JSON answer
+    """A list of objects (missing is empty), else `Unavailable`."""
+    entries = _shape(value, list)
+    if not all(isinstance(entry, dict) for entry in entries):
+        raise Unavailable("unexpected answer: list of objects expected")
+    return entries
 
 
 def _record(published: object, addresses: Iterable[object], status: str | None = None) -> dict:

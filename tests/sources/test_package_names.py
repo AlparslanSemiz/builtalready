@@ -14,6 +14,7 @@ DEPS = "https://api.deps.dev/v3/systems"
 RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"
 HEX_PUB = json.loads(RECORDED.read_text(encoding="utf-8"))  # trimmed answers of hex.pm and pub.dev
 TODAY = date(2026, 12, 18)
+MIX = "def project do\n  [\n    app: :{},\n    version: @version,"  # as `mix new` writes it
 
 
 def _candidate(**extra):
@@ -56,6 +57,22 @@ def world(monkeypatch):
         monkeypatch.setattr(homebrew, "brew_index", lambda: (list(brew), None))
 
     return install
+
+
+def _pub(repository):
+    """A pub.dev answer whose latest version names `repository`."""
+    return {"latest": {"version": "1.0.0", "pubspec": {"repository": repository}}}
+
+
+def _hex(link, released=True):
+    """A hex.pm answer whose latest version 1.0.0 links `link` (and has no release if not
+    `released`)."""
+    releases = [{"version": "1.0.0"}] if released else []
+    return {
+        "latest_stable_version": "1.0.0",
+        "releases": releases,
+        "meta": {"links": {"GitHub": link}},
+    }
 
 
 def _run(candidate):
@@ -153,13 +170,9 @@ def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):
     """felangel/bloc: the root pubspec.yaml is a foreign package `root`, the README names
     `bloc_lint` before `bloc`; both of these point back into the repository's folders."""
     pages = HEX_PUB | {
-        f"https://pub.dev/api/packages/{name}": {
-            "latest": {
-                "pubspec": {
-                    "repository": f"https://github.com/felangel/bloc/tree/master/packages/{name}"
-                }
-            }
-        }
+        f"https://pub.dev/api/packages/{name}": _pub(
+            f"https://github.com/felangel/bloc/tree/master/packages/{name}"
+        )
         for name in ("bloc_lint", "angular_bloc")
     }
     readme = "flutter pub add bloc_lint\n[b](https://pub.dev/packages/bloc)"
@@ -170,11 +183,7 @@ def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):
 
 
 def test_a_pub_package_of_another_repository_with_the_same_prefix_is_not_confirmed(world):
-    pages = {
-        "https://pub.dev/api/packages/http": {
-            "latest": {"pubspec": {"homepage": "https://github.com/dart-lang/http2"}}
-        }
-    }
+    pages = {"https://pub.dev/api/packages/http": _pub("https://github.com/dart-lang/http2")}
     world({}, "dart pub add http", pages)
     assert _run(_candidate(name="dart-lang/http"))[0] is None
     world({}, "dart pub add http", HEX_PUB)
@@ -187,11 +196,7 @@ def test_a_pub_package_of_another_repository_with_the_same_prefix_is_not_confirm
 
 
 def test_a_package_that_is_never_published_is_no_manifest_name(world):
-    pages = {
-        "https://pub.dev/api/packages/a": {
-            "latest": {"pubspec": {"repository": "https://github.com/o/a"}}
-        }
-    }
+    pages = {"https://pub.dev/api/packages/a": _pub("https://github.com/o/a")}
     world({"pubspec.yaml": "name: a\npublish_to: none\n"}, "", pages)
     assert _run(_candidate(language="Dart"))[0] == [
         {"manager": "pub", "name": "a", "confirmed_by": None}
@@ -200,24 +205,22 @@ def test_a_package_that_is_never_published_is_no_manifest_name(world):
 
 def test_an_erlang_package_nobody_names_stays_unconfirmed(world):
     """ninenines/cowboy builds with erlang.mk: no manifest or README line names the package."""
-    pages = {
-        "https://hex.pm/api/packages/cowboy": {
-            "meta": {"links": {"GitHub": "https://github.com/ninenines/cowboy"}}
-        }
-    }
+    pages = {"https://hex.pm/api/packages/cowboy": _hex("https://github.com/ninenines/cowboy")}
     world({}, "Cowboy is a small, fast and modern HTTP server.", pages)
     one = _candidate(name="ninenines/cowboy", language="Erlang")
     assert _run(one)[0] == [{"manager": "hex", "name": "cowboy", "confirmed_by": None}]
 
 
 def test_only_a_retired_latest_hex_version_gives_a_quality_note(world):
-    world({"mix.exs": "app: :oban,"}, "", HEX_PUB)  # 2.10.0 is retired, the latest 2.24.3 is not
+    world(
+        {"mix.exs": MIX.format("oban")}, "", HEX_PUB
+    )  # 2.10.0 is retired, the latest 2.24.3 is not
     one = _candidate(name="oban-bg/oban")
     assert _run(one) == ([{"manager": "hex", "name": "oban", "confirmed_by": "manifest"}], {})
     assert (one["last_release"], quality.quality_notes(one, TODAY)) == ("2026-12-14", [])
     retired = json.loads(json.dumps(HEX_PUB))
     retired["https://hex.pm/api/packages/oban"]["retirements"]["2.24.3"] = {"reason": "security"}
-    world({"mix.exs": "app: :oban,"}, "", retired)
+    world({"mix.exs": MIX.format("oban")}, "", retired)
     one = _candidate(name="oban-bg/oban")
     _run(one)
     assert quality.quality_notes(one, TODAY) == ["the latest version is retired"]
@@ -242,10 +245,54 @@ def test_a_discontinued_pub_package_gives_a_quality_note(world):
 
 
 def test_a_failing_hex_registry_is_one_note(world, monkeypatch):
-    world({"mix.exs": "app: :a,"}, "", {})
+    world({"mix.exs": MIX.format("a")}, "", {})
 
     def down(_url):
         raise Unavailable("HTTP 502", None, Http(502))
 
     monkeypatch.setattr(remote_search, "read_https", down)
-    assert _run(_candidate(language="Elixir")) == (None, {"packages/o/a": "HTTP 502"})
+    assert _run(_candidate(language="Elixir")) == (None, {"packages/o/a": "hex.pm: HTTP 502"})
+
+
+def test_a_hex_package_without_a_release_is_nothing_to_install(world):
+    pages = {"https://hex.pm/api/packages/a": _hex("https://github.com/o/a", released=False)}
+    pages["https://hex.pm/api/packages/a"]["latest_stable_version"] = None
+    world({"mix.exs": MIX.format("a")}, "", pages)
+    assert _run(_candidate())[0] is None
+    world(
+        {"pubspec.yaml": "name: a\n"},
+        "",
+        {
+            "https://pub.dev/api/packages/a": {
+                "latest": _pub("https://github.com/o/a")["latest"] | {"version": None}
+            }
+        },
+    )
+    assert _run(_candidate())[0] is None
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [{"releases": [None]}, {"releases": "1.0.0"}, {"meta": {"links": ["x"]}}, {"meta": []}],
+)
+def test_a_malformed_hex_answer_does_not_stop_pub_dev(world, broken):
+    pages = {
+        "https://hex.pm/api/packages/a": _hex("https://github.com/o/a") | broken,
+        "https://pub.dev/api/packages/a": _pub("https://github.com/o/a"),
+    }
+    world({"mix.exs": MIX.format("a"), "pubspec.yaml": "name: a\n"}, "", pages)
+    assert _run(_candidate()) == ([{"manager": "pub", "name": "a", "confirmed_by": "manifest"}], {})
+    world({"mix.exs": MIX.format("a")}, "", pages)
+    _, notes = _run(_candidate())
+    assert notes["packages/o/a"].startswith("hex.pm: unexpected answer")
+
+
+@pytest.mark.parametrize(
+    "broken", [{"packages": {"o/a": [None]}}, {"packages": ["x"]}, {"packages": {"o/a": {}}}]
+)
+def test_a_malformed_packagist_answer_is_a_note(world, broken):
+    world(
+        {"composer.json": '{"name": "o/a"}'}, "", {"https://repo.packagist.org/p2/o/a.json": broken}
+    )
+    _, notes = _run(_candidate())
+    assert notes["packages/o/a"].startswith("packagist.org: unexpected answer")

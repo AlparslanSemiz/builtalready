@@ -5,7 +5,15 @@ A package may name any repository as its source, so a copycat can point to a pop
 most downloaded package of a large repository is often an inner part of it. So the repository
 speaks first: its manifests, then the install commands in its README. A stated name counts as
 confirmed when its registry points back to the repository. A name the repository does not state is
-confirmed only by a signed origin; the Homebrew index is reviewed by its maintainers."""
+confirmed only by a signed origin; the Homebrew index is reviewed by its maintainers.
+
+Anybody can publish a free name and point it at a well-known repository, so a README pattern may
+only match text in which the project names a package to install: an install command, a dependency
+line in the registry's own syntax (`{:jason, "~> 1.4"}` is the line `mix.exs` takes), a link to the
+package's registry page or its version badge. A name there is the project's own package, or one
+that is already published by another project and points elsewhere; a stranger can win only with
+a name that the README shows but nobody has published, which every install command shares. Keys
+that are not packages (`sdk: ^3.5.0` under `environment:`) are never read (`hex_pub`)."""
 
 import configparser
 import json
@@ -14,6 +22,7 @@ import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
+from builtalready.core import hex_pub
 from builtalready.core.parsing import Candidate, cell, free_text
 
 MANIFESTS = {  # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
@@ -35,6 +44,7 @@ PROOF = {
     "readme": "its README",
 }
 SHOWN, STATED = 3, 10  # candidates in the table's package lines; stated names that are looked up
+OWN_SHARE = ("hex", "pub")  # added later: their names never take a place of another ecosystem's
 PYTHON = r"(?:python3?\s+-m\s+)?pip3?|pipx|uv(?:\s+(?:pip|tool))?|poetry|pdm"
 COMMANDS = (  # ecosystem, command with a subcommand or a runner, the packages after it
     ("npm", r"(?:npm|pnpm|yarn|bun)\s+(?:global\s+)?(?:install|i|add|dlx|exec)"),
@@ -58,7 +68,6 @@ DECLARED = (  # a dependency in a project file that the README shows
     ("maven", re.compile(r"<groupId>([\w.-]+)</groupId>\s*<artifactId>([\w.-]+)</artifactId>")),
     ("maven", re.compile(r"(?:implementation|api|classpath)[\s(]+[\"']([\w.-]+):([\w.-]+)[:\"']")),
     ("hex", re.compile(r"\{:(\w+),\s*\"[~>=<\s]*\d")),  # {:jason, "~> 1.4"}
-    ("pub", re.compile(r"(?m)^\s+([a-z]\w*):\s*\^\d")),  # pubspec.yaml: `  dio: ^5.9.0`
 )
 VENDOR_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
 PAGES = (  # a link to the package's page or its version badge
@@ -81,12 +90,6 @@ PAGES = (  # a link to the package's page or its version badge
 BADGE_END = re.compile(r"(?:\.svg|\.png|\.json)$")
 SETUP_PY_NAME = re.compile(r"\bname\s*=\s*[\"']([\w.-]+)[\"']")
 GO_MODULE = re.compile(r"(?m)^module\s+(\S+)")
-MIX_PACKAGE = re.compile(
-    r"(?:package:\s*|defp?\s+package(?:\(\))?\s+do\s*)\[[^\]]*?\bname:\s*\"(\w+)\""
-)
-MIX_APP = re.compile(r"\bapp:\s*:(\w+)")  # the Hex name, unless `package` names another
-PUB_NAME = re.compile(r"(?m)^name:\s*[\"']?([a-z]\w*)")
-PUB_PRIVATE = re.compile(r"(?m)^publish_to:\s*[\"']?none\b")  # never published
 PUB_ARGUMENT = re.compile(r"(?:dev:|override:)?(\w+)(?::\S*)?")  # dev:name, name:^1.2
 
 
@@ -123,14 +126,6 @@ def _npm_names(text: str) -> list[Any]:
     return [] if data.get("private") else [data.get("name")]  # private: never published
 
 
-def _mix_names(text: str) -> list[Any]:
-    return (MIX_PACKAGE.findall(text) or MIX_APP.findall(text))[:1]
-
-
-def _pub_names(text: str) -> list[Any]:
-    return [] if PUB_PRIVATE.search(text) else PUB_NAME.findall(text)[:1]
-
-
 READERS: dict[str, Callable[[str], list[Any]]] = {
     "package.json": _npm_names,
     "pyproject.toml": _toml_names,
@@ -139,8 +134,8 @@ READERS: dict[str, Callable[[str], list[Any]]] = {
     "setup.py": SETUP_PY_NAME.findall,
     "go.mod": GO_MODULE.findall,
     "composer.json": lambda text: [json.loads(text).get("name")],
-    "mix.exs": _mix_names,
-    "pubspec.yaml": _pub_names,
+    "mix.exs": hex_pub.mix_names,
+    "pubspec.yaml": hex_pub.pub_names,
 }
 
 
@@ -178,11 +173,13 @@ def readme_names(readme: str) -> Iterator[tuple[str, str]]:
             name = BADGE_END.sub("", ":".join(found.groups()))
             if not name.endswith("-bom"):  # a list of versions, not a library
                 yield ecosystem, name
+    yield from (("pub", name) for name in hex_pub.pub_dependencies(readme))
 
 
 def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
-    name of the repository goes first within its ecosystem (`_main_first`)."""
+    name of the repository goes first within its ecosystem (`_main_first`). At most `STATED` of
+    Hex and pub.dev and `STATED` of the other ecosystems."""
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
@@ -193,7 +190,10 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
         first.setdefault((item.ecosystem, normal(item.ecosystem, item.name)), item)
-    return list(first.values())[:STATED]
+    found = list(first.values())
+    own = [item for item in found if item.ecosystem in OWN_SHARE][:STATED]
+    kept = set(own + [item for item in found if item.ecosystem not in OWN_SHARE][:STATED])
+    return [item for item in found if item in kept]
 
 
 def _main_first(names: list[Stated], repo: str) -> list[Stated]:

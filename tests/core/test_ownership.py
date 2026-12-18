@@ -1,9 +1,13 @@
 """Which package belongs to a repository: manifests, install commands and signed origins."""
 
+import time
+
 import pytest
 
 from builtalready.core import ownership
 from builtalready.core.ownership import Stated
+
+PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
 
 
 @pytest.mark.parametrize(
@@ -24,12 +28,20 @@ from builtalready.core.ownership import Stated
         ("composer.json", '{"name": "laravel/framework"}', ["laravel/framework"]),
         ("go.mod", "module charm.land/bubbletea/v2\n\ngo 1.24\n", ["charm.land/bubbletea/v2"]),
         ("mix.exs", "def project do\n  [\n    app: :oban,\n    version: @version,", ["oban"]),
-        ("mix.exs", 'app: :x_core,\npackage: [\n  name: "x",\n  maintainers: []', ["x"]),
-        ("mix.exs", 'app: :x_core,\npackage: package()]\ndefp package do\n  [name: "x"]', ["x"]),
+        ("mix.exs", "def project, do: [app: :x_core]", []),  # not the form mix new writes
+        ("mix.exs", 'def project do\n  [app: :x_core, package: [name: "x", files: []]]', ["x"]),
+        ("mix.exs", "def project do [app: :x_core, package: package()] end", ["x_core"]),
+        ("mix.exs", "def project do [app: :x_core, package: package()] end\n" + PACKAGE, ["x"]),
         ("mix.exs", 'def project do\n  [apps_path: "apps"]', []),  # umbrella
+        ("mix.exs", "def project do\n  # app: :old_name\n  [app: :actual]", ["actual"]),
+        ("mix.exs", "def project do\n  [deps: [{:a, app: :dep}], app: :actual]", ["actual"]),
+        ("mix.exs", 'def project do [description: "#{x} [", app: :b] # ]', ["b"]),
         ("pubspec.yaml", "name: dio\nversion: 5.9.0\n", ["dio"]),
         ("pubspec.yaml", "name: flutter_local_notifications_workspace\npublish_to: none\n", []),
         ("pubspec.yaml", "name: 'quoted'\nenvironment:\n  sdk: ^3.5.0\n", ["quoted"]),
+        ("pubspec.yaml", '"name": actual\n"publish_to": none\n', []),
+        ("pubspec.yaml", "'name': actual\n", ["actual"]),
+        ("pubspec.yaml", "# name: old\nname: actual\n", ["actual"]),
     ],
 )
 def test_names_in_manifests(file, text, names):
@@ -70,6 +82,8 @@ HEX_PUB_CASES = [
         [("pub", "build_runner"), ("pub", "drift")],
     ),
     ("dependencies:\n  dio: ^5.9.0\n  path: any", [("pub", "dio")]),
+    ("environment:\n  sdk: ^3.5.0\ndependencies:\n  flutter:\n    sdk: ^1.0.0", []),
+    ("dev_dependencies:\n  test: ^1.2.0\nother:\n  sdk: ^3.5.0\n  b: ^1.0.0", [("pub", "test")]),
     (
         "[![pub](https://img.shields.io/pub/v/bloc.svg)](https://pub.dev/packages/bloc)",
         [("pub", "bloc"), ("pub", "bloc")],
@@ -182,3 +196,31 @@ def test_the_name_of_the_repository_moves_no_name_of_another_ecosystem(readme, n
 def test_hex_and_pub_names_have_no_hyphen():
     assert ownership.likely_names("pub", "o/Flutter-Foo.dart") == ["flutter_foo_dart"]
     assert ownership.likely_names("npm", "o/a")[0] == "a"
+
+
+def test_hex_and_pub_names_never_push_a_name_of_another_ecosystem_out():
+    others = " ".join(f"pkg{i}" for i in range(ownership.STATED))
+    readme = f'[![h](https://img.shields.io/hexpm/v/h.svg)]\n{{:e, "~> 1.0"}}\nnpm i {others}'
+    found = ownership.stated({"mix.exs": "def project do [app: :m] end"}, readme, "o/x")
+    assert [i.name for i in found if i.ecosystem == "npm"] == others.split()
+    assert [i.name for i in found if i.ecosystem == "hex"] == ["m", "e", "h"]
+
+
+def test_hostile_texts_take_linear_time():
+    """Each new pattern and scanner on a long hostile input finishes fast (a quadratic one would
+    take minutes)."""
+    pieces = [
+        '{:a, "' * 50_000,
+        "def project do [" * 20_000 + "[" * 100_000,
+        '"' + "\\" * 100_000 + "#" * 10_000,
+        "dependencies:\n" + "  a: ^1\n    " * 50_000,
+        "name:" * 100_000 + '"name": ' * 50_000 + "'publish_to' " * 50_000,
+        "flutter pub add " + "dev:" * 100_000,
+        "hex.pm/packages/" * 50_000 + "pub.dev/packages/" * 50_000,
+    ]
+    head = time.perf_counter()
+    for text in pieces:
+        ownership.manifest_names("mix.exs", text)
+        ownership.manifest_names("pubspec.yaml", text)
+        list(ownership.readme_names(text))
+    assert time.perf_counter() - head < 3
