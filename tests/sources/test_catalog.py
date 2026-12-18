@@ -10,8 +10,9 @@ import pytest
 from builtalready.builders import catalog_builder
 from builtalready.cli import find
 from builtalready.infra.net import NotApplicable
+from builtalready.llm import need_spec
 from builtalready.search import pipeline
-from builtalready.sources import catalog
+from builtalready.sources import catalog, catalog_names
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "tmux/tmux", "tmux source code", None, 40000, "isc", "C", "2026-10-18 06:54:56", False),
@@ -245,9 +246,9 @@ def test_license_other_is_noassertion_and_a_badly_formed_name_skips_the_catalog(
     row = ("o/a", "x", None, None, 10, "other", "Go", "2026-01-01", False)
     assert (catalog.catalog_candidate(row, 1) or {})["catalog"]["license"] == "NOASSERTION"
     monkeypatch.setattr(
-        catalog, "_read", lambda *a: pytest.fail("a badly formed name reached the query")
+        catalog_names, "read_rows", lambda *a: pytest.fail("a badly formed name reached the query")
     )
-    assert catalog.resolve_names(["x;y", "a/b/c", "x'y"]) == []
+    assert catalog_names.resolve_names(["x;y", "a/b/c", "x'y"]) == []
 
 
 def test_a_name_clash_with_equal_relevance_gives_no_candidate():
@@ -258,6 +259,31 @@ def test_a_name_clash_with_equal_relevance_gives_no_candidate():
         ("a/cog", "template generator", None, None),
         ("b/cog", "template generator", None, None),
     ]
-    assert catalog._pick_name(equal, "cog", groups) == []
+    assert catalog_names.pick_name(equal, "cog", groups) == []
     disjoint = [equal[0], ("b/cog", "gear wheel", None, None)]
-    assert catalog._pick_name(disjoint, "cog", groups) == [equal[0]]
+    assert catalog_names.pick_name(disjoint, "cog", groups) == [equal[0]]
+
+
+def test_a_name_the_catalog_lacks_is_found_in_the_fresh_catalog(with_model, fresh):
+    """The fresh catalog is read only when the catalog has no repository by that name."""
+    found = catalog_names.resolve_names(["t/one", "two", "caddyserver/caddy", "x/none"])
+    assert [a["name"] for a in found] == ["t/one", "t/two", "caddyserver/caddy"]
+    assert catalog_names.resolve_names(["t/one"], path=with_model) == []  # one file asked for
+    assert [a["name"] for a in need_spec.resolve_names(["t/one"], [])] == ["t/one"]
+    assert need_spec.resolve_names(["t/one"], [], True) == []  # nor by its bare name ("one")
+
+
+def test_with_a_spec_an_older_name_in_the_fresh_catalog_does_not_replace_the_catalog_row(
+    with_model, tmp_path, monkeypatch
+):
+    """The fresh file also holds other names of catalog repositories (here an older name of
+    caddy): with a spec a wrong `owner/name` finds the catalog's row by its bare name, as before;
+    without a spec the exact name is taken from the fresh file."""
+    path = tmp_path / "fresh-old-names.db"
+    row = (1, "old-owner/caddy", "web server", None, 900, "mit", "Go", "2026-11-01", 0)
+    catalog_builder.write(path, [row], {}, {"date": "2026-12-01"})
+    monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(path))
+    spec = need_spec.resolve_names(["old-owner/caddy"], [], True)
+    assert [a["name"] for a in spec] == ["caddyserver/caddy"]
+    plain = need_spec.resolve_names(["old-owner/caddy"], [])
+    assert [a["name"] for a in plain] == ["old-owner/caddy"]

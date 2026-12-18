@@ -28,7 +28,7 @@ DISK_MAX = 50 * 1024 * 1024  # bytes: pruned at start (oldest first)
 REPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
 FIELDS = (
     "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
-    "owner { __typename } "
+    "isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
 )
@@ -48,7 +48,8 @@ def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
     return repr(("github", path, sorted((param or {}).items()), raw))
 
 
-def _file(path: str, raw: bool) -> Path | None:
+def disk_file(path: str, raw: bool) -> Path | None:
+    """The disk record of a repo read (without suffix), or None when the cache is off."""
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
@@ -59,7 +60,7 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
     kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
     stored."""
-    if (file := _file(path, raw)) is None:
+    if (file := disk_file(path, raw)) is None:
         return fetch()
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
     if (record := disk_cache.read(file.with_suffix(".txt"), ttl)) is not None:
@@ -84,7 +85,7 @@ def rest_shape(repo: dict) -> dict:
     topics = [
         node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
     ]
-    license_ = repo.get("licenseInfo")
+    license_, parent = repo.get("licenseInfo"), repo.get("parent")
     return {
         "full_name": repo.get("nameWithOwner"),
         "html_url": repo.get("url"),
@@ -94,6 +95,14 @@ def rest_shape(repo: dict) -> dict:
         "created_at": repo.get("createdAt"),
         "homepage": repo.get("homepageUrl"),
         "archived": repo.get("isArchived"),
+        "fork": repo.get("isFork"),
+        "parent": {
+            "full_name": parent.get("nameWithOwner"),
+            "pushed_at": parent.get("pushedAt"),
+            "archived": parent.get("isArchived"),
+        }
+        if isinstance(parent, dict)
+        else None,
         "owner": {"type": (repo.get("owner") or {}).get("__typename")},
         "license": {"spdx_id": license_.get("spdxId")} if isinstance(license_, dict) else None,
         "language": (repo.get("primaryLanguage") or {}).get("name"),
@@ -127,6 +136,13 @@ def query(names: Sequence[str], body: str | None = None) -> str:
 
 def graphql(text_query: str) -> dict:
     """One GraphQL request: `data` (also on a partial error) or {} if the request failed."""
+    data = answer(text_query).get("data")
+    return data if isinstance(data, dict) else {}
+
+
+def answer(text_query: str) -> dict:
+    """One GraphQL request: the whole answer, with `errors` (each names its alias in `path` and
+    its `type`, such as NOT_FOUND); {} if the request failed."""
     with net.in_turn():
         try:
             text = github_cli.gh(
@@ -139,10 +155,10 @@ def graphql(text_query: str) -> dict:
             text = str(getattr(error, "output", "") or "")
     COUNTER["graphql"] += 1
     try:
-        data = read_json(text)["data"]
+        whole = read_json(text)
     except (Unavailable, *FORMAT_ERRORS):
         return {}
-    return data if isinstance(data, dict) else {}
+    return whole if isinstance(whole, dict) else {}
 
 
 def _in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:
