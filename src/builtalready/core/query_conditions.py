@@ -34,7 +34,7 @@ OTHER_WORDS = GERMAN_WORDS | frozenset(
      "preciso"}
 )  # fmt: skip
 # Spanish function words that are also English words, formats or names (".las" files, LOS, CON,
-# the que gem): they count only twice, or next to a word with a non-ASCII letter
+# the que gem, Las Vegas): two of them count, and only next to a word with a non-ASCII letter
 AMBIGUOUS = frozenset({"para", "que", "los", "las", "con"})
 TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
@@ -45,20 +45,25 @@ WORD = re.compile(r"[\w.+#'\u2019-]+")
 
 def _root(word: str) -> str:
     """Lower-case a word and drop an apostrophe suffix (Docker'siz) and trailing punctuation."""
-    return re.split(r"['\u2019]", word.casefold(), maxsplit=1)[0].strip(".-")
+    return re.split(r"['\u2019]", _fold(word), maxsplit=1)[0].strip(".-")
+
+
+def _fold(word: str) -> str:
+    """Case-fold; the Turkish capital dotted I (U+0130) becomes a plain i, not i + U+0307."""
+    return word.casefold().replace("\u0307", "")
 
 
 def is_non_english(text: str) -> bool:
     """Tell whether the need is probably not in English: at least a third of its words have a
     non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
     word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
-    library") does not count, nor does one `AMBIGUOUS` word alone ("read .las files")."""
+    library") does not count, nor do `AMBIGUOUS` words without a non-ASCII letter ("Las Vegas and
+    Los Angeles")."""
     words = [_root(word) for word in WORD.findall(text)]
     foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
         return True
-    ambiguous = sum(word in AMBIGUOUS for word in words)
-    if ambiguous >= 2 or (ambiguous and foreign):
+    if foreign and sum(word in AMBIGUOUS for word in words) >= 2:
         return True
     common = TR_WORDS | OTHER_WORDS
     return any(word in common or (len(word) >= 6 and word.endswith(TR_SUFFIX)) for word in words)
@@ -68,7 +73,7 @@ def is_conditional(text: str) -> bool:
     """Tell whether the text has a negative condition: without, no, a Turkish negation word or
     "-siz" suffix, or "x-free"."""
     for raw in WORD.findall(text):
-        base, lower = _root(raw), raw.casefold()
+        base, lower = _root(raw), _fold(raw)
         if (
             base in NEGATED
             or base.endswith("-free")

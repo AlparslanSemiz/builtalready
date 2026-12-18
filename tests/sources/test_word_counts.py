@@ -10,6 +10,8 @@ ROWS = [  # id, name, description, topics, stars, license, language, push date, 
     (2, "b/correo", "cliente de correo", None, 10, "mit", "Go", "2026", 0),
     (3, "c/http", "HTTP clients for Go", "http", 10, "mit", "Go", "2026", 0),
     (4, "d/quote", 'say "hello"', None, 10, "mit", "Go", "2026", 0),
+    (5, "e/chat", "chat on socket.io and node_js", None, 10, "mit", "Go", "2026", 0),
+    (6, "f/io", "a socket for io", None, 10, "mit", "Go", "2026", 0),
 ]
 
 
@@ -24,6 +26,11 @@ def test_only_rows_that_hold_the_word_itself_count(tmp_path, monkeypatch):
     build(tmp_path, monkeypatch)
     counts = word_counts.literal_counts(["client", "cliente", "clients", 'he"llo', "zzz"])
     assert counts == {"client": 1, "cliente": 1, "clients": 1, 'he"llo': 0, "zzz": 0}
+
+
+def test_a_word_of_several_tokens_counts_where_they_stand_together(tmp_path, monkeypatch):
+    build(tmp_path, monkeypatch)
+    assert word_counts.literal_counts(["socket.io", "node_js"]) == {"socket.io": 1, "node_js": 1}
 
 
 def test_a_frequent_stem_is_scaled_from_the_sample(tmp_path, monkeypatch):

@@ -27,8 +27,8 @@ def words_for(query: str, plan: expansion.ModelPlan) -> list[str]:
     """The English words to scan instead of the need; empty when the need is scanned as it is."""
     if plan.given is not None or not query_conditions.is_non_english(query):
         return []
-    filler = remote_search.dictionary()["filler"]
-    return english_words.english_words(query, word_counts.literal_counts, filler)
+    dictionary = remote_search.dictionary()
+    return english_words.english_words(query, word_counts.literal_counts, dictionary)
 
 
 class Need(NamedTuple):
