@@ -1,0 +1,78 @@
+"""`builtalready remind`: the plugin's Stop and SubagentStop hook. It reads the hook's input on
+standard input and asks the agent once per search to note its choice (`core.reminder`).
+
+It is never in the way: no search, the history switched off, a broken file or input, or any other
+failure means no output and exit code 0, and so does a turn that a stop hook already continued."""
+
+import json
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from builtalready.core import reminder
+from builtalready.infra import errors, jsonl, paths
+
+TRANSCRIPT_MAX = 64 * 1024 * 1024  # bytes of a subagent's transcript that are read at most
+
+
+def _transcript(path: object) -> str:
+    """The first `TRANSCRIPT_MAX` bytes of a subagent's own transcript; "" if it is unreadable."""
+    if not isinstance(path, str) or not path:
+        return ""
+    try:
+        with Path(path).expanduser().open("rb") as file:
+            return file.read(TRANSCRIPT_MAX).decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def _subagent_running(hook: dict[str, Any]) -> bool:
+    """Whether a background subagent is still at work; it gets its own reminder when it stops."""
+    tasks = hook.get("background_tasks") or []
+    return any(
+        isinstance(task, dict) and (task.get("type"), task.get("status")) == ("subagent", "running")
+        for task in tasks
+    )
+
+
+def _attributed(hook: dict[str, Any], searches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A subagent is asked only about the searches in its own transcript (several run at once
+    and share the session); the main agent about all, unless a subagent is still running."""
+    if hook.get("hook_event_name") == "SubagentStop":
+        transcript = _transcript(hook.get("agent_transcript_path"))
+        return [search for search in searches if reminder.mentions(transcript, search)]
+    return [] if _subagent_running(hook) else searches
+
+
+def reply(raw: str, now: datetime) -> str | None:
+    """The hook's JSON answer to its input `raw`, or None for no reminder."""
+    hook = json.loads(raw)
+    if not isinstance(hook, dict) or hook.get("stop_hook_active"):
+        return None
+    session = hook.get("session_id")
+    if not isinstance(session, str) or not session:
+        return None
+    history = paths.FILES["history"].path()
+    state = history.with_name(history.name + ".reminded")  # never in the history: old readers
+    reminded = {r.get("search") for r in jsonl.records(state) if r.get("session") == session}
+    due = reminder.due(jsonl.records(history), {str(k) for k in reminded}, session, now)
+    searches = _attributed(hook, due)
+    for search in searches:  # noted first: a reminder that cannot be noted is not given
+        if jsonl.append(state, {"session": session, "search": reminder.key(search)}):
+            return None
+    if not searches:
+        return None
+    return json.dumps({"decision": "block", "reason": reminder.message(searches)})
+
+
+def main(argv: Sequence[str]) -> None:
+    """Print the hook's answer, if any. Only for the plugin's hook, so not in `--help`."""
+    del argv  # no options
+    try:
+        raw = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
+        if answer := reply(raw, datetime.now(UTC)):
+            print(answer)
+    except errors.ERRORS:
+        return

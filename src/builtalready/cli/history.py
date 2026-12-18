@@ -5,6 +5,7 @@ tool that is really used? `BUILTALREADY_HISTORY=/dev/null` turns it off."""
 
 import argparse
 import json
+import os
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -20,6 +21,13 @@ def _now() -> str:
     return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
 
 
+def _session() -> dict[str, str]:
+    """The Claude Code session that runs this command (set in its tool calls), so that the
+    plugin's reminder asks only that session (`cli.remind`)."""
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    return {"session": session} if session else {}
+
+
 def add_search(result: dict[str, Any], deep: bool, seconds: float) -> None:
     """Append a finished search. A history that cannot be written does not disturb the search."""
     judge = result.get("judge") or {}
@@ -31,7 +39,7 @@ def add_search(result: dict[str, Any], deep: bool, seconds: float) -> None:
         "verdict": judge.get("verdict"),
         "top": [candidate["name"] for candidate in result["candidates"][:TOP]],
         "incomplete": bool(result.get("incomplete_reasons")),
-    }
+    } | _session()
     jsonl.append(paths.FILES["history"].path(), record)
 
 
@@ -47,7 +55,7 @@ def chose(argv: Sequence[str]) -> None:
     args = parser.parse_args(argv)
     if args.tool != "none" and not is_repo(args.tool):
         errors.stop(f"give owner/name or none, not: {sanitize(args.tool)}")
-    record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why}
+    record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why} | _session()
     if error := jsonl.append(paths.FILES["history"].path(), record):
         errors.stop(f"could not write the history ({error})")
     print(f"builtalready: noted {sanitize(args.tool)}")
