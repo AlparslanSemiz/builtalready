@@ -59,10 +59,16 @@ def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
 
 
 def pool(result: dict[str, Any]) -> list[dict[str, Any]]:
-    """The first `CHECKED` candidates and those of the extra channels (`channel_pool`)."""
+    """The first `CHECKED` candidates, those of the extra channels (`channel_pool`), then those
+    that the channels found for the other queries of the run (`channel_others`)."""
     first, others = result["candidates"][:CHECKED], result["candidates"][CHECKED:]
-    wanted = {name.lower() for name in result.get("channel_pool", [])}
-    return [*first, *(candidate for candidate in others if candidate["name"].lower() in wanted)]
+    pools = [
+        {name.lower() for name in result.get(key, [])} for key in ("channel_pool", "channel_others")
+    ]
+    return [
+        *first,
+        *(tool for wanted in pools for tool in others if tool["name"].lower() in wanted),
+    ]
 
 
 def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:

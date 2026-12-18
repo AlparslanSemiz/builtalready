@@ -8,13 +8,14 @@ the hub index (`dir`). One quota table (`QUOTA`) puts them into the last places 
 candidate that several channels bring takes one place and goes first; the place of a channel
 without candidates stays with the main list. In a judged or deep run, the first
 `POOL_PER_CHANNEL` new candidates of every channel also enter the judge pool (`into_pool`; at
-most `POOL_MAX`, the tail of the extra channels is cut). Live verification, incompleteness and
+most `POOL_MAX`, the tail of the extra channels is cut); the relevance check of a quick search
+takes more, also from the other queries (`prescan`). Live verification, incompleteness and
 the product gate are in `slots`. A channel without its file is empty and never makes a query
 unmeasurable."""
 
 import functools
 import pathlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -30,7 +31,10 @@ POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
 POOL_MAX = 20  # new candidates of all extra channels together
 # The relevance check of a quick search looks at names and descriptions only, so it can see more.
 # Measured: with 30 of the embeddings a lesser-known tool is first 38 times of 45 instead of 36.
-CHECK_PER_CHANNEL, CHECK_MAX = {"embeddings": 30}, 45
+CHECK_PER_CHANNEL, CHECK_MAX = {"embeddings": 30}, 60
+# The keyword channels also read the user's text and the other model queries (`prescan`): their
+# first names outside the main part go after the lists of the first query (at most 45 rows).
+CHECK_OTHERS = 2
 LABEL = "extra channel"
 NOTE_NAME = {
     "dir": "hub-index"
@@ -127,16 +131,19 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
 
 
 def into_pool(
-    result: dict[str, Any], lists: dict[str, list[Candidate]], for_check: bool = False
+    result: dict[str, Any],
+    lists: dict[str, list[Candidate]],
+    for_check: bool = False,
+    others: Sequence[dict[str, list[Candidate]]] = (),
 ) -> None:
     """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
-    (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). A candidate
-    that is already further down keeps its row. Above the maximum the tail of the last channels is
-    cut, never the main list."""
+    (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
+    the other queries (`others`) follow in `channel_others`. A candidate that is already further
+    down keeps its row. Above the maximum the tail is cut, never the main list."""
     share, most = (CHECK_PER_CHANNEL, CHECK_MAX) if for_check else ({}, POOL_MAX)
-    in_pool = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
-    listed = {candidate["name"].lower() for candidate in result["candidates"]}
+    main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
+    listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)
     extras: list[Candidate] = []
     for channel, candidates in lists.items():
         new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
@@ -144,13 +151,31 @@ def into_pool(
         in_pool |= {candidate["name"].lower() for candidate in new}
         extras += new
     extras = extras[:most]
+    more = _from_others(others, main, in_pool)[: most - len(extras)]
     result["candidates"] += [
         candidate | {"sources": [*candidate["sources"], LABEL]}
-        for candidate in extras
+        for candidate in [*extras, *more]
         if candidate["name"].lower() not in listed
     ]
     if extras:  # no candidate: the result equals one without extra channels
         result["channel_pool"] = [candidate["name"] for candidate in extras]
+    if more:
+        result["channel_others"] = [candidate["name"] for candidate in more]
+
+
+def _from_others(
+    others: Sequence[dict[str, list[Candidate]]], main: set[str], taken: set[str]
+) -> list[Candidate]:
+    """The first `CHECK_OTHERS` candidates of every list of the other queries that are not in
+    the main part of the pool (the replayed rule), without those that are taken already."""
+    more = []
+    for candidates in (candidates for other in others for candidates in other.values()):
+        first = [candidate for candidate in candidates if candidate["name"].lower() not in main]
+        for candidate in first[:CHECK_OTHERS]:
+            if candidate["name"].lower() not in taken:
+                taken.add(candidate["name"].lower())
+                more.append(candidate)
+    return more
 
 
 def fresh_note(today: date | None = None) -> list[str]:
