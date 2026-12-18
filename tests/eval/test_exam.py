@@ -66,7 +66,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         catalog_names,
         "resolve_names",
-        lambda names, groups: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
+        lambda names, groups, **_: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
     )
     (tmp_path / "s.toml").write_text(EXAM, encoding="utf-8")
     return tmp_path

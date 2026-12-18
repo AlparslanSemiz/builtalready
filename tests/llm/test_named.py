@@ -64,11 +64,13 @@ def test_a_maintained_fork_is_not_swapped_for_its_namesake(graphql):
     guesses = ["stale/caddy", "fork/caddy"]
     assert names(need_spec.resolve_names(guesses, [], True)) == ["caddyserver/caddy"]  # old way
     with disk_cache.run_scope():
-        checked = named.check(guesses)
+        checked = named.check([*guesses, "wrong/caddy"])
     found = named.resolve(guesses, [], True, checked)
     # the stale fork is refused, not retried by its bare name; the maintained one stands
     assert names(found) == ["fork/caddy"] and found[0]["stars"] == 500
     assert list(checked.refused) == ["stale/caddy"] and len(queries) == 1
+    # a guess that GitHub does not have is not confirmed: it is still tried by its bare name
+    assert names(named.resolve(["wrong/caddy"], [], True, checked)) == ["caddyserver/caddy"]
 
 
 def test_a_quick_search_keeps_a_confirmed_guess_and_does_not_list_a_404(graphql):

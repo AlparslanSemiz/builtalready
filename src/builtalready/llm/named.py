@@ -1,8 +1,8 @@
-"""The model's name guesses with a live check: an `owner/name` that the local catalogs lack is read
+"""The model's name guesses with a live check: an `owner/name` that the frozen catalog lacks is read
 on GitHub (`live_names`, batched, while the model's queries run). A confirmed repository that
-passes the gate stands where the model named it, like a catalog hit; one that GitHub does not have
-or the gate refuses is dropped. Only a guess that GitHub did not answer for goes the old way
-(`need_spec.resolve_names`: with the spec on, a moved `owner/name` is tried by its bare name), so a
+passes the gate stands where the model named it, like a catalog hit; one that the gate refuses is
+dropped. Only a guess that GitHub did not confirm (not there, or not read) goes the old way
+(`need_spec.resolve_names`: with the spec on, a wrong `owner/name` is tried by its bare name), so a
 maintained fork is no longer swapped for its dead namesake. When the batched read is off (the exam,
 no `gh`), every guess goes the old way."""
 
@@ -18,9 +18,15 @@ from builtalready.sources.live_names import Checked
 
 
 def unmatched(names: Sequence[str]) -> list[str]:
-    """The `owner/name` guesses that no local catalog holds (none without a catalog file)."""
+    """The `owner/name` guesses that the frozen catalog lacks (none without its file). A name only
+    the fresh catalog holds is read live too: GitHub gives today's name, the fresh file may hold an
+    older one."""
     try:
-        return [name for name in names if is_repo(name) and not catalog_names.resolve_names([name])]
+        return [
+            name
+            for name in names
+            if is_repo(name) and not catalog_names.resolve_names([name], fresh=False)
+        ]
     except NotApplicable:
         return []
 
@@ -36,13 +42,13 @@ def check(names: Sequence[str]) -> Checked:
 
 def resolve(names: Sequence[str], groups: list[set[str]], loose: bool, checked: Checked) -> list:
     """Candidates for the guesses in the model's order: an admitted guess as GitHub gave it, a
-    settled one not at all, the others through the catalogs (`need_spec.resolve_names`). Each
+    refused one not at all, the others through the catalogs (`need_spec.resolve_names`). Each
     repository once; the rank share follows the order, as in the catalog lookup."""
-    settled, found = checked.settled(), []
+    found = []
     for name in names:
         if (candidate := checked.admitted.get(name.lower())) is not None:
             found.append(candidate | {"sources": []})
-        elif name.lower() not in settled:
+        elif name.lower() not in checked.refused:
             found += need_spec.resolve_names([name], groups, loose)
     unique: dict[str, dict] = {}
     for candidate in found:

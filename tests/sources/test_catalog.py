@@ -10,6 +10,7 @@ import pytest
 from builtalready.builders import catalog_builder
 from builtalready.cli import find
 from builtalready.infra.net import NotApplicable
+from builtalready.llm import need_spec
 from builtalready.search import pipeline
 from builtalready.sources import catalog, catalog_names
 
@@ -268,3 +269,6 @@ def test_a_name_the_catalog_lacks_is_found_in_the_fresh_catalog(with_model, fres
     found = catalog_names.resolve_names(["t/one", "two", "caddyserver/caddy", "x/none"])
     assert [a["name"] for a in found] == ["t/one", "t/two", "caddyserver/caddy"]
     assert catalog_names.resolve_names(["t/one"], path=with_model) == []  # one file asked for
+    # with a spec the frozen catalog alone: the fresh file also holds other names of its rows
+    assert need_spec.resolve_names(["t/one"], [], True) == []
+    assert [a["name"] for a in need_spec.resolve_names(["t/one"], [])] == ["t/one"]

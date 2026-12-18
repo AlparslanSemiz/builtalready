@@ -64,14 +64,16 @@ def test_names_baseline_skips_the_search_and_is_unmeasured_without_a_catalog(
     calls = []
     o = meter(suggestion, calls)
     monkeypatch.setattr(
-        catalog_names, "resolve_names", lambda names, groups: [candidate("o/" + names[1])]
+        catalog_names, "resolve_names", lambda names, groups, **_: [candidate("o/" + names[1])]
     )
     assert [a["name"] for a in o.result("sentence-names", SENTENCE)["candidates"]] == ["o/name2"]
     assert calls == []  # no search pipeline
     monkeypatch.setattr(
         catalog_names,
         "resolve_names",
-        lambda *_: (_ for _ in ()).throw(arms.NotApplicable("no catalog file on this machine")),
+        lambda *_, **__: (_ for _ in ()).throw(
+            arms.NotApplicable("no catalog file on this machine")
+        ),
     )
     assert "catalog" in o.result("sentence-names", SENTENCE)["unavailable"]
     assert o.result("sentence-names", "short") == o.result(

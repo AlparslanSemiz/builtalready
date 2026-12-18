@@ -1,6 +1,9 @@
 """The model's name guesses in the local catalogs (no network: the exam's offline arm uses it too).
 The frozen catalog first; a name that it does not hold at all is looked up in the fresh catalog
-(newer and smaller repositories, same schema), so a tool stored locally is found by its name."""
+(newer and smaller repositories, same schema), so a tool stored locally is found by its name. The
+fresh catalog also holds about 14,000 other names (older or newer) of catalog repositories: on the
+recorded deep searches, an exact hit there replaced the catalog's own row in 17 of 98 name lists,
+so the caller can leave it out (`fresh=False`)."""
 
 import contextlib
 import pathlib
@@ -36,12 +39,16 @@ def pick_name(rows: list, name: str, groups: Sequence[set[str]]) -> list[tuple]:
 
 
 def resolve_names(
-    names: list[str], groups: Sequence[set[str]] = (), path: pathlib.Path | None = None
+    names: list[str],
+    groups: Sequence[set[str]] = (),
+    path: pathlib.Path | None = None,
+    fresh: bool = True,
 ) -> list:
     """Repositories for the model's name guesses, only those found in the catalogs (no candidate
     is invented). "owner/name" matches exactly; a bare name gives the repository with that name,
     and on a name clash the term groups of the need pick the one whose description overlaps
-    (`pick_name`). A name with a bad form is skipped. With a `path` only that file is read."""
+    (`pick_name`). A name with a bad form is skipped. With a `path`, or without `fresh`, only one
+    file is read."""
     found = []
     for guess in names:
         name = "-".join(guess.strip().lower().split())
@@ -49,7 +56,7 @@ def resolve_names(
             continue
         pattern = "%/" + re.sub(r"([\\%_])", r"\\\1", name)
         params = (f"name : {quoted(name)}", name, "/" not in name, pattern)
-        rows = read_rows(path, NAME_QUERY, params) or _fresh_rows(path, params)
+        rows = read_rows(path, NAME_QUERY, params) or (fresh and _fresh_rows(path, params)) or []
         for row in pick_name(rows, name, groups):
             candidate = catalog_candidate(row, len(found) + 1)
             if candidate and candidate["name"].lower() not in {

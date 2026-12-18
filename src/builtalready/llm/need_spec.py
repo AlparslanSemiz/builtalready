@@ -217,14 +217,17 @@ def without_model(
 
 
 def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False) -> list:
-    """Resolve name guesses in the catalog (`catalog_names.resolve_names`). With `loose` (spec on:
-    names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner) is
-    also tried by repo name; on a clash the one that overlaps the need wins."""
+    """Resolve name guesses in the catalogs (`catalog_names.resolve_names`). With `loose` (spec
+    on: names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner)
+    is also tried by repo name; on a clash the one that overlaps the need wins. `loose` reads the
+    frozen catalog only: an "owner/name" it lacks is read live first (`named`), and the fresh
+    catalog would answer with another name of a catalog repository."""
+    fresh = not loose
     if loose:
         names = [
             name
-            if "/" not in name or catalog_names.resolve_names([name])
+            if "/" not in name or catalog_names.resolve_names([name], fresh=False)
             else name.rsplit("/", 1)[1]
             for name in names
         ]
-    return catalog_names.resolve_names(names, groups)
+    return catalog_names.resolve_names(names, groups, fresh=fresh)
