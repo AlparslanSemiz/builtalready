@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
 ### Added
 - **Windows** (PowerShell, without WSL): the search, `setup`, `status` and `history` work; before, every search ended with
   an error when it wrote the history. The test suite runs on Windows before every release. Claude gets no web tools there
