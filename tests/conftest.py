@@ -8,6 +8,7 @@ import contextlib
 import copy
 import json
 import os
+import re
 import socket
 import sqlite3
 import sys
@@ -268,10 +269,11 @@ def pytest_configure() -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """`smoke` and `live` tests are skipped unless `-m smoke` or `-m live` asks for them."""
-    asked = config.getoption("markexpr") or ""
+    """`smoke` and `live` tests are skipped unless `-m smoke` or `-m live` asks for them (whole
+    marker names: `-m "not delivered"` asks for neither)."""
+    words = re.findall(r"[\w-]+", config.getoption("markexpr") or "")
     for marker, reason in ASKED_FOR.items():
-        if marker in asked.replace(f"not {marker}", ""):
+        if any(word == marker and words[i - 1 : i] != ["not"] for i, word in enumerate(words)):
             continue
         for item in items:
             if marker in item.keywords:
