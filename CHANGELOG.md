@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Changed
+- The "use" line no longer says "every stated condition" when the first tool's text does not mention something that you
+  excluded ("without Docker"). It says "every stated requirement" and names what you have to check yourself.
+
 ### Fixed
 - A model family at its usage limit was skipped until the end the provider announced, even when the provider lifted the
   limit early (a weekly limit announced for four days later ended after one). Now one call an hour checks again; if it gets

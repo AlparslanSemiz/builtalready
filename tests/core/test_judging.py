@@ -310,7 +310,10 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
     line = verdict.summary_line(h)
-    assert "no data on these exclusions for the first one: Node.js)" in line
+    assert "does not mention what you excluded, check it: Node.js)" in line
+    assert "every stated requirement;" in line and "every stated condition" not in line
+    h["details"]["exclusions_unknown"] = []
+    assert "proven for the job and every stated condition)" in verdict.summary_line(h)
 
 
 def test_limitation_at_the_end_of_the_readme_reaches_the_judge():

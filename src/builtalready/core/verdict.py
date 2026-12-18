@@ -2,7 +2,9 @@
 
 The judge's answer becomes evidence (`judging`), candidates are ranked again and the verdict comes
 from code, not from what the model says:
-- `use`: one candidate has proof for the job AND every stated must, and no stated violation;
+- `use`: one candidate has proof for the job AND every stated must, and no stated violation.
+  An exclusion that its text never mentions stays open: the line names it and does not say
+  "every stated condition" then;
 - `verify`: a candidate is proven to do the job but a stated must is unknown (the header names the
   candidate and the conditions to check); also when only neglected or unused tools have proof for
   everything and a well-used one does the job;
@@ -199,13 +201,18 @@ def summary_line(judge: dict[str, Any]) -> str:
         return f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"
     count, cover, detail = judge["counts"], judge["coverage"], judge.get("details") or {}
     excluded = ", ".join(detail.get("exclusions_unknown", []))
-    closing = f"; no data on these exclusions for the first one: {excluded})" if excluded else ")"
+    proven_for = "requirement" if excluded else "condition"  # an open exclusion is not proven
+    closing = (
+        f"; the first one's text does not mention what you excluded, check it: {excluded})"
+        if excluded
+        else ")"
+    )
     neglected = ", ".join(detail.get("fit_but_neglected", []))
     neglected = f"; proven for everything but neglected or unused: {neglected}" if neglected else ""
     full_note = " (no proof in the full README)" if detail.get("full_readme") else ""
     head = {
         "use": f"USE ({count.get('fit', 0)} candidate(s) proven for the job and every stated "
-        f"condition{closing}",
+        f"{proven_for}{closing}",
         "verify": f"CANDIDATE FOUND, VERIFY: {detail.get('candidate')}: "
         f"{', '.join(detail.get('verify', []))}{full_note}{neglected}",
         "partial": "TAKE A PART OR FORK (no candidate is proven to do the job, some match partly)",
