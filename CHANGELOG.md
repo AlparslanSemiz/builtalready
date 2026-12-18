@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- **The download of Stack Exchange questions stored nothing** since 0.2.0: the address of a question was read from a field that
+  the API does not have, so `build-hubs` counted the questions as done without keeping one of them. The next `build-hubs`
+  starts again at the first question by itself. A page that cannot be read now stops the download with a note instead of
+  moving on.
+- A link whose text is only "link" was taken as the name of a tool in curated lists.
+
 ## [0.7.2] - 2026-12-17
 
 ### Changed
