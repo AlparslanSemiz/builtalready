@@ -73,10 +73,11 @@ def process(result: dict) -> None:
 
 
 def quota_used_up(result: dict) -> None:
-    """If the run refused a quota wait (`github_quota.refusal`, on any path: search, repository,
-    README), the result is incomplete with that one reason (`result["extra_incomplete"]`); the
-    copies of it in "unavailable" notes go (a note with nothing else goes too)."""
-    if (reason := github_quota.refusal()) is None:
+    """If a quota wait was refused while this result was made (`github_quota.take_refusal`, on
+    any path: search, repository, README), the result is incomplete with that one reason
+    (`result["extra_incomplete"]`); the copies of it in "unavailable" notes go (a note with
+    nothing else goes too)."""
+    if (reason := github_quota.take_refusal()) is None:
         return
     for name, note in list(result["unavailable"].items()):
         if kept := [part for part in str(note).split("; ") if USED_UP not in part]:

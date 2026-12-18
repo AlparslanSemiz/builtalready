@@ -19,7 +19,6 @@ from typing import Any
 
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
-from builtalready.infra.github_quota import QUOTA_CAP, QUOTA_WAIT
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
 DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
@@ -191,7 +190,8 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     except Unavailable as error:
         if not _is_quota(path, error):
             raise
-        seconds = QUOTA_WAIT if error.wait is None else min(QUOTA_CAP, error.wait)
+        seconds = github_quota.QUOTA_WAIT if error.wait is None else error.wait
+    seconds = min(github_quota.QUOTA_CAP, seconds)
     github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time
     with github_quota.SEARCH_LOCK:
         github_quota.SEARCH.reset = 0.0  # the server disagreed: read the quota again

@@ -4,8 +4,9 @@ Every search call takes a unit of the quota first (`take_slot`, under `SEARCH_LO
 of a run take turns); with none left it waits for the window to renew. Another process with the
 same login can keep taking the quota, so a search command limits its quota waits in total
 (`limited_waits`, `RUN_BUDGET`, shared by all threads): when that is used up, a call that would wait
-fails at once (`UsedUp`, with `USED_UP` in its reason) and the search goes on with what it has.
-Without `limited_waits` (builders, news, exams) every wait is made as before."""
+fails at once (`UsedUp`, with `USED_UP` in its reason) and the search goes on with what it has;
+from the first refusal on, nothing in the run waits any more.
+Without `limited_waits` (builders, news, exams) every wait is made."""
 
 import contextlib
 import dataclasses
@@ -19,7 +20,8 @@ SEARCH_INTERVAL = 2.1  # seconds between calls if the search quota cannot be rea
 QUOTA_WAIT = 30  # seconds before the single retry after a quota error (the window is a minute)
 QUOTA_CAP = 65  # seconds: the longest wait for a quota reset (the window is 60 s)
 RUN_BUDGET = 65  # seconds: all quota waits of one search command together (one window and a bit)
-USED_UP = "GitHub quota used up, probably by other searches on this login"
+USED_UP = "GitHub quota waits of this search used up"
+SHARED = "the 30 searches a minute are shared by every process on this login"
 SEARCH_LOCK = threading.Lock()
 BUDGET_LOCK = threading.Lock()
 
@@ -38,7 +40,7 @@ class Quota:
 @dataclasses.dataclass
 class Budget:
     """Seconds of quota waits this run may still spend (None: no limit), seconds spent, and
-    whether a wait was refused (then the result is incomplete: `refusal`)."""
+    whether a wait was refused since the last result (that one is incomplete: `take_refusal`)."""
 
     left: float | None = None
     spent: float = 0.0
@@ -66,16 +68,24 @@ def limited_waits(seconds: float = RUN_BUDGET) -> Iterator[None]:
             BUDGET.left, BUDGET.spent, BUDGET.refused = before.left, before.spent, before.refused
 
 
-def refusal() -> str | None:
-    """The one reason for the result if a quota wait of this run was refused, else None."""
+def take_refusal() -> str | None:
+    """The one reason for a result if a quota wait was refused while it was made, else None. It is
+    taken: the next result of the run (`--in-house`) starts without it; the seconds spent stay."""
     with BUDGET_LOCK:
-        return f"{USED_UP} (waited {math.ceil(BUDGET.spent)} s)" if BUDGET.refused else None
+        refused, BUDGET.refused = BUDGET.refused, False
+        return _reason() if refused else None
+
+
+def _reason() -> str:
+    """The reason of a refusal, with the whole seconds waited (63 for 30 waits of 2.1 s)."""
+    return f"{USED_UP} (waited {math.ceil(round(BUDGET.spent, 3))} s, {SHARED})"  # no "; "
 
 
 def _refuse() -> None:
-    """Note the refusal and fail the call (`UsedUp`); the caller holds `BUDGET_LOCK`."""
-    BUDGET.refused = True
-    raise UsedUp(f"{USED_UP} (waited {math.ceil(BUDGET.spent)} s)")
+    """Note the refusal, leave nothing to wait for the rest of the run, and fail the call
+    (`UsedUp`); the caller holds `BUDGET_LOCK`."""
+    BUDGET.refused, BUDGET.left = True, 0.0
+    raise UsedUp(_reason())
 
 
 def wait(seconds: float) -> None:
@@ -108,8 +118,9 @@ def take_slot(read_quota: Callable[[], None]) -> None:
     with SEARCH_LOCK:
         if time.time() >= SEARCH.reset:
             read_quota()
-        if _empty():
-            wait_for_quota(min(QUOTA_CAP, max(0.0, SEARCH.reset - time.time() + 1)))
+        if _empty():  # a reset time already past (clocks differ): the wait of a quota error
+            seconds = SEARCH.reset - time.time() + 1
+            wait_for_quota(min(QUOTA_CAP, seconds if seconds > 0 else QUOTA_WAIT))
             read_quota()
             _refuse_if_empty()
         if SEARCH.remaining is not None:

@@ -75,10 +75,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A quick search no longer hangs when another process with the same GitHub login keeps the search quota (30 calls a
   minute) used up. Every search call waited up to a minute for the quota, without a limit for the run: one quick search
   took 39 minutes. Now the quota waits of a search (including the pace between calls when the quota cannot be read) take
-  at most 65 s together; after that its GitHub calls fail at once, without a request, the search returns what the local
-  catalogs and other sources found, and the result is incomplete (exit code 3) with one reason: "GitHub quota used up,
-  probably by other searches on this login (waited N s)", also when only a repository or README read was refused. Each
-  wait still prints its line on standard error. Builders, the news scan and exams keep waiting as long as the quota needs.
+  at most 65 s together. From the first wait that does not fit, nothing in the search waits any more: a GitHub search
+  call that would have to wait fails at once, without a request (one is still made if the window has renewed); a
+  repository or README read is still sent, and only its retry after a quota error is dropped. The search returns what
+  the local catalogs and the other sources found, and the result is incomplete (exit code 3) with one reason: "GitHub
+  quota waits of this search used up (waited N s, the 30 searches a minute are shared by every process on this login)",
+  whichever read met it; with several queries in one run (`--in-house`) only the results made while a wait was refused
+  carry it. Each wait still prints its line on standard error. Builders, the news scan and exams keep waiting as long as
+  the quota needs. An empty quota whose reset time lies already in the past (the clocks differ) now waits 30 s, as
+  after a quota error, instead of sending at once.
 - A usage limit that ended while the model's answer was on its way was read as lasting until the next day: "try again at
   8:07 PM", read at 8:07 PM and some seconds, became tomorrow 8:07 PM, and the model family was left out for up to an hour
   (until the hourly recheck) although it was free again. A clock time of up to five minutes ago is now the end the provider
