@@ -55,6 +55,23 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
     assert result["channel_pool"] == ["pyrefly-org/pyrefly"]
 
 
+def test_the_release_date_is_the_later_of_the_package_and_the_github_release(tmp_path, monkeypatch):
+    """github/spec-kit: a GitHub release but an old package; a package newer than the release or
+    a repo without a release keeps the package date."""
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    released = {"latestRelease": {"publishedAt": "2026-12-15T10:00:00Z"}}
+    nodes: dict[str, dict | None] = {"o/a": node("o/a", **released), "o/b": node("o/b", **released),
+                                     "o/c": node("o/c")}  # fmt: skip
+    fake_gh(monkeypatch, nodes, [])
+    result = {"candidates": [_candidate("o/a", "hn", last_release="2026-06-17"),
+                             _candidate("o/b", "hn", last_release="2026-12-18"),
+                             _candidate("o/c", "hn", last_release="2026-06-17")]}  # fmt: skip
+    with disk_cache.run_scope():
+        enrich.refresh(result)
+    dates = [candidate["last_release"] for candidate in result["candidates"]]
+    assert dates == ["2026-12-15", "2026-12-18", "2026-06-17"]
+
+
 def test_a_repo_github_answers_not_found_for_leaves_the_result_and_its_lists(tmp_path, monkeypatch):
     """Only the null node with its own NOT_FOUND error drops a candidate; a bare null node, a
     FORBIDDEN one and a NOT_FOUND inside the node (a fork's parent) do not. The next run knows it

@@ -8,7 +8,7 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import parsing, ranking, render
+from builtalready.core import parsing, quality, ranking, render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import github_allowance, github_batch, remote_search
@@ -47,8 +47,11 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
                 {
                     key: value
                     for key, value in fresh.items()
-                    if key not in ("sources", "scorecard", "text")
+                    if key not in ("sources", "scorecard", "text", "last_release")
                 }
+            )
+            candidate["last_release"] = quality.later_release(
+                candidate.get("last_release"), fresh["last_release"]
             )
             candidate["description"] = (
                 fresh["description"]
@@ -84,7 +87,8 @@ def refresh(
 ) -> None:
     """Today's name and measures of the first `first` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
-    single REST calls). A moved repo merges with its earlier row (one repo takes one place), and a
+    single REST calls); the release date is the later of the known one and GitHub's latest
+    release. A moved repo merges with its earlier row (one repo takes one place), and a
     stale catalog measure and archived flag are renewed. A repo in `not_found` or one that GitHub
     clearly has not (`github_batch.prefetch`, which joins `not_found`) leaves the result and its
     lists. An unreadable candidate stays as it is."""
@@ -102,6 +106,9 @@ def refresh(
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
             candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
+            candidate["last_release"] = quality.later_release(
+                candidate.get("last_release"), live["last_release"]
+            )
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)
         if kept is not candidate:

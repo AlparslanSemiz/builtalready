@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- `last_release` now also knows GitHub releases: it is the later of the latest package release and GitHub's latest
+  release (never a draft or a prerelease; tags alone do not count), whichever arrives first. Before, it came from package
+  records only, so a tool that releases on GitHub but publishes no fresh package showed an old date or `?` (github/spec-kit:
+  June instead of 15 December). The date comes with the batched read of today's measures (no request is added), so it is
+  there for the candidates read live, not in the exam. Measures kept on disk by an earlier version lack it until they
+  expire (at most 7 days); until then the package date stands. A package date no longer replaces a later known date, and
+  the read of a candidate's measures no longer clears a known date. Ranking does not change: it already took the later
+  of the release and the last push.
+
 ## [0.9.1] - 2026-12-19
 
 ### Fixed

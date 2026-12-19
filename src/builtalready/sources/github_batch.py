@@ -30,7 +30,8 @@ FIELDS = (
     "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
     "isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
-    "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }"
+    "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
+    "latestRelease { publishedAt }"
 )
 PERSISTENT: dict[str, Path | None] = {"dir": None}
 COUNTER = {"graphql": 0, "disk": 0}
@@ -81,7 +82,8 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
 
 def rest_shape(repo: dict) -> dict:
     """GraphQL repo node to the fields of a REST repo object that `parsing.candidate_from_repo`
-    reads (as in REST: the open count is open issues + open PRs, topics are sorted by name)."""
+    reads (as in REST: the open count is open issues + open PRs, topics are sorted by name), and
+    the date of GitHub's latest release, which REST gives only on another endpoint."""
     topics = [
         node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
     ]
@@ -108,6 +110,7 @@ def rest_shape(repo: dict) -> dict:
         "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
         "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
+        "latest_release_at": (repo.get("latestRelease") or {}).get("publishedAt"),
     }
 
 

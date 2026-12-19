@@ -44,7 +44,8 @@ def is_tool_name(name: object) -> TypeGuard[str]:
 
 
 def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
-    """Build a candidate row from a GitHub repository object; missing fields stay "?". A
+    """Build a candidate row from a GitHub repository object; missing fields stay "?" (a REST
+    object has no release date, `github_batch.rest_shape` adds `latest_release_at`). A
     malformed `full_name` (with `..`, say) raises `ValueError`: this is the only way a repository
     name reaches an API path."""
     if not is_repo(name := repo.get("full_name")):
@@ -67,7 +68,7 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
         "owner": {"Organization": "organization", "User": "person"}.get(str(owner), "?")
         + (" · archived" if repo.get("archived") else ""),
         "scorecard": "?",
-        "last_release": "?",
+        "last_release": (_typed(repo.get("latest_release_at"), str, "") or "?")[:10],
         "usage": "?",
         "sources": [],
         "language": _typed(repo.get("language"), str, ""),

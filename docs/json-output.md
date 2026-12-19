@@ -47,7 +47,8 @@ every field, the list of the web search and the label of every judged candidate.
 |---|---|
 | `name`, `url` | `owner/name`, or the package name if there is no repository |
 | `description`, `topics`, `language` | as given by the source |
-| `stars`, `last_push`, `last_release`, `open_issues`, `archived` | activity |
+| `stars`, `last_push`, `open_issues`, `archived` | activity |
+| `last_release` | the later of the latest package release (ecosyste.ms, deps.dev) and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the candidates whose measures are read live, and not in the exam (`--cache`) |
 | `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when GitHub says `NOASSERTION` and the package record names one |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |

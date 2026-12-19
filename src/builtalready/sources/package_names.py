@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
-from builtalready.core import ownership, package_records, parsing
+from builtalready.core import ownership, package_records, parsing, quality
 from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -202,7 +202,8 @@ def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -
     or belong to another package of the repository; the larger number stays."""
     if record:
         _warnings(candidate, record)
-        candidate["last_release"] = str(record.get("publishedAt") or candidate["last_release"])[:10]
+        published = str(record.get("publishedAt") or "")[:10]
+        candidate["last_release"] = quality.later_release(candidate["last_release"], published)
     known = (candidate.get("package") or (None,))[0]
     same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])
     if same and candidate.get("monthly_downloads") is not None:
