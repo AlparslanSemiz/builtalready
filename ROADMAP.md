@@ -35,13 +35,6 @@ people come last.
       there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
 
 ## Finds more
-- [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
-      and the frozen catalog lacks (a maintained fork, a repository renamed or made after the dump) is read on GitHub
-      and has to pass a gate, instead of being dropped or swapped for a namesake (16 real cases: 15 right and none
-      swapped; before, 5 swapped). Open: rows of renamed repositories stand twice in the fresh catalog (drop them by
-      GitHub id when it is built). A name that a newer repository took over after a rename is read as that newer
-      repository (1 of the 855 accepted tools of the exams; the frozen catalog knows the repository id, the live read
-      asks by name)
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
       nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). Done without any new
       service: an archived or mirror repository says where the project lives, mirrors are labeled, and names of the model
@@ -121,6 +114,12 @@ The maintainer decides together with the results below; no version is called 1.0
   descriptions do not decide (41 names); passing the two most starred on to the relevance check would bring 4 lost
   tools back to places 4 to 10, at the price of a special path through three modules and 51 namesakes for the check to
   refuse. Names that no candidate stands for are listed in the result as before
+- More for renamed repositories than the live check of 0.9.0 (a repository that the model names as `owner/name` and
+  the frozen catalog lacks is read on GitHub and has to pass a gate). Rows of a renamed repository stand twice in the
+  fresh catalog, but in 140 result lists no repository stood twice in the first ten and none under an old name,
+  because the live read merges a moved repository with its earlier row. A name that a newer repository took over after
+  a rename is read as that newer repository (1 of the 855 accepted tools of the exams); reading by repository id
+  instead of by name would need the id on every path
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
