@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-19
+
 ### Fixed
 - A result no longer lists a repository that GitHub no longer has (deleted, made private or taken down since the local
   catalog was built), shown before with the stale catalog measures. When the batched read of today's measures gets
