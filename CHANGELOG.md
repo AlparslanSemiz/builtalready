@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-19
+
 ### Fixed
 - `last_release` now also knows GitHub releases: it is the later of the latest release in the package registries and
   GitHub's latest release (never a draft or a prerelease; tags alone do not count), whichever arrives first. Before, it
