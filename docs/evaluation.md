@@ -356,6 +356,30 @@ bank rates, address data, spelling, morphology, legislation), each as a quick se
 English. The same tool stood first in 6 of 8 (in the other two the first two changed places), and 32 of the 40 tools in
 the first five were the same; neither language found a kind of tool that the other missed.
 
+Without the plugin: what a project can carry. 19 December 2026, 0.9.1. The plugin lives in an agent's profile; the
+question was whether a project can make its agents search with its own files only. The first twelve tasks again (nine
+library tasks, three controls), the same model, one run each, in a profile with 48 other MCP servers, so the server's tools
+were loaded on demand as in daily use. Four ways, each with its limit written down before its run (a search in at least 8
+of 9, at most one control searched); the first and the last column are the runs of 18 December:
+
+| Nine library tasks | Nothing | MCP server alone | MCP server and a line in `CLAUDE.md` | Skill in the project and the line | Skill and the plugin's hooks in the project's `.claude/` | Plugin |
+|---|---|---|---|---|---|---|
+| ran a search | 0 | 0 | 3 | 2 | 8 (opened the skill in 9) | 9 |
+| took a library | 0 | 0 | 2 | 3 | 7 | 9 |
+| own lines per task, median | 49 | 47 | 40 | 30 | 14 | 13 |
+| passed the hidden check | 9 | 9 | 9 | 8 | 8 | 9 |
+| seconds per task, median | 14 | 17 | 20 | 14 | 42 | 40 |
+| controls that searched, of 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The server was connected in all 24 sessions that had it and returned no error; the skill was listed in all 24 that had it;
+the hook's sentence was in all 12 streams of the fifth way. So neither a tool in the list nor a sentence in `CLAUDE.md`
+makes an agent search in a small task; the same sentence printed by a hook at the start of the session does, whether
+the plugin or the project's own `.claude/settings.json` carries the hook. The MCP server stays what it was built as:
+the way to call the search for an agent without a shell. The earlier "4 of 4 runs" for a line in `CLAUDE.md` came from
+four runs of other tasks and is replaced by these numbers. Limits: one run per task, one model, small tasks, Claude
+Code only; in the fifth way one run opened the skill and then wrote the code without a search, and one found a library that
+the trial's sandbox did not let it install, wrote the code by hand and failed a hard case.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 

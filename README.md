@@ -122,7 +122,9 @@ uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSem
 claude mcp add builtalready -- builtalready mcp
 ```
 
-It has two tools, `find_existing_tools` and `note_choice`, and returns the same JSON. An agent with a shell does not need it.
+It has two tools, `find_existing_tools` and `note_choice`, and returns the same JSON. An agent with a shell does not need it,
+and the server is a way to search, not a reason to: registered alone, an agent with a shell called it in 0 of 9 small tasks,
+and with a reminder line in the project's `CLAUDE.md` in 3 of 9 (the plugin: 9 of 9).
 
 **What it changes.** The same model got the same request in two empty folders, once with the skill and once without; the
 request never mentioned existing tools.
@@ -143,8 +145,15 @@ phone numbers, a news feed, search with typing mistakes), one run each, on a mac
 | Skill alone | 2 of 5 | no |
 | Plugin: skill and reminder | 5 of 5 | no |
 
-For agents without the plugin, put the reminder into the project's `CLAUDE.md` or `AGENTS.md`; with a similar line the agent
-searched in 4 of 4 runs:
+**One project, nothing installed in a profile.** A reminder line in the project's `CLAUDE.md` is not enough: with the skill
+in the project and the reminder as such a line, an agent searched in 2 of 9 small tasks. The same sentence works when a hook
+prints it at the start of the session, and a project can carry that hook in its own files. Copy
+[`skills/builtalready/`](skills/builtalready) into the project's `.claude/skills/`
+([`skills`](https://github.com/vercel-labs/skills) without `-g` installs into a project too) and put the `hooks` object of
+[`hooks/hooks.json`](hooks/hooks.json) into the project's `.claude/settings.json`. With these two files and no plugin the
+agent opened the skill in 9 of 9 tasks and ran a search in 8, and did neither in 3 tasks where a search would be wrong.
+Claude Code runs a project's hooks once the folder is trusted; the hooks call the installed `builtalready`. An agent that has
+no hook at the start of a session gets only the line in `AGENTS.md`, the weak form:
 
 ```text
 Before you write code for a general ability (one that other projects need too), or plan a project or feature, use the
