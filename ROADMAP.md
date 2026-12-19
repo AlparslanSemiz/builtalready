@@ -27,11 +27,12 @@ people come last.
 
 ## Verdicts you can trust
 - [ ] What a list shows is right: no repository among the first ten that is gone, a copy or a namesake of the tool
-      that was meant. Counted on stored results: a repository that GitHub no longer has in the first ten of 11 of 140
-      lists (the fix is in work), 9 namesakes or copies in the top 10 of 125 searches and none in a top 3. The misses
-      of the finished exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the
-      next sealed set is written and waits for a change that needs it. It could not be built from needs that no model
-      answers by name: there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
+      that was meant. Counted on stored results: a repository that GitHub no longer has stood in the first ten of 11
+      of 140 lists (fixed: it leaves the result when GitHub clearly says that it is gone; 0 in a rerun of those
+      lists), 9 namesakes or copies in the top 10 of 125 searches and none in a top 3. The misses of the finished
+      exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the next sealed set
+      is written and waits for a change that needs it. It could not be built from needs that no model answers by name:
+      there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
 
 ## Finds more
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`

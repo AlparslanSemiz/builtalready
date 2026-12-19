@@ -48,7 +48,7 @@
         "sources_checked": {"$ref": "#/$defs/texts"},
         "unavailable": {"$ref": "#/$defs/notes", "description": "source or request: reason"},
         "not_applicable": {"$ref": "#/$defs/notes", "description": "source: why it cannot answer this query"},
-        "not_found": {"$ref": "#/$defs/texts", "description": "repositories that do not exist (404), lower case"},
+        "not_found": {"$ref": "#/$defs/texts", "description": "repositories that GitHub does not have (REST 404 or GraphQL NOT_FOUND), lower case; they are left out of the lists"},
         "unverified": {
           "type": "array",
           "description": "names that could not be checked: extra-channel candidates, and the model's names that no candidate stands for (search without a judge); `url` is empty when there is no checked address; missing when there are none",

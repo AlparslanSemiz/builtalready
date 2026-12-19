@@ -2,15 +2,16 @@
 after the package facts are read, so it sees the final measures (`pipeline` calls `apply`)."""
 
 import functools
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import use_order
+from builtalready.core import parsing, use_order
 from builtalready.core.parsing import Candidate
 from builtalready.infra import concurrency, errors
-from builtalready.sources import deps_dev, package_names
+from builtalready.sources import deps_dev, enrich, package_names
 
 Result = dict[str, Any]
+TOP = 10  # the rows a reader sees first
 
 
 def apply(result: Result, depsdev: bool) -> None:
@@ -18,9 +19,10 @@ def apply(result: Result, depsdev: bool) -> None:
     first rows gets the facts that `pipeline._score` gave the rows there (Scorecard, packages,
     images); rows that were there already are not asked again. No second pass is needed: only
     rows that are not little used move up, and new facts can only add signs of use."""
-    before = result["candidates"]
-    after = use_order.little_used_last(before, datetime.now(UTC).date())
-    result["candidates"] = after
+    before, today = result["candidates"], datetime.now(UTC).date()
+    result["candidates"] = use_order.little_used_last(before, today)
+    _read_live(result, before, today)
+    after = result["candidates"]
     if not depsdev:
         return
     scored = _newcomers(deps_dev.first_repos(after), deps_dev.first_repos(before))
@@ -38,6 +40,21 @@ def apply(result: Result, depsdev: bool) -> None:
         except errors.ERRORS as error:
             result["unavailable"]["packages/names"] = errors.reason_of(error)
     result["unavailable"] |= {key: note for key, note in notes.items() if key != "deps.dev"}
+
+
+def _read_live(result: Result, before: list[Candidate], today: date) -> None:
+    """A repo row that the order moved into the first `TOP` without a live read (it stood after
+    the rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
+    has not leaves and the order is made again, as the next row moves up."""
+    seen = {id(row) for row in before[:TOP]}
+    while names := [
+        row["name"]
+        for row in result["candidates"][:TOP]
+        if id(row) not in seen and parsing.is_repo(row["name"]) and not enrich.was_read(row["name"])
+    ]:
+        seen |= {id(row) for row in result["candidates"][:TOP]}
+        enrich.refresh(result, names, first=0)
+        result["candidates"] = use_order.little_used_last(result["candidates"], today)
 
 
 def _newcomers(rows: list[Candidate], earlier: list[Candidate]) -> list[Candidate]:

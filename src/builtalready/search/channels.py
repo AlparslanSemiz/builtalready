@@ -156,7 +156,8 @@ def into_pool(
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
     (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
     the other queries (`others`) follow in `channel_others`. A candidate that is already further
-    down keeps its row. Above the maximum the tail is cut, never the main list."""
+    down keeps its row. Above the maximum the tail is cut, never the main list. A repo in
+    `not_found` may come back here; `enrich.refresh`, which follows, takes it out again."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
     listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)

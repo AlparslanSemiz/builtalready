@@ -54,3 +54,18 @@ def _day(value: object) -> date | None:
         return date.fromisoformat(str(value)[:10])
     except ValueError:
         return None
+
+
+def not_found(errors: object) -> set[str]:
+    """The aliases that GitHub answered NOT_FOUND for (a null node alone is no proof: FORBIDDEN or
+    a rate limit also give one)."""
+    if not isinstance(errors, list):
+        return set()
+    return {
+        str(error["path"][0])
+        for error in errors
+        if isinstance(error, dict)
+        and error.get("type") == "NOT_FOUND"
+        and isinstance(error.get("path"), list)
+        and len(error["path"]) == 1  # the alias itself, not a field inside it
+    }

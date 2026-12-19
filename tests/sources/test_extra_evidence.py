@@ -129,7 +129,7 @@ def test_the_home_page_address_travels_from_github_to_the_judge_prompt_and_the_r
     r = node("o/wiki", homepageUrl="http://wiki.example", createdAt=today, licenseInfo=None)
     live = parsing.candidate_from_repo(github_batch.rest_shape(r))
     monkeypatch.setattr(enrich, "_live", lambda name: live if name == "o/wiki" else None)
-    monkeypatch.setattr(enrich.github_batch, "prefetch", lambda names: None)
+    monkeypatch.setattr(enrich.github_batch, "prefetch", lambda names: set())
     monkeypatch.setattr(judge.remote_search, "read_github", lambda *a, **k: "See the site.")
     s = result() | {"name_guesses": {}}
     s["candidates"] = [{"name": "o/wiki", "description": "wiki", "sources": ["catalog"]}]

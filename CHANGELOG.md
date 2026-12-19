@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- A result no longer lists a repository that GitHub no longer has (deleted, made private or taken down since the local
+  catalog was built), shown before with the stale catalog measures. When the batched read of today's measures gets
+  GitHub's clear answer for it (a null node with a `NOT_FOUND` error; a failed or partial request, a rate limit or a bare
+  null node changes nothing), the repository leaves the candidates, the web candidates, the name guesses, the hub
+  neighbours and the judge pool, and joins `not_found` (counted in the line "Candidates not found on GitHub (404),
+  dropped"; the result is not incomplete). The answer is kept on disk for one day like a REST 404, so no request is
+  added and a repository that comes back shows again the next day. A repository already in `not_found` (a REST 404)
+  that an extra channel brings back leaves again (also in the exam), the model's names that the judge may take are
+  read live too, and a row that the last order of a quick search moves into the first ten from beyond the live read is
+  read then (one batched request, only in that case).
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

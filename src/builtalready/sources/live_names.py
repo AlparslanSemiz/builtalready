@@ -96,7 +96,7 @@ def _read(names: Sequence[str]) -> dict[str, Repo]:
     whole, found = github_batch.answer(github_batch.query(names)), {}
     data = whole.get("data")
     data = data if isinstance(data, dict) else {}
-    gone = _not_found(whole.get("errors"))
+    gone = repo_gate.not_found(whole.get("errors"))
     for i, name in enumerate(names):
         path, node = f"repos/{name}", data.get(f"r{i}", False)  # False: absent, not null
         if node is None and f"r{i}" in gone:
@@ -111,20 +111,6 @@ def _read(names: Sequence[str]) -> dict[str, Repo]:
             disk_cache.put(github_batch.key(path, None, False), text)  # and for this run
             found[name] = json.loads(text)
     return found
-
-
-def _not_found(errors_: object) -> set[str]:
-    """The aliases that GitHub answered NOT_FOUND for."""
-    if not isinstance(errors_, list):
-        return set()
-    return {
-        str(error["path"][0])
-        for error in errors_
-        if isinstance(error, dict)
-        and error.get("type") == "NOT_FOUND"
-        and isinstance(error.get("path"), list)
-        and len(error["path"]) == 1  # the alias itself, not a field inside it
-    }
 
 
 def store(path: str, text: str | None) -> None:
