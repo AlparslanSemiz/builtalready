@@ -244,10 +244,17 @@ def prefetch(names: Sequence[str]) -> set[str]:
         for name, text in texts_.items():
             _put(f"repos/{name}", False, text)
         for name in absent:
-            if (file := disk_file(f"repos/{name}", False)) is not None:
-                disk_cache.write(file.with_suffix(".missing"), "")
+            _mark_missing(name)
             gone.add(name.lower())
     return gone
+
+
+def _mark_missing(name: str) -> None:
+    """GitHub's "missing" on disk, without the record a fresh one would hide it behind."""
+    if (file := disk_file(f"repos/{name}", False)) is not None:
+        with contextlib.suppress(OSError):
+            file.with_suffix(".txt").unlink(missing_ok=True)
+        disk_cache.write(file.with_suffix(".missing"), "")
 
 
 def prefetch_readmes(names: Sequence[str]) -> None:

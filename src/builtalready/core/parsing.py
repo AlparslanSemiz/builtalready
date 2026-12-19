@@ -266,9 +266,12 @@ def _merge(kept: Candidate, other: Candidate) -> None:
 
 
 def fill(kept: Candidate, other: Candidate) -> None:
-    """Replace "?" or None with known values from the same candidate's row in another source."""
+    """Replace "?" or None with known values from the same candidate's row in another source;
+    GitHub's release date of the other row follows the release rule (`releases.from_github`)."""
     for field, value in other.items():
-        if kept.get(field, "?") in ("?", None) and value not in ("?", None):
+        if field == "github_release":
+            releases.from_github(kept, value)
+        elif kept.get(field, "?") in ("?", None) and value not in ("?", None):
             kept[field] = value
 
 

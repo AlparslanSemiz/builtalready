@@ -10,10 +10,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   GitHub's latest release (never a draft or a prerelease; tags alone do not count), whichever arrives first. Before, it
   came from package records only, so a tool that releases on GitHub but publishes no fresh package showed an old date or
   `?` (github/spec-kit: June instead of 15 December). GitHub's date comes with the batched read of today's measures (no
-  request per repository), so it is there for the rows read live (the first 40, the web candidates, the judge's pool),
-  never in an exam. A measures record on disk without it (kept by an earlier version or written by a single REST read,
-  such as the check of a web candidate) is read again in the next batched read and replaced; so the first searches
-  after the update read the measures they need as if they were not on disk, once. The confirmed package's date
+  request per repository), so it is there for the rows read live (the first 40, the web candidates, the judge's pool; a
+  name the judge adds after that read is read by REST and gets the date from the next run on), never in an exam. A
+  measures record on disk without it (kept by an earlier version or written by a single REST read, such as the check of
+  a web candidate) is read again by every batched read that needs it until one has replaced it; so the first searches
+  after the update read the measures they need as if they were not on disk. A repository GitHub calls gone loses its
+  record on disk, so it is not asked again while "missing" holds. When two rows of one repository merge, GitHub's date
+  follows the same rule. The confirmed package's date
   still replaces another package's date; GitHub's date can only raise it, and reading a row's measures no longer clears a
   known date. Where GitHub's release is later than the last push, the later date also counts for the note "no update for
   2 years", the score and the demotion of dead tools, as `last_release` always did.
