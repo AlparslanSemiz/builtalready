@@ -37,11 +37,10 @@ people come last.
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
       and the frozen catalog lacks (a maintained fork, a repository renamed or made after the dump) is read on GitHub
       and has to pass a gate, instead of being dropped or swapped for a namesake (16 real cases: 15 right and none
-      swapped; before, 5 swapped). Open: in a plain quick search the model gives bare names, so the check has little
-      to read there; asking the model for `owner/name` when it is sure needs its own measured design. Rows of renamed
-      repositories stand twice in the fresh catalog (drop them by GitHub id when it is built). A name that a newer
-      repository took over after a rename is read as that newer repository (1 of the 855 accepted tools of the exams;
-      the frozen catalog knows the repository id, the live read asks by name)
+      swapped; before, 5 swapped). Open: rows of renamed repositories stand twice in the fresh catalog (drop them by
+      GitHub id when it is built). A name that a newer repository took over after a rename is read as that newer
+      repository (1 of the 855 accepted tools of the exams; the frozen catalog knows the repository id, the live read
+      asks by name)
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
       nothing; 4 misses where the model named the right tool and a GitHub namesake took its place). Done without any new
       service: an archived or mirror repository says where the project lives, mirrors are labeled, and names of the model
@@ -113,6 +112,14 @@ The maintainer decides together with the results below; no version is called 1.0
   tree reads per search), 3 by nothing safe; the list of Docker Official Images adds none of the 7. An independent
   review gave the design 3 of 10. A result without an image costs one look at the project's install page; a wrong
   image is run
+- Asking the model for `owner/name` in a plain quick search, and keeping a bare name that several repositories carry.
+  Counted on 125 stored searches with 791 names of the model: 592 were found in the catalogs, 34 of them (5.8 %) as a
+  namesake or a copy of the tool that was meant, none of those in the top 3 and 9 in the top 10; no need lost its
+  top-3 place through a name (0 of 109). Asked only for `owner/name`, as the deep search does, the model names a
+  repository that does not exist in about 1 guess of 5. A name that several repositories carry is dropped when the
+  descriptions do not decide (41 names); passing the two most starred on to the relevance check would bring 4 lost
+  tools back to places 4 to 10, at the price of a special path through three modules and 51 namesakes for the check to
+  refuse. Names that no candidate stands for are listed in the result as before
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
