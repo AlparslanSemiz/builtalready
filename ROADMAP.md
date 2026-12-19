@@ -43,9 +43,6 @@ people come last.
       of the shown tools only that feed named, and keep only feeds that contribute
 
 ## Easy to set up
-- [ ] Smaller data: the two catalogs went from 863 to 481 MB with the same results (the index keeps no copy of the text;
-      the fresh catalog leaves out small repositories without a push in two years). Open, and it needs its own on/off run
-      first: rows under 200 stars without a recent push in catalog and semantic index (260 MB)
 - [ ] Claude's web search on Linux: the isolation holds on a real kernel (probe in the `platforms` workflow), but three
       things are open: distributions ship bubblewrap older than the 0.12 that the profile asks for; Ubuntu 24.04 blocks
       unprivileged user namespaces until a setting allows them; the `claude` program and its login live in the home
@@ -120,6 +117,13 @@ The maintainer decides together with the results below; no version is called 1.0
   because the live read merges a moved repository with its earlier row. A name that a newer repository took over after
   a rename is read as that newer repository (1 of the 855 accepted tools of the exams); reading by repository id
   instead of by name would need the id on every path
+- Leaving rows under 200 stars without a push in two years out of catalog and semantic index (311,221 of 787,554 rows;
+  212 MB measured, after the two catalogs had gone from 863 to 481 MB with the same results). The same 100 needs ran
+  with the full and with the cut data, with and without a model, limits written before: no need lost a top-10 hit,
+  none of the ten needs from real use lost anything, the saving was there, but two needs lost their top-3 place
+  without a model (limit: one). Neither lost tool was a cut row: without a model the search terms for GitHub are
+  chosen by counts over the catalog's rows, and 34 of 100 needs got other terms. 3 of 1,199 accepted tools of the
+  exams are cut rows, and of the 19 cut rows in the first ten of 140 stored lists 12 were noise
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
