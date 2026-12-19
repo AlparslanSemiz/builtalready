@@ -27,10 +27,13 @@ people come last.
 
 ## Verdicts you can trust
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
-      state (sealed set of 20 passed, see `docs/evaluation.md`), and the local files read every query of the model in a
-      quick search (a sealed set of 50 needs showed no harm, and was too easy to show the gain). Open: grade the misses
-      that look like defects of the exam blindly with another model; find out why the newest sealed set was so easy,
-      before the next one is written
+      state (sealed set of 20 passed, see `docs/evaluation.md`), the local files read every query of the model in a
+      quick search (a sealed set of 50 needs showed no harm, and was too easy to show the gain), the misses graded
+      blindly (15 of 19 were defects of the answer key) and the reason why that set was easy (the model itself names
+      the tool in 37 of 42 needs; the search decides only in the rest). Open: the next sealed set by the rules that
+      follow from this (a group of needs where no model names the tool, with its own limit); the exam counts a
+      repository that GitHub has renamed as a miss when the search lists it under today's name (15 of the 855 accepted
+      repositories of the exams are renamed; seen in a rerun, where the right tool stood first and counted as missed)
 - [ ] Container images: images that are built in another repository of the same owner, and compose files in sub-folders,
       are not found (7 of 30 services in a fresh sample)
 
@@ -100,9 +103,6 @@ The maintainer decides together with the results below; no version is called 1.0
   English semantic index reads the need as written and no model answers, the right tool is in the top 10 for 16 of 80
   German and Spanish needs instead of 9, but for 7 of 40 Turkish needs instead of 9; switched on for every language it
   missed its limit (two needs lost a hit)
-- Letting the exam follow renamed repositories: of the 855 repositories that the exams with a run accept, GitHub has
-  renamed 15 and 2 are gone; in the 25 stored runs none of the 67 misses in the top 10 had the right tool listed under
-  another name
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,

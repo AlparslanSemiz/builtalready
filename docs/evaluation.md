@@ -32,8 +32,13 @@ mean reciprocal rank, unmeasured questions, and an exact McNemar test against th
 3. Write the limits down before the run. A missed limit stays missed.
 4. Sealed exams run once. Nobody who changes the code reads them before. After the run they become development material.
 5. Keep three kinds of sets apart: development (tune on it), validation (check often), sealed (decide once).
-6. Prefer lesser-known tools. Famous ones are in every model's memory and prove nothing.
+6. Prefer lesser-known tools. Famous ones are in every model's memory and prove nothing. A sealed set has a group of needs
+   for which a model that is asked directly names no accepted tool, with its own limit: only there the search itself
+   decides.
 7. Look at the questions behind a surprising number before you believe it.
+8. After a run the first three tools of every miss are graded blindly: two graders who do not know which tool the answer
+   key accepts and which the run listed. The report gives the number by the key and the number by the key or the graders
+   side by side. The key itself is not changed.
 
 ## Results of the sealed exams
 
@@ -149,6 +154,53 @@ one as doing only a part of the job, and only one tool did all of it. Seen in th
 limit: in four of the ten lists a repository with 0 to 25 stars stands among the first five, between tools that thousands
 use, because the relevance check orders by how well the description fits. Repositories that GitHub has renamed since the
 catalog froze were listed under today's name in all eight cases of the list of right tools.
+
+### Misses graded blindly, and why the newest sealed set was easy
+
+19 December 2026. Two questions stood open after the runs above: how many counted misses are defects of the answer key,
+and why the set of 50 needs gave the right tool in the top 3 for 42 of 42.
+
+**The misses.** All 19 needs of three stored quick-search runs whose accepted tool was not in the top 3, none left out. A
+sheet per need held, in mixed order and without labels, the accepted tool, the three tools that the run had put first and
+the tool from place 40 of the same list, each with name, description, topics and the start of its README. Two graders (two
+Claude models, each alone, without the key) said for every tool whether somebody with this need could take it; a tool
+counts as fitting only if both said yes. What the graders had to show was written down before: at least 80 % of the
+accepted tools fitting (16 of 19) and at most 20 % of the tools from place 40 (1 of 19). They gave the same grade to 86 of
+the 95 tools.
+
+| Run | Misses outside the top 3 | of them: a fitting tool in the run's top 3 |
+|---|---|---|
+| first sealed quick-search set, questions run again with 0.7.3, sentence | 6 | 4 |
+| the same, a few words | 8 | 8 |
+| second set of lesser-known tools, the sealed run of 0.7.0 (45 needs) | 5 | 3 |
+
+So 15 of the 19 misses are defects of the key: the run showed a tool that does the job and the key did not accept it. For
+the sealed run of 0.7.0 that is 43 of 45 in the top 3 instead of 40. In all 19 needs the key accepts a single tool, and for
+a need of a few words that is always too narrow. The four misses that stay, on today's code: one right tool is first, one
+is first under the name that GitHub gave the repository since (the exam still counts it as a miss), one stands eighth
+and one is not found (the need says "JS", the tool's text "Javascript"). The graders are of one model family, which also
+answers the relevance question in some searches; that is why they worked without labels and with two controls.
+
+**The easy set.** Counted on the stored results of that set and of the set from the day before:
+
+| Needs with a tool | Set of 17 December (45) | Set of 18 December (42) |
+|---|---|---|
+| the accepted tool came in by the model's own name guess | 35 (33 of them in the top 3) | 37 (37) |
+| it had to be found another way | 10 (7) | 5 (5) |
+| without a model: right tool in the top 3, top 10 | 8, 14 | 12, 17 |
+| accepted tools per need | 1.2 | 3.6 |
+| stars of the lesser-known tools, median | about 440 (lowest third) | about 2,000 |
+| share of a need's words that stand in the tool's own description (English needs), median | 0.21 | 0.08 |
+
+The set was easy because the model knows its tools: when the model names the tool, the search only has to look the name
+up (70 of 72 such needs in the top 3 in both sets together, against 12 of 15 where the search had to find it). Only five
+needs of the newest set test the search itself. The needs are not worded like the tools' texts, and without a model the
+set is hard. Its key is wide, as rule 2 asks: counting only the first accepted tool it would give 38 of 42. Not
+separated from all this: the two sets ran on different versions and with another model family answering first.
+
+What follows for the next sealed set is rule 6 above: a group of at least 20 needs for which neither model family, asked
+directly, names an accepted tool, with a limit of its own; lesser-known tools drawn from a random sample of repositories
+with 200 to 1,000 stars instead of from the author's memory; keys as wide as now; needs in English.
 
 ### Needs in other languages without a model: a rule that was not taken
 
