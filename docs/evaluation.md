@@ -177,9 +177,11 @@ the 95 tools.
 So 15 of the 19 misses are defects of the key: the run showed a tool that does the job and the key did not accept it. For
 the sealed run of 0.7.0 that is 43 of 45 in the top 3 instead of 40. In all 19 needs the key accepts a single tool, and for
 a need of a few words that is always too narrow. The four misses that stay, on today's code: one right tool is first, one
-is first under the name that GitHub gave the repository since (the exam still counts it as a miss), one stands eighth
-and one is not found (the need says "JS", the tool's text "Javascript"). The graders are of one model family, which also
-answers the relevance question in some searches; that is why they worked without labels and with two controls.
+stands eighth, one is not found (the model's query says "JS", the tool's text "Javascript"), and for one the search puts
+first a newer repository of the same organization that took over the accepted repository's old name; the accepted one
+lives on under another name (seen only by its repository id: by name the two look like one renamed repository). The
+graders are of one model family, which also answers the relevance question in some searches; that is why they worked
+without labels and with two controls.
 
 **The easy set.** Counted on the stored results of that set and of the set from the day before:
 
