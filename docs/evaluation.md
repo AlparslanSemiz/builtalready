@@ -32,9 +32,9 @@ mean reciprocal rank, unmeasured questions, and an exact McNemar test against th
 3. Write the limits down before the run. A missed limit stays missed.
 4. Sealed exams run once. Nobody who changes the code reads them before. After the run they become development material.
 5. Keep three kinds of sets apart: development (tune on it), validation (check often), sealed (decide once).
-6. Prefer lesser-known tools. Famous ones are in every model's memory and prove nothing. A sealed set has a group of needs
-   for which a model that is asked directly names no accepted tool, with its own limit: only there the search itself
-   decides.
+6. Prefer lesser-known tools, drawn from a random sample of repositories and not from the author's memory. Needs for
+   which no model, asked directly, names a fitting tool are rare (2 of 128 drafts, see below), so a set cannot be built
+   from them: with a model a set shows mainly that the list stays right, not that the search finds more than the model.
 7. Look at the questions behind a surprising number before you believe it.
 8. After a run the first three tools of every miss are graded blindly: two graders who do not know which tool the answer
    key accepts and which the run listed. The report gives the number by the key and the number by the key or the graders
@@ -200,9 +200,19 @@ needs of the newest set test the search itself. The needs are not worded like th
 set is hard. Its key is wide, as rule 2 asks: counting only the first accepted tool it would give 38 of 42. Not
 separated from all this: the two sets ran on different versions and with another model family answering first.
 
-What follows for the next sealed set is rule 6 above: a group of at least 20 needs for which neither model family, asked
-directly, names an accepted tool, with a limit of its own; lesser-known tools drawn from a random sample of repositories
-with 200 to 1,000 stars instead of from the author's memory; keys as wide as now; needs in English.
+**The next set, and what it showed before it ran.** The plan was a set whose largest group are needs that no model answers
+by name, because only there the search itself decides. The author (who never saw the tool's output) drew the
+lesser-known tools from a random sample of 1,161 maintained repositories with 200 to 1,000 stars, wrote the need that
+each tool answers, and asked two models directly, without tools, which repositories do it. Of 128 such drafts, 2 were
+needs where neither model named a fitting tool. For the 30 needs that went into the set, one model named an accepted
+tool in 30 and the other in 28. So the set of 19 December 2026 has 2 needs of the wanted kind, 30 lesser-known ones
+that a model names (first accepted tool: 400 stars in the median, 2.4 accepted tools per need), 10 known ones and 8
+without a tool, all in English; it is sealed and waits for a change that needs it.
+
+What this says about the tool: finding a name is rarely what a search adds to a model. What it adds is the check of
+what the model names (does the repository exist, is it the one that was meant, is it alive, which package installs it)
+and the proof of conditions. A sealed set therefore decides mainly on harm, and what a change gains has to be counted
+on the list itself: a gone repository, a copy or a namesake among the first ten.
 
 ### Needs in other languages without a model: a rule that was not taken
 
