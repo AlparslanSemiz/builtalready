@@ -31,6 +31,7 @@ def test_package_search_does_not_call_the_registry_for_another_language(monkeypa
 def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monkeypatch):
     r = {"full_name": "o/a", "stargazers_count": 3, "language": "Python"}
     candidate = parsing.candidate_from_repo(r)
+    released = parsing.candidate_from_repo(r | {"latest_release_at": "2026-12-15T10:00:00Z"})
 
     def fetch(url):
         if "awesome" in url:
@@ -39,12 +40,13 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     unavailable = {}
-    ecosystems.add([candidate], unavailable)
+    ecosystems.add([candidate, released], unavailable)
     assert (
         unavailable == {}
         and candidate["last_release"] == "2026-12-01"
         and "awesome" not in candidate
     )
+    assert released["last_release"] == "2026-12-15"  # a later GitHub release stays
 
     def broken(url):
         raise Unavailable("HTTP Error 503: 404 upstream", None, net.Http(503))

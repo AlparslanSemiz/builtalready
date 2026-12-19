@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import package_records, parsing
+from builtalready.core import package_records, parsing, releases
 from builtalready.core.output_types import Manager
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -73,6 +73,7 @@ def add(candidates: Iterable[parsing.Candidate], unavailable: dict[str, str]) ->
         try:
             if summary := package.result():
                 candidate.update(summary)
+                releases.from_package(candidate, summary.get("last_release"))
                 counts = ("monthly_downloads", "dependents", "total_downloads")
                 candidate["usage"] = package_records.usage_text(*map(candidate.get, counts))
             if (count := lists.result()) is not None:

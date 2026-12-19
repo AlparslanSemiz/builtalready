@@ -5,7 +5,7 @@ compose files and keeps the step within its budget. Only the command turns it on
 
 - Compose files and the fork flag are read by GraphQL in their own batch (`repository_texts`), so a
   large compose file can never cost the manifests of `package_names`. These reads are not kept on
-  disk, and they are skipped under the exam cache and without `gh` (`github_batch.read_nodes`);
+  disk, and they are skipped under the exam cache and without `gh` (`github_files.read_nodes`);
   then only the owner's ghcr.io namespace is asked. Only the files of `COMPOSE_FILES` are read
   (fixed names, no walk through the folders).
 - Budget: `REQUESTS` registry requests and `TIME` seconds per step (from the start of
@@ -25,7 +25,7 @@ from typing import Any
 from builtalready.core import images, parsing
 from builtalready.core.image_text import Image
 from builtalready.infra import concurrency, disk_cache, errors
-from builtalready.sources import github_batch, image_registries
+from builtalready.sources import github_files, image_registries
 from builtalready.sources.image_registries import STORE, Skipped, Step
 
 COMPOSE_FILES = (
@@ -57,11 +57,11 @@ def repository_texts(names: Sequence[str]) -> Texts:
     batch reads are (an unknown fork flag means: no image from the text)."""
     if STORE["dir"] is None:
         return {}
-    nodes = github_batch.read_nodes(names, f"isFork {github_batch.blobs(COMPOSE_FILES)}")
+    nodes = github_files.read_nodes(names, f"isFork {github_files.blobs(COMPOSE_FILES)}")
     return {
         name: (
             fork if isinstance(fork := node.get("isFork"), bool) else None,
-            list(github_batch.texts(node, COMPOSE_FILES).values()),
+            list(github_files.texts(node, COMPOSE_FILES).values()),
         )
         for name, node in nodes.items()
     }

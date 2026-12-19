@@ -27,7 +27,8 @@ from builtalready.core.output_types import Verdict
 from builtalready.core.packages import advisory_note
 from builtalready.core.parsing import Candidate, cell
 from builtalready.core.prerequisites import heavy
-from builtalready.core.quality import as_date, is_neglected, quality_notes
+from builtalready.core.quality import is_neglected, quality_notes
+from builtalready.core.releases import as_date
 from builtalready.core.spec_rules import Condition
 
 Labels = dict[str, tuple[str, int]]  # name → (label, number of musts met)

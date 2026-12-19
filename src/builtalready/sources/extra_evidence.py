@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from builtalready.core.parsing import Candidate, is_repo
 from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.sources import github_batch, hub_index, remote_search
+from builtalready.sources import github_files, hub_index, remote_search
 
 SHORT = 1000  # characters: extra evidence is looked up if the README intro is shorter
 PAGE_MAX, PAGE_COUNT = 3000, 8  # characters per page; home pages per run
@@ -127,7 +127,7 @@ def documentation(candidates: list[Candidate], readmes: dict[str, str]) -> dict[
     """Repo name → text of its documentation: the first pages in the repository (one GraphQL
     request), else the documentation site that its README links to and the home page. A repo
     without any is absent."""
-    files = github_batch.read_files([candidate["name"] for candidate in candidates], DOCS)
+    files = github_files.read_files([candidate["name"] for candidate in candidates], DOCS)
     texts = {name: "\n\n".join(pages.values()) for name, pages in files.items() if pages}
     others = [candidate for candidate in candidates if candidate["name"] not in texts]
     wanted = [

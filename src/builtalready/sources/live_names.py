@@ -77,7 +77,7 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
             record = None if error.http.state == 404 else {}
         except FORMAT_ERRORS:
             record = {}
-        if record is None or "fork" in record:  # a record without the fork fields is read again
+        if record is None or github_batch.RELEASE in record:  # else REST or older: read again
             found[name] = record
         else:
             ask.append(name)
@@ -108,7 +108,7 @@ def _read(names: Sequence[str]) -> dict[str, Repo]:
             except FORMAT_ERRORS:
                 continue
             store(path, text)
-            disk_cache.put(github_batch.key(path, None, False), text)  # and for this run
+            disk_cache.put(github_batch.key(path, None, False), text, replace=True)  # this run
             found[name] = json.loads(text)
     return found
 

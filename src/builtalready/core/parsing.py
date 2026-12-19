@@ -7,6 +7,8 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from typing import Any, TypeGuard
 
+from builtalready.core import releases
+
 Candidate = dict[str, Any]  # a candidate row; its fields depend on the sources (JSON-like)
 RepoResolver = Callable[[object], str | None]  # address → GitHub `owner/name` (from the I/O layer)
 LIST_MAX = 6
@@ -44,7 +46,8 @@ def is_tool_name(name: object) -> TypeGuard[str]:
 
 
 def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
-    """Build a candidate row from a GitHub repository object; missing fields stay "?". A
+    """Build a candidate row from a GitHub repository object; missing fields stay "?" (a REST
+    object has no release date, `github_batch.rest_shape` adds `latest_release_at`). A
     malformed `full_name` (with `..`, say) raises `ValueError`: this is the only way a repository
     name reaches an API path."""
     if not is_repo(name := repo.get("full_name")):
@@ -67,7 +70,8 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
         "owner": {"Organization": "organization", "User": "person"}.get(str(owner), "?")
         + (" · archived" if repo.get("archived") else ""),
         "scorecard": "?",
-        "last_release": "?",
+        "last_release": releases.later(repo.get("latest_release_at")),
+        "github_release": releases.later(repo.get("latest_release_at")),
         "usage": "?",
         "sources": [],
         "language": _typed(repo.get("language"), str, ""),
@@ -262,9 +266,12 @@ def _merge(kept: Candidate, other: Candidate) -> None:
 
 
 def fill(kept: Candidate, other: Candidate) -> None:
-    """Replace "?" or None with known values from the same candidate's row in another source."""
+    """Replace "?" or None with known values from the same candidate's row in another source;
+    GitHub's release date of the other row follows the release rule (`releases.from_github`)."""
     for field, value in other.items():
-        if kept.get(field, "?") in ("?", None) and value not in ("?", None):
+        if field == "github_release":
+            releases.from_github(kept, value)
+        elif kept.get(field, "?") in ("?", None) and value not in ("?", None):
             kept[field] = value
 
 

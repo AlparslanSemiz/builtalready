@@ -40,8 +40,16 @@ def test_add_fills_an_unknown_none_value_with_a_new_value():
     ]
 
 
+def test_a_github_release_from_another_row_raises_the_release_date_at_once():
+    kept = {"name": "o/a", "last_release": "2026-06-17", "github_release": "?"}
+    parsing.fill(
+        kept, {"name": "o/a", "last_release": "2026-12-15", "github_release": "2026-12-15"}
+    )
+    assert (kept["last_release"], kept["github_release"]) == ("2026-12-15", "2026-12-15")
+
+
 def test_package_summary_takes_the_newest_release_and_crate_monthly_downloads():
-    packages = [{"latest_release_published_at": t} for t in ("2026-01-05T00", "2026-11-02T00")]
+    packages = [{"latest_release_published_at": t} for t in ("2026-01-05T00", "2026-11-02T00", "?")]
     assert package_records.package_summary(packages)["last_release"] == "2026-11-02"
     crate = package_records.crate_candidate(
         {"name": "x", "recent_downloads": 30}, lambda _address: None
