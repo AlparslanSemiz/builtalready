@@ -1,32 +1,14 @@
 """Signs of quality that need no model: maintenance, license and use (pure)."""
 
-import re
 from datetime import date
 
 from builtalready.core.parsing import Candidate
+from builtalready.core.releases import latest
 
 
 def last_date(candidate: Candidate) -> date | None:
     """Return the later of the last release and the last push, or None."""
-    dates = [as_date(candidate.get(field)) for field in ("last_release", "last_push")]
-    return max((day for day in dates if day), default=None)
-
-
-def later_release(*dates: object) -> str:
-    """The latest of release dates ("2026-12-17"), or "?" if none is a date: a package release and
-    a GitHub release count alike, whichever arrives first."""
-    days = [day for day in map(as_date, dates) if day]
-    return max(days).isoformat() if days else "?"
-
-
-def as_date(text: object) -> date | None:
-    """The day of an ISO date ("2026-12-17"), or None for anything else."""
-    if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", text):
-        return None
-    try:
-        return date.fromisoformat(text)
-    except ValueError:  # "2026-00-00"
-        return None
+    return latest(candidate.get("last_release"), candidate.get("last_push"))
 
 
 def quality_notes(candidate: Candidate, today: date) -> list[str]:

@@ -8,7 +8,7 @@ import pytest
 
 from builtalready.core import packages, quality, verdict
 from builtalready.infra.net import Http, Unavailable
-from builtalready.sources import github_batch, homebrew, package_names, remote_search
+from builtalready.sources import github_files, homebrew, package_names, remote_search
 
 DEPS = "https://api.deps.dev/v3/systems"
 RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"
@@ -52,7 +52,7 @@ def world(monkeypatch):
         monkeypatch.setattr(remote_search, "read_https", read)
         monkeypatch.setattr(remote_search, "read_github", lambda *_, **__: readme)
         monkeypatch.setattr(
-            github_batch, "read_files", lambda names, _: dict.fromkeys(names, manifests)
+            github_files, "read_files", lambda names, _: dict.fromkeys(names, manifests)
         )
         monkeypatch.setattr(homebrew, "brew_index", lambda: (list(brew), None))
 
@@ -86,11 +86,11 @@ def test_the_repository_names_the_package_not_the_most_downloaded_part(world):
     one = _candidate(package=("tool_part", "1.0.0"), ecosystem="cargo")
     assert _run(one) == ([{"manager": "pypi", "name": "tool", "confirmed_by": "readme"}], {})
     assert one["last_release"] == "2026-12-01"
-    released = _candidate(
-        package=("tool_part", "1.0.0"), ecosystem="cargo", last_release="2026-12-15"
-    )
-    _run(released)  # a later GitHub release, read first, stays
-    assert released["last_release"] == "2026-12-15"
+    side = {"package": ("tool_part", "1.0.0"), "ecosystem": "cargo", "last_release": "2026-12-18"}
+    one, released = _candidate(**side), _candidate(**side, github_release="2026-12-15")
+    for candidate in (one, released):
+        _run(candidate)  # the confirmed package replaces the side package's date
+    assert (one["last_release"], released["last_release"]) == ("2026-12-01", "2026-12-15")
 
 
 def test_a_package_in_the_readme_that_belongs_to_another_repository_is_not_the_tool(world):

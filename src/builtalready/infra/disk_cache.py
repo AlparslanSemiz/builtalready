@@ -93,13 +93,13 @@ def once(key: str, fetch: Callable[[], str]) -> str:
     return result
 
 
-def put(key: str, text: str) -> None:
+def put(key: str, text: str, replace: bool = False) -> None:
     """If the in-run memory is open, store the answer for `key` in advance (batch reads). An
-    existing answer is left alone."""
+    existing answer is left alone, unless `replace` (a fuller record than a finished one)."""
     if (memory := RUN.memory) is None:
         return
     with LOCK:
-        if key not in memory:
+        if key not in memory or (replace and memory[key].done()):
             memory[key] = future = Future()
             future.set_result(text)
 

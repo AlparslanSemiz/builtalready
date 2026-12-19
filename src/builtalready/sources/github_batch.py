@@ -33,6 +33,7 @@ FIELDS = (
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
     "latestRelease { publishedAt }"
 )
+RELEASE = "latest_release_at"  # only in records of the batched read: one without it is read again
 PERSISTENT: dict[str, Path | None] = {"dir": None}
 COUNTER = {"graphql": 0, "disk": 0}
 
@@ -110,7 +111,7 @@ def rest_shape(repo: dict) -> dict:
         "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
         "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
-        "latest_release_at": (repo.get("latestRelease") or {}).get("publishedAt"),
+        RELEASE: (repo.get("latestRelease") or {}).get("publishedAt"),  # always there, maybe None
     }
 
 
@@ -161,7 +162,7 @@ def answer(text_query: str) -> dict:
     return whole if isinstance(whole, dict) else {}
 
 
-def _in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:
+def in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:
     """`read` for every `BATCH` names, at the same time (`net.in_turn` limits how many)."""
     parts = [names[i : i + BATCH] for i in range(0, len(names), BATCH)]
     jobs = [functools.partial(read, part) for part in parts]
@@ -195,12 +196,17 @@ def readme_text(node: object) -> str | None:
 
 def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     """Names with a fresh disk record go to the run cache; the others are returned, and apart
-    (lower case) those "missing" (404) on disk: the REST path raises that 404 again."""
+    (lower case) those "missing" (404) on disk: the REST path raises that 404 again. A measures
+    record without `RELEASE` (written by REST or an earlier version) counts as not read."""
     missing, gone = [], set()
     for name in dict.fromkeys(raw_name for raw_name in names if parsing.is_repo(raw_name)):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:
-            disk_cache.put(key(path, None, raw), persistent(path, raw, _not_on_disk))
+            text = persistent(path, raw, _not_on_disk)
+            if raw or has_release_field(text):
+                disk_cache.put(key(path, None, raw), text)
+            else:
+                missing.append(name)
         except Unavailable as error:
             if error.http.state != 404:
                 missing.append(name)
@@ -209,9 +215,18 @@ def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     return missing, gone
 
 
+def has_release_field(text: str) -> bool:
+    """Does a measures record come from the batched read (it has `RELEASE`)?"""
+    with contextlib.suppress(*FORMAT_ERRORS):
+        return RELEASE in json.loads(text)
+    return False
+
+
 def _put(path: str, raw: bool, text: str) -> None:
-    persistent(path, raw, lambda: text)  # writes to disk
-    disk_cache.put(key(path, None, raw), text)
+    """A batched answer over the disk record and the run cache (it may replace a REST record)."""
+    if (file := disk_file(path, raw)) is not None:
+        disk_cache.write(file.with_suffix(".txt"), text)
+    disk_cache.put(key(path, None, raw), text, replace=True)
 
 
 def prefetch(names: Sequence[str]) -> set[str]:
@@ -225,7 +240,7 @@ def prefetch(names: Sequence[str]) -> set[str]:
     missing, gone = _missing(names, False)
     if not net.is_installed():
         return gone
-    for texts_, absent in _in_batches(missing, _batch_read):
+    for texts_, absent in in_batches(missing, _batch_read):
         for name, text in texts_.items():
             _put(f"repos/{name}", False, text)
         for name in absent:
@@ -252,48 +267,7 @@ def prefetch_readmes(names: Sequence[str]) -> None:
             if (text := readme_text(data.get(f"r{i}"))) is not None:
                 _put(f"repos/{name}/readme", True, text)
 
-    _in_batches(missing, read)
-
-
-def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str, str]]:
-    """Repo name → {file: text} of small files, by GraphQL requests (if on, like `prefetch`); a file
-    that does not exist is absent. There is no REST path behind it, so a failed request is sent once
-    more."""
-    nodes = read_nodes(names, blobs(files))
-    return {name: texts(node, files) for name, node in nodes.items()}
-
-
-def blobs(files: Sequence[str]) -> str:
-    """The GraphQL fields that read `files` (alias `f<i>`) from the default branch."""
-    return " ".join(
-        f"f{i}: object(expression: {json.dumps(f'HEAD:{file}')}) {{ ... on Blob {{ text }} }}"
-        for i, file in enumerate(files)
-    )
-
-
-def texts(node: dict, files: Sequence[str]) -> dict[str, str]:
-    """{file: text} of the files a node of `blobs(files)` holds."""
-    found = {file: (node.get(f"f{j}") or {}).get("text") for j, file in enumerate(files)}
-    return {file: text for file, text in found.items() if isinstance(text, str)}
-
-
-def read_nodes(names: Sequence[str], body: str) -> dict[str, dict]:
-    """Repo name → its GraphQL node with the fields of `body` ({} if the repo gave none), by
-    requests of `BATCH` repos (if on, like `prefetch`; else nothing). Not kept on disk: every run
-    asks again. A failed request is sent once more; one that fails again loses only its batch."""
-    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None or not net.is_installed():
-        return {}
-    names = [name for name in names if parsing.is_repo(name)]  # a web candidate may have no repo
-    found = {}
-
-    def read(chunk: Sequence[str]) -> None:
-        data = graphql(query(chunk, body)) or graphql(query(chunk, body))
-        for i, name in enumerate(chunk):
-            node = data.get(f"r{i}")
-            found[name] = node if isinstance(node, dict) else {}
-
-    _in_batches(names, read)
-    return found
+    in_batches(missing, read)
 
 
 def _not_on_disk() -> str:

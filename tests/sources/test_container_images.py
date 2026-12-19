@@ -19,6 +19,7 @@ from builtalready.infra.net import Http, Unavailable
 from builtalready.sources import (
     container_images,
     github_batch,
+    github_files,
     homebrew,
     image_registries,
     package_names,
@@ -220,7 +221,7 @@ def test_images_never_hold_up_the_package_names(registries, monkeypatch):
     monkeypatch.setattr(
         remote_search, "read_github", lambda *_, **__: "npm install xtool\ndocker run o/xtool"
     )
-    monkeypatch.setattr(github_batch, "read_files", lambda names, _: {})
+    monkeypatch.setattr(github_files, "read_files", lambda names, _: {})
     monkeypatch.setattr(
         container_images, "repository_texts", lambda names: {"o/xtool": (False, [])}
     )
@@ -354,7 +355,7 @@ def test_a_slow_image_step_does_not_delay_the_packages(monkeypatch):
     release = threading.Event()
     monkeypatch.setattr(container_images, "add", lambda *_: release.wait(5) and {})
     monkeypatch.setattr(container_images, "repository_texts", lambda names: {})
-    monkeypatch.setattr(github_batch, "read_files", lambda names, _: {})
+    monkeypatch.setattr(github_files, "read_files", lambda names, _: {})
     monkeypatch.setattr(github_batch, "prefetch_readmes", lambda names: None)
     monkeypatch.setattr(remote_search, "read_github", lambda *_, **__: "")
     package = {"manager": "npm", "name": "xtool", "confirmed_by": "readme"}

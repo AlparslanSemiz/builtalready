@@ -225,7 +225,7 @@ def test_the_second_look_reads_the_documentation_when_the_readme_names_no_featur
         pipeline.remote_search, "read_github", lambda *_, **__: "# node\nA markdown linter."
     )
     pages = {"o/good": {"docs/index.md": "## Features\n\n- It can lint markdown deeply."}}
-    monkeypatch.setattr(extra_evidence.github_batch, "read_files", lambda *_: pages)
+    monkeypatch.setattr(extra_evidence.github_files, "read_files", lambda *_: pages)
     s = result()
     judge.evaluate(s, _fake_second([]), deep=True)
     assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] == "use"

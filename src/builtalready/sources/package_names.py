@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
-from builtalready.core import ownership, package_records, parsing, quality
+from builtalready.core import ownership, package_records, parsing, releases
 from builtalready.core.ownership import Package, Stated
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -21,6 +21,7 @@ from builtalready.sources import (
     ecosystems,
     enrich,
     github_batch,
+    github_files,
     homebrew,
     remote_search,
 )
@@ -47,7 +48,7 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
     if not chosen:
         return
     with concurrency.pool(4) as pool:
-        files = pool.submit(github_batch.read_files, names, tuple(ownership.MANIFESTS))
+        files = pool.submit(github_files.read_files, names, tuple(ownership.MANIFESTS))
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
         brewed, manifests = _homebrew_names(), files.result()
@@ -202,8 +203,8 @@ def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -
     or belong to another package of the repository; the larger number stays."""
     if record:
         _warnings(candidate, record)
-        published = str(record.get("publishedAt") or "")[:10]
-        candidate["last_release"] = quality.later_release(candidate["last_release"], published)
+        if published := record.get("publishedAt"):  # the confirmed package's date replaces
+            releases.from_package(candidate, published)
     known = (candidate.get("package") or (None,))[0]
     same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])
     if same and candidate.get("monthly_downloads") is not None:

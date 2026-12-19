@@ -38,7 +38,7 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
         "candidates": [
             _candidate("facebook/pyrefly", "catalog", stars=5, catalog_stale=True),
             _candidate("o/gone", "hn", stars=7),
-            _candidate("pyrefly-org/pyrefly", "web", "catalog"),
+            _candidate("pyrefly-org/pyrefly", "web", "catalog", last_release="2026-12-18"),
         ],
         "web": {"candidates": [{"name": "facebook/pyrefly"}]},
         "name_guesses": {"given": [], "found": ["facebook/pyrefly", "o/gone"]},
@@ -49,6 +49,7 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
     first, absent = result["candidates"]
     assert len(call) == 1 and first["name"] == "pyrefly-org/pyrefly"
     assert first["sources"] == ["catalog", "web"] and first["stars"] == 722
+    assert first["last_release"] == "2026-12-18"  # the merged row's later date stays
     assert "catalog_stale" not in first and absent["name"] == "o/gone" and absent["stars"] == 7
     assert result["web"]["candidates"][0]["name"] == "pyrefly-org/pyrefly"
     assert result["name_guesses"]["found"] == ["pyrefly-org/pyrefly", "o/gone"]

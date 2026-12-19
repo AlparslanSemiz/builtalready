@@ -18,7 +18,14 @@ from builtalready.cli import find
 from builtalready.infra import disk_cache, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import enrich, github_allowance, github_batch, remote_search
+from builtalready.sources import (
+    enrich,
+    github_allowance,
+    github_batch,
+    github_files,
+    live_names,
+    remote_search,
+)
 
 # conftest turns this off; the test of its own calls the real function
 ENABLE_SPEEDUPS = find._enable_speedups
@@ -94,6 +101,45 @@ def test_a_graphql_node_converted_to_the_rest_shape_gives_the_same_candidate():
         github_batch.rest_shape(node("o/a", isArchived=True))
     )
     assert archive["archived"] and "archived" in archive["owner"]
+    released = {"latestRelease": {"publishedAt": "2026-12-15T10:00:00Z"}}
+    shaped = [github_batch.rest_shape(node("o/a", **extra)) for extra in (released, {})]
+    shaped += [{"full_name": "o/a", "latest_release_at": "2026-00-00"}, {"full_name": "o/a"}]
+    dates = [enrich.parsing.candidate_from_repo(shape)["last_release"] for shape in shaped]
+    assert dates == ["2026-12-15", "?", "?", "?"]  # a release, none (null), not a date, REST
+    assert github_batch.RELEASE in shaped[1]  # a release-less record is not read again
+
+
+def test_a_rest_record_is_read_again_by_the_batch_and_replaced_on_disk_and_in_the_run(
+    persistent, monkeypatch
+):
+    """A web candidate read by REST (no release date) before the live read; the next run needs
+    no request for it, the live check of names reads a REST record again; `enrich_all` keeps a
+    later package date."""
+    rest = {"stargazers_count": 5, "fork": False}
+    monkeypatch.setattr(
+        remote_search, "github", lambda path, *a, **k: json.dumps(rest | {"full_name": path[6:]})
+    )
+    call = []
+    released = {"latestRelease": {"publishedAt": "2026-12-15T10:00:00Z"}}
+    nodes: dict[str, dict | None] = {name: node(name, **released) for name in ("o/a", "o/b", "o/c")}
+    fake_gh(monkeypatch, nodes, call)
+    row = {"name": "o/a", "stars": 5, "last_release": "2026-06-17", "sources": []}
+    result = {"candidates": [row]}
+    with disk_cache.run_scope():
+        remote_search.read_github("repos/o/a")  # the web check
+        enrich.refresh(result)
+    assert row["last_release"] == "2026-12-15" and len(call) == 1
+    newer = {"o/b": {"name": "o/b", "stars": "?", "last_release": "2026-12-18"}}
+    with disk_cache.run_scope():
+        remote_search.read_github("repos/o/c")
+        checked = live_names.batched(["o/a", "o/c"])
+        enrich.enrich_all(newer, {})
+    assert (
+        all(github_batch.RELEASE in (record or {}) for record in checked.values())
+        and len(call) == 3
+    )
+    assert '"a"' not in call[1]  # the batched answer of the first run was kept on disk
+    assert newer["o/b"]["last_release"] == "2026-12-18"
 
 
 def test_the_batch_read_is_one_request_and_what_does_not_come_falls_back_to_rest(
@@ -414,5 +460,5 @@ def test_small_files_of_several_repositories_come_in_one_request(persistent, mon
     nodes = {"o/a": {"f0": {"text": "{}"}, "f1": None}, "o/b": None}
     fake_gh(monkeypatch, nodes, call)
     names = ["o/a", "a-package-without-a-repository", "o/b"]
-    files = github_batch.read_files(names, ("package.json", "go.mod"))
+    files = github_files.read_files(names, ("package.json", "go.mod"))
     assert files == {"o/a": {"package.json": "{}"}, "o/b": {}} and len(call) == 1

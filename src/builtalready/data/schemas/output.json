@@ -172,7 +172,7 @@
         "last_push": {"anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}]},
         "last_release": {
           "anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}],
-          "description": "the later of the latest package release and GitHub's latest release (no draft, no prerelease)"
+          "description": "the later of the latest release in the package registries and GitHub's latest release (no draft, no prerelease; only for rows read live)"
         },
         "license": {
           "type": "string",

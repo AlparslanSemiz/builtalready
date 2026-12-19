@@ -7,6 +7,8 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from typing import Any, TypeGuard
 
+from builtalready.core import releases
+
 Candidate = dict[str, Any]  # a candidate row; its fields depend on the sources (JSON-like)
 RepoResolver = Callable[[object], str | None]  # address → GitHub `owner/name` (from the I/O layer)
 LIST_MAX = 6
@@ -68,7 +70,8 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
         "owner": {"Organization": "organization", "User": "person"}.get(str(owner), "?")
         + (" · archived" if repo.get("archived") else ""),
         "scorecard": "?",
-        "last_release": (_typed(repo.get("latest_release_at"), str, "") or "?")[:10],
+        "last_release": releases.later(repo.get("latest_release_at")),
+        "github_release": releases.later(repo.get("latest_release_at")),
         "usage": "?",
         "sources": [],
         "language": _typed(repo.get("language"), str, ""),

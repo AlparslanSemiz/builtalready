@@ -41,7 +41,7 @@ def test_add_fills_an_unknown_none_value_with_a_new_value():
 
 
 def test_package_summary_takes_the_newest_release_and_crate_monthly_downloads():
-    packages = [{"latest_release_published_at": t} for t in ("2026-01-05T00", "2026-11-02T00")]
+    packages = [{"latest_release_published_at": t} for t in ("2026-01-05T00", "2026-11-02T00", "?")]
     assert package_records.package_summary(packages)["last_release"] == "2026-11-02"
     crate = package_records.crate_candidate(
         {"name": "x", "recent_downloads": 30}, lambda _address: None

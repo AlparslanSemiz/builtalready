@@ -8,7 +8,7 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import parsing, quality, ranking, render
+from builtalready.core import parsing, ranking, releases, render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import github_allowance, github_batch, remote_search
@@ -42,29 +42,22 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
         missing, concurrency.run_concurrently(reads), strict=True
     ):
         try:
-            fresh = parsing.candidate_from_repo(read_json(answer.result()))
-            candidate.update(
-                {
-                    key: value
-                    for key, value in fresh.items()
-                    if key not in ("sources", "scorecard", "text", "last_release")
-                }
-            )
-            candidate["last_release"] = quality.later_release(
-                candidate.get("last_release"), fresh["last_release"]
-            )
-            candidate["description"] = (
-                fresh["description"]
-                if fresh["description"] != "?"
-                else candidate.get("description", "?")
-            )
-            candidate["text"] = f"{fresh['text']} {candidate.get('text') or ''}"
+            _take(candidate, parsing.candidate_from_repo(read_json(answer.result())))
         except errors.ERRORS as error:
             unavailable[f"repos/{candidate['name']}"] = errors.reason_of(error)
             if is_not_found(error):
                 absent.append(candidate["name"].lower())
                 del candidates[candidate_key]
     return absent
+
+
+def _take(candidate: parsing.Candidate, fresh: parsing.Candidate) -> None:
+    """The repo's measures over the row (its description too, as before); its text only adds,
+    its release date only raises the known one."""
+    kept = ("sources", "scorecard", "text", "last_release", "github_release")
+    candidate.update({key: value for key, value in fresh.items() if key not in kept})
+    releases.from_github(candidate, fresh["github_release"])
+    candidate["text"] = f"{fresh['text']} {candidate.get('text') or ''}"
 
 
 def _live(name: str) -> parsing.Candidate | None:
@@ -87,8 +80,8 @@ def refresh(
 ) -> None:
     """Today's name and measures of the first `first` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
-    single REST calls); the release date is the later of the known one and GitHub's latest
-    release. A moved repo merges with its earlier row (one repo takes one place), and a
+    single REST calls); GitHub's latest release can only raise the release date. A moved repo
+    merges with its earlier row (one repo takes one place, the later release date stays), and a
     stale catalog measure and archived flag are renewed. A repo in `not_found` or one that GitHub
     clearly has not (`github_batch.prefetch`, which joins `not_found`) leaves the result and its
     lists. An unreadable candidate stays as it is."""
@@ -106,13 +99,12 @@ def refresh(
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
             candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
-            candidate["last_release"] = quality.later_release(
-                candidate.get("last_release"), live["last_release"]
-            )
+            releases.from_github(candidate, live["github_release"])
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)
         if kept is not candidate:
             kept["sources"] = list(dict.fromkeys([*kept["sources"], *candidate["sources"]]))
+            releases.merge(kept, candidate)
     result["candidates"] = list(rows.values())
     _renew_lists(result, web, gone)
 

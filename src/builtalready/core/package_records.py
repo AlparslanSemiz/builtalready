@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from builtalready.core import releases
 from builtalready.core.parsing import REPO_NAME, Candidate, RepoResolver, empty_candidate
 
 
@@ -66,12 +67,12 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     total, not per month (`total_downloads`). Empty input gives an empty dict."""
     if not packages:
         return {}
-    dates = [package["latest_release_published_at"] or "" for package in packages]
+    dates = [package.get("latest_release_published_at") for package in packages]
     download, dependents = _top(packages, "downloads"), _top(packages, "dependent_repos_count")
     licenses = packages[0].get("normalized_licenses") or []
     in_total = packages[0].get("downloads_period") == "total"
     return {
-        "last_release": max(dates)[:10] or "?",
+        "last_release": releases.later(*dates),
         "total_downloads" if in_total else "monthly_downloads": download,
         "dependents": dependents,
         "package": (packages[0].get("name"), packages[0].get("latest_release_number")),

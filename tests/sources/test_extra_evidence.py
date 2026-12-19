@@ -168,7 +168,7 @@ def test_documentation_site_and_home_page_count_when_the_repository_has_no_page(
     """Seen in a real run: that Gitea is light stands only on docs.gitea.com, which its README links
     to; it was ninth behind tools with three stars."""
     files = {"o/wiki": {}, "o/own": {"docs/index.md": "own page"}}
-    monkeypatch.setattr(extra_evidence.github_batch, "read_files", lambda *_: files)
+    monkeypatch.setattr(extra_evidence.github_files, "read_files", lambda *_: files)
     network_fake["https://docs.wiki.example/"] = "<p>" + "x " * 2000 + "</p><p>Runs on a Pi.</p>"
     candidates = [_candidate(), _candidate(name="o/own")]
     readmes = {"o/wiki": "[Docs](https://docs.wiki.example/)", "o/own": "[Docs](https://d.example)"}
