@@ -26,12 +26,12 @@ people come last.
       an answer that says what is missing)
 
 ## Verdicts you can trust
-- [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
-      state (sealed set of 20 passed, see `docs/evaluation.md`), the local files read every query of the model in a
-      quick search (a sealed set of 50 needs showed no harm, and was too easy to show the gain), the misses graded
-      blindly (15 of 19 were defects of the answer key) and the reason why that set was easy (the model itself names
-      the tool in 37 of 42 needs; the search decides only in the rest). Open: the next sealed set by the rules that
-      follow from this (a group of needs where no model names the tool, with its own limit)
+- [ ] What a list shows is right: no repository among the first ten that is gone, a copy or a namesake of the tool
+      that was meant. Counted on stored results: a repository that GitHub no longer has in the first ten of 11 of 140
+      lists (the fix is in work), 9 namesakes or copies in the top 10 of 125 searches and none in a top 3. The misses
+      of the finished exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the
+      next sealed set is written and waits for a change that needs it. It could not be built from needs that no model
+      answers by name: there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
 
 ## Finds more
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
