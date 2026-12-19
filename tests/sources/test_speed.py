@@ -54,21 +54,24 @@ def persistent(tmp_path, monkeypatch):
 
 
 def fake_gh(
-    monkeypatch, nodes: dict[str, dict | None], call: list, not_found: tuple[str, ...] = ()
+    monkeypatch, nodes: dict[str, dict | None], call: list, errors: dict[str, tuple] | None = None
 ) -> None:
-    """GraphQL: `nodes` answer the aliases of the query; None is a null node (gh exits non-zero),
-    with a NOT_FOUND error for the names in `not_found`."""
+    """GraphQL: `nodes` answer the aliases of the query; None is a null node (gh exits non-zero).
+    `errors`: name → (type, *path inside the alias) of an error entry, e.g. ("NOT_FOUND",)."""
     monkeypatch.setattr(net, "is_installed", lambda: True)
+    errors = errors or {}
 
     def gh(*arg, **_k):
         query = arg[-1]
         call.append(query)
         names = [a for a in nodes if f'"{a.split("/")[1]}"' in query]
         data = {f"r{i}": nodes[a] for i, a in enumerate(names)}
-        errors = [
-            {"type": "NOT_FOUND", "path": [f"r{i}"]} for i, a in enumerate(names) if a in not_found
+        entries = [
+            {"type": errors[a][0], "path": [f"r{i}", *errors[a][1:]]}
+            for i, a in enumerate(names)
+            if a in errors
         ]
-        output = json.dumps({"data": data} | ({"errors": errors} if errors else {}))
+        output = json.dumps({"data": data} | ({"errors": entries} if entries else {}))
         if None in data.values():
             raise subprocess.CalledProcessError(1, ["gh"], output=output, stderr="NOT_FOUND")
         return output

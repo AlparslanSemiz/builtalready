@@ -12,7 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   null node changes nothing), the repository leaves the candidates, the web candidates, the name guesses, the hub
   neighbours and the judge pool, and joins `not_found` (counted in the line "Candidates not found on GitHub (404),
   dropped"; the result is not incomplete). The answer is kept on disk for one day like a REST 404, so no request is
-  added and a repository that comes back shows again the next day.
+  added and a repository that comes back shows again the next day. A repository already in `not_found` (a REST 404)
+  no longer comes back through an extra channel, the model's names that the judge may take are read live too, and a
+  row that the last order of a quick search moves into the first ten from beyond the live read is read then (one
+  batched request, only in that case).
 
 ## [0.9.0] - 2026-12-18
 

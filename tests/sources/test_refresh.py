@@ -6,7 +6,7 @@ import pytest
 
 from builtalready.core import parsing
 from builtalready.infra import disk_cache
-from builtalready.search import pipeline
+from builtalready.search import last_order, pipeline
 from builtalready.sources import enrich, github_batch, remote_search
 from tests.sources.test_speed import fake_gh, node
 
@@ -56,19 +56,24 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
 
 
 def test_a_repo_github_answers_not_found_for_leaves_the_result_and_its_lists(tmp_path, monkeypatch):
-    """Only the null node with its NOT_FOUND error drops a candidate; a bare null node does not.
-    The next run knows it from disk ("missing", like a REST 404) without a request."""
+    """Only the null node with its own NOT_FOUND error drops a candidate; a bare null node, a
+    FORBIDDEN one and a NOT_FOUND inside the node (a fork's parent) do not. The next run knows it
+    from disk ("missing", like a REST 404) without a request. A name in `not_found` leaves too."""
     monkeypatch.setattr(
         remote_search, "github", lambda path, *a, **k: pytest.fail(f"REST read: {path}")
     )
     monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
-    nodes = {"o/a": node("o/a"), "o/gone": None, "o/null": None, "o/b": node("o/b")}
+    nodes = {"o/a": node("o/a"), "o/gone": None, "o/null": None, "o/b": node("o/b"),
+             "o/shut": None, "o/fork": None}  # fmt: skip
     call = []
-    fake_gh(monkeypatch, nodes, call, not_found=("o/gone",))
+    errors = {"o/gone": ("NOT_FOUND",), "o/shut": ("FORBIDDEN",), "o/fork": ("NOT_FOUND", "parent")}
+    fake_gh(monkeypatch, nodes, call, errors)
+    unclear = ["o/null", "o/shut", "o/fork"]
 
     def result():
         return {
-            "candidates": [_candidate(name, "hn") for name in ("o/a", "o/gone", "o/null", "o/b")],
+            "candidates": [_candidate(name, "hn") for name in ["o/a", "o/gone", *unclear, "o/b"]]
+            + [_candidate("o/old", "catalog")],
             "web": {"candidates": [{"name": "o/gone"}, {"name": "o/b"}]},
             "name_guesses": {"given": [], "found": ["o/gone", "o/a"]},
             "hub_neighbors": ["o/gone"],
@@ -80,12 +85,12 @@ def test_a_repo_github_answers_not_found_for_leaves_the_result_and_its_lists(tmp
         refreshed = result()
         with disk_cache.run_scope():
             enrich.refresh(refreshed)
-        assert [c["name"] for c in refreshed["candidates"]] == ["o/a", "o/null", "o/b"]
+        assert [c["name"] for c in refreshed["candidates"]] == ["o/a", *unclear, "o/b"]
         assert refreshed["web"]["candidates"] == [{"name": "o/b"}]
         assert refreshed["name_guesses"]["found"] == ["o/a"]
         assert not refreshed["hub_neighbors"] and refreshed["channel_pool"] == ["o/b"]
         assert refreshed["not_found"] == ["o/gone", "o/old"]
-        assert len(call) == 1 + run  # the second run asks only for the unclear `o/null`
+        assert len(call) == 2 + run  # 7 names: two requests; then one for the unclear ones
         assert '"gone"' not in call[-1] or run == 0
 
 
@@ -112,3 +117,24 @@ def test_scan_refreshes_after_the_web_step_and_before_demoting_dead_repos(
     )
     pipeline.scan("traefik")
     assert rank == ["web", "refresh", "dead"]
+
+
+def test_the_judge_pool_names_that_refresh_reads_include_the_model_names_found():
+    result = {"candidates": [], "name_guesses": {"found": ["o/far"]}, "channel_pool": ["o/c"]}
+    assert pipeline.pool_names(result) == ["o/c", "o/far"]
+
+
+def test_a_row_the_last_order_moves_up_from_beyond_the_live_read_is_read_then(
+    tmp_path, monkeypatch
+):
+    """Read only that row, in one request; one that GitHub has not leaves the first ten."""
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    call = []
+    fake_gh(monkeypatch, {"o/gone": None}, call, {"o/gone": ("NOT_FOUND",)})
+    rows = [_candidate(f"o/r{i}", "hn", stars=5, match="yes") for i in range(enrich.REFRESHED)]
+    result = {"candidates": [*rows, _candidate("o/gone", "catalog", stars=300, match="yes")]}
+    with disk_cache.run_scope():
+        last_order.apply(result, depsdev=False)
+    assert len(call) == 1 and '"r0"' not in call[0] and '"gone"' in call[0]
+    assert [c["name"] for c in result["candidates"]] == [c["name"] for c in rows]
+    assert result["not_found"] == ["o/gone"]

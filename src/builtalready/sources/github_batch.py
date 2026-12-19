@@ -3,9 +3,8 @@ are kept in the user cache (`METRIC_TTL`, `README_TTL`; `MISSING_TTL` for GitHub
 answer). Measures are read first in batches by GraphQL (`prefetch`: `BATCH` repos per request, with
 its own point allowance, so the REST core allowance is not used) and converted to the shape of a
 REST repo object (`rest_shape`), so callers see the same parsing. GitHub's NOT_FOUND is kept as
-"missing" like a REST 404; any other repo that GraphQL does not give is read one by one by REST (a
-move: GraphQL resolves the old name). Only the command turns this on (`enable`); the exam cache
-(`--cache`) and the tests see the old path."""
+"missing" like a REST 404; any other repo GraphQL does not give is read one by one by REST. Only
+the command turns this on (`enable`); the exam cache (`--cache`) and the tests see the old path."""
 
 import contextlib
 import functools
@@ -50,11 +49,12 @@ def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
 
 
 def disk_file(path: str, raw: bool) -> Path | None:
-    """The disk record of a repo read (without suffix), or None when the cache is off."""
+    """The disk record of a repo read (without suffix; one for any letter case, as on GitHub), or
+    None when the cache is off."""
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
-    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
+    return directory / hashlib.sha256(f"{path.lower()}|{raw}".encode()).hexdigest()
 
 
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
@@ -149,10 +149,7 @@ def answer(text_query: str) -> dict:
             text = github_cli.gh(
                 "api", "graphql", "-f", f"query={text_query}", timeout=net.DEFAULT_TIMEOUT
             )
-        except (
-            OSError,
-            subprocess.SubprocessError,
-        ) as error:  # on a partial error `data` still comes
+        except (OSError, subprocess.SubprocessError) as error:  # a partial error still has `data`
             text = str(getattr(error, "output", "") or "")
     COUNTER["graphql"] += 1
     try:
@@ -219,8 +216,8 @@ def prefetch(names: Sequence[str]) -> set[str]:
     """Put the measures of the repos into the run cache ahead of time (if on): fresh ones from
     disk, the rest by GraphQL requests of `BATCH` repos; what arrives is also written to disk. If
     it is off, `gh` is missing or GraphQL fails, nothing happens (the caller reads one by one by
-    REST). Returns the names (lower case) that GitHub clearly has not: NOT_FOUND now (kept on disk
-    as "missing" like a REST 404, so a repo that comes back shows after `MISSING_TTL`) or before."""
+    REST). Returns the names (lower case) GitHub clearly has not: NOT_FOUND now or before (kept
+    as "missing" like a REST 404: a repo that comes back shows after `MISSING_TTL`)."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
         return set()
     missing, gone = _missing(names, False)

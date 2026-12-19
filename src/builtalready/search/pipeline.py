@@ -198,12 +198,13 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
 
 
 def pool_names(result: Result) -> list[str]:
-    """Names in the judge pool: the first `judging.POOL` candidates and the web, hub and channel
-    names (the exact pool is built in `judge`)."""
+    """Names in the judge pool: the first `judging.POOL` candidates and the web, hub, channel and
+    found model names (the exact pool is built in `judge`)."""
     extras = [
         web_candidate["name"] for web_candidate in (result.get("web") or {}).get("candidates", [])
     ]
     extras += [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
+    extras += (result.get("name_guesses") or {}).get("found", [])  # the judge takes them anywhere
     return [candidate["name"] for candidate in result["candidates"][: judging.POOL]] + [
         name for name in extras if isinstance(name, str)
     ]

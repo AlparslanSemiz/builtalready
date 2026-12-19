@@ -8,7 +8,7 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import parsing, ranking
+from builtalready.core import parsing, ranking, render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import github_allowance, github_batch, remote_search
@@ -74,30 +74,44 @@ def _live(name: str) -> parsing.Candidate | None:
         return None
 
 
-def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
-    """Today's name and measures of the first `REFRESHED` candidates, the web candidates and
+def was_read(name: str) -> bool:
+    """Is the live row of a repo in the run cache (read by `refresh` or from disk)?"""
+    return _live(name) is not None
+
+
+def refresh(
+    result: dict[str, Any], extra_names: Sequence[str] = (), first: int = REFRESHED
+) -> None:
+    """Today's name and measures of the first `first` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
     single REST calls). A moved repo merges with its earlier row (one repo takes one place), and a
-    stale catalog measure and archived flag are renewed. A repo that GitHub clearly has not
-    (`github_batch.prefetch`) leaves the result and its lists and joins `not_found`. An unreadable
-    candidate stays as it is."""
+    stale catalog measure and archived flag are renewed. A repo in `not_found` or one that GitHub
+    clearly has not (`github_batch.prefetch`, which joins `not_found`) leaves the result and its
+    lists. An unreadable candidate stays as it is."""
+    render.drop_not_found(result)
     web = (result.get("web") or {}).get("candidates", [])
-    names = [candidate["name"] for candidate in [*result["candidates"][:REFRESHED], *web]] + list(
+    names = [candidate["name"] for candidate in [*result["candidates"][:first], *web]] + list(
         extra_names
     )
     names = [name for name in names if parsing.is_repo(name)]
-    gone = github_batch.prefetch(names)
-    requested, rows = {name.lower() for name in names}, {}
+    if new := github_batch.prefetch(names):
+        result["not_found"] = sorted({*result.get("not_found", []), *new})
+    gone, requested, rows = set(render.not_found(result)), {name.lower() for name in names}, {}
     for candidate in result["candidates"]:
         if candidate["name"].lower() in gone:
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
             candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
             candidate.pop("catalog_stale", None)
-        first = rows.setdefault(candidate["name"].lower(), candidate)
-        if first is not candidate:
-            first["sources"] = list(dict.fromkeys([*first["sources"], *candidate["sources"]]))
+        kept = rows.setdefault(candidate["name"].lower(), candidate)
+        if kept is not candidate:
+            kept["sources"] = list(dict.fromkeys([*kept["sources"], *candidate["sources"]]))
     result["candidates"] = list(rows.values())
+    _renew_lists(result, web, gone)
+
+
+def _renew_lists(result: dict[str, Any], web: list[dict[str, Any]], gone: set[str]) -> None:
+    """Today's names in the web candidates and the name lists; names in `gone` leave them."""
     web[:] = [entry for entry in web if str(entry["name"]).lower() not in gone]
     for entry in web:
         entry["name"] = live["name"] if (live := _live(entry["name"])) else entry["name"]
@@ -106,8 +120,6 @@ def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
         if carrier and carrier.get(field):
             kept = [name for name in carrier[field] if str(name).lower() not in gone]
             carrier[field] = [(_live(name) or {"name": name})["name"] for name in kept]
-    if gone:
-        result["not_found"] = sorted({*result.get("not_found", []), *gone})
 
 
 def current_name(name: str) -> str:
