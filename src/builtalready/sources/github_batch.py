@@ -49,12 +49,11 @@ def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
 
 
 def disk_file(path: str, raw: bool) -> Path | None:
-    """The disk record of a repo read (without suffix; one for any letter case, as on GitHub), or
-    None when the cache is off."""
+    """The disk record of a repo read (without suffix), or None when the cache is off."""
     directory = PERSISTENT["dir"]
     if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
         return None
-    return directory / hashlib.sha256(f"{path.lower()}|{raw}".encode()).hexdigest()
+    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
 
 
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:

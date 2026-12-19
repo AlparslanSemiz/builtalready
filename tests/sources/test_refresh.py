@@ -103,6 +103,11 @@ def test_with_the_batch_read_off_the_list_stays_as_it_is(monkeypatch):
     with disk_cache.run_scope():
         enrich.refresh(result)
     assert result["candidates"] == candidates
+    # (the exam) a repo of `not_found` that a channel brought back leaves all the same
+    result["candidates"].insert(1, _candidate("o/gone", "extra channel: dir"))
+    result |= {"not_found": ["o/gone"], "channel_pool": ["o/gone"]}
+    enrich.refresh(result)
+    assert result["candidates"] == candidates and result["channel_pool"] == []
 
 
 def test_scan_refreshes_after_the_web_step_and_before_demoting_dead_repos(

@@ -203,17 +203,6 @@ def test_judge_pool_takes_five_per_channel_and_cuts_the_extra_channels_at_the_li
     assert set(pool) == set(_names(main_part[: judging.POOL])) | set(result["channel_pool"])
 
 
-def test_a_repo_in_not_found_never_comes_back_through_a_channel():
-    """Also with the batched read off (the exam): `into_pool` itself leaves it out."""
-    result: dict[str, Any] = {"candidates": [_candidate("s/0")], "not_found": ["dir/gone"]}
-    lists = {"dir": [_candidate("dir/gone"), _candidate("dir/ok")]}
-    channels.into_pool(result, lists, others=[{"catalog": [_candidate("dir/gone")]}])
-    assert _names(result["candidates"]) == ["s/0", "dir/ok"] and result["channel_pool"] == [
-        "dir/ok"
-    ]
-    assert "channel_others" not in result
-
-
 def test_judge_prompt_carries_the_channel_pool(with_model, monkeypatch):
     monkeypatch.setattr(judge, "read_readmes", lambda *_: 0)
     result = {

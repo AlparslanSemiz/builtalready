@@ -20,7 +20,7 @@ from concurrent.futures import Future
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import judging, ranking, render, small_tool_score
+from builtalready.core import judging, ranking, small_tool_score
 from builtalready.core.parsing import Candidate
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
@@ -156,12 +156,11 @@ def into_pool(
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
     (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
     the other queries (`others`) follow in `channel_others`. A candidate that is already further
-    down keeps its row; one in `not_found` is never added. Above the maximum the tail is cut,
-    never the main list."""
+    down keeps its row. Above the maximum the tail is cut, never the main list. A repo in
+    `not_found` may come back here; `enrich.refresh`, which follows, takes it out again."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
-    listed = {candidate["name"].lower() for candidate in result["candidates"]}
-    in_pool = main | set(render.not_found(result))  # a repo that GitHub has not never comes back
+    listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)
     extras: list[Candidate] = []
     for channel, candidates in lists.items():
         new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
