@@ -2,11 +2,12 @@
 are kept in the user cache (`METRIC_TTL`, `README_TTL`; `MISSING_TTL` for GitHub's 404 "missing"
 answer). Measures are read first in batches by GraphQL (`prefetch`: `BATCH` repos per request, with
 its own point allowance, so the REST core allowance is not used) and converted to the shape of a
-REST repo object (`rest_shape`), so callers see the same parsing. A repo that GraphQL does not give
-(not found, error, no `gh`) is read the usual way, one by one by REST: 404, a move (GraphQL
-resolves the old name to the new repo) and "unavailable" keep their meaning. Only the command turns
-this on (`enable`); the exam cache (`--cache`) and the tests see the old path."""
+REST repo object (`rest_shape`), so callers see the same parsing. GitHub's NOT_FOUND is kept as
+"missing" like a REST 404; any other repo that GraphQL does not give is read one by one by REST (a
+move: GraphQL resolves the old name). Only the command turns this on (`enable`); the exam cache
+(`--cache`) and the tests see the old path."""
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -15,7 +16,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from builtalready.core import parsing
+from builtalready.core import parsing, repo_gate
 from builtalready.infra import concurrency, disk_cache, github_cli, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, read_json
 
@@ -168,15 +169,18 @@ def _in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> 
     return [future.result() for future in concurrency.run_concurrently(jobs)]
 
 
-def _batch_read(names: Sequence[str]) -> dict[str, str]:
-    """Repo measures: name to JSON text in REST shape (no or broken node: name is absent)."""
-    data, output = graphql(query(names)), {}
+def _batch_read(names: Sequence[str]) -> tuple[dict[str, str], set[str]]:
+    """Repo measures: name to JSON text in REST shape (no or broken node: name is absent; the REST
+    path reads it), and the names GitHub has not (a null node with its NOT_FOUND error)."""
+    whole, output, absent = answer(query(names)), {}, set()
+    data, gone = whole.get("data"), repo_gate.not_found(whole.get("errors"))
+    data = data if isinstance(data, dict) else {}
     for i, name in enumerate(names):
-        try:
+        if f"r{i}" in gone and data.get(f"r{i}", False) is None:
+            absent.add(name)
+        with contextlib.suppress(*FORMAT_ERRORS, TypeError):
             output[name] = json.dumps(rest_shape(data[f"r{i}"]), ensure_ascii=False)
-        except (*FORMAT_ERRORS, TypeError):
-            continue  # missing (null) or malformed: the REST path reads it
-    return output
+    return output, absent
 
 
 def readme_text(node: object) -> str | None:
@@ -190,10 +194,10 @@ def readme_text(node: object) -> str | None:
     return None
 
 
-def _missing(names: Sequence[str], raw: bool) -> list[str]:
-    """Names with a fresh disk record go to the run cache; the other names are returned. A name
-    that is "missing" (404) on disk is not returned: the REST path raises that 404 again."""
-    missing = []
+def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
+    """Names with a fresh disk record go to the run cache; the others are returned, and apart
+    (lower case) those "missing" (404) on disk: the REST path raises that 404 again."""
+    missing, gone = [], set()
     for name in dict.fromkeys(raw_name for raw_name in names if parsing.is_repo(raw_name)):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:
@@ -201,7 +205,9 @@ def _missing(names: Sequence[str], raw: bool) -> list[str]:
         except Unavailable as error:
             if error.http.state != 404:
                 missing.append(name)
-    return missing
+            else:
+                gone.add(name.lower())
+    return missing, gone
 
 
 def _put(path: str, raw: bool, text: str) -> None:
@@ -209,19 +215,25 @@ def _put(path: str, raw: bool, text: str) -> None:
     disk_cache.put(key(path, None, raw), text)
 
 
-def prefetch(names: Sequence[str]) -> None:
+def prefetch(names: Sequence[str]) -> set[str]:
     """Put the measures of the repos into the run cache ahead of time (if on): fresh ones from
     disk, the rest by GraphQL requests of `BATCH` repos; what arrives is also written to disk. If
     it is off, `gh` is missing or GraphQL fails, nothing happens (the caller reads one by one by
-    REST)."""
+    REST). Returns the names (lower case) that GitHub clearly has not: NOT_FOUND now (kept on disk
+    as "missing" like a REST 404, so a repo that comes back shows after `MISSING_TTL`) or before."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
-        return
-    missing = _missing(names, False)
+        return set()
+    missing, gone = _missing(names, False)
     if not net.is_installed():
-        return
-    for answer in _in_batches(missing, _batch_read):
-        for name, text in answer.items():
+        return gone
+    for texts_, absent in _in_batches(missing, _batch_read):
+        for name, text in texts_.items():
             _put(f"repos/{name}", False, text)
+        for name in absent:
+            if (file := disk_file(f"repos/{name}", False)) is not None:
+                disk_cache.write(file.with_suffix(".missing"), "")
+            gone.add(name.lower())
+    return gone
 
 
 def prefetch_readmes(names: Sequence[str]) -> None:
@@ -231,7 +243,7 @@ def prefetch_readmes(names: Sequence[str]) -> None:
     404 gets its meaning."""
     if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
         return
-    missing = _missing(names, True)
+    missing, _ = _missing(names, True)
     if not net.is_installed():
         return
 

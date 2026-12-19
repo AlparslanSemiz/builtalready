@@ -55,6 +55,40 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
     assert result["channel_pool"] == ["pyrefly-org/pyrefly"]
 
 
+def test_a_repo_github_answers_not_found_for_leaves_the_result_and_its_lists(tmp_path, monkeypatch):
+    """Only the null node with its NOT_FOUND error drops a candidate; a bare null node does not.
+    The next run knows it from disk ("missing", like a REST 404) without a request."""
+    monkeypatch.setattr(
+        remote_search, "github", lambda path, *a, **k: pytest.fail(f"REST read: {path}")
+    )
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    nodes = {"o/a": node("o/a"), "o/gone": None, "o/null": None, "o/b": node("o/b")}
+    call = []
+    fake_gh(monkeypatch, nodes, call, not_found=("o/gone",))
+
+    def result():
+        return {
+            "candidates": [_candidate(name, "hn") for name in ("o/a", "o/gone", "o/null", "o/b")],
+            "web": {"candidates": [{"name": "o/gone"}, {"name": "o/b"}]},
+            "name_guesses": {"given": [], "found": ["o/gone", "o/a"]},
+            "hub_neighbors": ["o/gone"],
+            "channel_pool": ["o/b", "o/gone"],
+            "not_found": ["o/old"],
+        }
+
+    for run in range(2):
+        refreshed = result()
+        with disk_cache.run_scope():
+            enrich.refresh(refreshed)
+        assert [c["name"] for c in refreshed["candidates"]] == ["o/a", "o/null", "o/b"]
+        assert refreshed["web"]["candidates"] == [{"name": "o/b"}]
+        assert refreshed["name_guesses"]["found"] == ["o/a"]
+        assert not refreshed["hub_neighbors"] and refreshed["channel_pool"] == ["o/b"]
+        assert refreshed["not_found"] == ["o/gone", "o/old"]
+        assert len(call) == 1 + run  # the second run asks only for the unclear `o/null`
+        assert '"gone"' not in call[-1] or run == 0
+
+
 def test_with_the_batch_read_off_the_list_stays_as_it_is(monkeypatch):
     monkeypatch.setattr(
         remote_search, "github", lambda path, *a, **k: pytest.fail(f"REST read: {path}")

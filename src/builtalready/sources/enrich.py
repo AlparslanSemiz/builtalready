@@ -78,15 +78,19 @@ def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
     """Today's name and measures of the first `REFRESHED` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
     single REST calls). A moved repo merges with its earlier row (one repo takes one place), and a
-    stale catalog measure and archived flag are renewed. An unreadable candidate stays as it is."""
+    stale catalog measure and archived flag are renewed. A repo that GitHub clearly has not
+    (`github_batch.prefetch`) leaves the result and its lists and joins `not_found`. An unreadable
+    candidate stays as it is."""
     web = (result.get("web") or {}).get("candidates", [])
     names = [candidate["name"] for candidate in [*result["candidates"][:REFRESHED], *web]] + list(
         extra_names
     )
     names = [name for name in names if parsing.is_repo(name)]
-    github_batch.prefetch(names)
+    gone = github_batch.prefetch(names)
     requested, rows = {name.lower() for name in names}, {}
     for candidate in result["candidates"]:
+        if candidate["name"].lower() in gone:
+            continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
             candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
             candidate.pop("catalog_stale", None)
@@ -94,12 +98,16 @@ def refresh(result: dict[str, Any], extra_names: Sequence[str] = ()) -> None:
         if first is not candidate:
             first["sources"] = list(dict.fromkeys([*first["sources"], *candidate["sources"]]))
     result["candidates"] = list(rows.values())
+    web[:] = [entry for entry in web if str(entry["name"]).lower() not in gone]
     for entry in web:
         entry["name"] = live["name"] if (live := _live(entry["name"])) else entry["name"]
     for carrier, field in ((result.get("name_guesses"), "found"), (result, "hub_neighbors"),
                           (result, "channel_pool")):  # fmt: skip
         if carrier and carrier.get(field):
-            carrier[field] = [(_live(name) or {"name": name})["name"] for name in carrier[field]]
+            kept = [name for name in carrier[field] if str(name).lower() not in gone]
+            carrier[field] = [(_live(name) or {"name": name})["name"] for name in kept]
+    if gone:
+        result["not_found"] = sorted({*result.get("not_found", []), *gone})
 
 
 def current_name(name: str) -> str:
