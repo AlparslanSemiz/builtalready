@@ -270,6 +270,28 @@ In the first version of the reminder one run had taken a package without a repos
 install its library and got no reminder. All of this is one run per task with one model, in sessions that last under a
 minute; whether real sessions note their choice is counted from the history.
 
+A request in another language. 19 December 2026, the plugin of 0.9.0. The sources are English, so a need should reach
+the tool in English. Six of the first nine library tasks were given with the request in Turkish (same files, same hidden
+checks), once with the plugin as it is and once with one more sentence in the skill ("write the need in English, whatever
+language the user writes in"); one run each, limits written down before:
+
+| | Plugin as it is | With the sentence |
+|---|---|---|
+| searched | 5 of 6 | 6 of 6 |
+| of those: every need written in English | 5 of 5 | 6 of 6 |
+| took a library | 4 of 6 | 5 of 6 |
+| passed the hidden check | 6 of 6 | 6 of 6 |
+
+The agent wrote no need in Turkish without the sentence, so by the rule written before the run the sentence was not added.
+Real use shows the same: the first 45 searches in the history are all in English. A need that does arrive in another
+language is translated by the model; without a model the result says that it is weak and asks for English.
+
+Whether English loses something where the tools themselves are described in another language was looked at once, without
+an answer key: eight needs about Turkey's own systems (e-invoices, the identity number, court document files, central
+bank rates, address data, spelling, morphology, legislation), each as a quick search with a model in Turkish and in
+English. The same tool stood first in 6 of 8 (in the other two the first two changed places), and 32 of the 40 tools in
+the first five were the same; neither language found a kind of tool that the other missed.
+
 What the numbers do not say: the sets are small (20 of 20 still allows a true rate of 84 %), all questions come from one
 author, and a question counts as a hit only if the tool is on its accepted list.
 
