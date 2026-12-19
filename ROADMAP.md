@@ -29,19 +29,10 @@ people come last.
 - [ ] Study every miss of the finished exams and fix the cause, not the case. Done for exclusions that READMEs do not
       state (sealed set of 20 passed, see `docs/evaluation.md`), and the local files read every query of the model in a
       quick search (a sealed set of 50 needs showed no harm, and was too easy to show the gain). Open: grade the misses
-      that look like defects of the exam blindly with another model; let the exam follow repositories that were renamed;
-      find out why the newest sealed set was so easy, before the next one is written
+      that look like defects of the exam blindly with another model; find out why the newest sealed set was so easy,
+      before the next one is written
 - [ ] Container images: images that are built in another repository of the same owner, and compose files in sub-folders,
       are not found (7 of 30 services in a fresh sample)
-
-## Works when a model is busy
-- [ ] Better results without any model in other languages than English (the semantic index is English). With a model they are as
-      good as in English; without one the search only says that it is weak. Searching with the English words of the
-      need was built and not taken (see "Measured and decided against"). The check that recognises the language now
-      knows requests in Spanish, Portuguese and German. Open, from an experiment on 120 needs without a model: when the
-      English semantic index also reads the need as written, the right tool is in the top 10 for 16 of 80 German and
-      Spanish needs instead of 9, but for 7 of 40 Turkish needs instead of 9. Switching it on for every language
-      missed its limit (two needs lost a hit); switching it on per language needs a new sealed set first
 
 ## Finds more
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
@@ -100,6 +91,18 @@ The maintainer decides together with the results below; no version is called 1.0
 - Without a model, searching only with the English words of a need in another language: on the 90 needs it was built
   with, the right tool in the first ten went from 9 to 22; on a sealed set of 30 needs it stayed at 10 (three needs got
   a better place, none a worse one). The gain did not carry over, so the rule and its three modules were not taken
+- Better results without a model for a need in another language: needs are searched in English instead (the
+  maintainer's decision, 19 December 2026). The sources are English; a need in another language is translated by the
+  model and then does as well as in English, and agents ask in English by themselves: with the request in Turkish
+  every need was in English in 11 of 11 trial sessions that searched, with and without a sentence in the skill that
+  asks for it, so the sentence was not added (and for eight needs about Turkey's own systems the Turkish and the
+  English search gave the same first tool in 6, the first two swapped in 2). Also measured on the way: when the
+  English semantic index reads the need as written and no model answers, the right tool is in the top 10 for 16 of 80
+  German and Spanish needs instead of 9, but for 7 of 40 Turkish needs instead of 9; switched on for every language it
+  missed its limit (two needs lost a hit)
+- Letting the exam follow renamed repositories: of the 855 repositories that the exams with a run accept, GitHub has
+  renamed 15 and 2 are gone; in the 25 stored runs none of the 67 misses in the top 10 had the right tool listed under
+  another name
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
