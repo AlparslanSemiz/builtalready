@@ -32,8 +32,6 @@ people come last.
       blindly (15 of 19 were defects of the answer key) and the reason why that set was easy (the model itself names
       the tool in 37 of 42 needs; the search decides only in the rest). Open: the next sealed set by the rules that
       follow from this (a group of needs where no model names the tool, with its own limit)
-- [ ] Container images: images that are built in another repository of the same owner, and compose files in sub-folders,
-      are not found (7 of 30 services in a fresh sample)
 
 ## Finds more
 - [ ] Forks and renamed repositories. Done for what a search needs: a repository that the model names as `owner/name`
@@ -108,6 +106,13 @@ The maintainer decides together with the results below; no version is called 1.0
   the right tool listed under another name. Following a name would also be wrong: one of the 15 old names now belongs
   to a newer repository of the same owner, and the accepted one lives on under a third name (seen only by its
   repository id)
+- Container images that are stated outside the project's own README and root compose file. 23 of 30 services of a
+  fresh sample get their image. Of the 7 others, 3 would be found by following the README's links to a sibling
+  repository or a compose file (a second round of requests in every search, and a client or plug-in that links the
+  server's packaging repository could get the server's image), 1 by reading every compose file of the tree (about ten
+  tree reads per search), 3 by nothing safe; the list of Docker Official Images adds none of the 7. An independent
+  review gave the design 3 of 10. A result without an image costs one look at the project's install page; a wrong
+  image is run
 - Forks in the catalogs: of 100 forks with 50 or more stars sorted by hand, 54 are plain copies; the live check of a
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
