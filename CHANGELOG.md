@@ -26,6 +26,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   leaves and gives it its installs. A name or a shared homepage is no evidence: `iperf` (iperf2) stays beside
   `esnet/iperf` (iperf3). An index cache of an older version is downloaded again; offline it is used with the note
   "older format".
+- A description from a package registry (npm, crates.io, Homebrew), a curated list, the hub index or the catalog stays
+  when the GitHub repository has none; before, the row showed `?` (5 % of the rows completed from GitHub in 24 measured
+  searches). GitHub's own description still comes first; an empty or blank one counts as none on either side.
 
 ## [0.9.2] - 2026-12-19
 

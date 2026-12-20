@@ -40,9 +40,14 @@ people come last.
       (its repository and a Homebrew formula without one) stood in 2 of 1,207 stored first tens and in 2 of 32 real
       searches, each time in a top 3 (fixed: the formula merges only when it is built from the repository's confirmed
       package; 0 in a rerun, 10 pairs merged in 64 searches, all the same tool, no hit lost)
-- [ ] A description from another source (a registry, a list) is lost when GitHub has none: the guard in `enrich_all`
-      that should keep it never worked. Restoring it changed the order in 2 of 14 searches, so it needs its own
-      before/after measurement
+- [ ] Descriptions that the list shows are the best one known. Open since the kept description (20 December 2026):
+      a row from a curated list keeps its description but its words are not in `text`, which the lexical relevance
+      reads (the model's relevance check does see them); merges of two rows in `enrich.refresh` (moved repository),
+      `semantic.fuse`, `channels.place` and `channels.into_pool` join only the sources, so a description on the row
+      that leaves is lost (the merge in `enrich.refresh` lost none in 24 counted searches; the other three were not
+      counted); a GitHub description that is only the repository's name replaces a registry's sentence, and
+      question-site or collection texts can become a description. Count each on stored results first (how many rows,
+      how many in a first ten), change only what the count shows
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
