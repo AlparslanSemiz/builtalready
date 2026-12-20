@@ -226,6 +226,13 @@ totals (2 of 10, 3 of 50). The limit "REST, search and cache reads at most 1 % a
 arm on its own copy of the same cache, held all four: no hit lost, lost descriptions 193 to 0 and first-ten rows with
 one 4 to 0 in 74 searches, no exit code of the fix that main did not have, 862 GitHub requests in both arms.
 
+The three places that its review named were counted next, on main with an instrumented run that is not committed (39
+searches, 7,308 rows; rule written before the count: no first-ten row and under 1 % of the rows it could touch, else it
+stays open). Words of a kept description missing from `text` when a lexical ranking reads it: 52 of 7,305 rows, none in
+the first 40; joins that lose a description: 0 of 645 (298 in 27 more searches without a model); a GitHub description
+that is only the name over a better one: 7 of 3,298, none in a first ten. A row that GitHub is not read for showing the
+text of a list, a collection or a question site: 409 rows (5.7 %), none in a first ten, so it stays open (`ROADMAP.md`).
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

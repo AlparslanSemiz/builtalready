@@ -42,14 +42,16 @@ people come last.
       package; 0 in a rerun, 10 pairs merged in 64 searches, all the same tool, no hit lost). Open: a judged search
       (`--deep` unless `BUILTALREADY_JUDGE=0`, any search with `BUILTALREADY_JUDGE=1`) does not join them (0 of 107
       stored deep first tens hold such a pair)
-- [ ] Descriptions that the list shows are the best one known. Open since the kept description (20 December 2026):
-      a row from a curated list keeps its description but its words are not in `text`, which the lexical relevance
-      reads (the model's relevance check does see them); merges of two rows in `enrich.refresh` (moved repository),
-      `semantic.fuse`, `channels.place` and `channels.into_pool` join only the sources, so a description on the row
-      that leaves is lost (the merge in `enrich.refresh` lost none in 24 counted searches; the other three were not
-      counted); a GitHub description that is only the repository's name replaces a registry's sentence, and
-      question-site or collection texts can become a description. Count each on stored results first (how many rows,
-      how many in a first ten), change only what the count shows
+- [ ] Descriptions that the list shows are the best one known. Counted on 20 December 2026 in 39 searches (the fourteen
+      of 19 December, fifteen needs about planning a project, `real-use-2026-w51`; 7,308 rows, 7,222 with a
+      description). Open: a row that GitHub is not read for (below the first 40 and outside the judge pool) shows the
+      text of a list, a collection or a question site instead of the repository's own: 409 rows (5.7 %), none in a first
+      ten (the best at place 25), 86 of them the same text as the catalog's GitHub description, some poor (a question,
+      "redis/redis Stars ...", a sentence about one part of the repository). The smallest change: for such a row, the
+      catalog's GitHub description (402 of the 409 have one) replaces the text of a list, collection or question site.
+      Counted with it and too few to change anything: a GitHub description that is only the repository's name replaced a
+      better one 7 times in 3,298 rows with a GitHub description (0.2 %), none in a first ten (places 19 and 20 the
+      best), and 29 such descriptions were shown, none in a first ten
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
@@ -148,6 +150,15 @@ The maintainer decides together with the results below; no version is called 1.0
   named fork (see "Finds more") covers the case that matters
 - Keeping only the small rows of the repository file after the build (60 MB): `setup --renew` needs the large rows again,
   so the cut would cost a download of 98 MB at every renewal
+- Putting a kept description's words into `text`, which the lexical relevance reads (20 December 2026, 39 searches):
+  52 of the 7,305 rows that the lexical rankings read (0.7 %) had description words that `text` lacks, all entries of live
+  curated lists that GitHub was not read for; none ended in the first 40, with the words 10 readings would rise 1 to 5
+  places and none into the first ten of its list. (75 more rows have such a description only after the last lexical
+  ranking, 65 of them because today's GitHub read renews the description and not `text`; nothing reads `text` then)
+- Carrying a description over when two rows of one repository join: in the same 39 searches 347 joins
+  (`channels.into_pool` 295, `channels.place` 39, `enrich.refresh` 13) and 298 more in `semantic.fuse`, which runs
+  only when no model answered (27 searches with `--no-model`); in none was the kept row's description `?` while the
+  leaving row had one
 
 ## Ideas, not planned
 - Free-text conditions (`must`, `must_not`) in a project file, once there is a way to trust a project file
