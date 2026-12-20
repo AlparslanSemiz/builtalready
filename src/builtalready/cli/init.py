@@ -2,14 +2,18 @@
 Code uses the tool there without a plugin in an agent profile (docs/evaluation.md: 8 of 9 small
 tasks searched with these two files, 9 of 9 with the plugin, 2 to 3 with a line in `CLAUDE.md`).
 
-It writes `.claude/skills/builtalready/SKILL.md` and adds our hooks to `.claude/settings.json`,
-leaving every other key and hook as it is. A second run changes nothing; an older text of ours
-is replaced by the packaged one. Settings that are not valid JSON stop it before anything is
-written. The files come from the installed package, which carries the plugin's own files."""
+It writes `.claude/skills/builtalready/SKILL.md` and adds our hooks to `.claude/settings.json`.
+A hook is ours only when its command is exactly a text we ship or shipped; every other key and
+hook stays as it is. A second run changes nothing; an older text of ours is replaced by the
+packaged one. It refuses an agent profile (the home folder's `.claude` or `CLAUDE_CONFIG_DIR`),
+a link that leads out of the project folder, and settings that are not valid JSON, before it
+writes anything. A file that could not be written means a non-zero exit. The files come from
+the installed package, which carries the plugin's own files."""
 
 import argparse
 import importlib.metadata
 import json
+import os
 import shutil
 import sys
 from collections.abc import Sequence
@@ -18,10 +22,12 @@ from typing import NamedTuple
 
 from builtalready.core import project_hooks
 from builtalready.infra import errors
-from builtalready.infra.files import DATA, write_atomic
+from builtalready.infra.files import DATA, read_regular, write_atomic
 
-SKILL = Path(".claude/skills/builtalready/SKILL.md")
-SETTINGS = Path(".claude/settings.json")
+CLAUDE = Path(".claude")
+SKILL = CLAUDE / "skills/builtalready/SKILL.md"
+SETTINGS = CLAUDE / "settings.json"
+READ_MAX = 1024 * 1024  # bytes; the skill and a settings file are a few KB
 # In a wheel the build puts the plugin's files under data/plugin/; in the source tree they are
 # only at their places in the plugin layout of the repository (one copy in git).
 SOURCES = {
@@ -42,16 +48,24 @@ class Change(NamedTuple):
 def packaged(name: str) -> bytes:
     """The bytes of one of the plugin's files as this installation carries them."""
     built = DATA / "plugin" / name
-    return (built if built.is_file() else REPOSITORY / SOURCES[name]).read_bytes()
+    try:
+        return (built if built.is_file() else REPOSITORY / SOURCES[name]).read_bytes()
+    except OSError:
+        errors.stop(f"this installation lacks {built}; reinstall builtalready")
 
 
 def _existing(path: Path) -> bytes | None:
     try:
-        return path.read_bytes()
+        return read_regular(path, READ_MAX)
     except FileNotFoundError:
         return None
-    except OSError as error:  # a folder in its place, no permission: stop before any write
-        errors.stop(f"{path} cannot be read ({error.strerror or type(error).__name__})")
+    except OSError as error:  # a folder in its place, no permission, too large: before any write
+        errors.stop(f"{path} cannot be read ({error.strerror or error})")
+
+
+def _same_text(left: bytes, right: bytes) -> bool:
+    """Equal apart from line ends (a checkout on Windows may have either)."""
+    return left.replace(b"\r\n", b"\n") == right.replace(b"\r\n", b"\n")
 
 
 def _skill(folder: Path, version: str) -> Change:
@@ -59,7 +73,7 @@ def _skill(folder: Path, version: str) -> Change:
     old = _existing(path)
     if old is None:
         return Change(path, new, "created")
-    if old.replace(b"\r\n", b"\n") == new:  # a checkout with Windows line ends is the same text
+    if _same_text(old, new):
         return Change(path, None, "unchanged")
     return Change(path, new, f"updated to the text of builtalready {version}")
 
@@ -72,8 +86,8 @@ def _settings(folder: Path) -> Change:
         current = {} if old is None else json.loads(old)
         ours = json.loads(packaged("hooks.json"))["hooks"]
         merged, changes = project_hooks.merge(current, ours)
-    except json.JSONDecodeError as error:
-        errors.stop(f"{path} is not valid JSON ({error.msg}, line {error.lineno}); nothing changed")
+    except (json.JSONDecodeError, RecursionError) as error:
+        errors.stop(f"{path} is not valid JSON ({error}); nothing changed")
     except (UnicodeDecodeError, project_hooks.SettingsError) as error:
         errors.stop(f"{path}: {error}; nothing changed")
     payload = (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode()
@@ -82,35 +96,62 @@ def _settings(folder: Path) -> Change:
     return Change(path, payload, ", ".join(changes)) if changes else Change(path, None, "unchanged")
 
 
+def _profiles() -> set[Path]:
+    """The agent profiles of Claude Code on this machine: the home folder's `.claude` and the
+    folder that `CLAUDE_CONFIG_DIR` names."""
+    profiles = {(Path.home() / CLAUDE).resolve()}
+    if named := os.environ.get("CLAUDE_CONFIG_DIR"):
+        profiles.add(Path(named).expanduser().resolve())
+    return profiles
+
+
+def _refuse_outside(folder: Path) -> None:
+    """Stop before any write when `.claude` is an agent profile, or when a link on the way to a
+    file of ours leads out of the project folder (a link that stays inside is fine)."""
+    if (folder / CLAUDE).resolve() in _profiles():
+        errors.stop(
+            f"{folder / CLAUDE} is an agent profile, not a project; for a profile, install the "
+            "plugin (README: With coding agents); nothing changed"
+        )
+    root = folder.resolve()
+    for relative in (SKILL, SETTINGS):
+        for step in (relative, *relative.parents[:-1]):
+            if (folder / step).is_symlink() and not (folder / step).resolve().is_relative_to(root):
+                errors.stop(f"{folder / step} is a link out of the project folder; nothing changed")
+
+
 def _write(folder: Path, change: Change) -> bool:
-    """Write one file and print its line; False if it could not be written."""
+    """Write one file and print its line; False (and a line on standard error) if it failed."""
     shown = change.path.relative_to(folder)
     if change.payload is not None:
         try:
             write_atomic(change.path, change.payload)
         except OSError as error:
-            print(f"{shown}: not written ({error.strerror or type(error).__name__})")
+            reason = error.strerror or type(error).__name__
+            print(f"{shown}: not written ({reason})", file=sys.stderr)
             return False
     print(f"{shown}: {change.note}")
     return True
 
 
 def main(argv: Sequence[str]) -> None:
-    """Plan both files first (a broken settings file stops before anything is written), then
-    write them. Exit code 1 only when no file could be written."""
+    """Check the folder and plan both files first (a refusal stops before anything is written),
+    then write them. Exit code 1 when a file could not be written; the other is still written."""
     parser = argparse.ArgumentParser(
         prog="builtalready init",
         description="Put the builtalready skill and the session hooks into one project for "
-        "Claude Code (.claude/skills/ and .claude/settings.json), without a plugin. "
-        "Run it again after an update: it changes only what is missing or older.",
+        "Claude Code (.claude/skills/ and .claude/settings.json), without a plugin. Hooks that "
+        "are not exactly ours stay. Refuses an agent profile (~/.claude). Run it again after "
+        "an update: it changes only what is missing or older. Exit 1: a file was not written.",
     )
     parser.add_argument("dir", nargs="?", default=".", help="the project folder (default: here)")
     folder = Path(parser.parse_args(argv).dir)
     if not folder.is_dir():
         errors.stop(f"{folder} is not a folder")
+    _refuse_outside(folder)
     changes = [_skill(folder, importlib.metadata.version("builtalready")), _settings(folder)]
     done = [_write(folder, change) for change in changes]  # every file is tried
-    if not any(done):
-        raise SystemExit(1)
     if shutil.which("builtalready") is None:
         print("note: `builtalready` is not on PATH; the Stop hook calls it", file=sys.stderr)
+    if not all(done):
+        raise SystemExit(1)

@@ -154,9 +154,12 @@ builtalready init      # or: builtalready init path/to/project
 ```
 
 It writes the skill to `.claude/skills/builtalready/SKILL.md` and adds the hooks of [`hooks/hooks.json`](hooks/hooks.json)
-to `.claude/settings.json`; every other key and hook there stays as it is. Run it again after an update: it says
-`unchanged`, or replaces an older text of ours with the installed one; settings that are not valid JSON stop it before it
-writes anything. Commit the two files and every clone has them. With these two files and no plugin the
+to `.claude/settings.json`. A hook counts as ours only when its command is exactly a text that builtalready ships or
+shipped; every other key and hook stays as it is, even one that mentions builtalready. Run it again after an update: it
+says `unchanged`, or replaces an older text of ours with the installed one. It refuses an agent profile (`~/.claude` or
+`CLAUDE_CONFIG_DIR`: for a profile take the plugin), a link that leads out of the project folder, and settings that are
+not valid JSON, before it writes anything; a file it could not write means exit code 1. Commit the two files and every
+clone has them. With these two files and no plugin the
 agent opened the skill in 9 of 9 tasks and ran a search in 8, and did neither in 3 tasks where a search would be wrong.
 Claude Code runs a project's hooks once the folder is trusted; the hooks call the installed `builtalready`. An agent that has
 no hook at the start of a session gets only the line in `AGENTS.md`, the weak form:
