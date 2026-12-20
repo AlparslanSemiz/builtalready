@@ -22,6 +22,7 @@ A query that is not in English needs the model, because the local dictionary is 
 other commands (each has its own --help):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
+  init [DIR]         put the skill and the session hooks into a project for Claude Code
   news               new tools of the last days
   chose <name>       note which tool you took, as the result names it (`none`: built yourself)
   history            your searches and choices; they stay on this machine

@@ -1,9 +1,10 @@
-"""Reading TOML (packaged settings and lists, and file bytes that were read once) and opening a
-local file without following a link."""
+"""Reading TOML (packaged settings and lists, and file bytes that were read once), opening a
+local file without following a link, and writing a file atomically."""
 
 import errno
 import os
 import stat
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -32,6 +33,25 @@ def open_no_link(path: Path, flags: int, mode: int = 0o600) -> int:
     if not NOFOLLOW and (path.is_symlink() or path.is_junction()):
         raise OSError(errno.ELOOP, "a link is not followed", str(path))
     return os.open(path, flags | NOFOLLOW | BINARY, mode)
+
+
+def write_atomic(path: Path, payload: bytes) -> None:
+    """Write `payload` to a temporary file next to `path`, then rename it into place: a reader
+    sees the old file or the new one, never a part. A link at `path` is followed, so the link
+    stays and its target gets the bytes; a file keeps its permissions. Raise `OSError`."""
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
+    descriptor, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    temp = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(payload)
+        temp.chmod(mode)
+        temp.replace(target)
+    except OSError:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def read_regular(path: Path, limit: int, follow: bool = True) -> bytes:

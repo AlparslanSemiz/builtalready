@@ -26,8 +26,21 @@ embeddings = ["fastembed>=0.10,<0.11", "numpy>=2"]  # semantic channel of quick 
 builtalready = "builtalready.__main__:main"
 
 [build-system]
-requires = ["uv_build>=0.9,<0.14"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+# The wheel carries the plugin's skill and hooks for `builtalready init` from their places in the
+# repository, which keeps the plugin layout; git holds one copy. (uv_build has no wheel include
+# for files outside the package, so the backend is hatchling.)
+[tool.hatch.build.targets.wheel]
+packages = ["src/builtalready"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"skills/builtalready/SKILL.md" = "builtalready/data/plugin/SKILL.md"
+"hooks/hooks.json" = "builtalready/data/plugin/hooks.json"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/builtalready", "skills/builtalready/SKILL.md", "hooks/hooks.json", "README.md"]
 
 [dependency-groups]
 dev = [
