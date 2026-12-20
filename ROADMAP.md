@@ -62,6 +62,9 @@ Not before the tool has proved itself in our own work.
       typed dictionaries for everything that is printed. Open: the candidates inside the search are still plain
       dictionaries (typing them at once gave 455 errors, so it goes module by module)
 - [ ] Choose a license; check names, trademarks and the licenses of all bundled lists
+- [ ] Before the repository becomes public, check the history from before 17 December 2026 or leave it out: it was
+      joined from the tool's earlier private repository (366 commits, written in another language, with names of
+      private projects; a scan found no secrets and only no-reply addresses)
 - [ ] Publish on PyPI with trusted publishing; signed releases
 - [ ] A short video or recording
 - [ ] At least three people who are not the author use it for two weeks
