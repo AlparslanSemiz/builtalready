@@ -147,3 +147,29 @@ def test_a_missing_packaged_file_is_named(tmp_path, capsys, monkeypatch):
         _run(tmp_path, capsys)
     assert stopped.value.code == 2
     assert "this installation lacks" in capsys.readouterr().err
+
+
+def test_further_copies_of_ours_go_but_a_group_with_a_matcher_stays(tmp_path, capsys):
+    stop = OURS["Stop"][0]["hooks"][0]
+    make = {"type": "command", "command": "make"}
+    stops = [
+        {"hooks": [dict(stop)]},
+        {"matcher": "x", "hooks": [dict(stop)]},
+        {"hooks": [make, dict(stop)]},
+        {"hooks": [dict(stop)]},
+    ]
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / init.SETTINGS).write_text(json.dumps({"hooks": {"Stop": stops}}))
+    _run(tmp_path, capsys)
+    result = json.loads((tmp_path / init.SETTINGS).read_text())["hooks"]["Stop"]
+    assert result == [{"hooks": [stop]}, {"matcher": "x", "hooks": [stop]}, {"hooks": [make]}]
+
+
+def test_a_hook_whose_command_is_not_text_stays(tmp_path, capsys):
+    odd = {"type": "command", "command": ["echo", "hi"]}
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / init.SETTINGS).write_text(json.dumps({"hooks": {"Stop": [{"hooks": [odd]}]}}))
+    _run(tmp_path, capsys)
+    result = json.loads((tmp_path / init.SETTINGS).read_text())
+    assert result["hooks"]["Stop"][0] == {"hooks": [odd]}
+    assert _commands(result, "SessionStart") == [SESSION]

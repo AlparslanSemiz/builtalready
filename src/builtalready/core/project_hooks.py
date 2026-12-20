@@ -10,7 +10,7 @@ from typing import Any
 # that changes a command adds the outgoing text here, so `init` replaces it in projects.
 EARLIER: dict[str, tuple[str, ...]] = {}
 
-Place = tuple[list[Any], int]  # a list of hooks and the index of one hook in it
+Place = tuple[dict[str, Any], int]  # a matcher group and the index of one hook in its list
 
 
 class SettingsError(ValueError):
@@ -29,38 +29,51 @@ def _groups(hooks: dict[str, Any], event: str) -> list[dict[str, Any]]:
 
 
 def _places(groups: list[dict[str, Any]], texts: set[str]) -> list[Place]:
-    """Where in `groups` a hook stands whose command is exactly one of `texts`, in file order."""
+    """Where in `groups` a hook stands whose command is exactly one of `texts`, in file order. A
+    hook whose command is no text at all is the user's (and not ours to judge)."""
     return [
-        (group["hooks"], index)
+        (group, index)
         for group in groups
         for index, handler in enumerate(group.get("hooks", []))
-        if isinstance(handler, dict) and handler.get("command") in texts
+        if isinstance(handler, dict)
+        and isinstance(handler.get("command"), str)
+        and handler["command"] in texts
     ]
+
+
+def _remove(groups: list[dict[str, Any]], copies: list[Place]) -> int:
+    """Remove further copies of ours; how many. A copy that is the last hook of its group goes
+    with the group when the group holds nothing else; a group with its own keys (a matcher)
+    keeps it, because the documentation does not say that a group without hooks is valid."""
+    removed = 0
+    for group, index in reversed(copies):
+        if len(group["hooks"]) > 1:
+            del group["hooks"][index]
+        elif group.keys() == {"hooks"}:
+            groups[:] = [other for other in groups if other is not group]
+        else:
+            continue
+        removed += 1
+    return removed
 
 
 def _merge_handler(groups: list[dict[str, Any]], event: str, handler: dict[str, Any]) -> list[str]:
     """Make our `handler` stand once in `groups` (changed in place); what changed. Kept: the first
     hook with its exact text (also its timeout); else the first earlier text, replaced by ours.
-    Further copies go, and so does a group that only they filled. Nothing there: it is added."""
+    Further copies go (`_remove`). Nothing there: it is added."""
     command = handler["command"]
     places = _places(groups, {command, *EARLIER.get(event, ())})
     if not places:
         groups.append({"hooks": [copy.deepcopy(handler)]})
         return [f"added the {event} hook"]
-    current = [place for place in places if place[0][place[1]]["command"] == command]
+    current = [(group, i) for group, i in places if group["hooks"][i]["command"] == command]
     keep = (current or places)[0]
     changes = []
     if not current:
-        keep[0][keep[1]] = copy.deepcopy(handler)
+        keep[0]["hooks"][keep[1]] = copy.deepcopy(handler)
         changes.append(f"updated the {event} hook")
     copies = [place for place in places if place[0] is not keep[0] or place[1] != keep[1]]
-    for hooks, index in reversed(copies):
-        del hooks[index]
-        changes.append(f"removed a second {event} hook of ours")
-    emptied = {id(hooks) for hooks, _ in copies}  # a group that only copies filled goes
-    groups[:] = [
-        group for group in groups if id(group.get("hooks")) not in emptied or group["hooks"]
-    ]
+    changes.extend(f"removed a second {event} hook of ours" for _ in range(_remove(groups, copies)))
     return changes
 
 

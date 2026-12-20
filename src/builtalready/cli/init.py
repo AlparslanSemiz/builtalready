@@ -96,27 +96,55 @@ def _settings(folder: Path) -> Change:
     return Change(path, payload, ", ".join(changes)) if changes else Change(path, None, "unchanged")
 
 
-def _profiles() -> set[Path]:
-    """The agent profiles of Claude Code on this machine: the home folder's `.claude` and the
-    folder that `CLAUDE_CONFIG_DIR` names."""
-    profiles = {(Path.home() / CLAUDE).resolve()}
-    if named := os.environ.get("CLAUDE_CONFIG_DIR"):
-        profiles.add(Path(named).expanduser().resolve())
-    return profiles
+def _same(left: Path, right: Path) -> bool:
+    """Whether two paths name the same folder: by identity when both exist (a file system that
+    ignores case sees `/Users/Name` and `/Users/name` as one), else by their resolved text."""
+    try:
+        if left.exists() and right.exists():
+            return left.samefile(right)
+        return left.resolve() == right.resolve()
+    except OSError:
+        return False
+
+
+def _is_profile(folder: Path) -> bool:
+    """Whether the project's `.claude` is an agent profile of Claude Code: the home folder's
+    `.claude`, or the folder that `CLAUDE_CONFIG_DIR` names. A subfolder of home is a project."""
+    target = folder / CLAUDE
+    if _same(folder, Path.home()):
+        return True
+    named = os.environ.get("CLAUDE_CONFIG_DIR")
+    if not named:
+        return False
+    profile = Path(named).expanduser()
+    if target.exists() and profile.exists():
+        return _same(target, profile)
+    return _same(folder, profile.parent) and profile.name.casefold() == CLAUDE.name.casefold()
+
+
+def _link_out(folder: Path, root: Path, step: Path) -> bool:
+    """Whether `step` is a link (or a Windows junction) that leads out of the project folder."""
+    path = folder / step
+    return (path.is_symlink() or path.is_junction()) and not path.resolve().is_relative_to(root)
 
 
 def _refuse_outside(folder: Path) -> None:
     """Stop before any write when `.claude` is an agent profile, or when a link on the way to a
-    file of ours leads out of the project folder (a link that stays inside is fine)."""
-    if (folder / CLAUDE).resolve() in _profiles():
+    file of ours leads out of the project folder (a link that stays inside is fine). The way is
+    checked from the project folder down; a step that cannot be checked is refused too."""
+    if _is_profile(folder):
         errors.stop(
             f"{folder / CLAUDE} is an agent profile, not a project; for a profile, install the "
             "plugin (README: With coding agents); nothing changed"
         )
     root = folder.resolve()
     for relative in (SKILL, SETTINGS):
-        for step in (relative, *relative.parents[:-1]):
-            if (folder / step).is_symlink() and not (folder / step).resolve().is_relative_to(root):
+        for step in (*reversed(relative.parents[:-1]), relative):
+            try:
+                out = _link_out(folder, root, step)
+            except (OSError, RuntimeError) as error:  # unreadable folder, a loop of links
+                errors.stop(f"{folder / step} cannot be checked ({error}); nothing changed")
+            if out:
                 errors.stop(f"{folder / step} is a link out of the project folder; nothing changed")
 
 
