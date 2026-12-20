@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
 ### Added
 - `builtalready init [DIR]` puts the tool into one project for Claude Code without a plugin in an agent profile: it
   writes the skill to `.claude/skills/builtalready/SKILL.md` and adds the plugin's hooks to `.claude/settings.json`
