@@ -19,8 +19,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   the skill and the hooks (built with hatchling, from their places in the repository; git keeps one copy).
 
 ### Fixed
-- A description from a package registry, a list or the web stays when the GitHub repository has none; before, the row
-  showed `?` (5 % of the rows completed from GitHub in 24 measured searches). GitHub's own description still comes first.
+- A description from a package registry (npm, crates.io, Homebrew), a curated list, the hub index or the catalog stays
+  when the GitHub repository has none; before, the row showed `?` (5 % of the rows completed from GitHub in 24 measured
+  searches). GitHub's own description still comes first; an empty or blank one counts as none on either side.
 
 ## [0.9.2] - 2026-12-19
 

@@ -219,7 +219,10 @@ A description from another source that GitHub lacks (20 December 2026): `enrich_
 `sealed-test-3`, limits written down before each run. The first run held its limits on the lists (no top-3 or top-10
 hit lost; first-ten rows with a lost description 3 to 0) but missed two limits on side effects that it measured badly:
 exit codes compared question by question while three searches shared GitHub's search quota, and GitHub reads that left
-out rows read by GraphQL and so depended on which arm met a cold cache. The second run, one search at a time and each
+out rows read by GraphQL and so depended on which arm met a cold cache. The limit "every exit code equal to main's" was
+missed in 8 of 60 questions and 3 of 14 searches, each an exit 3 for the quota in one arm only, both ways, with equal
+totals (2 of 10, 3 of 50). The limit "REST, search and cache reads at most 1 % above main" was missed on one set with
+7,725 against 5,195 (+49 %), while real requests were 659 against 1,545. The second run, one search at a time and each
 arm on its own copy of the same cache, held all four: no hit lost, lost descriptions 193 to 0 and first-ten rows with
 one 4 to 0 in 74 searches, no exit code of the fix that main did not have, 862 GitHub requests in both arms.
 

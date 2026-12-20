@@ -37,6 +37,14 @@ people come last.
       exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the next sealed set
       is written and waits for a change that needs it. It could not be built from needs that no model answers by name:
       there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
+- [ ] Descriptions that the list shows are the best one known. Open since the kept description (20 December 2026):
+      a row from a curated list keeps its description but its words are not in `text`, which the lexical relevance
+      reads (the model's relevance check does see them); merges of two rows in `enrich.refresh` (moved repository),
+      `semantic.fuse`, `channels.place` and `channels.into_pool` join only the sources, so a description on the row
+      that leaves is lost (the merge in `enrich.refresh` lost none in 24 counted searches; the other three were not
+      counted); a GitHub description that is only the repository's name replaces a registry's sentence, and
+      question-site or collection texts can become a description. Count each on stored results first (how many rows,
+      how many in a first ten), change only what the count shows
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add

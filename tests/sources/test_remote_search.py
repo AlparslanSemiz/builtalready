@@ -203,3 +203,21 @@ def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
     enrich.enrich_all(candidates, {})
     assert candidates["o/bare"]["description"] == "the registry's words"
     assert candidates["o/own"]["description"] == "GitHub's words"
+
+
+@pytest.mark.parametrize(("known", "on_github", "kept"), [
+    (None, None, "?"), ("", None, "?"), ("   ", None, "?"),
+    ("the registry's words", "   ", "the registry's words"),
+])  # fmt: skip
+def test_a_blank_description_counts_as_none(monkeypatch, known, on_github, kept):
+    """An empty or blank description on either side is unknown: it neither stays nor replaces."""
+    monkeypatch.setattr(
+        remote_search,
+        "read_github",
+        lambda *_a, **_k: json.dumps(
+            {"full_name": "o/r", "stargazers_count": 3, "description": on_github}
+        ),
+    )
+    candidates = {"o/r": parsing.empty_candidate("o/r", "") | {"description": known}}
+    enrich.enrich_all(candidates, {})
+    assert candidates["o/r"]["description"] == kept
