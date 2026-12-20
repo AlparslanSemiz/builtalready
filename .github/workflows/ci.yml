@@ -39,6 +39,8 @@ jobs:
           cd "$RUNNER_TEMP"
           uvx --from "$GITHUB_WORKSPACE"/dist/*.whl builtalready --help
           uvx --from "$GITHUB_WORKSPACE"/dist/*.whl builtalready status
+          mkdir project && uvx --from "$GITHUB_WORKSPACE"/dist/*.whl builtalready init project
+          test -f project/.claude/skills/builtalready/SKILL.md && test -f project/.claude/settings.json
   windows:
     # Only for pull requests of a release (branch `release-…`): the suite on Windows before the tag,
     # not after it. Other pull requests stay fast; `platforms.yml` runs it by hand at any time.

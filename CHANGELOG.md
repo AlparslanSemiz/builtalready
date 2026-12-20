@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- `builtalready init [DIR]` puts the tool into one project for Claude Code without a plugin in an agent profile: it
+  writes the skill to `.claude/skills/builtalready/SKILL.md` and adds the plugin's hooks to `.claude/settings.json`
+  (created if missing; other keys, hooks and their order stay). A hook is ours only when its command is exactly a text
+  that builtalready ships or shipped; any other hook stays, also one that mentions builtalready, and ours is added beside
+  it. A second run changes nothing and says so; an older skill or hook text of ours is replaced by the installed one,
+  and a second copy of our hook goes (it stays where its group has keys of its own, such as a matcher). It refuses an
+  agent profile (the home folder's `.claude` or `CLAUDE_CONFIG_DIR`), a link or junction that leads out of the project
+  folder, and settings that are not valid JSON, with a message and before anything
+  is written. One line per file (created, unchanged, or what changed); a file that could not be written is named on
+  standard error and means exit code 1. Before, the README asked to copy the two files by hand. The package now carries
+  the skill and the hooks (built with hatchling, from their places in the repository; git keeps one copy).
+
 ## [0.9.2] - 2026-12-19
 
 ### Fixed

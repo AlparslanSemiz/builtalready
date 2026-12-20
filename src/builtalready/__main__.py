@@ -16,6 +16,7 @@ COMMANDS = {  # name: (module, function)
     "exam": FIND,  # `builtalready exam <file>` is `builtalready find --exam <file>`
     "setup": ("builtalready.cli.setup", "setup"),
     "status": ("builtalready.cli.setup", "status"),
+    "init": ("builtalready.cli.init", "main"),
     "chose": ("builtalready.cli.history", "chose"),
     "history": ("builtalready.cli.history", "show"),
     "remind": ("builtalready.cli.remind", "main"),  # the plugin's stop hook, not in --help
