@@ -9,11 +9,11 @@ people come last.
 
 ## Next: used in our own work every day
 - [ ] Every coding session searches before it writes. The reminder at the start of a session is what makes an agent
-      search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin, which is not yet installed in the
-      maintainer's own agent profiles. Measured on twelve tasks (19 December 2026): the MCP server alone 0 of 9, with a
+      search (5 of 5 small tasks with it, 2 of 5 without); it is part of the plugin. The maintainer decided on 20 December 2026 not to
+      install the plugin in his agent profiles: a project carries the tool in its own two files instead. Measured on twelve tasks (19 December 2026): the MCP server alone 0 of 9, with a
       line in the project's `CLAUDE.md` 3 of 9, the skill in the project with that line 2 of 9; the skill and the
       plugin's hooks in the project's own `.claude/` 8 of 9 (the plugin: 9 of 9). So one project can carry the tool in two
-      files (README); open: the maintainer's profiles, and new projects that get the two files from their template
+      files (README); open: new projects get the two files from their template or at their first session
 - [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
       it in 9 of 28 trial runs, although the skill asks for it. Built: the plugin reminds at the end of a turn that
       searched and noted no choice (a choice noted in 9 of 9 trial runs, 2 of 9 before; in sessions of two turns the note
