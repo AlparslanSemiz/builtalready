@@ -255,7 +255,7 @@ def search_list(text: str, query: str) -> list[Candidate]:
     ]
 
 
-def _merge(kept: Candidate, other: Candidate) -> None:
+def merge_texts(kept: Candidate, other: Candidate) -> None:
     """Add another source's text (for relevance: "tmux source code" + "Terminal multiplexer") and
     merge the package manager lists."""
     if other.get("text") and other["text"] not in (kept.get("text") or ""):
@@ -284,7 +284,7 @@ def add_candidates(candidates: dict[str, Candidate], new: Iterable[Candidate], s
             kept["rrf"] = kept.get("rrf", 0.0) + candidate["rrf"]  # source ranks add up
         fill(kept, candidate)
         if kept is not candidate:
-            _merge(kept, candidate)
+            merge_texts(kept, candidate)
         label = f"{source} ({candidate['hn']})" if "hn" in candidate else source
         if label not in kept["sources"]:
             kept["sources"].append(label)

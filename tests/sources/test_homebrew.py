@@ -8,7 +8,7 @@ from builtalready.core import packages, parsing
 from builtalready.infra.net import Unavailable
 from builtalready.sources import homebrew
 
-RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
+RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula", None]]
 
 
 def no_network():
@@ -68,3 +68,29 @@ def test_a_fresh_but_broken_cache_is_downloaded_again_once(directory):
 def test_a_long_description_stays_within_the_github_description_limit():
     long = ["x", "a" * 5000, "o/r", 1, "formula"]
     assert len(packages.brew_candidate(long, 1)["text"]) <= parsing.DESCRIPTION_MAX + 2
+
+
+def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(directory, monkeypatch):
+    """Its five-field records stay for that version, so going back to it still works."""
+    directory.mkdir(parents=True)
+    older = directory / "brew.json"
+    older.write_text('[["likec4", "Architecture tool", null, 70, "formula"]]', encoding="utf-8")
+    monkeypatch.setattr(homebrew, "download_brew", lambda: RECORD)
+    assert homebrew._brew_index.__wrapped__() == (RECORD, None)  # the tests stub `brew_index`
+    assert older.read_text(encoding="utf-8").startswith('[["likec4"')
+
+
+def test_the_source_package_is_read_only_from_a_registry_release_file():
+    read = packages.source_package
+    assert read("https://registry.npmjs.org/@fission-ai/openspec/-/openspec-2.3.0.tgz") == (
+        "npm:@fission-ai/openspec"
+    )
+    assert read("https://files.pythonhosted.org/packages/8e/25/pydantic-2.14.4.tar.gz") == (
+        "pypi:pydantic"
+    )
+    assert read("https://files.pythonhosted.org/packages/8e/25/pydantic_ai_pax-0.1.tar.gz") == (
+        "pypi:pydantic-ai-pax"
+    )
+    assert read("https://static.crates.io/crates/ripgrep/ripgrep-14.0.0.crate") == "cargo:ripgrep"
+    assert read("https://example.com/registry.npmjs.org/a/-/a-1.tgz") is None
+    assert read("https://files.pythonhosted.org/packages/8e/25/foo-1.0.0-1.tar.gz") is None

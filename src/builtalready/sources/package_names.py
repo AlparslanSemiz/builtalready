@@ -111,9 +111,23 @@ def _homebrew_names() -> dict[str, Package]:
             "name": name.split()[0],  # a cask record also holds its display names
             "confirmed_by": "homebrew",
         }
-        for name, _, repo, _, kind in sorted(records, key=lambda record: record[3])
+        for name, _, repo, _, kind, *_ in sorted(records, key=lambda record: record[3])
         if repo
     }
+
+
+def built_from() -> dict[str, list[str]]:
+    """A registry package (`npm:likec4`, `packages.source_package`) → the formulas built from
+    it, most installed first (for `packages.one_row`)."""
+    try:
+        records, _ = homebrew.brew_index()
+    except Unavailable:
+        return {}
+    formulas: dict[str, list[str]] = {}
+    for name, _, _, _, _, source in sorted(records, key=lambda record: -record[3]):
+        if source:
+            formulas.setdefault(source, []).append(name)
+    return formulas
 
 
 def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list[Package]:

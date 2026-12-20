@@ -8,6 +8,7 @@ import pytest
 
 from builtalready.core import packages, quality, verdict
 from builtalready.infra.net import Http, Unavailable
+from builtalready.search import last_order
 from builtalready.sources import github_files, homebrew, package_names, remote_search
 
 DEPS = "https://api.deps.dev/v3/systems"
@@ -136,6 +137,73 @@ def test_homebrew_gives_its_most_installed_formula(world):
     brew = [["a", "", "O/A", 9, "formula"], ["a@1", "", "o/a", 1, "formula"]]
     world({}, "", {}, brew)
     assert _run(_candidate())[0] == [{"manager": "brew", "name": "a", "confirmed_by": "homebrew"}]
+
+
+def _formula_row(name, installs):
+    """The row of a formula without a GitHub repository, as the Homebrew source names it."""
+    record = [name, "Architecture tool", None, installs, "formula", f"npm:{name}"]
+    return packages.brew_candidate(record, 1) | {"sources": ["homebrew"]}
+
+
+def test_a_formula_built_from_the_confirmed_package_is_the_same_tool_and_its_row_leaves(world):
+    """likec4/likec4 at place 2 and the formula `likec4` (homepage likec4.dev, built from the npm
+    tarball) at place 3 were one tool shown twice. A less installed formula of the same package
+    (`likec4@1`, first here) leaves too; the row shows the most installed one and its installs."""
+    brew = [["likec4", "", None, 70, "formula", "npm:likec4"],
+            ["likec4@1", "", None, 3, "formula", "npm:likec4"]]  # fmt: skip
+    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}), brew)
+    first, repo = _candidate(name="x/first", sources=["s"]), _candidate(sources=["github-search"])
+    older, formula = _formula_row("likec4@1", 3), _formula_row("likec4", 70)
+    rows = [older, first, repo, formula, _candidate(name="x/last", sources=["s"])]
+    package_names.add(rows, {})
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=False)  # the last step of a quick search
+    assert [row["name"] for row in result["candidates"]] == ["x/first", "o/a", "x/last"]
+    assert repo["packages"][0] == {"manager": "brew", "name": "likec4", "confirmed_by": "homebrew"}
+    assert (repo["brew_installs"], repo["packaged_in"]) == (70, ["brew formula"])
+    assert repo["sources"] == ["github-search", "homebrew"]
+
+
+def test_a_formula_of_the_same_name_without_that_confirmed_package_stays_its_own_row(world):
+    """A namesake: the package of the same name only claims the repository, so it is no evidence."""
+    world({}, "Build it from source.", _registry({"npm/a": "o/a"}),
+          [["a", "", None, 9, "formula", "npm:a"]])  # fmt: skip
+    rows = [_candidate(package=("a", "1.0.0"), ecosystem="npm", sources=[]), _formula_row("a", 9)]
+    package_names.add(rows, {})
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=False)
+    assert [row["name"] for row in result["candidates"]] == ["o/a", "a"]
+
+
+def test_the_package_step_of_a_judged_search_adds_no_formula_from_a_source_package(world):
+    """A judged search reads packages (`pipeline._score`, `judge._risk`) but has no last order:
+    there the repository row must not show the formula whose own row stays."""
+    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}),
+          [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip
+    repo = _candidate()
+    package_names.add([repo], {})
+    assert repo["packages"] == [{"manager": "npm", "name": "likec4", "confirmed_by": "manifest"}]
+
+
+def test_a_repository_row_that_moves_into_the_first_ten_late_still_takes_its_formula(monkeypatch):
+    """It gets its packages only in the last order; the join must see them."""
+    small = [_candidate(name=f"x/s{i}", stars=5, sources=["s"], match="yes") for i in range(10)]
+    repo = _candidate(sources=["github-search"], match="yes")
+    rows = [*small, repo, _formula_row("a", 9) | {"match": "yes"}]
+
+    def add(candidates, _notes):
+        for row in candidates:
+            row["packages"] = [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+
+    monkeypatch.setattr(package_names, "add", add)
+    monkeypatch.setattr(package_names, "built_from", lambda: {"npm:a": ["a"]})
+    monkeypatch.setattr(last_order.enrich, "was_read", lambda _: True)
+    monkeypatch.setattr(last_order.deps_dev, "score_all", lambda *_: None)
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=True)
+    assert [row["name"] for row in result["candidates"]][:1] == ["o/a"]
+    assert "a" not in [row["name"] for row in result["candidates"]]
+    assert repo["packages"][0]["manager"] == "brew"
 
 
 def test_missing_downloads_come_from_the_registry_itself(world):

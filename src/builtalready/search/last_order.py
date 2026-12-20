@@ -1,11 +1,12 @@
 """The last step of a quick search: little-used rows last inside their group (`core/use_order.py`),
-after the package facts are read, so it sees the final measures (`pipeline` calls `apply`)."""
+after the package facts are read, so it sees the final measures (`pipeline` calls `apply`); a
+formula's own row leaves when a repository row installs with it (`packages.one_row`)."""
 
 import functools
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import parsing, use_order
+from builtalready.core import packages, parsing, use_order
 from builtalready.core.parsing import Candidate
 from builtalready.infra import concurrency, errors
 from builtalready.sources import deps_dev, enrich, package_names
@@ -17,14 +18,26 @@ TOP = 10  # the rows a reader sees first
 def apply(result: Result, depsdev: bool) -> None:
     """Little-used rows last inside their group (`use_order`). A row that this moves up into the
     first rows gets the facts that `pipeline._score` gave the rows there (Scorecard, packages,
-    images); rows that were there already are not asked again. No second pass is needed: only
-    rows that are not little used move up, and new facts can only add signs of use."""
+    images); rows that were there already are not asked again. Then a formula's own row leaves
+    when a repository row installs with it (`packages.one_row`, which needs the final packages);
+    a row that this moves up gets the facts too, and the join looks again. Only rows that are
+    not little used move up in the order, and new facts can only add signs of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     result["candidates"] = use_order.little_used_last(before, today)
-    _read_live(result, before, today)
+    built = package_names.built_from()
+    while True:
+        _read_live(result, before, today)
+        if depsdev:
+            _facts(result, before)
+        joined = packages.one_row(result["candidates"], built)
+        if len(joined) == len(result["candidates"]):
+            return
+        before, result["candidates"] = result["candidates"], joined
+
+
+def _facts(result: Result, before: list[Candidate]) -> None:
+    """Scorecard and packages of the rows that came into the first rows since `before`."""
     after = result["candidates"]
-    if not depsdev:
-        return
     scored = _newcomers(deps_dev.first_repos(after), deps_dev.first_repos(before))
     named = _newcomers(after[: package_names.CHECKED], before[: package_names.CHECKED])
     notes: dict[str, str] = {}  # a failure here does not make the whole source unavailable

@@ -45,10 +45,15 @@ def download_brew() -> list[list]:
 
 
 def _is_list(text: str) -> bool:
+    """A list of records of this format (lists of `packages.FIELDS`)? Anything else is a broken
+    cache entry."""
     try:
-        return isinstance(read_json(text, kind=list), list)
+        records = read_json(text, kind=list)
     except Unavailable:
         return False
+    return isinstance(records, list) and all(
+        isinstance(record, list) and len(record) == packages.FIELDS for record in records
+    )
 
 
 def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
@@ -70,12 +75,15 @@ def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
     return records, disk_cache.write(path, json.dumps(records, ensure_ascii=False)) or None
 
 
+# the index file of this record format: `brew.json` holds the five-field records that earlier
+# versions read, so going back to one of them still works; it is neither read nor removed here
+INDEX = "brew-2"
 BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 
 @functools.cache
 def _brew_index() -> tuple[list, str | None]:
-    return cached("brew", download_brew)
+    return cached(INDEX, download_brew)
 
 
 def brew_index() -> tuple[list, str | None]:
