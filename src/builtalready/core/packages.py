@@ -5,16 +5,25 @@ The Homebrew formula and cask index sits in the cache. Query terms are searched 
 descriptions and weighted by how rare they are in the index (IDF), so in a long sentence a
 selective term like "container" outweighs a general one like "application". If a formula's GitHub
 repository (head, homepage or source URL) resolves, the candidate uses the repository name and
-merges with other sources. Being packaged, and the install count, are evidence of use."""
+merges with other sources. Being packaged, and the install count, are evidence of use.
+
+Many formulas build from a registry package (`registry.npmjs.org/likec4/-/likec4-1.0.tgz`) and name
+only the project's own site: the record keeps that package (`source_package`). A repository row
+whose confirmed package it is installs with the formula, and the formula's own row leaves
+(`one_row`). A formula's homepage is no such evidence: sibling repositories share one (all of
+`CycloneDX/*` give cyclonedx.org)."""
 
 import math
 import re
+import urllib.parse
 
 from builtalready.core import parsing, ranking
 
 # weighted relevance threshold (lower for more than three terms); most candidates returned
 THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
 BREW = "https://formulae.brew.sh"
+FIELDS = 6  # name, description, repository, installs, kind, source package (older caches: 5)
+SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
 
 
 def _repo(repo_parse: parsing.RepoResolver, *addresses: object) -> str | None:
@@ -29,12 +38,35 @@ def _number(text: object) -> int:
     return int(digits) if digits.isdigit() else 0
 
 
+def source_package(url: object) -> str | None:
+    """The registry package (`manager:name`, the name as the registry compares it) whose release
+    file a formula builds from, or None: an npm tarball, a PyPI source file or a crate."""
+    try:
+        parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+    except ValueError:
+        return None
+    if parts is None or parts.scheme != "https":
+        return None
+    path = urllib.parse.unquote(parts.path)
+    host, segments = parts.hostname, path.strip("/").split("/")
+    if host == "registry.npmjs.org":
+        end = 2 if segments[0].startswith("@") else 1  # a scoped name has two parts
+        is_tarball = len(segments) == end + 2 and segments[end] == "-"
+        return "npm:" + "/".join(segments[:end]).lower() if is_tarball else None
+    if host in ("files.pythonhosted.org", "pypi.io", "pypi.org") and segments[0] == "packages":
+        found = SDIST.fullmatch(segments[-1])
+        return f"pypi:{re.sub(r'[-_.]+', '-', found.group(1)).lower()}" if found else None
+    if host == "static.crates.io" and segments[0] == "crates" and len(segments) == 3:
+        return f"cargo:{segments[1].lower()}"
+    return None
+
+
 def brew_records(
     formulas: list[dict], casks: list[dict], installs: dict, repo_parse: parsing.RepoResolver
 ) -> list[list]:
     """Build plain records from formula.json and cask.json: (name, description, repository,
-    installs in 30 days, kind). `installs` is {"formula": analytics, "cask": analytics}, each with
-    an `items` list; `repo_parse` resolves repository addresses."""
+    installs in 30 days, kind, source package of a formula). `installs` is {"formula": analytics,
+    "cask": analytics}, each with an `items` list; `repo_parse` resolves repository addresses."""
     counts = {
         kind: {
             item.get(kind): _number(item.get("count"))
@@ -46,17 +78,18 @@ def brew_records(
     for formula in formulas:
         urls = formula.get("urls") or {}
         addresses = ((urls.get("head") or {}).get("url"), formula.get("homepage"))
-        repo = _repo(repo_parse, *addresses, (urls.get("stable") or {}).get("url"))
+        stable = (urls.get("stable") or {}).get("url")
+        repo = _repo(repo_parse, *addresses, stable)
         formula_installs = counts["formula"].get(formula["name"], 0)
+        source = source_package(stable)
         records.append(
-            [formula["name"], formula.get("desc") or "", repo, formula_installs, "formula"]
+            [formula["name"], formula.get("desc") or "", repo, formula_installs, "formula", source]
         )
     for cask in casks:
         repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
         cask_name = " ".join([cask["token"], *(cask.get("name") or [])])
-        records.append(
-            [cask_name, cask.get("desc") or "", repo, counts["cask"].get(cask["token"], 0), "cask"]
-        )
+        cask_installs = counts["cask"].get(cask["token"], 0)
+        records.append([cask_name, cask.get("desc") or "", repo, cask_installs, "cask", None])
     return records
 
 
@@ -93,7 +126,7 @@ def search_local(
 def brew_candidate(record: list, rank: int) -> dict:
     """Build a candidate from a local search record: named by its GitHub repository if any (so it
     merges), else by the formula page. Installs are usage evidence (`brew_installs`)."""
-    name, description, repo, installs, kind = record
+    name, description, repo, installs, kind = record[:5]
     short = name.split()[0]
     page = f"{BREW}/{kind}/{short}"
     candidate = parsing.empty_candidate(
@@ -106,6 +139,29 @@ def brew_candidate(record: list, rank: int) -> dict:
         "packaged_in": [f"brew {kind}"],
         "rrf": ranking.rrf(rank),
     }
+
+
+def one_row(candidates: list[dict]) -> list[dict]:
+    """One row per tool: the row of a formula that a repository row installs with (its Homebrew
+    package, from the index) leaves, and that row takes its facts (installs, sources). Nothing
+    else moves."""
+    owners = {
+        str(package["name"]).lower(): row
+        for row in reversed(candidates)  # the first row that has it wins
+        if parsing.is_repo(row["name"])
+        for package in row.get("packages") or ()
+        if package["manager"] == "brew" and package.get("confirmed_by") == "homebrew"
+    }
+    kept = []
+    for row in candidates:
+        owner = owners.get(row["name"].lower())
+        if owner is None or row["url"] != f"{BREW}/formula/{row['name']}":
+            kept.append(row)
+            continue
+        parsing.fill(owner, row)
+        parsing.merge_texts(owner, row)
+        owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
+    return kept
 
 
 def advisory_note(candidate: dict) -> list[str]:

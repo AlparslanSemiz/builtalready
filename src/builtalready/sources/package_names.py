@@ -79,6 +79,7 @@ def _write(
             found += answer.result()
         except errors.ERRORS as error:
             unavailable[f"packages/{candidate['name']}"] = errors.reason_of(error)[:120]
+        found = _built_from(found, brewed) + found  # Homebrew first (`ownership.in_order`)
         if found:
             candidate["packages"] = ownership.in_order(found, candidate["name"])
 
@@ -100,20 +101,36 @@ def _images(
 
 
 def _homebrew_names() -> dict[str, Package]:
-    """Repository (lower case) → its most installed formula or cask."""
+    """Repository (lower case) → its most installed formula or cask; and a confirmed registry
+    package (`npm:likec4`, `packages.source_package`) → the most installed formula built from
+    it."""
     try:
         records, _ = homebrew.brew_index()
     except Unavailable:
         return {}
-    return {
-        repo.lower(): {
+    names: dict[str, Package] = {}
+    for name, _, repo, _, kind, *rest in sorted(records, key=lambda record: record[3]):
+        package: Package = {
             "manager": "brew" if kind == "formula" else "brew --cask",
             "name": name.split()[0],  # a cask record also holds its display names
             "confirmed_by": "homebrew",
         }
-        for name, _, repo, _, kind in sorted(records, key=lambda record: record[3])
-        if repo
-    }
+        for key in (repo, *rest[:1]):  # a record of an older cache has no source package
+            if key:
+                names[key.lower()] = package
+    return names
+
+
+def _built_from(found: list[Package], brewed: dict[str, Package]) -> list[Package]:
+    """The formula built from a confirmed package of the repository, if it has no formula yet."""
+    if any(package["manager"] in ownership.HOMEBREW for package in found):
+        return []
+    keys = [
+        f"{package['manager']}:{ownership.normal(package['manager'], package['name'])}"
+        for package in found
+        if package["confirmed_by"] and package["manager"] in ("npm", "pypi", "cargo")
+    ]
+    return next(([brewed[key]] for key in keys if key in brewed), [])
 
 
 def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list[Package]:

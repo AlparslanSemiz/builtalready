@@ -17,7 +17,7 @@ from builtalready.infra.net import Unavailable
 from builtalready.sources import homebrew
 from tests.platforms import POSIX_MODES, WINDOWS
 
-RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula"]]
+RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula", None]]
 
 
 def no_network():

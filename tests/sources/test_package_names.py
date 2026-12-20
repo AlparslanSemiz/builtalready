@@ -8,6 +8,7 @@ import pytest
 
 from builtalready.core import packages, quality, verdict
 from builtalready.infra.net import Http, Unavailable
+from builtalready.search import last_order
 from builtalready.sources import github_files, homebrew, package_names, remote_search
 
 DEPS = "https://api.deps.dev/v3/systems"
@@ -136,6 +137,37 @@ def test_homebrew_gives_its_most_installed_formula(world):
     brew = [["a", "", "O/A", 9, "formula"], ["a@1", "", "o/a", 1, "formula"]]
     world({}, "", {}, brew)
     assert _run(_candidate())[0] == [{"manager": "brew", "name": "a", "confirmed_by": "homebrew"}]
+
+
+def _formula_row(name, installs):
+    """The row of a formula without a GitHub repository, as the Homebrew source names it."""
+    record = [name, "Architecture tool", None, installs, "formula", f"npm:{name}"]
+    return packages.brew_candidate(record, 1) | {"sources": ["homebrew"]}
+
+
+def test_a_formula_built_from_the_confirmed_package_is_the_same_tool_and_its_row_leaves(world):
+    """likec4/likec4 at place 2 and the formula `likec4` (homepage likec4.dev, built from the npm
+    tarball) at place 3 were one tool shown twice."""
+    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}),
+          [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip
+    first, repo = _candidate(name="x/first", sources=["s"]), _candidate(sources=["github-search"])
+    rows = [first, repo, _formula_row("likec4", 70), _candidate(name="x/last", sources=["s"])]
+    package_names.add(rows, {})
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=False)  # the last step of a quick search
+    assert [row["name"] for row in result["candidates"]] == ["x/first", "o/a", "x/last"]
+    assert repo["packages"][0] == {"manager": "brew", "name": "likec4", "confirmed_by": "homebrew"}
+    assert (repo["brew_installs"], repo["packaged_in"]) == (70, ["brew formula"])
+    assert repo["sources"] == ["github-search", "homebrew"]
+
+
+def test_a_formula_of_the_same_name_without_that_confirmed_package_stays_its_own_row(world):
+    """A namesake: the package of the same name only claims the repository, so it is no evidence."""
+    world({}, "Build it from source.", _registry({"npm/a": "o/a"}),
+          [["a", "", None, 9, "formula", "npm:a"]])  # fmt: skip
+    rows = [_candidate(package=("a", "1.0.0"), ecosystem="npm", sources=[]), _formula_row("a", 9)]
+    package_names.add(rows, {})
+    assert [row["name"] for row in packages.one_row(rows)] == ["o/a", "a"]
 
 
 def test_missing_downloads_come_from_the_registry_itself(world):

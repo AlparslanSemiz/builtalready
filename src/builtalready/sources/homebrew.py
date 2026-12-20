@@ -51,22 +51,29 @@ def _is_list(text: str) -> bool:
         return False
 
 
+def _is_current(records: list) -> bool:
+    """Written by this version? An older one wrote records without the source package."""
+    return all(len(record) >= packages.FIELDS for record in records[:1])
+
+
 def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
     """Records and note of the cache entry `name` (the note is None if it is fresh). If the entry
-    is older than a day, missing or broken (it is deleted), `download()` is tried; on a network
-    error an entry of at most `LIFETIME` comes back with a "stale" note. If the cache cannot be
-    written, the downloaded records still come back with a note (`disk_cache.write`)."""
+    is older than a day, written by an older version, missing or broken (it is deleted),
+    `download()` is tried; on a network error an entry of at most `LIFETIME` comes back with a
+    "stale" note. If the cache cannot be written, the downloaded records still come back with a
+    note (`disk_cache.write`)."""
     path = cache_dir() / f"{name}.json"
     record = disk_cache.read(path, LIFETIME, _is_list)
-    if record is not None and record[1] < REFRESH:
-        return read_json(record[0], kind=list), None
+    kept = read_json(record[0], kind=list) if record is not None else []
+    if record is not None and record[1] < REFRESH and _is_current(kept):
+        return kept, None
     try:
         records = download()
     except Unavailable:
         if record is None:
             raise
-        stale = f"stale: {int(record[1] // DAY)} days (could not be refreshed)"
-        return read_json(record[0], kind=list), stale
+        older = "" if _is_current(kept) else ", older format"
+        return kept, f"stale: {int(record[1] // DAY)} days{older} (could not be refreshed)"
     return records, disk_cache.write(path, json.dumps(records, ensure_ascii=False)) or None
 
 
