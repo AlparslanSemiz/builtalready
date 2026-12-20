@@ -167,7 +167,40 @@ def test_a_formula_of_the_same_name_without_that_confirmed_package_stays_its_own
           [["a", "", None, 9, "formula", "npm:a"]])  # fmt: skip
     rows = [_candidate(package=("a", "1.0.0"), ecosystem="npm", sources=[]), _formula_row("a", 9)]
     package_names.add(rows, {})
-    assert [row["name"] for row in packages.one_row(rows)] == ["o/a", "a"]
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=False)
+    assert [row["name"] for row in result["candidates"]] == ["o/a", "a"]
+
+
+def test_the_package_step_of_a_judged_search_adds_no_formula_from_a_source_package(world):
+    """A judged search reads packages (`pipeline._score`, `judge._risk`) but has no last order:
+    there the repository row must not show the formula whose own row stays."""
+    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}),
+          [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip
+    repo = _candidate()
+    package_names.add([repo], {})
+    assert repo["packages"] == [{"manager": "npm", "name": "likec4", "confirmed_by": "manifest"}]
+
+
+def test_a_repository_row_that_moves_into_the_first_ten_late_still_takes_its_formula(monkeypatch):
+    """It gets its packages only in the last order; the join must see them."""
+    small = [_candidate(name=f"x/s{i}", stars=5, sources=["s"], match="yes") for i in range(10)]
+    repo = _candidate(sources=["github-search"], match="yes")
+    rows = [*small, repo, _formula_row("a", 9) | {"match": "yes"}]
+
+    def add(candidates, _notes):
+        for row in candidates:
+            row["packages"] = [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+
+    monkeypatch.setattr(package_names, "add", add)
+    monkeypatch.setattr(package_names, "built_from", lambda: {"npm:a": ["a"]})
+    monkeypatch.setattr(last_order.enrich, "was_read", lambda _: True)
+    monkeypatch.setattr(last_order.deps_dev, "score_all", lambda *_: None)
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=True)
+    assert [row["name"] for row in result["candidates"]][:1] == ["o/a"]
+    assert "a" not in [row["name"] for row in result["candidates"]]
+    assert repo["packages"][0]["manager"] == "brew"
 
 
 def test_missing_downloads_come_from_the_registry_itself(world):

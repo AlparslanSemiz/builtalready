@@ -39,7 +39,8 @@ people come last.
       there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model. One tool shown twice
       (its repository and a Homebrew formula without one) stood in 2 of 1,207 stored first tens and in 2 of 32 real
       searches, each time in a top 3 (fixed: the formula merges only when it is built from the repository's confirmed
-      package; 0 in a rerun, 10 pairs merged in 64 searches, all the same tool, no hit lost)
+      package; 0 in a rerun, 10 pairs merged in 64 searches, all the same tool, no hit lost). Open: a judged search
+      does not join them (0 of 107 stored deep first tens hold such a pair)
 - [ ] Descriptions that the list shows are the best one known. Open since the kept description (20 December 2026):
       a row from a curated list keeps its description but its words are not in `text`, which the lexical relevance
       reads (the model's relevance check does see them); merges of two rows in `enrich.refresh` (moved repository),

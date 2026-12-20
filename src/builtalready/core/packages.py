@@ -10,20 +10,22 @@ merges with other sources. Being packaged, and the install count, are evidence o
 Many formulas build from a registry package (`registry.npmjs.org/likec4/-/likec4-1.0.tgz`) and name
 only the project's own site: the record keeps that package (`source_package`). A repository row
 whose confirmed package it is installs with the formula, and the formula's own row leaves
-(`one_row`). A formula's homepage is no such evidence: sibling repositories share one (all of
-`CycloneDX/*` give cyclonedx.org)."""
+(`one_row`, quick search only). A formula's homepage is no such evidence: sibling repositories
+share one (all of `CycloneDX/*` give cyclonedx.org)."""
 
 import math
 import re
 import urllib.parse
 
-from builtalready.core import parsing, ranking
+from builtalready.core import ownership, parsing, ranking
+from builtalready.core.output_types import Package
 
 # weighted relevance threshold (lower for more than three terms); most candidates returned
 THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
 BREW = "https://formulae.brew.sh"
-FIELDS = 6  # name, description, repository, installs, kind, source package (older caches: 5)
 SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
+VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: no clear name
+BUILT_FROM = ("npm", "pypi", "cargo")
 
 
 def _repo(repo_parse: parsing.RepoResolver, *addresses: object) -> str | None:
@@ -36,6 +38,13 @@ def _number(text: object) -> int:
     """Return an analytics count ("120,345") as an integer, or 0 if it cannot be read."""
     digits = re.sub(r"[,.]", "", str(text))
     return int(digits) if digits.isdigit() else 0
+
+
+def _sdist_name(file: str) -> str | None:
+    """The package name of a PyPI source file, or None when it is not clear (a wrong name is
+    worse than none)."""
+    found = SDIST.fullmatch(file)
+    return found.group(1) if found and not VERSION_END.search(found.group(1)) else None
 
 
 def source_package(url: object) -> str | None:
@@ -54,8 +63,8 @@ def source_package(url: object) -> str | None:
         is_tarball = len(segments) == end + 2 and segments[end] == "-"
         return "npm:" + "/".join(segments[:end]).lower() if is_tarball else None
     if host in ("files.pythonhosted.org", "pypi.io", "pypi.org") and segments[0] == "packages":
-        found = SDIST.fullmatch(segments[-1])
-        return f"pypi:{re.sub(r'[-_.]+', '-', found.group(1)).lower()}" if found else None
+        name = _sdist_name(segments[-1])
+        return f"pypi:{ownership.normal('pypi', name)}" if name else None
     if host == "static.crates.io" and segments[0] == "crates" and len(segments) == 3:
         return f"cargo:{segments[1].lower()}"
     return None
@@ -141,18 +150,36 @@ def brew_candidate(record: list, rank: int) -> dict:
     }
 
 
-def one_row(candidates: list[dict]) -> list[dict]:
-    """One row per tool: the row of a formula that a repository row installs with (its Homebrew
-    package, from the index) leaves, and that row takes its facts (installs, sources). Nothing
-    else moves."""
-    owners = {
-        str(package["name"]).lower(): row
-        for row in reversed(candidates)  # the first row that has it wins
-        if parsing.is_repo(row["name"])
-        for package in row.get("packages") or ()
-        if package["manager"] == "brew" and package.get("confirmed_by") == "homebrew"
-    }
-    kept = []
+def _formulas_of(candidates: list[dict], built: dict[str, list[str]]) -> dict[str, dict]:
+    """Formula name (lower case) → the first repository row that installs with it: by the
+    Homebrew package it has, or by a confirmed package that formulas are built from (`built`:
+    `npm:likec4` → formula names, most installed first). Such a row without a Homebrew package
+    gets the most installed one."""
+    owners: dict[str, dict] = {}
+    for row in candidates:
+        if not parsing.is_repo(row["name"]) or not row.get("packages"):
+            continue
+        found = row["packages"]
+        names = [str(p["name"]) for p in found if p["manager"] == "brew" and p["confirmed_by"]]
+        keys = [
+            f"{p['manager']}:{ownership.normal(p['manager'], p['name'])}"
+            for p in found
+            if p["confirmed_by"] and p["manager"] in BUILT_FROM
+        ]
+        formulas = next((built[key] for key in keys if key in built), [])
+        if formulas and not any(p["manager"] in ownership.HOMEBREW for p in found):
+            brew: Package = {"manager": "brew", "name": formulas[0], "confirmed_by": "homebrew"}
+            row["packages"] = ownership.in_order([brew, *found], row["name"])
+        for name in [*names, *formulas]:
+            owners.setdefault(name.lower(), row)
+    return owners
+
+
+def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
+    """One row per tool: the row of a formula that a repository row installs with
+    (`_formulas_of`) leaves, and that row takes its facts (installs, sources) and keeps its own
+    place, also when the formula's row stood before it. Nothing else moves."""
+    owners, kept = _formulas_of(candidates, built), []
     for row in candidates:
         owner = owners.get(row["name"].lower())
         if owner is None or row["url"] != f"{BREW}/formula/{row['name']}":

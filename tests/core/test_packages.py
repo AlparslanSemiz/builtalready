@@ -87,3 +87,14 @@ def test_long_sentence_needs_two_terms_and_has_a_lower_threshold():
     filler = [_k(f"f{i}", "apple banana") for i in range(10)]
     records = [_k("single", "quantum"), _k("good", "quantum zebra"), _k("common", "apple banana")]
     assert _search(records + filler, "quantum zebra apple banana") == ["good"]
+
+
+def test_a_formula_row_before_its_repository_row_leaves_and_the_repository_keeps_its_place():
+    formula = packages.brew_candidate(["a", "", None, 9, "formula", "npm:a"], 1) | {"sources": []}
+    npm = {"manager": "npm", "name": "a", "confirmed_by": "manifest"}
+    other, repo = (
+        {"name": "x/b", "url": "", "sources": []},
+        {"name": "o/a", "url": "", "sources": [], "packages": [npm]},
+    )
+    found = packages.one_row([formula, other, repo], {"npm:a": ["a", "a@1"]})
+    assert found == [other, repo] and repo["packages"][0]["name"] == "a"

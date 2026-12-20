@@ -45,44 +45,42 @@ def download_brew() -> list[list]:
 
 
 def _is_list(text: str) -> bool:
+    """A list of records (lists)? Anything else is a broken cache entry."""
     try:
-        return isinstance(read_json(text, kind=list), list)
+        records = read_json(text, kind=list)
     except Unavailable:
         return False
-
-
-def _is_current(records: list) -> bool:
-    """Written by this version? An older one wrote records without the source package."""
-    return all(len(record) >= packages.FIELDS for record in records[:1])
+    return isinstance(records, list) and all(isinstance(record, list) for record in records)
 
 
 def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
     """Records and note of the cache entry `name` (the note is None if it is fresh). If the entry
-    is older than a day, written by an older version, missing or broken (it is deleted),
-    `download()` is tried; on a network error an entry of at most `LIFETIME` comes back with a
-    "stale" note. If the cache cannot be written, the downloaded records still come back with a
-    note (`disk_cache.write`)."""
+    is older than a day, missing or broken (it is deleted), `download()` is tried; on a network
+    error an entry of at most `LIFETIME` comes back with a "stale" note. If the cache cannot be
+    written, the downloaded records still come back with a note (`disk_cache.write`)."""
     path = cache_dir() / f"{name}.json"
     record = disk_cache.read(path, LIFETIME, _is_list)
-    kept = read_json(record[0], kind=list) if record is not None else []
-    if record is not None and record[1] < REFRESH and _is_current(kept):
-        return kept, None
+    if record is not None and record[1] < REFRESH:
+        return read_json(record[0], kind=list), None
     try:
         records = download()
     except Unavailable:
         if record is None:
             raise
-        older = "" if _is_current(kept) else ", older format"
-        return kept, f"stale: {int(record[1] // DAY)} days{older} (could not be refreshed)"
+        stale = f"stale: {int(record[1] // DAY)} days (could not be refreshed)"
+        return read_json(record[0], kind=list), stale
     return records, disk_cache.write(path, json.dumps(records, ensure_ascii=False)) or None
 
 
+# the index file of this record format: `brew.json` holds the five-field records that earlier
+# versions read, so going back to one of them still works; it is neither read nor removed here
+INDEX = "brew-2"
 BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 
 @functools.cache
 def _brew_index() -> tuple[list, str | None]:
-    return cached("brew", download_brew)
+    return cached(INDEX, download_brew)
 
 
 def brew_index() -> tuple[list, str | None]:

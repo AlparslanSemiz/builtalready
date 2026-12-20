@@ -70,13 +70,14 @@ def test_a_long_description_stays_within_the_github_description_limit():
     assert len(packages.brew_candidate(long, 1)["text"]) <= parsing.DESCRIPTION_MAX + 2
 
 
-def test_a_cache_of_an_older_version_is_renewed_and_without_a_network_still_serves(directory):
-    """Its records have no source package: renewed at once; offline they serve, marked stale."""
-    older = [["likec4", "Architecture tool", None, 70, "formula"]]
-    homebrew.cached("brew", lambda: older)
-    note = "stale: 0 days, older format (could not be refreshed)"
-    assert homebrew.cached("brew", no_network) == (older, note)
-    assert homebrew.cached("brew", lambda: RECORD) == (RECORD, None)
+def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(directory, monkeypatch):
+    """Its five-field records stay for that version, so going back to it still works."""
+    directory.mkdir(parents=True)
+    older = directory / "brew.json"
+    older.write_text('[["likec4", "Architecture tool", null, 70, "formula"]]', encoding="utf-8")
+    monkeypatch.setattr(homebrew, "download_brew", lambda: RECORD)
+    assert homebrew._brew_index.__wrapped__() == (RECORD, None)  # the tests stub `brew_index`
+    assert older.read_text(encoding="utf-8").startswith('[["likec4"')
 
 
 def test_the_source_package_is_read_only_from_a_registry_release_file():
@@ -92,3 +93,4 @@ def test_the_source_package_is_read_only_from_a_registry_release_file():
     )
     assert read("https://static.crates.io/crates/ripgrep/ripgrep-14.0.0.crate") == "cargo:ripgrep"
     assert read("https://example.com/registry.npmjs.org/a/-/a-1.tgz") is None
+    assert read("https://files.pythonhosted.org/packages/8e/25/foo-1.0.0-1.tar.gz") is None
