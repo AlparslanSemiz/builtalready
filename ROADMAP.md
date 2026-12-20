@@ -36,9 +36,6 @@ people come last.
       exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the next sealed set
       is written and waits for a change that needs it. It could not be built from needs that no model answers by name:
       there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
-- [ ] A description from another source (a registry, a list) is lost when GitHub has none: the guard in `enrich_all`
-      that should keep it never worked. Restoring it changed the order in 2 of 14 searches, so it needs its own
-      before/after measurement
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
@@ -78,6 +75,13 @@ The maintainer decides together with the results below; no version is called 1.0
 - [ ] A new user gets a useful answer within five minutes
 
 ## Measured and decided against
+- Keeping a description from another source (a registry, a list) when GitHub has none (20 December 2026): `enrich_all`
+  replaced it with `?` for 71 of 1,389 rows read in 24 searches, none of them in a first ten; in a paired run on two
+  sets with an answer key (60 questions) 3 such rows stood in a first ten on main and 0 with the fix, and no top-3 or
+  top-10 hit changed. Two limits written before the run were missed, both by the measure and not by the code: exit
+  codes per question (8 of 60 swapped exit 3 for "GitHub quota waits used up", in both directions, same totals) and
+  GitHub reads (+49 % on one set, because the measure did not count rows read by GraphQL and main ran that set first).
+  So nothing was merged; the fix (branch `kept-description`) needs a new run with limits that separate quota and cache
 - Small repositories without a push in two years, and those with fewer than 10 stars: half a million old rows with 10 to 49
   stars hold none of 929 accepted tools; rows under 10 stars would cost 0.5 to 1.7 GB for at most 5
 - Show HN as its own source: none of the 10 tools behind 14 missed questions has a Show HN post; the live Hacker News
