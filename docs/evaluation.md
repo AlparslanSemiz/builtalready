@@ -214,6 +214,15 @@ what the model names (does the repository exist, is it the one that was meant, i
 and the proof of conditions. A sealed set therefore decides mainly on harm, and what a change gains has to be counted
 on the list itself: a gone repository, a copy or a namesake among the first ten.
 
+A description from another source that GitHub lacks (20 December 2026): `enrich_all` replaced it with `?` for 71 of
+1,389 rows read in 24 searches. The fix was measured twice, main against the fix on `real-use-2026-w51` and
+`sealed-test-3`, limits written down before each run. The first run held its limits on the lists (no top-3 or top-10
+hit lost; first-ten rows with a lost description 3 to 0) but missed two limits on side effects that it measured badly:
+exit codes compared question by question while three searches shared GitHub's search quota, and GitHub reads that left
+out rows read by GraphQL and so depended on which arm met a cold cache. The second run, one search at a time and each
+arm on its own copy of the same cache, held all four: no hit lost, lost descriptions 193 to 0 and first-ten rows with
+one 4 to 0 in 74 searches, no exit code of the fix that main did not have, 862 GitHub requests in both arms.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

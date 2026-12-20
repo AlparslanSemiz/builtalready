@@ -18,6 +18,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   standard error and means exit code 1. Before, the README asked to copy the two files by hand. The package now carries
   the skill and the hooks (built with hatchling, from their places in the repository; git keeps one copy).
 
+### Fixed
+- A description from a package registry, a list or the web stays when the GitHub repository has none; before, the row
+  showed `?` (5 % of the rows completed from GitHub in 24 measured searches). GitHub's own description still comes first.
+
 ## [0.9.2] - 2026-12-19
 
 ### Fixed

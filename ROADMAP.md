@@ -37,9 +37,6 @@ people come last.
       exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the next sealed set
       is written and waits for a change that needs it. It could not be built from needs that no model answers by name:
       there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
-- [ ] A description from another source (a registry, a list) is lost when GitHub has none: the guard in `enrich_all`
-      that should keep it never worked. Restoring it changed the order in 2 of 14 searches, so it needs its own
-      before/after measurement
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
