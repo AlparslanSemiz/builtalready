@@ -36,7 +36,10 @@ people come last.
       lists), 9 namesakes or copies in the top 10 of 125 searches and none in a top 3. The misses of the finished
       exams are studied (15 of 19 were defects of the answer key, see `docs/evaluation.md`), and the next sealed set
       is written and waits for a change that needs it. It could not be built from needs that no model answers by name:
-      there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model
+      there were 2 in 128 drafts, so finding a name is rarely what the search adds to a model. One tool shown twice
+      (its repository and a Homebrew formula without one) stood in 2 of 1,207 stored first tens and in 2 of 32 real
+      searches, each time in a top 3 (fixed: the formula merges only when it is built from the repository's confirmed
+      package; 0 in a rerun, 10 pairs merged in 64 searches, all the same tool, no hit lost)
 - [ ] A description from another source (a registry, a list) is lost when GitHub has none: the guard in `enrich_all`
       that should keep it never worked. Restoring it changed the order in 2 of 14 searches, so it needs its own
       before/after measurement

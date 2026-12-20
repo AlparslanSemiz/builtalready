@@ -18,6 +18,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   standard error and means exit code 1. Before, the README asked to copy the two files by hand. The package now carries
   the skill and the hooks (built with hatchling, from their places in the repository; git keeps one copy).
 
+### Fixed
+- One tool no longer stands twice in a quick search: as its repository and as a name-only row of a Homebrew formula
+  whose homepage is the project's own site (`likec4/likec4` at 2 and `likec4` at 3). The Homebrew index now keeps the
+  registry package that a formula is built from (an npm tarball, a PyPI source file, a crate); a repository row whose
+  confirmed package it is shows the formula (`brew:likec4`, confirmed by the Homebrew index), and the formula's row
+  leaves and gives it its installs. A name or a shared homepage is no evidence: `iperf` (iperf2) stays beside
+  `esnet/iperf` (iperf3). An index cache of an older version is downloaded again; offline it is used with the note
+  "older format".
+
 ## [0.9.2] - 2026-12-19
 
 ### Fixed
