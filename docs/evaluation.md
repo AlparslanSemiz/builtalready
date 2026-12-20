@@ -398,8 +398,9 @@ author, and a question counts as a hit only if the tool is on its accepted list.
 ### One row per tool, 20 December 2026
 
 A Homebrew formula whose head, homepage or source address is on GitHub has always merged with its repository row; one
-without such an address now merges in a quick search when its stable URL is the release file of a package that the
-repository confirms. The formula's homepage was tried on paper and rejected, because sibling repositories share one
+without such an address now merges in a search without the judge (the judge runs in `--deep` unless
+`BUILTALREADY_JUDGE=0`, and in any search with `BUILTALREADY_JUDGE=1`) when its stable URL is the release file of a
+package that the repository confirms. The formula's homepage was tried on paper and rejected, because sibling repositories share one
 (108 wrong pairs over the index and 6,109 cached repositories). Paired run, main then branch, one search at a time: 0
 of 3 reruns showed a tool twice (main: 2), the namesake `iperf` stayed apart, all 10 pairs merged in 64 searches were
 the same tool, and `real-use-2026-w51` and `sealed-test-3` lost no top-3 or top-10 hit (10/10 and 42/42 on both arms).

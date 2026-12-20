@@ -45,12 +45,15 @@ def download_brew() -> list[list]:
 
 
 def _is_list(text: str) -> bool:
-    """A list of records (lists)? Anything else is a broken cache entry."""
+    """A list of records of this format (lists of `packages.FIELDS`)? Anything else is a broken
+    cache entry."""
     try:
         records = read_json(text, kind=list)
     except Unavailable:
         return False
-    return isinstance(records, list) and all(isinstance(record, list) for record in records)
+    return isinstance(records, list) and all(
+        isinstance(record, list) and len(record) == packages.FIELDS for record in records
+    )
 
 
 def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:

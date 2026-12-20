@@ -147,11 +147,14 @@ def _formula_row(name, installs):
 
 def test_a_formula_built_from_the_confirmed_package_is_the_same_tool_and_its_row_leaves(world):
     """likec4/likec4 at place 2 and the formula `likec4` (homepage likec4.dev, built from the npm
-    tarball) at place 3 were one tool shown twice."""
-    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}),
-          [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip
+    tarball) at place 3 were one tool shown twice. A less installed formula of the same package
+    (`likec4@1`, first here) leaves too; the row shows the most installed one and its installs."""
+    brew = [["likec4", "", None, 70, "formula", "npm:likec4"],
+            ["likec4@1", "", None, 3, "formula", "npm:likec4"]]  # fmt: skip
+    world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}), brew)
     first, repo = _candidate(name="x/first", sources=["s"]), _candidate(sources=["github-search"])
-    rows = [first, repo, _formula_row("likec4", 70), _candidate(name="x/last", sources=["s"])]
+    older, formula = _formula_row("likec4@1", 3), _formula_row("likec4", 70)
+    rows = [older, first, repo, formula, _candidate(name="x/last", sources=["s"])]
     package_names.add(rows, {})
     result = {"candidates": rows, "unavailable": {}}
     last_order.apply(result, depsdev=False)  # the last step of a quick search

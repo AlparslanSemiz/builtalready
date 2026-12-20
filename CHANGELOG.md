@@ -26,7 +26,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   Homebrew index)`), and the rows of the formulas built from it leave and give it their installs. A name or a shared
   homepage is no evidence: `iperf` (iperf2) stays beside `esnet/iperf` (iperf3). The pair can still show when the
   repository row's package is not confirmed (only the first ten rows and the rows that move into them are read) and in
-  a judged search (`--deep`, `--job`, `BUILTALREADY_JUDGE`), which is unchanged. The index has a new file
+  a judged search (`--deep` unless `BUILTALREADY_JUDGE=0`, or any search with `BUILTALREADY_JUDGE=1`), which is
+  unchanged. The index has a new file
   (`cache/brew-2.json`); `brew.json` stays for earlier versions, so going back to one still works.
 - A description from a package registry (npm, crates.io, Homebrew), a curated list, the hub index or the catalog stays
   when the GitHub repository has none; before, the row showed `?` (5 % of the rows completed from GitHub in 24 measured

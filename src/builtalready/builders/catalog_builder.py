@@ -52,7 +52,7 @@ def name_split(name: str) -> str | None:
 def brew_mapping(records: Iterable[list]) -> dict[str, str]:
     """Map the repository name (lower case) to its description from the Homebrew records.
 
-    A record is (name, description, repository, install, kind)."""
+    A record is (name, description, repository, installs, kind, source package)."""
     described: dict[str, str] = {}
     for name, description, repo, *_ in records:
         if repo:

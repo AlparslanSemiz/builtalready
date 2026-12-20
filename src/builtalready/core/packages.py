@@ -23,6 +23,7 @@ from builtalready.core.output_types import Package
 # weighted relevance threshold (lower for more than three terms); most candidates returned
 THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
 BREW = "https://formulae.brew.sh"
+FIELDS = 6  # name, description, repository, installs, kind, source package
 SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
 VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: no clear name
 BUILT_FROM = ("npm", "pypi", "cargo")
@@ -185,7 +186,9 @@ def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
         if owner is None or row["url"] != f"{BREW}/formula/{row['name']}":
             kept.append(row)
             continue
-        parsing.fill(owner, row)
+        shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
+        installs = {} if row["name"].lower() == str(shown).lower() else {"brew_installs": None}
+        parsing.fill(owner, row | installs)  # the installs of the formula that is shown
         parsing.merge_texts(owner, row)
         owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
     return kept
