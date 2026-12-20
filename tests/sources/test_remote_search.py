@@ -184,3 +184,22 @@ def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypa
     assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
     assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
     assert candidates["o/alive"]["stars"] == 7 and "repos/o/dead" in unavailable
+
+
+def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
+    """A registry's or a list's description stays when the repo has none on GitHub; GitHub's own
+    description still replaces it."""
+    described = {"o/bare": None, "o/own": "GitHub's words"}
+    monkeypatch.setattr(
+        remote_search,
+        "read_github",
+        lambda path, *_a, **_k: json.dumps(
+            {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
+        ),
+    )
+    candidates = {name: parsing.empty_candidate(name, "") for name in described}
+    for candidate in candidates.values():
+        candidate["description"] = "the registry's words"
+    enrich.enrich_all(candidates, {})
+    assert candidates["o/bare"]["description"] == "the registry's words"
+    assert candidates["o/own"]["description"] == "GitHub's words"

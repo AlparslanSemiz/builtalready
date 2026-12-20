@@ -82,8 +82,6 @@ class Verification:
                 continue
             # live metrics came: the stale catalog value is not needed
             candidate.pop("catalog", None)
-            if candidate["description"] == "?":  # no description on GitHub: the channel's stays
-                candidate["description"] = examined[old].get("description", "?")
             if candidate["name"].lower() != old:
                 candidate["old_name"] = old
                 self.alias.setdefault(candidate["name"].lower(), set()).add(old)

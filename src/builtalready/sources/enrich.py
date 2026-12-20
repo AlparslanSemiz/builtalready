@@ -52,10 +52,13 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
 
 
 def _take(candidate: parsing.Candidate, fresh: parsing.Candidate) -> None:
-    """The repo's measures over the row (its description too, as before); its text only adds,
-    its release date only raises the known one."""
+    """The repo's measures over the row (its description too, unless GitHub has none: then the
+    known one stays); its text only adds, its release date only raises the known one."""
     kept = ("sources", "scorecard", "text", "last_release", "github_release")
+    known = candidate.get("description", "?")
     candidate.update({key: value for key, value in fresh.items() if key not in kept})
+    if candidate["description"] == "?":
+        candidate["description"] = known
     releases.from_github(candidate, fresh["github_release"])
     candidate["text"] = f"{fresh['text']} {candidate.get('text') or ''}"
 
