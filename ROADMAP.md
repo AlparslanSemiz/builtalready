@@ -27,7 +27,11 @@ people come last.
       right tool first in 10 of 10. Fixed from those results: a repository that hardly anybody uses no longer stands
       between used tools of its group, and a search no longer waits without limit for GitHub's quota when other
       searches on the same login use it up (one quick search had taken 39 minutes; now at most 65 s of waiting, then
-      an answer that says what is missing)
+      an answer that says what is missing). The second ten (searches of 18 to 20 December 2026): the right tool first
+      in 9 of 10 and in the top 3 in 10 of 10. The one that was not first is a tool whose repositories have 1 to 4
+      stars: the quick search listed a namesake of it at place 6 and another accepted tool at place 2, the deep search
+      listed four of its repositories at places 2 to 5. Both causes are counted below (rows under 10 stars, namesakes
+      of a name that the model gives), so nothing was changed
 
 ## Verdicts you can trust
 - [ ] What a list shows is right: no repository among the first ten that is gone, a copy or a namesake of the tool
