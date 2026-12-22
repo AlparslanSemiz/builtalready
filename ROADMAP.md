@@ -13,8 +13,9 @@ people come last.
       install the plugin in his agent profiles: a project carries the tool in its own two files instead. Measured on twelve tasks (19 December 2026): the MCP server alone 0 of 9, with a
       line in the project's `CLAUDE.md` 3 of 9, the skill in the project with that line 2 of 9; the skill and the
       plugin's hooks in the project's own `.claude/` 8 of 9 (the plugin: 9 of 9). So one project can carry the tool in two
-      files, and `builtalready init` writes them (and updates them after an update of the tool). Open: it runs in
-      each new project (from its template or at its first session)
+      files, and `builtalready init` writes them (and updates them after an update of the tool). The maintainer's project
+      template now runs `builtalready init .` in its setup step when the command is installed (22 December 2026).
+      Open: that template has to be released, and projects that start without it still need the command once
 - [ ] Know what was really used. The first 37 real searches hold no recorded choice; with the plugin, agents recorded
       it in 9 of 28 trial runs, although the skill asks for it. Built: the plugin reminds at the end of a turn that
       searched and noted no choice (a choice noted in 9 of 9 trial runs, 2 of 9 before; in sessions of two turns the note
