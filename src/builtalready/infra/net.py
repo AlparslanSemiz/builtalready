@@ -17,6 +17,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from builtalready.core.parsing import well_formed
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
 from builtalready.infra.net_opener import DEADLINE, OPENER
@@ -274,11 +275,16 @@ def _gh_reason(error: BaseException) -> str:
     return " ".join(str(getattr(error, "stderr", "") or error).split())
 
 
+SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
 def read_json(text: str, kind: type = dict) -> Any:  # the caller checks the shape of the body
     """Parse a JSON answer that must be a `kind` (object or list). An answer that cannot be
     parsed or has another type is `Unavailable`."""
     try:
         data = json.loads(text)
+        if SURROGATE.search(text):  # a lone one cannot be written as UTF-8 later
+            data = json.loads(well_formed(json.dumps(data, ensure_ascii=False)))
     except (ValueError, RecursionError) as error:  # deep nesting too (one source drops)
         raise Unavailable("could not parse the JSON") from error
     if not isinstance(data, kind):

@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import evidence, github_facts, judging, spec_rules, verdict
+from builtalready.core import disputes, evidence, github_facts, judging, proof, spec_rules, verdict
 
 ABOUT = "A link checker for docs."
 JOB = {"c": 1, "s": "met", "q": "A link checker for docs"}
@@ -380,7 +380,9 @@ def test_topics_never_overrule_the_judge_about_the_job():
         assert judging.proven(tool, job, checks) == {1: expected}
 
 
-@pytest.mark.parametrize("unit", ["Windows support ", "a, ", "(a) ", "is, ", "no ", "Not yet: "])
+@pytest.mark.parametrize(
+    "unit", ["Windows support ", "a, ", "(a) ", "is, ", "no ", "Not yet: ", " ", "\n", ": "]
+)
 @pytest.mark.parametrize("start", ["not ", "Not supported: ", ""])
 def test_hostile_texts_take_linear_time(unit, start):
     """Four times the text takes about four times as long, not sixteen times."""
@@ -406,3 +408,90 @@ def test_a_denial_counts_however_far_before_in_its_statement():
     text = evidence.text("not " + "Windows support " * 500)
     check = {"s": "met", "q": "Windows support"}
     assert not evidence.directed({"kind": "must", "text": "supports Windows"}, check, text, "o/x")
+
+
+ELECTRON = {"must_not": ["built with Electron"]}
+
+
+@pytest.mark.parametrize(
+    ("spec", "text", "quote"),
+    [
+        ({"must_not": ["requires Docker"]}, "Docker is indispensable.", "not present in text"),
+        ({"must_not": ["requires Docker"]}, "", ""),
+        ({"must": ["supports Windows"]}, "Windows support is not slow.", "Windows support is"),
+        ({"must": ["self-hosted"]}, "Self-hosted deployment is not difficult.", "Self-hosted"),
+    ],
+)
+def test_a_violation_without_proof_blocks_use_and_eliminates_nothing(spec, text, quote):
+    """Whatever the wording: the judge and the rules disagree, so nobody knows."""
+    assert _verdict(spec, text, state="violated", quote=quote) == ("verify", "unknown")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Windows support is not slow.",
+        "It is not hard to use on Windows.",
+        "Windows is not the only platform.",
+    ],
+)
+def test_a_negation_of_something_else_breaks_no_must(text):
+    broken = _verdict(WINDOWS, text, state="violated", quote=text.strip("."))
+    assert broken == ("verify", "unknown")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Windows is not supported.",
+        "Windows is not ready.",
+        "It does not natively support Windows.",
+        "It does not run on Windows.",
+        "Never tested on Windows.",
+        "No Windows support.",
+        "Windows support is absent.",
+        "It does not attempt to support Windows.",
+    ],
+)
+def test_a_plain_absence_breaks_a_must(text):
+    broken = _verdict(WINDOWS, text, state="violated", quote=text.strip("."))
+    assert broken == ("no-strong-candidate", "violated")
+
+
+def test_topics_do_not_eliminate_against_a_quote_of_the_judge():
+    text = "Uses Tauri; Electron support is unavailable."
+    cleared = _verdict(ELECTRON, text, state="met", quote=text, topics=["electron"])
+    assert cleared == ("verify", "unknown")
+    invented = _verdict(
+        ELECTRON, text, state="met", quote="no Electron at all", topics=["electron"]
+    )
+    assert invented == ("no-strong-candidate", "violated")
+    silent = {"must_not": ["built with Electron and React"]}
+    assert _verdict(silent, topics=["electron"]) == ("no-strong-candidate", "violated")
+
+
+def test_the_reader_learns_what_the_judge_disputes():
+    conditions = [
+        {"kind": "job", "text": "x", "origin": "stated"},
+        {"kind": "must_not", "text": "requires Docker", "origin": "stated"},
+        {"kind": "must", "text": "is fast", "origin": "assumed"},
+    ]
+    states = {1: "met", 2: "unknown", 3: "unknown"}
+    said = [{"c": i, "s": "violated", "q": ""} for i in (2, 3)]
+    disputed = proof.disputed({"name": "o/x"}, conditions, said, states)
+    assert disputed == [2]  # an assumption never blocks "use"
+    shown = verdict.details("o/x", conditions, states, disputed)
+    assert shown["verify"] == [f"requires Docker ({disputes.NOTE})"]
+    assert shown["exclusions_unknown"] == []
+
+
+def test_a_field_of_github_settles_a_condition():
+    spec = {"must": ["MIT license"]}
+    assert _verdict(spec, state="violated", quote="no such text") == ("use", "met")
+
+
+def test_a_text_with_a_lone_surrogate_reaches_the_judge():
+    tool = {"name": "o/x", "judge_readme": "Fast \ud800 tool"}
+    spec = spec_rules.from_input({"job": "link checker"})
+    prompt = judging.build_prompt(spec, [], [(1, tool)], "x")
+    assert "Fast ? tool" in prompt and prompt.encode()

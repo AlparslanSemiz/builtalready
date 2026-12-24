@@ -157,6 +157,11 @@ def _side_ok(text: str, i: int) -> bool:
     return 0 <= i < len(text) and unicodedata.category(text[i]).startswith(SIDE_CATEGORY)
 
 
+def well_formed(text: str) -> str:
+    """Replace lone surrogates by `?`: JSON can carry them (`"\\ud800"`), UTF-8 cannot."""
+    return text.encode("utf-8", "replace").decode()
+
+
 def sanitize(text: object) -> str:
     """Clean outside text before output; the one shared filter for the table, JSON, exam report,
     errors and stderr. Tabs and line breaks (U+2028 and U+2029 too) become spaces; other

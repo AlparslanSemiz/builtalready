@@ -9,8 +9,8 @@ support is not ready"; `negation`). Direction follows the condition's own words 
 GitHub's own fields decide is in `github_facts`."""
 
 import re
-from collections.abc import Sequence
-from typing import NamedTuple
+from collections.abc import Mapping, Sequence
+from typing import Any, NamedTuple
 
 from builtalready.core.negation import (
     NEGATED,
@@ -29,6 +29,7 @@ from builtalready.core.negation import (
     words_of,
 )
 
+TEXT_FIELDS = ("description", "readme", "homepage_and_lists", "docs")  # quotes: only from these
 SUSPECT = "suspect"  # may be a violation: blocks "use", does not eliminate
 CONFLICT = "conflict"  # first look proven, full README says violated: blocks "use", not eliminated
 PHRASE_MIN, CHARS_MIN, CHUNK_MIN, MEANINGFUL_MIN, CJK_MIN = 3, 15, 2, 4, 6
@@ -220,14 +221,16 @@ class Mention(NamedTuple):
 
 def _is_absent(seen: View, i: int, helps: bool) -> bool:
     """Does the clause say that the thing named at `i` is not there? A negation far before the word
-    counts. If that helps the tool, only a plain statement does (`says_absent`)."""
+    counts, but not of something else ("Windows support is not slow", `says_absent`). What stands
+    before the word and helps the tool is taken as it is."""
     said = seen.text
     if _is_affixed(said, i):
         return True
     after = denied_after(seen, i + 1)
-    return bool(seen.denials.before & set(said.read[said.head[i] : i])) or (
-        after is not None and (not helps or says_absent(said, after))
-    )
+    if after is not None and says_absent(said, after, None if helps else i):
+        return True
+    before = (k for k in range(said.head[i], i) if said.read[k] in seen.denials.before)
+    return any(helps or says_absent(said, k, i) for k in before)
 
 
 def _mention(
@@ -255,6 +258,16 @@ def mention(condition_text: str, quote: str, helps: bool) -> Mention | None:
         found = any(word in joined for word in meaningful(condition_text))
         return Mention(not negated, negated) if found else None
     return _mention(condition_text, said, range(len(said.phrases)), helps)
+
+
+def names(condition_text: str, quote: str, data: Mapping[str, Any]) -> bool:
+    """Does the quote stand in the candidate's text and name the condition, whatever it says?"""
+    haystack = text(*(data.get(field, "") for field in TEXT_FIELDS))
+    return (
+        mention(condition_text, quote, helps=True) is not None
+        and _says_enough(quote, data["name"], conditional=True)
+        and _places(quote, view(haystack, NONE)) is not None
+    )
 
 
 def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str) -> bool:

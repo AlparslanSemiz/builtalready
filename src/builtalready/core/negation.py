@@ -22,8 +22,21 @@ NEGATED = frozenset({"no", "not", "without", "never", "none", "neither", "nor", 
 PREDICATE_NEGATED = frozenset({"not", "never", "cannot", "değil", "yok", "olmadan", "gerektirmez",
                             "desteklemez", "içermez"})  # fmt: skip  # these come AFTER the word
 DENIED = frozenset({"unsupported", "unavailable", "missing", "dropped", "removed", "discontinued",
-                    "lacks", "lack", "lacking", "unable", "impossible"})  # fmt: skip
-WEAK = DENIED | {PLANNED, "roadmap", "todo", "wip", "upcoming", UNCLEAR, WITHOUT}
+                    "lacks", "lack", "lacking", "unable", "impossible", "unimplemented",
+                    "absent"})  # fmt: skip
+WEAK = DENIED | {
+    PLANNED,
+    "roadmap",
+    "todo",
+    "wip",
+    "upcoming",
+    "future",
+    "someday",
+    "abandoned",
+    "excluded",
+    UNCLEAR,
+    WITHOUT,
+}
 AFTER = PREDICATE_NEGATED | WEAK
 # what follows one of these words is another statement
 SPLITTING = frozenset({"and", "but", "or", "so", "if", "when", "because", "while", "unless", "as",
@@ -36,7 +49,7 @@ NO_LIST = LINKING | JOINING | NEGATED | {"does", "do"}
 TRAILING_NEGATED = frozenset({"free", "less"})
 # "Windows support: not yet", "Windows (no)": the answer belongs to the clause before it
 ANSWER = re.compile(
-    r"\s*(?:[:,(\u2014\u2013]|\s-)\s*(?:not?)(?=\s+(?:yet|available|supported|implemented|planned|"
+    r"(?:[:,(\u2014\u2013]|\s-)\s*(?:not?)(?=\s+(?:yet|available|supported|implemented|planned|"
     r"ready|possible)\b|\s*(?:[\n.,;)]|$))", re.I)  # fmt: skip
 FIXES = ((ANSWER, " not"), (re.compile(r"n['\u2019]t\b"), " not"),
          (re.compile(r"\bnot only\b"), "only"), (re.compile(r"\bfree of\b"), "without"),
@@ -45,6 +58,7 @@ WORD = re.compile(r"[^\W_]+")
 READINGS = {
     ("coming", "soon"): PLANNED, ("yet", "to"): PLANNED, ("under", "development"): PLANNED,
     ("in", "development"): PLANNED, ("work", "in", "progress"): PLANNED,
+    ("out", "of", "scope"): "unsupported", ("beyond", "the", "scope"): "unsupported",
     ("no", "longer"): "not", ("has", "no"): HAS_NO, ("have", "no"): HAS_NO,
     ("fail", "to"): "unable", ("fails", "to"): "unable", ("failed", "to"): "unable",
     ("opt", "out"): GONE, ("opted", "out"): GONE, ("opting", "out"): GONE,
@@ -64,6 +78,13 @@ ABSENCE = frozenset({"required", "needed", "necessary", "mandatory", "available"
                      "possible", "present", "there", "tracked", "stored", "shared", "involved",
                      "part", "allowed", "yet", "need", "require", "requirement", "dependency",
                      "planned", "work", "exist"})  # fmt: skip
+LACKING = ABSENCE | {"support", "supports", "supporting", "run", "runs", "running", "works",
+                     "working", "function", "functional", "operate", "offer", "offered", "offers",
+                     "provide", "provided", "provides", "include", "includes", "have", "contain",
+                     "ship", "shipped", "ready", "added", "finished", "complete", "done",
+                     "compatible", "covered", "maintained", "tested", "handle", "handled", "use",
+                     "allow", "let", "enable", "intended", "designed", "meant", "able", "attempt",
+                     "try", "aim", "plan", "written", "built", "made", "based", "in"}  # fmt: skip
 PASSING = frozenset({"a", "an", "be", "been", "being", "at", "all", "currently", "ever", "even",
                      "strictly", "officially", "really", "longer"})  # fmt: skip
 STOP = re.compile(r"[.;!?\n]")  # ends a sentence
@@ -259,14 +280,18 @@ def denied_after(seen: View, end: int) -> int | None:
     return None
 
 
-def says_absent(haystack: Tokens, at: int) -> bool:
-    """Does the negation at `at`, after its subject, say that the subject is not there? "Docker is
-    not required" does; "telemetry is not anonymous" does not. The Turkish words need no other."""
+def says_absent(haystack: Tokens, at: int, broken: int | None = None) -> bool:
+    """Does the negation at `at` say that its subject is not there? "Docker is not required" does;
+    "telemetry is not anonymous" does not. The Turkish words need no other. `broken`: the place of
+    a thing that a tool must have; for that more words will do ("Windows is not ready", "does not
+    natively support Windows"), and so does the thing itself ("not self-hosted")."""
     if haystack.read[at] not in {"not", "never", "cannot"}:
         return True
+    wanted = ABSENCE if broken is None else LACKING
     for i in range(at + 1, len(haystack.phrases)):
-        if haystack.head[i] != haystack.head[at]:
+        if haystack.head[i] != haystack.head[at] or i == broken:
             break
-        if (word := haystack.phrases[i]) not in PASSING:
-            return word in ABSENCE or word in JOINING
+        word = haystack.phrases[i]
+        if word not in PASSING and (broken is None or not word.endswith("ly")):
+            return word in wanted or word in JOINING
     return True

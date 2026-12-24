@@ -54,6 +54,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - GitHub topics no longer make a condition met that the judge called violated, in the first or the second look: a tool with
   the topic `windows` got `use` although its README says "Windows support is not available due to missing drivers".
 - `npm install --global is` names the package `is` again.
+- A violation that the judge reports but whose proof fails no longer goes unmentioned: the tool gets `verify` instead of
+  `use`, and `judge.details.verify` names the condition. It is not eliminated by it.
+- "Windows support is not slow" no longer counts as a violation of "supports Windows".
+- A tool that the judge cleared with a quote from its text is not eliminated by a GitHub topic such as `electron`.
+- A license condition with a version is compared with the version: "Apache-2.0 license" is not met by Apache-1.1.
+- A README with a long run of spaces no longer takes minutes to check, and an invalid character in it (a lone surrogate) no
+  longer stops the search.
 - A broken catalog file no longer stops a search when the semantic index is installed; that channel closes with a reason.
 - Several npm packages of one scope that a README only lists with badges are no longer shown as `confirmed_by: "readme"`:
   for `clauderic/dnd-kit` that was the first one of its table, the inner `@dnd-kit/abstract`.

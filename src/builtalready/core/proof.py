@@ -6,7 +6,7 @@ kept, so that nobody has to trust a label. Sources: `readme`, `description`, `ho
 
 from typing import Any
 
-from builtalready.core import evidence, github_facts, judging
+from builtalready.core import disputes, evidence, github_facts, judging
 from builtalready.core.output_types import EVIDENCE_STATES, Evidence, EvidenceSource
 from builtalready.core.parsing import Candidate, free_text
 from builtalready.core.spec_rules import Condition
@@ -34,7 +34,7 @@ def of(
         if (state := states[i]) not in EVIDENCE_STATES:
             continue
         quotes = [check["q"] for check in checks if (check["c"], check["s"]) == (i, state)]
-        found = None if _from_github(candidate, condition) else _source(quotes, data)
+        found = None if github_facts.by_field(candidate, condition) else _source(quotes, data)
         quote, source = found or ("", "github")
         entries.append(
             {"condition": condition["text"], "state": state, "quote": quote, "source": source}
@@ -42,15 +42,15 @@ def of(
     return entries
 
 
-def _from_github(candidate: Candidate, condition: Condition) -> bool:
-    """Does a field of GitHub decide the condition, whatever the README says?"""
-    return condition.get("field") == "language" or (
-        condition["kind"] != "job"
-        and github_facts.license_state(
-            condition["text"], condition["kind"], candidate.get("license")
-        )
-        is not None
-    )
+def disputed(
+    candidate: Candidate,
+    conditions: list[Condition],
+    checks: list[dict[str, Any]],
+    states: dict[int, str],
+) -> list[int]:
+    """The stated conditions whose state the judge disputes without proof (`disputes`)."""
+    said = disputes.claims(conditions, checks, judging.candidate_data(candidate))
+    return sorted(disputes.unresolved(candidate, conditions, said, states))
 
 
 def _source(quotes: list[str], data: dict[str, Any]) -> tuple[str, EvidenceSource] | None:

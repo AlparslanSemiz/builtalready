@@ -4,10 +4,11 @@ the first page of their documentation.
 A known tool whose README starts short or leaves the features to its documentation is not left
 behind, and a violation at the end of a README is seen before a candidate gets "use"."""
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import evidence, judging, proof, quality, spec_rules, verdict
+from builtalready.core import disputes, evidence, judging, proof, quality, spec_rules, verdict
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import extra_evidence, remote_search
@@ -69,29 +70,27 @@ def run(
     items = [(candidate, answered[i]) for i, candidate in by_id.items() if i in answered]
     proven = 0
     for candidate, item in items:
-        # the first look used the topics; what they did not prove there, the judge had denied
-        fresh = judging.proven(candidate | {"topics": []}, asked_conditions, item["checks"])
-        weak = _overruled(candidate, asked_conditions, item["checks"])
-        for number, text in fresh.items():
-            new = _merged_state(
-                "unknown" if number in weak else states[candidate["name"]][asked[number - 1]],
-                text,
-                asked[number - 1],
-            )
-            proven += new == text != states[candidate["name"]][asked[number - 1]]
-            states[candidate["name"]][asked[number - 1]] = new
-        labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
-        # update the table note
         original = next(chosen for chosen in selected if chosen["name"] == candidate["name"])
+        mine = states[candidate["name"]]
+        fresh, found = _merge(candidate, item["checks"], (asked, asked_conditions), mine)
+        proven += found
+        disputed = proof.disputed(
+            candidate,
+            asked_conditions,
+            item["checks"],
+            {i: mine[number] for i, number in enumerate(asked, 1)},
+        )
+        original["disputed"] = sorted(
+            _still_disputed(original.get("disputed", ()), asked, fresh, mine)
+            | {asked[i - 1] for i in disputed}
+        )
+        labels[candidate["name"]] = judging.label(conditions, mine, original["disputed"])
         original["judge"] = f"{labels[candidate['name']][0]}: {' '.join(item['why'].split())[:100]}"
         original["full_readme"] = True
         original["evidence"] = proof.merge(
             original.get("evidence", []),
             proof.of(candidate, asked_conditions, item["checks"], fresh),
-            {
-                condition["text"]: states[candidate["name"]][i]
-                for i, condition in enumerate(conditions, 1)
-            },
+            {condition["text"]: mine[i] for i, condition in enumerate(conditions, 1)},
         )
     summary = f"second look: {len(full)} candidates, {proven} conditions proven"
     missing = len(full) - len(items)
@@ -134,6 +133,35 @@ def _selection(
     return selected, sorted(
         set().union(*(open_by_name[candidate["name"]] for candidate in selected))
     )
+
+
+def _merge(
+    candidate: dict[str, Any],
+    checks: list[dict[str, Any]],
+    asked: tuple[list[int], list[spec_rules.Condition]],
+    states: dict[int, str],
+) -> tuple[dict[int, str], int]:
+    """Merge the answers into the candidate's `states`. Returns the state that each asked condition
+    has by this look alone and how many the look proved."""
+    numbers, conditions = asked
+    # the first look used the topics; what they did not prove there, the judge had denied
+    fresh = judging.proven(candidate | {"topics": []}, conditions, checks)
+    weak = _overruled(candidate, conditions, checks)
+    proven = 0
+    for i, new in fresh.items():
+        first = states[numbers[i - 1]]
+        merged = _merged_state("unknown" if i in weak else first, new, numbers[i - 1])
+        proven += merged == new != first
+        states[numbers[i - 1]] = merged
+    return fresh, proven
+
+
+def _still_disputed(
+    before: Collection[int], asked: list[int], fresh: dict[int, str], states: dict[int, str]
+) -> set[int]:
+    """The disputes of the first look that this one did not settle with proof."""
+    settled = {asked[i - 1] for i, state in fresh.items() if state in ("met", "violated")}
+    return {i for i in before if i not in settled and states[i] not in disputes.SETTLED}
 
 
 def _overruled(

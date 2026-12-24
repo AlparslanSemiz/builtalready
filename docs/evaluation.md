@@ -262,6 +262,16 @@ the stored answers 39 stated conditions (without the language ones) were called 
 text, but stayed open. None of these quotes was a denial that the rules misread; they say what the tool is, and at least two
 do not support the answer at all ("May be a python module path" for "requires an account"). So such a condition stays open.
 
+A fourth round added that a violation which the judge reports and the code cannot confirm blocks `use` and eliminates
+nothing. On the same data (3,909 candidates) 1 candidate lost its `fit`, and rightly: a tool built on PostgreSQL for a need
+that excludes a separate database server. 2 were eliminated before and are open now: one whose license is not known, and a
+library for a need that wants a server ("a library, not a hosted service": a real violation that the stricter rule no longer
+recognises). No condition went from open to met, and the 68 searches with a fitting tool kept one.
+
+What the quote check can do: it proves that the sentence exists and names the condition without a listed denial. It does not
+understand language; the judge does. "We never allow operation except through Docker" still passes for "no Docker" if the
+judge calls it met.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

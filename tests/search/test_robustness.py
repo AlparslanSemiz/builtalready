@@ -59,6 +59,14 @@ def fake_network(monkeypatch, fetch=None, items=None):
     monkeypatch.setattr(remote_search, "fetch", fetch or absent)
 
 
+def test_a_lone_surrogate_in_json_is_replaced():
+    r"""JSON can carry "\ud800", UTF-8 cannot: the text went on into prompts and files."""
+    assert net.read_json(r'{"a": "x\ud800y", "b": "\ud83d\ude00"}') == {
+        "a": "x?y",
+        "b": "\U0001f600",
+    }
+
+
 def test_deeply_nested_json_drops_the_source_not_the_run(monkeypatch):
     with pytest.raises(Unavailable, match="JSON"):
         net.read_json("[" * 100_000)
