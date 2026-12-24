@@ -240,10 +240,11 @@ found wrong proofs. Both versions ran offline on the same stored inputs: 104 jud
 3,907 candidates (22,412 conditions). 17 conditions went from met to open, none the other way, and 6 candidates from `fit` to
 `job_proven`; the 67 searches with a fitting tool all kept one. All 17 had been met by topics alone or by topics that only
 resemble the condition: 8 "reverse tunnel to your own VPS" without a word about a VPS; the others (`deduplicated` for
-"deduplication", `encryption` for "encrypted backups") are probably true and now wait for a quote. Of 1,604 quotes whose
-README was still stored, the new negation rules rejected none, so there they show no harm and no gain. For 3,191 of the
-candidates the README was no longer stored; there the accepted quotes stood in for it. 300,000 random conditions, texts and
-answers gave no case in which an open condition became met or violated.
+"deduplication", `encryption` for "encrypted backups") are probably true and now wait for a quote. Of 1,621 quotes whose
+README was still stored, the new negation rules rejected none, so there they show no harm and no gain. For 3,186 of the
+candidates the README was no longer stored; there the accepted quotes stood in for it. In 300,000 random
+cases an open condition became met or violated 600 times, 598 of them by the judge's own answer with a quote that stands in
+the text ("cannot" now counts as a negation), 2 by exact topics.
 
 ### Needs in other languages without a model: a rule that was not taken
 

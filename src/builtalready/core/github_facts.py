@@ -78,8 +78,16 @@ STATEMENT_WORDS = frozenset(
      "foss", "libre", "osi", "approved", "closed", "proprietary", "permissive", "liberal",
      "copyleft", "strong", "weak", "such", "as", "like", "software", "project", "tool", "code",
      "released", "distributed", "available", "usable", "in", "product", "products", "gnu", "style",
-     "version", "clause", "later"}
+     "version", "clause", "later", *NEGATED}
 )  # fmt: skip
+REQUIRING = frozenset(
+    {"require", "requires", "required", "requiring", "need", "needs", "needed", "mandatory"}
+)
+# with these words it is a license ("GPL license required"), not a thing that the tool needs
+# ("requires a proprietary license", "requires GPL software"): there the README decides
+THINGS = frozenset(
+    {"open", "closed", "proprietary", "software", "project", "tool", "code", "product", "products"}
+)
 WITH_LICENSE = frozenset(  # only next to the word "license": "has an MIT license"
     {"has", "have", "with", "for", "allows", "allowing", "commercial", "use"}
 )
@@ -114,8 +122,11 @@ def _requested_families(text: str, refusing: bool) -> set[str]:
 
 def _is_statement(text: str) -> bool:
     """Tell whether a condition says something about a license and nothing else."""
+    words = set(words_of(text))
     allowed = STATEMENT_WORDS | (WITH_LICENSE if "licen" in text.casefold() else frozenset())
-    return all(word in allowed or STATEMENT_WORD.fullmatch(word) for word in words_of(text))
+    if REQUIRING & words:
+        allowed = (allowed | REQUIRING) - THINGS
+    return all(word in allowed or STATEMENT_WORD.fullmatch(word) for word in words)
 
 
 def _refusing(text: str, kind: str) -> bool:
@@ -127,17 +138,18 @@ def license_state(text: str, kind: str, license_: object) -> str | None:
     """Decide a license condition from GitHub's license: a license of a requested family meets a
     `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
     the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no
-    quote and no topic decides a license condition. "unknown" too if a license is named among
-    other words ("detects GPL dependencies"). None if not about licenses."""
+    quote and no topic decides a license condition. None if it is not a license statement: the
+    tool's own text decides "detects GPL dependencies"."""
     name = str(license_ or "").casefold()
     family = LICENSE_FAMILY.match(name)
-    statement = _is_statement(text)
-    if statement and family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
+    if not _is_statement(text):
+        return None
+    if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
     requested = _requested_families(text, _refusing(text, kind))
     if not requested:
         return None
-    if name in UNKNOWN_LICENSE or not statement:
+    if name in UNKNOWN_LICENSE:
         return "unknown"
     wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
     return "met" if wanted != _refusing(text, kind) else "violated"

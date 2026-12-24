@@ -9,8 +9,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A condition that only mentions open source, proprietary parts or a license ("supports open source LLMs", "requires a
   proprietary API key", "detects GPL dependencies") was decided from the tool's own license, against its README.
 - A GitHub topic proved the opposite of a negated condition: the topic `docker` met "no Docker".
-- A README sentence with "cannot" counted as proof of what it denies: "It cannot work offline" met "works offline".
-- A quote that was cut before its negation counted as proof: "Windows support" from "Windows support is not available yet".
+- A README sentence with "cannot" counted as proof of what it denies: "It cannot work offline" met "works offline"; now it
+  breaks that condition.
+- "Windows support is not available yet" counted as proof of Windows support, as a whole sentence and cut before its "not".
 - A language or platform you asked for was dropped without a word when an exclusion only mentioned it (Python with
   "requires Python 2").
 - GitHub topics proved conditions that they only resemble: `export` met "PDF export", `javascript` met "runs on Java"; and a

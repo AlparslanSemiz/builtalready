@@ -42,7 +42,19 @@ def _verdict(spec, text="", *, state="unknown", quote="", **fields):
             {"must": ["detects GPL dependencies"]},
             "Detects GPL dependencies.",
             "met",
-            ("verify", "unknown"),
+            ("use", "met"),
+        ),
+        (
+            {"must_not": ["detects GPL dependencies"]},
+            "Detects GPL dependencies.",
+            "violated",
+            ("no-strong-candidate", "violated"),
+        ),
+        (
+            {"must_not": ["requires a proprietary license"]},
+            "Requires a proprietary license.",
+            "violated",
+            ("no-strong-candidate", "violated"),
         ),
         ({"must": ["open source"]}, "", "unknown", ("use", "met")),
     ],
@@ -54,8 +66,13 @@ def test_the_tools_license_decides_only_statements_about_its_license(spec, text,
 @pytest.mark.parametrize(
     ("text", "license_", "state"),
     [
-        ("GPL-compatible license", "MIT", "unknown"),
-        ("GPL-compatible license", "GPL-3.0", "unknown"),
+        ("GPL-compatible license", "MIT", None),
+        ("detects GPL dependencies", "NOASSERTION", None),
+        ("requires GPL software", "MIT", None),
+        ("MIT license required", "MIT", "met"),
+        ("requires a permissive license", "GPL-3.0", "violated"),
+        ("without a GPL license", "MIT", "met"),
+        ("without a GPL license", "GPL-3.0", "violated"),
         ("has an MIT license", "MIT", "met"),
         ("permissive license such as MIT", "GPL-3.0", "violated"),
         ("OSI-approved open source license", "GPL-3.0", "met"),
@@ -66,6 +83,14 @@ def test_the_tools_license_decides_only_statements_about_its_license(spec, text,
 )
 def test_a_license_statement_has_no_other_words(text, license_, state):
     assert github_facts.license_state(text, "must", license_) == state
+
+
+def test_an_excluded_license_requirement_is_decided_by_the_license():
+    text = "GPL license required"
+    spec = {"must_not": [text]}
+    found = _verdict(spec, text, state="violated", quote=text, license="GPL-3.0")
+    assert found == ("no-strong-candidate", "violated")
+    assert _verdict(spec, license="MIT") == ("use", "met")
 
 
 @pytest.mark.parametrize(
@@ -106,6 +131,8 @@ OFFLINE, WINDOWS = {"must": ["works offline"]}, {"must": ["supports Windows"]}
         (WINDOWS, "Windows support is not available yet.", "Windows support"),
         (WINDOWS, "Windows support is currently not available.", "Windows support"),
         (WINDOWS, "Windows support cannot be offered.", "Windows support"),
+        (WINDOWS, "Windows support: not yet.", "Windows support"),
+        (WINDOWS, "Not slow, Windows support is not ready.", "Not slow, Windows support"),
     ],
 )
 def test_a_denied_sentence_is_no_proof_however_the_quote_is_cut(spec, text, quote):
@@ -113,8 +140,39 @@ def test_a_denied_sentence_is_no_proof_however_the_quote_is_cut(spec, text, quot
 
 
 @pytest.mark.parametrize(
+    ("spec", "sentence"),
+    [
+        (OFFLINE, "It cannot work offline"),
+        (WINDOWS, "Windows support is not available yet"),
+        (WINDOWS, "Windows support is currently not available"),
+        (WINDOWS, "Windows is not supported"),
+        (WINDOWS, "Windows and macOS are not supported"),
+        (WINDOWS, "No Windows support yet"),
+        (WINDOWS, "Windows support: not yet"),
+        (WINDOWS, "Windows support: no"),
+        (WINDOWS, "Windows support (not yet available)"),
+        (WINDOWS, "It does not support Windows"),
+    ],
+)
+def test_a_whole_denied_sentence_breaks_the_condition_and_never_meets_it(spec, sentence):
+    assert _verdict(spec, sentence, state="met", quote=sentence) == ("verify", "unknown")
+    broken = ("no-strong-candidate", "violated")
+    assert _verdict(spec, sentence, state="violated", quote=sentence) == broken
+
+
+def test_cannot_run_without_a_thing_requires_it():
+    spec, sentence = {"must_not": ["requires Docker"]}, "It cannot run without Docker"
+    broken = ("no-strong-candidate", "violated")
+    assert _verdict(spec, sentence, state="violated", quote=sentence) == broken
+    assert _verdict(spec, sentence, state="met", quote=sentence)[1] == "unknown"
+
+
+@pytest.mark.parametrize(
     "text",
     [
+        "Windows support, not macOS.",
+        "Windows support you do not have to pay for.",
+        "Windows support if you do not use the old shell.",
         "Windows support, not only for servers.",
         "Windows support and never a crash.",
         "Windows support. Not for phones.",
