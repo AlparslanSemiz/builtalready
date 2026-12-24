@@ -83,3 +83,12 @@ def test_an_unknown_license_leaves_every_license_condition_open(license_, eviden
     states = _states(conditions, license_, evidence)
     assert [states[i] for i in range(2, 6)] == ["unknown"] * 4
     assert judging.label(conditions, states)[0] != "eliminated"
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"), [("not open source", "must"), ("not closed source", "must_not")]
+)
+def test_a_negated_open_source_condition_is_not_met_by_an_open_license(text, kind):
+    assert github_facts.license_state(text, kind, "MIT") != "met"
+    assert github_facts.license_state("open source", "must", "MIT") == "met"
+    assert github_facts.license_state("closed source", "must_not", "MIT") == "met"

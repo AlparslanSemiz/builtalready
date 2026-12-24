@@ -194,7 +194,9 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
-    if "judge" not in result and query_conditions.states_condition(query):
+    spec = result.get("spec") or {}
+    stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
+    if "judge" not in result and stated:
         result["conditions_checked"] = False
     result["incomplete_reasons"] = render.incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])

@@ -90,6 +90,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Package names were read from the line after an install command and from option values (`npm install` followed by
   `npm run dev` gave `npm`, `run` and `dev`; `pip install -r requirements.txt` gave `requirements.txt`).
 - A lone surrogate character in outside text reached the output, where it cannot be encoded.
+- An open license met the condition "not open source", and a quick search with `--must` or `--must-not` did not say that
+  it left the condition unchecked.
 
 ## [0.10.0] - 2026-12-20
 

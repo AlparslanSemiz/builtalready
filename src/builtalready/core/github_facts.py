@@ -144,7 +144,7 @@ def license_state(text: str, kind: str, license_: object) -> str | None:
     family = LICENSE_FAMILY.match(name)
     if not _is_statement(text):
         return None
-    if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
+    if family and (CLOSED_SOURCE if _refusing(text, kind) else OPEN_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
     requested = _requested_families(text, _refusing(text, kind))
     if not requested:
