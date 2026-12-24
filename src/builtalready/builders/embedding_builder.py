@@ -13,16 +13,20 @@ import argparse
 import contextlib
 import pathlib
 import re
+import shutil
 import tarfile
 import time
+from collections.abc import Callable
 from typing import Any
 
 from builtalready.builders import release
+from builtalready.infra import build_lock
 from builtalready.infra.net import Unavailable
 from builtalready.sources import embedding_worker, embeddings
 from builtalready.sources.embedding_worker import np
 
 CHUNK, CHARS = 8192, 256
+ARCHIVE = "download.tar.gz"  # in the index; there only until its parts are in place
 DOCUMENTS = (
     "SELECT id, name, description, topics, brew, stars FROM repo WHERE stars >= ? ORDER BY id"
 )
@@ -42,15 +46,21 @@ def missing(threshold: int, indexed: set[int]) -> list[tuple]:
 
 
 def download(index: pathlib.Path) -> None:
-    """Unpack the published parts into the empty index; without a download it is computed."""
-    archive = index / "download.tar.gz"
-    try:
-        release.fetch(release.EMBEDDINGS, archive)
-    except Unavailable as error:
-        print(f"embeddings: no download ({error}); computing them takes about 80 minutes")
-        return
+    """Put the published parts into the empty index; without a download it is computed. The parts
+    are unpacked in a folder of their own, and the archive goes last: while it is there, the next
+    run unpacks it again (an interrupted run can have left only some of the parts)."""
+    archive, unpacked = index / ARCHIVE, index / "unpacking"
+    if not archive.exists():
+        try:
+            release.fetch(release.EMBEDDINGS, archive)
+        except Unavailable as error:
+            print(f"embeddings: no download ({error}); computing them takes about 80 minutes")
+            return
     with tarfile.open(archive) as tar:
-        tar.extractall(index, filter="data")
+        tar.extractall(unpacked, filter="data")
+    for part in unpacked.glob("p-*.npz"):
+        part.replace(index / part.name)
+    shutil.rmtree(unpacked)
     archive.unlink()
 
 
@@ -66,7 +76,7 @@ def shrink(part: pathlib.Path) -> None:
 def save(part: pathlib.Path, vectors: Any, ids: Any, stars: Any) -> None:
     """Write a part to a temporary file and move it into place."""
     packed, scale = embedding_worker.pack(vectors)
-    temp = part.with_suffix(".partial.npz")
+    temp = part.with_name(f"partial-{part.name}")  # no name that the search reads as a part
     np.savez(temp, vectors=packed, scale=scale, id=ids, stars=stars)
     temp.replace(part)
 
@@ -79,15 +89,22 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--threshold", type=int, default=50, help="minimum stars")
     args = parser.parse_args(argv)
     encode = embedding_worker.encoder()  # first: says so if the `embeddings` extra is missing
-    index, started = embeddings.embeddings_path(), time.monotonic()
+    index = embeddings.embeddings_path()
+    with build_lock.only_one(index):
+        build(index, args.threshold, encode)
+
+
+def build(index: pathlib.Path, threshold: int, encode: Callable[[list[str]], Any]) -> None:
+    """Download the parts into an empty index, then embed what is missing."""
+    started = time.monotonic()
     index.mkdir(parents=True, exist_ok=True)
-    if not any(index.glob("p-[0-9]*.npz")):
+    if (index / ARCHIVE).exists() or not any(index.glob("p-[0-9]*.npz")):
         download(index)
     parts = sorted(index.glob("p-[0-9]*[0-9].npz"))
     for part in parts:
         shrink(part)
     indexed = {int(doc_id) for part in parts for doc_id in np.load(part)["id"]}
-    rows = missing(args.threshold, indexed)
+    rows = missing(threshold, indexed)
     number = len(parts)
     for start in range(0, len(rows), CHUNK):
         chunk = rows[start : start + CHUNK]

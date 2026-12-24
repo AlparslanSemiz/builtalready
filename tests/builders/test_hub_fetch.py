@@ -34,6 +34,27 @@ def test_the_budget_and_a_429_stop_the_run_and_no_further_request_goes_out(monke
         hub_fetch.Budget(0).json("https://e.example/x")
 
 
+def test_a_part_that_suddenly_has_no_rows_keeps_the_old_ones(monkeypatch, tmp_path):
+    """An error page or a changed format parses to nothing; it wiped the stored rows, was marked
+    done and nothing said so."""
+    _no_wait(monkeypatch)
+    items = [{"name": "T", "category": "C", "homepage_url": "https://t.example", "repo_url": ""}]
+    answer = {"items": items}
+    monkeypatch.setattr(hub_fetch, "fetch", lambda *_: json.dumps(answer))
+    hub = {"name": "cncf/landscape", "form": "cncf", "url": "https://l.example/", "license": ""}
+    with contextlib.closing(hub_builder.open_copy(tmp_path / "d.db")) as connection:
+
+        def collect():
+            notes = hub_builder.collect(connection, hub, hub_fetch.Budget(5), refresh=True)
+            return notes, connection.execute("SELECT count(*) FROM entry").fetchone()[0]
+
+        assert collect() == ([], 1)
+        connection.execute("UPDATE done SET date = '2026-12-01'")
+        answer = {"entries": items}
+        assert collect() == (["cncf/landscape: the answer has no entries; the old ones stay"], 1)
+        assert connection.execute("SELECT date FROM done").fetchone() == ("2026-12-01",)
+
+
 def test_a_list_comes_from_its_readme_and_the_selection_from_ecosystems(monkeypatch):
     _no_wait(monkeypatch)
     monkeypatch.setattr(

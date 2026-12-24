@@ -57,8 +57,9 @@ def _list(query: str, path: pathlib.Path | None) -> list[Candidate]:
         candidates = catalog.search_catalog(groups, language, path, catalog.STARLESS)
     except NotApplicable:
         return []
-    frozen = catalog.metadata(path).get("last_snapshot", catalog.FROZEN) if path else catalog.FROZEN
-    return small_tool_score.rank_all(candidates, groups, date.fromisoformat(frozen[:10]))
+    snapshot = catalog.snapshot_day(path) if path else None
+    frozen = snapshot or date.fromisoformat(catalog.FROZEN)
+    return small_tool_score.rank_all(candidates, groups, frozen)
 
 
 def channels(
@@ -196,17 +197,20 @@ def _from_others(
 
 
 def fresh_note(today: date | None = None) -> list[str]:
-    """Table line with the build day and age of the fresh catalog, with a warning when it is
-    older than `FRESH_AGE` days. If the source (ClickHouse play) closes, the tool keeps working
+    """Table line with the day and age of the data in the fresh catalog (the source's latest
+    snapshot, not the build), with a warning when the build is older than `FRESH_AGE` days: a new
+    build helps only then. If the source (ClickHouse play) closes, the tool keeps working
     with the old file. No file, no line."""
     try:
-        day = date.fromisoformat(catalog.metadata(catalog.fresh_path()).get("date", ""))
+        built = date.fromisoformat(catalog.metadata(catalog.fresh_path()).get("date", ""))
     except ValueError:
         return []
-    age = ((today or datetime.now(UTC).date()) - day).days
+    today = today or datetime.now(UTC).date()
     warning = (
-        f"; older than {FRESH_AGE} days, renew it: builtalready build-fresh-catalog"
-        if age > FRESH_AGE
+        f"; built {built}, over {FRESH_AGE} days ago, renew it: builtalready build-fresh-catalog"
+        if (today - built).days > FRESH_AGE
         else ""
     )
-    return [f"Fresh catalog: {day} ({age} days{warning}); data: {catalog.FRESH_ATTRIBUTION}"]
+    snapshot = catalog.snapshot_day(catalog.fresh_path())
+    data = f"data of {snapshot} ({(today - snapshot).days} days old)" if snapshot else "age unknown"
+    return [f"Fresh catalog: {data}{warning}; source: {catalog.FRESH_ATTRIBUTION}"]

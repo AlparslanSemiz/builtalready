@@ -24,6 +24,7 @@ import sqlite3
 import sys
 
 from builtalready.builders import hub_fetch, hub_indexing, stack_exchange
+from builtalready.infra import build_lock
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
 from builtalready.sources import hub_index
@@ -140,7 +141,8 @@ def collect(
 ) -> list[str]:
     """Download and write the parts of a hub that are not current (all of them with `refresh`).
 
-    Return the notes of the skipped parts: a part that cannot be fetched is skipped. When the part
+    Return the notes of the skipped parts: a part that cannot be fetched is skipped, and one that
+    had rows and now has none (a changed format, an error page) keeps them. When the part
     list arrives, old parts that are not in it are deleted (`delete_stale`: a list that dropped
     from the selection, left its family or was deleted). Raise `hub_fetch.Stopped` on the budget,
     a 429 or the size limit."""
@@ -163,6 +165,9 @@ def collect(
             rows = part.read()
         except Unavailable as error:
             skipped.append(f"{part.key}: {str(error)[:60]}")
+            continue
+        if not rows and hub_index.has_rows(connection, part.key):
+            skipped.append(f"{part.key}: the answer has no entries; the old ones stay")
             continue
         hub_index.write(
             connection,
@@ -228,7 +233,12 @@ def build(args: argparse.Namespace) -> str:
 
     A hub that stops (budget, 429, network) becomes a note, and the index is still built. Ctrl-C
     and an unexpected error leave the copy: the index in use stays as it is and the next run
-    resumes."""
+    resumes. Two builds at once would write to the same copy: the second one stops."""
+    with build_lock.only_one(args.output):
+        return _build(args)
+
+
+def _build(args: argparse.Namespace) -> str:
     selected = hubs(args.hub)
     copy = prepare_copy(args.output)
     with contextlib.closing(open_copy(copy)) as connection:

@@ -14,7 +14,7 @@ import math
 import pathlib
 import sqlite3
 from collections.abc import Collection, Iterable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from builtalready.core import language_filter, parsing, ranking
 from builtalready.infra import errors, paths
@@ -74,6 +74,14 @@ def metadata(path: pathlib.Path | None = None) -> dict[str, str]:
         }
     except NotApplicable:
         return {}
+
+
+def snapshot_day(path: pathlib.Path) -> date | None:
+    """The day of the data in a fresh catalog (its latest source snapshot); None if unknown."""
+    try:
+        return date.fromisoformat(metadata(path).get("last_snapshot", "")[:10])
+    except ValueError:
+        return None
 
 
 def fts_expression(groups: Iterable[set[str]]) -> str:

@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from builtalready.builders import catalog_builder, repositories
-from builtalready.infra import paths
+from builtalready.infra import build_lock, paths
 from builtalready.infra.net import Unavailable, fetch_bytes
 from builtalready.sources import catalog
 
@@ -44,10 +44,14 @@ def fresh_rows(text: str, seen: set[str], metadata: dict[str, str]) -> Iterator[
     """Turn TSV lines into catalog rows (name, description, topics, stars, license, language, push,
     archived).
 
-    A repository in `seen` (the catalog, an earlier row) and a malformed line are skipped. The
+    A repository in `seen` (the catalog, an earlier row) is skipped. A malformed line raises
+    `Unavailable`: the query cannot produce one, so it is an error text or a cut answer. The
     latest snapshot time goes to `metadata["last_snapshot"]` (`write` stores it after the rows)."""
-    for cells in (row.split("\t") for row in text.splitlines()):
-        if len(cells) != 9 or not cells[3].isdigit() or cells[0].lower() in seen:
+    # only "\n" ends a row: `splitlines` would also cut a description at a U+2028 or a form feed
+    for cells in (row.split("\t") for row in text.removesuffix("\n").split("\n")):
+        if not _is_row(cells):
+            raise Unavailable(f"the fresh catalog source sent a broken row: {cells[-1][:80]}")
+        if cells[0].lower() in seen:
             continue
         seen.add(cells[0].lower())
         name, description, topics, stars, license_key, language, push, archived, snapshot = cells
@@ -55,8 +59,19 @@ def fresh_rows(text: str, seen: set[str], metadata: dict[str, str]) -> Iterator[
         yield name, description, topics, int(stars), license_key, language, push, archived == "1"
 
 
+def _is_row(cells: list[str]) -> bool:
+    """Nine cells, with a number of stars and a snapshot time."""
+    if len(cells) != 9 or not cells[3].isdigit():
+        return False
+    try:
+        return bool(datetime.fromisoformat(cells[8]))
+    except ValueError:
+        return False
+
+
 def _fresh_part(part: int, threshold: int) -> str:
-    """Return the TSV body of one part, unpacked."""
+    """Return the TSV body of one part, unpacked. A cut or empty one raises `Unavailable`, so it
+    never replaces the catalog that is there."""
     query = FRESH_QUERY.format(
         chunk_count=FRESH_CHUNK,
         chunk=int(part),
@@ -72,6 +87,10 @@ def _fresh_part(part: int, threshold: int) -> str:
         body = decoder.decompress(body, FRESH_ENABLED)
         if decoder.unconsumed_tail:
             raise Unavailable(f"unpacked fresh catalog part exceeds {FRESH_ENABLED >> 20} MB")
+        if not decoder.eof:
+            raise Unavailable(f"fresh catalog part {part} is cut")
+    if not body.endswith(b"\n"):  # every row ends with one
+        raise Unavailable(f"fresh catalog part {part} is {'cut' if body else 'empty'}")
     return body.decode("utf-8", "replace")
 
 
@@ -104,7 +123,8 @@ def main(argv: list[str] | None = None) -> None:
     }
     metadata["date"] = datetime.now(UTC).date().isoformat()
     rows = enumerate(_rows(args.threshold, metadata), 1)
-    count = catalog_builder.write(args.output, ((i, *row) for i, row in rows), {}, metadata)
+    with build_lock.only_one(args.output):  # taken before the download: `rows` is lazy
+        count = catalog_builder.write(args.output, ((i, *row) for i, row in rows), {}, metadata)
     print(
         f"{args.output}: {count} repositories "
         f"(latest snapshot of the source {metadata.get('last_snapshot', '?')})"

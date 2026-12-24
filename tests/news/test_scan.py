@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from builtalready.news import feeds, rules, scan
+from tests.conftest import stops
 
 TODAY = date(2026, 12, 16)
 
@@ -182,7 +183,7 @@ def fake(monkeypatch):
     )
 
 
-def test_scan_merges_rejects_finds_relevant_ones_and_writes_the_seen_record(fake):
+def test_scan_merges_rejects_finds_relevant_ones_and_remembers_them(fake):
     s = scan.scan(7, datetime(2026, 12, 16, tzinfo=UTC))
     assert [(a["name"], a["sources"]) for a in s["best"]] == [
         ("X/new", ["show-hn", "trending"]),
@@ -198,6 +199,8 @@ def test_scan_merges_rejects_finds_relevant_ones_and_writes_the_seen_record(fake
         "note": "HTTP 503",
     }
     assert [i["name"] for i in s["relevant"]] == ["a/good"]
+    assert not scan.seen_path().exists()  # only what was shown counts as seen
+    assert scan.remember(s) == ""
     assert json.loads(scan.seen_path().read_text())["seen"] == {
         "a/good": "2026-12-16",
         "x/new": "2026-12-16",
@@ -215,6 +218,7 @@ def test_broken_seen_record_counts_as_missing_and_old_entries_are_pruned(fake):
     scan.seen_path().write_text(json.dumps({"seen": {"a/good": "2024-01-01"}}))
     s = scan.scan(7, datetime(2026, 12, 16, tzinfo=UTC))
     assert len(s["best"]) == 2
+    scan.remember(s)
     assert "2024-01-01" not in scan.seen_path().read_text()
 
 
@@ -227,6 +231,21 @@ def test_command_writes_escaped_markdown_to_the_file_and_exits_with_3(fake, tmp_
     assert "[X/new](https://github.com/X/new)" in text and "\\[tick\\]\\(javascript:x\\)" in text
     assert "| console.dev | 0 | 0 | 0 | failed: HTTP 503 |" in text
     assert "you built this yourself" in text and "a\\]b" in text
+
+
+def test_tools_that_could_not_be_shown_come_again(fake, tmp_path, monkeypatch, capsys):
+    with stops(capsys, "no folder"):
+        scan.main(["--output", str(tmp_path / "missing" / "report.md")])
+    with stops(capsys, "cannot write"):
+        scan.main(["--output", str(tmp_path)])  # a folder
+    file = tmp_path / "report.json"
+    with pytest.raises(SystemExit):
+        scan.main(["--json", "--output", str(file)])
+    assert len(json.loads(file.read_text())["best"]) == 2
+    monkeypatch.setattr(scan.disk_cache, "write", lambda *_: "could not write the cache (OSError)")
+    with pytest.raises(SystemExit):
+        scan.main(["--json", "--output", str(file)])
+    assert "seen items: could not write" in capsys.readouterr().err
 
 
 def test_command_json_and_exit_code_1_when_all_sources_fail(monkeypatch, capsys):
