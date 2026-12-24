@@ -19,6 +19,7 @@ import configparser
 import json
 import re
 import tomllib
+from collections import Counter
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, NamedTuple
 
@@ -187,12 +188,17 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
     name of the repository goes first within its ecosystem (`_main_first`). At most `STATED` of
     Hex and pub.dev and `STATED` of the other ecosystems."""
+    parts = _listed_parts(readme, repo)
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
         for name in manifest_names(file, manifests.get(file, ""))
     ]
-    in_readme = [Stated(ecosystem, name, "readme") for ecosystem, name in readme_names(readme)]
+    in_readme = [
+        Stated(ecosystem, name, "readme")
+        for ecosystem, name in readme_names(readme)
+        if name not in parts
+    ]
     names += _main_first(in_readme, repo)
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
@@ -201,6 +207,21 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     own = [item for item in found if item.ecosystem in OWN_SHARE][:STATED]
     kept = set(own + [item for item in found if item.ecosystem not in OWN_SHARE][:STATED])
     return [item for item in found if item in kept]
+
+
+def _listed_parts(readme: str, repo: str) -> set[str]:
+    """npm packages of one scope that the README only lists (links and badges): the first of them
+    is not what to install (`@dnd-kit/abstract` stands before `@dnd-kit/react`). No scope counts
+    that an install command names, nor the part that is called like the repository."""
+    linked = {BADGE_END.sub("", name) for name in dict(PAGES)["npm"].findall(readme)}
+    scopes = Counter(name.split("/")[0] for name in linked if name.startswith("@"))
+    ends = (command.end() for command in INSTALL.finditer(readme))
+    commands = " ".join(found[0] for end in ends if (found := ARGUMENTS.match(readme, end)))
+    listed = {scope for scope, count in scopes.items() if count > 1 and f"{scope}/" not in commands}
+    main = repo.rsplit("/", 1)[-1].lower()
+    return {name for scope in listed for name in linked if name.startswith(f"{scope}/")} - {
+        f"{scope}/{main}" for scope in listed
+    }
 
 
 def _main_first(names: list[Stated], repo: str) -> list[Stated]:

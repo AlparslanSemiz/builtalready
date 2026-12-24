@@ -147,3 +147,11 @@ def test_the_quick_search_does_not_load_the_embedding_packages():
         "print([m for m in ('numpy', 'fastembed') if m in sys.modules])"
     )
     assert run([sys.executable, "-c", code], timeout=60).strip() == "[]"
+
+
+def test_a_broken_catalog_closes_the_channel_and_does_not_stop_the_search(env, monkeypatch):
+    embedding_builder.main([])
+    monkeypatch.setattr(embeddings, "search", lambda *_: [1])
+    catalog.catalog_path().write_bytes(b"x" * 5000)
+    with pytest.raises(NotApplicable, match="broken catalog"):
+        embeddings.scan("pdf", 2)

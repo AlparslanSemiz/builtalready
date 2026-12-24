@@ -9,7 +9,6 @@ result as without embeddings). With an index but without the package, or if the 
 judge pool held 11 instead of 7 correct answers (of 40 rows), on one layer of the validation set 13
 instead of 11; the other sets did not change."""
 
-import contextlib
 import importlib.util
 import pathlib
 import sqlite3
@@ -84,7 +83,6 @@ def catalog() -> sqlite3.Connection:
 def scan(query: str, max_: int) -> list:
     """Channel list: the first candidates of the embedding search, from their catalog rows."""
     ids = search(query, max_)
-    with contextlib.closing(catalog()) as connection:
-        rows = [row for row_id in ids for row in connection.execute(ROW, (row_id,)).fetchall()]
+    rows = [row for row_id in ids for row in catalog_source.read_rows(None, ROW, (row_id,))]
     candidates = (catalog_source.catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
     return [candidate for candidate in candidates if candidate]

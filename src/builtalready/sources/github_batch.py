@@ -33,6 +33,7 @@ FIELDS = (
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
     "latestRelease { publishedAt }"
 )
+LINK = re.compile(r"[\w@.+-]*[/.][\w@./+-]*")  # one bare path: packages/zod/README.md
 RELEASE = "latest_release_at"  # only in records of the batched read: one without it is read again
 PERSISTENT: dict[str, Path | None] = {"dir": None}
 COUNTER = {"graphql": 0, "disk": 0}
@@ -58,14 +59,20 @@ def disk_file(path: str, raw: bool) -> Path | None:
     return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
 
 
+def is_link(text: str) -> bool:
+    """Is the text of a file only a path? GraphQL gives a symbolic link as its target's path."""
+    return LINK.fullmatch(text.strip()) is not None
+
+
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
     kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
-    stored."""
+    stored. A README record that is only a link (`is_link`) counts as not read."""
     if (file := disk_file(path, raw)) is None:
         return fetch()
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
-    if (record := disk_cache.read(file.with_suffix(".txt"), ttl)) is not None:
+    record = disk_cache.read(file.with_suffix(".txt"), ttl)
+    if record is not None and not is_link(record[0]):
         COUNTER["disk"] += 1
         return record[0]
     if disk_cache.read(file.with_suffix(".missing"), MISSING_TTL) is not None:
@@ -184,13 +191,14 @@ def _batch_read(names: Sequence[str]) -> tuple[dict[str, str], set[str]]:
 
 
 def readme_text(node: object) -> str | None:
-    """The first text of the README objects of a repo node (`README_NAMES` order), else None."""
+    """The first text of the README objects of a repo node (`README_NAMES` order), else None; also
+    None if it is a symbolic link (the REST path follows it)."""
     if not isinstance(node, dict):
         return None
     for i in range(len(README_NAMES)):
         blob = node.get(f"k{i}")
         if isinstance(blob, dict) and isinstance(text := blob.get("text"), str):
-            return text
+            return None if is_link(text) else text
     return None
 
 

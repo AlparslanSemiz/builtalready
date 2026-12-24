@@ -252,3 +252,23 @@ def test_hostile_texts_take_linear_time(shape):
     for read in READS.values():
         small, large = (_seconds(read, HOSTILE[shape](n)) for n in (5_000, 20_000))
         assert large < 8 * max(small, 1e-4), (shape, small, large)
+
+
+def _badges(*names):
+    return "\n".join(f"![npm](https://img.shields.io/npm/v/{name}.svg)" for name in names)
+
+
+def test_parts_of_one_scope_that_the_readme_only_lists_are_not_the_package():
+    """clauderic/dnd-kit: a table with the badges of ten parts; its first row is the inner core."""
+    parts = ("@dnd-kit/abstract", "@dnd-kit/dom", "@dnd-kit/react")
+    table = _badges(*parts)
+
+    def names(text, repo="clauderic/dnd-kit"):
+        return [item.name for item in ownership.stated({}, text, repo)]
+
+    assert names(table) == []
+    assert names(_badges(parts[0])) == [parts[0]]  # the only one: it is the package
+    # an install command chooses one; a part called like the repository is the main one
+    assert names(f"npm install {parts[2]}\n{table}")[0] == parts[2]
+    assert names(table, "clauderic/dom") == ["@dnd-kit/dom"]
+    assert names(table + _badges("dnd-kit")) == ["dnd-kit"]  # other names stay

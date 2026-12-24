@@ -7,9 +7,17 @@ from pathlib import Path
 import pytest
 
 from builtalready.core import packages, quality, verdict
+from builtalready.infra import net
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order
-from builtalready.sources import github_files, homebrew, package_names, remote_search
+from builtalready.sources import (
+    deps_dev,
+    github_batch,
+    github_files,
+    homebrew,
+    package_names,
+    remote_search,
+)
 
 DEPS = "https://api.deps.dev/v3/systems"
 RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"
@@ -133,10 +141,99 @@ def test_the_newest_stable_version_is_read_when_the_default_is_a_preview(world):
     assert _run(_candidate())[0] == [{"manager": "pypi", "name": "a", "confirmed_by": "manifest"}]
 
 
+@pytest.mark.parametrize(
+    ("system", "version", "preview"),
+    [
+        ("maven", "33.8.0-jre", False),
+        ("maven", "42.7.4.jre8", False),
+        ("maven", "6.5.0.Final", False),
+        ("maven", "0.9.0-incubating", False),
+        ("maven", "1.0.0-RC1", True),
+        ("maven", "2.4.0-Beta2", True),
+        ("maven", "7.0.0-M3", True),
+        ("maven", "2.10.0.pr1", True),
+        ("maven", "1.0-SNAPSHOT", True),
+        ("npm", "1.0.0", False),
+        ("npm", "1.0.0-beta.1", True),
+        ("npm", "19.0.0-0a1b2c3d", True),  # a hyphen always means a preview in semantic versions
+        ("cargo", "0.3.1+zstd-1.5.7", False),  # except in the build metadata
+        ("pypi", "1.0rc1", True),
+        ("pypi", "2.0.0.dev1", True),
+        ("pypi", "3.0a2", True),
+        ("pypi", "1.0.post1", False),
+        ("rubygems", "8.0.0.beta1", True),
+        ("go", "v1.2.3", False),
+        ("go", "v2.0.0+incompatible", False),
+        ("go", "v1.2.3-0.20240101000000-abcdef123456", True),
+        ("nuget", "9.0.0-preview.3", True),
+    ],
+)
+def test_which_versions_are_previews(system, version, preview):
+    assert deps_dev.is_preview(system, version) is preview
+
+
+def test_a_maven_version_with_a_platform_suffix_is_the_latest_one(world):
+    """guava: 33.8.0-jre is the default version; 23.0 of 2017 was shown, with its warnings."""
+    name = "com.google.guava:guava"
+    base = f"{DEPS}/maven/packages/com.google.guava%3Aguava"
+    pages = _registry({f"maven/{name}": "google/guava"}, advisories=["GHSA-old"])
+    pages[f"{base}/versions/23.0"] = pages.pop(base.replace("%3A", ":") + "/versions/1.0.0")
+    pages[f"{base}/versions/33.8.0-jre"] = pages[f"{base}/versions/23.0"] | {
+        "publishedAt": "2026-11-02T18:06:38Z",
+        "advisoryKeys": [],
+    }
+    pages[base] = {
+        "versions": [
+            {"versionKey": {"version": "23.0"}, "publishedAt": "2017-08-04"},
+            {"versionKey": {"version": "33.8.0-jre"}, "publishedAt": "2026-11", "isDefault": True},
+        ]
+    }
+    readme = "<groupId>com.google.guava</groupId>\n<artifactId>guava</artifactId>"
+    world({}, readme, pages)
+    row = _candidate(name="google/guava")
+    assert _run(row)[0] == [{"manager": "maven", "name": name, "confirmed_by": "readme"}]
+    assert (row["last_release"], row["advisories"]) == ("2026-11-02", [])
+
+
+def test_manifests_that_github_did_not_give_are_a_note(world, monkeypatch, tmp_path):
+    world({}, "pip install a", _registry({"pypi/a": "o/a"}))
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    monkeypatch.setattr(net, "is_installed", lambda: True)
+    monkeypatch.setattr(github_files, "read_files", lambda *_: {"o/b": {}})
+    monkeypatch.setattr(github_batch, "prefetch_readmes", lambda _: None)
+    notes: dict[str, str] = {}
+    rows = [_candidate(), _candidate(name="o/b")]
+    package_names.add(rows, notes)
+    assert notes == {"packages/manifests": "not read, GitHub gave no answer: o/a"}
+    assert rows[0]["packages"][0]["name"] == "a"  # the README still names it
+
+
 def test_homebrew_gives_its_most_installed_formula(world):
     brew = [["a", "", "O/A", 9, "formula"], ["a@1", "", "o/a", 1, "formula"]]
     world({}, "", {}, brew)
     assert _run(_candidate())[0] == [{"manager": "brew", "name": "a", "confirmed_by": "homebrew"}]
+
+
+@pytest.mark.parametrize(
+    ("repo", "brew", "shown"),
+    [
+        # the server, not the more installed client; the program, not the library others need
+        ("grafana/loki", [("logcli", 1694, "formula"), ("loki", 226, "formula")], "loki"),
+        ("nghttp2/nghttp2", [("libnghttp2", 201341, "formula"), ("nghttp2", 4709, "formula")],
+         "nghttp2"),
+        # nothing has the repository's name: the most installed one, as before
+        ("o/a", [("a-cli", 5, "formula"), ("a-gui", 9, "formula")], "a-gui"),
+        # a formula does not displace a more installed cask (this formula is for Linux only)
+        ("libfuse/sshfs", [("sshfs-mac", 619, "cask"), ("sshfs", 58, "formula")], "sshfs-mac"),
+        # nor a cask a more installed formula (this cask is disabled)
+        ("elfmz/far2l", [("far2l-tty", 55, "formula"), ("far2l", 1, "cask")], "far2l-tty"),
+    ],
+)  # fmt: skip
+def test_the_formula_with_the_name_of_the_repository_is_shown(world, repo, brew, shown):
+    world({}, "", {}, [[name, "", repo, count, kind, None] for name, count, kind in brew])
+    row = _candidate(name=repo)
+    _run(row)
+    assert [package["name"] for package in row["packages"]] == [shown]
 
 
 def _formula_row(name, installs):

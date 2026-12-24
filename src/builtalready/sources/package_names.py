@@ -52,6 +52,8 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
         brewed, manifests = _homebrew_names(), files.result()
+        if unread := github_files.unread(names, manifests):
+            unavailable["packages/manifests"] = github_files.unread_note(unread)
         readmes.result()
         answers = concurrency.run_concurrently(
             [
@@ -100,19 +102,32 @@ def _images(
 
 
 def _homebrew_names() -> dict[str, Package]:
-    """Repository (lower case) → its most installed formula or cask."""
+    """Repository (lower case) → its most installed formula or cask, or the one of the same kind
+    that has the repository's name (`loki`, not its client `logcli`). The name does not decide
+    between a formula and a cask: the less installed one may be for Linux only or disabled."""
     try:
         records, _ = homebrew.brew_index()
     except Unavailable:
         return {}
-    return {
-        repo.lower(): {
-            "manager": "brew" if kind == "formula" else "brew --cask",
-            "name": name.split()[0],  # a cask record also holds its display names
-            "confirmed_by": "homebrew",
-        }
+    ranked = [  # (repository, name, kind), most installed last; a cask record's name also holds
+        (repo.lower(), name.split()[0], kind)  # its display names
         for name, _, repo, _, kind, *_ in sorted(records, key=lambda record: record[3])
         if repo
+    ]
+    kinds = {repo: kind for repo, _, kind in ranked}
+    chosen = {repo: name for repo, name, _ in ranked}
+    chosen |= {
+        repo: name
+        for repo, name, kind in ranked
+        if kind == kinds[repo] and name.lower() == repo.split("/")[1]
+    }
+    return {
+        repo: {
+            "manager": "brew" if kinds[repo] == "formula" else "brew --cask",
+            "name": name,
+            "confirmed_by": "homebrew",
+        }
+        for repo, name in chosen.items()
     }
 
 

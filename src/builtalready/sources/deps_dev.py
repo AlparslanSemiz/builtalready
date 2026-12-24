@@ -14,7 +14,11 @@ from builtalready.sources import registry_records, remote_search
 from builtalready.sources.enrich import is_not_found
 
 SCORECARD_MAX = 5  # first candidates
-PREVIEW = re.compile(r"-|dev|\d(?:a|b|rc)\d", re.I)  # 2.0.0.dev6, 1.0rc1, 5.0.0-beta.2
+PREVIEW = re.compile(  # 2.0.0.dev6, 1.0rc1, 1.0b2, 7.0.0-M3, 1.0-SNAPSHOT
+    r"(?<![a-z])(?:alpha|beta|rc|cr|pr|pre|preview|dev|snapshot|milestone|m(?=\d)|ea|eap|canary"
+    r"|nightly)(?![a-z])|\d[ab]\d",
+    re.I,
+)
 
 
 def scorecard(repo: str) -> str:
@@ -30,6 +34,13 @@ def scorecard(repo: str) -> str:
     return "none" if score is None else str(score)
 
 
+def is_preview(system: str, version: str) -> bool:
+    """Is it a preview by its words, or by a hyphen before the build metadata, as in semantic
+    versions? Maven's hyphen says nothing: `33.8.0-jre` is a release of guava."""
+    hyphen = system != "maven" and "-" in version.split("+", 1)[0]
+    return hyphen or PREVIEW.search(version) is not None
+
+
 def latest(system: str, name: str) -> dict[str, Any]:
     """The deps.dev record of the version an installer takes: the default one, or the newest
     stable one if the default is a preview. Empty if there is no such package. Packagist, Hex and
@@ -40,8 +51,10 @@ def latest(system: str, name: str) -> dict[str, Any]:
     default = next((entry for entry in versions if entry.get("isDefault")), None)
     if default is None:
         return {}
-    if PREVIEW.search(default["versionKey"]["version"]):
-        stable = [entry for entry in versions if not PREVIEW.search(entry["versionKey"]["version"])]
+    if is_preview(system, default["versionKey"]["version"]):
+        stable = [
+            entry for entry in versions if not is_preview(system, entry["versionKey"]["version"])
+        ]
         default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
     return _package(system, name, default["versionKey"]["version"])
 
