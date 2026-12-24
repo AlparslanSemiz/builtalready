@@ -28,11 +28,17 @@ def embeddings_path() -> pathlib.Path:
     return paths.FILES["embeddings"].path()
 
 
+def parts(index: pathlib.Path) -> list[pathlib.Path]:
+    """The finished parts of an index, in order (not `p-NNNN.partial.npz`, the temporary file that
+    an interrupted build before 0.11 left behind)."""
+    return sorted(index.glob("p-[0-9]*[0-9].npz"))
+
+
 def is_enabled() -> bool:
     """Is there an embedding index on this machine (a chunk file)? If not, the channel never opens
     and the result is the same as without embeddings. With an index but without the package or the
     model, `NotApplicable` is raised (the reason is written)."""
-    return any(embeddings_path().glob("p-[0-9]*.npz"))
+    return bool(parts(embeddings_path()))
 
 
 def missing_package() -> str | None:

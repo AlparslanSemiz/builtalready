@@ -257,6 +257,9 @@ SERVER_ERROR = b"Code: 159. DB::Exception: Timeout exceeded. (TIMEOUT_EXCEEDED)\
     ("answer", "reason"),
     [
         (gzip.compress(ROW * 500)[:-9], "is cut"),
+        (gzip.compress(ROW) + gzip.compress(SERVER_ERROR), "broken row: Code: 159"),
+        (gzip.compress(ROW) + gzip.compress(ROW * 500)[:-9], "is cut"),
+        (gzip.compress(ROW) + SERVER_ERROR, "is damaged"),
         (ROW[:-3], "is cut"),
         (b"", "is empty"),
         (gzip.compress(b""), "is empty"),
@@ -318,6 +321,11 @@ def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):
     body = gzip.compress(b"a/b\tshort\n" * 100)
     monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body)
     assert fresh_builder._fresh_part(0, 10).startswith("a/b\tshort")
+    monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body + body)
+    assert fresh_builder._fresh_part(0, 10) == "a/b\tshort\n" * 200  # every gzip member counts
+    monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 1500)  # the limit holds for their sum
+    with pytest.raises(Unavailable, match="exceeds"):
+        fresh_builder._fresh_part(0, 10)
     monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 50)
     with pytest.raises(Unavailable, match="exceeds"):
         fresh_builder._fresh_part(0, 10)

@@ -10,7 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   before, it replaced a good catalog with a part of it and reported success.
 - A download whose connection closes before the announced length is an error; before, it counted as complete.
 - `setup --embeddings` resumes an interrupted download, unpacking or computation; before, the folder alone counted as a
-  finished index and the step was skipped. `status` shows an index without any part as missing.
+  finished index and the step was skipped. A torn temporary file of such a run no longer turns the index off.
+  `status` shows an index without any part as missing.
 - `news` counts tools as shown only after the output was written; before, a failed `--output` hid them for a year. A file
   that cannot be written, or whose folder is missing, is a message (exit code 2) and no traceback.
 - `build-hubs` keeps the entries of a list or data file whose new answer has none, and says so; before, it deleted them

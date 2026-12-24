@@ -116,6 +116,14 @@ def test_an_interrupted_unpacking_is_resumed_without_a_second_download(env, monk
     assert (env / "p-0000.npz").read_bytes() == good
 
 
+def test_a_torn_temporary_file_of_an_earlier_version_is_no_part(env):
+    env.mkdir()
+    (env / "p-0000.partial.npz").write_bytes(b"PK cut")
+    assert not embeddings.is_enabled()
+    embedding_builder.main([])
+    assert _names(embeddings.scan("pdf", 2)) == ["a/pdfcut", "b/picture"]
+
+
 def test_without_an_index_the_channel_stays_closed_even_in_deep(env):
     with pytest.raises(NotApplicable, match="no embedding index"):
         embeddings.scan("pdf", 2)

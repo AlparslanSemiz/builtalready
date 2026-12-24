@@ -82,16 +82,28 @@ def _fresh_part(part: int, threshold: int) -> str:
     address = FRESH_ADDRESS + urllib.parse.quote(query)
     body = fetch_bytes(address, {"Accept-Encoding": "gzip"}, FRESH_MAX)
     if body[:2] == b"\x1f\x8b":
-        # gzip, unpacked with a limit: a compression bomb cannot eat memory
-        decoder = zlib.decompressobj(wbits=31)
-        body = decoder.decompress(body, FRESH_ENABLED)
-        if decoder.unconsumed_tail:
-            raise Unavailable(f"unpacked fresh catalog part exceeds {FRESH_ENABLED >> 20} MB")
-        if not decoder.eof:
-            raise Unavailable(f"fresh catalog part {part} is cut")
+        body = _unpack(body, part)
     if not body.endswith(b"\n"):  # every row ends with one
         raise Unavailable(f"fresh catalog part {part} is {'cut' if body else 'empty'}")
     return body.decode("utf-8", "replace")
+
+
+def _unpack(body: bytes, part: int) -> bytes:
+    """Unpack every gzip member of the answer. The limit holds for their sum: a compression bomb
+    cannot eat memory. A cut or damaged member raises `Unavailable`."""
+    text = b""
+    while body:
+        decoder = zlib.decompressobj(wbits=31)
+        try:
+            text += decoder.decompress(body, FRESH_ENABLED + 1 - len(text))
+        except zlib.error as error:
+            raise Unavailable(f"fresh catalog part {part} is damaged") from error
+        if len(text) > FRESH_ENABLED:
+            raise Unavailable(f"unpacked fresh catalog part exceeds {FRESH_ENABLED >> 20} MB")
+        if not decoder.eof:
+            raise Unavailable(f"fresh catalog part {part} is cut")
+        body = decoder.unused_data
+    return text
 
 
 def _rows(threshold: int, metadata: dict[str, str]) -> Iterator[tuple]:

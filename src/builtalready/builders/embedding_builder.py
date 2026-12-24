@@ -98,9 +98,9 @@ def build(index: pathlib.Path, threshold: int, encode: Callable[[list[str]], Any
     """Download the parts into an empty index, then embed what is missing."""
     started = time.monotonic()
     index.mkdir(parents=True, exist_ok=True)
-    if (index / ARCHIVE).exists() or not any(index.glob("p-[0-9]*.npz")):
+    if (index / ARCHIVE).exists() or not embeddings.parts(index):
         download(index)
-    parts = sorted(index.glob("p-[0-9]*[0-9].npz"))
+    parts = embeddings.parts(index)
     for part in parts:
         shrink(part)
     indexed = {int(doc_id) for part in parts for doc_id in np.load(part)["id"]}
