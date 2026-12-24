@@ -15,7 +15,7 @@ from builtalready.core.parsing import sanitize
 from builtalready.core.spec_rules import CHOICES, Spec, is_given
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
-from builtalready.infra.process import kill_children
+from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
@@ -61,17 +61,18 @@ def main(argv: list[str] | None = None) -> None:
     """Entry point of the command line. On Ctrl-C or SIGTERM (for example from a time box): the
     child process groups (gh, Codex) are closed, no traceback is printed, stdout says
     INTERRUPTED (so that empty output is not taken for "no candidate"), the exit code is 130 or
-    143, and running network reads are not waited for."""
-    previous = signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
-    try:
-        _run(argv)
-    except KeyboardInterrupt:
-        _abort(INTERRUPT_EXIT)
-    finally:
-        signal.signal(signal.SIGTERM, previous)
+    143, and running network reads are not waited for. A closed terminal (SIGHUP) closes the
+    children too; nobody reads a message then, so the signal itself ends the command."""
+    with close_children_on(*HANGUP):  # puts the handler of SIGTERM back too
+        signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
+        try:
+            _run(argv)
+        except KeyboardInterrupt:
+            _abort(INTERRUPT_EXIT)
 
 
 def _abort(code: int) -> None:
+    ignore_stops()
     kill_children()
     print(INTERRUPTED, flush=True)
     print("builtalready: interrupted", file=sys.stderr)

@@ -5,6 +5,20 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- `builtalready mcp`: a search ends when the client cancels the call or closes the connection, and when the server is
+  stopped (SIGTERM, Ctrl-C, closed terminal). Before, it ran on for up to 15 minutes and used model and GitHub quota.
+- Closing the terminal during a search ends the model and `gh` processes it had started; before, they ran on.
+- A second Ctrl-C no longer breaks the shutdown: before, a traceback came and the command waited for running reads.
+- The history record of a search and a `chose` note whose text has an invalid byte are written (the byte as `?`);
+  before, the record was lost and the command ended with a traceback.
+- `builtalready history` no longer loses records with a line separator (U+2028, U+2029, U+0085) in their text, and one
+  byte that is not UTF-8 costs at most its own line, not the whole history.
+- A homepage with an impossible host name (an empty part, or one over 63 characters) fails at once instead of after 32
+  seconds with a traceback on standard error.
+- A configuration or registry file with extremely deep nesting, and a `.claude/settings.json` with half a surrogate pair
+  (`init`), stop with a message and exit code 2 instead of a traceback.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

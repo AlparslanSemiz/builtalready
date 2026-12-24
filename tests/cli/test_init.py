@@ -73,15 +73,21 @@ def test_an_older_text_of_ours_is_replaced_in_its_place(tmp_path, capsys, monkey
     assert "updated the SessionStart hook, updated the Stop hook" in out
 
 
-def test_settings_that_are_not_valid_json_stop_it_and_nothing_changes(tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [('{"hooks": {,}', "not valid JSON"), (r'{"model": "\ud800"}', "surrogates not allowed")],
+)
+def test_settings_that_cannot_be_read_or_written_back_stop_it_and_nothing_changes(
+    tmp_path, capsys, text, message
+):
     (tmp_path / ".claude").mkdir()
-    (tmp_path / init.SETTINGS).write_text('{"hooks": {,}')
+    (tmp_path / init.SETTINGS).write_text(text)
     with pytest.raises(SystemExit) as stopped:
         _run(tmp_path, capsys)
     assert stopped.value.code == 2
-    assert (tmp_path / init.SETTINGS).read_text() == '{"hooks": {,}'
+    assert (tmp_path / init.SETTINGS).read_text() == text
     assert not (tmp_path / init.SKILL).exists()
-    assert "not valid JSON" in capsys.readouterr().err
+    assert message in capsys.readouterr().err
 
 
 def test_a_hook_of_the_user_that_names_builtalready_stays_and_ours_is_added(tmp_path, capsys):

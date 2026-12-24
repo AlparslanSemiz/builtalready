@@ -28,6 +28,10 @@ CANCEL_TOKEN: contextvars.ContextVar[threading.Event | None] = contextvars.Conte
     "token", default=None
 )
 WITH_TOKEN: dict[subprocess.Popen[str], threading.Event] = {}  # processes of cancellable threads
+HANGUP: tuple[signal.Signals, ...] = (
+    (signal.SIGHUP,) if sys.platform != "win32" else ()
+)  # the terminal was closed
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, *HANGUP)
 
 
 class ShuttingDown(OSError):
@@ -58,6 +62,36 @@ def kill_children() -> None:
         SHUTDOWN["active"] = True
         live = list(LIVE)
     process_tree.close(live)
+
+
+def ignore_stops() -> None:
+    """From here on no stop signal is answered (main thread): a second Ctrl-C must not break the
+    shutdown between SIGTERM and SIGKILL."""
+    for number in STOP_SIGNALS:
+        signal.signal(number, signal.SIG_IGN)
+
+
+@contextlib.contextmanager
+def close_children_on(*numbers: signal.Signals) -> Iterator[None]:
+    """Inside the block these signals close every child process group first and then end the
+    command as they do without a handler. A signal that the parent ignores (`nohup`) stays
+    ignored. After the block every stop signal has its earlier handler again."""
+    previous = {number: signal.getsignal(number) for number in STOP_SIGNALS}
+    for number in numbers:
+        if previous[number] != signal.SIG_IGN:
+            signal.signal(number, _close_and_end)
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def _close_and_end(number: int, _frame: object) -> None:
+    ignore_stops()
+    kill_children()
+    signal.signal(number, signal.SIG_DFL)
+    signal.raise_signal(number)
 
 
 @contextlib.contextmanager

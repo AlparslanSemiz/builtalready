@@ -70,6 +70,8 @@ def _resolve(host: str, port: int) -> list[Any]:  # getaddrinfo records
             future.set_result(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
         except OSError as error:
             future.set_exception(error)
+        except UnicodeError:  # an empty label or one over 63 characters; the text is from outside
+            future.set_exception(OSError("not a valid host name"))
 
     threading.Thread(target=resolve, daemon=True).start()
     return future.result(timeout=_remaining())
