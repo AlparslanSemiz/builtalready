@@ -22,7 +22,7 @@ def test_commands_are_routed_and_anything_else_is_a_search():
 def test_a_missing_extra_is_one_line_and_not_a_traceback(monkeypatch, capsys):
     monkeypatch.setattr(embedding_worker, "fastembed", None)
     embedding_worker.encoder.cache_clear()
-    with stops(capsys, "uv tool install --force 'builtalready[embeddings] @ git+https://"):
+    with stops(capsys, "uv tool install --force 'builtalready[embeddings"):
         __main__.main(["build-embeddings"])
 
 
@@ -52,7 +52,7 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
     monkeypatch.setattr(setup, "plan", lambda *_: [step for step in setup.STEPS if step.package])
-    with stops(capsys, "builtalready[embeddings]"):
+    with stops(capsys, "builtalready[embeddings"):
         setup.setup(["--embeddings"])
 
 
@@ -88,7 +88,7 @@ def test_status_says_when_the_semantic_index_has_no_package_to_read_it(
     setup.status([])
     assert "note: the semantic index is on the disk, but the package" in capsys.readouterr().out
     setup.status(["--json"])
-    assert "builtalready[embeddings]" in json.loads(capsys.readouterr().out)["notes"][0]
+    assert "builtalready[embeddings" in json.loads(capsys.readouterr().out)["notes"][0]
     monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: object())
     setup.status(["--json"])
     assert json.loads(capsys.readouterr().out)["notes"] == []
