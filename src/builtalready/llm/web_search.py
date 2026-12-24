@@ -236,9 +236,7 @@ def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[
     return state | {"candidates": verified, "incomplete": False, "note": note}
 
 
-def add(
-    result: dict[str, Any], need: str, requested: str | None = None, off: bool = False
-) -> None:
+def add(result: dict[str, Any], need: str, requested: str | None = None, off: bool = False) -> None:
     """With web on (`families`), fuse the verified candidates into the list with RRF (equal
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
     search is unavailable the result is incomplete. Does nothing when off (`off`: the model
