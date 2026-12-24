@@ -158,11 +158,12 @@ def _side_ok(text: str, i: int) -> bool:
 
 def sanitize(text: object) -> str:
     """Clean outside text before output; the one shared filter for the table, JSON, exam report,
-    errors and stderr. Line breaks and tabs become spaces; other characters in
-    `DELETED_CATEGORIES` are dropped, so no terminal escape (such as an OSC 52 clipboard write)
-    or invisible format character is printed. Only ZWNJ and ZWJ stay, and only between letters,
-    marks or emoji in the original text (family emoji, Persian spelling); safety comes first."""
-    plain = re.sub(r"[\t\n\r]", " ", str(text))
+    errors and stderr. Tabs and line breaks (U+2028 and U+2029 too) become spaces; other
+    characters in `DELETED_CATEGORIES` are dropped, so no terminal escape (such as an OSC 52
+    clipboard write) or invisible format character is printed. Only ZWNJ and ZWJ stay, and only
+    between letters, marks or emoji in the original text (family emoji, Persian spelling); safety
+    comes first."""
+    plain = re.sub(r"[\t\n\r\u2028\u2029]", " ", str(text))
     if plain.isascii() and plain.isprintable():
         return plain
     return "".join(

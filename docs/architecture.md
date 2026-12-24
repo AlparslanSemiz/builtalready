@@ -48,7 +48,7 @@ sequenceDiagram
     P->>M: which of up to 85 candidates do the job? (name and description only)
     P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
     P->>P: inside those that do the job and inside those that do a part, little-used repositories last
-    P->>U: table or JSON, with everything that was unavailable
+    P->>U: list (terminal), table (pipe) or JSON, with everything that was unavailable
 ```
 
 The order after the check: tools that do the job, then tools that do a part, then the others as they were. Inside each of

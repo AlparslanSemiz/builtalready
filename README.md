@@ -7,7 +7,8 @@ about 900 curated lists and, in deep mode, the web. It returns a ranked list wit
 what the tool does, who uses it, how alive it is, its license, which of your conditions are proven, and the name of the
 package that really belongs to it.
 
-It is made for people and for coding agents: the same command prints a table or JSON.
+It is made for people and for coding agents: the same command prints a readable list in a terminal, a Markdown
+table into a pipe or file, and JSON with `--json`.
 
 ```console
 $ builtalready "find broken links in markdown files"
@@ -66,6 +67,23 @@ missing on Windows.
 builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
+
+In a terminal you get the first 10 candidates as a list (the first two of a real search):
+
+```
+ 1  scrapinghub/dateparser    ★ 2,869 · BSD-3-Clause · pushed 2026-12-17
+    python parser for human readable dates
+    48,569,577/month · 4,343 dependents · 3 lists · released 2026-11-17 · dateparser (pypi, its own
+    manifest)
+    ! need texts: awesome, debian
+ 2  Pastalikek65/dateoxide    ★ 0 · MIT · pushed 2026-12-07
+    Fast, low-memory multilingual natural-language date parser in Rust (PyO3) — drop-in accelerator…
+    2,771/month · 0 dependents · released 2026-11-27 · dateoxide (pypi, its own manifest) ·
+    dateoxide-core (cargo, its README)
+```
+
+`--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
+candidate. `NO_COLOR=1` turns bold and yellow off.
 
 A language word in the query (`python`, `rust`, `go`, `javascript`, …) keeps only repositories in that language; `javascript`
 also keeps TypeScript repositories, because libraries for JavaScript are often written in TypeScript (not the other way round).

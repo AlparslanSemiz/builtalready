@@ -33,7 +33,7 @@ other commands (each has its own --help):
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)
             2 usage error, or the result could not be measured
-            3 incomplete result (the reasons are printed above the table)
+            3 incomplete result (the first line of the result gives the reasons)
             130 interrupted (Ctrl-C)
             143 terminated (SIGTERM, for example by a time box)
 on 130 and 143 stdout says "INTERRUPTED, no result"; this does not mean that no tool exists"""
@@ -69,11 +69,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="a tool you built yourself (registry `in_house`): check whether something better "
         "exists by now",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--json", action="store_true", help="machine-readable output (docs/json-output.md)"
     )
+    output.add_argument(
+        "--table",
+        action="store_true",
+        help="the Markdown table with every column, also in a terminal (a pipe always gets it)",
+    )
     parser.add_argument(
-        "--all", action="store_true", help="show every candidate (default: 15, with --json 10)"
+        "--all",
+        action="store_true",
+        help="show every candidate (default: 10, in the Markdown table 15)",
     )
     parser.add_argument(
         "--golden", action="store_true", help="measure the hit rate on the golden queries (network)"

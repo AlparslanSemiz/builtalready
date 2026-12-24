@@ -1,4 +1,5 @@
-"""The Markdown table of a result (pure); the JSON is in `json_view`.
+"""The Markdown table of a result (pure); the JSON is in `json_view`, the list for a terminal in
+`terminal`.
 
 By default the first `SHOWN` candidates (all with `--all`), each with the source's own short
 description (no new request). Repositories missing on
@@ -123,7 +124,7 @@ def _row(candidate: Candidate, judged: bool) -> str:
     values = (
         _link(candidate["name"], candidate["url"]),
         free_text(short_description(candidate)),
-        *(cell(_metric(candidate, field)) for field in METRICS),
+        *(cell(metric(candidate, field)) for field in METRICS),
         cell(candidate.get("quality_notes", "")),
         free_text(", ".join(candidate["sources"])),
         cell(candidate.get("in_registry", "")),
@@ -137,7 +138,7 @@ def _link(name: str, link: str) -> str:
     return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
 
 
-def _metric(candidate: Candidate, field: str) -> object:
+def metric(candidate: Candidate, field: str) -> object:
     """Return a metric cell; usage also shows the number of hub lists ("N lists")."""
     value = candidate.get(field, "?")
     return (
@@ -162,8 +163,7 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
     rows += [cell(result["searches"]["summary"])] if result.get("searches") else []
     rows += [
         f"Unavailable: {cell(name)} ({cell(reason)})"
-        for name, reason in result["unavailable"].items()
-        if name.removeprefix("repos/").lower() not in absent
+        for name, reason in unavailable(result).items()
     ]
     rows += [f"Candidates not found on GitHub (404), dropped: {len(absent)}"] if absent else []
     return rows + [
@@ -171,6 +171,16 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
         f"{cell(name)} ({cell(reason)})"
         for name, reason in result.get("not_applicable", {}).items()
     ]
+
+
+def unavailable(result: dict[str, Any]) -> dict[str, str]:
+    """Return what failed and why, without the repositories that `not_found` already counts."""
+    absent = not_found(result)
+    return {
+        name: reason
+        for name, reason in result["unavailable"].items()
+        if name.removeprefix("repos/").lower() not in absent
+    }
 
 
 def models_line(families: dict[str, Any]) -> str:
@@ -185,7 +195,7 @@ def models_line(families: dict[str, Any]) -> str:
     return cell(row)
 
 
-def _evidence(result: dict[str, Any]) -> list[str]:
+def evidence_lines(result: dict[str, Any]) -> list[str]:
     """Return the quotes behind the verdict on the first judged candidate."""
     name = ((result.get("judge") or {}).get("details") or {}).get("candidate")
     entries = next(
@@ -215,7 +225,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
         rows += ["", cell(assumed)]
     judged = "judge" in result  # verdict line and judge column
     rows += ["", summary_line(result["judge"])] if judged else []
-    rows += _evidence(result)
+    rows += evidence_lines(result)
     rows += ownership.lines(candidates)
     columns = (*COLUMNS, "judge") if judged else COLUMNS
     rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]

@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- In a terminal a search now prints a readable list instead of the Markdown table with 13 columns: three lines per
+  candidate (name, stars, license and last push; what it does; use, last release and packages), plus the quality notes,
+  the judge's label, your registry's status and the address where they apply. It shows 10 candidates (`--all`: every one)
+  and fits the width of the terminal, at most 120 columns. An incomplete result says so in the first and in the last line.
+  Pipes, files and `--json` get what they got before. Bold and yellow go away with `NO_COLOR`, with `TERM=dumb` and on
+  Windows outside Windows Terminal.
+- `--table` prints the Markdown table in a terminal too; it cannot be combined with `--json`.
+
+### Fixed
+- The Unicode line and paragraph separators (U+2028, U+2029) in a text from outside become spaces, as other line breaks
+  do, in every output.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

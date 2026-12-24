@@ -1,0 +1,190 @@
+"""The result as a short list for a person at a terminal (pure); `render` has the Markdown table.
+
+Same result, same order: per candidate the name with stars, license and last push, what it does,
+and its use, last release and packages; then only what applies: quality notes, the judge's label,
+your registry's status, an address other than `https://github.com/<name>`. Only descriptions are
+cut; long texts wrap, names and addresses stay whole. The caller gives width and colour."""
+
+import re
+import unicodedata
+from typing import Any, NamedTuple
+
+from builtalready.core import defaults, ownership, render
+from builtalready.core.parsing import Candidate, sanitize
+from builtalready.core.spec_rules import assumptions_line
+from builtalready.core.verdict import summary_line
+
+SHOWN, NARROW, INDENT = 10, 60, "    "  # candidates; below this width line 1 is split
+BOLD, YELLOW = "1", "33"
+ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `parsing.free_text` and `cell` add
+LICENSES = {"?": "license ?", "none": "license none", "NOASSERTION": "license unclear"}
+
+
+class Screen(NamedTuple):
+    """How wide the terminal is (cells) and whether it shows colour."""
+
+    width: int
+    colour: bool = False
+
+
+def cells(text: str) -> int:
+    """Return the columns a text takes: wide characters 2, marks and joiners 0."""
+    return sum(
+        0
+        if unicodedata.category(char) in {"Mn", "Me", "Cf"}
+        else 1 + (unicodedata.east_asian_width(char) in {"W", "F"})
+        for char in text
+    )
+
+
+def _cut(text: str, width: int) -> str:
+    if cells(text) <= width:
+        return text
+    while cells(text) >= width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def _wrap(text: str, width: int, indent: str = "", mark: str = "") -> list[str]:
+    """Break between words; later lines stand under the text after `mark`. `textwrap` would count
+    characters, not columns."""
+    first, *words = text.split() or [""]
+    rows = [indent + mark + first]
+    for word in words:
+        if cells(rows[-1]) + 1 + cells(word) <= width:
+            rows[-1] += f" {word}"
+        else:
+            rows.append(indent + " " * len(mark) + word)
+    return rows
+
+
+def _paint(text: str, code: str, screen: Screen) -> str:
+    return f"\x1b[{code}m{text}\x1b[0m" if screen.colour else text
+
+
+def _plain(markdown: str) -> str:
+    """Take the Markdown escapes out of a line that the table uses too."""
+    return ESCAPED.sub(r"\1", markdown)
+
+
+def _address(item: dict[str, Any]) -> str:
+    """The address, unless the name already says it."""
+    return "" if item["url"] == f"https://github.com/{item['name']}" else sanitize(item["url"])
+
+
+def _named(item: dict[str, Any]) -> str:
+    address = _address(item)
+    return sanitize(item["name"]) + (f" ({address})" if address else "")
+
+
+def _key_facts(candidate: Candidate) -> str:
+    stars, push, license_ = (candidate.get(key, "?") for key in ("stars", "last_push", "license"))
+    shown = f"★ {stars:,}" if isinstance(stars, int) else f"stars {stars}"
+    pushed = "push ?" if push == "?" else f"pushed {push}"
+    return sanitize(f"{shown} · {LICENSES.get(license_, license_)} · {pushed}")
+
+
+def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list[str]:
+    """The lines of one candidate; `column` is where the facts of line 1 start if they fit."""
+    width, start, name = screen.width, f"{rank:>2}  ", sanitize(candidate["name"])
+    facts, used = _key_facts(candidate), len(start) + cells(name)
+    gap = max(2, min(column, width - cells(facts)) - used)
+    rows = [start + _paint(name, BOLD, screen)]
+    if width < NARROW or used + gap + cells(facts) > width:
+        rows += _wrap(facts, width, INDENT)
+    else:
+        rows[0] += " " * gap + facts
+    description = " ".join(sanitize(candidate.get("description") or "?").split())
+    description = "description ?" if description in {"", "?"} else description
+    rows.append(INDENT + _cut(description, width - len(INDENT)))
+    usage, release = render.metric(candidate, "usage"), candidate.get("last_release", "?")
+    more = [] if usage == "?" else [sanitize(usage).removeprefix("? · ")]
+    more += [] if release == "?" else [f"released {sanitize(release)}"]
+    if rank <= ownership.SHOWN:
+        more += [_plain(name) for name in ownership.names(candidate)]
+    rows += _wrap(" · ".join(more), width, INDENT) if more else []
+    if notes := candidate.get("quality_notes"):
+        marked = _wrap(sanitize(notes), width, INDENT, "! ")
+        rows += [_paint(row, YELLOW, screen) for row in marked]
+    for label, field in (("judge", "judge"), ("in your registry", "in_registry")):
+        if value := candidate.get(field):
+            rows += _wrap(f"{label}: {sanitize(value)}", width, INDENT)
+    return rows + ([INDENT + address] if (address := _address(candidate)) else [])
+
+
+def _above(result: dict[str, Any], width: int) -> list[str]:
+    """What stands above the list: the query, your registry, conditions, verdict and quotes."""
+    rows = _wrap(f"Query: {sanitize(result['query'])}", width)
+    for entry in result["registry_matches"]:
+        text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
+        rows += _wrap(sanitize(text), width)
+    lines = [defaults.line(result["defaults"])] if "defaults" in result else []
+    lines.append(assumptions_line(result.get("assumptions") or []))
+    lines.append(_plain(summary_line(result["judge"])) if "judge" in result else "")
+    for line in filter(None, lines):
+        rows += _wrap(sanitize(line), width)
+    for line in filter(None, render.evidence_lines(result)):
+        mark = "- " if line.startswith("- ") else ""
+        rows += _wrap(_plain(line.removeprefix(mark)), width, mark=mark)
+    return [*rows, ""]
+
+
+def _web(web: dict[str, Any], width: int) -> list[str]:
+    title = f"Candidates from the web ({sanitize(web['note'])})"
+    if not web["candidates"]:
+        return ["", *_wrap(f"{title}: no verified candidate", width)]
+    rows = ["", *_wrap(f"{title}, the model's words (unverified):", width)]
+    for item in web["candidates"]:
+        parts = [
+            item["name"],
+            *item["urls"][:1],
+            item.get("reason"),
+            ", ".join(item.get("flag", [])),
+        ]
+        rows += _wrap(sanitize(" · ".join(filter(None, parts))), width, mark="- ")
+    return rows
+
+
+def _below(result: dict[str, Any], shown: int, width: int) -> list[str]:
+    """What stands below the list: names that are not candidates, then what was not looked at."""
+    total, absent = len(result["candidates"]), render.not_found(result)
+    count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
+    hint = "--table: also open issues, owner, scorecard and sources"
+    rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
+    if unverified := result.get("unverified"):
+        rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
+    if names := result.get("unresolved_names"):
+        rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
+    rows += _web(result["web"], width) if "web" in result else []
+    families, searches = render.models(result), result.get("searches") or {}
+    lines = [
+        *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
+        f"Sources checked: {len(result['sources_checked'])} · neighbor topics: "
+        f"{len(result.get('neighbors', []))} · not applicable: "
+        f"{len(result.get('not_applicable', {}))} (names: --table)",
+        result.get("model"),
+        _plain(render.models_line(families)) if families else "",
+        searches.get("summary"),
+        f"Candidates not found on GitHub (404), dropped: {len(absent)}" if absent else "",
+    ]
+    return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
+
+
+def view(
+    result: dict[str, Any], attributions: list[str], screen: Screen, everything: bool = False
+) -> str:
+    """Return the list (first `SHOWN` candidates, all with `everything`). An incomplete result
+    says so in the first and, because the first may have scrolled away, in the last line."""
+    reasons = sanitize("; ".join(render.incomplete_reasons(result)))
+    warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
+    warning = [_paint(row, YELLOW, screen) for row in warning]
+    candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
+    column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
+    rows = [*warning, *_above(result, screen.width)]
+    for rank, candidate in enumerate(candidates, 1):
+        rows += _block(rank, candidate, column, screen)
+    rows += [] if candidates else ["(no candidates)"]
+    rows += _below(result, len(candidates), screen.width)
+    for line in attributions:
+        rows += _wrap(sanitize(line), screen.width)
+    return "\n".join(rows + warning)
