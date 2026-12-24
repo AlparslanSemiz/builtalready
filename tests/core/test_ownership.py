@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from builtalready.core import ownership
+from builtalready.core import ownership, repo_files
 from builtalready.core.ownership import Stated
 
 PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
@@ -237,12 +237,20 @@ HOSTILE = {  # input of size n, from the shapes that break a careless pattern
     "app on one line": lambda n: "app: :x, " * n,
     "names in quotes": lambda n: '"name' * n + "\n" + "'publish_to " * n,
     "dependency block": lambda n: "dependencies:\n" + "  a: ^1\n  # c\n" * n + "  " * n,
+    "commands on one line": lambda n: "npm i @s/a " * (n // 5),
+    "one scope": lambda n: "".join(f"shields.io/npm/v/@s/a{i} " for i in range(n // 5)),
+    "many scopes": lambda n: "".join(
+        f"shields.io/npm/v/@s{i % (n // 10)}/a{i} " for i in range(n // 5)
+    ),
+    "one path": lambda n: "a/" * n + "#",
     "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
 }
 READS = {
     "mix.exs": lambda text: ownership.manifest_names("mix.exs", text),
     "pubspec.yaml": lambda text: ownership.manifest_names("pubspec.yaml", text),
     "readme": lambda text: list(ownership.readme_names(text)),
+    "stated": lambda text: ownership.stated({}, text, "o/a"),
+    "link": repo_files.looks_like_link,
 }
 
 
@@ -252,3 +260,23 @@ def test_hostile_texts_take_linear_time(shape):
     for read in READS.values():
         small, large = (_seconds(read, HOSTILE[shape](n)) for n in (5_000, 20_000))
         assert large < 8 * max(small, 1e-4), (shape, small, large)
+
+
+def _badges(*names):
+    return "\n".join(f"![npm](https://img.shields.io/npm/v/{name}.svg)" for name in names)
+
+
+def test_parts_of_one_scope_that_the_readme_only_lists_are_not_the_package():
+    """clauderic/dnd-kit: a table with the badges of ten parts; its first row is the inner core."""
+    parts = ("@dnd-kit/abstract", "@dnd-kit/dom", "@dnd-kit/react")
+    table = _badges(*parts)
+
+    def names(text, repo="clauderic/dnd-kit"):
+        return [item.name for item in ownership.stated({}, text, repo)]
+
+    assert names(table) == []
+    assert names(_badges(parts[0])) == [parts[0]]  # the only one: it is the package
+    # an install command chooses one; a part called like the repository is the main one
+    assert names(f"npm install {parts[2]}\n{table}")[0] == parts[2]
+    assert names(table, "clauderic/dom") == ["@dnd-kit/dom"]
+    assert names(table + _badges("dnd-kit")) == ["dnd-kit"]  # other names stay

@@ -381,3 +381,17 @@ def test_the_real_registries_still_answer_as_recorded():
     assert image_registries.ASK["docker hub"]("vaultwarden", "server", step)
     assert image_registries.ASK["quay.io"]("keycloak", "keycloak", step)
     assert not image_registries.ASK["ghcr.io"]("immich-app", "no-such-image-here", step)
+
+
+def test_compose_files_that_github_did_not_give_are_noted(registries, monkeypatch, tmp_path):
+    """Both GraphQL attempts fail: that is not "no compose file"."""
+    registries({})
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    monkeypatch.setattr(net, "is_installed", lambda: True)
+    monkeypatch.setattr(github_batch, "answer", lambda _: {})
+    texts: Future = Future()
+    texts.set_result(container_images.repository_texts(["o/xtool"]))
+    candidate: dict[str, Any] = {"name": "o/xtool"}
+    notes = container_images.add([candidate], texts, time.monotonic(), lambda _: "")
+    assert notes == {"images/compose": "compose files not read, GitHub gave no answer: o/xtool"}
+    assert not candidate[container_images.DONE]  # the next step reads them again

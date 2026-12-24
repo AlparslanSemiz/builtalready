@@ -22,7 +22,7 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import images, parsing
+from builtalready.core import images, parsing, repo_files
 from builtalready.core.image_text import Image
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.sources import github_files, image_registries
@@ -54,10 +54,11 @@ def enable(directory: Path) -> None:
 
 def repository_texts(names: Sequence[str]) -> Texts:
     """Repo → (is it a fork, the texts of its compose files); {} if the step is off or GitHub's
-    batch reads are (an unknown fork flag means: no image from the text)."""
+    batch reads are (an unknown fork flag means: no image from the text). A repo that could not
+    be read is absent."""
     if STORE["dir"] is None:
         return {}
-    nodes = github_files.read_nodes(names, f"isFork {github_files.blobs(COMPOSE_FILES)}")
+    nodes = github_files.read_nodes(names, f"isFork {repo_files.fields(COMPOSE_FILES)}")
     return {
         name: (
             fork if isinstance(fork := node.get("isFork"), bool) else None,
@@ -84,7 +85,7 @@ def add(
         checks: Checks = {}
         for candidate in chosen:
             _submit(pool, checks, images.owner_images(candidate["name"]), step)
-        known, problem = _read_texts(texts, step)
+        known, problem = _read_texts(texts, step, [c["name"] for c in chosen])
         own = [
             (c["name"], known[c["name"]][1])
             for c in chosen
@@ -111,7 +112,7 @@ def _submit(pool: Any, checks: Checks, found: list[Image], step: Step) -> None:
             checks[image.name] = pool.submit(image_registries.exists, image, step)
 
 
-def _read_texts(texts: Future[Texts], step: Step) -> tuple[Texts, str]:
+def _read_texts(texts: Future[Texts], step: Step, names: list[str]) -> tuple[Texts, str]:
     """(the compose files and fork flags, what went wrong: `LATE`, the reason of a failure, or
     "" if they came in time)."""
     done, _ = concurrent.futures.wait([texts], timeout=step.remaining())
@@ -119,6 +120,8 @@ def _read_texts(texts: Future[Texts], step: Step) -> tuple[Texts, str]:
         return {}, LATE
     if error := texts.exception():
         return {}, f"compose files not read: {errors.reason_of(error)}"[:120]
+    if unread := github_files.unread(names, texts.result()):
+        return texts.result(), f"compose files {github_files.unread_note(unread)}"
     return texts.result(), ""
 
 

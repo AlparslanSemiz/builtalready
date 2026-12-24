@@ -87,6 +87,9 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
 
+A manifest that GitHub gave no answer for is a line in `unavailable` (`packages/manifests`). Several npm packages of one
+scope that the README only lists, with links or badges, do not count as named: which one to install stays open.
+
 ## Images
 
 For a self-hosted service the thing to install is a container image (first 10 candidates, at most 3 each, owner-confirmed
