@@ -22,12 +22,18 @@ WINDOWS_ENV_NAMES = (
     "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
 )  # fmt: skip
 LIVE: set[subprocess.Popen[str]] = set()  # running child processes (their groups close on Ctrl-C)
-LIVE_LOCK = threading.Lock()  # guards LIVE and the shutdown flag (blocking starts stay outside)
+# Guards LIVE and the shutdown flag (blocking starts stay outside). Re-entrant: a signal handler
+# runs in the main thread, which may hold it.
+LIVE_LOCK = threading.RLock()
 SHUTDOWN = {"active": False}  # `kill_children` sets it: no new process starts after that
 CANCEL_TOKEN: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
     "token", default=None
 )
 WITH_TOKEN: dict[subprocess.Popen[str], threading.Event] = {}  # processes of cancellable threads
+HANGUP: tuple[signal.Signals, ...] = (
+    (signal.SIGHUP,) if sys.platform != "win32" else ()
+)  # the terminal was closed
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, *HANGUP)
 
 
 class ShuttingDown(OSError):
@@ -58,6 +64,36 @@ def kill_children() -> None:
         SHUTDOWN["active"] = True
         live = list(LIVE)
     process_tree.close(live)
+
+
+def ignore_stops() -> None:
+    """From here on no stop signal is answered (main thread): a second Ctrl-C must not break the
+    shutdown between SIGTERM and SIGKILL."""
+    for number in STOP_SIGNALS:
+        signal.signal(number, signal.SIG_IGN)
+
+
+@contextlib.contextmanager
+def close_children_on(*numbers: signal.Signals) -> Iterator[None]:
+    """Inside the block these signals close every child process group first and then end the
+    command as they do without a handler. A signal that the parent ignores (`nohup`) stays
+    ignored. After the block every stop signal has its earlier handler again."""
+    previous = {number: signal.getsignal(number) for number in STOP_SIGNALS}
+    for number in numbers:
+        if previous[number] != signal.SIG_IGN:
+            signal.signal(number, _close_and_end)
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def _close_and_end(number: int, _frame: object) -> None:
+    ignore_stops()
+    kill_children()
+    signal.signal(number, signal.SIG_DFL)
+    signal.raise_signal(number)
 
 
 @contextlib.contextmanager
@@ -91,6 +127,13 @@ def _register(process: subprocess.Popen[str]) -> bool:
         if token := CANCEL_TOKEN.get():
             WITH_TOKEN[process] = token
     return True
+
+
+def _forget(process: subprocess.Popen[str]) -> None:
+    """The process has ended: nothing is left to close."""
+    with LIVE_LOCK:
+        LIVE.discard(process)
+        WITH_TOKEN.pop(process, None)
 
 
 def _stopping() -> bool:
@@ -167,12 +210,10 @@ def _run_in_group(
         try:
             output, error = process.communicate(given, timeout=timeout)
         except BaseException:
-            process_tree.close([process])
+            process_tree.close([process])  # broken by a second Ctrl-C: still in `LIVE`, so
+            _forget(process)  # `kill_children` closes it
             raise
-        finally:
-            with LIVE_LOCK:
-                LIVE.discard(process)
-                WITH_TOKEN.pop(process, None)
+        _forget(process)
     return process.returncode, output, error
 
 

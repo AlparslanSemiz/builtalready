@@ -53,3 +53,12 @@ def test_a_name_that_resolves_to_the_own_network_is_not_contacted(tried, monkeyp
         assert tried.pop() == "10.0.0.1"
     _connect(monkeypatch, "10.0.0.1")  # other requests: addresses that we chose ourselves
     assert tried.pop() == "10.0.0.1"
+
+
+@pytest.mark.parametrize("host", ["www..example.com", "a" * 64 + ".example"])
+def test_a_host_name_that_cannot_exist_fails_at_once(monkeypatch, host):
+    """`getaddrinfo` raises `UnicodeError` for it, before any lookup."""
+    monkeypatch.setattr(socket, "getaddrinfo", lambda name, *_, **__: name.encode("idna"))
+    monkeypatch.setattr(net_opener.DEADLINE, "value", time.monotonic() + 0.5, raising=False)
+    with pytest.raises(OSError, match="not a valid host name"):
+        net_opener._resolve(host, 443)

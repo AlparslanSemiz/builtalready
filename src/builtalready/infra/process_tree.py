@@ -26,6 +26,9 @@ from pathlib import Path, PureWindowsPath
 from typing import Any
 
 TERMINATION_WAIT = 2.0  # seconds from SIGTERM to SIGKILL (POSIX)
+# The wait in effect. `builtalready mcp` raises it: its children are `builtalready` itself, which
+# needs the wait above to close its own children (other groups; a SIGKILL would leave them behind).
+WAIT = {"seconds": TERMINATION_WAIT}
 BATCH = (".bat", ".cmd")
 # What `cmd.exe` cannot read as a command, whatever the quoting: no quotes, `%`, `!`, `^`, `&`,
 # `|`, `<`, `>`, brackets or line breaks.
@@ -139,13 +142,13 @@ def _group_alive(process: subprocess.Popen[str]) -> bool:
 
 def _close_groups(processes: list[subprocess.Popen[str]]) -> None:
     """POSIX: SIGTERM the whole process group of each process, grandchildren included (for
-    example the binary that a node wrapper starts). Wait up to `TERMINATION_WAIT` for the groups
+    example the binary that a node wrapper starts). Wait up to `WAIT` for the groups
     to end (not only the leader), then SIGKILL the members that are still alive, so a child that
     ignores SIGTERM cannot stay behind."""
     for process in processes:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGTERM)
-    deadline = time.monotonic() + TERMINATION_WAIT
+    deadline = time.monotonic() + WAIT["seconds"]
     while (
         remaining := [child for child in processes if _group_alive(child)]
     ) and time.monotonic() < deadline:

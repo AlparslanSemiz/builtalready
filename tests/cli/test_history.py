@@ -4,7 +4,9 @@ import json
 
 import pytest
 
+from builtalready import __main__
 from builtalready.cli import find, history
+from builtalready.infra import jsonl
 from builtalready.search import pipeline
 
 
@@ -79,3 +81,34 @@ def test_the_command_writes_the_history_and_an_unwritable_one_does_not_matter(
     monkeypatch.setenv("BUILTALREADY_HISTORY", str(file / "below-a-file"))
     find.main(["markdown linter", "--json"])
     assert capsys.readouterr().out.count('"o/a"') == 2
+
+
+def test_no_character_of_a_note_loses_a_record(file, capsys):
+    """A line separator inside a text, an argument with an invalid byte (a lone surrogate in
+    Python) and a byte that is not UTF-8 in the file (a torn write) cost no other record."""
+    history.add_search(_result("caf\udce9", "o/a"), False, 5)
+    for why in ("a\u2028b", "a\u2029b", "a\x85b", "caf\udce9"):
+        history.chose(["o/a", "--why", why])
+    assert len(jsonl.tail(file, 10_000)) == 5  # what the reminder reads
+    with file.open("ab") as out:
+        out.write(b'{"chose": "torn\xe2\n')
+    history.chose(["o/a"])
+    capsys.readouterr()
+    history.show(["--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert (report["summary"]["searches"], report["summary"]["chosen"]) == (1, 5)
+    assert [record.get("why") for record in report["records"][1:4]] == [
+        "a\u2028b", "a\u2029b", "a\x85b",
+    ]  # fmt: skip
+
+
+@pytest.mark.usefixtures("fixed_sources")
+def test_a_query_with_an_invalid_byte_is_printed_and_noted_with_the_same_text(
+    file, monkeypatch, capsys
+):
+    unknown = {"unavailable": {}, "registry_matches": []}
+    monkeypatch.setattr(pipeline, "scan", lambda query, *_, **__: _result(query, "o/a") | unknown)
+    for option in ([], ["--json"]):  # table, JSON
+        __main__.main(["caf\udce9 linter", *option])
+        assert "caf? linter" in capsys.readouterr().out
+    assert {json.loads(line)["query"] for line in file.read_text().splitlines()} == {"caf? linter"}

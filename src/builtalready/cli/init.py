@@ -86,11 +86,11 @@ def _settings(folder: Path) -> Change:
         current = {} if old is None else json.loads(old)
         ours = json.loads(packaged("hooks.json"))["hooks"]
         merged, changes = project_hooks.merge(current, ours)
+        payload = (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode()
     except (json.JSONDecodeError, RecursionError) as error:
         errors.stop(f"{path} is not valid JSON ({error}); nothing changed")
-    except (UnicodeDecodeError, project_hooks.SettingsError) as error:
+    except (UnicodeError, project_hooks.SettingsError) as error:
         errors.stop(f"{path}: {error}; nothing changed")
-    payload = (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode()
     if old is None:
         return Change(path, payload, "created")
     return Change(path, payload, ", ".join(changes)) if changes else Change(path, None, "unchanged")

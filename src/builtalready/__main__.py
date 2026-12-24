@@ -72,9 +72,11 @@ def utf8_streams() -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Console entry point."""
+    """Console entry point. An argument with an invalid byte carries a lone surrogate, which no
+    output could write: it becomes `?` here, before anything reads it."""
     utf8_streams()
-    argv = sys.argv[1:] if argv is None else argv
+    given = sys.argv[1:] if argv is None else argv
+    argv = [arg.encode("utf-8", "replace").decode() for arg in given]
     if hint := mistyped(argv):
         print(hint, file=sys.stderr)
     module, function, rest = route(argv)
