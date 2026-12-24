@@ -129,6 +129,8 @@ def test_negative_condition_markers():
         ("queue that has  to run offline", True),
         ("a tool needs to work on Windows", True),
         ("wiki, no database", True),
+        ("uptime monitor that does not need Docker", True),
+        ("find imports that are not declared as dependencies", False),
         ("node notebook for nothing", False),
         ("no-code app builder", False),
         ("read-only file system", False),
