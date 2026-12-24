@@ -64,7 +64,7 @@ GPL"), is decided from GitHub's license field only: no README quote and no topic
 the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it never eliminates the
 tool.
 
-Every result that defaults took part in says so: a line above the table and the field `defaults` in the
+Every result that defaults took part in says so: a line above the candidates and the field `defaults` in the
 [JSON output](json-output.md).
 
 **Safety.** A project file comes with a cloned repository, so it is data from outside. Its `must` and `must_not` would reach the

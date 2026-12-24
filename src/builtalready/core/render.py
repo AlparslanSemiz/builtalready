@@ -1,4 +1,5 @@
-"""The Markdown table of a result (pure); the JSON is in `json_view`.
+"""The Markdown table of a result (pure); the JSON is in `json_view`, the list for a terminal in
+`terminal`.
 
 By default the first `SHOWN` candidates (all with `--all`), each with the source's own short
 description (no new request). Repositories missing on
@@ -12,7 +13,7 @@ from typing import Any
 
 from builtalready.core import defaults, ownership, proof
 from builtalready.core.coverage import source_note
-from builtalready.core.parsing import METRICS, Candidate, cell, free_text, sanitize
+from builtalready.core.parsing import METRICS, Candidate, cell, counted, free_text, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
 from builtalready.core.web_candidates import table_section
@@ -27,6 +28,10 @@ STEPS = (  # model steps, in order
     ("relevance", "relevance check"),
     ("web", "web"),
     ("judge", "judge"),
+)
+UNCHECKED = (
+    "Conditions in the need were not checked (a quick search reads names and descriptions); "
+    "--deep proves them."
 )
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
@@ -123,7 +128,7 @@ def _row(candidate: Candidate, judged: bool) -> str:
     values = (
         _link(candidate["name"], candidate["url"]),
         free_text(short_description(candidate)),
-        *(cell(_metric(candidate, field)) for field in METRICS),
+        *(cell(metric(candidate, field)) for field in METRICS),
         cell(candidate.get("quality_notes", "")),
         free_text(", ".join(candidate["sources"])),
         cell(candidate.get("in_registry", "")),
@@ -137,11 +142,11 @@ def _link(name: str, link: str) -> str:
     return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
 
 
-def _metric(candidate: Candidate, field: str) -> object:
-    """Return a metric cell; usage also shows the number of hub lists ("N lists")."""
+def metric(candidate: Candidate, field: str) -> object:
+    """Return a metric cell; usage also shows the number of hub lists ("N lists", "1 list")."""
     value = candidate.get(field, "?")
     return (
-        f"{value} · {candidate['listed_in']} lists"
+        f"{value} · {counted(candidate['listed_in'], 'list')}"
         if field == "usage" and candidate.get("listed_in")
         else value
     )
@@ -162,8 +167,7 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
     rows += [cell(result["searches"]["summary"])] if result.get("searches") else []
     rows += [
         f"Unavailable: {cell(name)} ({cell(reason)})"
-        for name, reason in result["unavailable"].items()
-        if name.removeprefix("repos/").lower() not in absent
+        for name, reason in unavailable(result).items()
     ]
     rows += [f"Candidates not found on GitHub (404), dropped: {len(absent)}"] if absent else []
     return rows + [
@@ -171,6 +175,16 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
         f"{cell(name)} ({cell(reason)})"
         for name, reason in result.get("not_applicable", {}).items()
     ]
+
+
+def unavailable(result: dict[str, Any]) -> dict[str, str]:
+    """Return what failed and why, without the repositories that `not_found` already counts."""
+    absent = not_found(result)
+    return {
+        name: reason
+        for name, reason in result["unavailable"].items()
+        if name.removeprefix("repos/").lower() not in absent
+    }
 
 
 def models_line(families: dict[str, Any]) -> str:
@@ -185,7 +199,7 @@ def models_line(families: dict[str, Any]) -> str:
     return cell(row)
 
 
-def _evidence(result: dict[str, Any]) -> list[str]:
+def evidence_lines(result: dict[str, Any]) -> list[str]:
     """Return the quotes behind the verdict on the first judged candidate."""
     name = ((result.get("judge") or {}).get("details") or {}).get("candidate")
     entries = next(
@@ -201,6 +215,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     reasons = incomplete_reasons(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
+    rows += [UNCHECKED] if "conditions_checked" in result else []
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
@@ -215,7 +230,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
         rows += ["", cell(assumed)]
     judged = "judge" in result  # verdict line and judge column
     rows += ["", summary_line(result["judge"])] if judged else []
-    rows += _evidence(result)
+    rows += evidence_lines(result)
     rows += ownership.lines(candidates)
     columns = (*COLUMNS, "judge") if judged else COLUMNS
     rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]

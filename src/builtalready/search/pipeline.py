@@ -185,7 +185,8 @@ def _score(result: Result) -> None:
 
 def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     """Search counts, GitHub allowance (one reason), the warning for a non-English query without a
-    model, and the reasons why the result is incomplete."""
+    model, whether stated conditions stayed unchecked, and the reasons why the result is
+    incomplete."""
     if budget["used"] or budget["skipped"]:
         result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
@@ -193,6 +194,8 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
+    if "judge" not in result and query_conditions.states_condition(query):
+        result["conditions_checked"] = False
     result["incomplete_reasons"] = render.incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result

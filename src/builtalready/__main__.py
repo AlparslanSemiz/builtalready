@@ -1,6 +1,7 @@
 """The `builtalready` command. `builtalready "<need>" [options]` searches (same as `builtalready
 find`); every other command is listed in `COMMANDS` and loaded only when it is called."""
 
+import difflib
 import importlib
 import io
 import sys
@@ -33,6 +34,22 @@ COMMANDS = {  # name: (module, function)
 }
 
 
+INTERNAL = {"find", "remind", "embedding-search"}  # not in --help
+
+
+def mistyped(argv: list[str]) -> str:
+    """The line for a single bare word that is nearly a command, else "": it is searched for all
+    the same, because it may be the name of a tool."""
+    if not argv or not argv[0].isalpha() or not all(word.startswith("-") for word in argv[1:]):
+        return ""
+    commands = [name for name in COMMANDS if name not in INTERNAL]
+    if argv[0] in COMMANDS or not (near := difflib.get_close_matches(argv[0], commands, 1, 0.75)):
+        return ""
+    return (
+        f'builtalready: searching for the name "{argv[0]}"; did you mean the command "{near[0]}"?'
+    )
+
+
 def route(argv: list[str]) -> tuple[str, str, list[str]]:
     """(module, function, arguments) of a command line."""
     first, rest = (argv[0], argv[1:]) if argv else ("", [])
@@ -57,7 +74,10 @@ def utf8_streams() -> None:
 def main(argv: list[str] | None = None) -> None:
     """Console entry point."""
     utf8_streams()
-    module, function, rest = route(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if hint := mistyped(argv):
+        print(hint, file=sys.stderr)
+    module, function, rest = route(argv)
     try:
         getattr(importlib.import_module(module), function)(rest)
     except (NotApplicable, Unavailable) as error:  # a missing file or extra, or no network

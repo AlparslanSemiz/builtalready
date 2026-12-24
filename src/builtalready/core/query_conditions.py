@@ -46,6 +46,13 @@ TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden
              "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
              "inde")  # fmt: skip
 NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "dependency-free"
+# words that state a condition; "read-only" and "no-code" are kinds of tools, and "I need to
+# parse dates" is the job itself
+STATED = re.compile(
+    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|not|has\s+to|needs\s+to"
+    r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
+    re.IGNORECASE,
+)
 WORD = re.compile(r"[\w.+#'\u2019-]+")
 
 
@@ -109,6 +116,11 @@ def is_conditional(text: str) -> bool:
         ):
             return True
     return False
+
+
+def states_condition(text: str) -> bool:
+    """Tell whether an English need states a condition that name and description cannot prove."""
+    return STATED.search(text) is not None
 
 
 def excluded_phrases(excluded: Iterable[str]) -> set[str]:

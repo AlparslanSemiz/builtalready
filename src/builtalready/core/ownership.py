@@ -264,15 +264,21 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
     return found
 
 
+def names(candidate: Candidate) -> list[str]:
+    """The package names and container images of a candidate, each with its proof (Markdown)."""
+    return [
+        f"{free_text(package['name'])} ({package['manager']}, "
+        + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
+        + ")"
+        for package in candidate.get("packages", [])
+    ] + images.labels(candidate)
+
+
 def lines(candidates: list[Candidate]) -> list[str]:
     """The table lines with the package names and container images of the first candidates."""
-    rows = []
-    for candidate in candidates[:SHOWN]:
-        names = [
-            f"{free_text(package['name'])} ({package['manager']}, "
-            + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
-            + ")"
-            for package in candidate.get("packages", [])
-        ] + images.labels(candidate)
-        rows += [f"- {cell(candidate['name'])}: {' · '.join(names)}"] if names else []
+    rows = [
+        f"- {cell(candidate['name'])}: {' · '.join(found)}"
+        for candidate in candidates[:SHOWN]
+        if (found := names(candidate))
+    ]
     return ["", "Packages:", *rows] if rows else []
