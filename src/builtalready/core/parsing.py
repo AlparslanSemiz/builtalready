@@ -197,6 +197,11 @@ def sanitize_data(data: Any) -> Any:  # JSON-like data (dict, list, number, text
     return data
 
 
+def counted(number: int, noun: str) -> str:
+    """Return "1 list", "2 lists"."""
+    return f"{number:,} {noun}{'' if number == 1 else 's'}"
+
+
 def small(text: str) -> str:
     """Lower-case for search: the Turkish capital dotted I (U+0130) becomes a plain i. Python's
     `lower` adds a combining dot (U+0307) that the word pattern splits off ('Izmir' would become

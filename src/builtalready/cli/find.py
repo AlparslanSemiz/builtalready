@@ -99,6 +99,7 @@ def _abort(code: int) -> None:
 def _run(argv: list[str] | None) -> None:
     parser = options.build_parser()
     args = parser.parse_args(argv)
+    options.join_words(parser, args)
     if args.exam or args.golden:  # measurements do not depend on configuration files
         with config.ignored():
             _measure(args)

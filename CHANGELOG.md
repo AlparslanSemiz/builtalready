@@ -7,14 +7,23 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 - In a terminal a search now prints a readable list instead of the Markdown table with 13 columns: three lines per
-  candidate (name, stars, license and last push; what it does; use, last release and packages), plus the quality notes,
+  candidate (name, stars, license and last push; what it does; use, last release and packages), plus warnings (`!`),
   the judge's label, your registry's status and the address where they apply. It shows 10 candidates (`--all`: every one)
   and fits the width of the terminal, at most 120 columns. An incomplete result says so in the first and in the last line.
   Pipes, files and `--json` get what they got before. Bold and yellow go away with `NO_COLOR`, with `TERM=dumb` and on
   Windows outside Windows Terminal.
+- That list says why the first ones are first: after the relevance check of a quick search the candidates stand under
+  "Does the job", "Does a part of it" and "Does not fit, or not checked".
+- A need of several words works without quotes: `builtalready csv diff viewer`. After an option that takes a text
+  (`--job`, `--must`, `--must-not`, `--in-house`), with `--exam` or `--golden`, and beside a quoted text it is refused,
+  because it would be unclear what belongs together.
+- A single word that is nearly a command (`builtalready staus`) is still searched for, with a line on standard error that
+  names the command.
 - `--table` prints the Markdown table in a terminal too; it cannot be combined with `--json`.
 
 ### Fixed
+- "1 lists" and "1 dependents" are now "1 list" and "1 dependent" (table, list, and in the JSON the fields `usage` and
+  `sources`).
 - The Unicode line and paragraph separators (U+2028, U+2029) in a text from outside become spaces, as other line breaks
   do, in every output.
 

@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from builtalready.core import hub_text, ranking
-from builtalready.core.parsing import Candidate, empty_candidate, is_repo
+from builtalready.core.parsing import Candidate, counted, empty_candidate, is_repo
 from builtalready.core.recipe_text import github_name
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
@@ -226,7 +226,7 @@ def candidate_list(
         attribution = [license_] if str(license_).startswith("CC-BY") else []
         candidates.append(candidate | {
             "text": f"{name} {description} {section}", "description": description or "?",
-            "sources": [_label(hub, section, stars, [f"{count} lists", *attribution])],
+            "sources": [_label(hub, section, stars, [counted(count, "list"), *attribution])],
             "in_catalog": stars is not None, "listed_in": count,
         })  # fmt: skip
     return candidates

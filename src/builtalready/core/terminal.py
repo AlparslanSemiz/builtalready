@@ -1,7 +1,7 @@
 """The result as a short list for a person at a terminal (pure); `render` has the Markdown table.
 
 Same result, same order: per candidate the name with stars, license and last push, what it does,
-and its use, last release and packages; then only what applies: quality notes, the judge's label,
+and its use, last release and packages; then only what applies: warnings, the judge's label,
 your registry's status, an address other than `https://github.com/<name>`. Only descriptions are
 cut; long texts wrap, names and addresses stay whole. The caller gives width and colour."""
 
@@ -9,7 +9,7 @@ import re
 import unicodedata
 from typing import Any, NamedTuple
 
-from builtalready.core import defaults, ownership, render
+from builtalready.core import defaults, ownership, quality, render
 from builtalready.core.parsing import Candidate, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
@@ -17,6 +17,12 @@ from builtalready.core.verdict import summary_line
 SHOWN, NARROW, INDENT = 10, 60, "    "  # candidates; below this width line 1 is split
 BOLD, YELLOW = "1", "33"
 ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `parsing.free_text` and `cell` add
+GROUPS = {  # `match` of the relevance check; it does not look at every candidate
+    "yes": "Does the job, by its name and description:",
+    "part": "Does a part of it:",
+}
+OTHERS = "Does not fit, or not checked:"
+UNKNOWN = "?: not checked, or the source does not say"
 LICENSES = {"?": "license ?", "none": "license none", "NOASSERTION": "license unclear"}
 
 
@@ -84,6 +90,23 @@ def _key_facts(candidate: Candidate) -> str:
     return sanitize(f"{shown} · {LICENSES.get(license_, license_)} · {pushed}")
 
 
+def _usage(candidate: Candidate) -> str:
+    """Downloads, dependents and lists; empty when nothing is known."""
+    usage = sanitize(render.metric(candidate, "usage"))
+    return "" if usage == "?" else usage.removeprefix("? · ")
+
+
+def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
+    """Use and last release, and what to install: one line if both fit, else each its own."""
+    release = candidate.get("last_release", "?")
+    released = "" if release == "?" else f"released {release}"
+    use = sanitize(" · ".join(filter(None, [_usage(candidate), released, *facts])))
+    install = _plain(" · ".join(packages))
+    both = " · ".join(filter(None, (use, install)))
+    lines = [both] if len(INDENT) + cells(both) <= width else [use, install]
+    return [row for line in lines if line for row in _wrap(line, width, INDENT)]
+
+
 def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list[str]:
     """The lines of one candidate; `column` is where the facts of line 1 start if they fit."""
     width, start, name = screen.width, f"{rank:>2}  ", sanitize(candidate["name"])
@@ -97,19 +120,31 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     description = " ".join(sanitize(candidate.get("description") or "?").split())
     description = "description ?" if description in {"", "?"} else description
     rows.append(INDENT + _cut(description, width - len(INDENT)))
-    usage, release = render.metric(candidate, "usage"), candidate.get("last_release", "?")
-    more = [] if usage == "?" else [sanitize(usage).removeprefix("? · ")]
-    more += [] if release == "?" else [f"released {sanitize(release)}"]
-    if rank <= ownership.SHOWN:
-        more += [_plain(name) for name in ownership.names(candidate)]
-    rows += _wrap(" · ".join(more), width, INDENT) if more else []
-    if notes := candidate.get("quality_notes"):
-        marked = _wrap(sanitize(notes), width, INDENT, "! ")
+    more, warnings = quality.split_notes(candidate)
+    packages = ownership.names(candidate) if rank <= ownership.SHOWN else []
+    rows += _more(candidate, more, packages, width)
+    if warnings:
+        marked = _wrap(sanitize(", ".join(warnings)), width, INDENT, "! ")
         rows += [_paint(row, YELLOW, screen) for row in marked]
     for label, field in (("judge", "judge"), ("in your registry", "in_registry")):
         if value := candidate.get(field):
             rows += _wrap(f"{label}: {sanitize(value)}", width, INDENT)
     return rows + ([INDENT + address] if (address := _address(candidate)) else [])
+
+
+def _list(result: dict[str, Any], candidates: list[Candidate], screen: Screen) -> list[str]:
+    """The candidates, after a relevance check under a heading per group. A judged result has the
+    judge's order and labels instead."""
+    column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
+    grouped = "judge" not in result and any("match" in item for item in result["candidates"])
+    rows, group = [], ""
+    for rank, candidate in enumerate(candidates, 1):
+        heading = GROUPS.get(candidate.get("match", ""), OTHERS)
+        if grouped and heading != group:
+            rows.append(_paint(heading, BOLD, screen))
+            group = heading
+        rows += _block(rank, candidate, column, screen)
+    return rows or ["(no candidates)"]
 
 
 def _above(result: dict[str, Any], width: int) -> list[str]:
@@ -179,12 +214,9 @@ def view(
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]
     candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
-    column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
-    rows = [*warning, *_above(result, screen.width)]
-    for rank, candidate in enumerate(candidates, 1):
-        rows += _block(rank, candidate, column, screen)
-    rows += [] if candidates else ["(no candidates)"]
+    rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
     rows += _below(result, len(candidates), screen.width)
-    for line in attributions:
+    unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)
+    for line in [*([UNKNOWN] if unknown else []), *attributions]:
         rows += _wrap(sanitize(line), screen.width)
     return "\n".join(rows + warning)

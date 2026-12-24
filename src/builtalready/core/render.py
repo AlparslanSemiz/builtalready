@@ -13,7 +13,7 @@ from typing import Any
 
 from builtalready.core import defaults, ownership, proof
 from builtalready.core.coverage import source_note
-from builtalready.core.parsing import METRICS, Candidate, cell, free_text, sanitize
+from builtalready.core.parsing import METRICS, Candidate, cell, counted, free_text, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
 from builtalready.core.web_candidates import table_section
@@ -139,10 +139,10 @@ def _link(name: str, link: str) -> str:
 
 
 def metric(candidate: Candidate, field: str) -> object:
-    """Return a metric cell; usage also shows the number of hub lists ("N lists")."""
+    """Return a metric cell; usage also shows the number of hub lists ("N lists", "1 list")."""
     value = candidate.get(field, "?")
     return (
-        f"{value} · {candidate['listed_in']} lists"
+        f"{value} · {counted(candidate['listed_in'], 'list')}"
         if field == "usage" and candidate.get("listed_in")
         else value
     )

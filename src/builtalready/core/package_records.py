@@ -3,7 +3,7 @@
 from typing import Any
 
 from builtalready.core import releases
-from builtalready.core.parsing import REPO_NAME, Candidate, RepoResolver, empty_candidate
+from builtalready.core.parsing import REPO_NAME, Candidate, RepoResolver, counted, empty_candidate
 
 
 def package_candidate(
@@ -57,7 +57,8 @@ def usage_text(monthly: int | None, dependents: int | None, total: int | None = 
         return "?"
     months = "?/month" if monthly is None else f"{monthly:,}/month"
     downloads = f"{total:,} in total" if monthly is None and total is not None else months
-    return f"{downloads} · {'?' if dependents is None else f'{dependents:,}'} dependents"
+    used = "? dependents" if dependents is None else counted(dependents, "dependent")
+    return f"{downloads} · {used}"
 
 
 def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:

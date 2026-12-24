@@ -5,6 +5,10 @@ from datetime import date
 from builtalready.core.parsing import Candidate
 from builtalready.core.releases import latest
 
+# notes that say who packages or describes a tool (`packages.package_note`, `needs.recipe_note`);
+# every other note is a warning
+INFORMATIONAL = ("brew ", "need texts: ")
+
 
 def last_date(candidate: Candidate) -> date | None:
     """Return the later of the last release and the last push, or None."""
@@ -32,6 +36,18 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
     ]
     return [note for note, applies in checks if applies]
+
+
+def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
+    """Return (facts, warnings) of the joined `quality_notes`. Who describes the tool (`recipes`)
+    is worded anew, without the curated lists if their number (`listed_in`) is shown anyway."""
+    recipes, listed = candidate.get("recipes") or [], candidate.get("listed_in")
+    notes = [note for note in str(candidate.get("quality_notes") or "").split(", ") if note]
+    facts = [note for note in notes if note.startswith(INFORMATIONAL[0])]
+    # "need texts: awesome, debian" holds the separator itself: its other parts are in `recipes`
+    warnings = [n for n in notes if not n.startswith(INFORMATIONAL) and n not in recipes]
+    described = [name for name in recipes if not (listed and name == "awesome")]
+    return facts + ([f"described in {', '.join(described)}"] if described else []), warnings
 
 
 NEGLECTED = {"archived", "no update for 2 years", "no sign of use"}

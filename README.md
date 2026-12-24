@@ -68,18 +68,19 @@ builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-In a terminal you get the first 10 candidates as a list (the first two of a real search):
+In a terminal you get the first 10 candidates as a list (the first two of a real search). A line with `!` is a warning; the
+headings come from the model's look at names and descriptions:
 
 ```
+Does the job, by its name and description:
  1  scrapinghub/dateparser    ★ 2,869 · BSD-3-Clause · pushed 2026-12-17
     python parser for human readable dates
-    48,569,577/month · 4,343 dependents · 3 lists · released 2026-11-17 · dateparser (pypi, its own
-    manifest)
-    ! need texts: awesome, debian
+    48,569,577/month · 4,343 dependents · 3 lists · released 2026-11-17 · described in debian
+    dateparser (pypi, its own manifest)
  2  Pastalikek65/dateoxide    ★ 0 · MIT · pushed 2026-12-07
     Fast, low-memory multilingual natural-language date parser in Rust (PyO3) — drop-in accelerator…
-    2,771/month · 0 dependents · released 2026-11-27 · dateoxide (pypi, its own manifest) ·
-    dateoxide-core (cargo, its README)
+    2,771/month · 0 dependents · released 2026-11-27
+    dateoxide (pypi, its own manifest) · dateoxide-core (cargo, its README)
 ```
 
 `--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every

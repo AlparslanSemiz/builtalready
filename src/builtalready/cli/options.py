@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("query", nargs="?")
+    parser.add_argument("query", nargs="*", help="the need; quotes keep it safe from the shell")
     parser.add_argument("--version", action="version", version=f"builtalready {_version()}")
     parser.add_argument("--area", help="also scan the awesome lists of this registry area")
     parser.add_argument(
@@ -98,6 +98,18 @@ def build_parser() -> argparse.ArgumentParser:
     exam.flags(parser)
     need_spec.flags(parser)
     return parser
+
+
+def join_words(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Make the words of an unquoted need one query (None without any). Refused where a word may
+    belong to an option before it (`--must works with Sentry`), looks like one or
+    stands beside a quoted text."""
+    words = args.query
+    if len(words) > 1:
+        free = (args.job, args.must, args.must_not, args.in_house, args.exam, args.golden)
+        if any(free) or any(word.startswith("-") or " " in word for word in words):
+            parser.error(f"put a text of several words in quotes: {sanitize(' '.join(words))[:60]}")
+    args.query = " ".join(words) if words else None
 
 
 def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
