@@ -60,6 +60,11 @@ people come last.
 - [ ] No gap stays silent, and no install name is dead. Open: the Homebrew index holds disabled formulae without a flag,
       so one can be shown as the install name (seen for `icculus/smpeg`); a documentation page that could not be read in
       a judged search is not named in the result
+- [ ] Small leftovers of the December bug hunt (each reproduced, none seen in real use): a child process that starts in
+      the same instant as a stop signal can survive; Ctrl-\\ leaves child processes running; `build-needs` has no
+      build lock; an uncompressed catalog answer that is cut exactly at a line end replaces the stored file; a truncated
+      part of the semantic index stops its build instead of being fetched again; a quote such as "no telemetry and no
+      tracking" stays unknown for "no tracking" (the safe side)
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
