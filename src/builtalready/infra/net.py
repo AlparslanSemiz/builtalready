@@ -160,7 +160,8 @@ def _is_quota(path: str, error: Unavailable) -> bool:
 
 def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
     """Read the body in chunks (`read1`: one socket read, as much as has arrived), at most
-    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes."""
+    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
+    before the announced length (`read1` does not raise IncompleteRead then)."""
     chunks, size = [], 0
     read = getattr(answer, "read1", answer.read)
     while size <= max_ and (chunk := read(min(CHUNK, max_ + 1 - size))):
@@ -168,6 +169,8 @@ def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable
         size += len(chunk)
         if time.monotonic() > deadline:
             raise Unavailable("timed out (while reading the body)")
+    if size <= max_ and (left := getattr(answer, "length", None)):
+        raise Unavailable(f"the connection closed {left} bytes before the end of the body")
     return b"".join(chunks)
 
 

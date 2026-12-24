@@ -147,6 +147,12 @@ def write(connection: sqlite3.Connection, part: str, hub: Hub, rows: list[hub_te
     connection.execute("INSERT OR REPLACE INTO done VALUES (?, ?, ?)", (part, len(rows), day))
 
 
+def has_rows(connection: sqlite3.Connection, part: str) -> bool:
+    """Whether the index holds rows of the part (a section exists only with its rows)."""
+    found = connection.execute("SELECT 1 FROM section WHERE part = ? LIMIT 1", (part,))
+    return found.fetchone() is not None
+
+
 def delete_part(connection: sqlite3.Connection, part: str) -> None:
     """Delete the rows, sections and done mark of a part. The caller commits."""
     connection.execute(

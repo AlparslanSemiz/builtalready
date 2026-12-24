@@ -59,7 +59,7 @@ def encoder() -> Encode:
 def index(path: pathlib.Path) -> tuple[list[tuple[Any, Any]], Any, Any]:
     """([(8-bit vectors, scale)], catalog row numbers, log10(stars + 10)); no part raises
     `NotApplicable`."""
-    files = sorted(path.glob("p-[0-9]*.npz"))
+    files = embeddings.parts(path)
     if not files:
         raise NotApplicable(
             f"no embedding index on this machine ({path}; build it: builtalready build-embeddings)"

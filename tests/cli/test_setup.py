@@ -1,9 +1,11 @@
 """Command routing, file locations, the setup plan and the status report."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 from builtalready import __main__
 from builtalready.__main__ import route
+from builtalready.builders import catalog_builder
 from builtalready.cli import setup
 from builtalready.infra import paths
 from builtalready.sources import embedding_worker
@@ -43,6 +45,8 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
     assert files(False, False, lambda _: True) == ["fresh-catalog", "hubs"]
     assert files(True, False, lambda _: True) == ["catalog", "fresh-catalog", "hubs", "needs"]
     assert files(False, True, lambda _: False)[:2] == ["catalog", "embeddings"]
+    # on request always: the folder exists from the first second of an interrupted download on
+    assert files(False, True, lambda _: True) == ["embeddings", "fresh-catalog", "hubs"]
 
 
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
@@ -88,6 +92,26 @@ def test_status_says_when_the_semantic_index_has_no_package_to_read_it(
     monkeypatch.setattr(setup.embeddings.importlib.util, "find_spec", lambda name: object())
     setup.status(["--json"])
     assert json.loads(capsys.readouterr().out)["notes"] == []
+
+
+def test_status_shows_the_age_of_the_fresh_data_and_no_index_without_a_part(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(setup, "_access", lambda: {"gh": "logged in"})
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    monkeypatch.delenv("BUILTALREADY_FRESH_CATALOG")
+    monkeypatch.delenv("BUILTALREADY_EMBEDDINGS", raising=False)
+    day = datetime.now(UTC).date() - timedelta(days=35)
+    metadata = {"date": "2026-12-18", "last_snapshot": f"{day} 09:08:19"}
+    catalog_builder.write(tmp_path / "fresh-catalog.db", [], {}, metadata)
+    (tmp_path / "embeddings-en").mkdir()  # an interrupted download
+    setup.status(["--json"])
+    files = {f["name"]: f for f in json.loads(capsys.readouterr().out)["files"]}
+    fresh = files["fresh-catalog"]
+    assert (fresh["age_days"], fresh["data_age_days"], fresh["data_date"]) == (0, 35, str(day))
+    assert files["embeddings"]["exists"] is False
+    setup.status([])
+    assert "0.0 MB, data 35 days old " in capsys.readouterr().out
 
 
 def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys):

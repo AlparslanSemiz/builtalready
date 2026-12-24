@@ -47,6 +47,20 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A broken catalog file no longer stops a search when the semantic index is installed; that channel closes with a reason.
 - Several npm packages of one scope that a README only lists with badges are no longer shown as `confirmed_by: "readme"`:
   for `clauderic/dnd-kit` that was the first one of its table, the inner `@dnd-kit/abstract`.
+- A cut, empty or failed answer of the fresh catalog's source stops the build with the reason and the old file stays;
+  before, it replaced a good catalog with a part of it and reported success.
+- A download whose connection closes before the announced length is an error; before, it counted as complete.
+- `setup --embeddings` resumes an interrupted download, unpacking or computation; before, the folder alone counted as a
+  finished index and the step was skipped. A torn temporary file of such a run no longer turns the index off.
+  `status` shows an index without any part as missing.
+- `news` counts tools as shown only after the output was written; before, a failed `--output` hid them for a year. A file
+  that cannot be written, or whose folder is missing, is a message (exit code 2) and no traceback.
+- `build-hubs` keeps the entries of a list or data file whose new answer has none, and says so; before, it deleted them
+  without a word.
+- An exam asks an unmeasured oracle arm again; before, it said "retried" and kept the first result.
+- A second build of the same data file ends at once with a message; before, one of the two failed with a SQLite traceback.
+- `status` and the line under the results show the age of the data in the fresh catalog (`data of 2026-11-19 (35 days
+  old)`); before, they showed the age of the build. `status --json` has the new fields `data_date` and `data_age_days`.
 
 ## [0.10.0] - 2026-12-20
 

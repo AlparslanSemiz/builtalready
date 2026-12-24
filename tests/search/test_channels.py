@@ -3,8 +3,8 @@ the slots keep the first 3 rows and the top of the list, never exceed the channe
 candidate from several channels takes one place and goes first, and the place of an empty channel
 stays with the main list. The judge pool gets the first 5 of every channel and the tail of the
 extra channels is cut above the limit. The age of the fresh catalog is in the table, with a
-warning after 90 days. The fresh builder skips what the catalog has and broken rows, and writes a
-searchable file from fake parts without a network."""
+warning after 90 days. The fresh builder skips what the catalog has, refuses a cut or broken answer
+and writes a searchable file from fake parts without a network."""
 
 import gzip
 import urllib.parse
@@ -223,34 +223,72 @@ def test_judge_prompt_carries_the_channel_pool(with_model, monkeypatch):
 def test_fresh_note_shows_the_age_and_warns_after_90_days(tmp_path, monkeypatch):
     assert channels.fresh_note() == []  # no file: no line
     path = tmp_path / "fresh.db"
-    catalog_builder.write(path, [], {}, {"date": "2026-12-01"})
+    dates = {"date": "2026-12-01", "last_snapshot": "2026-11-01 09:08:19"}
+    catalog_builder.write(path, [], {}, dates)
     monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(path))
-    assert "(15 days)" in channels.fresh_note(date(2026, 12, 16))[0]
-    assert "older than 90 days" in channels.fresh_note(date(2027, 3, 2))[0]
+    line = channels.fresh_note(date(2026, 12, 16))[0]  # the age of the data, not of the build
+    assert line.startswith("Fresh catalog: data of 2026-11-01 (45 days old); source: ")
+    assert "renew" not in channels.fresh_note(date(2027, 2, 15))[0]  # old data in a new build
+    assert "built 2026-12-01, over 90 days ago, renew" in channels.fresh_note(date(2027, 3, 2))[0]
+    catalog_builder.write(path, [], {}, {"date": "2026-12-01"})
+    assert "Fresh catalog: age unknown; source" in channels.fresh_note(date(2026, 12, 16))[0]
 
 
-def test_fresh_rows_skip_what_the_catalog_has_and_broken_rows():
+def test_fresh_rows_skip_what_the_catalog_has():
     in_catalog = "Old/Tool\texists\t\t500\t\tGo\t2026-01-01\t0\t2026-11-18 01:00:00"  # capitals
     lines = [
-        "new/tool\tsplit pdf pages\tpdf\t12\tmit\tGo\t2026-11-01\t0\t2026-11-19 09:00:00",
+        "new/tool\tsplit\u2028pdf pages\tpdf\t12\tmit\tGo\t2026-11-01\t0\t2026-11-19 09:00:00",
         in_catalog,
-        "broken/row\tmissing fields",
-        "no/stars\tx\t\t?\t\t\t2026-01-01\t0\t2026-11-20 00:00:00",
     ]
-    text = "\n".join(lines)
+    text = "\n".join(lines) + "\n"
     metadata = {}
     rows = list(fresh_builder.fresh_rows(text, {"old/tool"}, metadata))
-    assert rows == [("new/tool", "split pdf pages", "pdf", 12, "mit", "Go", "2026-11-01", False)]
+    assert rows == [
+        ("new/tool", "split\u2028pdf pages", "pdf", 12, "mit", "Go", "2026-11-01", False)
+    ]
     assert metadata == {"last_snapshot": "2026-11-19 09:00:00"}
+
+
+ROW = b"new/pdfcut\tsplit pdf pages\tpdf\t12\tmit\tGo\t2026-11-01\t1\t2026-11-19 09:00:00\n"
+SERVER_ERROR = b"Code: 159. DB::Exception: Timeout exceeded. (TIMEOUT_EXCEEDED)\n"
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (gzip.compress(ROW * 500)[:-9], "is cut"),
+        (gzip.compress(ROW) + gzip.compress(SERVER_ERROR), "broken row: Code: 159"),
+        (gzip.compress(ROW) + gzip.compress(ROW * 500)[:-9], "is cut"),
+        (gzip.compress(ROW) + SERVER_ERROR, "is damaged"),
+        (ROW[:-3], "is cut"),
+        (b"", "is empty"),
+        (gzip.compress(b""), "is empty"),
+        (gzip.compress(ROW + SERVER_ERROR), "broken row: Code: 159"),
+        (gzip.compress(ROW[:-14] + SERVER_ERROR), "broken row"),  # inside the snapshot time
+        (ROW.replace(b"12", b"?"), "broken row"),
+    ],
+)
+def test_a_cut_or_failed_answer_never_replaces_the_fresh_catalog(
+    tmp_path, monkeypatch, answer, reason
+):
+    output = tmp_path / "fresh.db"
+    monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: gzip.compress(ROW))
+    fresh_builder.main(["--output", str(output)])
+    before = output.read_bytes()
+    monkeypatch.setattr(
+        fresh_builder,
+        "fetch_bytes",
+        lambda address, *_: answer if "%20%3D%203%20" in address else ROW,  # the fourth part
+    )
+    with pytest.raises(Unavailable, match=reason):
+        fresh_builder.main(["--output", str(output)])
+    assert output.read_bytes() == before
 
 
 def test_fresh_build_writes_a_searchable_file_from_fake_parts_without_a_network(
     tmp_path, monkeypatch
 ):
-    row = "new/pdfcut\tsplit pdf pages\tpdf\t12\tmit\tGo\t2026-11-01\t1\t2026-11-19 09:00:00"
-    monkeypatch.setattr(
-        fresh_builder, "_fresh_part", lambda chunk, _threshold: row if chunk == 0 else ""
-    )
+    monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: ROW)
     output, dump = tmp_path / "fresh.db", tmp_path / "repositories.tsv.gz"
     monkeypatch.setenv("BUILTALREADY_REPOSITORIES", str(dump))
     old = (1, "New/PdfCut", "old row", None, 11, None, None, "2026-01-01 10:00:00", False)
@@ -270,7 +308,7 @@ def test_fresh_query_keeps_small_repositories_only_with_a_recent_push(monkeypatc
     """The dump's rule: under 50 stars only with a push since 2024-10-22 (no old small rows)."""
     sent = []
     monkeypatch.setattr(
-        fresh_builder, "fetch_bytes", lambda address, *_: sent.append(address) or b""
+        fresh_builder, "fetch_bytes", lambda address, *_: sent.append(address) or ROW
     )
     fresh_builder._fresh_part(3, 10)
     query = urllib.parse.unquote(sent[0].removeprefix(fresh_builder.FRESH_ADDRESS))
@@ -283,6 +321,11 @@ def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):
     body = gzip.compress(b"a/b\tshort\n" * 100)
     monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body)
     assert fresh_builder._fresh_part(0, 10).startswith("a/b\tshort")
+    monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body + body)
+    assert fresh_builder._fresh_part(0, 10) == "a/b\tshort\n" * 200  # every gzip member counts
+    monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 1500)  # the limit holds for their sum
+    with pytest.raises(Unavailable, match="exceeds"):
+        fresh_builder._fresh_part(0, 10)
     monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 50)
     with pytest.raises(Unavailable, match="exceeds"):
         fresh_builder._fresh_part(0, 10)

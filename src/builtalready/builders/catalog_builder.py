@@ -20,6 +20,7 @@ from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 
 from builtalready.builders import repositories
+from builtalready.infra import build_lock
 from builtalready.sources import catalog, homebrew
 
 CHUNK = 50_000
@@ -108,16 +109,17 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--output", type=pathlib.Path, default=catalog.catalog_path())
     args = parser.parse_args(argv)
-    source = repositories.ensure()
-    brew, _ = homebrew.brew_index()
-    metadata = {
-        "sources": catalog.ATTRIBUTION,
-        "url": repositories.DUMP,
-        "threshold": str(repositories.MAIN_STARS),
-        "date": datetime.now(UTC).date().isoformat(),
-    }
-    rows = repositories.rows(source, main_part=True)
-    count = write(args.output, rows, brew_mapping(brew), metadata)
+    with build_lock.only_one(args.output):  # before the download, which has a fixed place
+        source = repositories.ensure()
+        brew, _ = homebrew.brew_index()
+        metadata = {
+            "sources": catalog.ATTRIBUTION,
+            "url": repositories.DUMP,
+            "threshold": str(repositories.MAIN_STARS),
+            "date": datetime.now(UTC).date().isoformat(),
+        }
+        rows = repositories.rows(source, main_part=True)
+        count = write(args.output, rows, brew_mapping(brew), metadata)
     print(f"{args.output}: {count} repositories")
 
 

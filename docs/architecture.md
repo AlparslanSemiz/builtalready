@@ -98,7 +98,8 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 
 ## Local files
 
-`builtalready status` shows them; `infra/paths.py` defines them.
+`builtalready status` shows them; `infra/paths.py` defines them. A failed or interrupted build leaves the old file in use, and
+only one build of a file runs at a time (`infra/build_lock.py`, the empty `.<file>.lock` next to it).
 
 | File | Content | Built by |
 |---|---|---|
