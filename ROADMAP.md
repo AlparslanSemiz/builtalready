@@ -57,6 +57,9 @@ people come last.
       Counted with it and too few to change anything: a GitHub description that is only the repository's name replaced a
       better one 7 times in 3,298 rows with a GitHub description (0.2 %), none in a first ten (places 19 and 20 the
       best), and 29 such descriptions were shown, none in a first ten
+- [ ] No gap stays silent, and no install name is dead. Open: the Homebrew index holds disabled formulae without a flag,
+      so one can be shown as the install name (seen for `icculus/smpeg`); a documentation page that could not be read in
+      a judged search is not named in the result
 
 ## Finds more
 - [ ] Tools that live on another forge or in a marketplace (measured on 36 needs: package registries as search engines add
@@ -72,7 +75,8 @@ people come last.
       unprivileged user namespaces until a setting allows them; the `claude` program and its login live in the home
       directory, which the sandbox hides. The last one needs a Linux machine with a logged-in Claude Code
 - [ ] Windows: the model command lines are not verified there (nobody is logged in on the test machine); searches without
-      a model, `status`, `setup` and `history` run natively
+      a model, `status`, `setup` and `history` run natively. The new tests of signals and process groups are skipped there,
+      and the new terminal list was not run there
 
 ## Ready for other people
 Not before the tool has proved itself in our own work.

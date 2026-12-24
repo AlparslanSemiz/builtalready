@@ -12,7 +12,8 @@ uv run builtalready --no-model "markdown link checker"
 
 ## Checks
 
-CI runs exactly these; run them before you push:
+Run these before you push. CI runs them too, and checks that released changelog sections are unchanged and that the built
+package installs and starts:
 
 ```sh
 uv run ruff check . && uv run ruff format --check .   # lint and format

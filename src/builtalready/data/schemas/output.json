@@ -190,7 +190,7 @@
         },
         "quality_notes": {
           "type": "string",
-          "description": "warnings, separated by commas; empty (`--all`) or missing when there are none"
+          "description": "notes, good and bad, separated by commas; empty (`--all`) or missing when there are none"
         },
         "sources": {"$ref": "#/$defs/texts", "description": "who found it"},
         "in_registry": {

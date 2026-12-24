@@ -19,6 +19,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | Packagist | repository of a PHP package | public metadata |
 | hex.pm, pub.dev | repository, latest release and its state (retired, discontinued) of an Elixir, Erlang or Dart package | public APIs |
 | ghcr.io (also for lscr.io, linuxserver's alias), Docker Hub, quay.io | whether a container image exists (ghcr.io: an anonymous pull token and the first tag; Docker Hub: its last update); public addresses only, no redirect to another host | public registry APIs |
+| GitHub Trending RSS mirror (mshibanami), Show HN, Console.dev, selfh.st, This Week in Rust | feeds of `builtalready news` | public feeds |
 | npm, pypistats.org and pub.dev download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
 ## What is redistributed

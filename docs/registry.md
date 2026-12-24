@@ -35,4 +35,4 @@ What it changes:
 - `builtalready --in-house release-notes` runs the saved queries to see whether something better exists by now.
 - `builtalready news` tells you when a new tool matches one of your in-house parts.
 
-A file that breaks the format stops the run with the line that is wrong.
+A file that breaks the format stops the run with the line (broken TOML) or the field (wrong value) that is wrong.

@@ -85,7 +85,7 @@ environment variables below have no keys, because they change how the tool works
 
 | Variable | Values | Effect |
 |---|---|---|
-| `BUILTALREADY_HOME` | path | directory of all local files (default: `~/.cache/builtalready`) |
+| `BUILTALREADY_HOME` | path | directory of all local files (default: `$XDG_CACHE_HOME/builtalready`, else `~/.cache/builtalready`) |
 | `BUILTALREADY_REGISTRY` | path | [your own registry](registry.md) |
 | `BUILTALREADY_CONFIG` | path, `/dev/null` | the only configuration file; `/dev/null`: none |
 | `BUILTALREADY_NO_MODEL` | `1` | never call a model, like `--no-model` |
@@ -94,7 +94,7 @@ environment variables below have no keys, because they change how the tool works
 | `BUILTALREADY_JUDGE_MODEL` | model name | Claude model of the judge (default: `sonnet`) |
 | `BUILTALREADY_WEB` | `codex`, `claude`, `auto`, `both`, `0` | web search in quick searches too; `auto`: one family, the other as a fallback (default: `both` in deep searches) |
 | `BUILTALREADY_RESERVE` | `0` | never ask the reserve model (Antigravity CLI) for suggestions |
-| `BUILTALREADY_RELEVANCE` | `0` | no relevance check at the end of a quick search (it takes about 4 seconds) |
+| `BUILTALREADY_RELEVANCE` | `0` | no relevance check at the end of a quick search (it takes about 4 seconds), and none before the judge of a deep search, which then reads up to 60 candidates instead of at most 30 |
 | `BUILTALREADY_HUBS` | `0` | ignore the index of curated lists |
 
 Single files can live elsewhere; `builtalready status` shows where each one is.

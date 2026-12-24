@@ -13,6 +13,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable
 from builtalready.sources import embeddings
 
@@ -43,7 +44,8 @@ def pack(vectors: Any) -> tuple[Any, Any]:
 def encoder() -> Encode:
     """The fastembed encoder; `NotApplicable` if the package is missing."""
     if fastembed is None or np is None:
-        raise NotApplicable("fastembed is not installed (install builtalready[embeddings])")
+        command = errors.install_command("embeddings")
+        raise NotApplicable(f"fastembed is not installed; install it with: {command}")
     embedder = fastembed.TextEmbedding(
         MODEL, cache_dir=str(embeddings.embeddings_path() / "model"), threads=4
     )

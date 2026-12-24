@@ -19,7 +19,7 @@ EPILOG = """examples:
 One word is a name search; with two or more terms a model is asked too (Codex, then Claude).
 A query that is not in English needs the model, because the local dictionary is English.
 
-other commands (each has its own --help):
+other commands (each but `exam` has its own --help):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
   init [DIR]         put the skill and the session hooks into a project for Claude Code
@@ -28,7 +28,7 @@ other commands (each has its own --help):
   history            your searches and choices; they stay on this machine
   mcp                serve the search to agents over MCP (stdio)
   schema             print the JSON Schema of the --json output
-  exam <file>        measure the hit rate on your own questions
+  exam <file>        measure the hit rate on your own questions (docs/evaluation.md)
 
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)

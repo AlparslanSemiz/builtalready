@@ -14,11 +14,12 @@ import pathlib
 import sqlite3
 import sys
 
-from builtalready.infra import paths
+from builtalready.infra import errors, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.sources import catalog as catalog_source
 
+REASON_MAX = 200  # characters; the install command must fit
 TIMEOUT = 60  # seconds for the search process; loading index and model takes about 3-5 s
 
 
@@ -47,7 +48,7 @@ def missing_package() -> str | None:
     if is_enabled() and any(importlib.util.find_spec(name) is None for name in packages):
         return (
             "the semantic index is on the disk, but the package that reads it is not installed: "
-            "searches run without it (install builtalready[embeddings])"
+            f"searches run without it; install it with: {errors.install_command('embeddings')}"
         )
     return None
 
@@ -69,7 +70,7 @@ def search(query: str, max_: int) -> list[int]:
         lines = str(
             getattr(error, "stderr", None) or "the embedding search did not answer"
         ).splitlines()
-        raise NotApplicable(lines[-1][:120]) from error
+        raise NotApplicable(lines[-1][:REASON_MAX]) from error
 
 
 ROW = (  # the columns that `catalog.catalog_candidate` expects

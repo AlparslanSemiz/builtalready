@@ -18,7 +18,6 @@ from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.llm import gemini_cli, limits, routing
 from builtalready.sources import catalog, embeddings
 
-REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 WINDOWS_NOTE = (
     "Windows: there is no sandbox, so Claude gets no web tools (the web search runs with Codex "
     "only); a model CLI installed as a .cmd file (npm) gets no argument that cmd.exe could read "
@@ -71,7 +70,9 @@ def setup(argv: Sequence[str]) -> None:
     )
     parser.add_argument("--renew", action="store_true", help="rebuild the files that already exist")
     parser.add_argument(
-        "--embeddings", action="store_true", help="also build the embedding index of deep mode"
+        "--embeddings",
+        action="store_true",
+        help="also build the semantic index (search by meaning, quick and deep)",
     )
     parser.add_argument("--dry-run", action="store_true", help="only print the plan")
     args = parser.parse_args(argv)
@@ -83,8 +84,8 @@ def setup(argv: Sequence[str]) -> None:
     for step in steps:
         if step.package and importlib.util.find_spec(step.package) is None:
             errors.stop(
-                f"{step.file} needs {step.package}; install it with: uv tool install --force "
-                f"'builtalready[{step.extra}] @ {REPOSITORY}'"
+                f"{step.file} needs {step.package}; install it with: "
+                f"{errors.install_command(step.extra)}"
             )
         start = time.monotonic()
         getattr(importlib.import_module(step.module), step.function)([])

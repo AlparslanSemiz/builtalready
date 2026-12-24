@@ -22,7 +22,7 @@ def test_commands_are_routed_and_anything_else_is_a_search():
 def test_a_missing_extra_is_one_line_and_not_a_traceback(monkeypatch, capsys):
     monkeypatch.setattr(embedding_worker, "fastembed", None)
     embedding_worker.encoder.cache_clear()
-    with stops(capsys, "install builtalready[embeddings]"):
+    with stops(capsys, "uv tool install --force 'builtalready[embeddings] @ git+https://"):
         __main__.main(["build-embeddings"])
 
 

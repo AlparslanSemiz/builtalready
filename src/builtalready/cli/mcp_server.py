@@ -59,7 +59,7 @@ def build() -> "MCPServer":
         from mcp.server import MCPServer  # noqa: PLC0415  # an optional extra
         from mcp.server.mcpserver import Context  # noqa: PLC0415
     except ImportError:
-        errors.stop("this needs the extra `mcp`: uv tool install 'builtalready[mcp]'")
+        errors.stop(f"this needs the extra `mcp`: {errors.install_command('mcp')}")
     server = MCPServer("builtalready", instructions=INSTRUCTIONS)
 
     @server.tool(structured_output=False)
