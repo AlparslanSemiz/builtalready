@@ -14,9 +14,9 @@ from builtalready.sources import registry_records, remote_search
 from builtalready.sources.enrich import is_not_found
 
 SCORECARD_MAX = 5  # first candidates
-PREVIEW = re.compile(  # 2.0.0.dev6, 1.0rc1, 1.0b2, 7.0.0-M3, 1.0-SNAPSHOT
-    r"(?<![a-z])(?:alpha|beta|rc|cr|pr|pre|preview|dev|snapshot|milestone|m(?=\d)|ea|eap|canary"
-    r"|nightly)(?![a-z])|\d[ab]\d",
+PREVIEW = re.compile(  # 2.0.0.dev6, 1.0rc1, 1.0b2, 2.0-b1, 7.0.0-M3, 1.0-SNAPSHOT
+    r"(?<![a-z])(?:alpha|beta|rc|cr|pr|pre|preview|dev|snapshot|milestone|[abm](?=\d)|ea|eap|canary"
+    r"|nightly)(?![a-z])",
     re.I,
 )
 

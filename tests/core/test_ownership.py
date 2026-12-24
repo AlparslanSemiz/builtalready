@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from builtalready.core import ownership
+from builtalready.core import ownership, repo_files
 from builtalready.core.ownership import Stated
 
 PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
@@ -237,12 +237,20 @@ HOSTILE = {  # input of size n, from the shapes that break a careless pattern
     "app on one line": lambda n: "app: :x, " * n,
     "names in quotes": lambda n: '"name' * n + "\n" + "'publish_to " * n,
     "dependency block": lambda n: "dependencies:\n" + "  a: ^1\n  # c\n" * n + "  " * n,
+    "commands on one line": lambda n: "npm i @s/a " * (n // 5),
+    "one scope": lambda n: "".join(f"shields.io/npm/v/@s/a{i} " for i in range(n // 5)),
+    "many scopes": lambda n: "".join(
+        f"shields.io/npm/v/@s{i % (n // 10)}/a{i} " for i in range(n // 5)
+    ),
+    "one path": lambda n: "a/" * n + "#",
     "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
 }
 READS = {
     "mix.exs": lambda text: ownership.manifest_names("mix.exs", text),
     "pubspec.yaml": lambda text: ownership.manifest_names("pubspec.yaml", text),
     "readme": lambda text: list(ownership.readme_names(text)),
+    "stated": lambda text: ownership.stated({}, text, "o/a"),
+    "link": repo_files.looks_like_link,
 }
 
 

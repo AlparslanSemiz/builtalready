@@ -153,6 +153,15 @@ def test_the_newest_stable_version_is_read_when_the_default_is_a_preview(world):
         ("maven", "7.0.0-M3", True),
         ("maven", "2.10.0.pr1", True),
         ("maven", "1.0-SNAPSHOT", True),
+        ("maven", "2.0-a1", True),
+        ("maven", "2.0-b1", True),
+        ("maven", "2.0.0-m2", True),
+        ("maven", "5.0.0.Beta1", True),
+        ("maven", "5.0.0-CR1", True),
+        ("maven", "33.8.0-android", False),
+        ("maven", "2.7.18.RELEASE", False),
+        ("maven", "1.0.0-GA", False),
+        ("maven", "9.4-1201-jdbc41", False),
         ("npm", "1.0.0", False),
         ("npm", "1.0.0-beta.1", True),
         ("npm", "19.0.0-0a1b2c3d", True),  # a hyphen always means a preview in semantic versions
@@ -225,6 +234,9 @@ def test_homebrew_gives_its_most_installed_formula(world):
         ("o/a", [("a-cli", 5, "formula"), ("a-gui", 9, "formula")], "a-gui"),
         # a formula does not displace a more installed cask (this formula is for Linux only)
         ("libfuse/sshfs", [("sshfs-mac", 619, "cask"), ("sshfs", 58, "formula")], "sshfs-mac"),
+        # each kind offers its best one first: the cask is more installed than the formula `a`
+        ("o/a", [("a-client", 100, "formula"), ("a", 1, "formula"), ("a-desktop", 50, "cask")],
+         "a-desktop"),
         # nor a cask a more installed formula (this cask is disabled)
         ("elfmz/far2l", [("far2l-tty", 55, "formula"), ("far2l", 1, "cask")], "far2l-tty"),
     ],

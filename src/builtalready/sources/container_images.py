@@ -22,7 +22,7 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import images, parsing
+from builtalready.core import images, parsing, repo_files
 from builtalready.core.image_text import Image
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.sources import github_files, image_registries
@@ -58,7 +58,7 @@ def repository_texts(names: Sequence[str]) -> Texts:
     be read is absent."""
     if STORE["dir"] is None:
         return {}
-    nodes = github_files.read_nodes(names, f"isFork {github_files.blobs(COMPOSE_FILES)}")
+    nodes = github_files.read_nodes(names, f"isFork {repo_files.fields(COMPOSE_FILES)}")
     return {
         name: (
             fork if isinstance(fork := node.get("isFork"), bool) else None,

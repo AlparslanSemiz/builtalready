@@ -19,11 +19,10 @@ import configparser
 import json
 import re
 import tomllib
-from collections import Counter
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core import hex_pub, images
+from builtalready.core import hex_pub, images, npm_scopes
 from builtalready.core.output_types import Manager, Package
 from builtalready.core.parsing import Candidate, cell, free_text
 
@@ -166,13 +165,21 @@ def _argument_name(ecosystem: str, word: str) -> str | None:
     return name if valid.fullmatch(name) else None
 
 
+def _commands(readme: str) -> Iterator[tuple[Manager, str]]:
+    """(ecosystem, arguments) of the install commands; the next command ends the arguments."""
+    found = list(INSTALL.finditer(readme))
+    ends = [*(after.start() for after in found[1:]), len(readme)]
+    for command, end in zip(found, ends, strict=False):
+        arguments = ARGUMENTS.match(readme[command.end() : end])
+        ecosystem = COMMANDS[int((command.lastgroup or "c0")[1:])][0]
+        yield ecosystem, arguments[0] if arguments else ""
+
+
 def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
-    for found in INSTALL.finditer(readme):
-        ecosystem = COMMANDS[int((found.lastgroup or "c0")[1:])][0]
-        arguments = ARGUMENTS.match(readme, found.end())
-        for word in (arguments[0] if arguments else "").split():
+    for ecosystem, arguments in _commands(readme):
+        for word in arguments.split():
             if name := _argument_name(ecosystem, word):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):
@@ -188,7 +195,8 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
     name of the repository goes first within its ecosystem (`_main_first`). At most `STATED` of
     Hex and pub.dev and `STATED` of the other ecosystems."""
-    parts = _listed_parts(readme, repo)
+    links = (BADGE_END.sub("", name) for name in dict(PAGES)["npm"].findall(readme))
+    parts = npm_scopes.listed_parts(links, (text for _, text in _commands(readme)), repo)
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
@@ -207,21 +215,6 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     own = [item for item in found if item.ecosystem in OWN_SHARE][:STATED]
     kept = set(own + [item for item in found if item.ecosystem not in OWN_SHARE][:STATED])
     return [item for item in found if item in kept]
-
-
-def _listed_parts(readme: str, repo: str) -> set[str]:
-    """npm packages of one scope that the README only lists (links and badges): the first of them
-    is not what to install (`@dnd-kit/abstract` stands before `@dnd-kit/react`). No scope counts
-    that an install command names, nor the part that is called like the repository."""
-    linked = {BADGE_END.sub("", name) for name in dict(PAGES)["npm"].findall(readme)}
-    scopes = Counter(name.split("/")[0] for name in linked if name.startswith("@"))
-    ends = (command.end() for command in INSTALL.finditer(readme))
-    commands = " ".join(found[0] for end in ends if (found := ARGUMENTS.match(readme, end)))
-    listed = {scope for scope, count in scopes.items() if count > 1 and f"{scope}/" not in commands}
-    main = repo.rsplit("/", 1)[-1].lower()
-    return {name for scope in listed for name in linked if name.startswith(f"{scope}/")} - {
-        f"{scope}/{main}" for scope in listed
-    }
 
 
 def _main_first(names: list[Stated], repo: str) -> list[Stated]:

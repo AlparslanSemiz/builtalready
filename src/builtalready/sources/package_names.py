@@ -102,32 +102,27 @@ def _images(
 
 
 def _homebrew_names() -> dict[str, Package]:
-    """Repository (lower case) → its most installed formula or cask, or the one of the same kind
-    that has the repository's name (`loki`, not its client `logcli`). The name does not decide
-    between a formula and a cask: the less installed one may be for Linux only or disabled."""
+    """Repository (lower case) → its formula or cask: of each kind the one that has the
+    repository's name (`loki`, not its client `logcli`), else the most installed one; of these
+    two the more installed one (the other may be for Linux only or disabled)."""
     try:
         records, _ = homebrew.brew_index()
     except Unavailable:
         return {}
-    ranked = [  # (repository, name, kind), most installed last; a cask record's name also holds
-        (repo.lower(), name.split()[0], kind)  # its display names
-        for name, _, repo, _, kind, *_ in sorted(records, key=lambda record: record[3])
+    rows = [  # a cask record's name also holds its display names
+        (repo.lower(), kind, name.split()[0], installs)
+        for name, _, repo, installs, kind, *_ in records
         if repo
     ]
-    kinds = {repo: kind for repo, _, kind in ranked}
-    chosen = {repo: name for repo, name, _ in ranked}
-    chosen |= {
-        repo: name
-        for repo, name, kind in ranked
-        if kind == kinds[repo] and name.lower() == repo.split("/")[1]
-    }
+    rows.sort(key=lambda row: (row[2].lower() == row[0].split("/")[1], row[3]))  # best last
+    best = {(repo, kind): (installs, name) for repo, kind, name, installs in rows}
     return {
         repo: {
-            "manager": "brew" if kinds[repo] == "formula" else "brew --cask",
+            "manager": "brew" if kind == "formula" else "brew --cask",
             "name": name,
             "confirmed_by": "homebrew",
         }
-        for repo, name in chosen.items()
+        for (repo, kind), (_, name) in sorted(best.items(), key=lambda item: item[1][0])
     }
 
 

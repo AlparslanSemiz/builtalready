@@ -7,16 +7,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 - A README that is a symbolic link in its repository (`colinhacks/zod`, `vercel/next.js`) was read as the path it points
-  to; the real text is read now, also where an earlier version stored the path. A linked documentation or manifest file
-  counts as absent instead of as that path.
+  to. GitHub is now asked whether the file is a link, and then the real text is read. A text that an earlier version
+  stored is read again if it is one line that could be a path. A linked documentation or manifest file counts as absent.
 - The latest version of a Maven package with a suffix such as `33.8.0-jre` was taken for a preview: `google/guava` got the
   release date and the known vulnerabilities of version 23.0 from 2017.
 - `packages` shows the Homebrew formula with the repository's name instead of a more installed side formula
-  (`grafana/loki`: `loki`, not `logcli`). Between a formula and a cask the more installed one still wins.
-- Manifests and compose files that GitHub gave no answer for are named in `unavailable` (`packages/manifests`,
-  `images/compose`); before, they looked like files that do not exist.
+  (`grafana/loki`: `loki`, not `logcli`), the same among casks; of the formula and the cask chosen this way the more
+  installed one is shown.
+- Manifests and compose files that GitHub gave no answer for, or only a part, are named in `unavailable`
+  (`packages/manifests`, `images/compose`); before, they looked like files that do not exist.
 - A Scorecard that could not be read for a row that moved into the first rows late is a note in `unavailable`
   (`deps.dev/<name>`) instead of nothing.
+- A README with thousands of install commands on one line no longer takes minutes to read.
 - A broken catalog file no longer stops a search when the semantic index is installed; that channel closes with a reason.
 - Several npm packages of one scope that a README only lists with badges are no longer shown as `confirmed_by: "readme"`:
   for `clauderic/dnd-kit` that was the first one of its table, the inner `@dnd-kit/abstract`.

@@ -410,6 +410,13 @@ def test_the_scan_moves_a_dead_candidate_back(empty_network, monkeypatch):
     assert names[-1] == "o/disk-usage"
 
 
+def _files(**entries):
+    """The node of a repository with these files: a text, (text, mode) or None."""
+    pairs = {k: v if isinstance(v, tuple) else (v, 0o100644) for k, v in entries.items() if v}
+    files = {k: {"mode": mode, "object": {"text": text}} for k, (text, mode) in pairs.items()}
+    return {"head": dict.fromkeys(entries) | files}
+
+
 def test_the_readme_batch_handles_name_variants_and_falls_back_to_rest_when_not_found(
     persistent, monkeypatch
 ):
@@ -418,7 +425,7 @@ def test_the_readme_batch_handles_name_variants_and_falls_back_to_rest_when_not_
 
     def gh(*arg, **_k):
         queries.append(arg[-1])
-        data = {"r0": {"k0": None, "k1": {"text": "# small readme"}}, "r1": {"k0": None}}
+        data = {"r0": _files(f0=None, f1="# small readme"), "r1": _files(f0=None)}
         return json.dumps({"data": data})
 
     monkeypatch.setattr(github_batch.github_cli, "gh", gh)
@@ -430,7 +437,7 @@ def test_the_readme_batch_handles_name_variants_and_falls_back_to_rest_when_not_
         assert remote_search.read_github("repos/o/a/readme", raw=True) == "# small readme"
         # docs/README and the like: REST
         assert remote_search.read_github("repos/o/b/readme", raw=True) == "# rest"
-    assert len(queries) == 1 and "HEAD:readme.md" in queries[0] and rest == ["repos/o/b/readme"]
+    assert len(queries) == 1 and '"readme.md"' in queries[0] and rest == ["repos/o/b/readme"]
     with disk_cache.run_scope():  # the second run reads from disk
         github_batch.prefetch_readmes(["o/a", "o/b"])
     assert len(queries) == 1
@@ -475,7 +482,7 @@ def test_a_search_allowance_that_is_waited_for_is_not_a_gap_and_a_skipped_one_is
 
 def test_small_files_of_several_repositories_come_in_one_request(persistent, monkeypatch):
     call = []
-    nodes = {"o/a": {"f0": {"text": "{}"}, "f1": None}, "o/b": None}
+    nodes = {"o/a": _files(f0="{}", f1=None), "o/b": None}
     fake_gh(monkeypatch, nodes, call, {"o/b": ("NOT_FOUND",)})
     names = ["o/a", "a-package-without-a-repository", "o/b"]
     files = github_files.read_files(names, ("package.json", "go.mod"))
@@ -485,15 +492,16 @@ def test_small_files_of_several_repositories_come_in_one_request(persistent, mon
 LINK = "packages/zod/README.md"  # what GraphQL gives for a symbolic link: its target, not the file
 
 
+@pytest.mark.parametrize("target", [LINK, "Readme", "docs/Getting Started.md"])
 def test_a_readme_that_is_a_symbolic_link_is_read_by_rest_also_when_the_link_is_on_disk(
-    persistent, monkeypatch
+    persistent, monkeypatch, target
 ):
     path, queries = "repos/o/a/readme", []
-    fake_gh(monkeypatch, {"o/a": {"k0": {"text": LINK}, "k2": {"text": "other"}}}, queries)
+    fake_gh(monkeypatch, {"o/a": _files(f0=(target, 0o120000), f2="other")}, queries)
     monkeypatch.setattr(remote_search, "github", lambda *_a, **_k: "# Zod\n\nnpm install zod")
     file = github_batch.disk_file(path, True)
     assert file is not None
-    file.with_suffix(".txt").write_text(LINK, encoding="utf-8")  # stored by an earlier version
+    file.with_suffix(".txt").write_text(target, encoding="utf-8")  # stored by an earlier version
     for _ in range(2):  # the second run reads the real text from disk
         with disk_cache.run_scope():
             github_batch.prefetch_readmes(["o/a"])
@@ -501,15 +509,8 @@ def test_a_readme_that_is_a_symbolic_link_is_read_by_rest_also_when_the_link_is_
     assert len(queries) == 1
 
 
-def test_only_a_bare_path_counts_as_a_link():
-    for path in (LINK, "./docs/index.md", "../README", "README.rst\n", "doc/source/index.rst"):
-        assert github_batch.is_link(path)
-    for text in ("", "# a/b", "A tool.", "see docs/README.md", "a/b.md\nc/d.md", "[a](b.md)"):
-        assert not github_batch.is_link(text)
-
-
 def test_a_small_file_that_is_a_symbolic_link_is_absent():
-    node = {"f0": {"text": "../docs/README.md"}, "f1": {"text": "# Guide"}}
+    node = _files(f0=(LINK, 0o120000), f1="# Guide")
     assert github_files.texts(node, ("docs/README.md", "docs/index.md")) == {
         "docs/index.md": "# Guide"
     }
@@ -517,12 +518,18 @@ def test_a_small_file_that_is_a_symbolic_link_is_absent():
 
 def test_small_files_that_github_did_not_give_are_unread_not_empty(persistent, monkeypatch):
     call = []
-    nodes = {"o/a": {"f0": None}, "o/gone": None, "o/closed": None}
-    errors = {"o/gone": ("NOT_FOUND",), "o/closed": ("FORBIDDEN",)}
+    empty = _files(f0=None)
+    nodes = {"o/a": empty, "o/part": empty, "o/gone": None, "o/closed": None}
+    errors = {
+        "o/a": ("NOT_FOUND", "head", "f0"),  # the file does not exist
+        "o/part": ("SERVICE_UNAVAILABLE", "head", "f0"),  # this null is no answer
+        "o/gone": ("NOT_FOUND",),
+        "o/closed": ("FORBIDDEN",),
+    }
     fake_gh(monkeypatch, nodes, call, errors)
     names = [*nodes, "a-package-without-a-repository"]
     files = github_files.read_files(names, ("package.json",))
     assert files == {"o/a": {}, "o/gone": {}} and len(call) == 1
-    assert github_files.unread(names, files) == ["o/closed"]
+    assert github_files.unread(names, files) == ["o/part", "o/closed"]
     monkeypatch.setitem(github_batch.PERSISTENT, "dir", None)
     assert github_files.unread(names, {}) == []  # the batch reads are off: nothing was asked
