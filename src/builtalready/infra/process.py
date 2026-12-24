@@ -22,7 +22,9 @@ WINDOWS_ENV_NAMES = (
     "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
 )  # fmt: skip
 LIVE: set[subprocess.Popen[str]] = set()  # running child processes (their groups close on Ctrl-C)
-LIVE_LOCK = threading.Lock()  # guards LIVE and the shutdown flag (blocking starts stay outside)
+# Guards LIVE and the shutdown flag (blocking starts stay outside). Re-entrant: a signal handler
+# runs in the main thread, which may hold it.
+LIVE_LOCK = threading.RLock()
 SHUTDOWN = {"active": False}  # `kill_children` sets it: no new process starts after that
 CANCEL_TOKEN: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
     "token", default=None
@@ -127,6 +129,13 @@ def _register(process: subprocess.Popen[str]) -> bool:
     return True
 
 
+def _forget(process: subprocess.Popen[str]) -> None:
+    """The process has ended: nothing is left to close."""
+    with LIVE_LOCK:
+        LIVE.discard(process)
+        WITH_TOKEN.pop(process, None)
+
+
 def _stopping() -> bool:
     """Whether shutdown began or this thread's token was set (call with the lock held)."""
     return SHUTDOWN["active"] or bool((token := CANCEL_TOKEN.get()) and token.is_set())
@@ -201,12 +210,10 @@ def _run_in_group(
         try:
             output, error = process.communicate(given, timeout=timeout)
         except BaseException:
-            process_tree.close([process])
+            process_tree.close([process])  # broken by a second Ctrl-C: still in `LIVE`, so
+            _forget(process)  # `kill_children` closes it
             raise
-        finally:
-            with LIVE_LOCK:
-                LIVE.discard(process)
-                WITH_TOKEN.pop(process, None)
+        _forget(process)
     return process.returncode, output, error
 
 

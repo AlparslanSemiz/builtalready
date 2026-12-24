@@ -67,6 +67,73 @@ def test_a_signal_closes_the_children_and_then_ends_the_command(tmp_path, comman
     assert (parent.returncode, error) == (-number, b"")
 
 
+STUBBORN = f"import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); {CHILD}"
+QUICK = "from builtalready.infra import process_tree; process_tree.TERMINATION_WAIT = 0.4"
+QUICK += "; process_tree.WAIT['seconds'] = 0.4"
+
+
+@POSIX
+def test_the_server_leaves_a_search_the_time_to_close_a_stubborn_child(tmp_path):
+    """Three sessions: the server, the search command and a child of it that ignores SIGTERM."""
+    pid_file = tmp_path / "pid"
+    run = "from builtalready.infra import process\nchild = lambda _: process.run("
+    search = f"{QUICK}\n{run}{[sys.executable, '-c', STUBBORN, str(pid_file)]!r})\n{FIND}"
+    shorter = QUICK.replace("0.4", "0.2")  # without the longer wait the server is always first
+    server = f"{shorter}\n{run}{[sys.executable, '-c', search]!r})\n{SERVER}"
+    with subprocess.Popen([sys.executable, "-c", server]) as parent:
+        child = _started(pid_file)
+        parent.send_signal(signal.SIGTERM)
+    assert _gone(child)
+
+
+@POSIX
+def test_a_second_ctrl_c_while_a_child_is_closed_leaves_nothing_behind(tmp_path):
+    pid_file = tmp_path / "pid"
+    command = [sys.executable, "-c", STUBBORN, str(pid_file)]
+    code = f"{QUICK}\nfrom builtalready.infra import process\n"
+    code += f"child = lambda _: process.run({command!r})\n{FIND}"
+    with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as parent:
+        child = _started(pid_file)
+        parent.send_signal(signal.SIGINT)
+        time.sleep(0.45)  # `communicate` waits 0.25 s first; then between SIGTERM and SIGKILL
+        parent.send_signal(signal.SIGINT)
+        output = parent.communicate(timeout=10)[0]
+    assert _gone(child)
+    assert parent.returncode == 130 and b"INTERRUPTED" in output
+
+
+@POSIX
+def test_a_signal_while_the_process_list_is_locked_does_not_hang():
+    code = """
+import signal
+from builtalready.infra import process
+with process.close_children_on(signal.SIGTERM), process.LIVE_LOCK:
+    signal.raise_signal(signal.SIGTERM)
+"""
+    with subprocess.Popen([sys.executable, "-c", code]) as parent:
+        try:
+            assert parent.wait(timeout=5) == -signal.SIGTERM
+        finally:
+            parent.kill()
+
+
+def test_the_exit_code_is_that_of_the_first_signal(monkeypatch):
+    """Ctrl-C at the first instant of the answer to SIGTERM, before signals are ignored."""
+    exit_info, early = [], [signal.SIGINT]
+
+    def ignoring():
+        if early:
+            signal.raise_signal(early.pop())
+        process.ignore_stops()
+
+    monkeypatch.setattr(find, "_run", lambda _: signal.raise_signal(signal.SIGTERM))
+    monkeypatch.setattr(find, "ignore_stops", ignoring)
+    monkeypatch.setattr(find, "kill_children", lambda: None)
+    monkeypatch.setattr(find.os, "_exit", exit_info.append)
+    find.main([])
+    assert exit_info == [143]
+
+
 @POSIX
 def test_a_hangup_that_the_parent_ignores_stays_ignored():
     previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # what `nohup` does

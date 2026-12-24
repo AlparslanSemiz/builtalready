@@ -12,7 +12,7 @@ import threading
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from builtalready.infra import errors
+from builtalready.infra import errors, process_tree
 from builtalready.infra.process import (
     STOP_SIGNALS,
     ProcessError,
@@ -80,7 +80,7 @@ def build() -> "MCPServer":
         finally:  # the SDK cancels this coroutine when the client cancels the call or is gone
             if not search.done():
                 search.cancel()  # nobody reads the result
-                threading.Thread(target=cancel, args=(token,)).start()  # takes up to 2 s
+                threading.Thread(target=cancel, args=(token,)).start()  # it waits
 
     @server.tool(structured_output=False)
     async def note_choice(tool: str, part: str = "", why: str = "") -> str:
@@ -101,5 +101,6 @@ def main(argv: Sequence[str]) -> None:
         description="MCP server on stdio. Example: claude mcp add builtalready -- builtalready mcp",
     )
     parser.parse_args(argv)
+    process_tree.WAIT["seconds"] = process_tree.TERMINATION_WAIT + 1  # its children are searches
     with close_children_on(*STOP_SIGNALS):
         build().run()

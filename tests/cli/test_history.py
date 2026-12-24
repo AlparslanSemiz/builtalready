@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from builtalready import __main__
 from builtalready.cli import find, history
 from builtalready.infra import jsonl
 from builtalready.search import pipeline
@@ -99,3 +100,15 @@ def test_no_character_of_a_note_loses_a_record(file, capsys):
     assert [record.get("why") for record in report["records"][1:4]] == [
         "a\u2028b", "a\u2029b", "a\x85b",
     ]  # fmt: skip
+
+
+@pytest.mark.usefixtures("fixed_sources")
+def test_a_query_with_an_invalid_byte_is_printed_and_noted_with_the_same_text(
+    file, monkeypatch, capsys
+):
+    unknown = {"unavailable": {}, "registry_matches": []}
+    monkeypatch.setattr(pipeline, "scan", lambda query, *_, **__: _result(query, "o/a") | unknown)
+    for option in ([], ["--json"]):  # table, JSON
+        __main__.main(["caf\udce9 linter", *option])
+        assert "caf? linter" in capsys.readouterr().out
+    assert {json.loads(line)["query"] for line in file.read_text().splitlines()} == {"caf? linter"}

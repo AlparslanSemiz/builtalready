@@ -34,6 +34,7 @@ INTERRUPTED = (
     "builtalready: INTERRUPTED, no result "
     "(the scan did not finish; this does not mean that no tool exists)"
 )
+_STOPPED: dict[str, int] = {}  # the exit code of the first stop signal
 INCOMPLETE_EXIT = 3  # a search or a requested model path failed, or there is no candidate
 
 
@@ -63,6 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     INTERRUPTED (so that empty output is not taken for "no candidate"), the exit code is 130 or
     143, and running network reads are not waited for. A closed terminal (SIGHUP) closes the
     children too; nobody reads a message then, so the signal itself ends the command."""
+    _STOPPED.clear()
     with close_children_on(*HANGUP):  # puts the handler of SIGTERM back too
         signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
         try:
@@ -72,6 +74,9 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _abort(code: int) -> None:
+    """Close the children and exit. A second signal before `ignore_stops` runs this again from
+    the start, inside the first run or instead of it: the exit code stays that of the first."""
+    code = _STOPPED.setdefault("code", code)
     ignore_stops()
     kill_children()
     print(INTERRUPTED, flush=True)
