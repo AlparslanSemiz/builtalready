@@ -76,6 +76,21 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   (`init`), stop with a message and exit code 2 instead of a traceback.
 - The messages about a missing extra (`mcp`, `embeddings`) give the full install command from GitHub; before, they named a
   package on PyPI that does not exist.
+### Fixed
+- A condition that only mentions open source, proprietary parts or a license ("supports open source LLMs", "requires a
+  proprietary API key", "detects GPL dependencies") was decided from the tool's own license, against its README.
+- A GitHub topic proved the opposite of a negated condition: the topic `docker` met "no Docker".
+- A README sentence with "cannot" counted as proof of what it denies: "It cannot work offline" met "works offline"; now it
+  breaks that condition.
+- "Windows support is not available yet" counted as proof of Windows support, as a whole sentence and cut before its "not".
+- A language or platform you asked for was dropped without a word when an exclusion only mentioned it (Python with
+  "requires Python 2").
+- GitHub topics proved conditions that they only resemble: `export` met "PDF export", `javascript` met "runs on Java"; and a
+  topic such as `cloud` eliminated a tool under the exclusion "based on a cloud service".
+- An answer of Codex with a wrong shape that spoke about rate limits marked Codex as at its usage limit for 15 minutes.
+- Package names were read from the line after an install command and from option values (`npm install` followed by
+  `npm run dev` gave `npm`, `run` and `dev`; `pip install -r requirements.txt` gave `requirements.txt`).
+- A lone surrogate character in outside text reached the output, where it cannot be encoded.
 
 ## [0.10.0] - 2026-12-20
 

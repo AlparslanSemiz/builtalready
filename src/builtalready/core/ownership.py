@@ -22,7 +22,7 @@ import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core import hex_pub, images, npm_scopes
+from builtalready.core import hex_pub, images, install_options, npm_scopes
 from builtalready.core.output_types import Manager, Package
 from builtalready.core.parsing import Candidate, cell, free_text
 
@@ -63,7 +63,7 @@ COMMANDS: tuple[
     ("pub", r"(?:flutter|dart)\s+pub\s+add"),
 )
 INSTALL = re.compile(
-    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})\s+" for i, (_, command) in enumerate(COMMANDS))
+    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})[ \t]+" for i, (_, command) in enumerate(COMMANDS))
 )
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 NAME = re.compile(r"(@[\w.-]+/)?[A-Za-z0-9][\w.-]*")
@@ -179,7 +179,7 @@ def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
     for ecosystem, arguments in _commands(readme):
-        for word in arguments.split():
+        for word in install_options.without_values(ecosystem, arguments.split()):
             if name := _argument_name(ecosystem, word):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):

@@ -15,6 +15,8 @@ from pathlib import Path
 from builtalready.infra.limits import ERROR_CAP
 from builtalready.infra.process import Environment, ProcessTimeout, execute, not_started
 
+OFF_SCHEMA = "does not match the schema"  # the problems after it quote the model's own words
+
 
 def usage(jsonl: str) -> dict:
     """Token counters from the `turn.completed` events of the `--json` stream; bad lines are
@@ -97,7 +99,7 @@ class CodexRunner:
         except ValueError:  # the output is not valid UTF-8 (cannot decode in text mode)
             data, measurement = None, {"error": "cannot read the output: invalid UTF-8"}
         if data is not None and (problems := self.validate(data)):
-            measurement["error"], data = f"does not match the schema: {problems[:3]}", None
+            measurement["error"], data = f"{OFF_SCHEMA}: {problems[:3]}", None
         self.measurement.append(measurement)
         return data
 

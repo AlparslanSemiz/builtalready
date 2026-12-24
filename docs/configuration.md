@@ -60,9 +60,10 @@ list) or `copyleft` (GPL, LGPL, AGPL, EUPL). A family covers every version (`GPL
 Refusing `GPL` refuses `AGPL` too; allowing `GPL` does not allow `AGPL`. Anything else (`GPL-2.0`, `MIT-0`, `BSL-1.0`) is an
 error, so that no rule pretends to be more exact than the check. A tool with a license outside the families (BSL-1.0,
 CC-BY-4.0) meets a refusal and breaks an allow list. A license condition, from a file or typed in a call ("MIT license", "not
-GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When GitHub does not know
-the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it never eliminates the
-tool.
+GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When
+GitHub does not know the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it
+never eliminates the tool. A condition that only mentions a license ("detects GPL dependencies") is proven like any other,
+by the tool's text.
 
 Every result that defaults took part in says so: a line above the candidates and the field `defaults` in the
 [JSON output](json-output.md).
