@@ -76,7 +76,6 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   (`init`), stop with a message and exit code 2 instead of a traceback.
 - The messages about a missing extra (`mcp`, `embeddings`) give the full install command from GitHub; before, they named a
   package on PyPI that does not exist.
-### Fixed
 - A condition that only mentions open source, proprietary parts or a license ("supports open source LLMs", "requires a
   proprietary API key", "detects GPL dependencies") was decided from the tool's own license, against its README.
 - A GitHub topic proved the opposite of a negated condition: the topic `docker` met "no Docker".
