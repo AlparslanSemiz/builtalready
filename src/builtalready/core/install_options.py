@@ -1,5 +1,8 @@
-"""Options of install commands whose next word is a value, not a package (pure; used by
-`ownership.readme_names`). They are kept per ecosystem: `-f` is `--find-links <url>` for pip and
+"""The words after an install command that can be packages (pure; used by
+`ownership.readme_names`): not the value of an option, and not the sentence around the command
+("pip install foo to get started").
+
+The options are kept per ecosystem: `-f` is `--find-links <url>` for pip and
 `--force` for npm. Options that name a package (`npx -p`, `uvx --from`, `uv run --with`) are left
 out on purpose. The pip and uv lists follow their `--help`."""
 
@@ -33,12 +36,24 @@ VALUED: dict[str, frozenset[str]] = {
 }
 
 
-def without_values(ecosystem: str, words: list[str]) -> Iterator[str]:
-    """The words after an install command without the values of its options. Of joined short
-    options the last one takes the value (`pip install -Ur requirements.txt`)."""
+# after the first package these go on with the sentence; no install command has them as arguments
+PROSE = frozenset(
+    {"a", "after", "again", "an", "and", "any", "are", "as", "at", "before", "but", "by",
+     "can", "first", "for", "from", "has", "if", "in", "into", "is", "it", "on", "once", "or",
+     "so", "that", "the", "then", "this", "to", "using", "via", "when", "where", "which",
+     "while", "will", "with", "within", "you", "your"}
+)  # fmt: skip
+
+
+def arguments(ecosystem: str, words: list[str]) -> Iterator[str]:
+    """The words after an install command up to the sentence around it (`PROSE`), without the
+    values of its options. Of joined short options the last one takes the value (`pip install -Ur
+    requirements.txt`)."""
     valued, before = VALUED.get(ecosystem, frozenset()), ""
     for word in words:
         is_joined = before[:1] == "-" and before[1:].isalpha() and before not in valued
         if (f"-{before[-1]}" if is_joined else before) not in valued:
+            if before and word.casefold() in PROSE:
+                return
             yield word
         before = word

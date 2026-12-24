@@ -179,7 +179,7 @@ def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
     for ecosystem, arguments in _commands(readme):
-        for word in install_options.without_values(ecosystem, arguments.split()):
+        for word in install_options.arguments(ecosystem, arguments.split()):
             if name := _argument_name(ecosystem, word):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):

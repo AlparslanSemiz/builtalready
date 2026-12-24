@@ -246,6 +246,15 @@ candidates the README was no longer stored; there the accepted quotes stood in f
 cases an open condition became met or violated 600 times, 598 of them by the judge's own answer with a quote that stands in
 the text ("cannot" now counts as a negation), 2 by exact topics.
 
+A second round the same day was about sentences that deny without "no" or "not" ("unsupported", "missing", "planned") and
+about "cannot be disabled", which says that the thing is there. The same replay, by then with 107 judged searches (3,909
+candidates with the judge's raw answers, 22,422 conditions), before and after that round: 1 condition went from met to open,
+none from open to met and none to or from violated; no label changed, and the 68 searches with a fitting tool kept one. The
+one is a loss: "the secret value never enters the context window" for "secret values never exposed to the model". Among the
+quotes accepted in the original runs 5 more became open, and 2 candidates went from `fit` to `job_proven`: "SQLite SQLite3"
+stands in a list where SQLite3 is marked "todo". In the 300,000 random cases no open condition became met; 763 became
+violated, as the judge had said, with a quote that stands in the text.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

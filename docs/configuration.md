@@ -1,11 +1,12 @@
 # Configuration
 
-builtalready works without any configuration. A configuration file sets defaults for every search; environment variables
+builtalready works without any configuration. A configuration file sets defaults for your searches; environment variables
 change everything else.
 
 ## Configuration file
 
-Say once what holds for every search in a project: "we use Python on Linux, no copyleft licenses, this is our registry".
+Say once what holds in a project: "we use Python on Linux, no copyleft licenses, this is our registry". The registry works
+in every search; the rest is checked in a deep search and only listed in a quick one.
 
 ```toml
 # builtalready.toml in the project: closed values only

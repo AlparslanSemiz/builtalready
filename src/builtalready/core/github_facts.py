@@ -34,17 +34,19 @@ LANGUAGES = frozenset(
 )  # fmt: skip
 
 # the named thing after "built with": one name ("Electron", "the Electron framework"), not a
-# description of a kind of thing ("a cloud service", "another database")
+# description of a kind of thing ("a cloud service", "another database"); after "a" only a
+# capital letter tells the two apart ("an Electron shell")
 FRAMEWORK = re.compile(
-    r"\s*(?:top of\s+)?(?:the\s+)?([\w.-]+?)"
-    r"(?:\s+(?:framework|library|toolkit|runtime|engine|platform))?[\s.;]*"
+    r"\s*(?:top of\s+)?(?:the\s+|an?\s+(?=[A-Z]))?([\w.-]+?)"
+    r"(?:\s+(?:framework|library|toolkit|runtime|engine|platform|shell|wrapper))?[\s.;]*"
 )
 
 
 def _frameworks(text: str) -> set[str]:
-    """Return the names in "Electron, Tauri or the Qt framework"."""
-    parts = (FRAMEWORK.fullmatch(part) for part in re.split(r",\s|\sor\s", text.casefold()))
-    return {part[1] for part in parts if part and len(part[1]) >= MEANINGFUL_MIN} - LANGUAGES
+    """Return the names in "Electron, Tauri and the Qt framework": each one breaks an exclusion."""
+    parts = map(FRAMEWORK.fullmatch, re.split(r"(?:,\s|\b(?:and|or)\s)+", text))
+    names = {part[1].casefold() for part in parts if part}
+    return {name for name in names if len(name) >= MEANINGFUL_MIN} - LANGUAGES
 
 
 def build_state(text: str, language: object, topics: Sequence[str]) -> str:
