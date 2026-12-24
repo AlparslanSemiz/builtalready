@@ -125,6 +125,9 @@ NO_PACKAGE_CASES = [  # the next line is another command; a file, folder or vers
     ("pip install -Ur requirements.txt black", [("pypi", "black")]),
     ("uv tool install --python 3.12 ruff", [("pypi", "ruff")]),
     ("npx -p typescript tsc", [("npm", "typescript"), ("npm", "tsc")]),  # here -p names one
+    ("pip install foo to get started", [("pypi", "foo")]),
+    ("Run pip install black before you start.", [("pypi", "black")]),
+    ("```sh\npip install black ruff mypy\n```", [("pypi", n) for n in ("black", "ruff", "mypy")]),
 ]
 
 

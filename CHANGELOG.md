@@ -43,6 +43,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A Scorecard that could not be read for a row that moved into the first rows late is a note in `unavailable`
   (`deps.dev/<name>`) instead of nothing.
 - A README with thousands of install commands on one line no longer takes minutes to read.
+- "Telemetry cannot be disabled" (turned off, avoided, removed, skipped) was read as "there is no telemetry".
+- "Windows is unsupported", "Windows support is missing" (unavailable, dropped, planned, on the roadmap), "lacks Windows
+  support" and "fails to work offline" no longer prove the thing they deny.
+- A quote that ends before the denial ("Windows support" from "Windows support (experimental) is not available") proves
+  nothing: the rest of its sentence in the README counts.
+- The exclusion "built with Electron and React" or "made with an Electron shell" is broken by the topic `electron` again.
+- The words of a sentence after an install command ("pip install foo to get started") are no longer package names.
+- One invalid byte in the local history no longer silences the reminder to note a choice.
 - A broken catalog file no longer stops a search when the semantic index is installed; that channel closes with a reason.
 - Several npm packages of one scope that a README only lists with badges are no longer shown as `confirmed_by: "readme"`:
   for `clauderic/dnd-kit` that was the first one of its table, the inner `@dnd-kit/abstract`.
