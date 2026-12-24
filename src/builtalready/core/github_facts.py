@@ -33,6 +33,19 @@ LANGUAGES = frozenset(
      "haskell", "elixir", "dart", "shell", "bash"}
 )  # fmt: skip
 
+# the named thing after "built with": one name ("Electron", "the Electron framework"), not a
+# description of a kind of thing ("a cloud service", "another database")
+FRAMEWORK = re.compile(
+    r"\s*(?:top of\s+)?(?:the\s+)?([\w.-]+?)"
+    r"(?:\s+(?:framework|library|toolkit|runtime|engine|platform))?[\s.;]*"
+)
+
+
+def _frameworks(text: str) -> set[str]:
+    """Return the names in "Electron, Tauri or the Qt framework"."""
+    parts = (FRAMEWORK.fullmatch(part) for part in re.split(r",\s|\sor\s", text.casefold()))
+    return {part[1] for part in parts if part and len(part[1]) >= MEANINGFUL_MIN} - LANGUAGES
+
 
 def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     """Decide an excluded way of building. A named framework (not a language) in the GitHub
@@ -42,9 +55,7 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     if not (build := BUILD.search(text)):
         return "unknown"
     following = {word.strip(".,;") for word in text[build.end() :].casefold().split()}
-    if {word for word in following - LANGUAGES if len(word) >= MEANINGFUL_MIN} & {
-        topic.casefold() for topic in topics
-    }:
+    if _frameworks(text[build.end() :]) & {topic.casefold() for topic in topics}:
         return "violated"
     same_language = any(
         _language(word) == _language(str(language or "")) for word in following & LANGUAGES
@@ -53,13 +64,26 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
 
 
 # License conditions come from GitHub's license field (SPDX identifier) and from nothing else.
-LICENSE_FAMILY = re.compile(
-    r"(agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl)(?=v?\d|[^a-z]|$)"
-)
+FAMILIES = "agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl"
+LICENSE_FAMILY = re.compile(rf"({FAMILIES})(?=v?\d|[^a-z]|$)")
 FREE = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
 COPYLEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
 OPEN_SOURCE = re.compile(r"\b(?:open[- ]source|foss|libre)\b", re.I)
 CLOSED_SOURCE = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
+# A condition is a license statement only if it has no other words: "supports open source models",
+# "requires a proprietary API key" and "detects GPL dependencies" are not about the tool's license.
+STATEMENT_WORDS = frozenset(
+    {"license", "licensed", "licenses", "licence", "licenced", "licences", "under", "a", "an",
+     "the", "or", "and", "any", "no", "not", "is", "be", "must", "only", "free", "open", "source",
+     "foss", "libre", "osi", "approved", "closed", "proprietary", "permissive", "liberal",
+     "copyleft", "strong", "weak", "such", "as", "like", "software", "project", "tool", "code",
+     "released", "distributed", "available", "usable", "in", "product", "products", "gnu", "style",
+     "version", "clause", "later"}
+)  # fmt: skip
+WITH_LICENSE = frozenset(  # only next to the word "license": "has an MIT license"
+    {"has", "have", "with", "for", "allows", "allowing", "commercial", "use"}
+)
+STATEMENT_WORD = re.compile(rf"(?:{FAMILIES})?v?\d*")  # "gplv3", "2", "v2"
 EXACT_NAME = frozenset({"agpl", "gpl", "lgpl"})  # mean a license even without the word "license"
 
 
@@ -88,6 +112,12 @@ def _requested_families(text: str, refusing: bool) -> set[str]:
     return families | ({"agpl"} if refusing and "gpl" in families else set())
 
 
+def _is_statement(text: str) -> bool:
+    """Tell whether a condition says something about a license and nothing else."""
+    allowed = STATEMENT_WORDS | (WITH_LICENSE if "licen" in text.casefold() else frozenset())
+    return all(word in allowed or STATEMENT_WORD.fullmatch(word) for word in words_of(text))
+
+
 def _refusing(text: str, kind: str) -> bool:
     """A `must_not`, or a negated `must` ("not GPL licensed")."""
     return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
@@ -97,15 +127,17 @@ def license_state(text: str, kind: str, license_: object) -> str | None:
     """Decide a license condition from GitHub's license: a license of a requested family meets a
     `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
     the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no
-    quote and no topic decides a license condition. None if not about licenses."""
+    quote and no topic decides a license condition. "unknown" too if a license is named among
+    other words ("detects GPL dependencies"). None if not about licenses."""
     name = str(license_ or "").casefold()
     family = LICENSE_FAMILY.match(name)
-    if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
+    statement = _is_statement(text)
+    if statement and family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
     requested = _requested_families(text, _refusing(text, kind))
     if not requested:
         return None
-    if name in UNKNOWN_LICENSE:
+    if name in UNKNOWN_LICENSE or not statement:
         return "unknown"
     wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
     return "met" if wanted != _refusing(text, kind) else "violated"

@@ -233,6 +233,18 @@ the first 40; joins that lose a description: 0 of 645 (298 in 27 more searches w
 that is only the name over a better one: 7 of 3,298, none in a first ten. A row that GitHub is not read for showing the
 text of a list, a collection or a question site: 409 rows (5.7 %), none in a first ten, so it stays open (`ROADMAP.md`).
 
+### Stricter proofs, replayed on stored results
+
+24 December 2026. The rules that prove a condition (license, topics, quotes, dropped choices) became stricter after a review
+found wrong proofs. Both versions ran offline on the same stored inputs: 104 judged searches with the judge's raw answers for
+3,907 candidates (22,412 conditions). 17 conditions went from met to open, none the other way, and 6 candidates from `fit` to
+`job_proven`; the 67 searches with a fitting tool all kept one. All 17 had been met by topics alone or by topics that only
+resemble the condition: 8 "reverse tunnel to your own VPS" without a word about a VPS; the others (`deduplicated` for
+"deduplication", `encryption` for "encrypted backups") are probably true and now wait for a quote. Of 1,604 quotes whose
+README was still stored, the new negation rules rejected none, so there they show no harm and no gain. For 3,191 of the
+candidates the README was no longer stored; there the accepted quotes stood in for it. 300,000 random conditions, texts and
+answers gave no case in which an open condition became met or violated.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

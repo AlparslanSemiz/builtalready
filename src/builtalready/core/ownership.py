@@ -63,8 +63,15 @@ COMMANDS: tuple[
     ("pub", r"(?:flutter|dart)\s+pub\s+add"),
 )
 INSTALL = re.compile(
-    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})\s+" for i, (_, command) in enumerate(COMMANDS))
+    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})[ \t]+" for i, (_, command) in enumerate(COMMANDS))
 )
+# options whose next word is a file, address, version or group, not a package
+VALUED = frozenset(
+    {"-r", "--requirement", "--requirements", "-c", "--constraint", "-i", "--index-url", "--index",
+     "--extra-index-url", "--default-index", "-f", "--find-links", "-t", "--target", "--prefix",
+     "--registry", "--python", "--group", "--extra", "--features", "--version", "--git", "--branch",
+     "--tag", "--rev", "--path", "--source", "--cache-dir", "--directory", "--filter", "--cwd"}
+)  # fmt: skip
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 NAME = re.compile(r"(@[\w.-]+/)?[A-Za-z0-9][\w.-]*")
 DECLARED: tuple[
@@ -171,8 +178,9 @@ def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     for found in INSTALL.finditer(readme):
         ecosystem = COMMANDS[int((found.lastgroup or "c0")[1:])][0]
         arguments = ARGUMENTS.match(readme, found.end())
-        for word in (arguments[0] if arguments else "").split():
-            if name := _argument_name(ecosystem, word):
+        words = (arguments[0] if arguments else "").split()
+        for before, word in zip(["", *words], words, strict=False):
+            if before not in VALUED and (name := _argument_name(ecosystem, word)):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):
         for found in line.finditer(readme):

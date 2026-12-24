@@ -112,7 +112,16 @@ HEX_PUB_CASES = [
 ]
 
 
-@pytest.mark.parametrize(("readme", "names"), README_CASES + HEX_PUB_CASES)
+NO_PACKAGE_CASES = [  # the next line is another command; a file, folder or version is no package
+    ("npm install\nnpm run dev", []),
+    ("pip install -r requirements.txt black", [("pypi", "black")]),
+    ("npm install --prefix frontend", []),
+    ("cargo install --version 1.2.3 ripgrep", [("cargo", "ripgrep")]),
+    ("npx -p typescript tsc", [("npm", "typescript"), ("npm", "tsc")]),  # here -p names one
+]
+
+
+@pytest.mark.parametrize(("readme", "names"), README_CASES + HEX_PUB_CASES + NO_PACKAGE_CASES)
 def test_names_in_install_commands(readme, names):
     assert list(ownership.readme_names(readme)) == names
 

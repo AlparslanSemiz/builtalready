@@ -23,8 +23,9 @@ GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?
 LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 # Unicode categories control (Cc: C0, C1; ESC, CSI, OSC) and format (Cf: zero width, direction
 # overrides and isolates, BOM, soft hyphen, Arabic letter mark) never reach output (`sanitize`):
-# no invisible text, no direction tricks. ZWNJ and ZWJ stay only between `SIDE_CATEGORY` chars.
-DELETED_CATEGORIES, JOINER = frozenset({"Cc", "Cf"}), frozenset({"\u200c", "\u200d"})
+# no invisible text, no direction tricks; a lone surrogate (Cs) cannot even be written as UTF-8.
+# ZWNJ and ZWJ stay only between `SIDE_CATEGORY` chars.
+DELETED_CATEGORIES, JOINER = frozenset({"Cc", "Cf", "Cs"}), frozenset({"\u200c", "\u200d"})
 SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and skin tone (prefixes)
 # table columns; "?" when unknown
 METRICS = ("stars", "last_push", "last_release", "license", "usage", "open_issues", "owner",

@@ -4,8 +4,10 @@ A quote counts only if it appears, on word boundaries, in the candidate's descri
 (in CJK text as a substring of at least `CJK_MIN` letters). It needs two words, and `PHRASE_MIN`
 words or `CHARS_MIN` letters unless it names the condition. The tool's name alone is no proof.
 Parts cut with "..." need `CHUNK_MIN` words each, in text order. A negation in the `NEGATION_WINDOW`
-words before a quote voids it ("Docker required" inside "No Docker required"). Direction follows
-the condition's own words (`mention`). What GitHub's own fields decide is in `github_facts`."""
+words before a quote voids it ("Docker required" inside "No Docker required"), and so does a
+negated predicate right after it ("Windows support" inside "Windows support is not ready").
+Direction follows the condition's own words (`mention`). What GitHub's own fields decide is in
+`github_facts`."""
 
 import re
 from collections.abc import Sequence
@@ -17,10 +19,13 @@ PHRASE_MIN, CHARS_MIN, CHUNK_MIN, NEGATION_WINDOW, MEANINGFUL_MIN, CJK_MIN = 3, 
 # The Turkish words in these negation lists are on purpose: READMEs and quotes can be Turkish.
 NEGATED = frozenset({"no", "not", "without", "never", "none", "neither", "nor", "değil", "yok",
                      "olmadan", "gerektirmez", "desteklemez", "içermez"})  # fmt: skip
+# "cannot" voids a quote like any negation, but proves no absence: that stays open (cautious)
+VOIDING = NEGATED | {"cannot"}
 FIXES = ((r"n['\u2019]t\b", " not"), (r"\bnot only\b", "only"),
             (r"\bfree of\b", "without"))  # fmt: skip  # "no longer" keeps its "no"
-PREDICATE_NEGATED = frozenset({"not", "never", "değil", "yok", "olmadan", "gerektirmez",
+PREDICATE_NEGATED = frozenset({"not", "never", "cannot", "değil", "yok", "olmadan", "gerektirmez",
                             "desteklemez", "içermez"})  # fmt: skip  # these come AFTER the word
+JOINING = frozenset({"and", "but", "or", "ve", "ama"})  # what follows is another statement
 # "cookie-free", "cookie free": these negate the word before them
 TRAILING_NEGATED = frozenset({"free", "less"})
 # words of 4+ letters that carry no meaning, including the predicate ("requires Docker" → Docker)
@@ -31,7 +36,8 @@ FILLER = frozenset({"with", "that", "from", "this", "into", "have", "does", "you
 SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to", "by", "at",
                          "as", "is", "it", "be", "can", "has", "run", "use", "any", "all", "own",
                          "new", "via", "per", "my", "our", "its", "are", "must",
-                         "over"})  # fmt: skip
+                         "over", "a", "i", "s"})  # fmt: skip
+ENDING = re.compile(rf"(?<=\w{{{MEANINGFUL_MIN}}})(?:s|ed|ing|able)$")  # not in "ios" or "speed"
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 CLAUSE = re.compile(r"[,;:!?()\n\u2014\u2013]|\.(?=\s|$)|\s-\s")  # a negation does not cross these
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
@@ -82,8 +88,8 @@ def text(*chunks: str) -> Tokens:
     return result
 
 
-def _negated(haystack: Tokens, i: int) -> bool:
-    return bool(NEGATED & set(haystack.phrases[max(haystack.head[i], i - NEGATION_WINDOW) : i]))
+def _negated(haystack: Tokens, i: int, negations: frozenset[str] = VOIDING) -> bool:
+    return bool(negations & set(haystack.phrases[max(haystack.head[i], i - NEGATION_WINDOW) : i]))
 
 
 def _clause_negated(haystack: Tokens, i: int) -> bool:
@@ -91,11 +97,24 @@ def _clause_negated(haystack: Tokens, i: int) -> bool:
     return bool(NEGATED & set(haystack.phrases[haystack.head[i] : i]))
 
 
+def _denied_after(haystack: Tokens, end: int) -> bool:
+    """Is what ends before `end` negated by the words after it in its clause ("... is not")?"""
+    for i in range(end, min(end + NEGATION_WINDOW, len(haystack.phrases))):
+        word = haystack.phrases[i]
+        if haystack.head[i] != haystack.head[end - 1] or word in JOINING:
+            return False
+        if word in PREDICATE_NEGATED:
+            return True
+    return False
+
+
 def _find(chunk: list[str], haystack: Tokens, start: int, window: bool) -> int | None:
     """Return where the chunk's first match from `start` ends (un-negated if `window`), or None."""
     n = len(chunk)
     for i in range(start, len(haystack.phrases) - n + 1):
-        if haystack.phrases[i : i + n] == chunk and not (window and _negated(haystack, i)):
+        if haystack.phrases[i : i + n] == chunk and not (
+            window and (_negated(haystack, i) or _denied_after(haystack, i + n))
+        ):
             return i + n
     return None
 
@@ -123,18 +142,26 @@ def is_valid(quote: str, haystack: Tokens, name: str = "", conditional: bool = F
 
 
 def topic_satisfies(condition_text: str, topics: Sequence[str]) -> bool:
-    """Tell whether every meaningful word of a must condition is in the GitHub topics ("runs on
-    Linux" → linux). The repository owner sets topics, so they are proof for a tool with a short
-    README. Not used for the job."""
-    wanted = [
-        word
-        for word in words_of(condition_text)
-        if len(word) >= MEANINGFUL_MIN and word not in FILLER
-    ]
+    """Tell whether every word of a must condition that is no filler, short ones too ("PDF export"),
+    is in the GitHub topics, up to an ending ("runs on Linux" → linux). The repository owner sets
+    topics, so they are proof for a tool with a short README; a topic never proves an absence ("no
+    Docker"). Not used for the job."""
+    ignored = FILLER | {word for word in SHORT_FILLER if len(word) < MEANINGFUL_MIN}
+    wanted = set(words_of(condition_text)) - ignored
+    if VOIDING & wanted or not positive_condition(condition_text):
+        return False
     topic_words = {word for tag in topics for word in words_of(tag)}
-    return bool(wanted) and all(
-        any(_same_stem(word, tag) for tag in topic_words) for word in wanted
+    return any(len(word) >= MEANINGFUL_MIN for word in wanted) and all(
+        any(_same_word(word, tag) for tag in topic_words) for word in wanted
     )
+
+
+def _same_word(left: str, right: str) -> bool:
+    """Tell whether two words differ at most in an ending ("self-hosting", "self-hosted"): stricter
+    than `_same_stem`, which lets "Java" pass for "javascript". Windows is not a window."""
+    if left == right or "windows" in (left, right):
+        return left == right
+    return _same_stem(left, right) and ENDING.sub("", left) == ENDING.sub("", right)
 
 
 def topic_is_job(job_text: str, topics: Sequence[str]) -> bool:
@@ -168,7 +195,7 @@ def _stem(word: str) -> str:
     return word[:-4] if word.endswith("less") and len(word) >= MEANINGFUL_MIN + 4 else word
 
 
-def _is_negated(haystack: Tokens, i: int) -> bool:
+def _is_negated(haystack: Tokens, i: int, negations: frozenset[str] = VOIDING) -> bool:
     """Tell whether a word is negated in its clause: a negation in the window before it ("no
     tracking cookies"), "free"/"less" right after it ("cookie-free"), a negated predicate within
     two words ("Docker is not required", Turkish "Docker kurulumu gerektirmez") or "-less"."""
@@ -182,7 +209,8 @@ def _is_negated(haystack: Tokens, i: int) -> bool:
     affix_negated = _stem(haystack.phrases[i]) != haystack.phrases[i] or bool(
         TRAILING_NEGATED & set(following[:1])
     )
-    return affix_negated or _negated(haystack, i) or bool(PREDICATE_NEGATED & set(following))
+    denied = PREDICATE_NEGATED & negations & set(following)
+    return affix_negated or _negated(haystack, i, negations) or bool(denied)
 
 
 def meaningful(condition_text: str) -> list[str]:
@@ -236,7 +264,9 @@ def mention(condition_text: str, quote: str) -> Mention:
         if any(_same_stem(wanted_word, _stem(word)) for wanted_word in wanted)
     ]
     # a negation far before the word counts, but not one in another clause
-    absent = any(_is_negated(quote_tokens, i) or _clause_negated(quote_tokens, i) for i in found)
+    absent = any(
+        _is_negated(quote_tokens, i, NEGATED) or _clause_negated(quote_tokens, i) for i in found
+    )
     return Mention(not all(_is_negated(quote_tokens, i) for i in found), absent)
 
 
@@ -252,7 +282,7 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         return is_valid(quote, haystack, name)
     positive, mentioned = positive_condition(condition["text"]), mention(condition["text"], quote)
     if mentioned == Mention(existing=False, absent=False):
-        simple = positive and not NEGATED & set(words_of(quote))
+        simple = positive and not VOIDING & set(words_of(quote))
         return kind != "must_not" and state == "met" and simple and is_valid(quote, haystack, name)
     same_direction = positive == ((kind != "must_not") == (state == "met"))
     return (mentioned.existing if same_direction else mentioned.absent) and is_valid(
