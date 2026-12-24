@@ -58,7 +58,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in the latest release`, `metrics from the catalog (stale)`. Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -68,8 +68,9 @@ every field, the list of the web search and the label of every judged candidate.
 | `judge` | label and one line from the judge |
 | `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
-A value that is not known is `?` or missing. Nothing is made up. `name`, `description` and the activity metrics (`stars`
-to `scorecard`) are always there and `?` when not known; every other field is missing. `url` is missing only for a package
+A value that is not known is `?` or missing. Nothing is made up. `name`, `description`, `stars`, `last_push`,
+`last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
+field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
 even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.

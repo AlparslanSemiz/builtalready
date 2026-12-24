@@ -5,9 +5,6 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
-### Fixed
-- `--no-model` and `BUILTALREADY_NO_MODEL` also keep the need away from the web search of the models: with `--deep` or
-  `BUILTALREADY_WEB` both model families were still asked on the web, although the result said that the model was off.
 ### Added
 - In a terminal a search now prints a readable list instead of the Markdown table with 13 columns: three lines per
   candidate (name, stars, license and last push; what it does; use, last release and packages), plus warnings (`!`),
@@ -27,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `--table` prints the Markdown table in a terminal too; it cannot be combined with `--json`.
 
 ### Fixed
+- `--no-model` and `BUILTALREADY_NO_MODEL` also keep the need away from the web search of the models: with `--deep` or
+  `BUILTALREADY_WEB` both model families were still asked on the web, although the result said that the model was off.
 - "1 lists" and "1 dependents" are now "1 list" and "1 dependent" (table, list, and in the JSON the fields `usage` and
   `sources`).
 - The Unicode line and paragraph separators (U+2028, U+2029) in a text from outside become spaces, as other line breaks
@@ -75,6 +74,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   seconds with a traceback on standard error.
 - A configuration or registry file with extremely deep nesting, and a `.claude/settings.json` with half a surrogate pair
   (`init`), stop with a message and exit code 2 instead of a traceback.
+- The messages about a missing extra (`mcp`, `embeddings`) give the full install command from GitHub; before, they named a
+  package on PyPI that does not exist.
 
 ## [0.10.0] - 2026-12-20
 

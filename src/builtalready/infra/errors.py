@@ -6,6 +6,7 @@ from typing import NoReturn
 
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable
 
+REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 # Unexpected (internal) errors: they drop one source or candidate, not the whole run.
 INTERNAL_ERRORS = (
     ArithmeticError,
@@ -28,6 +29,11 @@ def reason_of(error: BaseException) -> str:
         if isinstance(error, (Unavailable, *FORMAT_ERRORS))
         else f"internal error: {type(error).__name__}"
     )
+
+
+def install_command(extra: str) -> str:
+    """The command that installs builtalready with an optional extra (it is not on PyPI)."""
+    return f"uv tool install --force 'builtalready[{extra}] @ {REPOSITORY}'"
 
 
 def stop(message: str) -> NoReturn:
