@@ -37,6 +37,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `model` | string | note on the model step, empty if no model was used |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
+| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven. Missing otherwise |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |

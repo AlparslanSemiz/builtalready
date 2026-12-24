@@ -1,11 +1,13 @@
 """The list for a terminal (pure): its layout, what is cut, and what outside text cannot do."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from builtalready.core import packages, terminal
+from builtalready.core import packages, render, terminal
 from builtalready.core.parsing import empty_candidate
 from builtalready.sources import needs
 
@@ -98,8 +100,10 @@ def test_a_judged_result_with_web_candidates_fits_the_width_without_markdown_esc
     assert text.count("archived") == 20 and "漢字かな" in text
     assert "judge: fit:" in text and "model's words (unverified)" in " ".join(text.split())
     assert "met: SQLite support:" in " ".join(text.split())
-    for row in text.splitlines():  # only a single word (an address) may be wider
-        assert terminal.cells(row) <= width or len(row.removeprefix("- ").split()) == 1, row
+    for row in text.splitlines():  # only an address or a name may be wider
+        words = row.removeprefix("- ").split()
+        whole = len(words) == 1 and words[0].isascii() and "/" in words[0]
+        assert terminal.cells(row) <= width or whole, row
 
 
 def test_outside_text_brings_no_colour_and_no_line_break():
@@ -170,3 +174,43 @@ def test_the_legend_appears_only_with_an_unknown_value():
     assert terminal.UNKNOWN not in terminal.view(result(known), [], PLAIN)
     known["usage"] = "5/month · ? dependents"
     assert terminal.UNKNOWN in terminal.view(result(known), [], PLAIN)
+
+
+def test_a_very_narrow_terminal_gets_the_view_of_the_smallest_width():
+    """It looped for ever; an own process, so that a relapse fails instead of hanging."""
+    code = (
+        "from builtalready.core import terminal as t\n"
+        "from tests.core.test_terminal import candidate, result\n"
+        "data = result(candidate(description='a tool for many things ' * 9))\n"
+        "print(t._cut('abc', 0) == t._cut('abc', -3) == '', "
+        "t.view(data, [], t.Screen(4)) == t.view(data, [], t.Screen(40)))"
+    )
+    root = Path(__file__).parents[2]
+    run = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert run.stdout.split() == ["True", "True"], run.stderr
+
+
+def test_wide_and_unbroken_text_stays_inside_the_width():
+    assert terminal.cells("\u2764\ufe0f") == terminal.cells("1\ufe0f\u20e3") == 2
+    assert terminal.cells("\u2764") == 1
+    hearts, long_name = "\u2764\ufe0f" * 30, "github.com/owner/" + "n" * 40
+    data = result(candidate(description=hearts, quality_notes=hearts), query="界" * 30 + " end")
+    data["model"] = "x" * 150
+    rows = terminal.view(data, [long_name], terminal.Screen(40)).splitlines()
+    assert max(terminal.cells(row) for row in rows[:-1]) <= 40 and rows[-1] == long_name
+    assert "界" * 20 in rows and "界" * 10 + " end" in rows
+
+
+def test_unchecked_conditions_are_named_under_the_query_in_list_and_table():
+    data = result(candidate(), conditions_checked=False)
+    for text in (terminal.view(data, [], terminal.Screen(120)), render.table(data, [])):
+        assert text.splitlines()[1] == render.UNCHECKED
+    data = result(candidate())
+    assert "not checked (a quick" not in terminal.view(data, [], PLAIN) + render.table(data, [])

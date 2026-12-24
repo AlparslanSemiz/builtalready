@@ -10,11 +10,12 @@ import unicodedata
 from typing import Any, NamedTuple
 
 from builtalready.core import defaults, ownership, quality, render
-from builtalready.core.parsing import Candidate, sanitize
+from builtalready.core.parsing import Candidate, is_tool_name, sanitize
 from builtalready.core.spec_rules import assumptions_line
 from builtalready.core.verdict import summary_line
 
-SHOWN, NARROW, INDENT = 10, 60, "    "  # candidates; below this width line 1 is split
+SHOWN, INDENT = 10, "    "  # candidates
+NARROW, NARROWEST = 60, 40  # below: line 1 is split; laid out as if it were this wide
 BOLD, YELLOW = "1", "33"
 ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `parsing.free_text` and `cell` add
 GROUPS = {  # `match` of the relevance check; it does not look at every candidate
@@ -34,27 +35,43 @@ class Screen(NamedTuple):
 
 
 def cells(text: str) -> int:
-    """Return the columns a text takes: wide characters 2, marks and joiners 0."""
+    """Return the columns a text takes: wide characters 2, marks and joiners 0. The mark U+FE0F
+    turns the character before it into an emoji, which is wide."""
     return sum(
         0
         if unicodedata.category(char) in {"Mn", "Me", "Cf"}
-        else 1 + (unicodedata.east_asian_width(char) in {"W", "F"})
-        for char in text
+        else 1 + (after == "\ufe0f" or unicodedata.east_asian_width(char) in {"W", "F"})
+        for char, after in zip(text, f"{text[1:]} ", strict=False)
     )
 
 
 def _cut(text: str, width: int) -> str:
     if cells(text) <= width:
         return text
-    while cells(text) >= width:
+    while text and cells(text) >= width:
         text = text[:-1]
-    return text.rstrip() + "…"
+    return text.rstrip() + "…" if width > 0 else ""
+
+
+def _pieces(word: str, room: int) -> list[str]:
+    """Split a word wider than a row (Chinese has no spaces); an address or a name stays whole."""
+    bare = word.strip("(),")
+    named = bare.isascii() and ("/" in bare or is_tool_name(bare))
+    if cells(word) <= room or named or "://" in word:
+        return [word]
+    pieces = [""]
+    for char in word:
+        if cells(pieces[-1] + char) > room:
+            pieces.append("")
+        pieces[-1] += char
+    return pieces
 
 
 def _wrap(text: str, width: int, indent: str = "", mark: str = "") -> list[str]:
     """Break between words; later lines stand under the text after `mark`. `textwrap` would count
     characters, not columns."""
-    first, *words = text.split() or [""]
+    room = width - len(indent + mark)
+    first, *words = [piece for word in text.split() for piece in _pieces(word, room)] or [""]
     rows = [indent + mark + first]
     for word in words:
         if cells(rows[-1]) + 1 + cells(word) <= width:
@@ -150,6 +167,7 @@ def _list(result: dict[str, Any], candidates: list[Candidate], screen: Screen) -
 def _above(result: dict[str, Any], width: int) -> list[str]:
     """What stands above the list: the query, your registry, conditions, verdict and quotes."""
     rows = _wrap(f"Query: {sanitize(result['query'])}", width)
+    rows += _wrap(render.UNCHECKED, width) if "conditions_checked" in result else []
     for entry in result["registry_matches"]:
         text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
         rows += _wrap(sanitize(text), width)
@@ -210,6 +228,7 @@ def view(
 ) -> str:
     """Return the list (first `SHOWN` candidates, all with `everything`). An incomplete result
     says so in the first and, because the first may have scrolled away, in the last line."""
+    screen = screen._replace(width=max(screen.width, NARROWEST))
     reasons = sanitize("; ".join(render.incomplete_reasons(result)))
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]

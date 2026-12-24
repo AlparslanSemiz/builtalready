@@ -96,6 +96,7 @@
           }
         },
         "spec": {"$ref": "#/$defs/spec"},
+        "conditions_checked": {"type": "boolean", "description": "false: the need states a condition and this search did not check it; missing otherwise"},
         "assumptions": {
           "type": "array",
           "description": "what the model assumed; missing without a spec",

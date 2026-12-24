@@ -48,6 +48,8 @@ command per need, without loops or variables; several commands can run at the sa
 
 `candidates` are ranked; look at the first three. Stars alone decide nothing: read `last_push`, `license`, `usage`,
 `listed_in` and `quality_notes` together. A tool that you know and miss in the list deserves its own search by name.
+`conditions_checked: false`: nobody checked the conditions in your need. Check them in the README, or repeat with `--deep`,
+before you build on the tool.
 
 | `judge.verdict` (deep) | What to do |
 |---|---|

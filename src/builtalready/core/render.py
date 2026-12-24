@@ -29,6 +29,10 @@ STEPS = (  # model steps, in order
     ("web", "web"),
     ("judge", "judge"),
 )
+UNCHECKED = (
+    "Conditions in the need were not checked (a quick search reads names and descriptions); "
+    "--deep proves them."
+)
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -211,6 +215,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     reasons = incomplete_reasons(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
+    rows += [UNCHECKED] if "conditions_checked" in result else []
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
