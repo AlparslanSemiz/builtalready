@@ -174,9 +174,9 @@ def proven(
 ) -> dict[int, str]:
     """Return the proven state per condition. A met/violated counts if its quote passes the rules
     and direction table in the candidate's description or README (`evidence.directed`). Language,
-    license and build exclusions ("built with Electron") come from GitHub fields; a must without
-    README proof can come from GitHub topics (`evidence.topic_satisfies`). All else is
-    "unknown"."""
+    license and build exclusions ("built with Electron") come from GitHub fields; what the README
+    leaves open can come from GitHub topics, but not against the judge's own "violated"
+    (`github_facts.weaker_state`). All else is "unknown"."""
     data = candidate_data(candidate)
     haystack = evidence.text(*(data.get(entry, "") for entry in TEXT_FIELDS))
     states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
@@ -189,6 +189,7 @@ def proven(
             and evidence.text_mentions(entry["text"], haystack)
         ):
             states[check["c"]] = check["s"]
+    denied = {check["c"] for check in checks if check["s"] == "violated"}
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
             states[i] = github_facts.language_state(entry["value"], data["language"])
@@ -198,18 +199,10 @@ def proven(
             )
         ):
             states[i] = from_license
-        elif entry["kind"] == "must_not" and states[i] == "unknown":  # README proof comes first
-            states[i] = github_facts.build_state(entry["text"], data["language"], data["topics"])
-        elif entry["kind"] == "must" and states[i] == "unknown":
-            states[i] = (
-                "met" if evidence.topic_satisfies(entry["text"], data["topics"]) else "unknown"
+        elif states[i] == "unknown":  # README proof comes first
+            states[i] = github_facts.weaker_state(
+                entry, data["language"], data["topics"], i in denied
             )
-        elif (
-            entry["kind"] == "job"
-            and states[i] == "unknown"
-            and evidence.topic_is_job(entry["text"], data["topics"])
-        ):
-            states[i] = "met"
     return states
 
 

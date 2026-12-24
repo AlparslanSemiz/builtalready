@@ -36,7 +36,9 @@ VALUED: dict[str, frozenset[str]] = {
 }
 
 
-# after the first package these go on with the sentence; no install command has them as arguments
+FROM_FILE = frozenset({"-r", "--requirement", "--requirements", "-e", "--editable"})
+# after the first package (or file of packages) these go on with the sentence; no install command
+# has them as arguments
 PROSE = frozenset(
     {"a", "after", "again", "an", "and", "any", "are", "as", "at", "before", "but", "by",
      "can", "first", "for", "from", "has", "if", "in", "into", "is", "it", "on", "once", "or",
@@ -49,11 +51,15 @@ def arguments(ecosystem: str, words: list[str]) -> Iterator[str]:
     """The words after an install command up to the sentence around it (`PROSE`), without the
     values of its options. Of joined short options the last one takes the value (`pip install -Ur
     requirements.txt`)."""
-    valued, before = VALUED.get(ecosystem, frozenset()), ""
+    valued, before, named = VALUED.get(ecosystem, frozenset()), "", False
     for word in words:
         is_joined = before[:1] == "-" and before[1:].isalpha() and before not in valued
-        if (f"-{before[-1]}" if is_joined else before) not in valued:
-            if before and word.casefold() in PROSE:
-                return
+        option = f"-{before[-1]}" if is_joined else before
+        if option in valued:
+            named = named or (ecosystem == "pypi" and option in FROM_FILE)
+        elif named and word.casefold() in PROSE:
+            return
+        else:
+            named = named or not word.startswith("-")
             yield word
         before = word

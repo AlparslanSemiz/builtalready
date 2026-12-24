@@ -4,6 +4,8 @@ order before the judge, chunks, time box."""
 import json
 import re
 
+import pytest
+
 from builtalready.core import evidence, judging, spec_rules, verdict
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import pipeline
@@ -244,3 +246,36 @@ def test_well_used_tools_get_the_second_look_first():
     selected, asked = second_look._selection(candidates, conditions_, (labels, states))
     assert selected[0]["name"] == "o/known" and len(selected) == second_look.CANDIDATES
     assert asked == [2]
+
+
+@pytest.mark.parametrize(
+    ("looks", "expected"),
+    [
+        (("unknown", "unknown"), "met"),  # the topics prove it
+        (("unknown", "violated"), "unknown"),  # the judge denies it after the whole README
+        (("violated", "unknown"), "unknown"),  # the judge denied it in the first look
+    ],
+)
+def test_topics_overrule_the_judge_of_neither_look(with_model, monkeypatch, looks, expected):
+    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: "Windows? Ha.")
+    spec = spec_rules.from_input({"job": "link checker", "must": ["supports Windows"]})
+    listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
+    tool = {"name": "o/x", "description": "A link checker.", "topics": ["windows", "support"]}
+
+    def answer(state, asked):
+        checks = [
+            {"c": i, "s": "met", "q": "a link checker"}
+            if condition["type"] == "job"
+            else {"c": i, "s": state, "q": "no such text"}
+            for i, condition in enumerate(asked, 1)
+        ]
+        return {"items": [{"id": 1, "checks": checks, "why": ""}]}
+
+    first = answer(looks[0], [{"type": "job"}, {"type": "must"}])
+    judgment = verdict.judge_all([(1, tool)], listed, first)
+    found = {"query": "x", "spec": spec, "candidates": [tool]}
+    (_, states), note = second_look.run(
+        found, listed, judgment, lambda prompt: answer(looks[1], conditions(prompt))
+    )
+    assert note.startswith("second look: 1 candidates")
+    assert states["o/x"][2] == expected

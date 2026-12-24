@@ -76,7 +76,8 @@ Without a model the semantic index (if it was built) takes part in the ranking i
    channels) are asked about by name and description; about 15 that help go on.
 4. **Judge.** They are shuffled and shown with their README, without stars or rank, 12 per call. For every condition the model
    must quote the candidate's own text. Code checks that the quote exists, that it talks about the condition and that it is not
-   negated; GitHub fields (license, topics, language) are checked directly.
+   negated; GitHub fields (license, topics, language) are checked directly. Topics are weaker than the judge: they prove
+   nothing that it called violated, even if its quote was rejected.
 5. **Second look.** Open conditions and the first candidates that fit are checked again with the full README and the
    documentation (the first page in the repository, else the site that the README links to and the homepage). Well-used tools come first: their READMEs
    often leave the features to the documentation.

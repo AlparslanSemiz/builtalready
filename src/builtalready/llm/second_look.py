@@ -69,10 +69,14 @@ def run(
     items = [(candidate, answered[i]) for i, candidate in by_id.items() if i in answered]
     proven = 0
     for candidate, item in items:
-        fresh = judging.proven(candidate, asked_conditions, item["checks"])
+        # the first look used the topics; what they did not prove there, the judge had denied
+        fresh = judging.proven(candidate | {"topics": []}, asked_conditions, item["checks"])
+        weak = _overruled(candidate, asked_conditions, item["checks"])
         for number, text in fresh.items():
             new = _merged_state(
-                states[candidate["name"]][asked[number - 1]], text, asked[number - 1]
+                "unknown" if number in weak else states[candidate["name"]][asked[number - 1]],
+                text,
+                asked[number - 1],
             )
             proven += new == text != states[candidate["name"]][asked[number - 1]]
             states[candidate["name"]][asked[number - 1]] = new
@@ -130,6 +134,20 @@ def _selection(
     return selected, sorted(
         set().union(*(open_by_name[candidate["name"]] for candidate in selected))
     )
+
+
+def _overruled(
+    candidate: dict[str, Any], asked: list[spec_rules.Condition], checks: list[dict[str, Any]]
+) -> set[int]:
+    """The numbers of the conditions that only GitHub's topics met in the first look and that the
+    judge now calls violated: weaker evidence does not stand against it."""
+    by_topics = {
+        entry["condition"]
+        for entry in candidate.get("evidence", [])
+        if (entry["state"], entry["source"]) == ("met", "github")
+    }
+    denied = {check["c"] for check in checks if check["s"] == "violated"}
+    return {i for i, entry in enumerate(asked, 1) if i in denied and entry["text"] in by_topics}
 
 
 def _merged_state(first: str, new: str, condition_no: int) -> str:

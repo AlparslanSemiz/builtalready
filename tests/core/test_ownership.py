@@ -126,6 +126,9 @@ NO_PACKAGE_CASES = [  # the next line is another command; a file, folder or vers
     ("uv tool install --python 3.12 ruff", [("pypi", "ruff")]),
     ("npx -p typescript tsc", [("npm", "typescript"), ("npm", "tsc")]),  # here -p names one
     ("pip install foo to get started", [("pypi", "foo")]),
+    ("npm install --global is", [("npm", "is")]),  # an option is no package
+    ("npm install -g on", [("npm", "on")]),
+    ("pip install -r requirements.txt and run it", []),
     ("Run pip install black before you start.", [("pypi", "black")]),
     ("```sh\npip install black ruff mypy\n```", [("pypi", n) for n in ("black", "ruff", "mypy")]),
 ]

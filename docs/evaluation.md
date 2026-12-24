@@ -255,6 +255,13 @@ quotes accepted in the original runs 5 more became open, and 2 candidates went f
 stands in a list where SQLite3 is marked "todo". In the 300,000 random cases no open condition became met; 763 became
 violated, as the judge had said, with a quote that stands in the text.
 
+A third round added the rule that topics never overrule the judge's "violated". On the same data it changes 1 of 22,422
+conditions, from met to open, and rightly: "uses PostgreSQL as the only backend" had been met by a topic although the README
+names a "common broker backend (Redis, AMQP etc.)". No label changed. Should a verbatim quote be enough for "violated"? In
+the stored answers 39 stated conditions (without the language ones) were called violated with a quote that stands in the
+text, but stayed open. None of these quotes was a denial that the rules misread; they say what the tool is, and at least two
+do not support the answer at all ("May be a python module path" for "requires an account"). So such a condition stays open.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

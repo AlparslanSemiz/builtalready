@@ -14,16 +14,18 @@ from typing import NamedTuple
 
 from builtalready.core.negation import (
     NEGATED,
+    NONE,
     PLAIN,
     TRAILING_NEGATED,
-    Denials,
     Tokens,
+    View,
     against,
     careful,
     denied_after,
     negated_before,
     says_absent,
     tokens,
+    view,
     words_of,
 )
 
@@ -62,26 +64,25 @@ def text(*chunks: str) -> Tokens:
     return result
 
 
-def _find(chunk: list[str], haystack: Tokens, start: int, denials: Denials) -> int | None:
+def _find(chunk: list[str], seen: View, start: int) -> int | None:
     """Return where the chunk's first match from `start` without a denial around it begins."""
-    n = len(chunk)
-    for i in range(start, len(haystack.phrases) - n + 1):
-        if haystack.phrases[i : i + n] == chunk and not (
-            negated_before(haystack, i, denials)
-            or denied_after(haystack, i + n, denials) is not None
+    n, words = len(chunk), seen.text.phrases
+    for i in range(start, len(words) - n + 1):
+        if words[i : i + n] == chunk and not (
+            negated_before(seen, i) or denied_after(seen, i + n) is not None
         ):
             return i
     return None
 
 
-def _places(quote: str, haystack: Tokens, denials: Denials = PLAIN) -> list[int] | None:
+def _places(quote: str, seen: View) -> list[int] | None:
     """Return the places of the quote's words in the text (none for CJK, which is searched as a
     substring), or None if the quote is not there."""
     if CJK.search(quote):
-        return [] if "".join(words_of(quote)) in "".join(haystack.phrases) else None
+        return [] if "".join(words_of(quote)) in "".join(seen.text.phrases) else None
     places: list[int] = []
     for chunk in filter(None, map(words_of, ELLIPSIS.split(quote))):
-        first = _find(chunk, haystack, places[-1] + 1 if places else 0, denials)
+        first = _find(chunk, seen, places[-1] + 1 if places else 0)
         if first is None:
             return None
         places += range(first, first + len(chunk))
@@ -103,7 +104,9 @@ def _says_enough(quote: str, name: str, conditional: bool) -> bool:
 
 def is_valid(quote: str, haystack: Tokens, name: str = "", conditional: bool = False) -> bool:
     """Tell whether a quote is evidence (module docstring); `conditional`: names the condition."""
-    return _says_enough(quote, name, conditional) and _places(quote, haystack) is not None
+    return (
+        _says_enough(quote, name, conditional) and _places(quote, view(haystack, PLAIN)) is not None
+    )
 
 
 def topic_satisfies(condition_text: str, topics: Sequence[str]) -> bool:
@@ -167,13 +170,13 @@ def _is_affixed(haystack: Tokens, i: int) -> bool:
     return _stem(word) != word or is_free
 
 
-def _is_negated(haystack: Tokens, i: int, denials: Denials = PLAIN) -> bool:
+def _is_negated(seen: View, i: int) -> bool:
     """Tell whether a word is denied in its clause: before it ("no tracking cookies"), after it
     ("Docker is not required", Turkish "Docker kurulumu gerektirmez") or in itself."""
     return (
-        _is_affixed(haystack, i)
-        or negated_before(haystack, i, denials)
-        or denied_after(haystack, i + 1, denials) is not None
+        _is_affixed(seen.text, i)
+        or negated_before(seen, i)
+        or denied_after(seen, i + 1) is not None
     )
 
 
@@ -197,10 +200,10 @@ def positive_condition(condition_text: str) -> bool:
 def text_mentions(job_text: str, haystack: Tokens) -> bool:
     """Tell whether all meaningful job words (two or more) appear undenied in the text: a second
     witness when the judge said "met" but copied the quote badly."""
-    wanted, denials = meaningful(job_text), careful(job_text)
+    wanted, seen = meaningful(job_text), view(haystack, careful(job_text))
     return len(wanted) >= 2 and all(
         any(
-            _same_stem(wanted_word, _stem(word)) and not _is_negated(haystack, i, denials)
+            _same_stem(wanted_word, _stem(word)) and not _is_negated(seen, i)
             for i, word in enumerate(haystack.phrases)
         )
         for wanted_word in wanted
@@ -215,13 +218,14 @@ class Mention(NamedTuple):
     absent: bool
 
 
-def _is_absent(said: Tokens, i: int, denials: Denials, helps: bool) -> bool:
+def _is_absent(seen: View, i: int, helps: bool) -> bool:
     """Does the clause say that the thing named at `i` is not there? A negation far before the word
     counts. If that helps the tool, only a plain statement does (`says_absent`)."""
+    said = seen.text
     if _is_affixed(said, i):
         return True
-    after = denied_after(said, i + 1, denials)
-    return bool(denials.before & set(said.read[said.head[i] : i])) or (
+    after = denied_after(seen, i + 1)
+    return bool(seen.denials.before & set(said.read[said.head[i] : i])) or (
         after is not None and (not helps or says_absent(said, after))
     )
 
@@ -231,14 +235,15 @@ def _mention(
 ) -> Mention | None:
     """Return how the words at `places` mention the condition (stem-tolerant), None if they do
     not. `helps`: it would speak for the tool, so every doubt counts against it (`careful`)."""
-    wanted, denials = meaningful(condition_text), careful(condition_text) if helps else PLAIN
+    wanted = meaningful(condition_text)
     found = [i for i in places if any(_same_stem(w, _stem(said.phrases[i])) for w in wanted)]
     if not found:
         return None
-    denying = PLAIN if helps else against(condition_text)
+    there = view(said, careful(condition_text) if helps else PLAIN)
+    gone = view(said, PLAIN if helps else against(condition_text))
     return Mention(
-        not all(_is_negated(said, i, denials) for i in found),
-        any(_is_absent(said, i, denying, helps) for i in found),
+        not all(_is_negated(there, i) for i in found),
+        any(_is_absent(gone, i, helps) for i in found),
     )
 
 
@@ -265,13 +270,15 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         return is_valid(quote, haystack, name)
     helps = state == "met"
     denials = careful(wanted) if helps else PLAIN
-    places = _places(quote, haystack, denials)
     positive, mentioned = positive_condition(wanted), mention(wanted, quote, helps)
+    side = int(positive != ((kind != "must_not") == helps))  # 0: existing, 1: absent
+    # a denial that is to break a condition may stand under another one ("Not supported: ...")
+    is_denial = side == 1 and not helps
+    places = _places(quote, view(haystack, NONE if is_denial else denials))
     if places is None or not _says_enough(quote, name, conditional=mentioned is not None):
         return False
     if mentioned is None:
         simple = positive and not (denials.before | denials.after) & set(tokens(quote).read)
         return kind != "must_not" and helps and simple
-    side = int(positive != ((kind != "must_not") == helps))  # 0: existing, 1: absent
     in_text = _mention(wanted, haystack, places, helps) if places else mentioned
     return mentioned[side] and in_text is not None and in_text[side]

@@ -1,5 +1,6 @@
 """Proofs that were none: each case once gave a wrong "use" or eliminated the right tool."""
 
+import time
 from datetime import date
 
 import pytest
@@ -343,3 +344,65 @@ def test_a_condition_with_a_negation_stays_one(quote):
     spec = {"must": ["without mouse control"]}
     text = "Keyboard shortcuts for every control."
     assert _verdict(spec, text, state="met", quote=quote)[1] == "unknown"
+
+
+TOPICS = ["windows", "support"]
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "expected"),
+    [
+        # whatever the wording: these quotes prove nothing, but the judge has read a denial
+        ("Windows users are out of luck.", "Windows users are out of luck", ("verify", "unknown")),
+        ("Windows? Ha.", "a quote that is not there", ("verify", "unknown")),
+        ("Windows support is no longer missing.", "Windows support", ("verify", "unknown")),
+        # and these prove the denial
+        *(
+            (text, quote, ("no-strong-candidate", "violated"))
+            for text, quote in [
+                ("Windows support is not available due to missing drivers.",) * 2,
+                ("Not supported: Windows is not supported.", "Windows is not supported"),
+            ]
+        ),
+    ],
+)
+def test_topics_never_overrule_the_judge(text, quote, expected):
+    given = {"text": text, "quote": quote.strip("."), "topics": TOPICS}
+    assert _verdict(WINDOWS, state="violated", **given) == expected
+    assert _verdict(WINDOWS, text, topics=TOPICS) == ("use", "met")  # the judge found nothing
+
+
+def test_topics_never_overrule_the_judge_about_the_job():
+    tool = {"name": "o/x", "description": "A list of links.", "topics": ["link-checker"]}
+    job = [{"kind": "job", "text": "link checker", "origin": "stated"}]
+    for state, expected in (("unknown", "met"), ("violated", "unknown")):
+        checks = [{"c": 1, "s": state, "q": "not in the text"}]
+        assert judging.proven(tool, job, checks) == {1: expected}
+
+
+@pytest.mark.parametrize("unit", ["Windows support ", "a, ", "(a) ", "is, ", "no ", "Not yet: "])
+@pytest.mark.parametrize("start", ["not ", "Not supported: ", ""])
+def test_hostile_texts_take_linear_time(unit, start):
+    """Four times the text takes about four times as long, not sixteen times."""
+    condition = {"kind": "must", "text": "supports Windows"}
+
+    def seconds(n):
+        times = []
+        for _ in range(3):
+            head = time.perf_counter()
+            text = evidence.text(start + unit * n)
+            for state in ("met", "violated"):
+                check = {"s": state, "q": "Windows support"}
+                evidence.directed(condition, check, text, "o/tool")
+            evidence.text_mentions("Windows support", text)
+            times.append(time.perf_counter() - head)
+        return min(times)
+
+    small, large = seconds(2_000), seconds(8_000)
+    assert large < 8 * max(small, 1e-4), (small, large)
+
+
+def test_a_denial_counts_however_far_before_in_its_statement():
+    text = evidence.text("not " + "Windows support " * 500)
+    check = {"s": "met", "q": "Windows support"}
+    assert not evidence.directed({"kind": "must", "text": "supports Windows"}, check, text, "o/x")

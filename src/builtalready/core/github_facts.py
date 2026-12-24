@@ -2,9 +2,16 @@
 building and license. These fields are exact data, so no quote from the README is needed."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
-from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, words_of
+from builtalready.core.evidence import (
+    MEANINGFUL_MIN,
+    NEGATED,
+    SUSPECT,
+    topic_is_job,
+    topic_satisfies,
+    words_of,
+)
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
@@ -63,6 +70,20 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
         _language(word) == _language(str(language or "")) for word in following & LANGUAGES
     )
     return SUSPECT if same_language else "unknown"
+
+
+def weaker_state(
+    condition: Mapping[str, str], language: object, topics: Sequence[str], denied: bool
+) -> str:
+    """The state that GitHub's topics and language give a condition without README proof. They are
+    weaker than the judge, who read the text: if the judge said "violated" (`denied`), they prove
+    nothing, even if its quote failed the rules. The other way round an excluded framework in the
+    topics counts whatever the judge said (`build_state`): READMEs hardly ever deny one."""
+    kind, text = condition["kind"], condition["text"]
+    if kind == "must_not":
+        return build_state(text, language, topics)
+    satisfies = topic_is_job if kind == "job" else topic_satisfies
+    return "met" if not denied and satisfies(text, topics) else "unknown"
 
 
 # License conditions come from GitHub's license field (SPDX identifier) and from nothing else.

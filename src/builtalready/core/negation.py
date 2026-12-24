@@ -24,20 +24,24 @@ PREDICATE_NEGATED = frozenset({"not", "never", "cannot", "değil", "yok", "olmad
 DENIED = frozenset({"unsupported", "unavailable", "missing", "dropped", "removed", "discontinued",
                     "lacks", "lack", "lacking", "unable", "impossible"})  # fmt: skip
 WEAK = DENIED | {PLANNED, "roadmap", "todo", "wip", "upcoming", UNCLEAR, WITHOUT}
+AFTER = PREDICATE_NEGATED | WEAK
 # what follows one of these words is another statement
 SPLITTING = frozenset({"and", "but", "or", "so", "if", "when", "because", "while", "unless", "as",
                        "where", "since", "until", "although", "though", "ve", "ama"})  # fmt: skip
 JOINING = SPLITTING | {"that", "which", "who", "you", "we", "it", "they"}
 LINKING = frozenset({"is", "are", "was", "were", "has", "have", "will"})
+INSERTED = LINKING | PREDICATE_NEGATED | {"does", "do", "can"}  # after "(experimental)"
+NO_LIST = LINKING | JOINING | NEGATED | {"does", "do"}
 # "cookie-free", "cookie free": these negate the word before them
 TRAILING_NEGATED = frozenset({"free", "less"})
 # "Windows support: not yet", "Windows (no)": the answer belongs to the clause before it
 ANSWER = re.compile(
     r"\s*(?:[:,(\u2014\u2013]|\s-)\s*(?:not?)(?=\s+(?:yet|available|supported|implemented|planned|"
     r"ready|possible)\b|\s*(?:[\n.,;)]|$))", re.I)  # fmt: skip
-FIXES = ((ANSWER, " not"), (r"n['\u2019]t\b", " not"), (r"\bnot only\b", "only"),
-            (r"\bfree of\b", "without"),
-            (r"\bno-(?=frills|nonsense|fuss|hassle)", ""))  # fmt: skip
+FIXES = ((ANSWER, " not"), (re.compile(r"n['\u2019]t\b"), " not"),
+         (re.compile(r"\bnot only\b"), "only"), (re.compile(r"\bfree of\b"), "without"),
+         (re.compile(r"\bno-(?=frills|nonsense|fuss|hassle)"), ""))  # fmt: skip
+WORD = re.compile(r"[^\W_]+")
 READINGS = {
     ("coming", "soon"): PLANNED, ("yet", "to"): PLANNED, ("under", "development"): PLANNED,
     ("in", "development"): PLANNED, ("work", "in", "progress"): PLANNED,
@@ -45,6 +49,10 @@ READINGS = {
     ("fail", "to"): "unable", ("fails", "to"): "unable", ("failed", "to"): "unable",
     ("opt", "out"): GONE, ("opted", "out"): GONE, ("opting", "out"): GONE,
 }  # fmt: skip
+PHRASES = {  # the readings by their first word
+    first: [item for item in READINGS.items() if item[0][0] == first] for first, *_ in READINGS
+}
+SWITCHING = frozenset({"turn", "turned", "turning", "switch", "switched", "switching"})
 # with a negation these say that the thing is there: "telemetry cannot be disabled"
 KEEPING = re.compile(
     r"optional|(?:disabl|deactivat|avoid|skipp?|stopp?|block|prevent|suppress|bypass|omitt?)"
@@ -58,6 +66,7 @@ ABSENCE = frozenset({"required", "needed", "necessary", "mandatory", "available"
                      "planned", "work", "exist"})  # fmt: skip
 PASSING = frozenset({"a", "an", "be", "been", "being", "at", "all", "currently", "ever", "even",
                      "strictly", "officially", "really", "longer"})  # fmt: skip
+STOP = re.compile(r"[.;!?\n]")  # ends a sentence
 CLAUSE = re.compile(r"([,;:!?()\n\u2014\u2013]|\.(?=\s|$)|\s-\s)")  # a negation stays inside
 
 
@@ -70,6 +79,7 @@ class Denials(NamedTuple):
 
 
 PLAIN = Denials(NEGATED, PREDICATE_NEGATED)
+NONE = Denials(frozenset(), frozenset())  # only find the quote
 
 
 def against(condition_text: str) -> Denials:
@@ -110,28 +120,43 @@ def words_of(text: str) -> list[str]:
     negations show as words; "not only" is not a negation."""
     text = text.casefold()
     for pattern, replacement in FIXES:
-        text = re.sub(pattern, replacement, text)
-    return re.findall(r"[^\W_]+", text)
+        text = pattern.sub(replacement, text)
+    return WORD.findall(text)
 
 
 def readings(words: list[str]) -> list[str]:
     """Return the words of a clause as they are meant (module docstring)."""
     read = list(words)
     for i, word in enumerate(words):
-        for phrase, meaning in READINGS.items():
+        for phrase, meaning in PHRASES.get(word, ()):
             if tuple(words[i : i + len(phrase)]) == phrase:
                 read[i + (meaning == HAS_NO)] = meaning
-        if re.fullmatch(r"(?:turn|switch)(?:ed|ing)?", word) and "off" in words[i + 1 : i + 5]:
+        if word in SWITCHING and "off" in words[i + 1 : i + 5]:
             read[i] = GONE
+    if NEGATED.isdisjoint(read):
+        return read
     start = 0
     for end in [i for i, word in enumerate(words) if word in SPLITTING] + [len(words)]:
-        part = read[start:end]
-        negations = [i for i, word in enumerate(part) if word in NEGATED]
-        others = any(word in DENIED or KEEPING.fullmatch(word) for word in part)
-        if negations and (others or ("without" in part and len(negations) > 1)):
-            hidden = dict.fromkeys(NEGATED | DENIED, UNCLEAR) | {"without": WITHOUT}
-            read[start:end] = [hidden.get(word, word) for word in part]
+        read[start:end] = _undoubled(read[start:end])
         start = end
+    return read
+
+
+def _undoubled(part: list[str]) -> list[str]:
+    """Two negations that belong together become `UNCLEAR`: "cannot be disabled", "cannot run
+    without", "is not missing"; not "is not available due to missing drivers"."""
+    negations = [i for i, word in enumerate(part) if word in NEGATED]
+    if not negations:
+        return part
+    denials = len(negations) + sum(word in DENIED for word in part)
+    if any(map(KEEPING.fullmatch, part)) or ("without" in part and denials > 1):
+        hidden = dict.fromkeys(NEGATED | DENIED, UNCLEAR) | {"without": WITHOUT}
+        return [hidden.get(word, word) for word in part]
+    read = list(part)
+    for i in negations:
+        governed = next((k for k in range(i + 1, len(part)) if part[k] not in PASSING), i)
+        if part[governed] in DENIED:
+            read[i] = read[governed] = UNCLEAR
     return read
 
 
@@ -144,18 +169,18 @@ def _is_label(words: list[str]) -> bool:
 def _continued(before: list[_Clause], delimiter: str, words: list[str]) -> _Clause | None:
     """The earlier clause that these words go on with, or None: "Windows support (experimental)
     is not available", "Windows support is, sadly, missing", "Roadmap: Windows"."""
-    if not before or not words or re.search(r"[.;!?\n]", delimiter):
+    if not before or not words or STOP.search(delimiter):
         return None
-    last, denials = before[-1], PREDICATE_NEGATED | WEAK
+    last = before[-1]
     if last.is_label and (":" in delimiter or len(words) <= SHORT):
         return last
     if last.words[-1] in LINKING or (words[0] in WEAK and len(words) <= SHORT):
         return last
-    linking = LINKING | ({"does", "do", "can", *PREDICATE_NEGATED} if ")" in delimiter else set())
-    if words[0] in linking and denials & set(words[:SHORT]):
+    linking = INSERTED if ")" in delimiter else LINKING
+    if words[0] in linking and AFTER & set(words[:SHORT]):
         return before[-2] if len(before) > 1 and len(last.words) <= SHORT else last
-    is_list = len(last.words) == 1 and words[0] not in LINKING | JOINING | {"does", "do", *NEGATED}
-    return last if is_list and denials & set(words[1:SHORT]) else None
+    is_list = len(last.words) == 1 and words[0] not in NO_LIST
+    return last if is_list and AFTER & set(words[1:SHORT]) else None
 
 
 def tokens(text: str) -> Tokens:
@@ -170,7 +195,7 @@ def tokens(text: str) -> Tokens:
             continue
         start, read = len(result.phrases), readings(words)
         subject = _continued(sentence, delimiter, read)
-        if re.search(r"[.;!?\n]", delimiter):
+        if STOP.search(delimiter):
             sentence = []
         head = subject.head if subject else start
         result.phrases.extend(words)
@@ -184,22 +209,42 @@ def tokens(text: str) -> Tokens:
     return result
 
 
-def negated_before(haystack: Tokens, i: int, denials: Denials = PLAIN) -> bool:
-    """Is there a denial shortly before the word in its clause (`far`: anywhere in the statement;
-    "and" right before the word is a list, "macOS and Windows")?"""
-    near = max(haystack.head[i], i - NEGATION_WINDOW)
-    if denials.before & set(haystack.read[near:i]):
-        return True
-    start = haystack.head[i]
-    if not denials.far or haystack.phrases[i] in SPLITTING:
-        return False
-    joins = [k for k in range(start, i - 1) if haystack.phrases[k] in JOINING - {"or"}]
-    return bool(denials.far & set(haystack.read[joins[-1] if joins else start : i]))
+class View(NamedTuple):
+    """A text as seen with certain denials; `far` tells for each word whether a denial stands
+    anywhere before it in its statement (worked out once: asking per word is quadratic)."""
+
+    text: Tokens
+    denials: Denials
+    far: list[bool]
 
 
-def denied_after(haystack: Tokens, end: int, denials: Denials = PLAIN) -> int | None:
+def view(haystack: Tokens, denials: Denials) -> View:
+    """See a text with these denials. "and" right before a word is a list ("no macOS and Windows"),
+    another joining word starts a new statement."""
+    far: list[bool] = []
+    denied, statement = -1, 0  # the last denial; where the statement of the word starts
+    for i, word in enumerate(haystack.phrases if denials.far else ()):
+        if i > 1 and (before := haystack.phrases[i - 2]) in JOINING and before != "or":
+            statement = i - 2
+        since = max(statement, haystack.head[i])
+        far.append(denied >= since and word not in SPLITTING)
+        if haystack.read[i] in denials.far:
+            denied = i
+    return View(haystack, denials, far)
+
+
+def negated_before(seen: View, i: int) -> bool:
+    """Is there a denial shortly before the word in its clause, or a `far` one?"""
+    near = max(seen.text.head[i], i - NEGATION_WINDOW)
+    return not seen.denials.before.isdisjoint(seen.text.read[near:i]) or (
+        bool(seen.far) and seen.far[i]
+    )
+
+
+def denied_after(seen: View, end: int) -> int | None:
     """Return where the words after `end` in its clause deny what ends there ("... is not"), or
     None. A joining word starts another statement, but not in "Windows and macOS are not"."""
+    haystack, denials, _ = seen
     joined = False
     for i in range(end, min(end + SUBJECT_MAX, len(haystack.phrases))):
         word = haystack.phrases[i]
@@ -219,10 +264,9 @@ def says_absent(haystack: Tokens, at: int) -> bool:
     not required" does; "telemetry is not anonymous" does not. The Turkish words need no other."""
     if haystack.read[at] not in {"not", "never", "cannot"}:
         return True
-    following = (
-        haystack.phrases[i]
-        for i in range(at + 1, len(haystack.phrases))
-        if haystack.head[i] == haystack.head[at] and haystack.phrases[i] not in PASSING
-    )
-    word = next(following, None)
-    return word is None or word in ABSENCE or word in JOINING
+    for i in range(at + 1, len(haystack.phrases)):
+        if haystack.head[i] != haystack.head[at]:
+            break
+        if (word := haystack.phrases[i]) not in PASSING:
+            return word in ABSENCE or word in JOINING
+    return True
