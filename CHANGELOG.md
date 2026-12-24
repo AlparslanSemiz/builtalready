@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- `--no-model` and `BUILTALREADY_NO_MODEL` also keep the need away from the web search of the models: with `--deep` or
+  `BUILTALREADY_WEB` both model families were still asked on the web, although the result said that the model was off.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

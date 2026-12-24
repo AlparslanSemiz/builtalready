@@ -130,7 +130,8 @@ def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, dep
     """The steps after the search: web search and judge (if asked for), today's measures, extra
     channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
     query = result["query"]
-    web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
+    # `BUILTALREADY_WEB` or `--deep`; `--no-model` keeps the need away from the web models too
+    web_search.add(result, query, None if plan.off else plan.web, plan.off)
     enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
     result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     judged = not plan.off and need_spec.is_enabled(plan.deep)
