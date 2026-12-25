@@ -179,8 +179,9 @@ def github(path: str, param: dict[str, str | int] | None = None, raw: bool = Fal
     """GitHub REST GET: through `gh` if it is installed (logged in, higher rate limit), else
     keyless. A search call takes a unit of the search quota first (`github_quota.take_slot`), so
     concurrent calls take turns. If the quota is exceeded anyway (another process may use the
-    same identity; 429 and the secondary limit on every path), it waits for Retry-After (at
-    most `QUOTA_CAP`) or `QUOTA_WAIT` and tries once more. A quota wait beyond the budget of the
+    same identity; 429 and the secondary limit on every path), it tries once more: a search call
+    after the window has renewed (`_window_known`), any other after Retry-After (at most
+    `QUOTA_CAP`) or `QUOTA_WAIT`. A quota wait beyond the budget of the
     run (`github_quota.limited_waits`) is `Unavailable` at once."""
     try:
         return _with_retry(path, param or {}, raw)
@@ -194,12 +195,32 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     except Unavailable as error:
         if not _is_quota(path, error):
             raise
+        if _window_known(path, error):
+            return _github(
+                path, param, raw
+            )  # `take_slot` waits for the reset, once for all threads
         seconds = github_quota.QUOTA_WAIT if error.wait is None else error.wait
     seconds = min(github_quota.QUOTA_CAP, seconds)
     github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time
     with github_quota.SEARCH_LOCK:
         github_quota.SEARCH.reset = 0.0  # the server disagreed: read the quota again
     return _github(path, param, raw)
+
+
+def _window_known(path: str, error: Unavailable) -> bool:
+    """After a search call that found the quota (not the secondary limit) used up by another
+    process: read the quota again, and tell whether its reset time is known. `gh` passes on no
+    headers, so the error itself does not say when the window renews. The slot comes before the
+    lock, as in `_github`: the other way round, threads that hold every slot and wait for the
+    lock would block the read for good."""
+    if not path.startswith("search/") or error.wait is not None:
+        return False
+    if "secondary" in error.http.message.lower():
+        return False
+    with in_turn(), github_quota.SEARCH_LOCK:
+        if github_quota.SEARCH.remaining != 0 or time.time() >= github_quota.SEARCH.reset:
+            _read_quota()  # else another thread of this run has just read it
+        return github_quota.SEARCH.remaining is not None
 
 
 def _read_quota() -> None:
