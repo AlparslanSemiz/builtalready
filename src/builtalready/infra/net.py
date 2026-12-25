@@ -195,18 +195,29 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     except Unavailable as error:
         if not _is_quota(path, error):
             raise
-        if _window_known(path, error):
-            try:  # `take_slot` waits for the reset, once for all threads
-                return _github(path, param, raw)
-            except Unavailable as again:  # refused although calls seemed to be left
-                if not _is_quota(path, again):
-                    raise
+        if (answer := _after_reset(path, param, raw, error)) is not None:
+            return answer
         seconds = github_quota.QUOTA_WAIT if error.wait is None else error.wait
     seconds = min(github_quota.QUOTA_CAP, seconds)
     github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time
     with github_quota.SEARCH_LOCK:
         github_quota.SEARCH.reset = 0.0  # the server disagreed: read the quota again
     return _github(path, param, raw)
+
+
+def _after_reset(
+    path: str, param: dict[str, str | int], raw: bool, error: Unavailable
+) -> str | None:
+    """The second try of a search call whose reset time is known (`take_slot` waits for it, once
+    for all threads); None if it is not known, or if the server refuses again."""
+    if not _window_known(path, error):
+        return None
+    try:
+        return _github(path, param, raw)
+    except Unavailable as again:  # refused although calls seemed to be left
+        if not _is_quota(path, again):
+            raise
+        return None
 
 
 def _window_known(path: str, error: Unavailable) -> bool:
