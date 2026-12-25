@@ -15,6 +15,8 @@ from builtalready.core.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
 STARS = 50  # a known number below this, without another sign, is little use
+# repositories that depend on it: one or two are often the owner's own (a second package, a demo)
+DEPENDENTS = 3
 # monthly downloads that count as use; robots download a new crate less often than an npm or PyPI
 # package (3,724 a month for an npm package with 3 stars)
 DOWNLOADS, CRATE_DOWNLOADS = 10_000, 3_000
@@ -22,7 +24,7 @@ DOWNLOADS, CRATE_DOWNLOADS = 10_000, 3_000
 
 def is_little_used(candidate: Candidate) -> bool:
     """Tell whether a repository has a known number of stars under `STARS` and no other sign of
-    use: enough monthly downloads, a dependent, a list, a Homebrew formula or a need text.
+    use: enough monthly downloads or dependents, a list, a Homebrew formula or a need text.
     The crate floor applies to a crate's row even when its larger download count came from npm or
     PyPI (`package_names` keeps the larger number); that errs on the side of "used"."""
     stars = _number(candidate.get("stars"))
@@ -34,7 +36,7 @@ def is_little_used(candidate: Candidate) -> bool:
     )
     signs = (
         _count(candidate, "monthly_downloads") >= least,
-        _count(candidate, "dependents") > 0,
+        _count(candidate, "dependents") >= DEPENDENTS,
         _count(candidate, "awesome") > 0,
         _count(candidate, "listed_in") > 0,
         _count(candidate, "brew_installs") > 0 or bool(candidate.get("packaged_in")) or brewed,

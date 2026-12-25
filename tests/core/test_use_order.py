@@ -42,7 +42,7 @@ def test_unknown_or_enough_stars_are_no_penalty(stars):
     [
         {"monthly_downloads": use_order.DOWNLOADS},
         {"monthly_downloads": use_order.CRATE_DOWNLOADS, "ecosystem": "cargo"},
-        {"dependents": 1},
+        {"dependents": use_order.DEPENDENTS},
         {"awesome": 1},
         {"listed_in": 1},
         {"brew_installs": 12},
@@ -61,9 +61,10 @@ def test_each_sign_of_use_keeps_a_row_in_place(facts):
     [
         {"monthly_downloads": use_order.DOWNLOADS - 1},
         {"monthly_downloads": use_order.CRATE_DOWNLOADS, "ecosystem": "npm"},
+        {"dependents": use_order.DEPENDENTS - 1},  # seen first with 0 stars: its own packages
     ],
 )
-def test_downloads_under_the_floor_of_their_registry_are_no_sign(facts):
+def test_downloads_and_dependents_under_their_floor_are_no_sign(facts):
     rows = [_row("small", "yes", 3, **facts), _row("used", "yes", 4000)]
     assert _names(rows) == ["used", "small"]
 
