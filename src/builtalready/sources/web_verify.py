@@ -11,7 +11,7 @@ from typing import Any
 
 from builtalready.core import parsing
 from builtalready.core.parsing import sanitize
-from builtalready.core.web_candidates import URL, WebCandidate
+from builtalready.core.selection.web_candidates import URL, WebCandidate
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import read_json
 from builtalready.sources import enrich, remote_search

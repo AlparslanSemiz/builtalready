@@ -11,7 +11,9 @@ from builtalready.cli import find
 from builtalready.core import parsing
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order, registry_match
-from builtalready.sources import catalog, deps_dev, ecosystems, enrich, remote_search
+from builtalready.sources import enrich, remote_search
+from builtalready.sources.local import catalog
+from builtalready.sources.registries import deps_dev, ecosystems
 
 
 def _repo(name, **extra):

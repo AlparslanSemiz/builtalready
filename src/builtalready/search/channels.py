@@ -20,12 +20,14 @@ from concurrent.futures import Future
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import judging, ranking, small_tool_score
+from builtalready.core.judgment import judging
 from builtalready.core.parsing import Candidate
+from builtalready.core.selection import ranking, small_tool_score
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import relevance
-from builtalready.sources import catalog, embeddings, hub_index, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.local import catalog, embeddings, hub_index
 
 QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); order breaks ties
 FIRST = 10  # measured window: the slots take the last places of the first FIRST rows

@@ -16,10 +16,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import defaults, query_conditions, spec_rules
+from builtalready.core.need import defaults, query_conditions, spec_rules
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
 
 VERSION = "4"  # bump when the prompt changes (part of the model cache key)
 PROMPT = (
@@ -122,7 +122,7 @@ def from_arguments(
 
 
 def with_defaults(given: spec_rules.Spec | None, values: dict[str, Any]) -> spec_rules.Spec:
-    """The caller's spec with the defaults of the configuration files (`core.defaults`): a
+    """The caller's spec with the defaults of the configuration files (`core.need.defaults`): a
     language or platform of the call wins, the call's conditions come first. Raise `ValueError`
     if both together break a limit of the schema."""
     spec = spec_rules.merge(spec_rules.from_input(defaults.spec_input(values)), given)

@@ -8,10 +8,13 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import parsing, ranking, releases, render
+from builtalready.core import parsing, releases
+from builtalready.core.selection import ranking
+from builtalready.core.view import render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import github_allowance, github_batch, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.github import github_allowance, github_batch
 
 REFRESHED = 40  # first candidates: live name and measures (one GraphQL request)
 FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "owner", "archived",

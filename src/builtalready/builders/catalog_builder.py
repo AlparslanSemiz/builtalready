@@ -1,4 +1,4 @@
-"""Builds the local catalog (`sources.catalog` reads it): `builtalready build-catalog`.
+"""Builds the local catalog (`sources.local.catalog` reads it): `builtalready build-catalog`.
 
 The rows come from the file of `builders.repositories` (the frozen OSSInsight dump); those with at
 least `repositories.MAIN_STARS` stars go into an SQLite FTS5 file (porter), joined with the Homebrew
@@ -21,7 +21,8 @@ from datetime import UTC, datetime
 
 from builtalready.builders import repositories
 from builtalready.infra import build_lock
-from builtalready.sources import catalog, homebrew
+from builtalready.sources.local import catalog
+from builtalready.sources.registries import homebrew
 
 CHUNK = 50_000
 # The searched name is "owner repo" (separators as spaces) and, if it differs, the camelCase split

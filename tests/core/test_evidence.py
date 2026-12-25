@@ -3,7 +3,8 @@
 
 import pytest
 
-from builtalready.core import evidence, github_facts, judging, spec_rules, verdict
+from builtalready.core.judgment import evidence, github_facts, judging, verdict
+from builtalready.core.need import spec_rules
 
 README = (
     "No Docker required. It doesn't need Node at all. Sends alerts to Matrix rooms and "

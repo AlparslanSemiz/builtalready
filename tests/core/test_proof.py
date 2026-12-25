@@ -2,9 +2,10 @@
 
 from datetime import date
 
-from builtalready.core import evidence, judging, proof, render, verdict
+from builtalready.core.judgment import evidence, judging, proof, verdict
 from builtalready.core.output_types import Evidence, EvidenceState
 from builtalready.core.parsing import empty_candidate
+from builtalready.core.view import render
 
 JOB = {"kind": "job", "text": "lint markdown", "origin": "stated"}
 MUST = {"kind": "must", "text": "runs offline", "origin": "stated"}

@@ -22,9 +22,9 @@ import urllib.parse
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import hub_text
+from builtalready.core.texts import hub_text
 from builtalready.infra.net import Unavailable, fetch, read_json
-from builtalready.sources import hub_index
+from builtalready.sources.local import hub_index
 
 ROOT = "https://api.stackexchange.com/2.3/questions"
 SITE, HUB = "softwarerecs", "softwarerecs.stackexchange.com"

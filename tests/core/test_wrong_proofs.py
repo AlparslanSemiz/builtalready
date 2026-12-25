@@ -5,7 +5,8 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import disputes, evidence, github_facts, judging, proof, spec_rules, verdict
+from builtalready.core.judgment import disputes, evidence, github_facts, judging, proof, verdict
+from builtalready.core.need import spec_rules
 
 ABOUT = "A link checker for docs."
 JOB = {"c": 1, "s": "met", "q": "A link checker for docs"}

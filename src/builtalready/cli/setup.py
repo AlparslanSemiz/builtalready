@@ -16,7 +16,7 @@ from typing import NamedTuple
 from builtalready.infra import config, errors, github_cli, paths, process_tree
 from builtalready.infra.process import ProcessError, ProcessTimeout
 from builtalready.llm import gemini_cli, limits, routing
-from builtalready.sources import catalog, embeddings
+from builtalready.sources.local import catalog, embeddings
 
 WINDOWS_NOTE = (
     "Windows: there is no sandbox, so Claude gets no web tools (the web search runs with Codex "

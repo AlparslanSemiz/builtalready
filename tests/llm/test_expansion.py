@@ -18,7 +18,7 @@ from builtalready.infra import net, paths, process
 from builtalready.infra.process_tree import UnsafeArgument
 from builtalready.llm import calls, claude_cli, codex_cli, expansion, gemini_cli
 from builtalready.search import pipeline
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
 from tests.platforms import CHILD_ENV, POSIX_MODES
 
 SENTENCE = "I need a web server that sits in front of my apps and gets TLS certificates on its own"

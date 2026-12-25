@@ -21,12 +21,14 @@ from collections.abc import Callable, Iterator
 from pathlib import PurePath
 from typing import Any
 
-from builtalready.core import ranking, render
+from builtalready.core.selection import ranking
+from builtalready.core.view import render
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import expansion, need_spec
-from builtalready.sources import hub_index, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.local import hub_index
 
 # (query, model on or off, a prepared suggestion or the caller's spec) → `pipeline.scan` result
 Scan = Callable[[str, expansion.Model], dict[str, Any]]

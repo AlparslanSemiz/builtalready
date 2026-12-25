@@ -4,7 +4,7 @@ import pytest
 
 from builtalready.core.parsing import empty_candidate
 from builtalready.search import pipeline, semantic
-from builtalready.sources import embeddings
+from builtalready.sources.local import embeddings
 
 
 def _rows(*names):

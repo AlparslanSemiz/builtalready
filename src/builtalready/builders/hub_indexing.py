@@ -9,7 +9,7 @@ import pathlib
 import sqlite3
 from collections import Counter, defaultdict
 
-from builtalready.core import hub_text
+from builtalready.core.texts import hub_text
 
 # `tool_rank` is a narrow copy of the tool row (row id, tool id, log stars x log independent hubs):
 # the candidate order is found without reading the wide row (`hub_index.TOOLS`).
@@ -29,7 +29,7 @@ INSERT INTO search(search) VALUES('rebuild');
 INSERT INTO search(search) VALUES('optimize');
 INSERT OR REPLACE INTO progress SELECT 'row_count', count(*) FROM entry;
 """
-SECTION_SEPARATOR = " \u203a "  # joins section titles in `core.hub_text`; an escape avoids RUF001
+SECTION_SEPARATOR = " \u203a "  # joins section titles in `hub_text`; an escape avoids RUF001
 COPY_MIN, COPY_RATIO = 30, 0.6  # least tool rows in a list; share of the smaller list in the other
 MEMBERSHIP = """
 DROP TABLE IF EXISTS temp.hub_keys; DROP TABLE IF EXISTS temp.hub_sizes;

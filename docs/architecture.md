@@ -52,7 +52,7 @@ sequenceDiagram
 ```
 
 The order after the check: tools that do the job, then tools that do a part, then the others as they were. Inside each of
-the first two groups, neglected tools and repositories that hardly anybody uses stand last. Little use (`core/use_order.py`)
+the first two groups, neglected tools and repositories that hardly anybody uses stand last. Little use (`core/selection/use_order.py`)
 is a known number of stars under 50 and no other sign: 10,000 downloads a month (3,000 for a crate), 3 dependents, a list, a
 Homebrew formula or a need text. Unknown stars are no penalty. This last step runs after the package facts are read, so it
 sees the final measures; dead tools keep the place their demotion gave them, and a tool it moves into the first rows gets

@@ -4,7 +4,7 @@ The Turkish samples are on purpose: the module parses Turkish queries."""
 
 import pytest
 
-from builtalready.core import query_conditions
+from builtalready.core.need import query_conditions
 
 
 def test_excluded_words_and_negation_markers_are_removed():

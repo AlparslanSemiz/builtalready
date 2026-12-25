@@ -22,8 +22,8 @@ from typing import Any
 from builtalready.builders import release
 from builtalready.infra import build_lock
 from builtalready.infra.net import Unavailable
-from builtalready.sources import embedding_worker, embeddings
-from builtalready.sources.embedding_worker import np
+from builtalready.sources.local import embedding_worker, embeddings
+from builtalready.sources.local.embedding_worker import np
 
 CHUNK, CHARS = 8192, 256
 ARCHIVE = "download.tar.gz"  # in the index; there only until its parts are in place

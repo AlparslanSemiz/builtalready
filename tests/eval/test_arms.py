@@ -12,7 +12,7 @@ import pytest
 from builtalready.core import parsing
 from builtalready.eval import arms
 from builtalready.llm import expansion
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
 

@@ -12,7 +12,10 @@ import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 
-from builtalready.core import github_urls, language_filter, package_records, parsing, ranking
+from builtalready.core import parsing
+from builtalready.core.need import language_filter
+from builtalready.core.selection import ranking
+from builtalready.core.texts import github_urls, package_records
 from builtalready.infra import disk_cache, errors, json_schema, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
@@ -20,7 +23,7 @@ from builtalready.infra.errors import ERRORS, reason_of
 from builtalready.infra.files import read_toml
 from builtalready.infra.github_quota import USED_UP
 from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
-from builtalready.sources import github_batch, search_budget
+from builtalready.sources.github import github_batch, search_budget
 
 DICTIONARY = "dictionary.toml"
 GITHUB_MAX, HN_MAX, PACKAGE_MAX = 10, 10, 10

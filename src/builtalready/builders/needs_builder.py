@@ -1,4 +1,4 @@
-"""Builds the need texts file (`sources.needs` reads it).
+"""Builds the need texts file (`sources.local.needs` reads it).
 
 One command. The local catalog (`builtalready build-catalog`) and the hub index
 (`builtalready build-hubs`) must exist: `builtalready build-needs`. Sources:
@@ -27,10 +27,10 @@ import tempfile
 from datetime import UTC, datetime
 
 from builtalready.builders import hub_indexing, needs_archive
-from builtalready.core import recipe_text
+from builtalready.core.texts import recipe_text
 from builtalready.infra.net import Unavailable, fetch_bytes
-from builtalready.sources import catalog as catalog_source
-from builtalready.sources import hub_index, needs
+from builtalready.sources.local import catalog as catalog_source
+from builtalready.sources.local import hub_index, needs
 
 TLDR = "https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip"
 DEBIAN = "https://deb.debian.org/debian/dists/sid/main"

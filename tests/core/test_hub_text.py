@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from builtalready.core import hub_text
-from builtalready.core.recipe_text import github_name
+from builtalready.core.texts import hub_text
+from builtalready.core.texts.recipe_text import github_name
 
 SEP = hub_text.SECTION_SEPARATOR
 

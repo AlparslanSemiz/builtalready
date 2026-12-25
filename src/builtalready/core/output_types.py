@@ -40,7 +40,7 @@ class Evidence(TypedDict):
 
 
 class Package(TypedDict):
-    """What to install (`sources.package_names`); `confirmed_by` None: nothing confirms it."""
+    """What to install (`package_names`); `confirmed_by` None: nothing confirms it."""
 
     manager: Manager
     name: str

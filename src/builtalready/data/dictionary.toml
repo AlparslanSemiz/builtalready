@@ -1,9 +1,9 @@
 #:schema ./schemas/dictionary.json
-# Query expansion dictionary of the search (no model; `core.ranking.variants`). General English
+# Query expansion dictionary of the search (no model; `core.selection.ranking.variants`). General English
 # and software terms; no tool name is ever written here (that would make the golden set easy).
 # A new synonym comes from a real miss and is measured with `--exam`.
 
-# filler words that stay out of the search (common adverbs drop too: `core.ranking.ADVERB`)
+# filler words that stay out of the search (common adverbs drop too: `core.selection.ranking.ADVERB`)
 filler = [
   # Snowball English stop word list (snowballstem.org/algorithms/english/stop.txt, BSD-3;
   # without the words that have an apostrophe)

@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from builtalready.builders import catalog_builder, repositories
 from builtalready.infra import build_lock, paths
 from builtalready.infra.net import Unavailable, fetch_bytes
-from builtalready.sources import catalog
+from builtalready.sources.local import catalog
 
 FRESH_ADDRESS = "https://play.clickhouse.com/?user=play&enable_http_compression=1&query="
 FRESH_THRESHOLD, FRESH_CHUNK = 10, 8  # minimum stars; number of parts

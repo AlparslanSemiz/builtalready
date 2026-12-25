@@ -30,7 +30,10 @@ COMMANDS = {  # name: (module, function)
     "build-needs": ("builtalready.builders.needs_builder", "main"),
     "build-hubs": ("builtalready.builders.hub_builder", "main"),
     "build-embeddings": ("builtalready.builders.embedding_builder", "main"),
-    "embedding-search": ("builtalready.sources.embedding_worker", "main"),  # internal, own process
+    "embedding-search": (
+        "builtalready.sources.local.embedding_worker",
+        "main",
+    ),  # internal
 }
 
 

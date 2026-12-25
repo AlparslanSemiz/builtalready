@@ -12,7 +12,7 @@ from builtalready.cli import find
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
 from builtalready.search import pipeline
-from builtalready.sources import catalog, catalog_names
+from builtalready.sources.local import catalog, catalog_names
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "tmux/tmux", "tmux source code", None, 40000, "isc", "C", "2026-10-18 06:54:56", False),

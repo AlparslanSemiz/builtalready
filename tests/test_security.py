@@ -13,11 +13,13 @@ from pathlib import Path
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import github_urls, package_records, parsing, recipe_text
+from builtalready.core import parsing
+from builtalready.core.texts import github_urls, package_records, recipe_text
 from builtalready.infra import disk_cache, json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
 from builtalready.llm import calls, expansion
-from builtalready.sources import enrich, homebrew, remote_search
+from builtalready.sources import enrich, remote_search
+from builtalready.sources.registries import homebrew
 from tests.platforms import CHILD_ENV, POSIX_ENV, WINDOWS_ENV
 
 FORBIDDEN = ("builtalready", "jdoe")  # the project name and a sample user name

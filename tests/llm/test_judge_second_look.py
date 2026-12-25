@@ -6,7 +6,8 @@ import re
 
 import pytest
 
-from builtalready.core import evidence, judging, spec_rules, verdict
+from builtalready.core.judgment import evidence, judging, verdict
+from builtalready.core.need import spec_rules
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import pipeline
 from builtalready.sources import extra_evidence
@@ -71,7 +72,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
 
 
 def test_focused_readme_keeps_the_head_and_condition_paragraphs():
-    from builtalready.core import judging
+    from builtalready.core.judgment import judging
 
     short = "short text"
     assert judging.focused_text(short, {"matrix"}) == short
@@ -99,7 +100,7 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
     """The second look asks about candidates to verify and "fit" ones; as in the first look they
     go by id without order. A proven job stays; a proven condition contradicted later becomes a
     conflict (a "laws are out of scope" note once sat at the end of a README)."""
-    from builtalready.core import judging
+    from builtalready.core.judgment import judging
 
     spec = spec_rules.merge({"job": "Lint markdown.", "must": [
         {"text": "lint markdown", "origin": "stated"}, {"text": "fix files", "origin": "stated"}]},

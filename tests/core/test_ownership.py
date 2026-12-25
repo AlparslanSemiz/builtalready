@@ -4,8 +4,9 @@ import time
 
 import pytest
 
-from builtalready.core import ownership, repo_files
-from builtalready.core.ownership import Stated
+from builtalready.core.install import ownership
+from builtalready.core.install.ownership import Stated
+from builtalready.core.texts import repo_files
 
 PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
 

@@ -1,6 +1,6 @@
 """Reading the configuration files (docs/configuration.md): the user file, the project file
 (`paths.project_config`) or the one file that `BUILTALREADY_CONFIG` names (`/dev/null`: none).
-What the keys mean is in `core.defaults`.
+What the keys mean is in `core.need.defaults`.
 
 A project file can come with a cloned repository, so it is data from outside: it may set only the
 closed keys of the schema (`schemas/config.json`, `defaults.problems`); anything else ends the run
@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
 
-from builtalready.core import defaults, spec_rules
+from builtalready.core.need import defaults, spec_rules
 from builtalready.core.output_types import Scope
 from builtalready.core.parsing import sanitize
 from builtalready.infra import errors, json_schema, paths

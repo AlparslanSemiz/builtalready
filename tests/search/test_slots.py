@@ -9,12 +9,13 @@ import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
 from builtalready.core.parsing import empty_candidate
+from builtalready.core.texts.hub_text import Row
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.search import channels, pipeline, slots
-from builtalready.sources import ecosystems, hub_index
+from builtalready.sources.local import hub_index
+from builtalready.sources.registries import ecosystems
 from tests.conftest import SHARED, fake_github
 from tests.conftest import source_row as _s
 

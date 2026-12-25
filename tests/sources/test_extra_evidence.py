@@ -5,11 +5,14 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from builtalready.core import evidence, judging, parsing, verdict
+from builtalready.core import parsing
+from builtalready.core.judgment import evidence, judging, verdict
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import judge
-from builtalready.sources import enrich, extra_evidence, github_batch, hub_index
+from builtalready.sources import enrich, extra_evidence
+from builtalready.sources.github import github_batch
+from builtalready.sources.local import hub_index
 from tests.llm.test_judge import result
 from tests.sources.test_speed import node
 

@@ -9,7 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import json_view
+from builtalready.core.view import json_view
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.infra.process import run

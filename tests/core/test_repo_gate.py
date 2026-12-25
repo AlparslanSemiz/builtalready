@@ -3,7 +3,7 @@ two years, and a fork only if it continues its parent."""
 
 from datetime import date
 
-from builtalready.core.repo_gate import refusal
+from builtalready.core.selection.repo_gate import refusal
 
 TODAY = date(2026, 12, 18)
 OLD, RECENT = "2020-01-01T00:00:00Z", "2026-06-01T00:00:00Z"

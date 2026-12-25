@@ -19,10 +19,10 @@ from builtalready.builders import (
     needs_builder,
 )
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
+from builtalready.core.texts.hub_text import Row
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import hub_index, needs
+from builtalready.sources.local import hub_index, needs
 
 CATALOG = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "junegunn/fzf", "A command-line tool", None, 70000, "mit", "Go", "2026-10-01", False),

@@ -1,4 +1,4 @@
-"""The last step of a quick search: little-used rows last inside their group (`core/use_order.py`),
+"""The last step of a quick search: little-used rows last inside their group (`use_order`),
 after the package facts are read, so it sees the final measures (`pipeline` calls `apply`); a
 formula's own row leaves when a repository row installs with it (`packages.one_row`)."""
 
@@ -6,10 +6,13 @@ import functools
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import packages, parsing, use_order
+from builtalready.core import parsing
+from builtalready.core.install import packages
 from builtalready.core.parsing import Candidate
+from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
-from builtalready.sources import deps_dev, enrich, package_names
+from builtalready.sources import enrich
+from builtalready.sources.registries import deps_dev, package_names
 
 Result = dict[str, Any]
 TOP = 10  # the rows a reader sees first

@@ -21,13 +21,15 @@ import pytest
 
 from builtalready.builders import catalog_builder, hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
+from builtalready.core.texts.hub_text import Row
 from builtalready.infra import errors, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
 from builtalready.search import channels, pipeline
-from builtalready.sources import catalog as catalog_source
-from builtalready.sources import ecosystems, homebrew, hub_index, registry, remote_search
+from builtalready.sources import registry, remote_search
+from builtalready.sources.local import catalog as catalog_source
+from builtalready.sources.local import hub_index
+from builtalready.sources.registries import ecosystems, homebrew
 
 
 def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:

@@ -2,8 +2,10 @@
 
 import pytest
 
-from builtalready.core import forge_home, json_view, parsing, render
+from builtalready.core import parsing
 from builtalready.core.parsing import empty_candidate
+from builtalready.core.texts import forge_home
+from builtalready.core.view import json_view, render
 
 
 @pytest.mark.parametrize(

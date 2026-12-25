@@ -7,11 +7,13 @@ import time
 
 import pytest
 
-from builtalready.core import parsing, render
+from builtalready.core import parsing
+from builtalready.core.view import render
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import deps_dev, ecosystems, enrich, remote_search
+from builtalready.sources import enrich, remote_search
+from builtalready.sources.registries import deps_dev, ecosystems
 
 QUERY = "markdown link checker"
 

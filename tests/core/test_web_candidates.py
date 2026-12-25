@@ -2,7 +2,7 @@
 the reason is the model's words, short, one line, without code or link characters; control
 characters never pass; the same name merges."""
 
-from builtalready.core import web_candidates
+from builtalready.core.selection import web_candidates
 
 
 def _candidate(

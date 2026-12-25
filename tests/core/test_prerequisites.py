@@ -2,7 +2,7 @@
 
 import pytest
 
-from builtalready.core import prerequisites
+from builtalready.core.judgment import prerequisites
 
 
 @pytest.mark.parametrize(

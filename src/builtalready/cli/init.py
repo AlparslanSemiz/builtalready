@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.core import project_hooks
+from builtalready.core.agent import project_hooks
 from builtalready.infra import errors
 from builtalready.infra.files import DATA, read_regular, write_atomic
 

@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import use_order
+from builtalready.core.selection import use_order
 
 TODAY = date(2026, 12, 18)
 

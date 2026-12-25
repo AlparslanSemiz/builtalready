@@ -4,7 +4,8 @@ summary, output filter."""
 import sys
 import unicodedata
 
-from builtalready.core import package_records, parsing
+from builtalready.core import parsing
+from builtalready.core.texts import package_records
 
 
 def _row(title, description="", link="https://x.dev"):

@@ -11,19 +11,14 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import judging, spec_rules, verdict
+from builtalready.core.judgment import judging, verdict
+from builtalready.core.need import spec_rules
 from builtalready.core.parsing import is_repo, readme_intro
 from builtalready.infra import concurrency, errors
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
-from builtalready.sources import (
-    enrich,
-    extra_evidence,
-    github_batch,
-    live_names,
-    package_names,
-    remote_search,
-    search_budget,
-)
+from builtalready.sources import enrich, extra_evidence, remote_search
+from builtalready.sources.github import github_batch, live_names, search_budget
+from builtalready.sources.registries import package_names
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
 WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused list

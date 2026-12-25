@@ -10,7 +10,7 @@ import pytest
 
 from builtalready.builders import hub_builder, stack_exchange
 from builtalready.infra.net import Unavailable
-from builtalready.sources import hub_index
+from builtalready.sources.local import hub_index
 
 HUB = hub_index.Hub(
     stack_exchange.HUB, "https://softwarerecs.stackexchange.com", "k", "CC-BY-SA-4.0"

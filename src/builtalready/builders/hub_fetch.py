@@ -2,7 +2,7 @@
 
 Each indexed hub of the hub record (`hubs.toml`) is split into parts (`Part`: an awesome list, an
 fmhy page, a collection file). Each part is downloaded on its own and turned into rows
-(`core.hub_text`). Only official APIs and raw repository files are used: the awesome.ecosyste.ms
+(`hub_text`). Only official APIs and raw repository files are used: the awesome.ecosyste.ms
 API (anonymous 5,000 per hour; a `Budget` per run, `Stopped` on a 429), raw.githubusercontent.com,
 the GitHub content and tree endpoints (core quota; the search quota is not used) and the CNCF
 landscape data file. Each part carries the last push date of its repository (`Part.push`; for
@@ -22,8 +22,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from builtalready.core import hub_text
 from builtalready.core.parsing import REPO_NAME
+from builtalready.core.texts import hub_text
 from builtalready.infra.net import Unavailable, fetch, github, read_json
 
 ECO = "https://awesome.ecosyste.ms/api/v1"

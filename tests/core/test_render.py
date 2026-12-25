@@ -6,9 +6,9 @@ import unicodedata
 
 import pytest
 
-from builtalready.core import json_view, render
-from builtalready.core.package_records import package_summary, usage_text
 from builtalready.core.parsing import METRICS, empty_candidate
+from builtalready.core.texts.package_records import package_summary, usage_text
+from builtalready.core.view import json_view, render
 
 
 def result(n, unavailable=None):

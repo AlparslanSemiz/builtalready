@@ -4,9 +4,10 @@ import os
 
 import pytest
 
-from builtalready.core import packages, parsing
+from builtalready.core import parsing
+from builtalready.core.install import packages
 from builtalready.infra.net import Unavailable
-from builtalready.sources import homebrew
+from builtalready.sources.registries import homebrew
 
 RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula", None]]
 

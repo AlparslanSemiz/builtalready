@@ -1,6 +1,6 @@
 """The model's names that no candidate stands for."""
 
-from builtalready.core import name_guesses
+from builtalready.core.selection import name_guesses
 
 
 def test_a_name_without_a_candidate_is_kept_as_written_and_a_resolved_one_is_not():

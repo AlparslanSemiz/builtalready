@@ -3,7 +3,9 @@
 import re
 from pathlib import Path
 
-from builtalready.core import defaults, json_view, parsing
+from builtalready.core import parsing
+from builtalready.core.need import defaults
+from builtalready.core.view import json_view
 
 DOCUMENT = (Path(__file__).parents[2] / "docs" / "json-output.md").read_text(encoding="utf-8")
 

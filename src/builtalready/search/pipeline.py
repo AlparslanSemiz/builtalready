@@ -11,33 +11,22 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import (
-    github_urls,
-    judging,
-    name_guesses,
-    query_conditions,
-    render,
-)
+from builtalready.core.judgment import judging
+from builtalready.core.need import query_conditions
 from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
-from builtalready.core.ranking import demote_dead, rank_all, term_groups
+from builtalready.core.selection import name_guesses
+from builtalready.core.selection.ranking import demote_dead, rank_all, term_groups
+from builtalready.core.texts import github_urls
+from builtalready.core.view import render
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
 from builtalready.search import last_order, prescan, registry_match, semantic, slots
-from builtalready.sources import (
-    catalog,
-    deps_dev,
-    ecosystems,
-    enrich,
-    github_allowance,
-    homebrew,
-    needs,
-    package_names,
-    registry,
-    remote_search,
-    search_budget,
-)
+from builtalready.sources import enrich, registry, remote_search
+from builtalready.sources.github import github_allowance, search_budget
+from builtalready.sources.local import catalog, needs
+from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
 
 __all__ = ["REPO_NAME", "Unavailable"]  # tests and callers import them from here
 NON_ENGLISH_WARNING = (

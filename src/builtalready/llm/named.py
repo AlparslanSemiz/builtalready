@@ -8,13 +8,14 @@ exact name. When the batched read is off (the exam, no `gh`), every guess goes t
 
 from collections.abc import Sequence
 
-from builtalready.core import ranking
 from builtalready.core.parsing import is_repo
+from builtalready.core.selection import ranking
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
-from builtalready.sources import catalog_names, live_names
-from builtalready.sources.live_names import Checked
+from builtalready.sources.github import live_names
+from builtalready.sources.github.live_names import Checked
+from builtalready.sources.local import catalog_names
 
 
 def unmatched(names: Sequence[str]) -> list[str]:

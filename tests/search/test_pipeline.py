@@ -9,7 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import json_view
+from builtalready.core.view import json_view
 from builtalready.eval import exam
 from builtalready.infra import json_schema, net
 from builtalready.infra.files import read_toml

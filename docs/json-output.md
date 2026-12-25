@@ -157,7 +157,7 @@ The fields of the objects inside the result (the schema has their types).
 
 The tests fail until every step is done:
 
-1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/json_view.py`
+1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/view/json_view.py`
    (a nested object's field needs no constant);
 2. `data/schemas/output.json`: the property with its type, how an unknown value shows (`?`, missing, `""` or null), and
    `required` only if the short form can never leave it out (an empty value is left out there);

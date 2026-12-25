@@ -8,7 +8,7 @@ from builtalready.__main__ import route
 from builtalready.builders import catalog_builder
 from builtalready.cli import setup
 from builtalready.infra import paths
-from builtalready.sources import embedding_worker
+from builtalready.sources.local import embedding_worker
 from tests.conftest import stops
 
 

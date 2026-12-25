@@ -16,12 +16,16 @@ from collections.abc import Callable
 from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
 
-from builtalready.core import query_conditions, ranking, render, spec_rules
+from builtalready.core.need import query_conditions, spec_rules
+from builtalready.core.selection import ranking
+from builtalready.core.view import render
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import calls, named, need_spec, routing
 from builtalready.llm.calls import DEFAULT_TIMEOUT, Answer, ModelUnavailable, Question
-from builtalready.sources import catalog, remote_search, search_budget
+from builtalready.sources import remote_search
+from builtalready.sources.github import search_budget
+from builtalready.sources.local import catalog
 
 PROMPT = (  # bump VERSION when this changes
     "For the software need below, return ONLY a JSON object (no prose, no code fence): "

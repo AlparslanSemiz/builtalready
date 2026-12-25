@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from builtalready.core import json_view, render
+from builtalready.core.view import json_view, render
 from builtalready.infra import paths
 from builtalready.infra.process import run
 from builtalready.llm import claude_cli, codex_cli, expansion, limits, routing, web_search

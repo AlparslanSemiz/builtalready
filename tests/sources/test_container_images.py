@@ -16,14 +16,13 @@ import pytest
 
 from builtalready.infra import disk_cache, net, net_opener
 from builtalready.infra.net import Http, Unavailable
-from builtalready.sources import (
+from builtalready.sources import remote_search
+from builtalready.sources.github import github_batch, github_files
+from builtalready.sources.registries import (
     container_images,
-    github_batch,
-    github_files,
     homebrew,
     image_registries,
     package_names,
-    remote_search,
 )
 
 RECORDED = Path(__file__).parents[1] / "data" / "images" / "registries.json"

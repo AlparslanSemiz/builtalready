@@ -11,11 +11,13 @@ from typing import Any
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import judging, render, spec_rules
+from builtalready.core.judgment import judging
+from builtalready.core.need import spec_rules
+from builtalready.core.view import render
 from builtalready.infra import json_schema, net
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
 from builtalready.search import channels, pipeline, slots
-from builtalready.sources import search_budget
+from builtalready.sources.github import search_budget
 from tests.platforms import CHILD_ENV
 
 SPEC = spec_rules.merge(

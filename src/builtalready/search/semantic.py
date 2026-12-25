@@ -10,11 +10,13 @@ index."""
 import contextlib
 from typing import Any
 
-from builtalready.core import query_conditions, ranking
+from builtalready.core.need import query_conditions
 from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.selection import ranking
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels
-from builtalready.sources import catalog, embeddings, enrich, hub_index
+from builtalready.sources import enrich
+from builtalready.sources.local import catalog, embeddings, hub_index
 
 DEPTH = {"embeddings": 40, "dir": 20}  # first candidates of each list
 WEIGHTS = (1.0, 1.0, 0.5)  # main list, embeddings, curated lists

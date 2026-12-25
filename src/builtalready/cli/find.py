@@ -10,25 +10,21 @@ import time
 from typing import Any
 
 from builtalready.cli import history, options
-from builtalready.core import defaults, json_view, render, terminal
+from builtalready.core.need import defaults
+from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.parsing import sanitize
-from builtalready.core.spec_rules import CHOICES, Spec, is_given
+from builtalready.core.view import json_view, render, terminal
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
-from builtalready.sources import (
-    catalog,
-    container_images,
-    ecosystems,
-    github_allowance,
-    github_batch,
-    needs,
-    registry,
-)
+from builtalready.sources import registry
+from builtalready.sources.github import github_allowance, github_batch
+from builtalready.sources.local import catalog, needs
+from builtalready.sources.registries import container_images, ecosystems
 
 INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
 INTERRUPTED = (

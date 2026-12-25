@@ -18,11 +18,12 @@ import contextlib
 from collections.abc import Sequence
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core import hub_text
 from builtalready.core.parsing import Candidate, empty_candidate, is_repo
+from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
-from builtalready.sources import catalog, enrich, hub_index
+from builtalready.sources import enrich
+from builtalready.sources.local import catalog, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table

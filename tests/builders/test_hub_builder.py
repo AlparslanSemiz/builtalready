@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
-from builtalready.core.hub_text import Row
-from builtalready.sources import hub_index
+from builtalready.core.texts.hub_text import Row
+from builtalready.sources.local import hub_index
 from tests.conftest import source_row as _s
 
 SEP = hub_indexing.SECTION_SEPARATOR

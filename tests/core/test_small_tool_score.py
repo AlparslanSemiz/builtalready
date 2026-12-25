@@ -5,7 +5,7 @@ break ties."""
 
 from datetime import date
 
-from builtalready.core import small_tool_score
+from builtalready.core.selection import small_tool_score
 
 FROZEN = date(2026, 10, 22)
 

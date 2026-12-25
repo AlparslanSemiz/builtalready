@@ -6,7 +6,10 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import language_filter, package_records, parsing, quality, ranking
+from builtalready.core import parsing, quality
+from builtalready.core.need import language_filter
+from builtalready.core.selection import ranking
+from builtalready.core.texts import package_records
 from builtalready.infra.files import read_toml
 
 DICTIONARY = {

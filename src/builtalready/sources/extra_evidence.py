@@ -19,7 +19,9 @@ from html.parser import HTMLParser
 from builtalready.core.parsing import Candidate, is_repo
 from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.sources import github_files, hub_index, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.github import github_files
+from builtalready.sources.local import hub_index
 
 SHORT = 1000  # characters: extra evidence is looked up if the README intro is shorter
 PAGE_MAX, PAGE_COUNT = 3000, 8  # characters per page; home pages per run

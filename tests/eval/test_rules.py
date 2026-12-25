@@ -4,7 +4,8 @@ leaves the denominator; runs with different experiment conditions are not compar
 
 import pytest
 
-from builtalready.core import parsing, render
+from builtalready.core import parsing
+from builtalready.core.view import render
 from builtalready.eval import rules
 
 

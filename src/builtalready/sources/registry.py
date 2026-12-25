@@ -9,8 +9,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from builtalready.core.github_urls import repo_name
 from builtalready.core.parsing import sanitize
+from builtalready.core.texts.github_urls import repo_name
 from builtalready.infra import config, errors, json_schema
 from builtalready.infra.files import parse_toml, read_regular, read_toml
 

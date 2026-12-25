@@ -19,7 +19,7 @@ from builtalready.eval import exam
 from builtalready.infra import files
 from builtalready.llm import expansion
 from builtalready.search import pipeline
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
 from tests.conftest import stops
 
 SENTENCE = "I need a secret tool that does many different useful things for me"

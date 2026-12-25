@@ -7,9 +7,10 @@ import json
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import ranking
+from builtalready.core.selection import ranking
 from builtalready.search import pipeline
-from builtalready.sources import remote_search, search_budget
+from builtalready.sources import remote_search
+from builtalready.sources.github import search_budget
 
 SENTENCE = "I need a tool that watches my disk space and warns me on slack when it fills up"
 

@@ -14,13 +14,13 @@ import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
 from builtalready.core.parsing import is_repo
+from builtalready.core.texts.hub_text import Row
 from builtalready.eval import arms
 from builtalready.eval import exam as exam_module
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.llm import web_search
-from builtalready.sources import hub_index
+from builtalready.sources.local import hub_index
 from tests.conftest import HUBS
 from tests.conftest import source_row as _s
 

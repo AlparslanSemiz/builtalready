@@ -14,7 +14,7 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 
-from builtalready.core import recipe_text
+from builtalready.core.texts import recipe_text
 from builtalready.infra.net import Unavailable
 
 OPEN_MAX = 256 << 20  # unpacked Debian file (bytes; Sources is about 60 MB)

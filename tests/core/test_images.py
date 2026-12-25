@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import images, ownership
-from builtalready.core.image_text import Image, compose_references, parse, readme_references
+from builtalready.core.install import images, ownership
+from builtalready.core.install.image_text import Image, compose_references, parse, readme_references
 
 IMMICH_COMPOSE = """name: immich
 

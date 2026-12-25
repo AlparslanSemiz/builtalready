@@ -26,14 +26,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import ranking, web_candidates
-from builtalready.core.spec_rules import FORM_TEXT
+from builtalready.core.need.spec_rules import FORM_TEXT
+from builtalready.core.selection import ranking, web_candidates
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.sandbox import SandboxError
 from builtalready.llm import calls, limits, routing
 from builtalready.llm.claude_cli import ModelError
-from builtalready.sources import hub_index, web_verify
+from builtalready.sources import web_verify
+from builtalready.sources.local import hub_index
 
 PROMPT = """Search the web for existing, maintained open-source tools, libraries or services that
 do the job described below. Look beyond the famous ones: Reddit, Hacker News, Stack Overflow,

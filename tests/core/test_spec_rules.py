@@ -2,7 +2,7 @@
 cut, a sentence without a spec gives no condition, the assumptions line holds only what the model
 assumed."""
 
-from builtalready.core import spec_rules
+from builtalready.core.need import spec_rules
 
 MODEL = {
     "job": "Lint markdown files.",
@@ -78,7 +78,7 @@ def test_assumptions_line_has_only_what_the_model_assumed_on_one_line():
 
 
 def test_assumed_language_and_platform_stay_assumed_and_do_not_eliminate():
-    from builtalready.core import judging
+    from builtalready.core.judgment import judging
 
     m = dict(MODEL, language={"value": "Rust", "origin": "assumed"})
     k = spec_rules.conditions(m)

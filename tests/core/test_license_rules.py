@@ -2,7 +2,8 @@
 
 import pytest
 
-from builtalready.core import defaults, github_facts, judging
+from builtalready.core.judgment import github_facts, judging
+from builtalready.core.need import defaults
 
 ALLOW, REFUSE = "licensed under MIT", "licensed under GPL"
 

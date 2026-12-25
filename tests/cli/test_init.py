@@ -5,7 +5,7 @@ import json
 import pytest
 
 from builtalready.cli import init
-from builtalready.core import project_hooks
+from builtalready.core.agent import project_hooks
 from tests.platforms import WINDOWS
 
 OURS = json.loads(init.packaged("hooks.json"))["hooks"]

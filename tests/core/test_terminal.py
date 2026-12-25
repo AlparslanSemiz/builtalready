@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from builtalready.core import packages, render, terminal
+from builtalready.core.install import packages
 from builtalready.core.parsing import empty_candidate
-from builtalready.sources import needs
+from builtalready.core.view import render, terminal
+from builtalready.sources.local import needs
 
 JUDGED = Path(__file__).parents[1] / "data" / "output" / "deep-judged-all.json"
 PLAIN = terminal.Screen(100)
@@ -179,7 +180,7 @@ def test_the_legend_appears_only_with_an_unknown_value():
 def test_a_very_narrow_terminal_gets_the_view_of_the_smallest_width():
     """It looped for ever; an own process, so that a relapse fails instead of hanging."""
     code = (
-        "from builtalready.core import terminal as t\n"
+        "from builtalready.core.view import terminal as t\n"
         "from tests.core.test_terminal import candidate, result\n"
         "data = result(candidate(description='a tool for many things ' * 9))\n"
         "print(t._cut('abc', 0) == t._cut('abc', -3) == '', "

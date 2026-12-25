@@ -2,7 +2,9 @@
 
 import re
 
-from builtalready.core import packages, parsing, ranking
+from builtalready.core import parsing
+from builtalready.core.install import packages
+from builtalready.core.selection import ranking
 
 DICTIONARY = {"filler": ["a", "for"], "languages": {}, "synonyms": {}}
 FORMULAS = [

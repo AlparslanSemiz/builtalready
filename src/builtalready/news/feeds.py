@@ -17,10 +17,10 @@ from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import NamedTuple
 
-from builtalready.core.hub_text import safe_address
 from builtalready.core.parsing import is_repo
+from builtalready.core.texts.hub_text import safe_address
 from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
-from builtalready.sources import catalog
+from builtalready.sources.local import catalog
 
 MAX, ITEM_MAX, CHUNK_MAX, REPO_MAX = 4 << 20, 100, 200_000, 150  # bytes, items, characters, repos
 TREND = "https://mshibanami.github.io/GitHubTrendingRSS/{period}/{language}.xml"

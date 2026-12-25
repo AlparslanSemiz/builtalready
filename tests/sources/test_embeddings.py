@@ -14,7 +14,7 @@ from builtalready.builders import catalog_builder, embedding_builder
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.search import channels, slots
-from builtalready.sources import catalog, embedding_worker, embeddings
+from builtalready.sources.local import catalog, embedding_worker, embeddings
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "a/pdfcut", "split pdf pages", None, 60, "mit", "Go", "2026-01-01", 0),

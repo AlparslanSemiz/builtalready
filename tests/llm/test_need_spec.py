@@ -9,7 +9,7 @@ import json
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import spec_rules
+from builtalready.core.need import spec_rules
 from builtalready.llm import expansion, need_spec
 from builtalready.search import pipeline
 from tests.llm.test_expansion import SENTENCE, candidate, counting, result

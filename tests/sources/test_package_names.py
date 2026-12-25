@@ -6,18 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from builtalready.core import packages, quality, verdict
+from builtalready.core import quality
+from builtalready.core.install import packages
+from builtalready.core.judgment import verdict
 from builtalready.infra import net
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order
-from builtalready.sources import (
-    deps_dev,
-    github_batch,
-    github_files,
-    homebrew,
-    package_names,
-    remote_search,
-)
+from builtalready.sources import remote_search
+from builtalready.sources.github import github_batch, github_files
+from builtalready.sources.registries import deps_dev, homebrew, package_names
 
 DEPS = "https://api.deps.dev/v3/systems"
 RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"

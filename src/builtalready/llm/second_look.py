@@ -8,7 +8,9 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import disputes, evidence, judging, proof, quality, spec_rules, verdict
+from builtalready.core import quality
+from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
+from builtalready.core.need import spec_rules
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import extra_evidence, remote_search

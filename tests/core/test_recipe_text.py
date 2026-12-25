@@ -3,7 +3,7 @@ drop, malformed untrusted input gives no candidate."""
 
 import time
 
-from builtalready.core import recipe_text
+from builtalready.core.texts import recipe_text
 
 SOURCES = """Package: tmux
 Binary: tmux

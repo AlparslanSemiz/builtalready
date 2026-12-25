@@ -15,12 +15,15 @@ import pytest
 
 from builtalready.builders import catalog_builder, fresh_builder, repositories
 from builtalready.cli import find
-from builtalready.core import judging, quality, render, spec_rules
+from builtalready.core import quality
+from builtalready.core.judgment import judging
+from builtalready.core.need import spec_rules
 from builtalready.core.parsing import empty_candidate
+from builtalready.core.view import render
 from builtalready.infra.net import Unavailable
 from builtalready.llm import judge
 from builtalready.search import channels, pipeline, slots
-from builtalready.sources import catalog
+from builtalready.sources.local import catalog
 from tests.conftest import fake_github
 
 CATALOG = [  # id, name, description, topics, stars, license, language, push, archived

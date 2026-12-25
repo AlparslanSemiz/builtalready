@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core.parsing import Candidate, free_text, sanitize, sanitize_data
-from builtalready.core.render import address_cell
+from builtalready.core.view.render import address_cell
 from builtalready.infra import concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.news import feeds, rules
-from builtalready.sources import github_batch, registry, remote_search
+from builtalready.sources import registry, remote_search
+from builtalready.sources.github import github_batch
 
 FIRST, SEEN_DAYS, OUTSIDE_MAX = 15, 365, 6
 CHUNK = 20  # repositories per GraphQL request (a request with 50 got a 502 from GitHub)

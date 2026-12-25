@@ -9,10 +9,13 @@ from typing import Any, get_args, get_type_hints, is_typeddict
 import pytest
 
 from builtalready.__main__ import main
-from builtalready.core import evidence, images, json_view, judging, ownership, proof, spec_rules
 from builtalready.core import output_types as types
+from builtalready.core.install import images, ownership
+from builtalready.core.judgment import evidence, judging, proof
+from builtalready.core.need import spec_rules
+from builtalready.core.view import json_view
 from builtalready.infra import json_schema
-from builtalready.sources import ecosystems
+from builtalready.sources.registries import ecosystems
 from tests.core.test_json_contract import DOCUMENT, _section
 from tests.output_schema import PUBLISHED, STRICT, schema_kinds, type_kinds
 

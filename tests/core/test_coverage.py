@@ -1,6 +1,7 @@
 """Scoring rules for gold queries (no network)."""
 
-from builtalready.core import coverage, parsing
+from builtalready.core import parsing
+from builtalready.core.judgment import coverage
 
 
 def test_hit_looks_at_the_top_10_ignoring_case():

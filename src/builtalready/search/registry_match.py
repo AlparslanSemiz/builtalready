@@ -6,12 +6,14 @@ candidate. The order and the set of candidates do not change."""
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import forge_home, render
-from builtalready.core.packages import advisory_note, package_note
+from builtalready.core.install.packages import advisory_note, package_note
 from builtalready.core.parsing import Candidate, matched, words
 from builtalready.core.quality import quality_notes
-from builtalready.core.ranking import singular
-from builtalready.sources import catalog, enrich, needs, registry, remote_search
+from builtalready.core.selection.ranking import singular
+from builtalready.core.texts import forge_home
+from builtalready.core.view import render
+from builtalready.sources import enrich, registry, remote_search
+from builtalready.sources.local import catalog, needs
 
 Result = dict[str, Any]  # output of `pipeline.scan`
 

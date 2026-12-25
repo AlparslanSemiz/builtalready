@@ -1,7 +1,7 @@
 """Pure rules of the exam (`builtalready --exam`).
 
 Turns the exam file into questions, counts top 10, top 3 and MRR@10 per arm (a hit and its state
-come from `core.coverage.evaluate`; an unmeasured question stays out of the denominator), counts
+come from `coverage.evaluate`; an unmeasured question stays out of the denominator), counts
 apart the candidates shown in the top 3 for "no tool exists" questions, and says whether the
 previous run can be compared (experiment conditions, unmeasured questions). The tables are in
 `eval.report`. The default output holds no query text and no repository name, only numbers and
@@ -10,7 +10,7 @@ question numbers."""
 from collections.abc import Iterable
 from typing import Any
 
-from builtalready.core.coverage import FAILED, evaluate, hit, missing_sources
+from builtalready.core.judgment.coverage import FAILED, evaluate, hit, missing_sources
 from builtalready.core.parsing import sanitize
 from builtalready.eval import conditions
 from builtalready.eval.stats import mrr

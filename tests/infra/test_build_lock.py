@@ -7,7 +7,7 @@ import pytest
 
 from builtalready.builders import catalog_builder, embedding_builder, fresh_builder, hub_builder
 from builtalready.infra import build_lock
-from builtalready.sources import embedding_worker
+from builtalready.sources.local import embedding_worker
 from tests.conftest import stops
 
 HOLD = (

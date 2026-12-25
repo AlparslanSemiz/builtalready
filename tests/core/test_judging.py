@@ -6,7 +6,8 @@ proven; a proven job with an unknown stated must gives "verify"; no proof with s
 
 from datetime import date
 
-from builtalready.core import judging, spec_rules, verdict
+from builtalready.core.judgment import judging, verdict
+from builtalready.core.need import spec_rules
 
 SPEC = spec_rules.merge(
     {

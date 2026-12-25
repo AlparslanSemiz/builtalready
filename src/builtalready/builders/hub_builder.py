@@ -1,4 +1,4 @@
-"""Builds and refreshes the hub index (`sources.hub_index`).
+"""Builds and refreshes the hub index (`sources.local.hub_index`).
 
 One resumable command: `builtalready build-hubs [--hub NAME ...] [--requests 1500]
 [--stack-exchange 280] [--refresh]`. The hub record is `hubs.toml`; only hubs with
@@ -13,7 +13,7 @@ pushed after the day it was downloaded (`Part.push`; the weekly scan runs this c
 `--refresh` fetches all parts of the selected hubs again, part by part, in place. At the end the
 index is built (`hub_indexing`: stars, copy clusters, star dumps, independent hub count, FTS5).
 The download stops if the final file would exceed `SIZE_MAX`, and a file that exceeds it is not
-put in place. Everything downloaded is untrusted data: it is only parsed (`core.hub_text`)."""
+put in place. Everything downloaded is untrusted data: it is only parsed (`core.texts.hub_text`)."""
 
 import argparse
 import contextlib
@@ -27,8 +27,8 @@ from builtalready.builders import hub_fetch, hub_indexing, stack_exchange
 from builtalready.infra import build_lock
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
-from builtalready.sources import hub_index
-from builtalready.sources.catalog import catalog_path
+from builtalready.sources.local import hub_index
+from builtalready.sources.local.catalog import catalog_path
 
 RECORD = DATA / "hubs.toml"
 REQUEST, SIZE_MAX = 1500, 450 << 20  # awesome.ecosyste.ms requests per run; bytes of the last file

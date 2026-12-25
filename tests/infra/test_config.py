@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from builtalready.cli import find, setup
-from builtalready.core import defaults, judging, spec_rules
+from builtalready.core.judgment import judging
+from builtalready.core.need import defaults, spec_rules
 from builtalready.infra import config, paths
 from builtalready.llm import need_spec
 from builtalready.search import pipeline

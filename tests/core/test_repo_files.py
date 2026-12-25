@@ -1,6 +1,6 @@
 """Files of a repository in a GraphQL answer."""
 
-from builtalready.core import repo_files
+from builtalready.core.texts import repo_files
 
 
 def test_a_stored_line_that_could_be_a_path_counts_as_a_link():

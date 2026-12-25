@@ -17,7 +17,7 @@ import pytest
 from builtalready.infra import disk_cache, net
 from builtalready.llm import expansion, judge, named, need_spec
 from builtalready.search import pipeline
-from builtalready.sources import github_batch
+from builtalready.sources.github import github_batch
 
 RECENT, OLD = "2026-12-01T00:00:00Z", "2020-01-01T00:00:00Z"
 NEED = "I need a web server that gets TLS certificates on its own"

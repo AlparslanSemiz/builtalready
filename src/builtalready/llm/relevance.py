@@ -19,7 +19,7 @@ from typing import Any
 
 from builtalready.core import quality
 from builtalready.core.output_types import Match
-from builtalready.core.use_order import HELPFUL
+from builtalready.core.selection.use_order import HELPFUL
 from builtalready.llm import calls, routing
 
 CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
