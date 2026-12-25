@@ -16,7 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Fixed
 - Several searches at once lose fewer GitHub results. When other processes had used up the 30 searches a minute, every
   call slept 30 seconds, whatever the reset time, and sleeps at the same time were added up until the wait budget was gone. Now
-  the reset time is read and a search waits for it once. Six processes with 8 calls each: 20 of 48 calls lost before, 0 after;
+  the reset time is read and a search waits for it once. Six processes with 8 calls each: 20 of 48 calls lost before (with 20 of 30 left at the
+  start), 0 after (with 30);
   the slowest took 64 seconds instead of 32, because it now waits until the quota is really back.
 - On Windows a search opened console windows that flashed on the screen when it was started by a program without a console: the
   programs that builtalready starts now get none.

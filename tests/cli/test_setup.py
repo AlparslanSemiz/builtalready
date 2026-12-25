@@ -127,3 +127,11 @@ def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys
     setup.status([])
     out = capsys.readouterr().out
     assert "builtalready setup" in out and "missing" in out
+
+
+def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeypatch):
+    asked = []
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: name)
+    monkeypatch.setattr(setup.github_cli, "gh", lambda *args, **_: asked.append(args))
+    assert setup._access()["gh"] == "logged in"
+    assert asked == [("auth", "status")]

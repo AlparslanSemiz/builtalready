@@ -33,7 +33,7 @@ Then decide with facts:
 3. **Write only what is left.** If nothing fits, you know that you looked.
 
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
-the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry.
+the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
 
 > **Status: alpha.** The command line and the JSON output may still change between 0.x versions.
 > See the [changelog](https://github.com/AlparslanSemiz/builtalready/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/AlparslanSemiz/builtalready/blob/main/ROADMAP.md).
@@ -56,7 +56,7 @@ Optional, but each one makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | local data files (about 1 GB, 1.4 GB with `--embeddings`). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
-Agents without a shell need the extra `mcp` (`builtalready[mcp]`, [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md)). With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 

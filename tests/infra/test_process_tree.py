@@ -6,10 +6,11 @@ import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from builtalready.infra import github_cli
+from builtalready.infra import github_cli, process_tree
 from builtalready.infra.process import ProcessTimeout, run
 from builtalready.infra.process_tree import (
     UnsafeArgument,
@@ -93,9 +94,14 @@ def test_only_windows_forces_utf8_on_the_pipes(monkeypatch, platform, options):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows opens console windows")
-def test_a_child_gets_no_console_window():
-    """Seen on a desktop: a window that flashed for every call of a search without a console."""
-    assert group_options()["creationflags"] & subprocess.CREATE_NO_WINDOW
+def test_a_child_opens_no_window_and_keeps_the_console_of_its_parent(monkeypatch):
+    """Seen on a desktop: a window that flashed for every call of a search without a console. A
+    child with a hidden console of its own would outlive a closed terminal."""
+    hidden = subprocess.CREATE_NO_WINDOW
+    for code_page, expected in ((0, hidden), (65001, 0)):  # 0: this process has no console
+        kernel = SimpleNamespace(GetConsoleCP=lambda value=code_page: value)
+        monkeypatch.setattr(process_tree.ctypes, "windll", SimpleNamespace(kernel32=kernel))
+        assert group_options()["creationflags"] & hidden == expected
 
 
 @pytest.mark.parametrize(("own", "expected"), [(None, "false"), ("log", "log")])

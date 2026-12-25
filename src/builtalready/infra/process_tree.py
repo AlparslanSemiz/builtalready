@@ -15,6 +15,7 @@ are not looked for. A job object would close that gap; it is not built, because 
 `ctypes` code that cannot be verified beyond the test runner."""
 
 import contextlib
+import ctypes
 import os
 import re
 import shutil
@@ -40,13 +41,19 @@ class UnsafeArgument(OSError):
     which would read some characters of its arguments as commands. Such a call does not start."""
 
 
+def _no_window() -> int:
+    """Windows: the flag that keeps a child from opening a console window, needed only when this
+    process has no console (started by an MCP client or an agent). With a console the child shares
+    it and must keep it: closing the terminal then ends the child too."""
+    if sys.platform != "win32" or ctypes.windll.kernel32.GetConsoleCP():
+        return 0
+    return subprocess.CREATE_NO_WINDOW
+
+
 def group_options() -> dict[str, Any]:
-    """The `Popen` arguments that start the child in a group of its own. Windows: without a window
-    too. A parent without a console (an MCP client, an agent) would else see one open for every
-    call; the child's own children (`gh` asks `tzutil` for the time zone) share the hidden one."""
+    """The `Popen` arguments that start the child in a group of its own, without a new window."""
     if sys.platform == "win32":
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-        return {"creationflags": flags}
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | _no_window()}
     return {"start_new_session": True}
 
 
@@ -126,6 +133,7 @@ def _end_trees(processes: list[subprocess.Popen[str]]) -> None:
                 capture_output=True,
                 timeout=TERMINATION_WAIT,
                 check=False,
+                creationflags=_no_window(),
             )
         if process.poll() is None:
             with contextlib.suppress(OSError):

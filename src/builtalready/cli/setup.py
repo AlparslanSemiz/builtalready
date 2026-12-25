@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.infra import config, errors, paths, process_tree
-from builtalready.infra.process import ProcessError, ProcessTimeout, run
+from builtalready.infra import config, errors, github_cli, paths, process_tree
+from builtalready.infra.process import ProcessError, ProcessTimeout
 from builtalready.llm import gemini_cli, limits, routing
 from builtalready.sources import catalog, embeddings
 
@@ -127,8 +127,8 @@ def _access() -> dict[str, str]:
         if access[family].startswith("installed") and (note := limits.limit_note(family)):
             access[family] += f", {note}"
     if access["gh"] == "installed":
-        try:  # through `process`: on Windows `gh` is not looked up in the current directory
-            run(["gh", "auth", "status"], timeout=20, given="")
+        try:
+            github_cli.gh("auth", "status", timeout=20, given="")
             access["gh"] = "logged in"
         except ProcessError:
             access["gh"] = "not logged in (60 requests an hour)"

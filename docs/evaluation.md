@@ -462,6 +462,9 @@ Of the 30 searches, five at a time, 9 met a used-up GitHub quota and took 54 sec
 processes with 8 real search calls each, at the same time: 20 of 48 calls were lost with the fixed wait of 30 seconds, 0 with the
 wait for the real reset (one run each; the first began with 20 of 30 calls left, the second with 30).
 
+The same day the model CLIs ran on Windows 11 for the first time: quick searches with Codex, one with Claude Code alone (17 s),
+and a deep search (164 s, web search by Codex, judged by Claude, verdict `use`). Claude gets no web tools there.
+
 ## The sets in this repository
 
 `src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `exams/development.toml` were used for

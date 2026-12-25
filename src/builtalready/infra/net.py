@@ -196,9 +196,11 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
         if not _is_quota(path, error):
             raise
         if _window_known(path, error):
-            return _github(
-                path, param, raw
-            )  # `take_slot` waits for the reset, once for all threads
+            try:  # `take_slot` waits for the reset, once for all threads
+                return _github(path, param, raw)
+            except Unavailable as again:  # refused although calls seemed to be left
+                if not _is_quota(path, again):
+                    raise
         seconds = github_quota.QUOTA_WAIT if error.wait is None else error.wait
     seconds = min(github_quota.QUOTA_CAP, seconds)
     github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time

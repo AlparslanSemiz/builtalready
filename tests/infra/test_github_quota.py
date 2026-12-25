@@ -247,3 +247,20 @@ def test_a_limit_without_a_known_reset_keeps_the_fixed_wait(shared, change):
     with github_quota.limited_waits():
         assert _searches(1) == ['{"items": []}']
     assert sleeps == [github_quota.QUOTA_WAIT]
+
+
+def test_a_refusal_although_calls_seem_to_be_left_keeps_the_fixed_wait(shared, monkeypatch):
+    sleeps, _ = shared
+    left = {"resources": {"search": {"remaining": 5, "reset": 2_000_000}}}
+    errors = iter([OSError("HTTP 429")] * 2)
+
+    def gh(*args, timeout):
+        if "rate_limit" in args:
+            return json.dumps(left)
+        if error := next(errors, None):
+            raise error
+        return "{}"
+
+    monkeypatch.setattr(net, "gh", gh)
+    assert net.github("search/repositories", {"q": "need"}) == "{}"
+    assert sleeps == [github_quota.QUOTA_WAIT]

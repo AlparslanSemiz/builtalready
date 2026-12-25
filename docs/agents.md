@@ -57,10 +57,11 @@ Code runs a project's hooks once the folder is trusted.
 
 ## Agents without a shell: the MCP server
 
-For Claude Desktop and some editors. Install the extra `mcp` ([README](../README.md#install)) and register the command
-`builtalready mcp`, for example:
+For Claude Desktop and some editors. Install the extra `mcp` and register the command
+`builtalready mcp`:
 
 ```sh
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready"
 claude mcp add builtalready -- builtalready mcp
 ```
 
