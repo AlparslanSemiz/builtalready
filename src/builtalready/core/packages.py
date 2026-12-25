@@ -23,6 +23,7 @@ from builtalready.core.output_types import Package
 # weighted relevance threshold (lower for more than three terms); most candidates returned
 THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
 BREW = "https://formulae.brew.sh"
+NPM = "https://www.npmjs.com/package"
 FIELDS = 6  # name, description, repository, installs, kind, source package
 SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
 VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: no clear name
@@ -176,19 +177,35 @@ def _formulas_of(candidates: list[dict], built: dict[str, list[str]]) -> dict[st
     return owners
 
 
+def _npm_pages(candidates: list[dict]) -> dict[str, dict]:
+    """Address of an npm package page → the first repository row with that confirmed package."""
+    pages: dict[str, dict] = {}
+    for row in candidates:
+        for package in row.get("packages") or [] if parsing.is_repo(row["name"]) else []:
+            if package["manager"] == "npm" and package["confirmed_by"]:
+                pages.setdefault(f"{NPM}/{package['name']}", row)
+    return pages
+
+
 def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
     """One row per tool: the row of a formula that a repository row installs with
-    (`_formulas_of`) leaves, and that row takes its facts (installs, sources) and keeps its own
-    place, also when the formula's row stood before it. Nothing else moves."""
-    owners, kept = _formulas_of(candidates, built), []
+    (`_formulas_of`) and the row of its confirmed npm package leave, and that row takes their
+    facts (installs, sources) and keeps its own place, also when the other row stood before it.
+    Nothing else moves."""
+    owners, pages, kept = _formulas_of(candidates, built), _npm_pages(candidates), []
     for row in candidates:
-        owner = owners.get(row["name"].lower())
-        if owner is None or row["url"] != f"{BREW}/formula/{row['name']}":
+        url, facts = row.get("url", ""), row
+        owner = pages.get(url)
+        if url == f"{BREW}/formula/{row['name']}":
+            owner = owners.get(row["name"].lower())
+        if owner is None:
             kept.append(row)
             continue
-        shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
-        installs = {} if row["name"].lower() == str(shown).lower() else {"brew_installs": None}
-        parsing.fill(owner, row | installs)  # the installs of the formula that is shown
+        if url.startswith(BREW):  # the installs of the formula that is shown
+            shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
+            if row["name"].lower() != str(shown).lower():
+                facts = row | {"brew_installs": None}
+        parsing.fill(owner, facts)
         parsing.merge_texts(owner, row)
         owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
     return kept
