@@ -25,6 +25,26 @@ flowchart TD
 `core` contains every decision (what counts as a match, how candidates are ranked, when a condition is proven) and has no
 network, files, processes or clock. That makes the rules fast to test and easy to read in one place.
 
+## Where to change what
+
+Start with `search/pipeline.py`: it is the list of steps of a search. From there:
+
+| You want to change | Look in |
+|---|---|
+| how conditions such as "without Docker" are read from a need | `core/need` |
+| which candidates are listed, and in which order | `core/selection`, `search` |
+| when a condition counts as proven, and the verdict | `core/judgment` |
+| which package or container image installs a tool | `core/install`; the reads in `sources/registries` |
+| the table, the terminal list or the JSON | `core/view`; fields in `core/output_types.py` and `data/schemas` |
+| what is read from GitHub, and how often | `sources/github`; the quota in `infra/github_quota.py` |
+| the local catalogs | `builders` writes them, `sources/local` reads them |
+| what a model is asked | `llm`; the prompts are part of cache keys and measured, see [evaluation.md](evaluation.md) |
+| a command or an option | `cli` |
+| the skill, the hooks and the reminder for agents | `skills`, `hooks`, `core/agent` |
+| curated lists, settings and limits that are data | `data/*.toml` |
+
+A test for `core/need/spec_rules.py` is in `tests/core`: tests are grouped by layer, not by subpackage.
+
 ## A quick search
 
 ```mermaid
@@ -52,7 +72,7 @@ sequenceDiagram
 ```
 
 The order after the check: tools that do the job, then tools that do a part, then the others as they were. Inside each of
-the first two groups, neglected tools and repositories that hardly anybody uses stand last. Little use (`core/selection/use_order.py`)
+the first two groups, neglected tools and repositories that hardly anybody uses stand last. Little use (`use_order.py`)
 is a known number of stars under 50 and no other sign: 10,000 downloads a month (3,000 for a crate), 3 dependents, a list, a
 Homebrew formula or a need text. Unknown stars are no penalty. This last step runs after the package facts are read, so it
 sees the final measures; dead tools keep the place their demotion gave them, and a tool it moves into the first rows gets
