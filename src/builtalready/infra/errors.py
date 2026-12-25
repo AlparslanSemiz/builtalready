@@ -2,10 +2,13 @@
 
 import sqlite3
 import sys
+from importlib.util import find_spec
 from typing import NoReturn
 
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable
 
+REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
+EXTRAS = {"build": "duckdb", "embeddings": "fastembed", "mcp": "mcp"}  # extra: its module
 # Unexpected (internal) errors: they drop one source or candidate, not the whole run.
 INTERNAL_ERRORS = (
     ArithmeticError,
@@ -28,6 +31,13 @@ def reason_of(error: BaseException) -> str:
         if isinstance(error, (Unavailable, *FORMAT_ERRORS))
         else f"internal error: {type(error).__name__}"
     )
+
+
+def install_command(extra: str) -> str:
+    """The command that installs builtalready with an optional extra (it is not on PyPI). It
+    names the extras that are installed already too: a reinstall keeps only the named ones."""
+    wanted = sorted({extra, *(name for name, module in EXTRAS.items() if find_spec(module))})
+    return f"uv tool install --force 'builtalready[{','.join(wanted)}] @ {REPOSITORY}'"
 
 
 def stop(message: str) -> NoReturn:

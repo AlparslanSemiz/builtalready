@@ -11,7 +11,6 @@ standard error says when one is in effect. Nothing in here may end in a tracebac
 import contextlib
 import os
 import sys
-import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
@@ -23,7 +22,7 @@ from builtalready.infra import errors, json_schema, paths
 from builtalready.infra.files import parse_toml, read_regular
 
 LIMIT = 64 * 1024  # bytes of one file
-READ_ERRORS = (OSError, ValueError, UnicodeDecodeError, tomllib.TOMLDecodeError)
+READ_ERRORS = (OSError, ValueError, RecursionError)  # invalid UTF-8 and TOML are ValueErrors
 _STATE = {"ignored": False}  # measurements (exams, the golden run) read no file
 _NOTED: set[Path] = set()  # project files already named on standard error
 

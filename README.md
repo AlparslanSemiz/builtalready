@@ -2,12 +2,13 @@
 
 **Find the existing open-source tool before you write your own.**
 
-You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.8 million repositories,
+You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.4 million repositories,
 about 900 curated lists and, in deep mode, the web. It returns a ranked list with the facts you need to decide:
 what the tool does, who uses it, how alive it is, its license, which of your conditions are proven, and the name of the
 package that really belongs to it.
 
-It is made for people and for coding agents: the same command prints a table or JSON.
+It is made for people and for coding agents: the same command prints a readable list in a terminal, a Markdown
+table into a pipe or file, and JSON with `--json`.
 
 ```console
 $ builtalready "find broken links in markdown files"
@@ -33,7 +34,7 @@ Optional, but each one makes the results better:
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
-| `builtalready setup` | local data files (about 1.4 GB). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
+| `builtalready setup` | local data files (about 1 GB, 1.4 GB with `--embeddings`). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
@@ -60,15 +61,39 @@ missing on Windows.
 
 ## Use
 
-**Quick search** (about 17 seconds), before any new file, module or script:
+**Quick search** (about 22 seconds), before any new file, module or script:
 
 ```sh
 builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-A language word in the query (`python`, `rust`, `go`, `javascript`, …) keeps only repositories in that language; `javascript`
-also keeps TypeScript repositories, because libraries for JavaScript are often written in TypeScript (not the other way round).
+Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list (here three,
+as an example). The headings come from the model's look at names and descriptions; a line with `!` is a warning:
+
+```
+Does the job, by its name and description:
+ 1  scrapinghub/dateparser  ★ 2,869 · BSD-3-Clause · pushed 2026-12-17
+    python parser for human readable dates
+    48,569,577/month · 4,343 dependents · 3 lists · released 2026-11-17 · described in debian
+    dateparser (pypi, its own manifest)
+ 2  Pastalikek65/dateoxide  ★ 0 · MIT · pushed 2026-12-07
+    Fast, low-memory multilingual natural-language date parser in Rust (PyO3) — drop-in accelerator…
+    2,771/month · 0 dependents · released 2026-11-27
+    dateoxide (pypi, its own manifest) · dateoxide-core (cargo, its README)
+Does a part of it:
+ 3  dateutil/dateutil       ★ 2,639 · license unclear · pushed 2026-10-21
+    Useful extensions to the standard Python datetime features
+    6 lists · python-dateutil (pypi, its own manifest)
+    ! unclear license
+```
+
+`--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
+candidate. `NO_COLOR=1` turns bold and yellow off.
+
+A quick search does not check conditions such as "without Docker"; it says so, and `--deep` proves them. A language word
+(`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
+(`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
 **Deep search** (2-4 minutes), before you build on something:
 
@@ -88,9 +113,9 @@ inner part of it. builtalready asks the repository first (its manifest, the inst
 that the registry points back. On 44 repositories it had not seen before, the most downloaded package was the right one for
 31 and this rule for 39; after fixing the causes of the misses 43, and one marked as not confirmed.
 
-**Defaults for a project.** A `builtalready.toml` in the repository says once what holds for every search there: language,
-platform, allowed or refused licenses and your own registry; your own file can add conditions in words
-([configuration](docs/configuration.md)).
+**Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
+allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
+every search; the rest is checked in a deep search and only listed in a quick one ([configuration](docs/configuration.md)).
 
 Other commands: `builtalready chose <name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
@@ -229,9 +254,11 @@ publishes how often it is right.
 
 ## What leaves your machine
 
-Your query goes to GitHub, Hacker News, npm, crates.io and, if you use a model, to that model's provider. Candidate
-names go to GitHub, ecosyste.ms and deps.dev, package names also to npm and pypistats.org. Nothing about you or your project is sent, there is no telemetry, and the
-user agent is neutral. `--no-model` keeps your words away from any model. Details: [SECURITY.md](SECURITY.md).
+Your query goes to GitHub, Hacker News, npm, crates.io and, if you use a model, to that model's provider; in a deep
+search, or one with `--must`, the conditions of your configuration files go to the model too. Names of candidates, packages and
+images go to GitHub, ecosyste.ms, deps.dev and the package and image registries, and a deep search opens their homepages. No
+project files are sent and there is no telemetry; GitHub sees your `gh` login. `--no-model` keeps your words away from any
+model. Details: [SECURITY.md](SECURITY.md).
 
 ## Documentation
 

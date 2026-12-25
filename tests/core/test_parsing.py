@@ -67,6 +67,10 @@ def test_sanitize_drops_control_and_format_characters_also_inside_data():
     assert data == {"k": ["a[2J2Jbcd e", 3, None, ["x"]], "n": True}
 
 
+def test_sanitize_drops_a_lone_surrogate_so_that_the_output_can_be_encoded():
+    assert parsing.sanitize("a\ud800b").encode() == b"ab"
+
+
 def test_sanitize_drops_every_cc_and_cf_character_in_a_full_unicode_scan():
     """An independent oracle: every character in Unicode whose `unicodedata` category is Cc or
     Cf (U+061C, U+2060-2064 and U+00AD included) is dropped between two digits; tab and line

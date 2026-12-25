@@ -8,7 +8,7 @@ from concurrent import futures
 import pytest
 
 from builtalready.infra import paths
-from builtalready.llm import expansion, limits, routing, web_search
+from builtalready.llm import calls, codex_cli, expansion, limits, routing, web_search
 
 HOUR = 3600  # `limits.RECHECK_S`
 FOUR_DAYS = "You've hit your usage limit. Try again in 4 days."
@@ -184,6 +184,15 @@ def test_a_late_probe_answer_does_not_lift_a_fresh_marker(clock):
     fresh = marker()
     limits.lift("codex", probe)  # the old probe answers only now
     assert marker() == fresh and limits.is_skipped("codex")
+
+
+def test_words_of_the_model_in_a_schema_error_do_not_mark_the_family_full(clock):
+    """The error quotes the answer: a long query about rate limiting is no usage limit."""
+    runner = calls.codex_runner("suggestion")
+    problems = runner.validate({"queries": ["rate limiter middleware " * 10], "names": []})
+    assert "rate limiter" in str(problems)
+    message = f"{codex_cli.OFF_SCHEMA}: {problems}"
+    assert limits.reason_of("codex", message) == codex_cli.OFF_SCHEMA and marker() is None
 
 
 @pytest.mark.parametrize("move", ["broken", "clock set back"])

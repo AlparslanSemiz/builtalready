@@ -52,7 +52,9 @@ def _facts(result: Result, before: list[Candidate]) -> None:
             answer.result()
         except errors.ERRORS as error:
             result["unavailable"]["packages/names"] = errors.reason_of(error)
-    result["unavailable"] |= {key: note for key, note in notes.items() if key != "deps.dev"}
+    if reason := notes.pop("deps.dev", None):  # all of these rows failed, not the whole source
+        notes |= {f"deps.dev/{row['name']}": reason for row in scored}
+    result["unavailable"] |= notes
 
 
 def _read_live(result: Result, before: list[Candidate], today: date) -> None:

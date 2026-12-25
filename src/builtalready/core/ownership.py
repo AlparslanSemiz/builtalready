@@ -22,7 +22,7 @@ import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core import hex_pub, images
+from builtalready.core import hex_pub, images, install_options, npm_scopes
 from builtalready.core.output_types import Manager, Package
 from builtalready.core.parsing import Candidate, cell, free_text
 
@@ -63,7 +63,7 @@ COMMANDS: tuple[
     ("pub", r"(?:flutter|dart)\s+pub\s+add"),
 )
 INSTALL = re.compile(
-    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})\s+" for i, (_, command) in enumerate(COMMANDS))
+    "|".join(rf"(?<![\w/-])(?P<c{i}>{command})[ \t]+" for i, (_, command) in enumerate(COMMANDS))
 )
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 NAME = re.compile(r"(@[\w.-]+/)?[A-Za-z0-9][\w.-]*")
@@ -165,13 +165,21 @@ def _argument_name(ecosystem: str, word: str) -> str | None:
     return name if valid.fullmatch(name) else None
 
 
+def _commands(readme: str) -> Iterator[tuple[Manager, str]]:
+    """(ecosystem, arguments) of the install commands; the next command ends the arguments."""
+    found = list(INSTALL.finditer(readme))
+    ends = [*(after.start() for after in found[1:]), len(readme)]
+    for command, end in zip(found, ends, strict=False):
+        arguments = ARGUMENTS.match(readme[command.end() : end])
+        ecosystem = COMMANDS[int((command.lastgroup or "c0")[1:])][0]
+        yield ecosystem, arguments[0] if arguments else ""
+
+
 def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
     """(ecosystem, name) of the packages in the README: install commands first, then dependency
     lines, then links to a registry page."""
-    for found in INSTALL.finditer(readme):
-        ecosystem = COMMANDS[int((found.lastgroup or "c0")[1:])][0]
-        arguments = ARGUMENTS.match(readme, found.end())
-        for word in (arguments[0] if arguments else "").split():
+    for ecosystem, arguments in _commands(readme):
+        for word in install_options.arguments(ecosystem, arguments.split()):
             if name := _argument_name(ecosystem, word):
                 yield ecosystem, name
     for ecosystem, line in (*DECLARED, *PAGES):
@@ -187,12 +195,18 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
     name of the repository goes first within its ecosystem (`_main_first`). At most `STATED` of
     Hex and pub.dev and `STATED` of the other ecosystems."""
+    links = (BADGE_END.sub("", name) for name in dict(PAGES)["npm"].findall(readme))
+    parts = npm_scopes.listed_parts(links, (text for _, text in _commands(readme)), repo)
     names = [
         Stated(MANIFESTS[file], name, "manifest")
         for file in MANIFESTS
         for name in manifest_names(file, manifests.get(file, ""))
     ]
-    in_readme = [Stated(ecosystem, name, "readme") for ecosystem, name in readme_names(readme)]
+    in_readme = [
+        Stated(ecosystem, name, "readme")
+        for ecosystem, name in readme_names(readme)
+        if name not in parts
+    ]
     names += _main_first(in_readme, repo)
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
@@ -264,15 +278,21 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
     return found
 
 
+def names(candidate: Candidate) -> list[str]:
+    """The package names and container images of a candidate, each with its proof (Markdown)."""
+    return [
+        f"{free_text(package['name'])} ({package['manager']}, "
+        + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
+        + ")"
+        for package in candidate.get("packages", [])
+    ] + images.labels(candidate)
+
+
 def lines(candidates: list[Candidate]) -> list[str]:
     """The table lines with the package names and container images of the first candidates."""
-    rows = []
-    for candidate in candidates[:SHOWN]:
-        names = [
-            f"{free_text(package['name'])} ({package['manager']}, "
-            + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
-            + ")"
-            for package in candidate.get("packages", [])
-        ] + images.labels(candidate)
-        rows += [f"- {cell(candidate['name'])}: {' · '.join(names)}"] if names else []
+    rows = [
+        f"- {cell(candidate['name'])}: {' · '.join(found)}"
+        for candidate in candidates[:SHOWN]
+        if (found := names(candidate))
+    ]
     return ["", "Packages:", *rows] if rows else []

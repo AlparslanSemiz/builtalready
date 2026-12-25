@@ -66,6 +66,7 @@ def test_missing_github_repository_is_only_counted_other_errors_get_a_line():
         (None, None, None, "?"),
         (None, 2, None, "?/month · 2 dependents"),
         (1500, None, 9, "1,500/month · ? dependents"),
+        (1, 1, None, "1/month · 1 dependent"),
         (None, 0, 263456, "263,456 in total · 0 dependents"),
     ],
 )
@@ -143,6 +144,8 @@ def test_list_count_shows_in_the_usage_cell_and_json():
     s["candidates"][0]["listed_in"] = 7
     rows = render.table(s, []).splitlines()
     assert "| ? · 7 lists |" in next(x for x in rows if "[o/a0]" in x)
+    one = result(1) | {"candidates": [s["candidates"][0] | {"listed_in": 1}]}
+    assert "| ? · 1 list |" in render.table(one, [])
     assert "listed_in" not in next(x for x in rows if "[o/a1]" in x)
     assert json_view.build(s)["candidates"][0].get("listed_in") == 7
 

@@ -17,6 +17,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from builtalready.core.parsing import well_formed
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
 from builtalready.infra.net_opener import DEADLINE, OPENER
@@ -160,7 +161,8 @@ def _is_quota(path: str, error: Unavailable) -> bool:
 
 def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
     """Read the body in chunks (`read1`: one socket read, as much as has arrived), at most
-    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes."""
+    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
+    before the announced length (`read1` does not raise IncompleteRead then)."""
     chunks, size = [], 0
     read = getattr(answer, "read1", answer.read)
     while size <= max_ and (chunk := read(min(CHUNK, max_ + 1 - size))):
@@ -168,6 +170,8 @@ def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable
         size += len(chunk)
         if time.monotonic() > deadline:
             raise Unavailable("timed out (while reading the body)")
+    if size <= max_ and (left := getattr(answer, "length", None)):
+        raise Unavailable(f"the connection closed {left} bytes before the end of the body")
     return b"".join(chunks)
 
 
@@ -271,11 +275,16 @@ def _gh_reason(error: BaseException) -> str:
     return " ".join(str(getattr(error, "stderr", "") or error).split())
 
 
+SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
 def read_json(text: str, kind: type = dict) -> Any:  # the caller checks the shape of the body
     """Parse a JSON answer that must be a `kind` (object or list). An answer that cannot be
     parsed or has another type is `Unavailable`."""
     try:
         data = json.loads(text)
+        if SURROGATE.search(text):  # a lone one cannot be written as UTF-8 later
+            data = json.loads(well_formed(json.dumps(data, ensure_ascii=False)))
     except (ValueError, RecursionError) as error:  # deep nesting too (one source drops)
         raise Unavailable("could not parse the JSON") from error
     if not isinstance(data, kind):

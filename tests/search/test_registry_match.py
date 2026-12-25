@@ -10,7 +10,7 @@ import time
 from builtalready.cli import find
 from builtalready.core import parsing
 from builtalready.infra.net import Http, Unavailable
-from builtalready.search import registry_match
+from builtalready.search import last_order, registry_match
 from builtalready.sources import catalog, deps_dev, ecosystems, enrich, remote_search
 
 
@@ -247,3 +247,16 @@ def test_marking_labels_a_mirror_and_names_its_home_without_moving_any_row():
     assert copy["home"] == "https://codeberg.org/dnkl/foot"
     assert "unofficial mirror, lives at https://codeberg.org/dnkl/foot" in copy["quality_notes"]
     assert "home" not in real and "mirror" not in real["quality_notes"]
+
+
+def test_a_scorecard_that_fails_in_the_last_step_is_a_note_per_row(monkeypatch):
+    """Every read of the late rows fails: the source did not fail as a whole, the rows did."""
+
+    def failing(_repo):
+        raise Unavailable("timed out")
+
+    monkeypatch.setattr(deps_dev, "scorecard", failing)
+    monkeypatch.setattr(last_order.package_names, "add", lambda *_: None)
+    result = {"candidates": _repos(2), "unavailable": {}}
+    last_order._facts(result, [])
+    assert result["unavailable"] == {"deps.dev/o/r0": "timed out", "deps.dev/o/r1": "timed out"}

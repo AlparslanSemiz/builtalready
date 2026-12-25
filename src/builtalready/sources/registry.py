@@ -6,7 +6,6 @@ the tools you use, try or have rejected (`[[tools]]`), the parts you built yours
 are only the sources that ship with the package."""
 
 import os
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +50,7 @@ def _read_own(path: Path, follow: bool) -> Registry:
     covered). The path, the error and the problems are cleaned before they are printed."""
     try:
         data = parse_toml(read_regular(path, LIMIT, follow))
-    except (OSError, ValueError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         errors.stop(sanitize(f"cannot read the registry {path}: {error}"))
     if problems := json_schema.validator("registry")(data):
         errors.stop(sanitize(f"the registry {path} is malformed: {'; '.join(problems[:3])}"))

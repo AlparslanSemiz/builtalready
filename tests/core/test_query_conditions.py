@@ -119,3 +119,23 @@ def test_negative_condition_markers():
     assert not query_conditions.is_conditional(
         "notebook viewer"
     ) and not query_conditions.is_conditional("annotation tool")
+
+
+@pytest.mark.parametrize(
+    ("need", "stated"),
+    [
+        ("parse dates, must support German", True),
+        ("Only MIT licensed date parser", True),
+        ("queue that has  to run offline", True),
+        ("a tool needs to work on Windows", True),
+        ("wiki, no database", True),
+        ("uptime monitor that does not need Docker", True),
+        ("find imports that are not declared as dependencies", False),
+        ("node notebook for nothing", False),
+        ("no-code app builder", False),
+        ("read-only file system", False),
+        ("I need to parse dates", False),
+    ],
+)
+def test_a_condition_word_counts_only_as_a_whole_word(need, stated):
+    assert query_conditions.states_condition(need) is stated

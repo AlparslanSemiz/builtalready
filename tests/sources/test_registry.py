@@ -59,6 +59,7 @@ def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
     [
         ('[[tools]]\nname = "a"\nurl = "http://a.example"\nstatus = "used"\nnote = "n"', "status"),
         ("[[tools]\n", "cannot read"),
+        ("tools = " + "[" * 30_000, "cannot read"),
         ('[[unknown]]\nname = "a"\n', "unknown"),
     ],
 )

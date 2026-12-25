@@ -380,3 +380,19 @@ def test_no_model_flag_of_the_normal_command_reaches_the_scan(monkeypatch):
     find.main([QUERY, "--no-model"])
     find.main([QUERY])
     assert taken == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("need", "judge", "stated"),
+    [
+        ("parse dates, must support German", {}, True),
+        ("parse dates in a notebook", {}, False),
+        ("parse dates", {"spec": {"must": [{"text": "MIT licensed"}], "must_not": []}}, True),
+        ("parse dates, must support German", {"judge": {"verdict": None, "reason": "x"}}, False),
+    ],
+)
+def test_a_search_without_a_judge_says_that_stated_conditions_were_not_checked(need, judge, stated):
+    base = {"query": need, "candidates": [], "unavailable": {}, "sources_checked": ["model"]}
+    result = pipeline._finish(base | judge, need, {"used": [], "skipped": []})
+    assert result.get("conditions_checked") is (False if stated else None)
+    assert ("conditions_checked" in json_view.build(result)) is stated

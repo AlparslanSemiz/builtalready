@@ -233,6 +233,45 @@ the first 40; joins that lose a description: 0 of 645 (298 in 27 more searches w
 that is only the name over a better one: 7 of 3,298, none in a first ten. A row that GitHub is not read for showing the
 text of a list, a collection or a question site: 409 rows (5.7 %), none in a first ten, so it stays open (`ROADMAP.md`).
 
+### Stricter proofs, replayed on stored results
+
+24 December 2026. The rules that prove a condition (license, topics, quotes, dropped choices) became stricter after a review
+found wrong proofs. Both versions ran offline on the same stored inputs: 104 judged searches with the judge's raw answers for
+3,907 candidates (22,412 conditions). 17 conditions went from met to open, none the other way, and 6 candidates from `fit` to
+`job_proven`; the 67 searches with a fitting tool all kept one. All 17 had been met by topics alone or by topics that only
+resemble the condition: 8 "reverse tunnel to your own VPS" without a word about a VPS; the others (`deduplicated` for
+"deduplication", `encryption` for "encrypted backups") are probably true and now wait for a quote. Of 1,621 quotes whose
+README was still stored, the new negation rules rejected none, so there they show no harm and no gain. For 3,186 of the
+candidates the README was no longer stored; there the accepted quotes stood in for it. In 300,000 random
+cases an open condition became met or violated 600 times, 598 of them by the judge's own answer with a quote that stands in
+the text ("cannot" now counts as a negation), 2 by exact topics.
+
+A second round the same day was about sentences that deny without "no" or "not" ("unsupported", "missing", "planned") and
+about "cannot be disabled", which says that the thing is there. The same replay, by then with 107 judged searches (3,909
+candidates with the judge's raw answers, 22,422 conditions), before and after that round: 1 condition went from met to open,
+none from open to met and none to or from violated; no label changed, and the 68 searches with a fitting tool kept one. The
+one is a loss: "the secret value never enters the context window" for "secret values never exposed to the model". Among the
+quotes accepted in the original runs 5 more became open, and 2 candidates went from `fit` to `job_proven`: "SQLite SQLite3"
+stands in a list where SQLite3 is marked "todo". In the 300,000 random cases no open condition became met; 763 became
+violated, as the judge had said, with a quote that stands in the text.
+
+A third round added the rule that topics never overrule the judge's "violated". On the same data it changes 1 of 22,422
+conditions, from met to open, and rightly: "uses PostgreSQL as the only backend" had been met by a topic although the README
+names a "common broker backend (Redis, AMQP etc.)". No label changed. Should a verbatim quote be enough for "violated"? In
+the stored answers 39 stated conditions (without the language ones) were called violated with a quote that stands in the
+text, but stayed open. None of these quotes was a denial that the rules misread; they say what the tool is, and at least two
+do not support the answer at all ("May be a python module path" for "requires an account"). So such a condition stays open.
+
+A fourth round added that a violation which the judge reports and the code cannot confirm blocks `use` and eliminates
+nothing. On the same data (3,909 candidates) 1 candidate lost its `fit`, and rightly: a tool built on PostgreSQL for a need
+that excludes a separate database server. 2 were eliminated before and are open now: one whose license is not known, and a
+library for a need that wants a server ("a library, not a hosted service": a real violation that the stricter rule no longer
+recognises). No condition went from open to met, and the 68 searches with a fitting tool kept one.
+
+What the quote check can do: it proves that the sentence exists and names the condition without a listed denial. It does not
+understand language; the judge does. "We never allow operation except through Docker" still passes for "no Docker" if the
+judge calls it met.
+
 ### Needs in other languages without a model: a rule that was not taken
 
 18 December 2026. Without a model a need in Turkish, German or Spanish finds little, because the local files and the

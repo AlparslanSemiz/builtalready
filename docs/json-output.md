@@ -37,6 +37,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `model` | string | note on the model step, empty if no model was used |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
+| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven. Missing otherwise |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
@@ -57,7 +58,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | warnings in one text, separated by commas: archived, no license, no update for two years, no sign of use; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in the latest release`, `metrics from the catalog (stale)`. Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -67,8 +68,9 @@ every field, the list of the web search and the label of every judged candidate.
 | `judge` | label and one line from the judge |
 | `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
-A value that is not known is `?` or missing. Nothing is made up. `name`, `description` and the activity metrics (`stars`
-to `scorecard`) are always there and `?` when not known; every other field is missing. `url` is missing only for a package
+A value that is not known is `?` or missing. Nothing is made up. `name`, `description`, `stars`, `last_push`,
+`last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
+field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
 even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
@@ -85,6 +87,9 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 | `homebrew` | the formula or cask is in the reviewed Homebrew index |
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
+
+A manifest that GitHub gave no answer for is a line in `unavailable` (`packages/manifests`). Several npm packages of one
+scope that the README only lists, with links or badges, do not count as named: which one to install stays open.
 
 ## Images
 
@@ -114,7 +119,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `incomplete` | why the coverage is broken (sources that failed, candidates not judged, unreadable READMEs) |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
 | `coverage` | how many candidates and conditions were judged: `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven` (with up to 5 `unproven_names`), `not_judged` |
-| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
+| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check, also a violation that the judge reported without proof; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 

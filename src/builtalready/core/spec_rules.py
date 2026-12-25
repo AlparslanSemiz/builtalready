@@ -10,6 +10,7 @@ assumptions."""
 import re
 from typing import Any
 
+from builtalready.core.github_facts import BUILD
 from builtalready.core.output_types import ConditionKind
 
 FORMS = ("cli", "library", "service", "action", "app", "any")
@@ -105,12 +106,17 @@ def excluded(spec: Spec) -> list[str]:
     return [condition["text"] for condition in spec["must_not"]]
 
 
-def _unwanted(value: str, must_not: list[Condition]) -> bool:
+def _unwanted(choice: dict[str, str], must_not: list[Condition]) -> bool:
     """Tell whether the value is also excluded. For "a Python checker not written in Python" the
     model writes Python as both the wanted language and an exclusion; the explicit exclusion
-    wins."""
-    pattern = rf"(?<!\w){re.escape(value.casefold())}(?!\w)"
-    return any(re.search(pattern, condition["text"].casefold()) for condition in must_not)
+    wins. A stated value goes only if the exclusion says exactly that: "requires Python 2" does not
+    take back "written in Python"."""
+    value = re.escape(choice["value"].casefold())
+    if choice["origin"] == "stated":
+        pattern = rf"\s*(?:(?:{BUILD.pattern}|runs\s+on)\s+)?{value}[\s.]*"
+        return any(re.fullmatch(pattern, entry["text"].casefold()) for entry in must_not)
+    pattern = rf"(?<!\w){value}(?!\w)"
+    return any(re.search(pattern, entry["text"].casefold()) for entry in must_not)
 
 
 def conditions(spec: Spec) -> list[Condition]:
@@ -123,7 +129,7 @@ def conditions(spec: Spec) -> list[Condition]:
             {"kind": "must", "text": FORM_TEXT[form["value"]], "origin": form["origin"]}
         )
     for field, pattern in (("language", "written in {}"), ("platform", "runs on {}")):
-        if (choice := spec[field])["value"] and not _unwanted(choice["value"], spec["must_not"]):
+        if (choice := spec[field])["value"] and not _unwanted(choice, spec["must_not"]):
             text = pattern.format(choice["value"])
             origin = choice["origin"]
             required.append(

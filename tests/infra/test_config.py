@@ -100,6 +100,7 @@ def test_a_project_file_carries_no_free_text(project, capsys, key):
         ('registry = "../outside.toml"\n', "registry"),
         ("language = [\n", "TOMLDecodeError"),
         (b'language = "\xff"\n', "UnicodeDecodeError"),
+        ("must = " + "[" * 30_000, "RecursionError"),
         (None, "not a regular file"),
         pytest.param("unreadable", "PermissionError", marks=POSIX_ONLY),
         pytest.param("link", "a link", marks=POSIX_ONLY),

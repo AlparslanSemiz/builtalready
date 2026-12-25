@@ -115,14 +115,16 @@ class Meter:
         return list(self.with_model.values())
 
     def forget(self, text: str) -> None:
-        """Drop the scan results of a text, its failed suggestion and the results of the
-        suggested queries."""
+        """Drop the scan results of a text (every arm), its failed suggestion and the results of
+        the suggested queries."""
         suggestion = self.suggestions.get(text)
         queries = suggestion["queries"] if isinstance(suggestion, dict) else []
         if isinstance(suggestion, str):
             del self.suggestions[text]
         for key in [pair for pair in self.memory if pair[0] in (text, *queries)]:
             del self.memory[key]
+        for key in [pair for pair in self.oracle if pair[0] == text]:
+            del self.oracle[key]
 
     def _scan(
         self, text: str, model_on: bool, suggestion: dict[str, Any] | None = None

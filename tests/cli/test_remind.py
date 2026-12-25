@@ -188,35 +188,32 @@ def test_broken_records_are_skipped(file):
     assert '"kept"' in reason and '"x"' not in reason and "naive" not in reason
 
 
-def test_a_non_utf8_or_switched_off_history_is_silent(file, monkeypatch, capsys):
+def test_an_invalid_byte_costs_only_its_own_line(file, tmp_path):
+    """One such byte in the history or in the state once silenced every reminder."""
     _write(file, _search("diff"))
     with file.open("ab") as out:
         out.write(b"\xff\xfe\n")
+    (tmp_path / "history.jsonl.reminded").write_bytes(b"\xff\n")
+    assert '"diff"' in _text(_stop())
+
+
+def test_a_switched_off_history_is_silent(file, monkeypatch, capsys):
+    _write(file, _search("diff"))
+    monkeypatch.setenv("BUILTALREADY_HISTORY", "/dev/null")
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"session_id": "s1"})))
     remind.main([])
-    monkeypatch.setenv("BUILTALREADY_HISTORY", "/dev/null")
     assert _stop() is None and capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize(
-    "broken",
-    [
-        pytest.param(
-            "write-only", marks=pytest.mark.skipif(WINDOWS, reason="no write-only file there")
-        ),
-        "not UTF-8",
-    ],
-)
-def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path, broken):
+@pytest.mark.skipif(WINDOWS, reason="no write-only file there")
+def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path):
     _write(file, _search("diff"))
     state = tmp_path / "history.jsonl.reminded"
-    state.write_bytes(b"\xff\n")
-    if broken == "write-only":
-        state.write_text("")
-        state.chmod(0o200)
+    state.write_text("")
+    state.chmod(0o200)
     assert _stop() is None
     state.chmod(0o600)
-    assert state.read_bytes() in {b"", b"\xff\n"}
+    assert state.read_bytes() == b""
 
 
 def test_an_unwritable_state_means_no_reminder(file, tmp_path):

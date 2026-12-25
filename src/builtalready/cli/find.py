@@ -1,21 +1,22 @@
-"""`builtalready "<need>"`: the search command, from the arguments to the table or JSON."""
+"""`builtalready "<need>"`: the search command, from the arguments to the list, table or JSON."""
 
 import argparse
 import json
 import os
+import shutil
 import signal
 import sys
 import time
 from typing import Any
 
 from builtalready.cli import history, options
-from builtalready.core import defaults, json_view, render
+from builtalready.core import defaults, json_view, render, terminal
 from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.parsing import sanitize
 from builtalready.core.spec_rules import CHOICES, Spec, is_given
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
-from builtalready.infra.process import kill_children
+from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
 from builtalready.search.pipeline import Result
@@ -34,11 +35,13 @@ INTERRUPTED = (
     "builtalready: INTERRUPTED, no result "
     "(the scan did not finish; this does not mean that no tool exists)"
 )
+WIDEST = 120  # columns of the list; longer lines are hard to read
+_STOPPED: dict[str, int] = {}  # the exit code of the first stop signal
 INCOMPLETE_EXIT = 3  # a search or a requested model path failed, or there is no candidate
 
 
-def table(result: Result, everything: bool = False) -> str:
-    """The Markdown table (`render.table`) and the attributions of the data sources."""
+def _attributions(result: Result) -> list[str]:
+    """The credit lines of the data sources that took part."""
     from_catalog = any("catalog" in source for source in result["sources_checked"])
     attributions = ["Catalog data: " + catalog.ATTRIBUTION] if from_catalog else []
     attributions += (
@@ -46,7 +49,21 @@ def table(result: Result, everything: bool = False) -> str:
         if any(candidate.get("recipes") for candidate in result["candidates"])
         else []
     )
-    return render.table(result, attributions + channels.fresh_note(), everything)
+    return attributions + channels.fresh_note()
+
+
+def table(result: Result, everything: bool = False) -> str:
+    """The Markdown table (`render.table`) and the attributions of the data sources."""
+    return render.table(result, _attributions(result), everything)
+
+
+def _screen() -> terminal.Screen:
+    """Width and colour of the terminal (https://no-color.org; on Windows only Windows Terminal
+    is known to read colour codes)."""
+    width = min(shutil.get_terminal_size().columns, WIDEST)
+    plain = os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb"
+    known = sys.platform != "win32" or "WT_SESSION" in os.environ
+    return terminal.Screen(width, colour=known and not plain)
 
 
 def in_house_queries(name: str) -> list[str]:
@@ -61,17 +78,22 @@ def main(argv: list[str] | None = None) -> None:
     """Entry point of the command line. On Ctrl-C or SIGTERM (for example from a time box): the
     child process groups (gh, Codex) are closed, no traceback is printed, stdout says
     INTERRUPTED (so that empty output is not taken for "no candidate"), the exit code is 130 or
-    143, and running network reads are not waited for."""
-    previous = signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
-    try:
-        _run(argv)
-    except KeyboardInterrupt:
-        _abort(INTERRUPT_EXIT)
-    finally:
-        signal.signal(signal.SIGTERM, previous)
+    143, and running network reads are not waited for. A closed terminal (SIGHUP) closes the
+    children too; nobody reads a message then, so the signal itself ends the command."""
+    _STOPPED.clear()
+    with close_children_on(*HANGUP):  # puts the handler of SIGTERM back too
+        signal.signal(signal.SIGTERM, lambda *_: _abort(TERMINATED_EXIT))
+        try:
+            _run(argv)
+        except KeyboardInterrupt:
+            _abort(INTERRUPT_EXIT)
 
 
 def _abort(code: int) -> None:
+    """Close the children and exit. A second signal before `ignore_stops` runs this again from
+    the start, inside the first run or instead of it: the exit code stays that of the first."""
+    code = _STOPPED.setdefault("code", code)
+    ignore_stops()
     kill_children()
     print(INTERRUPTED, flush=True)
     print("builtalready: interrupted", file=sys.stderr)
@@ -83,6 +105,7 @@ def _abort(code: int) -> None:
 def _run(argv: list[str] | None) -> None:
     parser = options.build_parser()
     args = parser.parse_args(argv)
+    options.join_words(parser, args)
     if args.exam or args.golden:  # measurements do not depend on configuration files
         with config.ignored():
             _measure(args)
@@ -156,17 +179,22 @@ def _with_defaults(
 
 
 def _print(results: list[Result], args: argparse.Namespace) -> None:
-    """Print the results as table or JSON and end with the exit code of an incomplete one."""
+    """Print the results as JSON, as a list for a person at a terminal, or as the table, and end
+    with the exit code of an incomplete one."""
     if args.json:
         output = [json_view.build(item, args.all) for item in results]
         print(json.dumps(output if args.in_house else output[0], ensure_ascii=False, indent=1))
+    elif sys.stdout.isatty() and not args.table:
+        screen = _screen()
+        views = (terminal.view(item, _attributions(item), screen, args.all) for item in results)
+        print("\n\n".join(views))
     else:
         print("\n\n".join(table(item, args.all) for item in results))
     if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
     if any(render.incomplete_reasons(item) for item in results):  # "could not look", not "none"
         print(
-            "builtalready: INCOMPLETE RESULT (exit 3); see the reasons above the table",
+            "builtalready: INCOMPLETE RESULT (exit 3); the first line of the result says why",
             file=sys.stderr,
         )
         sys.exit(INCOMPLETE_EXIT)

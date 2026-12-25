@@ -9,15 +9,15 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.infra import config, errors, paths, process_tree
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.llm import gemini_cli, limits, routing
-from builtalready.sources import embeddings
+from builtalready.sources import catalog, embeddings
 
-REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 WINDOWS_NOTE = (
     "Windows: there is no sandbox, so Claude gets no web tools (the web search runs with Codex "
     "only); a model CLI installed as a .cmd file (npm) gets no argument that cmd.exe could read "
@@ -38,8 +38,13 @@ class Step(NamedTuple):
 
 STEPS = (  # downloads first: the search gets better with every finished step
     Step("catalog", "builtalready.builders.catalog_builder", "main"),
-    Step(
-        "embeddings", "builtalready.builders.embedding_builder", "main", "fastembed", "embeddings"
+    Step(  # on request; it resumes an interrupted run and ends at once when nothing is missing
+        "embeddings",
+        "builtalready.builders.embedding_builder",
+        "main",
+        "fastembed",
+        "embeddings",
+        always=True,
     ),
     Step("fresh-catalog", "builtalready.builders.fresh_builder", "main", always=True),
     Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
@@ -65,7 +70,9 @@ def setup(argv: Sequence[str]) -> None:
     )
     parser.add_argument("--renew", action="store_true", help="rebuild the files that already exist")
     parser.add_argument(
-        "--embeddings", action="store_true", help="also build the embedding index of deep mode"
+        "--embeddings",
+        action="store_true",
+        help="also build the semantic index (search by meaning, quick and deep)",
     )
     parser.add_argument("--dry-run", action="store_true", help="only print the plan")
     args = parser.parse_args(argv)
@@ -77,8 +84,8 @@ def setup(argv: Sequence[str]) -> None:
     for step in steps:
         if step.package and importlib.util.find_spec(step.package) is None:
             errors.stop(
-                f"{step.file} needs {step.package}; install it with: uv tool install --force "
-                f"'builtalready[{step.extra}] @ {REPOSITORY}'"
+                f"{step.file} needs {step.package}; install it with: "
+                f"{errors.install_command(step.extra)}"
             )
         start = time.monotonic()
         getattr(importlib.import_module(step.module), step.function)([])
@@ -94,11 +101,17 @@ def _size(path: Path) -> int:
 
 
 def _file_state(file: paths.DataFile) -> dict[str, object]:
+    """Path, size and age of a file; for the fresh catalog also the age of its data, which is
+    older than the build. A folder of embeddings without a finished part counts as missing."""
     path = file.path()
-    state: dict[str, object] = {"name": file.name, "path": str(path), "exists": path.exists()}
-    if path.exists():
+    exists = embeddings.is_enabled() if file.name == "embeddings" else path.exists()
+    state: dict[str, object] = {"name": file.name, "path": str(path), "exists": exists}
+    if exists:
         age = (time.time() - path.stat().st_mtime) / 86_400
         state |= {"megabytes": round(_size(path) / 2**20, 1), "age_days": round(age, 1)}
+    if file.name == "fresh-catalog" and (day := catalog.snapshot_day(path)):
+        data_age = (datetime.now(UTC).date() - day).days
+        state |= {"data_date": day.isoformat(), "data_age_days": data_age}
     return state | {"description": file.description}
 
 
@@ -141,9 +154,8 @@ def status(argv: Sequence[str]) -> None:
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return
     for file in files:
-        detail = (
-            f"{file['megabytes']} MB, {file['age_days']} days old" if file["exists"] else "missing"
-        )
+        age = f"data {file['data_age_days']}" if "data_age_days" in file else file.get("age_days")
+        detail = f"{file['megabytes']} MB, {age} days old" if file["exists"] else "missing"
         print(f"{file['name']:<14} {detail:<26} {file['path']}")
     for entry in settings or [{"scope": "none", "path": f"(see {paths.CONFIG_VARIABLE})"}]:
         print(f"{'configuration':<14} {entry['scope']:<26} {entry['path']}")

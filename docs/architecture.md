@@ -48,7 +48,7 @@ sequenceDiagram
     P->>M: which of up to 85 candidates do the job? (name and description only)
     P->>S: package names of the first candidates (manifest, README, then the registry's side) and their container images
     P->>P: inside those that do the job and inside those that do a part, little-used repositories last
-    P->>U: table or JSON, with everything that was unavailable
+    P->>U: list (terminal), table (pipe) or JSON, with everything that was unavailable
 ```
 
 The order after the check: tools that do the job, then tools that do a part, then the others as they were. Inside each of
@@ -76,7 +76,9 @@ Without a model the semantic index (if it was built) takes part in the ranking i
    channels) are asked about by name and description; about 15 that help go on.
 4. **Judge.** They are shuffled and shown with their README, without stars or rank, 12 per call. For every condition the model
    must quote the candidate's own text. Code checks that the quote exists, that it talks about the condition and that it is not
-   negated; GitHub fields (license, topics, language) are checked directly.
+   negated; GitHub fields (license, topics, language) are checked directly. Topics are weaker than the judge: they prove
+   nothing that it called violated, even if its quote was rejected. If the judge reports a violation that the code cannot
+   confirm, the tool is not eliminated, but it cannot get `use` either.
 5. **Second look.** Open conditions and the first candidates that fit are checked again with the full README and the
    documentation (the first page in the repository, else the site that the README links to and the homepage). Well-used tools come first: their READMEs
    often leave the features to the documentation.
@@ -98,7 +100,8 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 
 ## Local files
 
-`builtalready status` shows them; `infra/paths.py` defines them.
+`builtalready status` shows them; `infra/paths.py` defines them. A failed or interrupted build leaves the old file in use, and
+only one build of a file runs at a time (`infra/build_lock.py`, the empty `.<file>.lock` next to it).
 
 | File | Content | Built by |
 |---|---|---|

@@ -8,11 +8,20 @@ import argparse
 import asyncio
 import json
 import sys
+import threading
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from builtalready.infra import errors
-from builtalready.infra.process import ProcessError, ProcessTimeout, run
+from builtalready.infra import errors, process_tree
+from builtalready.infra.process import (
+    STOP_SIGNALS,
+    ProcessError,
+    ProcessTimeout,
+    cancel,
+    cancellable,
+    close_children_on,
+    run,
+)
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -50,7 +59,7 @@ def build() -> "MCPServer":
         from mcp.server import MCPServer  # noqa: PLC0415  # an optional extra
         from mcp.server.mcpserver import Context  # noqa: PLC0415
     except ImportError:
-        errors.stop("this needs the extra `mcp`: uv tool install 'builtalready[mcp]'")
+        errors.stop(f"this needs the extra `mcp`: {errors.install_command('mcp')}")
     server = MCPServer("builtalready", instructions=INSTRUCTIONS)
 
     @server.tool(structured_output=False)
@@ -60,12 +69,18 @@ def build() -> "MCPServer":
         need: one line with the job and its conditions, e.g. "self-hosted uptime monitor with
         alerts to Matrix, must not need Docker". deep: also search the web and let a judge prove
         every condition with quotes (1-4 minutes instead of 10-30 seconds)."""
-        search = asyncio.create_task(asyncio.to_thread(call, arguments(need, deep)))
+        with cancellable(token := threading.Event()):  # the task copies the context
+            search = asyncio.create_task(asyncio.to_thread(call, arguments(need, deep)))
         seconds = 0
-        while not (await asyncio.wait([search], timeout=PULSE))[0]:
-            seconds += PULSE  # keeps clients from giving up on a long search
-            await context.report_progress(seconds, None, f"searching for {seconds} s")
-        return search.result()
+        try:
+            while not (await asyncio.wait([search], timeout=PULSE))[0]:
+                seconds += PULSE  # keeps clients from giving up on a long search
+                await context.report_progress(seconds, None, f"searching for {seconds} s")
+            return search.result()
+        finally:  # the SDK cancels this coroutine when the client cancels the call or is gone
+            if not search.done():
+                search.cancel()  # nobody reads the result
+                threading.Thread(target=cancel, args=(token,)).start()  # it waits
 
     @server.tool(structured_output=False)
     async def note_choice(tool: str, part: str = "", why: str = "") -> str:
@@ -79,10 +94,13 @@ def build() -> "MCPServer":
 
 
 def main(argv: Sequence[str]) -> None:
-    """Serve on standard input and output until the client closes them."""
+    """Serve on standard input and output until the client closes them. No search outlives the
+    server: a signal that ends it closes the running ones first."""
     parser = argparse.ArgumentParser(
         prog="builtalready mcp",
         description="MCP server on stdio. Example: claude mcp add builtalready -- builtalready mcp",
     )
     parser.parse_args(argv)
-    build().run()
+    process_tree.WAIT["seconds"] = process_tree.TERMINATION_WAIT + 1  # its children are searches
+    with close_children_on(*STOP_SIGNALS):
+        build().run()

@@ -35,7 +35,7 @@ FILES = {
         DataFile("needs", "BUILTALREADY_NEEDS", "needs.db",
                  "descriptions by other people (awesome lists, tldr, Debian)"),
         DataFile("embeddings", "BUILTALREADY_EMBEDDINGS", "embeddings-en",
-                 "embedding index of deep mode (optional)"),
+                 "semantic index: search by meaning (optional)"),
         DataFile("exam-history", "BUILTALREADY_EXAM_HISTORY", "exam-history.jsonl",
                  "results of earlier exams"),
         DataFile("history", "BUILTALREADY_HISTORY", "history.jsonl",

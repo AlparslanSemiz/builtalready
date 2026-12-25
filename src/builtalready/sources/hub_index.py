@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from builtalready.core import hub_text, ranking
-from builtalready.core.parsing import Candidate, empty_candidate, is_repo
+from builtalready.core.parsing import Candidate, counted, empty_candidate, is_repo
 from builtalready.core.recipe_text import github_name
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
@@ -147,6 +147,12 @@ def write(connection: sqlite3.Connection, part: str, hub: Hub, rows: list[hub_te
     connection.execute("INSERT OR REPLACE INTO done VALUES (?, ?, ?)", (part, len(rows), day))
 
 
+def has_rows(connection: sqlite3.Connection, part: str) -> bool:
+    """Whether the index holds rows of the part (a section exists only with its rows)."""
+    found = connection.execute("SELECT 1 FROM section WHERE part = ? LIMIT 1", (part,))
+    return found.fetchone() is not None
+
+
 def delete_part(connection: sqlite3.Connection, part: str) -> None:
     """Delete the rows, sections and done mark of a part. The caller commits."""
     connection.execute(
@@ -226,7 +232,7 @@ def candidate_list(
         attribution = [license_] if str(license_).startswith("CC-BY") else []
         candidates.append(candidate | {
             "text": f"{name} {description} {section}", "description": description or "?",
-            "sources": [_label(hub, section, stars, [f"{count} lists", *attribution])],
+            "sources": [_label(hub, section, stars, [counted(count, "list"), *attribution])],
             "in_catalog": stars is not None, "listed_in": count,
         })  # fmt: skip
     return candidates

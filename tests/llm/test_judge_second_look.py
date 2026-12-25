@@ -4,6 +4,8 @@ order before the judge, chunks, time box."""
 import json
 import re
 
+import pytest
+
 from builtalready.core import evidence, judging, spec_rules, verdict
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import pipeline
@@ -244,3 +246,89 @@ def test_well_used_tools_get_the_second_look_first():
     selected, asked = second_look._selection(candidates, conditions_, (labels, states))
     assert selected[0]["name"] == "o/known" and len(selected) == second_look.CANDIDATES
     assert asked == [2]
+
+
+@pytest.mark.parametrize(
+    ("looks", "expected"),
+    [
+        (("unknown", "unknown"), "met"),  # the topics prove it
+        (("unknown", "violated"), "unknown"),  # the judge denies it after the whole README
+        (("violated", "unknown"), "unknown"),  # the judge denied it in the first look
+    ],
+)
+def test_topics_overrule_the_judge_of_neither_look(with_model, monkeypatch, looks, expected):
+    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: "Windows? Ha.")
+    spec = spec_rules.from_input({"job": "link checker", "must": ["supports Windows"]})
+    listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
+    tool = {"name": "o/x", "description": "A link checker.", "topics": ["windows", "support"]}
+
+    def answer(state, asked):
+        checks = [
+            {"c": i, "s": "met", "q": "a link checker"}
+            if condition["type"] == "job"
+            else {"c": i, "s": state, "q": "no such text"}
+            for i, condition in enumerate(asked, 1)
+        ]
+        return {"items": [{"id": 1, "checks": checks, "why": ""}]}
+
+    first = answer(looks[0], [{"type": "job"}, {"type": "must"}])
+    judgment = verdict.judge_all([(1, tool)], listed, first)
+    found = {"query": "x", "spec": spec, "candidates": [tool]}
+    (_, states), note = second_look.run(
+        found, listed, judgment, lambda prompt: answer(looks[1], conditions(prompt))
+    )
+    assert note.startswith("second look: 1 candidates")
+    assert states["o/x"][2] == expected
+
+
+@pytest.mark.parametrize(
+    ("second", "label"),
+    [
+        (("violated", "Windows users are out of luck"), "job_proven"),
+        (("unknown", ""), "fit"),
+        (("met", "Windows support is available"), "fit"),
+    ],
+)
+def test_a_violation_that_the_second_look_cannot_prove_blocks_use(
+    with_model, monkeypatch, second, label
+):
+    readme = (
+        "Windows support is available for older releases. "
+        "Windows users are out of luck with the current release."
+    )
+    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: readme)
+    spec = spec_rules.from_input({"job": "link checker", "must": ["supports Windows"]})
+    listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
+    tool = {"name": "o/x", "description": "A link checker. Windows support is available."}
+    job = {"c": 1, "s": "met", "q": "a link checker"}
+
+    def answer(state, quote):
+        checks = [job, {"c": 2, "s": state, "q": quote}]
+        return {"items": [{"id": 1, "checks": checks, "why": ""}]}
+
+    first = answer("met", "Windows support is available")
+    judgment = verdict.judge_all([(1, tool)], listed, first)
+    found = {"query": "x", "spec": spec, "candidates": [tool]}
+    (labels, states), _ = second_look.run(found, listed, judgment, lambda _: answer(*second))
+    assert (labels["o/x"][0], states["o/x"][2]) == (label, "met")
+
+
+@pytest.mark.parametrize(
+    ("second", "left"),
+    [(("met", "Docker is not required"), []), (("unknown", ""), [2])],
+)
+def test_the_second_look_settles_a_dispute_only_with_proof(with_model, monkeypatch, second, left):
+    readme = "Docker is not required."
+    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: readme)
+    spec = spec_rules.from_input({"job": "link checker", "must_not": ["requires Docker"]})
+    listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
+    tool = {"name": "o/x", "description": "A link checker."}
+    said = [{"c": 1, "s": "met", "q": "a link checker"}, {"c": 2, "s": "violated", "q": "nowhere"}]
+    first = {"items": [{"id": 1, "checks": said, "why": ""}]}
+    judgment = verdict.judge_all([(1, tool)], listed, first)
+    assert tool["disputed"] == [2] and judgment[0]["o/x"][0] == "job_proven"
+    state, quote = second
+    again = {"items": [{"id": 1, "checks": [{"c": 1, "s": state, "q": quote}], "why": ""}]}
+    found = {"query": "x", "spec": spec, "candidates": [tool]}
+    second_look.run(found, listed, judgment, lambda _: again)
+    assert tool["disputed"] == left

@@ -130,7 +130,8 @@ def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, dep
     """The steps after the search: web search and judge (if asked for), today's measures, extra
     channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
     query = result["query"]
-    web_search.add(result, query, plan.web)  # `BUILTALREADY_WEB` or `--deep`; empty when off
+    # `BUILTALREADY_WEB` or `--deep`; `--no-model` keeps the need away from the web models too
+    web_search.add(result, query, None if plan.off else plan.web, plan.off)
     enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
     result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
     judged = not plan.off and need_spec.is_enabled(plan.deep)
@@ -184,7 +185,8 @@ def _score(result: Result) -> None:
 
 def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     """Search counts, GitHub allowance (one reason), the warning for a non-English query without a
-    model, and the reasons why the result is incomplete."""
+    model, whether stated conditions stayed unchecked, and the reasons why the result is
+    incomplete."""
     if budget["used"] or budget["skipped"]:
         result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
     github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
@@ -192,6 +194,10 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
+    spec = result.get("spec") or {}
+    stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
+    if "judge" not in result and stated:
+        result["conditions_checked"] = False
     result["incomplete_reasons"] = render.incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result

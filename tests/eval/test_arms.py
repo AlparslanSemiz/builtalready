@@ -124,6 +124,18 @@ def test_a_failed_model_makes_baselines_unmeasured_and_is_asked_again_after_forg
     assert suggestion["asked"] == [(SENTENCE, True), (SENTENCE, True)]
 
 
+def test_forget_drops_the_oracle_arm_of_the_question_too(suggestion):
+    """An unmeasured oracle arm was reported as retried, but the retry got the kept result."""
+    calls: list = []
+    o = meter(suggestion, calls)
+    for text in (SENTENCE, SENTENCE, "other"):
+        o.result(arms.ORACLE, text, {"job": "x"})
+    o.forget(SENTENCE)
+    for text in (SENTENCE, "other"):
+        o.result(arms.ORACLE, text, {"job": "x"})
+    assert [text for text, _ in calls] == [SENTENCE, "other", SENTENCE]
+
+
 def test_product_and_baselines_share_one_suggestion_and_fresh_counts_the_product_too(suggestion):
     """`--fresh-model` applies to the first (and only) suggestion call. The product arm does not
     call the model again; it gets the same suggestion as the baselines. The fresh counter also

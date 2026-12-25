@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from builtalready.infra import disk_cache, paths
 from builtalready.infra.net import Unavailable, read_json
+from builtalready.llm.codex_cli import OFF_SCHEMA
 
 DEFAULT_S, MAX_S, RECHECK_S = 15 * 60, 7 * 24 * 3600, 3600
 JUST_PAST = timedelta(minutes=5)  # a clock time this little ago is the limit's end, not tomorrow
@@ -70,6 +71,10 @@ def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) ->
     """Short note for a failed call (only its class and HTTP status, e.g. "claude 1 (HTTP 529)",
     never the raw message).
     On a usage limit the family is marked full until the end, and the note gives the end."""
+    if message.startswith(
+        OFF_SCHEMA
+    ):  # an answer came; the rest quotes the model, not the provider
+        return OFF_SCHEMA
     full = bool(quota and (quota.get("percent") or 0) >= 100)  # Claude's quota event
     if not (full or LIMIT.search(message)):
         status = STATUS.search(message)

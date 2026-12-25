@@ -271,6 +271,7 @@ class ResultView(TypedDict):
     models: NotRequired[Models]
     searches: NotRequired[Searches]
     spec: NotRequired[Spec]
+    conditions_checked: NotRequired[bool]
     assumptions: NotRequired[list[Assumption]]
     web: NotRequired[Web]
     judge: NotRequired[Judge]

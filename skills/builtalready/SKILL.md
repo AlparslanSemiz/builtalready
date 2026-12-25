@@ -29,8 +29,8 @@ command per need, without loops or variables; several commands can run at the sa
    of it: an app for incoming invoices is a document manager plus one script.
 2. **Then the parts** that are left (login, queue, search, editor, deployment …). `--deep` for what you will build on, quick
    search for small helpers. Put the project's conditions into the need: language, license, self-hosted, what must not be
-   used. If the repository has a `builtalready.toml`, it already adds its language, platform and license rules to every
-   search (the field `defaults` shows them); other conditions still belong in the need.
+   used. If the repository has a `builtalready.toml`, a deep search adds its language, platform and license rules; a quick
+   search only lists them (`defaults`), so repeat them in its need.
 3. **Check that they fit together** (versions, language, data formats) with a small trial.
 4. **Connect them.** Our own code is glue. Write a part yourself only if nothing fits, and note in one sentence what you
    searched for and why nothing fit.
@@ -48,6 +48,8 @@ command per need, without loops or variables; several commands can run at the sa
 
 `candidates` are ranked; look at the first three. Stars alone decide nothing: read `last_push`, `license`, `usage`,
 `listed_in` and `quality_notes` together. A tool that you know and miss in the list deserves its own search by name.
+`conditions_checked: false`: nobody checked the conditions in your need. Check them in the README, or repeat with `--deep`,
+before you build on the tool.
 
 | `judge.verdict` (deep) | What to do |
 |---|---|

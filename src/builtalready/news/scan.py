@@ -7,7 +7,7 @@ independent source). Live metrics come in batches through GraphQL (`github_batch
 the user cache; a broken record is ignored). Two outputs: new repositories that match a stored
 `[[in_house]]` query of the registry ("an existing tool may be out now") and the best `FIRST`
 overall. It does not ask a model; `--json` is for agents. Exit code: 0 complete, 3 incomplete
-(a source or a metric failed), 1 no source could be read."""
+(a source or a metric failed), 1 no source could be read, 2 the output file cannot be written."""
 
 import argparse
 import functools
@@ -111,21 +111,14 @@ def _candidates(
 
 
 def scan(days: int, now: datetime) -> dict[str, Any]:
-    """Full run: the result dictionary (ready for JSON); what is shown goes to the seen record."""
+    """Full run: the result dictionary (ready for JSON). `remember` it once it was shown."""
     today, read = now.date(), _read(days, now)
     remaining, rejected, unmeasured = _candidates(read, today)
     seen, seen_note = read_seen()
-    limit = (today - timedelta(days=SEEN_DAYS)).isoformat()  # older entries are forgotten
-    seen = {key: value for key, value in seen.items() if value >= limit}
+    seen = _recent(seen, today)
     new = [candidate for candidate in remaining if candidate["name"].lower() not in seen]
     in_house = registry.load()["in_house"]
     relevance = rules.relevant_to(new, in_house, remote_search.dictionary())
-    best = rules.rank_all(new, today)[:FIRST]
-    shown = {candidate["name"].lower() for candidate in best} | {
-        hit["name"].lower() for hit in relevance
-    }
-    seen |= dict.fromkeys(shown, today.isoformat())
-    write_note = disk_cache.write(seen_path(), json.dumps({"seen": seen}, sort_keys=True))
     outside = [
         tool
         for outcome in read.values()
@@ -140,10 +133,25 @@ def scan(days: int, now: datetime) -> dict[str, Any]:
         "unmeasured": unmeasured,
         "previously_shown": len(remaining) - len(new),
         "relevant": relevance,
-        "best": best,
+        "best": rules.rank_all(new, today)[:FIRST],
         "outside_github": outside,
-        "notes": [note for note in (seen_note, write_note) if note],
+        "notes": [seen_note] if seen_note else [],
     }
+
+
+def _recent(seen: dict[str, str], today: date) -> dict[str, str]:
+    """The entries of the last `SEEN_DAYS` days; older ones are forgotten."""
+    limit = (today - timedelta(days=SEEN_DAYS)).isoformat()
+    return {key: value for key, value in seen.items() if value >= limit}
+
+
+def remember(result: dict[str, Any]) -> str:
+    """Add the tools of a result to the seen record. Call it after the output was written: a tool
+    that nobody saw must come again. Returns a note if the record cannot be written."""
+    seen = _recent(read_seen()[0], date.fromisoformat(result["date"]))
+    shown = {tool["name"].lower() for tool in (*result["best"], *result["relevant"])}
+    seen |= dict.fromkeys(shown, result["date"])
+    return disk_cache.write(seen_path(), json.dumps({"seen": seen}, sort_keys=True))
 
 
 def _source_summary(read: dict[str, feeds.FeedResult | str], rejected: Counter) -> dict[str, dict]:
@@ -224,6 +232,18 @@ def markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines + [f"\nNote: {free_text(note)}" for note in result["notes"]]) + "\n"
 
 
+def _show(text: str, output: Path | None) -> None:
+    """Write to the file, or to standard output; a file that cannot be written ends the run."""
+    if output is None:
+        sys.stdout.write(text)
+        sys.stdout.flush()  # a closed pipe fails here, before the tools count as shown
+        return
+    try:
+        output.write_text(text, encoding="utf-8")
+    except OSError as error:
+        errors.stop(f"cannot write {output}: {error.strerror}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Command line; the output goes to stdout or to the file of `--output`."""
     parser = argparse.ArgumentParser(
@@ -240,12 +260,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--output", type=Path, help="write the output to this file")
     args = parser.parse_args(argv)
-    result = sanitize_data(scan(args.days, datetime.now(UTC)))
+    if args.output and not args.output.parent.is_dir():  # said before the scan, not after it
+        errors.stop(f"cannot write {args.output}: no folder {args.output.parent}")
+    found = scan(args.days, datetime.now(UTC))
+    result = sanitize_data(found)
     text = json.dumps(result, ensure_ascii=False, indent=1) if args.json else markdown(result)
-    if args.output:
-        args.output.write_text(text, encoding="utf-8")
-    else:
-        sys.stdout.write(text)
+    _show(text, args.output)
+    if note := remember(found):
+        print(f"builtalready: seen items: {note}", file=sys.stderr)
     failed = [source for source in result["sources"].values() if source["failed"]]
     if len(failed) == len(SOURCES):
         sys.exit(1)

@@ -2,7 +2,8 @@
 
 The judge's answer becomes evidence (`judging`), candidates are ranked again and the verdict comes
 from code, not from what the model says:
-- `use`: one candidate has proof for the job AND every stated must, and no stated violation.
+- `use`: one candidate has proof for the job AND every stated must, and no stated violation,
+  not even one that the judge reports without proof (`disputes`).
   An exclusion that a text never mentions stays open, so the line says "every stated
   requirement", never "condition", and names the open exclusions of the first candidate;
 - `verify`: a candidate is proven to do the job but a stated must is unknown (the header names the
@@ -18,10 +19,11 @@ from code, not from what the model says:
   candidate does not break coverage.
 """
 
+from collections.abc import Collection
 from datetime import date
 from typing import Any, NamedTuple
 
-from builtalready.core import evidence, judging, proof
+from builtalready.core import disputes, evidence, judging, proof
 from builtalready.core.coverage import missing_sources
 from builtalready.core.output_types import Verdict
 from builtalready.core.packages import advisory_note
@@ -66,7 +68,12 @@ def judge_all(
         if candidate is None or candidate["name"] in labels:
             continue
         states[candidate["name"]] = judging.proven(candidate, conditions, item["checks"])
-        labels[candidate["name"]] = judging.label(conditions, states[candidate["name"]])
+        candidate["disputed"] = proof.disputed(
+            candidate, conditions, item["checks"], states[candidate["name"]]
+        )
+        labels[candidate["name"]] = judging.label(
+            conditions, states[candidate["name"]], candidate["disputed"]
+        )
         candidate["evidence"] = proof.of(
             candidate, conditions, item["checks"], states[candidate["name"]]
         )
@@ -76,9 +83,15 @@ def judge_all(
     return labels, states
 
 
-def details(name: str, conditions: list[Condition], states: dict[int, str]) -> dict[str, Any]:
+def details(
+    name: str,
+    conditions: list[Condition],
+    states: dict[int, str],
+    disputed: Collection[int] = (),
+) -> dict[str, Any]:
     """Split the first candidate's conditions into proven, unknown and violated, plus what to
-    verify (unknown stated musts and suspect or conflicting exclusions)."""
+    verify (unknown stated musts, suspect or conflicting exclusions and what the judge
+    disputes)."""
     bucket = {
         "met": "proven",
         "unknown": "unknown",
@@ -92,7 +105,8 @@ def details(name: str, conditions: list[Condition], states: dict[int, str]) -> d
     texts = [condition["text"] for condition in conditions]
     exclusions = judging.stated_exclusions(conditions)
     musts = judging.stated_requirements(conditions)
-    result["verify"] = [texts[i - 1] for i in musts if states[i] == "unknown"]
+    result["verify"] = [texts[i - 1] for i in musts if states[i] == "unknown" and i not in disputed]
+    result["verify"] += [f"{texts[i - 1]} ({disputes.NOTE})" for i in sorted(disputed)]
     result["verify"] += [
         f"{texts[i - 1]} (GitHub's language field says so; it was excluded)"
         for i in exclusions
@@ -103,7 +117,9 @@ def details(name: str, conditions: list[Condition], states: dict[int, str]) -> d
         for i, state in states.items()
         if state == evidence.CONFLICT
     ]
-    result["exclusions_unknown"] = [texts[i - 1] for i in exclusions if states[i] == "unknown"]
+    result["exclusions_unknown"] = [
+        texts[i - 1] for i in exclusions if states[i] == "unknown" and i not in disputed
+    ]
     return result
 
 
@@ -142,11 +158,13 @@ def conclude(
     plain_labels = {name: label for name, (label, _) in labels.items()}
     musts = judging.stated_requirements(conditions)
     doubts = [*musts, *judging.stated_exclusions(conditions)]
+    disputed = {tool["name"]: tool.get("disputed", ()) for tool in result["candidates"]}
     standing = {
         name: (
             label,
             sum(states[name][i] == "unknown" for i in musts)
-            + sum(states[name][i] in (evidence.SUSPECT, evidence.CONFLICT) for i in doubts),
+            + sum(states[name][i] in (evidence.SUSPECT, evidence.CONFLICT) for i in doubts)
+            + sum(states[name][i] != "unknown" or i not in musts for i in disputed.get(name, ())),
         )
         for name, label in plain_labels.items()
     }
@@ -175,7 +193,9 @@ def conclude(
                "coverage": coverage_, "labels": plain_labels}  # fmt: skip
     if leading is None:
         return summary
-    details_ = details(leading["name"], conditions, states[leading["name"]])
+    details_ = details(
+        leading["name"], conditions, states[leading["name"]], leading.get("disputed", ())
+    )
     if decision == "use" and plain_labels[leading["name"]] != "fit":
         fits = [name for name, label in plain_labels.items() if label == "fit"]
         summary["verdict"], details_["fit_but_neglected"] = "verify", fits

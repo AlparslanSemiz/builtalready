@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "builtalready/schemas/config.json",
-  "title": "Defaults of every search (builtalready.toml in a project, config.toml of the user); docs/configuration.md. A project file is data from outside: only these keys, closed values, and no free text (must, must_not; core/defaults.py). A pattern ends with (?![\\s\\S]), not $: $ also accepts a final line break",
+  "title": "Defaults for searches: the registry in every one, the rest checked in a deep search and only listed in a quick one (builtalready.toml in a project, config.toml of the user); docs/configuration.md. A project file is data from outside: only these keys, closed values, and no free text (must, must_not; core/defaults.py). A pattern ends with (?![\\s\\S]), not $: $ also accepts a final line break",
   "type": "object",
   "additionalProperties": false,
   "properties": {

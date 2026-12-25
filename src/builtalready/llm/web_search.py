@@ -70,8 +70,8 @@ def deep(enabled: bool) -> str | None:
 
 def families(requested: str | None = None) -> tuple[str, ...]:
     """Families in order (`choice`): Codex then Claude for auto and both; a named family alone;
-    empty if none (web off)."""
-    selected = choice(requested)
+    empty if none (web off, or `BUILTALREADY_NO_MODEL`: the web search is a model call)."""
+    selected = "" if os.environ.get("BUILTALREADY_NO_MODEL") else choice(requested)
     return AUTO if selected in ("auto", BOTH) else (selected,) if selected in ASKERS else ()
 
 
@@ -236,11 +236,12 @@ def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[
     return state | {"candidates": verified, "incomplete": False, "note": note}
 
 
-def add(result: dict[str, Any], need: str, requested: str | None = None) -> None:
+def add(result: dict[str, Any], need: str, requested: str | None = None, off: bool = False) -> None:
     """With web on (`families`), fuse the verified candidates into the list with RRF (equal
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
-    search is unavailable the result is incomplete. Does nothing when off."""
-    if not (order := families(requested)):
+    search is unavailable the result is incomplete. Does nothing when off (`off`: the model
+    path is off, which `BUILTALREADY_WEB` does not override)."""
+    if off or not (order := families(requested)):
         return
     try:
         web = generate(build_prompt(need, result.get("spec")), order, choice(requested) == BOTH)

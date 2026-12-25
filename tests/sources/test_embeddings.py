@@ -93,6 +93,37 @@ def test_an_empty_index_is_downloaded_and_an_old_part_is_shrunk(env, monkeypatch
     assert _names(embeddings.scan("pdf", 2)) == ["a/pdfcut", "b/picture"]
 
 
+def test_an_interrupted_unpacking_is_resumed_without_a_second_download(env, monkeypatch):
+    embedding_builder.main([])
+    good = (env / "p-0000.npz").read_bytes()
+    (env.parent / "p-0000.npz").write_bytes(good)
+    with tarfile.open(env / "download.tar.gz", "w:gz") as tar:
+        tar.add(env.parent / "p-0000.npz", "p-0000.npz")
+    (env / "p-0000.npz").unlink()
+
+    def cut(_tar, folder, **_):
+        folder.mkdir(exist_ok=True)
+        (folder / "p-0000.npz").write_bytes(good[:200])
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(tarfile.TarFile, "extractall", cut)
+        embedding_builder.main([])
+    assert not embeddings.is_enabled()  # no torn part where the search reads
+    (env / "p-0000.npz").write_bytes(good[:200])  # what an earlier version left behind
+    embedding_builder.main([])
+    assert [f.name for f in env.iterdir()] == ["p-0000.npz"]
+    assert (env / "p-0000.npz").read_bytes() == good
+
+
+def test_a_torn_temporary_file_of_an_earlier_version_is_no_part(env):
+    env.mkdir()
+    (env / "p-0000.partial.npz").write_bytes(b"PK cut")
+    assert not embeddings.is_enabled()
+    embedding_builder.main([])
+    assert _names(embeddings.scan("pdf", 2)) == ["a/pdfcut", "b/picture"]
+
+
 def test_without_an_index_the_channel_stays_closed_even_in_deep(env):
     with pytest.raises(NotApplicable, match="no embedding index"):
         embeddings.scan("pdf", 2)
@@ -147,3 +178,11 @@ def test_the_quick_search_does_not_load_the_embedding_packages():
         "print([m for m in ('numpy', 'fastembed') if m in sys.modules])"
     )
     assert run([sys.executable, "-c", code], timeout=60).strip() == "[]"
+
+
+def test_a_broken_catalog_closes_the_channel_and_does_not_stop_the_search(env, monkeypatch):
+    embedding_builder.main([])
+    monkeypatch.setattr(embeddings, "search", lambda *_: [1])
+    catalog.catalog_path().write_bytes(b"x" * 5000)
+    with pytest.raises(NotApplicable, match="broken catalog"):
+        embeddings.scan("pdf", 2)

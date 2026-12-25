@@ -23,8 +23,9 @@ GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?
 LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 # Unicode categories control (Cc: C0, C1; ESC, CSI, OSC) and format (Cf: zero width, direction
 # overrides and isolates, BOM, soft hyphen, Arabic letter mark) never reach output (`sanitize`):
-# no invisible text, no direction tricks. ZWNJ and ZWJ stay only between `SIDE_CATEGORY` chars.
-DELETED_CATEGORIES, JOINER = frozenset({"Cc", "Cf"}), frozenset({"\u200c", "\u200d"})
+# no invisible text, no direction tricks; a lone surrogate (Cs) cannot even be written as UTF-8.
+# ZWNJ and ZWJ stay only between `SIDE_CATEGORY` chars.
+DELETED_CATEGORIES, JOINER = frozenset({"Cc", "Cf", "Cs"}), frozenset({"\u200c", "\u200d"})
 SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and skin tone (prefixes)
 # table columns; "?" when unknown
 METRICS = ("stars", "last_push", "last_release", "license", "usage", "open_issues", "owner",
@@ -156,13 +157,19 @@ def _side_ok(text: str, i: int) -> bool:
     return 0 <= i < len(text) and unicodedata.category(text[i]).startswith(SIDE_CATEGORY)
 
 
+def well_formed(text: str) -> str:
+    """Replace lone surrogates by `?`: JSON can carry them (`"\\ud800"`), UTF-8 cannot."""
+    return text.encode("utf-8", "replace").decode()
+
+
 def sanitize(text: object) -> str:
     """Clean outside text before output; the one shared filter for the table, JSON, exam report,
-    errors and stderr. Line breaks and tabs become spaces; other characters in
-    `DELETED_CATEGORIES` are dropped, so no terminal escape (such as an OSC 52 clipboard write)
-    or invisible format character is printed. Only ZWNJ and ZWJ stay, and only between letters,
-    marks or emoji in the original text (family emoji, Persian spelling); safety comes first."""
-    plain = re.sub(r"[\t\n\r]", " ", str(text))
+    errors and stderr. Tabs and line breaks (U+2028 and U+2029 too) become spaces; other
+    characters in `DELETED_CATEGORIES` are dropped, so no terminal escape (such as an OSC 52
+    clipboard write) or invisible format character is printed. Only ZWNJ and ZWJ stay, and only
+    between letters, marks or emoji in the original text (family emoji, Persian spelling); safety
+    comes first."""
+    plain = re.sub(r"[\t\n\r\u2028\u2029]", " ", str(text))
     if plain.isascii() and plain.isprintable():
         return plain
     return "".join(
@@ -194,6 +201,11 @@ def sanitize_data(data: Any) -> Any:  # JSON-like data (dict, list, number, text
     if isinstance(data, list | tuple):
         return [sanitize_data(value) for value in data]
     return data
+
+
+def counted(number: int, noun: str) -> str:
+    """Return "1 list", "2 lists"."""
+    return f"{number:,} {noun}{'' if number == 1 else 's'}"
 
 
 def small(text: str) -> str:

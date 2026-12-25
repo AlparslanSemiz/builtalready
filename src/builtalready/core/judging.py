@@ -16,12 +16,12 @@ import hashlib
 import itertools
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import Any
 
-from builtalready.core import evidence, github_facts, quality
-from builtalready.core.parsing import Candidate, paragraphs
+from builtalready.core import disputes, evidence, github_facts, quality
+from builtalready.core.parsing import Candidate, paragraphs, well_formed
 from builtalready.core.spec_rules import Condition, Spec
 
 POOL, README_MAX, FULL_README, HEAD_README = 25, 1200, 14_000, 5_000  # plain characters
@@ -29,7 +29,6 @@ PARAGRAPH = ". "  # ends a clause, so a quote or a negation does not reach into 
 SCAN_MAX = 300_000  # characters of a README that are looked at
 EXTRA_MAX = 3500  # characters of extra evidence for a short README (list text, homepage)
 DOCS_MAX, DOCS_HEAD = 4000, 1000  # characters of the documentation's first page (second look)
-TEXT_FIELDS = ("description", "readme", "homepage_and_lists", "docs")  # quotes: only from these
 LIMIT_MAX, QUOTE_ROW = 400, 20  # characters: total of limitation sentences; shortest line
 LIMITATION = re.compile(
     r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
@@ -82,7 +81,7 @@ def candidate_data(candidate: Candidate) -> dict[str, Any]:
     readme = candidate.get("judge_readme") or candidate.get("readme_intro") or ""
     readme_max = int(candidate.get("readme_max") or README_MAX)  # the full README on a second look
     extra = str(candidate.get("extra_evidence") or "")[:EXTRA_MAX]
-    return {
+    data = {
         "name": candidate["name"],
         "description": "" if description == "?" else description[:300],
         "topics": list(candidate.get("topics") or [])[:15],
@@ -91,6 +90,7 @@ def candidate_data(candidate: Candidate) -> dict[str, Any]:
         **({"homepage_and_lists": extra} if extra else {}),
         **({"docs": candidate["docs"][:DOCS_MAX]} if candidate.get("docs") else {}),
     }
+    return {key: well_formed(text) if isinstance(text, str) else text for key, text in data.items()}
 
 
 def limitations(text: str) -> str:
@@ -174,11 +174,11 @@ def proven(
 ) -> dict[int, str]:
     """Return the proven state per condition. A met/violated counts if its quote passes the rules
     and direction table in the candidate's description or README (`evidence.directed`). Language,
-    license and build exclusions ("built with Electron") come from GitHub fields; a must without
-    README proof can come from GitHub topics (`evidence.topic_satisfies`). All else is
-    "unknown"."""
+    license and build exclusions ("built with Electron") come from GitHub fields; what the README
+    leaves open can come from GitHub topics, but not against the judge
+    (`github_facts.weaker_state`). All else is "unknown"."""
     data = candidate_data(candidate)
-    haystack = evidence.text(*(data.get(entry, "") for entry in TEXT_FIELDS))
+    haystack = evidence.text(*(data.get(entry, "") for entry in evidence.TEXT_FIELDS))
     states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
     for check in checks:
         if check["c"] not in states:
@@ -189,6 +189,7 @@ def proven(
             and evidence.text_mentions(entry["text"], haystack)
         ):
             states[check["c"]] = check["s"]
+    said = disputes.claims(conditions, checks, data)
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
             states[i] = github_facts.language_state(entry["value"], data["language"])
@@ -198,18 +199,10 @@ def proven(
             )
         ):
             states[i] = from_license
-        elif entry["kind"] == "must_not" and states[i] == "unknown":  # README proof comes first
-            states[i] = github_facts.build_state(entry["text"], data["language"], data["topics"])
-        elif entry["kind"] == "must" and states[i] == "unknown":
-            states[i] = (
-                "met" if evidence.topic_satisfies(entry["text"], data["topics"]) else "unknown"
+        elif states[i] == "unknown":  # README proof comes first
+            states[i] = github_facts.weaker_state(
+                entry, data["language"], data["topics"], said.get(i)
             )
-        elif (
-            entry["kind"] == "job"
-            and states[i] == "unknown"
-            and evidence.topic_is_job(entry["text"], data["topics"])
-        ):
-            states[i] = "met"
     return states
 
 
@@ -231,14 +224,16 @@ def stated_exclusions(conditions: list[Condition]) -> list[int]:
     ]
 
 
-def label(conditions: list[Condition], states: dict[int, str]) -> tuple[str, int]:
+def label(
+    conditions: list[Condition], states: dict[int, str], disputed: Collection[int] = ()
+) -> tuple[str, int]:
     """Return (label, number of musts proven, job included). Labels: `eliminated` (a stated
     condition is proven violated; a job violation never eliminates, `evidence.eliminates`), `fit`
-    (job and every stated must proven, no suspect or conflicting exclusion), `job_proven` (job
-    proven, others missing), `assumption_violated` (job not proven; an assumption or the job is
-    violated: demotes), `partial` (job not proven, a must proven), `unknown` (no proof). A violated
-    assumption does not demote a candidate with a proven job; an assumed must does not block
-    "use"."""
+    (job and every stated must proven, no suspect or conflicting exclusion, nothing `disputed`),
+    `job_proven` (job proven, others missing), `assumption_violated` (job not proven; an assumption
+    or the job is violated: demotes), `partial` (job not proven, a must proven), `unknown` (no
+    proof). A violated assumption does not demote a candidate with a proven job; an assumed must
+    does not block "use"."""
     violated = [conditions[i - 1] for i, state in states.items() if state == "violated"]
     eliminating = [
         condition
@@ -257,6 +252,7 @@ def label(conditions: list[Condition], states: dict[int, str]) -> tuple[str, int
             states[i] in (evidence.SUSPECT, evidence.CONFLICT)
             for i in stated_exclusions(conditions)
         )
+        complete = complete and not disputed
         return ("fit" if complete else "job_proven"), satisfied
     if violated:
         return "assumption_violated", satisfied

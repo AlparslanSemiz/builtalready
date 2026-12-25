@@ -18,7 +18,7 @@ RESULT_FIELDS = (
     "schema_version", "query", "candidates", "candidates_total", "incomplete",
     "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
     "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
-    "assumptions", "web", "judge", "defaults",
+    "conditions_checked", "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",

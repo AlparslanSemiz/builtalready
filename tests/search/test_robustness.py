@@ -59,6 +59,14 @@ def fake_network(monkeypatch, fetch=None, items=None):
     monkeypatch.setattr(remote_search, "fetch", fetch or absent)
 
 
+def test_a_lone_surrogate_in_json_is_replaced():
+    r"""JSON can carry "\ud800", UTF-8 cannot: the text went on into prompts and files."""
+    assert net.read_json(r'{"a": "x\ud800y", "b": "\ud83d\ude00"}') == {
+        "a": "x?y",
+        "b": "\U0001f600",
+    }
+
+
 def test_deeply_nested_json_drops_the_source_not_the_run(monkeypatch):
     with pytest.raises(Unavailable, match="JSON"):
         net.read_json("[" * 100_000)
@@ -248,12 +256,12 @@ def test_without_candidates_an_unavailable_source_makes_the_result_incomplete(mo
         (["--json no such option"], "a query cannot start with '--'"),
         ([QUERY, "--area", "\x1b]52;c;eA==\x07\u202earea"], "unknown area: ]52;c;eA==area "),
         ([QUERY, "--bad\x1b]52;c;eA==\x07"], "unrecognized arguments: --bad]52;c;eA=="),  # X11
-        ([QUERY, "extra\x1b[31m"], "unrecognized arguments: extra[31m"),
+        ([QUERY, "extra\x1b[31m"], "in quotes: markdown link checker extra[31m"),
     ],
 )
 def test_command_rejects_bad_input(argv, message, capsys):
     """The error message reflects the user text sanitized (no control or format characters),
-    and so does the own message of argparse (unknown option, extra argument)."""
+    and so does the own message of argparse (unknown option)."""
     with pytest.raises(SystemExit) as exit_info:
         find.main(argv)
     error = capsys.readouterr().err

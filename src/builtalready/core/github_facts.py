@@ -2,9 +2,17 @@
 building and license. These fields are exact data, so no quote from the README is needed."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any, NamedTuple
 
-from builtalready.core.evidence import MEANINGFUL_MIN, NEGATED, SUSPECT, words_of
+from builtalready.core.evidence import (
+    MEANINGFUL_MIN,
+    NEGATED,
+    SUSPECT,
+    topic_is_job,
+    topic_satisfies,
+    words_of,
+)
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
@@ -33,6 +41,21 @@ LANGUAGES = frozenset(
      "haskell", "elixir", "dart", "shell", "bash"}
 )  # fmt: skip
 
+# the named thing after "built with": one name ("Electron", "the Electron framework"), not a
+# description of a kind of thing ("a cloud service", "another database"); after "a" only a
+# capital letter tells the two apart ("an Electron shell")
+FRAMEWORK = re.compile(
+    r"\s*(?:top of\s+)?(?:the\s+|an?\s+(?=[A-Z]))?([\w.-]+?)"
+    r"(?:\s+(?:framework|library|toolkit|runtime|engine|platform|shell|wrapper))?[\s.;]*"
+)
+
+
+def _frameworks(text: str) -> set[str]:
+    """Return the names in "Electron, Tauri and the Qt framework": each one breaks an exclusion."""
+    parts = map(FRAMEWORK.fullmatch, re.split(r"(?:,\s|\b(?:and|or)\s)+", text))
+    names = {part[1].casefold() for part in parts if part}
+    return {name for name in names if len(name) >= MEANINGFUL_MIN} - LANGUAGES
+
 
 def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     """Decide an excluded way of building. A named framework (not a language) in the GitHub
@@ -42,9 +65,7 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     if not (build := BUILD.search(text)):
         return "unknown"
     following = {word.strip(".,;") for word in text[build.end() :].casefold().split()}
-    if {word for word in following - LANGUAGES if len(word) >= MEANINGFUL_MIN} & {
-        topic.casefold() for topic in topics
-    }:
+    if _frameworks(text[build.end() :]) & {topic.casefold() for topic in topics}:
         return "violated"
     same_language = any(
         _language(word) == _language(str(language or "")) for word in following & LANGUAGES
@@ -52,40 +73,128 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
     return SUSPECT if same_language else "unknown"
 
 
+def weaker_state(
+    condition: Mapping[str, str], language: object, topics: Sequence[str], said: str | None
+) -> str:
+    """The state that GitHub's topics and language give a condition without README proof. They are
+    weaker than the judge, who read the text: they prove nothing against what it said
+    (`disputes.claims`), even if its quote failed the rules."""
+    kind, text = condition["kind"], condition["text"]
+    if kind == "must_not":
+        state = build_state(text, language, topics)
+        return "unknown" if (state, said) == ("violated", "met") else state
+    satisfies = topic_is_job if kind == "job" else topic_satisfies
+    return "met" if said != "violated" and satisfies(text, topics) else "unknown"
+
+
 # License conditions come from GitHub's license field (SPDX identifier) and from nothing else.
-LICENSE_FAMILY = re.compile(
-    r"(agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl)(?=v?\d|[^a-z]|$)"
+FAMILIES = "agpl|lgpl|gpl|mit|apache|bsd|mpl|isc|unlicense|zlib|0bsd|cc0|wtfpl|eupl|epl"
+LATER = "or-later"
+LICENSE = re.compile(  # "Apache-2.0", "apache license 2", "3-clause BSD", "GPLv2 or later"
+    rf"(?<![a-z0-9])(?:(?P<clauses>\d)[ -]clause )?(?P<family>{FAMILIES})(?=v?\d|[^a-z]|$)"
+    r"(?: licen[cs]e)?(?:[ -]?(?:version |v)?(?P<version>\d+(?:\.\d+)*))?(?:[ -]clause)?"
+    r"(?P<suffix>\+|[ -]or[ -]later|-[a-z][\w-]*)?"
 )
+COMPOUND = re.compile(r"\b(?:AND|WITH)\b")  # SPDX operators, always in capitals
+PACKAGE_RECORD = " (package record)"  # the license comes from the package, not from GitHub
 FREE = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
 COPYLEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
 OPEN_SOURCE = re.compile(r"\b(?:open[- ]source|foss|libre)\b", re.I)
 CLOSED_SOURCE = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
+# A condition is a license statement only if it has no other words: "supports open source models",
+# "requires a proprietary API key" and "detects GPL dependencies" are not about the tool's license.
+STATEMENT_WORDS = frozenset(
+    {"license", "licensed", "licenses", "licence", "licenced", "licences", "under", "a", "an",
+     "the", "or", "and", "any", "no", "not", "is", "be", "must", "only", "free", "open", "source",
+     "foss", "libre", "osi", "approved", "closed", "proprietary", "permissive", "liberal",
+     "copyleft", "strong", "weak", "such", "as", "like", "software", "project", "tool", "code",
+     "released", "distributed", "available", "usable", "in", "product", "products", "gnu", "style",
+     "version", "clause", "later", *NEGATED}
+)  # fmt: skip
+REQUIRING = frozenset(
+    {"require", "requires", "required", "requiring", "need", "needs", "needed", "mandatory"}
+)
+# with these words it is a license ("GPL license required"), not a thing that the tool needs
+# ("requires a proprietary license", "requires GPL software"): there the README decides
+THINGS = frozenset(
+    {"open", "closed", "proprietary", "software", "project", "tool", "code", "product", "products"}
+)
+WITH_LICENSE = frozenset(  # only next to the word "license": "has an MIT license"
+    {"has", "have", "with", "for", "allows", "allowing", "commercial", "use"}
+)
+STATEMENT_WORD = re.compile(rf"(?:{FAMILIES})?v?\d*")  # "gplv3", "2", "v2"
 EXACT_NAME = frozenset({"agpl", "gpl", "lgpl"})  # mean a license even without the word "license"
 
 
 UNKNOWN_LICENSE = frozenset({"", "?", "none", "noassertion", "other"})  # GitHub does not know it
 
 
-def _named_families(text: str) -> set[str]:
-    """Return the license families a text names: GPL, LGPL and AGPL always, the others only next
-    to the word "license" ("works with Apache" names a server)."""
-    lowered = text.casefold()
-    families = {
-        found[1] for found in re.finditer(r"(?<![a-z0-9])" + LICENSE_FAMILY.pattern, lowered)
-    }
-    return families if "licen" in lowered or "copyleft" in lowered else families & EXACT_NAME
+class License(NamedTuple):
+    """A license as named: "gpl", (3,), "-only"."""
+
+    family: str
+    version: tuple[int, ...]  # () if none is named; "2" is (2,), as is "2.0"
+    suffix: str
 
 
-def _requested_families(text: str, refusing: bool) -> set[str]:
-    """Return the license families a condition names; empty if not about licenses ("Apache").
+def _named(text: str) -> list[License]:
+    """Return the licenses a text or GitHub's field names."""
+    found = []
+    for match in LICENSE.finditer(text.casefold()):
+        family, version, suffix = match["family"], match["clauses"] or match["version"], ""
+        if version:
+            suffix = (match["suffix"] or "").strip().replace(" ", "-")
+        numbers = tuple(map(int, version.removesuffix(".0").split("."))) if version else ()
+        found.append(License(family, numbers, LATER if suffix == "+" else suffix.strip("-")))
+    return found
+
+
+def _requested(text: str, refusing: bool) -> list[License]:
+    """Return the licenses a condition names: GPL, LGPL and AGPL always, the others only next to
+    the word "license" ("works with Apache" names a server); empty if it is not about licenses.
     Refusing the GPL refuses the AGPL too (it asks for more); allowing it does not allow the
     AGPL."""
-    lowered, families = text.casefold(), _named_families(text)
-    if ("licen" in lowered or "copyleft" in lowered) and re.search(r"permissive|liberal", lowered):
+    lowered = text.casefold()
+    is_license = "licen" in lowered or "copyleft" in lowered
+    named = [item for item in _named(text) if is_license or item.family in EXACT_NAME]
+    families: set[str] = set()
+    if is_license and re.search(r"permissive|liberal", lowered):
         families |= FREE
     if "copyleft" in lowered:
         families |= COPYLEFT
-    return families | ({"agpl"} if refusing and "gpl" in families else set())
+    if refusing and "gpl" in {item.family for item in named} | families:
+        families.add("agpl")
+    return [*named, *(License(family, (), "") for family in sorted(families))]
+
+
+def _is_one_of(license_: License, requested: list[License]) -> bool | None:
+    """Is the tool's license one of these? A version that is named must be the same one; None if
+    that cannot be told: GitHub's "GPL-2.0" does not say "only" or "or later"."""
+    answers = [_is_same(license_, other) for other in requested]
+    return True if True in answers else None if None in answers else False
+
+
+def _is_same(given: License, asked: License) -> bool | None:
+    if given.family != asked.family:
+        return False
+    if not asked.version:
+        return True
+    if not given.version:
+        return None
+    if given.version == asked.version:
+        is_plain = not asked.suffix and given.suffix in ("", "only", LATER)
+        return True if is_plain or given.suffix == asked.suffix else None
+    older = min(given, asked, key=lambda item: item.version)
+    return None if older.suffix == LATER else False
+
+
+def _is_statement(text: str) -> bool:
+    """Tell whether a condition says something about a license and nothing else."""
+    words = set(words_of(text))
+    allowed = STATEMENT_WORDS | (WITH_LICENSE if "licen" in text.casefold() else frozenset())
+    if REQUIRING & words:
+        allowed = (allowed | REQUIRING) - THINGS
+    return all(word in allowed or STATEMENT_WORD.fullmatch(word) for word in words)
 
 
 def _refusing(text: str, kind: str) -> bool:
@@ -93,19 +202,43 @@ def _refusing(text: str, kind: str) -> bool:
     return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
 
 
+def _decided(given: list[License | None], requested: list[License], refusing: bool) -> str:
+    """Compare. "MIT OR GPL-3.0" (`given` has two) is a choice: it meets a wish for the MIT license,
+    but whether it breaks a refusal of the GPL is open."""
+    answers = {_is_one_of(item, requested) if item else False for item in given}
+    if True in answers and not refusing:
+        return "met"
+    if len(answers) > 1 or None in answers:
+        return "unknown"
+    return "violated" if answers == {refusing} else "met"
+
+
 def license_state(text: str, kind: str, license_: object) -> str | None:
     """Decide a license condition from GitHub's license: a license of a requested family meets a
     `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
     the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no
-    quote and no topic decides a license condition. None if not about licenses."""
-    name = str(license_ or "").casefold()
-    family = LICENSE_FAMILY.match(name)
-    if family and (OPEN_SOURCE if kind == "must" else CLOSED_SOURCE).search(text):
+    quote and no topic decides a license condition. A version that the condition names must be the
+    same ("Apache-2.0" is not Apache-1.1). None if it is not a license statement: the
+    tool's own text decides "detects GPL dependencies"."""
+    name, refusing = str(license_ or "").removesuffix(PACKAGE_RECORD), _refusing(text, kind)
+    if not _is_statement(text):
+        return None
+    given = [_named(part)[:1] for part in name.split(" OR ")]
+    if all(given) and (CLOSED_SOURCE if refusing else OPEN_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"
-    requested = _requested_families(text, _refusing(text, kind))
+    requested = _requested(text, refusing)
     if not requested:
         return None
-    if name in UNKNOWN_LICENSE:
+    if name.casefold() in UNKNOWN_LICENSE or COMPOUND.search(name) or COMPOUND.search(text):
         return "unknown"
-    wanted = family is not None and family[1] in requested  # BSL-1.0, CC-BY-4.0: another one
-    return "met" if wanted != _refusing(text, kind) else "violated"
+    # BSL-1.0, CC-BY-4.0: another license
+    return _decided([part[0] if part else None for part in given], requested, refusing)
+
+
+def by_field(candidate: Mapping[str, Any], condition: Mapping[str, str]) -> bool:
+    """Does an exact field of GitHub (language, license) decide the condition, whatever the README
+    says?"""
+    kind, text = condition["kind"], condition["text"]
+    return condition.get("field") == "language" or (
+        kind != "job" and license_state(text, kind, candidate.get("license")) is not None
+    )

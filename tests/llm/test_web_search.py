@@ -26,6 +26,12 @@ def _repo(name, **extra):
                        "stargazers_count": 5, **extra})  # fmt: skip
 
 
+@pytest.fixture(autouse=True)
+def model_on(monkeypatch):
+    """The web search is a model call: these tests fake its runners with the model path on."""
+    monkeypatch.delenv("BUILTALREADY_NO_MODEL", raising=False)
+
+
 @pytest.fixture
 def web_network(monkeypatch, tmp_path):
     """Fake GitHub (`o/a`, archived `o/b`, `p/q`) and ecosyste.ms (`pypi q` → `p/q`; `npm
@@ -159,6 +165,17 @@ def test_family_choice_variable_wins_over_the_request(monkeypatch):
     assert web_search.families() == ()
 
 
+def test_model_off_asks_no_family_on_the_web(empty_network, monkeypatch):
+    asked = []
+    monkeypatch.setattr(web_search, "generate", lambda *a, **k: asked.append(a))
+    monkeypatch.setenv(web_search.KEY, "both")
+    pipeline.scan("disk usage", model=pipeline.expansion.ModelPlan(None, None, True, "both", True))
+    pipeline.scan("disk usage", model=False)
+    assert asked == []  # `--no-model`, also with `--deep` or `BUILTALREADY_WEB`
+    monkeypatch.setenv("BUILTALREADY_NO_MODEL", "1")
+    assert web_search.families("both") == ()
+
+
 def test_prompt_with_spec_has_job_must_form_and_exclusions_only_as_rejection():
     assert web_search.build_prompt("raw need") == web_search.PROMPT.format(need="raw need")
     spec = {"job": "Lint markdown files.", "must": [{"text": "checks links"}],
@@ -222,9 +239,10 @@ def test_candidate_link_comes_from_the_verified_record_not_the_model():
 def test_scan_passes_the_web_family_and_runs_web_before_the_judge(empty_network, monkeypatch):
     rank = []
     monkeypatch.setattr(
-        pipeline.web_search, "add", lambda s, q, requested=None: rank.append(("web", requested))
+        pipeline.web_search, "add", lambda s, q, requested, off: rank.append(("web", requested))
     )
     monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
+    monkeypatch.setenv("BUILTALREADY_NO_MODEL", "1")  # the suggestion; web and judge are faked
     monkeypatch.setattr(pipeline.judge, "evaluate", lambda s, deep: rank.append(("judge", None)))
     pipeline.scan("disk usage", model=pipeline.expansion.ModelPlan(None, None, False, "auto"))
     assert rank == [("web", "auto"), ("judge", None)]

@@ -19,7 +19,7 @@ EPILOG = """examples:
 One word is a name search; with two or more terms a model is asked too (Codex, then Claude).
 A query that is not in English needs the model, because the local dictionary is English.
 
-other commands (each has its own --help):
+other commands (each but `exam` has its own --help):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
   init [DIR]         put the skill and the session hooks into a project for Claude Code
@@ -28,12 +28,12 @@ other commands (each has its own --help):
   history            your searches and choices; they stay on this machine
   mcp                serve the search to agents over MCP (stdio)
   schema             print the JSON Schema of the --json output
-  exam <file>        measure the hit rate on your own questions
+  exam <file>        measure the hit rate on your own questions (docs/evaluation.md)
 
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)
             2 usage error, or the result could not be measured
-            3 incomplete result (the reasons are printed above the table)
+            3 incomplete result (the first line of the result gives the reasons)
             130 interrupted (Ctrl-C)
             143 terminated (SIGTERM, for example by a time box)
 on 130 and 143 stdout says "INTERRUPTED, no result"; this does not mean that no tool exists"""
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("query", nargs="?")
+    parser.add_argument("query", nargs="*", help="the need; quotes keep it safe from the shell")
     parser.add_argument("--version", action="version", version=f"builtalready {_version()}")
     parser.add_argument("--area", help="also scan the awesome lists of this registry area")
     parser.add_argument(
@@ -69,11 +69,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="a tool you built yourself (registry `in_house`): check whether something better "
         "exists by now",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--json", action="store_true", help="machine-readable output (docs/json-output.md)"
     )
+    output.add_argument(
+        "--table",
+        action="store_true",
+        help="the Markdown table with every column, also in a terminal (a pipe always gets it)",
+    )
     parser.add_argument(
-        "--all", action="store_true", help="show every candidate (default: 15, with --json 10)"
+        "--all",
+        action="store_true",
+        help="show every candidate (default: 10, in the Markdown table 15)",
     )
     parser.add_argument(
         "--golden", action="store_true", help="measure the hit rate on the golden queries (network)"
@@ -90,6 +98,18 @@ def build_parser() -> argparse.ArgumentParser:
     exam.flags(parser)
     need_spec.flags(parser)
     return parser
+
+
+def join_words(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Make the words of an unquoted need one query (None without any). Refused where a word may
+    belong to an option before it (`--must works with Sentry`), looks like one or
+    stands beside a quoted text."""
+    words = args.query
+    if len(words) > 1:
+        free = (args.job, args.must, args.must_not, args.in_house, args.exam, args.golden)
+        if any(free) or any(word.startswith("-") or " " in word for word in words):
+            parser.error(f"put a text of several words in quotes: {sanitize(' '.join(words))[:60]}")
+    args.query = " ".join(words) if words else None
 
 
 def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

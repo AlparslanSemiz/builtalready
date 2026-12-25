@@ -15,7 +15,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from builtalready.core import parsing, repo_gate
+from builtalready.core import parsing, repo_files, repo_gate
 from builtalready.infra import concurrency, disk_cache, github_cli, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, read_json
 
@@ -61,11 +61,12 @@ def disk_file(path: str, raw: bool) -> Path | None:
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
     kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
-    stored."""
+    stored. A README record that is only a link (`looks_like_link`) counts as not read."""
     if (file := disk_file(path, raw)) is None:
         return fetch()
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
-    if (record := disk_cache.read(file.with_suffix(".txt"), ttl)) is not None:
+    record = disk_cache.read(file.with_suffix(".txt"), ttl)
+    if record is not None and not repo_files.looks_like_link(record[0]):
         COUNTER["disk"] += 1
         return record[0]
     if disk_cache.read(file.with_suffix(".missing"), MISSING_TTL) is not None:
@@ -116,10 +117,7 @@ def rest_shape(repo: dict) -> dict:
 
 
 README_NAMES = ("README.md", "readme.md", "README.rst", "README")  # like REST /readme: first found
-README_FRAGMENT = " ".join(
-    f'k{i}: object(expression: "HEAD:{name}") {{ ... on Blob {{ text }} }}'
-    for i, name in enumerate(README_NAMES)
-)
+README_FRAGMENT = repo_files.fields(README_NAMES)
 
 
 def query(names: Sequence[str], body: str | None = None) -> str:
@@ -184,14 +182,9 @@ def _batch_read(names: Sequence[str]) -> tuple[dict[str, str], set[str]]:
 
 
 def readme_text(node: object) -> str | None:
-    """The first text of the README objects of a repo node (`README_NAMES` order), else None."""
-    if not isinstance(node, dict):
-        return None
-    for i in range(len(README_NAMES)):
-        blob = node.get(f"k{i}")
-        if isinstance(blob, dict) and isinstance(text := blob.get("text"), str):
-            return text
-    return None
+    """The first text of the README objects of a repo node (`README_NAMES` order), else None; also
+    None if it is a symbolic link (the REST path follows it)."""
+    return next(iter(repo_files.texts(node, README_NAMES).values()), None)
 
 
 def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:

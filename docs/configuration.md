@@ -1,11 +1,12 @@
 # Configuration
 
-builtalready works without any configuration. A configuration file sets defaults for every search; environment variables
+builtalready works without any configuration. A configuration file sets defaults for your searches; environment variables
 change everything else.
 
 ## Configuration file
 
-Say once what holds for every search in a project: "we use Python on Linux, no copyleft licenses, this is our registry".
+Say once what holds in a project: "we use Python on Linux, no copyleft licenses, this is our registry". The registry works
+in every search; the rest is checked in a deep search and only listed in a quick one.
 
 ```toml
 # builtalready.toml in the project: closed values only
@@ -60,11 +61,12 @@ list) or `copyleft` (GPL, LGPL, AGPL, EUPL). A family covers every version (`GPL
 Refusing `GPL` refuses `AGPL` too; allowing `GPL` does not allow `AGPL`. Anything else (`GPL-2.0`, `MIT-0`, `BSL-1.0`) is an
 error, so that no rule pretends to be more exact than the check. A tool with a license outside the families (BSL-1.0,
 CC-BY-4.0) meets a refusal and breaks an allow list. A license condition, from a file or typed in a call ("MIT license", "not
-GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When GitHub does not know
-the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it never eliminates the
-tool.
+GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When
+GitHub does not know the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it
+never eliminates the tool. A condition that only mentions a license ("detects GPL dependencies") is proven like any other,
+by the tool's text.
 
-Every result that defaults took part in says so: a line above the table and the field `defaults` in the
+Every result that defaults took part in says so: a line above the candidates and the field `defaults` in the
 [JSON output](json-output.md).
 
 **Safety.** A project file comes with a cloned repository, so it is data from outside. Its `must` and `must_not` would reach the
@@ -85,7 +87,7 @@ environment variables below have no keys, because they change how the tool works
 
 | Variable | Values | Effect |
 |---|---|---|
-| `BUILTALREADY_HOME` | path | directory of all local files (default: `~/.cache/builtalready`) |
+| `BUILTALREADY_HOME` | path | directory of all local files (default: `$XDG_CACHE_HOME/builtalready`, else `~/.cache/builtalready`) |
 | `BUILTALREADY_REGISTRY` | path | [your own registry](registry.md) |
 | `BUILTALREADY_CONFIG` | path, `/dev/null` | the only configuration file; `/dev/null`: none |
 | `BUILTALREADY_NO_MODEL` | `1` | never call a model, like `--no-model` |
@@ -94,7 +96,7 @@ environment variables below have no keys, because they change how the tool works
 | `BUILTALREADY_JUDGE_MODEL` | model name | Claude model of the judge (default: `sonnet`) |
 | `BUILTALREADY_WEB` | `codex`, `claude`, `auto`, `both`, `0` | web search in quick searches too; `auto`: one family, the other as a fallback (default: `both` in deep searches) |
 | `BUILTALREADY_RESERVE` | `0` | never ask the reserve model (Antigravity CLI) for suggestions |
-| `BUILTALREADY_RELEVANCE` | `0` | no relevance check at the end of a quick search (it takes about 4 seconds) |
+| `BUILTALREADY_RELEVANCE` | `0` | no relevance check at the end of a quick search (it takes about 4 seconds), and none before the judge of a deep search, which then reads up to 60 candidates instead of at most 30 |
 | `BUILTALREADY_HUBS` | `0` | ignore the index of curated lists |
 
 Single files can live elsewhere; `builtalready status` shows where each one is.

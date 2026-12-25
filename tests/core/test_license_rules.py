@@ -83,3 +83,53 @@ def test_an_unknown_license_leaves_every_license_condition_open(license_, eviden
     states = _states(conditions, license_, evidence)
     assert [states[i] for i in range(2, 6)] == ["unknown"] * 4
     assert judging.label(conditions, states)[0] != "eliminated"
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"), [("not open source", "must"), ("not closed source", "must_not")]
+)
+def test_a_negated_open_source_condition_is_not_met_by_an_open_license(text, kind):
+    assert github_facts.license_state(text, kind, "MIT") != "met"
+    assert github_facts.license_state("open source", "must", "MIT") == "met"
+    assert github_facts.license_state("closed source", "must_not", "MIT") == "met"
+
+
+@pytest.mark.parametrize(
+    ("text", "license_", "state"),
+    [
+        ("Apache-2.0 license", "Apache-2.0", "met"),
+        ("Apache License 2.0", "Apache-2.0", "met"),
+        ("Apache 2 licensed", "APACHE-2.0 (package record)", "met"),
+        ("Apache-2.0 license", "Apache-1.1", "violated"),
+        ("Apache license", "Apache-1.1", "met"),  # no version named: the family
+        ("GPLv3", "GPL-3.0", "met"),
+        ("GPL-3.0 license", "GPL-2.0", "violated"),
+        ("GPL-3.0 license", "GPL-2.0-or-later", "unknown"),  # may be used under version 3
+        ("GPL-2.0 license", "LGPL-2.0", "violated"),
+        ("LGPL-2.1 license", "LGPL-3.0", "violated"),
+        ("GPL-2.0-only license", "GPL-2.0", "unknown"),  # GitHub does not say "only"
+        ("GPL-2.0-only license", "GPL-2.0-only", "met"),
+        ("GPL-2.0-only license", "GPL-3.0", "violated"),
+        ("GPL-2.0-or-later license", "GPL-3.0", "unknown"),
+        ("GPL-2.0 or later license", "GPL-1.0", "violated"),
+        ("BSD-3-Clause license", "BSD-3-Clause", "met"),
+        ("3-clause BSD license", "BSD-3-Clause", "met"),
+        ("BSD 3-Clause license", "BSD-2-Clause", "violated"),
+        ("BSD-3-Clause license", "BSD-3-Clause-Clear", "unknown"),
+        ("BSD license", "BSD-3-Clause-Clear", "met"),
+        ("MIT or Apache-2.0 license", "Apache-2.0", "met"),
+        ("MIT or Apache-2.0 license", "MIT OR Apache-2.0", "met"),
+        ("MIT license", "MIT AND GPL-3.0", "unknown"),
+        ("MIT AND Apache-2.0 license", "MIT", "unknown"),
+    ],
+)
+def test_a_named_version_must_be_the_same(text, license_, state):
+    assert github_facts.license_state(text, "must", license_) == state
+    refused = {"met": "violated", "violated": "met", "unknown": "unknown"}[state]
+    assert github_facts.license_state(text, "must_not", license_) == refused
+
+
+def test_a_choice_of_licenses_meets_a_wish_but_leaves_a_refusal_open():
+    choice = "MIT OR GPL-3.0 (package record)"
+    assert github_facts.license_state("MIT license", "must", choice) == "met"
+    assert github_facts.license_state("GPL license", "must_not", choice) == "unknown"

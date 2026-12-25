@@ -9,17 +9,17 @@ result as without embeddings). With an index but without the package, or if the 
 judge pool held 11 instead of 7 correct answers (of 40 rows), on one layer of the validation set 13
 instead of 11; the other sets did not change."""
 
-import contextlib
 import importlib.util
 import pathlib
 import sqlite3
 import sys
 
-from builtalready.infra import paths
+from builtalready.infra import errors, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.process import ProcessError, ProcessTimeout, run
 from builtalready.sources import catalog as catalog_source
 
+REASON_MAX = 200  # characters; the install command must fit
 TIMEOUT = 60  # seconds for the search process; loading index and model takes about 3-5 s
 
 
@@ -28,11 +28,17 @@ def embeddings_path() -> pathlib.Path:
     return paths.FILES["embeddings"].path()
 
 
+def parts(index: pathlib.Path) -> list[pathlib.Path]:
+    """The finished parts of an index, in order (not `p-NNNN.partial.npz`, the temporary file that
+    an interrupted build before 0.11 left behind)."""
+    return sorted(index.glob("p-[0-9]*[0-9].npz"))
+
+
 def is_enabled() -> bool:
     """Is there an embedding index on this machine (a chunk file)? If not, the channel never opens
     and the result is the same as without embeddings. With an index but without the package or the
     model, `NotApplicable` is raised (the reason is written)."""
-    return any(embeddings_path().glob("p-[0-9]*.npz"))
+    return bool(parts(embeddings_path()))
 
 
 def missing_package() -> str | None:
@@ -42,7 +48,7 @@ def missing_package() -> str | None:
     if is_enabled() and any(importlib.util.find_spec(name) is None for name in packages):
         return (
             "the semantic index is on the disk, but the package that reads it is not installed: "
-            "searches run without it (install builtalready[embeddings])"
+            f"searches run without it; install it with: {errors.install_command('embeddings')}"
         )
     return None
 
@@ -64,7 +70,7 @@ def search(query: str, max_: int) -> list[int]:
         lines = str(
             getattr(error, "stderr", None) or "the embedding search did not answer"
         ).splitlines()
-        raise NotApplicable(lines[-1][:120]) from error
+        raise NotApplicable(lines[-1][:REASON_MAX]) from error
 
 
 ROW = (  # the columns that `catalog.catalog_candidate` expects
@@ -84,7 +90,6 @@ def catalog() -> sqlite3.Connection:
 def scan(query: str, max_: int) -> list:
     """Channel list: the first candidates of the embedding search, from their catalog rows."""
     ids = search(query, max_)
-    with contextlib.closing(catalog()) as connection:
-        rows = [row for row_id in ids for row in connection.execute(ROW, (row_id,)).fetchall()]
+    rows = [row for row_id in ids for row in catalog_source.read_rows(None, ROW, (row_id,))]
     candidates = (catalog_source.catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
     return [candidate for candidate in candidates if candidate]

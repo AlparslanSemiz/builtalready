@@ -96,6 +96,7 @@
           }
         },
         "spec": {"$ref": "#/$defs/spec"},
+        "conditions_checked": {"type": "boolean", "description": "false: the need states a condition and this search did not check it; missing otherwise"},
         "assumptions": {
           "type": "array",
           "description": "what the model assumed; missing without a spec",
@@ -189,7 +190,7 @@
         },
         "quality_notes": {
           "type": "string",
-          "description": "warnings, separated by commas; empty (`--all`) or missing when there are none"
+          "description": "notes, good and bad, separated by commas; empty (`--all`) or missing when there are none"
         },
         "sources": {"$ref": "#/$defs/texts", "description": "who found it"},
         "in_registry": {

@@ -5,6 +5,112 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- In a terminal a search now prints a readable list instead of the Markdown table with 13 columns: three lines per
+  candidate (name, stars, license and last push; what it does; use, last release and packages), plus warnings (`!`),
+  the judge's label, your registry's status and the address where they apply. It shows 10 candidates (`--all`: every one)
+  and fits the width of the terminal, at most 120 columns. An incomplete result says so in the first and in the last line.
+  Pipes and files still get the table. Bold and yellow go away with `NO_COLOR`, with `TERM=dumb` and on
+  Windows outside Windows Terminal.
+- That list says why the first ones are first: after the relevance check of a quick search the candidates stand under
+  "Does the job", "Does a part of it" and "Does not fit, or not checked".
+- A need of several words works without quotes: `builtalready csv diff viewer`. After an option that takes a text
+  (`--job`, `--must`, `--must-not`, `--in-house`), with `--exam` or `--golden`, and beside a quoted text it is refused,
+  because it would be unclear what belongs together.
+- A single word that is nearly a command (`builtalready staus`) is still searched for, with a line on standard error that
+  names the command.
+- A search without a judge says when the need states a condition ("must support German", "without Docker") that nobody
+  checked: a line under the query in the list and the table, and `conditions_checked: false` in the JSON.
+- `--table` prints the Markdown table in a terminal too; it cannot be combined with `--json`.
+
+### Fixed
+- `--no-model` and `BUILTALREADY_NO_MODEL` also keep the need away from the web search of the models: with `--deep` or
+  `BUILTALREADY_WEB` both model families were still asked on the web, although the result said that the model was off.
+- "1 lists" and "1 dependents" are now "1 list" and "1 dependent" (table, list, and in the JSON the fields `usage` and
+  `sources`).
+- The Unicode line and paragraph separators (U+2028, U+2029) in a text from outside become spaces, as other line breaks
+  do, in every output.
+- A README that is a symbolic link in its repository (`colinhacks/zod`, `vercel/next.js`) was read as the path it points
+  to. GitHub is now asked whether the file is a link, and then the real text is read. A text that an earlier version
+  stored is read again if it is one line that could be a path. A linked documentation or manifest file counts as absent.
+- The latest version of a Maven package with a suffix such as `33.8.0-jre` was taken for a preview: `google/guava` got the
+  release date and the known vulnerabilities of version 23.0 from 2017.
+- `packages` shows the Homebrew formula with the repository's name instead of a more installed side formula
+  (`grafana/loki`: `loki`, not `logcli`), the same among casks; of the formula and the cask chosen this way the more
+  installed one is shown.
+- Manifests and compose files that GitHub gave no answer for, or only a part, are named in `unavailable`
+  (`packages/manifests`, `images/compose`); before, they looked like files that do not exist.
+- A Scorecard that could not be read for a row that moved into the first rows late is a note in `unavailable`
+  (`deps.dev/<name>`) instead of nothing.
+- A README with thousands of install commands on one line no longer takes minutes to read.
+- "Telemetry cannot be disabled" (turned off, avoided, removed, skipped) was read as "there is no telemetry".
+- "Windows is unsupported", "Windows support is missing" (unavailable, dropped, planned, on the roadmap), "lacks Windows
+  support" and "fails to work offline" no longer prove the thing they deny.
+- A quote that ends before the denial ("Windows support" from "Windows support (experimental) is not available") proves
+  nothing: the rest of its sentence in the README counts.
+- The exclusion "built with Electron and React" or "made with an Electron shell" is broken by the topic `electron` again.
+- The words of a sentence after an install command ("pip install foo to get started") are no longer package names.
+- One invalid byte in the local history no longer silences the reminder to note a choice.
+- GitHub topics no longer make a condition met that the judge called violated, in the first or the second look: a tool with
+  the topic `windows` got `use` although its README says "Windows support is not available due to missing drivers".
+- `npm install --global is` names the package `is` again.
+- A violation that the judge reports but whose proof fails no longer goes unmentioned: the tool gets `verify` instead of
+  `use`, and `judge.details.verify` names the condition. It is not eliminated by it.
+- "Windows support is not slow" no longer counts as a violation of "supports Windows".
+- A tool that the judge cleared with a quote from its text is not eliminated by a GitHub topic such as `electron`.
+- A license condition with a version is compared with the version: "Apache-2.0 license" is not met by Apache-1.1.
+- A README with a long run of spaces no longer takes minutes to check, and an invalid character in it (a lone surrogate) no
+  longer stops the search.
+- A broken catalog file no longer stops a search when the semantic index is installed; that channel closes with a reason.
+- Several npm packages of one scope that a README only lists with badges are no longer shown as `confirmed_by: "readme"`:
+  for `clauderic/dnd-kit` that was the first one of its table, the inner `@dnd-kit/abstract`.
+- A cut, empty or failed answer of the fresh catalog's source stops the build with the reason and the old file stays;
+  before, it replaced a good catalog with a part of it and reported success.
+- A download whose connection closes before the announced length is an error; before, it counted as complete.
+- `setup --embeddings` resumes an interrupted download, unpacking or computation; before, the folder alone counted as a
+  finished index and the step was skipped. A torn temporary file of such a run no longer turns the index off.
+  `status` shows an index without any part as missing.
+- `news` counts tools as shown only after the output was written; before, a failed `--output` hid them for a year. A file
+  that cannot be written, or whose folder is missing, is a message (exit code 2) and no traceback.
+- `build-hubs` keeps the entries of a list or data file whose new answer has none, and says so; before, it deleted them
+  without a word.
+- An exam asks an unmeasured oracle arm again; before, it said "retried" and kept the first result.
+- A second build of the same data file ends at once with a message; before, one of the two failed with a SQLite traceback.
+- `status` and the line under the results show the age of the data in the fresh catalog (`data of 2026-11-19 (35 days
+  old)`); before, they showed the age of the build. `status --json` has the new fields `data_date` and `data_age_days`.
+- `builtalready mcp`: a search ends when the client cancels the call or closes the connection, and when the server is
+  stopped (SIGTERM, Ctrl-C, closed terminal), with every process it started, also one that ignores SIGTERM. Before, it
+  ran on for up to 15 minutes and used model and GitHub quota.
+- Closing the terminal during a search ends the model and `gh` processes it had started; before, they ran on.
+- A second Ctrl-C no longer breaks the shutdown: before, a traceback came and the command waited for running reads, or a
+  child process that ignores SIGTERM stayed behind.
+- An argument with an invalid byte (a query, a `chose` note) is read with `?` in its place; before, the command ended
+  with a traceback, without the result and without its history record.
+- `builtalready history` no longer loses records with a line separator (U+2028, U+2029, U+0085) in their text, and one
+  byte that is not UTF-8 costs at most its own line, not the whole history.
+- A homepage with an impossible host name (an empty part, or one over 63 characters) fails at once instead of after 32
+  seconds with a traceback on standard error.
+- A configuration or registry file with extremely deep nesting, and a `.claude/settings.json` with half a surrogate pair
+  (`init`), stop with a message and exit code 2 instead of a traceback.
+- The messages about a missing extra (`mcp`, `embeddings`) give the full install command from GitHub; before, they named a
+  package on PyPI that does not exist.
+- A condition that only mentions open source, proprietary parts or a license ("supports open source LLMs", "requires a
+  proprietary API key", "detects GPL dependencies") was decided from the tool's own license, against its README.
+- A GitHub topic proved the opposite of a negated condition: the topic `docker` met "no Docker".
+- A README sentence with "cannot" counted as proof of what it denies: "It cannot work offline" met "works offline"; now it
+  breaks that condition.
+- "Windows support is not available yet" counted as proof of Windows support, as a whole sentence and cut before its "not".
+- A language or platform you asked for was dropped without a word when an exclusion only mentioned it (Python with
+  "requires Python 2").
+- GitHub topics proved conditions that they only resemble: `export` met "PDF export", `javascript` met "runs on Java"; and a
+  topic such as `cloud` eliminated a tool under the exclusion "based on a cloud service".
+- An answer of Codex with a wrong shape that spoke about rate limits marked Codex as at its usage limit for 15 minutes.
+- Package names were read from the line after an install command and from option values (`npm install` followed by
+  `npm run dev` gave `npm`, `run` and `dev`; `pip install -r requirements.txt` gave `requirements.txt`).
+- A lone surrogate character in outside text reached the output, where it cannot be encoded.
+- An open license met the condition "not open source", and a quick search with `--must` or `--must-not` did not say that
+  it left the condition unchecked.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

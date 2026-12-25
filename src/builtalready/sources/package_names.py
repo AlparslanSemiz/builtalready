@@ -52,6 +52,8 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
         brewed, manifests = _homebrew_names(), files.result()
+        if unread := github_files.unread(names, manifests):
+            unavailable["packages/manifests"] = github_files.unread_note(unread)
         readmes.result()
         answers = concurrency.run_concurrently(
             [
@@ -100,19 +102,27 @@ def _images(
 
 
 def _homebrew_names() -> dict[str, Package]:
-    """Repository (lower case) → its most installed formula or cask."""
+    """Repository (lower case) → its formula or cask: of each kind the one that has the
+    repository's name (`loki`, not its client `logcli`), else the most installed one; of these
+    two the more installed one (the other may be for Linux only or disabled)."""
     try:
         records, _ = homebrew.brew_index()
     except Unavailable:
         return {}
+    rows = [  # a cask record's name also holds its display names
+        (repo.lower(), kind, name.split()[0], installs)
+        for name, _, repo, installs, kind, *_ in records
+        if repo
+    ]
+    rows.sort(key=lambda row: (row[2].lower() == row[0].split("/")[1], row[3]))  # best last
+    best = {(repo, kind): (installs, name) for repo, kind, name, installs in rows}
     return {
-        repo.lower(): {
+        repo: {
             "manager": "brew" if kind == "formula" else "brew --cask",
-            "name": name.split()[0],  # a cask record also holds its display names
+            "name": name,
             "confirmed_by": "homebrew",
         }
-        for name, _, repo, _, kind, *_ in sorted(records, key=lambda record: record[3])
-        if repo
+        for (repo, kind), (_, name) in sorted(best.items(), key=lambda item: item[1][0])
     }
 
 
