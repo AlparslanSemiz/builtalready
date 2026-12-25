@@ -22,7 +22,7 @@ import pytest
 from builtalready.builders import catalog_builder, hub_builder, hub_indexing
 from builtalready.cli import find
 from builtalready.core.hub_text import Row
-from builtalready.infra import net
+from builtalready.infra import errors, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
 from builtalready.search import channels, pipeline
@@ -100,6 +100,8 @@ def offline(
     directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
+    # the install hint names the extras of this environment: in a test there are none
+    monkeypatch.setattr(errors, "find_spec", lambda _module: None)
     if request.node.get_closest_marker("live"):
         return
     monkeypatch.setattr(limits, "FULL", {})
