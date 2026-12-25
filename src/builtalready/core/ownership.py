@@ -279,9 +279,8 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
 
 
 def on_other_forge(record: dict[str, Any], repo: str) -> bool:
-    """Does the version record name the same `owner/name` on GitLab or Bitbucket? A project that
-    moved there keeps its GitHub repository, whose manifest still names the package. Only for a
-    name that the repository states itself; a fork has another owner."""
+    """Does the version record name the same `owner/name` on GitLab or Bitbucket? No proof alone:
+    anybody can take that owner's name on GitHub (`package_names._moved` asks for the proof)."""
     ids = {
         str((project.get("projectKey") or {}).get("id", "")).lower()
         for project in record.get("relatedProjects") or []

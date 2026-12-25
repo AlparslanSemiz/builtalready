@@ -159,7 +159,7 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
             continue
         if _origin(record, candidate["name"]) is not None:
             confirmed[item.ecosystem] = (item, record)
-        elif ownership.on_other_forge(record, candidate["name"]):
+        elif _moved(item, record, candidate["name"]):
             confirmed[item.ecosystem] = (item, record)
             candidate["dependents"] = None  # counted for packages that still name GitHub: forks
     if failure and not confirmed:
@@ -171,6 +171,20 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
             for item, _ in confirmed.values()
         ]
     return _claimed(candidate)
+
+
+def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
+    """Did the project move to another forge? Then the newest version names the same `owner/name`
+    there and an older version names this repository. A published version cannot be changed, so
+    somebody who takes the owner's name on GitHub later and copies the project has no such proof.
+    A read that fails is no proof."""
+    if not ownership.on_other_forge(record, repo):
+        return False
+    try:
+        older = deps_dev.earlier(item.ecosystem, item.name)
+        return any(_origin(version, repo) is not None for version in older)
+    except Unavailable:
+        return False
 
 
 def _claimed(candidate: parsing.Candidate) -> list[Package]:
