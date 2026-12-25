@@ -16,7 +16,7 @@ $ builtalready --deep "self-hosted uptime monitor with alerts to Matrix, must no
 ```
 
 > **Status: alpha.** The command line and the JSON output may still change between 0.x versions.
-> See the [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
+> See the [changelog](https://github.com/AlparslanSemiz/builtalready/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/AlparslanSemiz/builtalready/blob/main/ROADMAP.md).
 
 ## Install
 
@@ -36,7 +36,7 @@ Optional, but each one makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | local data files (about 1 GB, 1.4 GB with `--embeddings`). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
+Agents without a shell need the extra `mcp` (`builtalready[mcp]`, [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md)). With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
@@ -45,8 +45,8 @@ models run only through the official CLIs you are already logged in to.
 
 ### Platforms
 
-macOS and Linux are supported. On Windows (PowerShell, no WSL) the search, `setup`, `status` and `history` work,
-and the test suite (MCP server included) passes there before every release. What does not work on Windows:
+macOS, Linux and Windows (no WSL needed). On Windows quick and deep searches were tried with Codex and with Claude Code, and the
+test suite passes there. What is different on Windows:
 
 - Claude gets no web tools, because there is no sandbox for it (as on Linux until the bubblewrap sandbox is verified); the
   web search of `--deep` runs with Codex only.
@@ -54,7 +54,6 @@ and the test suite (MCP server included) passes there before every release. What
   Claude and Antigravity pass JSON on their command line and need their `.exe` builds (Claude's native installer).
 - A time box or Ctrl-C ends a model CLI with the processes it started, but not a process whose parent has already ended:
   Windows finds descendants only through their running parents.
-- The model CLIs themselves have not been tried on Windows yet, because the test machines have no login.
 
 [WSL 2](https://learn.microsoft.com/windows/wsl/install) runs everything as on Linux. `builtalready status` says what is
 missing on Windows.
@@ -115,7 +114,7 @@ that the registry points back. On 44 repositories it had not seen before, the mo
 
 **Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
 allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
-every search; the rest is checked in a deep search and only listed in a quick one ([configuration](docs/configuration.md)).
+every search; the rest is checked in a deep search and only listed in a quick one ([configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md)).
 
 Other commands: `builtalready chose <name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
@@ -130,7 +129,7 @@ An agent that writes code quickly rarely looks whether the code exists. In Claud
 /plugin install builtalready@builtalready
 ```
 
-It brings [a skill](skills/builtalready/SKILL.md) that says when to search, how to read the result and how to assemble a
+It brings [a skill](https://github.com/AlparslanSemiz/builtalready/blob/main/skills/builtalready/SKILL.md) that says when to search, how to read the result and how to assemble a
 project from existing parts, and a reminder at the start of every session. In nine small tasks for which a library does most
 of the work, the same model got:
 
@@ -145,7 +144,7 @@ In three tasks where a search would be wrong (a bug fix, a rename, a changed tex
 example, not a proof.
 
 For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. For one project, without a plugin:
-`builtalready init`. For agents without a shell: an MCP server. [All ways, and what they change](docs/agents.md).
+`builtalready init`. For agents without a shell: an MCP server. [All ways, and what they change](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md).
 
 ## How good is it?
 
@@ -168,7 +167,7 @@ not as proof.
 
 An earlier version missed one limit of an exam with conditions; the cause was fixed and a new exam written. It does not
 find everything: new tools that nobody has written about yet are the common misses. builtalready never claims that a tool
-does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](docs/evaluation.md) explains
+does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) explains
 the method.
 
 ## Similar tools
@@ -192,10 +191,10 @@ Your query goes to GitHub, Hacker News, npm, crates.io and, if you use a model, 
 search, or one with `--must`, the conditions of your configuration files go to the model too. Names of candidates, packages and
 images go to GitHub, ecosyste.ms, deps.dev and the package and image registries, and a deep search opens their homepages. No
 project files are sent and there is no telemetry; GitHub sees your `gh` login. `--no-model` keeps your words away from any
-model. Details: [SECURITY.md](SECURITY.md).
+model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 ## Documentation
 
-[Coding agents](docs/agents.md) · [Architecture](docs/architecture.md) · [JSON output](docs/json-output.md) · [Your own registry](docs/registry.md) ·
-[Configuration](docs/configuration.md) · [Data sources and licenses](docs/data-sources.md) ·
-[Evaluation](docs/evaluation.md) · [Contributing](CONTRIBUTING.md)
+[Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
+[Configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md) · [Data sources and licenses](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/data-sources.md) ·
+[Evaluation](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) · [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md)

@@ -12,6 +12,7 @@ from builtalready.cli import options
 
 ROOT = Path(__file__).parents[1]
 PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
+MAIN = "https://github.com/AlparslanSemiz/builtalready/blob/main/"
 CODE = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
 
 
@@ -32,7 +33,12 @@ def test_documented_commands_flags_and_links_exist(page):
         if first not in COMMANDS:
             assert set(re.findall(r"(?<!\S)--[a-z-]+", line)) <= flags, line
     for link in re.findall(r"\]\((?!https?://|#)([^)#]+)", text):
+        assert page.name != "README.md", (
+            f"PyPI shows this page too, a relative link is dead there: {link}"
+        )
         assert (page.parent / link).exists(), link
+    for link in re.findall(rf"\]\({re.escape(MAIN)}([^)#]+)", text):
+        assert (ROOT / link).exists(), link
 
 
 def test_plugin_files_have_the_version_of_the_package():

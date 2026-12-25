@@ -451,6 +451,17 @@ package that the repository confirms. The formula's homepage was tried on paper 
 of 3 reruns showed a tool twice (main: 2), the namesake `iperf` stayed apart, all 10 pairs merged in 64 searches were
 the same tool, and `real-use-2026-w51` and `sealed-test-3` lost no top-3 or top-10 hit (10/10 and 42/42 on both arms).
 
+### Few dependents, and searches at the same time, 26 December 2026
+
+30 needs drawn at random from the local history of one machine and 6 new ones, each run once; the last ordering step was then
+replayed on the stored results with floors of 1 (the rule before), 2, 3, 5 and 10 dependents. With 2 and with every higher
+floor the first ten changed in 6 of 36 and the first place in none. The rows that left a first five had 0 to 34 stars and 1 or
+2 dependents. No answer key exists for these needs, so this shows what moves, not that the hit rate rises.
+
+Of the 30 searches, five at a time, 9 met a used-up GitHub quota and took 54 seconds on average, the others 27. Six
+processes with 8 real search calls each, at the same time: 20 of 48 calls were lost with the fixed wait of 30 seconds, 0 with the
+wait for the real reset (one run each; the first began with 20 of 30 calls left, the second with 30).
+
 ## The sets in this repository
 
 `src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `exams/development.toml` were used for

@@ -1,6 +1,6 @@
 [project]
 name = "builtalready"
-version = "0.11.2"
+version = "0.12.0"
 description = "Find the existing open-source tool before you write your own."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,6 +21,12 @@ dependencies = ["jsonschema>=4.26,<5"]
 build = ["duckdb>=2.0,<3"]             # `builtalready setup`: build the local catalog
 mcp = ["mcp>=2.3,<3"]                  # `builtalready mcp`: server for agents without a shell
 embeddings = ["fastembed>=0.10,<0.11", "numpy>=2"]  # semantic channel of quick and deep searches
+
+[project.urls]
+Repository = "https://github.com/AlparslanSemiz/builtalready"
+Documentation = "https://github.com/AlparslanSemiz/builtalready/tree/main/docs"
+Changelog = "https://github.com/AlparslanSemiz/builtalready/blob/main/CHANGELOG.md"
+Issues = "https://github.com/AlparslanSemiz/builtalready/issues"
 
 [project.scripts]
 builtalready = "builtalready.__main__:main"

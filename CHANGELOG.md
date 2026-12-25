@@ -5,6 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
+### Changed
+- A repository with fewer than 50 stars and only one or two dependents counts as little used and stands after the used ones of
+  its group: those are often the owner's own repositories. In 36 searches, 30 of them from real use, the first ten changed in 6
+  and the first place in none.
+- The README is shorter; what the plugin, the skill, `init` and the MCP server do for coding agents is in `docs/agents.md`.
+
+### Fixed
+- Several searches at once lose fewer GitHub results. When other processes had used up the 30 searches a minute, every
+  call slept 30 seconds, whatever the reset time, and sleeps at the same time were added up until the wait budget was gone. Now
+  the reset time is read and a search waits for it once. Six processes with 8 calls each: 20 of 48 calls lost before, 0 after;
+  the slowest took 64 seconds instead of 32, because it now waits until the quota is really back.
+- On Windows a search opened console windows that flashed on the screen when it was started by a program without a console: the
+  programs that builtalready starts now get none.
+- The test suite passes with all extras installed.
+
+### Security
+- `gh` sent GitHub a usage event with a device id for every call that builtalready made (the default since its telemetry was
+  added). It is now off for these calls (`GH_TELEMETRY=false`), unless you set `GH_TELEMETRY` yourself.
+
 ## [0.11.2] - 2026-12-25
 
 ### Security

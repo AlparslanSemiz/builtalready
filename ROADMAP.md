@@ -81,9 +81,8 @@ people come last.
       things are open: distributions ship bubblewrap older than the 0.12 that the profile asks for; Ubuntu 24.04 blocks
       unprivileged user namespaces until a setting allows them; the `claude` program and its login live in the home
       directory, which the sandbox hides. The last one needs a Linux machine with a logged-in Claude Code
-- [ ] Windows: the model command lines are not verified there (nobody is logged in on the test machine); searches without
-      a model, `status`, `setup` and `history` run natively. The new tests of signals and process groups are skipped there,
-      and the new terminal list was not run there
+- [ ] Windows: Codex and Claude answered there in quick and deep searches, and the terminal list was run in a Windows
+      pseudo terminal (26 December 2026). Open: the Antigravity CLI; the tests of signals and process groups are skipped there
 
 ## Ready for other people
 Not before the tool has proved itself in our own work.
@@ -94,7 +93,9 @@ Not before the tool has proved itself in our own work.
 - [ ] Before the repository becomes public, check the history from before 17 December 2026 or leave it out: it was
       joined from the tool's earlier private repository (366 commits, written in another language, with names of
       private projects; a scan found no secrets and only no-reply addresses)
-- [ ] Publish on PyPI with trusted publishing; signed releases
+- [ ] Publish on PyPI. The release workflow has the job (trusted publishing, off until the repository variable `PYPI` is
+      `true`). In this order: the repository is public, the data release is there, CI is green, the publisher is registered on
+      PyPI, the first upload is there; only then may a text say `uvx builtalready`, because until then anybody can take the name
 - [ ] A short video or recording
 - [ ] At least three people who are not the author use it for two weeks
 
