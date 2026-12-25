@@ -278,6 +278,17 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
     return found
 
 
+def on_other_forge(record: dict[str, Any], repo: str) -> bool:
+    """Does the version record name the same `owner/name` on GitLab or Bitbucket? A project that
+    moved there keeps its GitHub repository, whose manifest still names the package. Only for a
+    name that the repository states itself; a fork has another owner."""
+    ids = {
+        str((project.get("projectKey") or {}).get("id", "")).lower()
+        for project in record.get("relatedProjects") or []
+    }
+    return not ids.isdisjoint(f"{host}/{repo.lower()}" for host in ("gitlab.com", "bitbucket.org"))
+
+
 def names(candidate: Candidate) -> list[str]:
     """The package names and container images of a candidate, each with its proof (Markdown)."""
     return [

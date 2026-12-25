@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-25
+
+### Fixed
+- A project that moved from GitHub to GitLab or Bitbucket under the same owner and name gets its own package (npm's
+  `libphonenumber-js`), not a stranger's old fork that still points to the GitHub repository.
+- The row of an npm package leaves when a repository row has it as its confirmed package: one tool, one row.
+
 ## [0.11.0] - 2026-12-25
 
 ### Added

@@ -159,6 +159,9 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
             continue
         if _origin(record, candidate["name"]) is not None:
             confirmed[item.ecosystem] = (item, record)
+        elif ownership.on_other_forge(record, candidate["name"]):
+            confirmed[item.ecosystem] = (item, record)
+            candidate["dependents"] = None  # counted for packages that still name GitHub: forks
     if failure and not confirmed:
         raise failure
     if confirmed:
