@@ -385,7 +385,7 @@ def test_topics_never_overrule_the_judge_about_the_job():
 )
 @pytest.mark.parametrize("start", ["not ", "Not supported: ", ""])
 def test_hostile_texts_take_linear_time(unit, start):
-    """Four times the text takes about four times as long, not sixteen times."""
+    """Sixteen times the text takes about sixteen times as long, not 256 times."""
     condition = {"kind": "must", "text": "supports Windows"}
 
     def seconds(n):
@@ -400,8 +400,8 @@ def test_hostile_texts_take_linear_time(unit, start):
             times.append(time.perf_counter() - head)
         return min(times)
 
-    small, large = seconds(2_000), seconds(8_000)
-    assert large < 8 * max(small, 1e-4), (small, large)
+    small, large = seconds(500), seconds(8_000)
+    assert large < 64 * max(small, 5e-5), (small, large)
 
 
 def test_a_denial_counts_however_far_before_in_its_statement():

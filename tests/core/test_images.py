@@ -362,7 +362,8 @@ def _seconds(read, text):
 
 @pytest.mark.parametrize("shape", HOSTILE)
 def test_hostile_texts_take_linear_time(shape):
-    """Four times the input takes about four times as long (a quadratic pattern takes sixteen)."""
+    """Sixteen times the input takes about sixteen times as long (a quadratic pattern takes 256). A
+    machine can be twice as slow after the first milliseconds, so the span is wide."""
     for read in READS.values():
-        small, large = (_seconds(read, HOSTILE[shape](n)) for n in (2_000, 8_000))
-        assert large < 8 * max(small, 5e-4), (shape, small, large)
+        small, large = (_seconds(read, HOSTILE[shape](n)) for n in (500, 8_000))
+        assert large < 64 * max(small, 1e-4), (shape, small, large)

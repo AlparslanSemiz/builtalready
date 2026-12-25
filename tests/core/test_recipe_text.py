@@ -79,4 +79,4 @@ def test_paragraph_continuation_lines_take_linear_time():
     """With quadratic joining, 10 times the lines take about 100 times as long; linear about 10
     times. CPU time and a ratio of two sizes, not wall time, so it holds under load."""
     small = min(_cpu_time(20_000, runs=10) for _ in range(3))
-    assert _cpu_time(200_000) < 30 * small + 0.05
+    assert min(_cpu_time(200_000) for _ in range(3)) < 30 * small + 0.05
