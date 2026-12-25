@@ -41,9 +41,12 @@ class UnsafeArgument(OSError):
 
 
 def group_options() -> dict[str, Any]:
-    """The `Popen` arguments that start the child in a group of its own."""
+    """The `Popen` arguments that start the child in a group of its own. Windows: without a window
+    too. A parent without a console (an MCP client, an agent) would else see one open for every
+    call; the child's own children (`gh` asks `tzutil` for the time zone) share the hidden one."""
     if sys.platform == "win32":
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        return {"creationflags": flags}
     return {"start_new_session": True}
 
 

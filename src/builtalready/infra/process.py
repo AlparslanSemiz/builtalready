@@ -217,14 +217,21 @@ def _run_in_group(
     return process.returncode, output, error
 
 
-def run(command: list[str], timeout: float | None = None, given: str | None = None) -> str:
+def run(
+    command: list[str],
+    timeout: float | None = None,
+    given: str | None = None,
+    variables: dict[str, str] | None = None,
+) -> str:
     """Run the command without a shell, with a list of arguments, and return its stdout.
     `given` is written to stdin (an empty string closes stdin; None inherits it).
+    `variables` is the whole environment of the process (None: that of this one).
 
     Raises CalledProcessError on failure and TimeoutExpired on timeout. The process runs in its
     own group; on timeout the group is closed with its grandchildren (`_run_in_group`).
     """
-    code, output, error = _run_in_group(command, given, timeout)
+    env = Environment(Path(), variables) if variables is not None else None
+    code, output, error = _run_in_group(command, given, timeout, env)
     if code:
         raise subprocess.CalledProcessError(code, command, output=output, stderr=error)
     return output

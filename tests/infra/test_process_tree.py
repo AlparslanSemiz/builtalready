@@ -3,16 +3,19 @@ the program is found in PATH (not in the current directory) and a batch file get
 that `cmd.exe` could read as a command."""
 
 import os
+import subprocess
 import sys
 import time
 
 import pytest
 
+from builtalready.infra import github_cli
 from builtalready.infra.process import ProcessTimeout, run
 from builtalready.infra.process_tree import (
     UnsafeArgument,
     check_batch,
     find,
+    group_options,
     program,
     taskkill_path,
     text_options,
@@ -87,3 +90,23 @@ def test_only_windows_forces_utf8_on_the_pipes(monkeypatch, platform, options):
     """POSIX keeps the locale's encoding as before; Windows would get its code page."""
     monkeypatch.setattr(sys, "platform", platform)
     assert text_options() == options
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows opens console windows")
+def test_a_child_gets_no_console_window():
+    """Seen on a desktop: a window that flashed for every call of a search without a console."""
+    assert group_options()["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+
+@pytest.mark.parametrize(("own", "expected"), [(None, "false"), ("log", "log")])
+def test_gh_runs_without_its_telemetry_unless_the_user_set_it(monkeypatch, own, expected):
+    monkeypatch.delenv("GH_TELEMETRY", raising=False)
+    if own:
+        monkeypatch.setenv("GH_TELEMETRY", own)
+    monkeypatch.setenv("KEPT", "yes")  # the rest of the environment (login, proxy) passes
+    real = github_cli.run
+    code = "import os; print(os.environ['GH_TELEMETRY'], os.environ['KEPT'])"
+    monkeypatch.setattr(
+        github_cli, "run", lambda command, *rest: real([sys.executable, "-c", code], *rest)
+    )
+    assert github_cli.gh("api", timeout=20).split() == [expected, "yes"]

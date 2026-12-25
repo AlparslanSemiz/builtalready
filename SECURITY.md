@@ -32,7 +32,8 @@ Only the latest version gets fixes.
 | OpenAI or Anthropic, through their CLI, if you use a model | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
 
-There is no telemetry. The user agent is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG` and `USER` are
+There is no telemetry, and `gh` is called with its own telemetry off (`GH_TELEMETRY=false`, unless you set it). The user agent
+is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG` and `USER` are
 passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and
 `TMP`. Logins stay in the official CLIs; builtalready never reads or stores a login token. The only token it handles is ghcr.io's
 anonymous pull token for a public image: it is kept in memory for the one request that lists the image's tags, and never
