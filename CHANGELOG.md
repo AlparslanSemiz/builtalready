@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
 ### Added
 - In a terminal a search now prints a readable list instead of the Markdown table with 13 columns: three lines per
   candidate (name, stars, license and last push; what it does; use, last release and packages), plus warnings (`!`),
@@ -537,7 +539,7 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.0...HEAD
 [0.7.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...v0.7.0
