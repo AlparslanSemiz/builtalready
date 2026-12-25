@@ -1,19 +1,39 @@
 # builtalready
 
-**Find the existing open-source tool before you write your own.**
+**Do not build what already exists. Find it, take it, make it better.**
 
-You describe what you need. builtalready searches GitHub, package registries, a local catalog of 1.4 million repositories,
-about 900 curated lists and, in deep mode, the web. It returns a ranked list with the facts you need to decide:
-what the tool does, who uses it, how alive it is, its license, which of your conditions are proven, and the name of the
-package that really belongs to it.
+Most of what a new project needs has been built, tested and maintained by somebody. The hard part is finding it, and telling
+a good tool from an abandoned one. So the same parts are written again and again, now faster than ever by coding agents.
 
-It is made for people and for coding agents: the same command prints a readable list in a terminal, a Markdown
-table into a pipe or file, and JSON with `--json`.
+builtalready is the step before you write code. Say what you need:
 
 ```console
-$ builtalready "find broken links in markdown files"
-$ builtalready --deep "self-hosted uptime monitor with alerts to Matrix, must not need Docker"
+$ builtalready "parse human readable dates in python"
+Does the job, by its name and description:
+ 1  scrapinghub/dateparser     ★ 2,869 · BSD-3-Clause · pushed 2026-12-23
+    python parser for human readable dates
+    47,228,100/month · 4,343 dependents · 3 lists · released 2026-11-17 · described in debian
+    dateparser (pypi, its own manifest)
+ 2  bear/parsedatetime         ★ 712 · Apache-2.0 · pushed 2026-12-25
+    Parse human-readable date/time strings
+    25,560,073/month · 9,677 dependents · 1 list · released 2026-12-22 · described in debian
+    parsedatetime (pypi, its own manifest)
+ …
+ 5  KoffeinFlummi/Chronyk      ★ 337 · MIT · pushed 2019-12-08
+    A Python 3 library for parsing human-written times and dates
+    150/month · 13 dependents · 1 list · released 2015-08-02
+    ! no update for 2 years
 ```
+
+Then decide with facts:
+
+1. **Take it** if it does the job: the result names the license, how alive it is, who uses it, and the package that really belongs
+   to it.
+2. **Improve or adapt it** if it does most of the job: contribute the missing piece, or fork it if the license allows that.
+3. **Write only what is left.** If nothing fits, you know that you looked.
+
+It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
+the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry.
 
 > **Status: alpha.** The command line and the JSON output may still change between 0.x versions.
 > See the [changelog](https://github.com/AlparslanSemiz/builtalready/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/AlparslanSemiz/builtalready/blob/main/ROADMAP.md).
@@ -67,25 +87,8 @@ builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list (here three,
-as an example). The headings come from the model's look at names and descriptions; a line with `!` is a warning:
-
-```
-Does the job, by its name and description:
- 1  scrapinghub/dateparser  ★ 2,869 · BSD-3-Clause · pushed 2026-12-17
-    python parser for human readable dates
-    48,569,577/month · 4,343 dependents · 3 lists · released 2026-11-17 · described in debian
-    dateparser (pypi, its own manifest)
- 2  Pastalikek65/dateoxide  ★ 0 · MIT · pushed 2026-12-07
-    Fast, low-memory multilingual natural-language date parser in Rust (PyO3) — drop-in accelerator…
-    2,771/month · 0 dependents · released 2026-11-27
-    dateoxide (pypi, its own manifest) · dateoxide-core (cargo, its README)
-Does a part of it:
- 3  dateutil/dateutil       ★ 2,639 · license unclear · pushed 2026-10-21
-    Useful extensions to the standard Python datetime features
-    6 lists · python-dateutil (pypi, its own manifest)
-    ! unclear license
-```
+Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list. The headings
+("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 
 `--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
 candidate. `NO_COLOR=1` turns bold and yellow off.
@@ -177,6 +180,7 @@ Found with builtalready itself in December 2026; read in their own words, not te
 | Tool | What it does differently |
 |---|---|
 | [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install, every run costs more of the agent's time |
+| [reuse-before-build](https://github.com/Ai-Eastern/reuse-before-build), [network-reuse-protocol](https://github.com/RenatusPang/network-reuse-protocol) | Agent skills without a program too; reuse-before-build also looks for code to reuse inside your own project, which builtalready does not |
 | [fossick](https://github.com/Lipdog/fossick-mcp) | An MCP server that searches GitHub, PyPI and npm live and can also read files and search code in any repository |
 | [RepoRadar](https://github.com/Panther114/RepoRadar) | A web application with its own database and a local re-ranker |
 | [legwork](https://github.com/kumarganduri/legwork) | Finds a tool for a task, scans it for malware and runs it in a sandbox: for using a tool once, not for building on it |
