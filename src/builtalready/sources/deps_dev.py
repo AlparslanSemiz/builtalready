@@ -4,7 +4,7 @@
 import functools
 import re
 import urllib.parse
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from builtalready.core import parsing
@@ -57,6 +57,20 @@ def latest(system: str, name: str) -> dict[str, Any]:
         ]
         default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
     return _package(system, name, default["versionKey"]["version"])
+
+
+def earlier(system: str, name: str) -> Iterator[dict[str, Any]]:
+    """The records of up to three older versions, read one by one: from the middle, the first
+    quarter and the start of the package's history. None for the registries deps.dev does not
+    know."""
+    if system in registry_records.READERS:
+        return
+    dated = [
+        entry for entry in _package(system, name).get("versions") or [] if "publishedAt" in entry
+    ]
+    dated.sort(key=lambda entry: entry["publishedAt"])
+    for place in sorted({len(dated) // 2, len(dated) // 4, 0} if dated else (), reverse=True):
+        yield _package(system, name, dated[place]["versionKey"]["version"])
 
 
 def _package(system: str, name: str, version: str | None = None) -> dict[str, Any]:

@@ -83,7 +83,7 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 
 | `confirmed_by` | Meaning |
 |---|---|
-| `manifest`, `readme` | the repository names the package in its own manifest or in an install command, and the registry points back (or to the same `owner/name` on GitLab or Bitbucket) |
+| `manifest`, `readme` | the repository names the package in its own manifest or in an install command, and the registry points back (or, for a project that moved, the newest version names the same `owner/name` on GitLab or Bitbucket and an older version names this repository) |
 | `homebrew` | the formula or cask is in the reviewed Homebrew index |
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
 | null | nothing on the repository's side names it; check before you install it |

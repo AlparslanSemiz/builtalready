@@ -284,18 +284,21 @@ def test_a_formula_of_the_same_name_without_that_confirmed_package_stays_its_own
     assert [row["name"] for row in result["candidates"]] == ["o/a", "a"]
 
 
-def _on_gitlab(owner):
-    pages = _registry({"npm/a": "x/x"})
-    pages[f"{DEPS}/npm/packages/a/versions/1.0.0"]["relatedProjects"] = [
-        {"projectKey": {"id": f"gitlab.com/{owner}/a"}, "relationProvenance": "SLSA_ATTESTATION"}
-    ]
+def _on_gitlab(owner, before):
+    """npm's `a`: version 1.0.0 names `owner/a` on GitLab, the older 0.1.0 names `before`."""
+    pages, base = _registry({"npm/a": "x/x"}), f"{DEPS}/npm/packages/a"
+    newest = {"versionKey": {"version": "1.0.0"}, "publishedAt": "2026-12-01", "isDefault": True}
+    older = {"versionKey": {"version": "0.1.0"}, "publishedAt": "2017-12-17"}
+    pages[base] = {"versions": [newest, older]}
+    for version, project in (("1.0.0", f"gitlab.com/{owner}/a"), ("0.1.0", before)):
+        pages[f"{base}/versions/{version}"] = {"relatedProjects": [{"projectKey": {"id": project}}]}
     return pages
 
 
 def test_a_project_that_moved_to_gitlab_keeps_its_package_and_has_one_row(world):
     """npm's libphonenumber-js names gitlab.com/<same owner>/<same name>: its row stood next to
     the repository, which showed a stranger's old fork as its package."""
-    world({"package.json": '{"name": "a"}'}, "", _on_gitlab("O"))
+    world({"package.json": '{"name": "a"}'}, "", _on_gitlab("O", "github.com/o/a"))
     page = _candidate(name="a", url=f"{packages.NPM}/a", stars="?", sources=["npm"])
     repo = _candidate(url="https://github.com/o/a", sources=["github-search"], dependents=1)
     rows = [page, repo]
@@ -307,9 +310,21 @@ def test_a_project_that_moved_to_gitlab_keeps_its_package_and_has_one_row(world)
     assert (repo["sources"], repo["dependents"]) == (["github-search", "npm"], None)
 
 
-def test_a_fork_does_not_get_the_package_of_the_project_on_gitlab(world):
-    world({"package.json": '{"name": "a"}'}, "", _on_gitlab("someone-else"))
-    assert _run(_candidate())[0] is None
+@pytest.mark.parametrize(
+    ("owner", "before"),
+    [("someone-else", "github.com/someone-else/a"),  # a fork of the project
+     ("o", "gitlab.com/o/a")],  # a stranger took the owner's name on GitHub: no version names it
+)  # fmt: skip
+def test_a_copy_does_not_get_the_package_of_the_project_on_gitlab(world, owner, before):
+    world({"package.json": '{"name": "a"}'}, "", _on_gitlab(owner, before))
+    page = _candidate(name="a", url=f"{packages.NPM}/a", stars="?", sources=["npm"])
+    rows = [page, _candidate(url="https://github.com/o/a", sources=["github-search"], dependents=1)]
+    package_names.add(rows, {})
+    result = {"candidates": rows, "unavailable": {}}
+    last_order.apply(result, depsdev=False)
+    assert {row["name"] for row in result["candidates"]} == {"a", "o/a"}  # both rows stay
+    assert "packages" not in rows[1]
+    assert rows[1]["dependents"] == 1
 
 
 def test_the_package_step_of_a_judged_search_adds_no_formula_from_a_source_package(world):
