@@ -17,7 +17,7 @@ from builtalready.core.result import incomplete_reasons
 from builtalready.core.view import render
 from builtalready.infra import json_schema, net
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
-from builtalready.search import channels, pipeline, slots
+from builtalready.search import channels, one_query, pipeline, slots
 from builtalready.sources.github import search_budget
 from tests.platforms import CHILD_ENV
 
@@ -60,7 +60,7 @@ def judged(with_model, monkeypatch):
         read.append(path)
         return "# node\nUses Node.js runtime." if "o/node" in path else "# good\nA markdown linter."
 
-    monkeypatch.setattr(pipeline.remote_search, "github", gh)
+    monkeypatch.setattr(one_query.remote_search, "github", gh)
     return read
 
 
@@ -209,10 +209,10 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
                                "stargazers_count": 300, "archived": name == "o/old",
                                "fork": False})  # fmt: skip
         if path == "repos/o/quota":
-            raise pipeline.Unavailable("HTTP", None, net.Http(503))
-        raise pipeline.Unavailable("gh: Not Found", None, net.Http(404))
+            raise net.Unavailable("HTTP", None, net.Http(503))
+        raise net.Unavailable("gh: Not Found", None, net.Http(404))
 
-    monkeypatch.setattr(pipeline.remote_search, "read_github", read_github)
+    monkeypatch.setattr(one_query.remote_search, "read_github", read_github)
     s = result()
     s["name_guesses"] = {
         "given": ["o/good", "o/real", "o/made-up", "only-name"],
@@ -251,10 +251,10 @@ def test_unreadable_readme_counts_but_404_does_not(monkeypatch):
     def read_github(path, param=None, raw=False):
         state = {"repos/o/missing/readme": 404, "repos/o/quota/readme": 503}.get(path)
         if state:
-            raise pipeline.Unavailable("HTTP", None, net.Http(state))
+            raise net.Unavailable("HTTP", None, net.Http(state))
         return "# ok\nfine"
 
-    monkeypatch.setattr(pipeline.remote_search, "read_github", read_github)
+    monkeypatch.setattr(one_query.remote_search, "read_github", read_github)
     candidates = [{"name": a} for a in ("o/missing", "o/quota", "o/ok", "only-name")]
     assert judge.read_readmes(candidates) == 1 and candidates[2]["judge_readme"] == "ok fine"
 
@@ -336,7 +336,7 @@ def test_every_id_of_the_largest_pool_fits_the_schema():
 def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypatch):
     repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 50,
             "fork": False}  # fmt: skip
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
     s: dict[str, Any] = result() | {"name_guesses": {"given": ["old/good"], "found": []}}
     assert judge.name_guesses(s) == (["o/good"], 0, 0)
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
@@ -345,7 +345,7 @@ def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypa
 
 
 def test_the_judge_does_not_read_again_what_the_first_check_answered(with_model, monkeypatch):
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: pytest.fail("read"))
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: pytest.fail("read"))
     guesses = {"given": ["o/gone", "o/small"], "found": [], "checked": ["o/gone", "o/small"]}
     assert judge.name_guesses(result() | {"name_guesses": guesses}) == ([], 0, 0)
 
@@ -354,7 +354,7 @@ def test_limitation_at_the_end_of_the_readme_reaches_the_prompt(with_model, monk
     long = (
         "# x\n" + "A markdown linter for everyone. " * 60 + "\n\nHTML is not supported here at all."
     )
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: long)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: long)
     candidates: list[dict[str, Any]] = [{"name": "o/x", "description": "x"}]
     assert judge.read_readmes(candidates) == 0
     assert judging.candidate_data(candidates[0])["readme"].endswith(

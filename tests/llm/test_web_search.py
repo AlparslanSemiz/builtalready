@@ -15,7 +15,7 @@ from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.infra.process import run
 from builtalready.llm import claude_cli, codex_cli, launcher, web_search
-from builtalready.search import pipeline
+from builtalready.search import one_query, pipeline
 from builtalready.sources import web_verify
 
 CANDIDATE = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycombinator.com/x"],
@@ -56,8 +56,8 @@ def web_network(monkeypatch, tmp_path):
             return '{"registry_url": "javascript:alert(1)"}'
         raise Unavailable("HTTP", None, net.Http(429 if "quota" in address else 404))
 
-    monkeypatch.setattr(pipeline.remote_search, "read_github", gh)
-    monkeypatch.setattr(pipeline.remote_search, "read_https", https)
+    monkeypatch.setattr(one_query.remote_search, "read_github", gh)
+    monkeypatch.setattr(one_query.remote_search, "read_https", https)
     return tmp_path
 
 
@@ -143,13 +143,13 @@ def test_auto_tries_codex_first_then_claude_once(monkeypatch):
         web_search.ASKERS, "claude", fake("claude", [CANDIDATE, CANDIDATE | {"name": "o/b"}])
     )
     result = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    web_search.add(result, "need", "auto")  # one call per family, in order
+    web_search.add_web_candidates(result, "need", "auto")  # one call per family, in order
     assert asked == ["codex", "claude"] and result["web"]["family"] == "claude"
     assert "claude, single call; failed: codex: usage limit" in result["web"]["note"]
     assert json_view.build(result | {"query": "x"}).get("web", {}).get("family") == "claude"
     monkeypatch.setitem(web_search.ASKERS, "claude", fake("claude", None))
     empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    web_search.add(empty, "another need", "auto")
+    web_search.add_web_candidates(empty, "another need", "auto")
     assert (
         empty["web"]["family"] is None
         and empty["web"]["incomplete"]
@@ -205,11 +205,11 @@ def test_deep_option_asks_for_both_families(monkeypatch):
 def test_add_changes_nothing_when_off_and_fuses_with_web_source_when_on(monkeypatch):
     result = {"candidates": [{"name": "x/y", "sources": ["github-search"]}], "unavailable": {},
              "sources_checked": ["github-search"]}  # fmt: skip
-    web_search.add(result, "need")
+    web_search.add_web_candidates(result, "need")
     assert "web" not in result and len(result["candidates"]) == 1  # off: nothing changes
     monkeypatch.setenv("BUILTALREADY_WEB", "claude")
     monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": [CANDIDATE]})
-    web_search.add(result, "need")
+    web_search.add_web_candidates(result, "need")
     assert [a["name"] for a in result["candidates"]] == ["x/y", "o/a"]
     assert result["candidates"][1]["sources"] == ["web"]
     assert result["web"]["candidates"][0]["urls"] == ["https://news.ycombinator.com/x"]
@@ -218,7 +218,7 @@ def test_add_changes_nothing_when_off_and_fuses_with_web_source_when_on(monkeypa
         "claude",
         lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("y")),
     )
-    web_search.add(result | {"unavailable": {}}, "another need")
+    web_search.add_web_candidates(result | {"unavailable": {}}, "another need")
 
 
 @pytest.mark.usefixtures("web_network")
@@ -240,7 +240,9 @@ def test_candidate_link_comes_from_the_verified_record_not_the_model():
 def test_scan_passes_the_web_family_and_runs_web_before_the_judge(empty_network, monkeypatch):
     rank = []
     monkeypatch.setattr(
-        pipeline.web_search, "add", lambda s, q, requested, off: rank.append(("web", requested))
+        pipeline.web_search,
+        "add_web_candidates",
+        lambda s, q, requested, off: rank.append(("web", requested)),
     )
     monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
     monkeypatch.setenv("BUILTALREADY_NO_MODEL", "1")  # the suggestion; web and judge are faked
@@ -260,7 +262,7 @@ def test_both_families_run_at_once_shared_finds_first_one_failing_is_enough(monk
     monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: {"candidates": answer["codex"]})
     monkeypatch.setitem(web_search.ASKERS, "claude", lambda *_: {"candidates": answer["claude"]})
     result = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    web_search.add(result, "need", web_search.deep(True))
+    web_search.add_web_candidates(result, "need", web_search.deep(True))
     assert [a["name"] for a in result["web"]["candidates"]] == [
         "o/a",
         "o/b",
@@ -277,7 +279,7 @@ def test_both_families_run_at_once_shared_finds_first_one_failing_is_enough(monk
         web_search.ASKERS, "codex", lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("x"))
     )
     single = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    web_search.add(single, "another need", web_search.deep(True))
+    web_search.add_web_candidates(single, "another need", web_search.deep(True))
     assert (
         single["web"]["family"] == "claude"
         and single["web"]["note"] == "claude, single call; failed: codex: x"
@@ -289,7 +291,7 @@ def test_both_families_run_at_once_shared_finds_first_one_failing_is_enough(monk
         lambda *_: (_ for _ in ()).throw(web_search.WebUnavailable("y")),
     )
     empty = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    web_search.add(empty, "a third need", web_search.deep(True))
+    web_search.add_web_candidates(empty, "a third need", web_search.deep(True))
     assert empty["web"]["incomplete"] and empty["unavailable"]["web"] == "codex: x; claude: y"
 
 

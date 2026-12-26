@@ -9,7 +9,7 @@ from builtalready.sources import enrich
 from builtalready.sources.registries import deps_dev, package_names
 
 
-def add(result: Result) -> None:
+def add_scorecard_and_packages(result: Result) -> None:
     """deps.dev facts for the final order: Scorecard and package names, at the same time. The
     names that `registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
     progress.progress("scoring: deps.dev, packages")

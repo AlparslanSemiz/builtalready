@@ -14,7 +14,6 @@ a deep run the embeddings channel too. With the hub index off (`hub_index.is_ena
 the channel files or without the embeddings package, the result equals one without extra
 channels."""
 
-import contextlib
 from collections.abc import Sequence
 from typing import Literal, NamedTuple
 
@@ -171,7 +170,9 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
     )
 
 
-def add(result: Result, query: str, mode: Mode = "", ahead: prescan.Ahead | None = None) -> None:
+def add_channel_candidates(
+    result: Result, query: str, mode: Mode = "", ahead: prescan.Ahead | None = None
+) -> None:
     """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
     neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
     the relevance check, then those of the other queries (`prescan.Ahead.others`); `deep` and
@@ -203,19 +204,6 @@ def _place(result: Result, prepared: Prepared) -> None:
             not_applicable["hub-index"] = str(error)[:120]
     if not_applicable:
         result.setdefault("not_applicable", {}).update(not_applicable)
-
-
-def local_list_counts(candidates: list[Candidate]) -> None:
-    """In how many independent awesome lists a candidate appears (`awesome`; a rank score), from
-    the local hub index: `ecosystems.add` does not ask the remote site for a filled field
-    (measured: one request took 34 s). Without an index nothing changes and the site stays the
-    fallback."""
-    if not hub_index.is_enabled():
-        return
-    with contextlib.suppress(NotApplicable):
-        hub_index.list_counts(candidates)
-        for candidate in candidates:
-            candidate["awesome"] = candidate.get("listed_in", 0)
 
 
 def add_neighbors(result: Result) -> None:

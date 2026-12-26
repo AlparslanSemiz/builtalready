@@ -18,7 +18,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.infra import disk_cache, net, progress
 from builtalready.infra.net import Unavailable
-from builtalready.search import pipeline
+from builtalready.search import one_query, pipeline
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_allowance, github_batch, github_files, live_names
 
@@ -312,11 +312,11 @@ def test_an_exhausted_allowance_gives_one_incomplete_line_and_exit_3(monkeypatch
         raise Unavailable(QUOTA, None, net.Http(403, {}, QUOTA))
 
     monkeypatch.setattr(github_allowance, "STATE", {"remaining": None, "reset": None})
-    for module in (pipeline, remote_search, github_allowance):
+    for module in (one_query, remote_search, github_allowance):
         monkeypatch.setattr(module, "github", github)
     hn = {"title": "markdown link checker", "url": "https://github.com/o/hn", "points": 3}
     monkeypatch.setattr(remote_search, "fetch", lambda *a, **k: json.dumps({"hits": [hn]}))
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     with pytest.raises(SystemExit) as exit_info:
         find.main(["markdown link checker"])
     assert exit_info.value.code == 3
@@ -331,7 +331,7 @@ def test_a_secondary_limit_or_another_error_does_not_count_as_an_exhausted_allow
         "You have exceeded a secondary rate limit"
     )
     result = {"unavailable": {"repos/o/a": "HTTP 503"}}
-    github_allowance.process(result)
+    github_allowance.collapse_exhausted_notes(result)
     assert result == {"unavailable": {"repos/o/a": "HTTP 503"}}
 
 
@@ -397,7 +397,7 @@ def test_the_scan_moves_a_dead_candidate_back(empty_network, monkeypatch):
 
     dead = repo("o/disk-usage", "2019-01-01", 140)  # leads by score: fully relevant, many stars
     items = [dead, *(repo(f"o/disk-c{i}", "2026-12-01") for i in range(11))]
-    for module in (pipeline, remote_search):
+    for module in (one_query, remote_search):
         monkeypatch.setattr(module, "github", lambda *a, **k: json.dumps({"items": items}))
     names = [a["name"] for a in pipeline.scan("disk usage", model=False)["candidates"]]
     # it was 7th by score; now it is behind the live ones that follow
@@ -466,7 +466,7 @@ def test_a_search_allowance_that_is_waited_for_is_not_a_gap_and_a_skipped_one_is
                 raise SEARCH_ALLOWANCE
         return json.dumps({"items": [{"full_name": "o/disk", "stargazers_count": 5}]})
 
-    for module in (pipeline, remote_search):
+    for module in (one_query, remote_search):
         monkeypatch.setattr(module, "github", github)
     result = pipeline.scan("disk usage", model=False)
     assert result["incomplete"] is missing

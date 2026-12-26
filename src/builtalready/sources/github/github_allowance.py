@@ -55,11 +55,12 @@ def reset_note() -> str:
     return "?" if reset is None else time.strftime("%H:%M", time.localtime(reset))
 
 
-def process(result: Result) -> None:
+def collapse_exhausted_notes(result: Result) -> None:
     """Delete the notes that come from an exhausted core allowance (repo, README, list) and put one
     reason in their place (`result["extra_incomplete"]`). The search allowance is separate
     (30/min): `remote_search.search_github` waits for it, and if it is skipped the note
-    "github-search unavailable" stays; when the run's waits for it are used up, `quota_used_up`."""
+    "github-search unavailable" stays; when the run's waits for it are used up,
+    `collapse_refused_quota_notes`."""
     exhausted = [
         name for name, note in result["unavailable"].items()
         if not name.startswith("github-search") and is_exhausted(str(note))
@@ -73,7 +74,7 @@ def process(result: Result) -> None:
     )
 
 
-def quota_used_up(result: Result) -> None:
+def collapse_refused_quota_notes(result: Result) -> None:
     """If a quota wait was refused while this result was made (`github_quota.take_refusal`, on
     any path: search, repository, README), the result is incomplete with that one reason
     (`result["extra_incomplete"]`); the copies of it in "unavailable" notes go (a note with

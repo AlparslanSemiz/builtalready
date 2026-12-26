@@ -134,7 +134,9 @@ def test_scan_refreshes_after_the_web_step_and_before_demoting_dead_repos(
 ):
     """A candidate that turns out archived in the live read can be moved back."""
     rank = []
-    monkeypatch.setattr(pipeline.web_search, "add", lambda *_a, **_k: rank.append("web"))
+    monkeypatch.setattr(
+        pipeline.web_search, "add_web_candidates", lambda *_a, **_k: rank.append("web")
+    )
     monkeypatch.setattr(pipeline.enrich, "refresh", lambda _s: rank.append("refresh"))
     monkeypatch.setattr(
         pipeline, "demote_dead", lambda candidates, _b: rank.append("dead") or candidates

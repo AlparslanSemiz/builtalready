@@ -68,7 +68,7 @@ def _finish(unavailable: dict[str, str]) -> Any:  # a partial search result
         "candidates": [{"name": "o/a"}],
         "sources_checked": ["github-search", "hn", "model"],
     }
-    return pipeline._finish(result, "markdown linter", {"used": [], "skipped": []})
+    return pipeline._note_incompleteness(result, "markdown linter", {"used": [], "skipped": []})
 
 
 def test_twenty_search_calls_of_a_run_wait_once_and_then_return_at_once(github):

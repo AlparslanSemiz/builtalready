@@ -182,7 +182,7 @@ class Models(TypedDict):
 
 
 class Searches(TypedDict):
-    """GitHub searches (`pipeline._finish`); `used` and `skipped` only with `--all`."""
+    """GitHub searches (`pipeline._note_incompleteness`); `used` and `skipped` only with `--all`."""
 
     summary: str
     used: NotRequired[list[str]]
@@ -241,7 +241,7 @@ class WebCandidate(TypedDict):
 
 
 class Web(TypedDict):
-    """The web search (`web_search.add`); `candidates` only with `--all`."""
+    """The web search (`web_search.add_web_candidates`); `candidates` only with `--all`."""
 
     family: str | None
     note: str

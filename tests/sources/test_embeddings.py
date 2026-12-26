@@ -147,7 +147,7 @@ def test_without_the_package_the_channel_drops_with_a_note_and_the_deep_run_goes
     monkeypatch.setattr(embedding_worker, "fastembed", None)
     embedding_worker.encoder.cache_clear()
     result: dict[str, Any] = {"candidates": [], "unavailable": {}, "sources_checked": []}
-    slots.add(result, "pdf", "deep")
+    slots.add_channel_candidates(result, "pdf", "deep")
     assert "is not installed" in result["not_applicable"]["channel embeddings"]
     assert result["channel_pool"] == ["a/pdfcut"]  # the starless catalog channel goes on
 

@@ -17,7 +17,7 @@ from builtalready.cli import find
 from builtalready.infra import net, paths, process
 from builtalready.infra.process_tree import UnsafeArgument
 from builtalready.llm import calls, claude_cli, codex_cli, expansion, gemini_cli
-from builtalready.search import pipeline
+from builtalready.search import one_query, pipeline
 from builtalready.sources.local import catalog_names
 from tests.platforms import CHILD_ENV, POSIX_MODES
 
@@ -132,8 +132,8 @@ def test_a_name_no_candidate_stands_for_is_listed_only_when_no_judge_checks_name
     s = result([candidate("x/y")])
     expand(s, lambda q: {"candidates": [], "unavailable": {}}, counting(SUGGESTION)[0])
     judged = s | {"judge": {"verdict": None}}
-    pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
-    pipeline._unresolved(judged)  # pyright: ignore[reportPrivateUsage]
+    pipeline._list_made_up_names(s)  # pyright: ignore[reportPrivateUsage]
+    pipeline._list_made_up_names(judged)  # pyright: ignore[reportPrivateUsage]
     assert s["unresolved_names"] == ["made-up-tool"]  # caddy resolved; "../x" is not plain
     assert "unresolved_names" not in judged and len(s["candidates"]) == 2  # never a candidate
 
@@ -345,13 +345,13 @@ def test_invalid_utf8_output_means_no_model(with_model, claude_fails, monkeypatc
 
 
 def test_sub_queries_never_reach_the_model_again(with_model, monkeypatch):
-    monkeypatch.setattr(pipeline, "github", lambda *a, **k: pytest.fail("network"))
+    monkeypatch.setattr(one_query, "github", lambda *a, **k: pytest.fail("network"))
     monkeypatch.setattr(
-        pipeline, "select_sources", lambda v, area=None: []
+        one_query, "select_sources", lambda v, area=None: []
     )  # no network, no sources
-    monkeypatch.setattr(pipeline.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(pipeline.remote_search, "fetch", lambda *a, **k: "{}")
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
+    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     asked = []
 
     def suggestion(query, ask=None):
@@ -410,7 +410,7 @@ def no_catalog(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "missing.db"))
     monkeypatch.delenv("BUILTALREADY_NO_MODEL", raising=False)
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     counter: collections.Counter = collections.Counter()
 
     def gh(path, p=None, raw=False):
@@ -423,7 +423,7 @@ def no_catalog(monkeypatch, tmp_path):
         return "# readme" if raw else json.dumps({"full_name": path[6:], "stargazers_count": 5})
 
     monkeypatch.setattr(net, "github", gh)
-    monkeypatch.setattr(pipeline.remote_search, "fetch", lambda *_a, **_k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *_a, **_k: "{}")
     return counter
 
 

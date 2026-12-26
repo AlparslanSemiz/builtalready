@@ -11,7 +11,7 @@ from builtalready.builders import catalog_builder
 from builtalready.cli import find
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
-from builtalready.search import pipeline
+from builtalready.search import one_query, pipeline
 from builtalready.sources.local import catalog, catalog_names
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
@@ -183,7 +183,7 @@ def test_the_scan_takes_the_neighbor_topic_from_the_catalog_with_stale_measures(
     monkeypatch, tmp_path
 ):
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog_build(tmp_path)))
-    monkeypatch.setattr(pipeline.catalog.ranking, "neighbor_topics", lambda *a: ["sandbox"])
+    monkeypatch.setattr(one_query.catalog.ranking, "neighbor_topics", lambda *a: ["sandbox"])
     result = pipeline.scan("terminal multiplexer")
     neighbor = next(a for a in result["candidates"] if a["name"] == "a/sandbox-kit")
     assert neighbor["sources"] == ["neighbor (topic:sandbox)"] and neighbor["stars"] == 900
@@ -213,7 +213,7 @@ def test_a_long_sentence_searches_the_strong_pair_first(monkeypatch, tmp_path):
             wanted.append((param or {})["q"])
         return '{"items": []}'
 
-    monkeypatch.setattr(pipeline.remote_search, "github", github)
+    monkeypatch.setattr(one_query.remote_search, "github", github)
     monkeypatch.setattr(catalog, "sentence_pairs", lambda t: [("tls", "certificates")])
     pipeline.scan("web server that sits in front of apps and gets tls certificates")
     # variants run concurrently: their order is tested in `test_ranking`

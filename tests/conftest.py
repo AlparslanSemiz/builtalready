@@ -25,7 +25,7 @@ from builtalready.core.texts.hub_text import Row
 from builtalready.infra import errors, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
-from builtalready.search import channels, pipeline
+from builtalready.search import channels, one_query
 from builtalready.sources import registry, remote_search
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index
@@ -147,10 +147,10 @@ def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 def empty_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]) -> dict[str, Any]:
     """A scan with the fixed sources (returned); GitHub and HTTPS answer empty, the Homebrew
     index is empty."""
-    for module in (pipeline, pipeline.remote_search):
+    for module in (one_query, one_query.remote_search):
         monkeypatch.setattr(module, "github", lambda *_, **__: '{"items": []}')
-    monkeypatch.setattr(pipeline.remote_search, "fetch", lambda *_, **__: "{}")
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *_, **__: "{}")
+    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     return fixed_sources
 
 

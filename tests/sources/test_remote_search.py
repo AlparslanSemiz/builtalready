@@ -11,7 +11,7 @@ from builtalready.core import candidate_rows
 from builtalready.core.result import incomplete_reasons
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.search import pipeline
+from builtalready.search import one_query
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import deps_dev, ecosystems
 
@@ -42,7 +42,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     unavailable = {}
-    ecosystems.add([candidate, released], unavailable)
+    ecosystems.add_package_facts([candidate, released], unavailable)
     assert (
         unavailable == {}
         and candidate["last_release"] == "2026-12-01"
@@ -54,7 +54,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
         raise Unavailable("HTTP Error 503: 404 upstream", None, net.Http(503))
 
     monkeypatch.setattr(remote_search, "fetch", broken)
-    ecosystems.add([candidate_rows.candidate_from_repo(r)], unavailable)
+    ecosystems.add_package_facts([candidate_rows.candidate_from_repo(r)], unavailable)
     # a note per candidate; the source does not count as dropped in the measurement
     assert "ecosyste.ms/o/a" in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record
@@ -150,7 +150,7 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
 
     monkeypatch.setattr(remote_search, "read_github", read_github)
     unavailable: dict[str, str] = {}
-    candidates = pipeline.scan_source(
+    candidates = one_query.search_source(
         {"name": "github-search", "scanner": "github-search"}, QUERY, unavailable
     )
     assert [a["name"] for a in candidates] == ["o/r"] and list(unavailable) == [

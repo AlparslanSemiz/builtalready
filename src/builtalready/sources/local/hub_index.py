@@ -276,3 +276,16 @@ def descriptions(names: list[str], path: pathlib.Path | None = None) -> dict[str
             if plain and len(phrases) < LIST_PHRASES and not is_repeated:
                 phrases.append(plain)
     return {name: "\n".join(known) for name, known in result.items() if known}
+
+
+def count_awesome_lists(candidates: list[Candidate]) -> None:
+    """Write into every candidate in how many independent awesome lists it appears (`awesome`; a
+    rank score), from the local hub index: `ecosystems.add_package_facts` does not ask the remote
+    site for a filled field (measured: one request took 34 s). Without an index nothing changes
+    and the site stays the fallback."""
+    if not is_enabled():
+        return
+    with contextlib.suppress(NotApplicable):
+        list_counts(candidates)
+        for candidate in candidates:
+            candidate["awesome"] = candidate.get("listed_in", 0)

@@ -61,11 +61,11 @@ def enable(directory: Path) -> None:
     STORE["dir"] = directory
 
 
-def add(candidates: Iterable[Candidate], unavailable: dict[str, str]) -> None:
+def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, str]) -> None:
     """Facts for the first `CHECKED` GitHub candidates: latest release, downloads and dependents of
     the most downloaded package of their language, and the number of awesome list sections (not
-    asked if `awesome` came from the local index: `slots.local_list_counts`). An error becomes a
-    note per candidate; the facts of the other candidates are kept."""
+    asked if `awesome` came from the local index: `hub_index.count_awesome_lists`). An error
+    becomes a note per candidate; the facts of the other candidates are kept."""
     selected = [candidate for candidate in candidates if isinstance(candidate["stars"], int)]
     selected = selected[:CHECKED]
     reads: list[Callable[[], Any]] = [

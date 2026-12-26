@@ -16,7 +16,7 @@ from builtalready.core import candidate_rows, word_match
 from builtalready.infra import concurrency, github_quota, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.llm import expansion
-from builtalready.search import pipeline, scoring
+from builtalready.search import one_query, pipeline, scoring
 from builtalready.sources import enrich, remote_search
 from tests.conftest import SOURCES
 
@@ -31,7 +31,7 @@ def _offline(monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "missing.db"))
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
 
 
 def _repo(name, **extra):
@@ -54,7 +54,7 @@ def fake_network(monkeypatch, fetch=None, items=None):
     def absent(url, *_a, **_k):
         raise Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
 
-    for module in (pipeline, remote_search):
+    for module in (one_query, remote_search):
         monkeypatch.setattr(module, "github", github)
     monkeypatch.setattr(remote_search, "fetch", fetch or absent)
 
@@ -199,7 +199,7 @@ def test_a_github_failure_makes_the_result_incomplete_on_top_in_json_and_exit_co
     def broken(path, param=None, raw=False):
         raise Unavailable("HTTP Error 503: Service Unavailable")
 
-    for module in (pipeline, remote_search):
+    for module in (one_query, remote_search):
         monkeypatch.setattr(module, "github", broken)
     with pytest.raises(SystemExit) as exit_info:
         find.main([QUERY])

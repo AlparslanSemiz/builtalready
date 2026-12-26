@@ -115,7 +115,7 @@ def test_a_quick_search_keeps_a_confirmed_guess_and_lists_only_what_github_has(g
     s = {"query": NEED, "candidates": [], "sources_checked": ["hn"], "unavailable": {},
          "not_applicable": {}}  # fmt: skip
     expansion.expand(NEED, lambda q: s, lambda prompt: suggestion)
-    pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
+    pipeline._list_made_up_names(s)  # pyright: ignore[reportPrivateUsage]
     assert names(s["candidates"]) == ["fork/caddy", "caddyserver/caddy"]
     assert s["candidates"][0]["sources"] == ["model-name"]
     assert s["unresolved_names"] == ["other/tool"] and len(queries) == 1  # not the 404
@@ -187,7 +187,7 @@ def test_a_guess_github_moved_is_a_candidate_and_not_also_unverified(graphql):
     s = {"query": NEED, "candidates": [], "sources_checked": ["hn"], "unavailable": {},
          "not_applicable": {}}  # fmt: skip
     expansion.expand(NEED, lambda q: s, lambda prompt: suggestion)
-    pipeline._unresolved(s)  # pyright: ignore[reportPrivateUsage]
+    pipeline._list_made_up_names(s)  # pyright: ignore[reportPrivateUsage]
     assert names(s["candidates"]) == ["acme/modern-tool"] and "unresolved_names" not in s
 
 

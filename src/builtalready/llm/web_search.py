@@ -246,7 +246,9 @@ def _totals(infos: list[dict[str, Any]], dropped: dict[str, int]) -> dict[str, A
     }
 
 
-def add(result: Result, need: str, requested: str | None = None, off: bool = False) -> None:
+def add_web_candidates(
+    result: Result, need: str, requested: str | None = None, off: bool = False
+) -> None:
     """With web on (`families`), fuse the verified candidates into the list with RRF (equal
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
     search is unavailable the result is incomplete. Does nothing when off (`off`: the model

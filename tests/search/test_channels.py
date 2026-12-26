@@ -22,7 +22,7 @@ from builtalready.core.need import spec_rules
 from builtalready.core.view import render
 from builtalready.infra.net import Unavailable
 from builtalready.llm import judge
-from builtalready.search import channels, pipeline, slots
+from builtalready.search import channels, one_query, pipeline, slots
 from builtalready.sources.local import catalog
 from tests.conftest import fake_github
 
@@ -72,10 +72,12 @@ def test_starless_rank_puts_the_small_relevant_tool_first(tmp_path, monkeypatch)
     ]
     call = fake_github(monkeypatch)
     result = _result(12)
-    slots.add(result, "split pdf")  # measured quota: no slot for the catalog channel
+    slots.add_channel_candidates(
+        result, "split pdf"
+    )  # measured quota: no slot for the catalog channel
     assert result == _result(12) and call == []  # no fresh catalog or hub index: same list
     monkeypatch.setitem(channels.QUOTA, "catalog", 2)
-    slots.add(result, "split pdf")
+    slots.add_channel_candidates(result, "split pdf")
     assert _names(result["candidates"])[8:10] == ["person/pdfcut", "dev/big"]  # verified live
     assert _names(result["candidates"])[:8] == [f"s/{i}" for i in range(8)]
     assert result["candidates"][8]["stars"] == 10 and "catalog" not in result["candidates"][8]
@@ -86,7 +88,7 @@ def test_fresh_candidate_enters_the_slot_after_verification_404_drops_archived_g
 ):
     call = fake_github(monkeypatch, absent={fresh[0]}, archived={fresh[1]})
     result = _result(12)
-    slots.add(result, "split pdf")
+    slots.add_channel_candidates(result, "split pdf")
     expected = [*_names(_result(9)["candidates"]), fresh[1], "s/9", "s/10", "s/11"]
     assert _names(result["candidates"]) == expected
     incoming = result["candidates"][9]
@@ -99,7 +101,7 @@ def test_fresh_candidate_enters_the_slot_after_verification_404_drops_archived_g
 def test_unverified_fresh_candidate_stays_out_of_the_slot_and_shows_below(monkeypatch, fresh):
     fake_github(monkeypatch, error=set(fresh))  # network or quota: none could be verified
     result = _result(12)
-    slots.add(result, "split pdf")
+    slots.add_channel_candidates(result, "split pdf")
     assert result["candidates"] == _result(12)["candidates"]  # the list did not move
     assert result["unverified"] == [{"name": a, "url": ""} for a in fresh]
     table = render.table(result | {"query": "split pdf", "registry_matches": [], "model": ""}, [])
@@ -125,7 +127,7 @@ def test_fresh_candidate_does_not_hide_an_incomplete_result_and_text_is_escaped(
     def off(*_):
         raise Unavailable("hn off")
 
-    monkeypatch.setattr(pipeline.remote_search, "search_hn", off)
+    monkeypatch.setattr(one_query.remote_search, "search_hn", off)
     with pytest.raises(SystemExit) as exit_info:
         find.main(["split pdf"])
     output = capsys.readouterr().out
@@ -144,14 +146,14 @@ def test_without_channel_files_the_result_equals_one_without_extra_channels(monk
     the same result as if the extra channel step did not exist (then only the deps.dev score
     runs); no extra reads."""
     call = fake_github(monkeypatch)
-    monkeypatch.setattr(pipeline.web_search, "add", lambda *_: None)
+    monkeypatch.setattr(pipeline.web_search, "add_web_candidates", lambda *_: None)
     monkeypatch.setattr(
-        pipeline.remote_search,
+        one_query.remote_search,
         "search_github",
         lambda *_: ([_candidate("o/a"), _candidate("o/b")], []),
     )
     with_channels, first = pipeline.scan("split pdf", model=mode), len(call)
-    monkeypatch.setattr(pipeline.slots, "add", lambda *_: None)
+    monkeypatch.setattr(pipeline.slots, "add_channel_candidates", lambda *_: None)
     assert with_channels == pipeline.scan("split pdf", model=mode)
     assert call[:first] == call[first:]  # no extra live reads
 
