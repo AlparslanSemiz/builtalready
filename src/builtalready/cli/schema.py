@@ -1,15 +1,14 @@
 """`builtalready schema`: print the JSON Schema of what `--json` prints (docs/json-output.md)."""
 
-import argparse
 import json
 from collections.abc import Sequence
 
-from builtalready.infra import json_schema
+from builtalready.infra import command_line, json_schema
 
 
 def main(argv: Sequence[str]) -> None:
     """Print `data/schemas/output.json`."""
-    argparse.ArgumentParser(
+    command_line.Parser(
         prog="builtalready schema",
         description="Print the JSON Schema (draft 2020-12) of the --json output.",
     ).parse_args(argv)

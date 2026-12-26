@@ -31,10 +31,10 @@ from typing import Any
 from builtalready.core.judgment.verdict import UNREADABLE_RATIO
 from builtalready.core.result import Result
 from builtalready.core.selection import ranking, web_candidates
-from builtalready.infra import disk_cache, json_schema, paths
+from builtalready.infra import disk_cache, json_schema, paths, progress
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.sandbox import SandboxError
-from builtalready.llm import calls, failures, launcher, limits, routing, web_prompt
+from builtalready.llm import calls, codex_cli, failures, launcher, limits, routing, web_prompt
 from builtalready.llm.claude_cli import ModelError
 from builtalready.sources import web_verify
 
@@ -107,7 +107,7 @@ def _claude(prompt: str, seconds: float) -> dict:
 def _codex(prompt: str, seconds: float) -> dict:
     """Codex CLI with `--search` in the read-only sandbox (shell off), from the one Codex setup
     (`calls.codex_runner`)."""
-    runner = calls.codex_runner("web", seconds, ("--search",))
+    runner = calls.codex_runner("web", seconds, (codex_cli.WEB_SEARCH,))
     if (data := runner.ask(prompt)) is None:
         raise WebUnavailable(
             limits.reason_of("codex", str(runner.measurement[-1].get("error", "no answer")))
@@ -223,6 +223,7 @@ def add_web_candidates(
     path is off, which `BUILTALREADY_WEB` does not override)."""
     if off or not (order := families(requested)):
         return
+    progress.progress("web search: asking the models, then checking what they found")
     try:
         web = generate(
             web_prompt.build_prompt(need, result.get("spec")), order, choice(requested) == BOTH

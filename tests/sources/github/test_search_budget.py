@@ -56,7 +56,7 @@ def test_github_search_stays_within_the_budget_and_records_the_skipped(monkeypat
     assert sorted(record["used"]) == sorted(wanted)  # concurrent: the order is free
     assert len(record["skipped"]) == len(full) - len(wanted)
     assert all(a.endswith(" · budget") for a in record["skipped"])
-    assert search_budget.summary(record).endswith(f"skipped ({len(record['skipped'])} budget)")
+    assert f"{len(record['skipped'])} more wordings left out" in search_budget.summary(record)
 
 
 def test_a_sub_query_is_light():

@@ -25,6 +25,15 @@ def test_every_environment_variable_is_documented_and_exists():
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_the_install_commands_name_the_current_release(page):
+    """The newest `main` is unreviewed for whoever installs; so each address has the version tag."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    text = page.read_text(encoding="utf-8") if page.name != "CHANGELOG.md" else ""
+    tags = re.findall(r"git\+https://github\.com/AlparslanSemiz/builtalready(\S*?)[\s\"`']", text)
+    assert set(tags) <= {f"@v{version['version']}"}
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
 def test_documented_commands_flags_and_links_exist(page):
     text = page.read_text(encoding="utf-8")
     flags = {f for action in options.build_parser()._actions for f in action.option_strings}
@@ -82,7 +91,7 @@ def test_every_address_that_the_code_names_is_in_the_table_of_addresses():
 
 def test_every_command_for_users_is_listed_in_the_help():
     internal = {"find", "embedding-search", "remind"}  # default; own process; the plugin's hook
-    listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))
+    listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.DESCRIPTION.split("commands (", 1)[1]))
     wanted = {name for name in COMMANDS if not name.startswith("build-")} - internal
     assert wanted <= listed
 

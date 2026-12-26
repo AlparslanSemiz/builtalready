@@ -1,9 +1,10 @@
 """The command in a child process, for the tests of what a user sees."""
 
 import os
+import signal
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,15 @@ net.OPENER.open = FakeWeb(down={down!r}).open
 """
 
 Command = Callable[..., subprocess.CompletedProcess[str]]
+
+
+@pytest.fixture(autouse=True)
+def _ctrl_c_works_after_the_test() -> Iterator[None]:
+    """A command that was interrupted ignores further Ctrl-C until it ends. In a test it runs in the
+    process of pytest, whose children would inherit that and could not be interrupted."""
+    before = signal.getsignal(signal.SIGINT)
+    yield
+    signal.signal(signal.SIGINT, before)
 
 
 @pytest.fixture

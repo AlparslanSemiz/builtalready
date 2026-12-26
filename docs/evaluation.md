@@ -38,7 +38,8 @@ the top 3 and the top 10. It takes these options:
 | `--index-only` | measures the index of curated lists alone: no network, no model |
 | `--area` | adds the sources of one area of the registry, as in a search |
 
-`builtalready --golden` runs the small set in the repository.
+`builtalready --golden` runs the small set in the repository. `builtalready exam --help` lists these options; the help of a
+search leaves them out.
 
 ## Rules that keep the numbers honest
 
@@ -64,3 +65,6 @@ Every measurement, with its date, its limits and what was decided from it, is in
 
 `src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `exams/development.toml` were used for
 tuning. They protect against regressions; they do not show how good the tool is on new questions.
+
+The sealed sets are not in the repository, so nobody outside can repeat those numbers exactly. What you can do is write
+your own questions in the format of `exams/development.toml` and run them the same way.

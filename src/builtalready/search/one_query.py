@@ -85,7 +85,8 @@ def _merge_sources(
         [
             functools.partial(search_source, source, query, source_notes)
             for source, source_notes in zip(scanned, notes, strict=True)
-        ]
+        ],
+        "searching",
     )
     for source, future, added in zip(scanned, futures, notes, strict=True):
         unavailable |= added

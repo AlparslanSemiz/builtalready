@@ -32,7 +32,7 @@ DISK_MAX = 50 * 1024 * 1024  # bytes: pruned at start (oldest first)
 REPO = re.compile(r"repos/([\w.-]+/[\w.-]+)(/readme)?")
 FIELDS = (
     "nameWithOwner url description homepageUrl stargazerCount createdAt pushedAt isArchived "
-    "isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
+    "isPrivate isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
     "latestRelease { publishedAt }"
@@ -112,6 +112,7 @@ def rest_shape(repo: dict) -> dict:
         "created_at": repo.get("createdAt"),
         "homepage": repo.get("homepageUrl"),
         "archived": repo.get("isArchived"),
+        "private": repo.get("isPrivate"),
         "fork": repo.get("isFork"),
         "parent": _rest_parent(repo.get("parent")),
         "owner": {"type": (repo.get("owner") or {}).get("__typename")},

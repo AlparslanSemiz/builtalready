@@ -6,6 +6,7 @@ import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.judgment import evidence, judging, proof, verdict
+from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Evidence, EvidenceState
 from builtalready.core.view import render
 
@@ -20,6 +21,13 @@ CANDIDATE = {
     "judge_readme": "It requires Docker to run.",
     "extra_evidence": "The whole tool runs offline on your laptop.",
     "license": "MIT",
+}
+ENTRY: Evidence = {
+    "condition": "c",
+    "kind": "must",
+    "state": "met",
+    "quote": "q",
+    "source": "readme",
 }
 CHECKS = [
     {"c": 1, "s": "met", "q": "a markdown linter"},
@@ -36,10 +44,28 @@ def test_every_quote_names_the_text_it_stands_in():
     assert [(e["condition"], e["state"], e["source"]) for e in entries] == [
         ("lint markdown", "met", "description"),
         ("runs offline", "met", "homepage or list"),
-        ("Docker", "violated", "readme"),
+        ("not: Docker", "violated", "readme"),
         ("MIT license", "met", "github"),  # GitHub's field decides; the made-up quote is not shown
     ]
     assert [e["quote"] for e in entries][2:] == ["it requires Docker", ""]
+
+
+def test_an_exclusion_that_a_tool_keeps_does_not_read_like_its_opposite():
+    """An MIT tool had "GPL-licensed" as met and proven for "must not be GPL"."""
+    refused = {"kind": "must_not", "text": "GPL-licensed", "origin": "stated"}
+    wanted = {"kind": "must", "text": "GPL-licensed", "origin": "stated"}
+    conditions = [JOB, refused, wanted]
+    states = judging.proven(CANDIDATE, conditions, [])
+    entries = proof.of(CANDIDATE, conditions, [], states)
+    assert [(e["condition"], e["kind"], e["state"]) for e in entries] == [
+        ("not: GPL-licensed", "must_not", "met"),
+        ("GPL-licensed", "must", "violated"),
+    ]
+    shown = verdict.details("o/a", conditions, states)
+    assert shown["proven"] == ["not: GPL-licensed"] and shown["violated"] == ["GPL-licensed"]
+    assert proof.lines(entries)[0] == "- met: not: GPL-licensed: (github)"
+    prompt = judging.build_prompt(spec_rules.empty(), conditions, [(1, CANDIDATE)], "x")
+    assert '"text": "GPL-licensed"' in prompt and "not: " not in prompt  # what the judge reads
 
 
 def test_unknown_conditions_have_no_entry():
@@ -49,7 +75,13 @@ def test_unknown_conditions_have_no_entry():
 
 def test_the_second_look_replaces_confirms_or_contradicts():
     def entry(text: str, state: EvidenceState, quote: str) -> Evidence:
-        return {"condition": text, "state": state, "quote": quote, "source": "readme"}
+        return {
+            "condition": text,
+            "kind": "must",
+            "state": state,
+            "quote": quote,
+            "source": "readme",
+        }
 
     first = [entry("a", "met", "old a"), entry("b", "met", "old b"), entry("c", "met", "old c")]
     second = [entry("a", "met", "new a"), entry("b", "violated", "new b"), entry("d", "met", "d")]
@@ -60,19 +92,14 @@ def test_the_second_look_replaces_confirms_or_contradicts():
 
 def test_a_quote_that_does_not_give_the_final_state_is_not_shown():
     """A second look that calls the proven job violated does not change its state."""
-    quote: Evidence = {"condition": "job", "state": "met", "quote": "old", "source": "readme"}
+    quote: Evidence = {**ENTRY, "condition": "job", "quote": "old"}
     against: Evidence = {**quote, "state": "violated", "quote": "new"}
     assert proof.merge([quote], [against], {"job": "met"}) == [quote]
     assert proof.merge([], [against], {"job": "unknown"}) == []
 
 
 def test_the_table_shows_the_quotes_of_the_first_candidate_and_escapes_them():
-    entry: Evidence = {
-        "condition": "x",
-        "state": "met",
-        "quote": "a | b\x1b[2J",
-        "source": "readme",
-    }
+    entry: Evidence = {**ENTRY, "condition": "x", "quote": "a | b\x1b[2J"}
     link: Evidence = {**entry, "quote": "fast ![x](https://evil.example)"}
     assert proof.lines([link]) == [
         r'- met: x: "fast !\[x\]\(https://evil.example\)" (readme)'

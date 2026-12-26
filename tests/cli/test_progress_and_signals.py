@@ -2,27 +2,86 @@
 
 import signal
 import sys
+import threading
 import time
 
 import pytest
 
+from builtalready import __main__
 from builtalready.cli import find
-from builtalready.infra import progress
+from builtalready.core.wording import INTERRUPTED
+from builtalready.infra import concurrency, progress
 from builtalready.search import pipeline
 
 QUERY = "markdown link checker"
 
 
-def test_progress_prints_one_line_per_stage_change_and_a_pulse_every_time(monkeypatch, capsys):
-    monkeypatch.setitem(progress.PROGRESS, "head", time.monotonic())
-    monkeypatch.setitem(progress.PROGRESS, "last", None)
-    for stage in ("searching: a", "searching: b", "enriching: 3", "searching: c"):
-        progress.progress(stage)
-    progress.progress("waiting: model", True)
-    progress.progress("waiting: model", True)
-    rows = capsys.readouterr().err.splitlines()
-    stages = [row.split("] ")[1] for row in rows]
-    assert stages == ["searching: a", "enriching: 3", "searching: c", *["waiting: model"] * 2]
+def _stages(capsys):
+    return [row.split("] ")[1] for row in capsys.readouterr().err.splitlines()]
+
+
+def test_progress_prints_one_line_per_stage_change_and_none_twice(capsys):
+    with progress.shown(True):
+        for stage in ("searching: a", "searching: b", "enriching: 3", "searching: A"):
+            progress.progress(stage)
+        progress.progress("scoring: x")
+        progress.progress("searching: c")
+    assert _stages(capsys) == ["searching: a", "enriching: 3", "scoring: x", "searching: c"]
+
+
+def test_a_silent_stage_gives_a_sign_of_life_with_a_count_if_there_is_one(monkeypatch, capsys):
+    monkeypatch.setattr(progress, "PULSE", 0.05)
+    monkeypatch.setattr(progress, "LOOK", 0.01)
+    first_done = threading.Event()
+
+    def second():
+        first_done.wait(5)
+        time.sleep(0.4)
+
+    with progress.shown(True):
+        progress.progress("judging: 8 candidates")
+        time.sleep(0.4)
+        progress.progress("enriching: 2 candidates")
+        concurrency.run_concurrently([first_done.set, second], "enriching")
+    stages = _stages(capsys)
+    assert "judging: 8 candidates, still running" in stages and "enriching: 1/2" in stages
+    assert not progress.COUNTS
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit, ValueError])
+def test_the_pulse_ends_with_the_search_also_on_an_error(monkeypatch, capsys, error):
+    monkeypatch.setattr(progress, "PULSE", 0.02)
+    monkeypatch.setattr(progress, "LOOK", 0.01)
+    with pytest.raises(error), progress.shown(True):
+        progress.progress("searching: a")
+        raise error
+    capsys.readouterr()
+    time.sleep(0.1)
+    assert not capsys.readouterr().err
+    assert "progress" not in {thread.name for thread in threading.enumerate()}
+
+
+def test_without_progress_nothing_is_printed_and_no_thread_runs(monkeypatch, capsys):
+    monkeypatch.setattr(progress, "PULSE", 0.0)
+    with progress.shown(False):
+        progress.progress("searching: a")
+        progress.tick()
+        assert "progress" not in {thread.name for thread in threading.enumerate()}
+    assert capsys.readouterr() == ("", "")
+
+
+def test_ctrl_c_while_the_search_is_still_loading_says_that_there_is_no_result(monkeypatch, capsys):
+    def interrupted(_name):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(__main__.importlib, "import_module", interrupted)
+    monkeypatch.setattr(__main__.signal, "signal", lambda *_: None)
+    for argv, expected in (([QUERY], INTERRUPTED + "\n"), (["status"], "")):
+        with pytest.raises(SystemExit) as exit_info:
+            __main__.main(argv)
+        output = capsys.readouterr()
+        assert (exit_info.value.code, output.out) == (130, expected)
+        assert "builtalready: interrupted" in output.err
 
 
 def test_the_command_prints_its_first_line_at_once_and_stdout_stays_clean(monkeypatch, capsys):

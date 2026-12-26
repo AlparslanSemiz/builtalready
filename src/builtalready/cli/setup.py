@@ -2,10 +2,10 @@
 which ones exist, how old and how big they are, and whether the model CLIs and `gh` are available.
 The builders themselves live in `builtalready.builders`."""
 
-import argparse
 import importlib
 import importlib.util
 import json
+import os
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -14,7 +14,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.core.safe_text import sanitize
-from builtalready.infra import config, errors, github_cli, paths, process_tree
+from builtalready.infra import (
+    command_line,
+    concurrency,
+    config,
+    errors,
+    github_cli,
+    paths,
+    process_tree,
+)
 from builtalready.infra.process import ProcessError, ProcessTimeout
 from builtalready.llm import gemini_cli, limits, routing
 from builtalready.sources.local import catalog, embeddings
@@ -27,29 +35,40 @@ WINDOWS_NOTE = (
 
 
 class Step(NamedTuple):
-    """One build step: data file, builder, the extra it needs, and whether it runs every time."""
+    """One build step: data file, builder, its size on the disk and what else it costs (for
+    `--dry-run`), the extra it needs, and whether it runs every time."""
 
     file: str
     module: str
-    function: str
+    megabytes: int  # rounded, measured in December 2026
+    note: str = ""
     package: str = ""
     extra: str = ""
     always: bool = False
 
 
 STEPS = (  # downloads first: the search gets better with every finished step
-    Step("catalog", "builtalready.builders.catalog_builder", "main"),
+    Step("catalog", "builtalready.builders.catalog_builder", 460, "with repositories.tsv.gz"),
     Step(  # on request; it resumes an interrupted run and ends at once when nothing is missing
         "embeddings",
         "builtalready.builders.embedding_builder",
-        "main",
+        230,
+        "a download",
         "fastembed",
         "embeddings",
         always=True,
     ),
-    Step("fresh-catalog", "builtalready.builders.fresh_builder", "main", always=True),
-    Step("hubs", "builtalready.builders.hub_builder", "main", always=True),
-    Step("needs", "builtalready.builders.needs_builder", "main"),  # joined with catalog and hubs
+    Step(
+        "fresh-catalog", "builtalready.builders.fresh_builder", 460, "about 1 minute", always=True
+    ),
+    Step(
+        "hubs",
+        "builtalready.builders.hub_builder",
+        345,
+        "about 30 minutes the first time; you can search meanwhile",
+        always=True,
+    ),
+    Step("needs", "builtalready.builders.needs_builder", 65),  # joined with catalog and hubs
 )
 
 
@@ -67,7 +86,7 @@ def plan(renew: bool, embeddings: bool, exists: Callable[[str], bool]) -> list[S
 def setup(argv: Sequence[str]) -> None:
     """Run the plan. A step that fails is named and the others still run (one that needs its file
     says so itself); the exit code is 2 then."""
-    parser = argparse.ArgumentParser(
+    parser = command_line.Parser(
         prog="builtalready setup", description="Build or update the local data files."
     )
     parser.add_argument("--renew", action="store_true", help="rebuild the files that already exist")
@@ -76,17 +95,31 @@ def setup(argv: Sequence[str]) -> None:
         action="store_true",
         help="also build the semantic index (search by meaning, quick and deep)",
     )
-    parser.add_argument("--dry-run", action="store_true", help="only print the plan")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="only print the plan: what each file is for, size, place",
+    )
     args = parser.parse_args(argv)
     steps = plan(args.renew, args.embeddings, lambda name: paths.FILES[name].path().exists())
     print("builtalready setup: " + " → ".join(planned.file for planned in steps))
     if args.dry_run:
+        _print_plan(steps)
         return
     for step in steps:  # before the first one: a build takes minutes
         _check_extra(step)
     print("builtalready setup: you can search while it runs; every finished step helps", flush=True)
     if failed := [step.file for step in steps if not _build(step)]:
         errors.stop(f"not built: {', '.join(failed)}; run `builtalready setup` again later")
+
+
+def _print_plan(steps: list[Step]) -> None:
+    """What each step is for, its size, its time where it is known, and its place."""
+    for step in steps:
+        file = paths.FILES[step.file]
+        cost = f"about {step.megabytes} MB" + (f", {step.note}" if step.note else "")
+        print(f"\n{step.file}: {file.description}\n  {cost}\n  {file.path()}")
+    print(f"\nin all about {sum(step.megabytes for step in steps)} MB; nothing was built")
 
 
 def _check_extra(step: Step) -> None:
@@ -103,7 +136,7 @@ def _build(step: Step) -> bool:
     that is down). Tell whether it worked."""
     start = time.monotonic()
     try:
-        getattr(importlib.import_module(step.module), step.function)([])
+        importlib.import_module(step.module).main([])
     except (*errors.ERRORS, SystemExit) as error:
         reason = error.code if isinstance(error, SystemExit) else errors.reason_of(error)
         reason = "see above" if isinstance(reason, int) else reason  # the builder has said it
@@ -116,7 +149,27 @@ def _build(step: Step) -> bool:
 def _size(path: Path) -> int:
     if path.is_file():
         return path.stat().st_size
-    return sum(child.stat().st_size for child in path.rglob("*") if child.is_file())
+    return _folder_size(path)
+
+
+def _folder_size(folder: str | Path) -> int:
+    """The bytes of all files below a folder. `os.scandir` gives sizes with the names on Windows;
+    the cache has tens of thousands of files."""
+    try:
+        with os.scandir(folder) as entries:
+            return sum(_entry_size(entry) for entry in entries)
+    except OSError:
+        return 0
+
+
+def _entry_size(entry: os.DirEntry[str]) -> int:
+    """One that a search deletes meanwhile counts 0."""
+    try:
+        if entry.is_dir(follow_symlinks=False):
+            return _folder_size(entry.path)
+        return entry.stat().st_size if entry.is_file() else 0
+    except OSError:
+        return 0
 
 
 def _file_state(file: paths.DataFile) -> dict[str, object]:
@@ -155,7 +208,7 @@ def _access() -> dict[str, str]:
 def _gh_login() -> str:
     """Whether the installed `gh` is logged in."""
     try:
-        github_cli.gh("auth", "status", timeout=20, given="")
+        github_cli.gh("auth", "status", "--hostname", github_cli.HOST, timeout=20, given="")
     except ProcessError:
         return "not logged in (60 requests an hour)"
     except ProcessTimeout:
@@ -165,15 +218,21 @@ def _gh_login() -> str:
     return "logged in"
 
 
+def _files_and_access() -> tuple[list[dict[str, object]], dict[str, str]]:
+    """Both parts of the report at the same time: `gh` asks GitHub, which takes about a second."""
+    with concurrency.pool(1) as pool:
+        access = pool.submit(_access)
+        return [_file_state(file) for file in paths.FILES.values()], access.result()
+
+
 def status(argv: Sequence[str]) -> None:
     """Print the state of the data files and the CLI access, as text or `--json`."""
-    parser = argparse.ArgumentParser(
+    parser = command_line.Parser(
         prog="builtalready status", description="Show data files and access."
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
-    files = [_file_state(file) for file in paths.FILES.values()]
-    access = _access()
+    files, access = _files_and_access()
     settings = [{"scope": scope, "path": str(path)} for scope, path in config.locate()]
     missing_package = embeddings.missing_package()
     notes = [missing_package] if missing_package else []

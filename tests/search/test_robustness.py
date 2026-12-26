@@ -145,15 +145,17 @@ def test_words_are_unique_and_ordered():
 def test_model_time_box_is_at_most_60_s_and_progress_shows_while_waiting(monkeypatch, capsys):
     assert pipeline.expansion.DEFAULT_TIMEOUT <= 60
     monkeypatch.setattr(pipeline.expansion, "WAIT_INTERVAL", 0.05)
-    monkeypatch.setitem(progress.PROGRESS, "head", time.monotonic())
+    monkeypatch.setattr(progress, "PULSE", 0.05)
+    monkeypatch.setattr(progress, "LOOK", 0.01)
 
     def slow_ask(_prompt):
         time.sleep(0.3)
         raise pipeline.expansion.ModelUnavailable("time box used up (60 s)")
 
     monkeypatch.setattr(pipeline.expansion, "suggest", lambda s, ask: slow_ask(s))
-    result = pipeline.expansion.expand(
-        SENTENCE, lambda q: {"candidates": [], "unavailable": {}, "model": ""}
-    )
+    with progress.shown(True):
+        result = pipeline.expansion.expand(
+            SENTENCE, lambda q: {"candidates": [], "unavailable": {}, "model": ""}
+        )
     assert "model unavailable" in result["model"]
     assert capsys.readouterr().err.count("waiting for the model") >= 2  # a heartbeat every time

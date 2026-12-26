@@ -1,5 +1,8 @@
 # builtalready
 
+[![ci](https://github.com/AlparslanSemiz/builtalready/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlparslanSemiz/builtalready/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/AlparslanSemiz/builtalready/blob/main/LICENSE)
+
 **Do not build what already exists. Find it, take it, make it better.**
 
 Most of what a new project needs has been built, tested and maintained by somebody. The hard part is finding it, and telling
@@ -32,6 +35,11 @@ Then decide with facts:
 2. **Improve or adapt it** if it does most of the job: contribute the missing piece, or fork it if the license allows that.
 3. **Write only what is left.** If nothing fits, you know that you looked.
 
+**Why not just ask a model?** For most needs a good model already knows a fitting name: of 128 needs drafted for an exam, only 2
+stumped both models that were asked. What a model cannot know is today's state. builtalready checks that the project exists and is
+the one that was meant, whether it is alive and used, which package really installs it, under which license, and in deep mode it
+proves your conditions with quotes. If you only want a famous name, a web search is faster.
+
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
 the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
 
@@ -43,14 +51,16 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready
-builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.13.0
+builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
 
-Only the first line is needed. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"`. A few things work differently on Windows:
+Only the first line is needed. It installs this release; a newer one is listed under
+[releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
+there is not ours. To try it without installing:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.13.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
@@ -64,23 +74,25 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
-builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
+builtalready works without any of them and says what is missing, but a login to Codex or Claude makes a clear difference: without a
+model, describe the need in a few keywords rather than in a sentence (see [how good it is](#how-good-is-it)). It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
 
 ## Use
 
-**Quick search** (about 22 seconds), before any new file, module or script:
+**Quick search** (usually 20-60 seconds), before any new file, module or script:
 
 ```sh
 builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list. The headings
+Quotes are optional for a plain need of several words. A model helps with two or more search terms; one term (`tmux`, but
+also "retry library for python", where only "retry" says something) is a name search, and the result says so. In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
 ("3 lists"), whether Debian describes it, and the package to install with what confirms it ("its own manifest": the
@@ -94,7 +106,7 @@ A quick search does not check conditions such as "without Docker"; it says so, a
 (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
-**Deep search** (2-4 minutes), before you build on something:
+**Deep search** (usually 2-4 minutes; allow 10 on a busy machine), before you build on something:
 
 ```sh
 builtalready --deep "feature flag service with SDKs, self-hosted"
@@ -112,11 +124,12 @@ commands in its README) and then checks that the registry points back.
 
 **Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
 allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
-every search; the rest is checked in a deep search and only listed in a quick one ([configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md)).
+every search; the rest is checked in a deep search and only listed in a quick one, which marks a license that breaks the rules ([configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md)).
 
 Other commands: `builtalready chose <name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
-`builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options.
+`builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options,
+`builtalready help <command>` explains one command, and `builtalready find <word>` searches for a word that is a command.
 
 ## With coding agents
 
@@ -152,9 +165,12 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Exam | Right tool in the top 10 |
 |---|---|
 | Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
+| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 |
 | Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
 | Deep search, obscure tools (0.2.0) | 29 of 40 |
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
+
+The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 
 It does not find everything: new tools that nobody has written about yet are the common misses. It never claims that a tool
 does not exist; the strongest negative answer is "no strong candidate".
@@ -190,6 +206,12 @@ model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blo
 [Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [Testing](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/testing.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
 [Configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md) · [Data sources and licenses](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/data-sources.md) ·
 [Evaluation](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) · [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md)
+
+## Who makes it
+
+One maintainer, who uses it every day. Most of the code was written with Claude and reviewed by separate agents; tests, exams and
+measurements decide what goes in. Reports of missed tools and pull requests are welcome:
+[Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md).
 
 ## License
 

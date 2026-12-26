@@ -46,7 +46,7 @@ def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) ->
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}")
         for _, candidate in missing
     ]
-    answers = concurrency.run_concurrently(reads)
+    answers = concurrency.run_concurrently(reads, "enriching")
     for (candidate_key, candidate), answer in zip(missing, answers, strict=True):
         try:
             _take(candidate, candidate_rows.candidate_from_repo(read_json(answer.result())))
@@ -215,7 +215,8 @@ def read_readmes(
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
         for candidate in missing
     ]
-    for candidate, answer in zip(missing, concurrency.run_concurrently(reads), strict=True):
+    answers = concurrency.run_concurrently(reads, "enriching")
+    for candidate, answer in zip(missing, answers, strict=True):
         try:
             candidate["readme_intro"] = readme_text.readme_intro(answer.result())
         except errors.ERRORS as error:

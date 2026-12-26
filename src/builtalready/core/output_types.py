@@ -17,6 +17,7 @@ RegistryStatus = Literal["in_use", "trial", "watch", "rejected"]
 Form = Literal["cli", "library", "service", "action", "app", "any"]
 Origin = Literal["stated", "assumed"]
 AssumptionField = Literal["job", "form", "language", "platform", "must", "must_not", "note"]
+EvidenceKind = Literal["job", "must", "must_not"]
 EvidenceState = Literal["met", "violated", "suspect", "conflict"]
 EvidenceSource = Literal["readme", "description", "documentation", "homepage or list", "github"]
 PackageProof = Literal["manifest", "readme", "homebrew", "attestation"]
@@ -32,6 +33,7 @@ class Evidence(TypedDict):
     """What proves or breaks one condition (`proof.of`)."""
 
     condition: str
+    kind: EvidenceKind
     state: EvidenceState
     quote: str
     source: EvidenceSource
@@ -257,12 +259,14 @@ class Web(TypedDict):
 class ResultView(TypedDict):
     """The printed result (`json_view.RESULT_FIELDS`)."""
 
-    schema_version: Literal[1]
+    schema_version: Literal[2]
     query: str
-    candidates: list[CandidateView]
-    candidates_total: int
     incomplete: bool
     incomplete_reasons: list[str]
+    conditions_checked: NotRequired[bool]
+    hints: NotRequired[list[str]]
+    candidates_total: int
+    candidates: list[CandidateView]
     sources_checked: list[str]
     unavailable: dict[str, str]
     not_applicable: dict[str, str]
@@ -274,7 +278,6 @@ class ResultView(TypedDict):
     models: NotRequired[Models]
     searches: NotRequired[Searches]
     spec: NotRequired[Spec]
-    conditions_checked: NotRequired[bool]
     assumptions: NotRequired[list[Assumption]]
     web: NotRequired[Web]
     judge: NotRequired[Judge]

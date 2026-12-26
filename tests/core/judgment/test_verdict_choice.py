@@ -115,9 +115,9 @@ def test_verify_names_the_candidate_and_unknown_stated_musts():
         "candidate": "o/a",
         "proven": ["Lint markdown."],
         "violated": [],
-        "unknown": ["lint markdown", "is a command-line tool", "Node.js", "GUI"],
+        "unknown": ["lint markdown", "is a command-line tool", "not: Node.js", "not: GUI"],
         "verify": ["lint markdown"],
-        "exclusions_unknown": ["Node.js"],
+        "exclusions_unknown": ["not: Node.js"],
         "full_readme": False,
     }
     assert "CANDIDATE FOUND, VERIFY: o/a: lint markdown" in summary.summary_line(h)
@@ -242,7 +242,7 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     assert h["verdict"] == "use"
     line = summary.summary_line(h)
     assert "every stated requirement; exclusion that the first one's text does not mention" in line
-    assert line.count("check yourself: Node.js)") == 1 and "every stated condition" not in line
+    assert line.count("check yourself: not: Node.js)") == 1 and "every stated condition" not in line
     h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
     assert (
         "exclusions that the first one's text does not mention, check yourself: requires Java, "

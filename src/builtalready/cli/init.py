@@ -13,7 +13,6 @@ Claude Code then uses the tool there without a plugin in an agent profile (docs/
   valid JSON.
 - A file that could not be written means a non-zero exit."""
 
-import argparse
 import importlib.metadata
 import json
 import os
@@ -24,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.core.agent import project_hooks
-from builtalready.infra import errors
+from builtalready.infra import command_line, errors
 from builtalready.infra.files import DATA, read_regular, write_atomic
 
 CLAUDE = Path(".claude")
@@ -168,7 +167,7 @@ def _write(folder: Path, change: Change) -> bool:
 def main(argv: Sequence[str]) -> None:
     """Check the folder and plan both files first (a refusal stops before anything is written),
     then write them. Exit code 1 when a file could not be written; the other is still written."""
-    parser = argparse.ArgumentParser(
+    parser = command_line.Parser(
         prog="builtalready init",
         description="Put the builtalready skill and the session hooks into one project for "
         "Claude Code (.claude/skills/ and .claude/settings.json), without a plugin. Hooks that "

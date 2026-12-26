@@ -26,7 +26,12 @@ from builtalready.sources.enrich import is_not_found
 
 CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
-ORDER = "per_page=1&sort=downloads&order=desc"  # the most downloaded one (all can be 80 MB)
+# One package of the repository, the most used one (all of them can be 80 MB).
+ORDER = "per_page=1&order=desc&sort="
+MEASURE = "downloads"
+# These registries publish no download counts: sorted by them, any subpackage may come first, with
+# 0 dependents (`go.etcd.io/bbolt/internal/common` for bbolt).
+MEASURE_OF = {"go": "dependent_repos_count", "maven": "dependent_repos_count"}
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 DAY = 24 * 3600  # seconds
 KEEP = 7 * DAY
@@ -57,7 +62,7 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
         for candidate in selected
         for read in (_package_facts, _awesome_count)
     ]
-    answers = concurrency.run_concurrently(reads)  # two per candidate, in this order
+    answers = concurrency.run_concurrently(reads, "enriching")  # two per candidate, in this order
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
         if summary := _answer(package, candidate, unavailable):
             # a source without a count does not take away the count of another one
@@ -80,17 +85,19 @@ def _answer(read: Future[Any], candidate: Candidate, unavailable: dict[str, str]
 
 
 def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
-    """The facts of the most downloaded package in the repository's language."""
+    """The facts of the most used package in the repository's language."""
     system = OF_LANGUAGE.get(candidate.get("language") or "")
     if not system:
         return None
     repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{candidate['name']}"})
 
+    order = ORDER + MEASURE_OF.get(system, MEASURE)
+
     def facts(records: list[dict[str, Any]] | None) -> dict[str, Any]:
         summary = package_records.package_summary(records or [])
         return summary | ({"ecosystem": system} if summary else {})
 
-    return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{ORDER}", list, facts)
+    return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{order}", list, facts)
 
 
 def _awesome_count(candidate: Candidate) -> int | None:

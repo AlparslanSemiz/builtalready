@@ -47,6 +47,16 @@ def test_enabling_speedups_reads_the_allowance_and_prints_one_line_when_throttle
     assert not github_allowance.is_throttled()  # an allowance that cannot be read does not throttle
 
 
+def test_a_slow_gh_holds_up_the_start_for_a_few_seconds_only(monkeypatch):
+    limits = []
+    monkeypatch.setattr(net, "is_installed", lambda: True)
+    monkeypatch.setattr(net, "gh", lambda *_args, timeout: limits.append(timeout) or "{}")
+    monkeypatch.setattr(github_allowance, "STATE", {"remaining": None, "reset": None})
+    github_allowance.read()
+    net.github("repos/o/a")
+    assert limits == [github_allowance.READ_MAX, net.DEFAULT_TIMEOUT]
+
+
 def test_a_secondary_limit_or_another_error_does_not_count_as_an_exhausted_allowance():
     assert github_allowance.is_exhausted(QUOTA) and not github_allowance.is_exhausted(
         "You have exceeded a secondary rate limit"

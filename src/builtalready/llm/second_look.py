@@ -131,7 +131,7 @@ def _take_answer(
     original["evidence"] = proof.merge(
         original.get("evidence", []),
         proof.of(candidate, asked.conditions, item["checks"], fresh),
-        {condition["text"]: mine[i] for i, condition in enumerate(asked.every, 1)},
+        {spec_rules.shown(condition): mine[i] for i, condition in enumerate(asked.every, 1)},
     )
     return proven
 
@@ -216,7 +216,11 @@ def _overruled(
         if (entry["state"], entry["source"]) == ("met", "github")
     }
     denied = {check["c"] for check in checks if check["s"] == "violated"}
-    return {i for i, entry in enumerate(asked, 1) if i in denied and entry["text"] in by_topics}
+    return {
+        i
+        for i, entry in enumerate(asked, 1)
+        if i in denied and spec_rules.shown(entry) in by_topics
+    }
 
 
 def _merged_state(first: evidence.State, new: evidence.State, condition_no: int) -> evidence.State:

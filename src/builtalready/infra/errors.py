@@ -1,5 +1,7 @@
 """What counts as a survivable failure of one source, and how it is reported."""
 
+import importlib
+import json
 import os
 import sqlite3
 import sys
@@ -7,7 +9,7 @@ import traceback
 from importlib.util import find_spec
 from typing import NoReturn
 
-from builtalready.infra.net import FORMAT_ERRORS, Unavailable
+from builtalready.infra.net_errors import FORMAT_ERRORS, Unavailable
 
 REPOSITORY = "git+https://github.com/AlparslanSemiz/builtalready"
 EXTRAS = {"build": "duckdb", "embeddings": "fastembed", "mcp": "mcp"}  # extra: its module
@@ -23,6 +25,7 @@ INTERNAL_ERRORS = (
 
 
 ERRORS = (Unavailable, *FORMAT_ERRORS, *INTERNAL_ERRORS)
+AS_JSON = {"on": False}  # the entry point sets it when the call has `--json`
 
 
 def reason_of(error: BaseException) -> str:
@@ -47,7 +50,18 @@ def install_command(extra: str) -> str:
     return f"uv tool install --force 'builtalready[{','.join(wanted)}] @ {REPOSITORY}'"
 
 
-def stop(message: str) -> NoReturn:
+def as_json(message: str, code: str) -> None:
+    """With `--json`: the error as an object on stdout, which would be empty otherwise. `code` is
+    "usage" (another call helps) or "failed" (a file, the disk or the network)."""
+    if not AS_JSON["on"]:
+        return
+    view = importlib.import_module("builtalready.core.view.json_view")  # slow, only needed here
+    error = {"code": code, "message": message}
+    print(json.dumps({"schema_version": view.SCHEMA_VERSION, "error": error}, ensure_ascii=False))
+
+
+def stop(message: str, code: str = "usage") -> NoReturn:
     """End the run because of wrong usage or a broken local file (exit code 2)."""
+    as_json(message, code)
     print(f"builtalready: {message}", file=sys.stderr)
     raise SystemExit(2)

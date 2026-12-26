@@ -2,6 +2,19 @@
 
 Coding agents write a new version of things that somebody already maintains. The plugin and the skill make them look first.
 
+## First: the command and its catalogs
+
+The plugin and the skill call the `builtalready` command. Install it, and build the local catalogs once (about 1 GB): without
+them many good tools cannot be found, and the result says so in `hints`.
+
+```sh
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"
+builtalready setup
+```
+
+A quick search usually takes 20-60 seconds, a deep one 2-4 minutes. Allow a deep search 10 minutes or run it in the background:
+on a busy machine it takes longer.
+
 ## Claude Code: take the plugin
 
 ```text
@@ -13,9 +26,9 @@ It brings the skill and three hooks:
 
 - **At the start of a session** it reminds the agent of the skill. Without that, an agent often forgets to search in small
   tasks (numbers below).
-- **At the end of a turn** (and of a subagent's) that searched and noted no choice, it asks for `builtalready chose`: at most
-  twice per search, at two different turns; a subagent once, only about searches that its own tool calls contain; a session
-  never about another session's. It covers searches by the command line and the MCP server in Claude Code.
+- **At the end of a turn** (and of a subagent's) that searched and noted no choice, it asks for `builtalready chose`, once
+  per search; a subagent only about searches that its own tool calls contain; a session never about another session's. It
+  covers searches by the command line and the MCP server in Claude Code.
 
 The reminder at the start is a fixed text. The other two call the installed `builtalready` command; without it, or with the
 history switched off, they do nothing.
@@ -62,12 +75,13 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 
 It has two tools. `find_existing_tools` takes the `need` in one line and `deep` (off unless given: also search the web and prove
-the conditions), and returns the same JSON. `note_choice` notes the `tool` that was taken, for which `part`, and `why`.
+the conditions), and returns the same JSON; a failed call is a tool error (`isError`). `note_choice` notes the `tool` that was
+taken, for which `part`, and `why`.
 
 An agent with a shell does not need the server. It is a way to search, not a reason to: registered alone, an agent with a shell
 called it in 0 of 9 small tasks.

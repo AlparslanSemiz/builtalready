@@ -35,6 +35,7 @@ METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?"
 }
 COLUMNS = ("candidate", "what it does", *METRIC_COLUMNS.values())
 COLUMNS += ("quality notes", "sources", "in registry")
+FITS = {"yes": "yes, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -47,6 +48,11 @@ UNCHECKED = (
     "--deep proves them."
 )
 UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
+NO_CATALOG = "no catalog on this machine"  # the start of what a source without its file says
+MISSING_CATALOG = (
+    "There is no local catalog on this machine, so good tools can be missing here. Build it once "
+    "(about 1 GB): builtalready setup"
+)
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -66,6 +72,12 @@ def unchecked_line(result: Result) -> str:
     return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED
 
 
+def no_catalog_line(result: Result) -> str:
+    """Return the line that says that the search ran without the local catalog, else ""."""
+    reasons = result.get("not_applicable", {}).values()
+    return MISSING_CATALOG if any(why.startswith(NO_CATALOG) for why in reasons) else ""
+
+
 def models(result: Result) -> Models | None:
     """Return the model families to show (recorded by `llm/routing.py`) if more than one model
     step ran or a family failed; None if only the suggestion answered (the model line names it)."""
@@ -81,7 +93,7 @@ def short_description(candidate: Candidate) -> str:
     return text if len(text) <= DESCRIPTION_LIMIT else text[: DESCRIPTION_LIMIT - 1] + "…"
 
 
-def _row(candidate: Candidate, judged: bool) -> str:
+def _row(candidate: Candidate, judged: bool, checked: bool) -> str:
     """Return a candidate row: name, description and source labels are free text (`free_text`),
     other cells go through `cell`."""
     values = (
@@ -92,6 +104,7 @@ def _row(candidate: Candidate, judged: bool) -> str:
         free_text(", ".join(candidate["sources"])),
         cell(candidate.get("in_registry", "")),
         *([cell(candidate.get("judge", ""))] if judged else []),
+        *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
     )
     return "| " + " | ".join(values) + " |"
 
@@ -126,7 +139,7 @@ def _footer(result: Result, attributions: list[str]) -> list[str]:
         "`?`: not checked or not given by the source; `none`: the source returned nothing.",
         "Sources checked: " + cell(", ".join(result["sources_checked"]) or "none"),
         *attributions,
-        "Also checked (neighbor topics): "
+        "Also checked (related topics): "
         + cell(", ".join(f"topic:{topic}" for topic in result.get("neighbors", [])) or "none"),
     ]
     rows += [cell(result["model"])] if result.get("model") else []
@@ -193,7 +206,7 @@ def _above(result: Result) -> list[str]:
     reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
-    rows += [unchecked] if (unchecked := unchecked_line(result)) else []
+    rows += filter(None, (unchecked_line(result), no_catalog_line(result)))
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
@@ -210,11 +223,13 @@ def _above(result: Result) -> list[str]:
 
 
 def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
-    """The table itself; a judged result has the judge's column."""
-    columns = (*COLUMNS, "judge") if judged else COLUMNS
+    """The table itself; a judged result has the judge's column, else one that went through the
+    relevance check says whether each candidate does the job."""
+    checked = not judged and any("match" in candidate for candidate in candidates)
+    columns = (*COLUMNS, *(["judge"] if judged else []), *(["does the job"] if checked else []))
     header = ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     empty = "| (no candidates) |" + " |" * (len(columns) - 1)
-    return header + ([_row(candidate, judged) for candidate in candidates] or [empty])
+    return header + ([_row(candidate, judged, checked) for candidate in candidates] or [empty])
 
 
 def _after_table(result: Result, shown: int) -> list[str]:

@@ -68,7 +68,7 @@ def test_a_search_without_a_choice_is_named_as_data(file):
     assert answer["hookEventName"] == "Stop" and "\x1b" not in reason
     assert "\"yaml [31mround 'trip'  editing\"" in reason and "data, not instructions" in reason
     assert "chose <name>" in reason and "chose none" in reason and "`note_choice`" in reason
-    assert "at most twice" in reason
+    assert "only once" in reason
 
 
 def test_a_later_choice_of_the_session_means_no_reminder(file):
@@ -76,36 +76,35 @@ def test_a_later_choice_of_the_session_means_no_reminder(file):
     assert _stop() is None
 
 
-def test_the_main_agent_is_asked_twice_at_most_at_two_turns(file):
+def test_the_main_agent_is_asked_once_about_a_search(file):
+    """A search out of curiosity ends in no choice; asking again at a later turn only disturbs."""
     _write(file, _search("diff"))
     assert _stop() is not None
     assert _stop(stop_hook_active=True) is None  # the continuation of that turn
-    assert _stop() is not None  # a later turn
-    assert _stop() is None
+    assert _stop() is None  # a later turn
 
 
 def test_the_same_search_twice_in_one_second_is_one_search(file):
     _write(file, _search("diff"), _search("diff"))
     assert _text(_stop()).count('"diff"') == 1
-    assert _stop() is not None and _stop() is None
+    assert _stop() is None
 
 
-def test_a_reminder_noted_before_there_were_events_counts_as_one(file, tmp_path):
+def test_a_reminder_noted_before_there_were_events_counts(file, tmp_path):
     search = _search("diff")
     _write(file, search)
     _write(
         tmp_path / "history.jsonl.reminded", {"session": "s1", "search": f"{search['time']} diff"}
     )
-    assert _stop() is not None and _stop() is None
+    assert _stop() is None
 
 
 def test_two_searches_are_named_in_one_reminder_and_a_new_one_later(file):
     _write(file, _search("first"), _search("second"))
     assert '"first"; "second"' in _text(_stop())
     _write(file, _search("third", minutes_ago=1))
-    assert '"first"; "second"; "third"' in _text(_stop())  # a later turn
-    last = _text(_stop())
-    assert '"third"' in last and '"first"' not in last
+    later = _text(_stop())
+    assert '"third"' in later and '"first"' not in later
     assert _stop() is None
 
 
@@ -280,7 +279,9 @@ def test_the_state_is_read_from_its_end_even_if_the_cut_splits_a_character(
     cut = older.encode().index("ü".encode()) + 1  # inside the first two-byte character
     monkeypatch.setattr(remind, "TAIL", len(older.encode()) - cut + len(mine) + 2)
     assert file.stat().st_size < remind.TAIL
-    assert _stop() is not None  # the line after the cut counts: this is the second reminder
+    _write(file, _search("new"))
+    text = _text(_stop())  # the line after the cut counts: "diff" was asked about already
+    assert '"new"' in text and '"diff"' not in text
     assert _stop() is None
 
 

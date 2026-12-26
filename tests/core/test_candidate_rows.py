@@ -100,3 +100,17 @@ def test_one_repository_found_through_two_registries_stays_one_row():
         row = factories.candidate("o/r", sources=[], ecosystem=system)
         candidate_rows.add_candidates(rows, [row], system)
     assert rows["o/r"]["sources"] == ["npm", "cargo"]
+
+
+def test_a_private_repository_is_no_candidate_and_no_defect_of_the_page():
+    """`gh` searches with the user's login, so GitHub returns private repositories too."""
+    page = [{"full_name": "corp/secret", "private": True}, {"full_name": "o/r", "private": False}]
+    good, broken = candidate_rows.repo_list(page)
+    assert [(rank, row["name"]) for rank, row in good] == [(2, "o/r")] and broken == 0
+
+
+def test_a_repository_of_another_github_server_is_no_candidate():
+    """There "public" means visible inside the company."""
+    link = "https://github.company.example/payments/ledger"
+    with pytest.raises(candidate_rows.PrivateRepositoryError):
+        candidate_rows.candidate_from_repo({"full_name": "payments/ledger", "html_url": link})

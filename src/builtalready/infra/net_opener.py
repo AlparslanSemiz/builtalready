@@ -48,8 +48,21 @@ def public_only(same_host: bool = False) -> Iterator[None]:
         PUBLIC.only, PUBLIC.same_host = previous
 
 
+NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # the last 32 bits are an IPv4 address
+
+
 def _is_public(target: tuple[Any, ...]) -> bool:
-    return ipaddress.ip_address(str(target[0]).split("%", 1)[0]).is_global
+    address = ipaddress.ip_address(str(target[0]).split("%", 1)[0])
+    if address in NAT64:
+        address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    return address.is_global
+
+
+def _refuse_own_network(host: str, port: int) -> None:
+    """Behind a proxy the proxy looks the name up, and it may know the names of the own network. So
+    the name must resolve here too, to public addresses only."""
+    if not all(_is_public(target) for *_, target in _resolve(host, port)):
+        raise OSError("not a public address")
 
 
 def _remaining() -> float:
@@ -147,7 +160,10 @@ class _TimedConnection(http.client.HTTPSConnection):
 
     def connect(self) -> None:
         # behind a proxy the connection goes to the proxy, which may be in the own network
-        PUBLIC.direct = getattr(PUBLIC, "only", False) and not getattr(self, "_tunnel_host", None)
+        only, tunnel = getattr(PUBLIC, "only", False), getattr(self, "_tunnel_host", None)
+        PUBLIC.direct = only and not tunnel
+        if only and tunnel and not getattr(PUBLIC, "same_host", False):  # else a fixed registry
+            _refuse_own_network(tunnel, getattr(self, "_tunnel_port", None) or 443)
         super().connect()
         self.sock.settimeout(_remaining())  # after the handshake: sending uses the time left
 

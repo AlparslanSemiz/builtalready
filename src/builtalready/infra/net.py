@@ -259,7 +259,8 @@ def _gh_api(args: list[str], permission: Callable[[], None] | None) -> str:
         with in_turn():
             if permission:
                 permission()
-            return gh(*args, timeout=DEFAULT_TIMEOUT)
+            seconds = getattr(TIME_LIMIT, "value", None) or DEFAULT_TIMEOUT
+            return gh(*args, timeout=min(DEFAULT_TIMEOUT, seconds))
     except (OSError, subprocess.SubprocessError) as error:
         reason = _gh_reason(error)
         codes = re.findall(r"\bHTTP (\d{3})\b", reason)
@@ -272,7 +273,7 @@ def _gh_api(args: list[str], permission: Callable[[], None] | None) -> str:
 def _gh_reason(error: BaseException) -> str:
     """Why `gh` failed, without the command line: the timeout, gh's stderr or the message."""
     if isinstance(error, subprocess.TimeoutExpired):
-        return f"timeout ({DEFAULT_TIMEOUT} s)"
+        return f"timeout ({error.timeout:g} s)"
     return " ".join(str(getattr(error, "stderr", "") or error).split())
 
 

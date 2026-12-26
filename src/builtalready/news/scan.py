@@ -12,7 +12,6 @@
 It asks no model; `--json` is for agents. Exit code: 0 complete, 3 incomplete (a source or a metric
 failed), 1 no source could be read, 2 the output file cannot be written."""
 
-import argparse
 import functools
 import json
 import sys
@@ -23,7 +22,7 @@ from typing import Any
 
 from builtalready.core.candidate import NewsCandidate, NewsRepository
 from builtalready.core.safe_text import sanitize, sanitize_data
-from builtalready.infra import concurrency, disk_cache, errors, net, paths
+from builtalready.infra import command_line, concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.news import feeds, report, rules
 from builtalready.sources import own_registry, remote_search
@@ -228,14 +227,11 @@ def _show(text: str, output: Path | None) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     """Command line; the output goes to stdout or to the file of `--output`."""
-    parser = argparse.ArgumentParser(
-        prog="builtalready news", description="Weekly scan for new tools."
-    )
+    parser = command_line.Parser(prog="builtalready news", description="Weekly scan for new tools.")
     parser.add_argument(
         "--days",
-        type=int,
+        type=command_line.whole_number(1, 30),
         default=7,
-        choices=range(1, 31),
         metavar="1-30",
         help="window: the last N days (default 7)",
     )

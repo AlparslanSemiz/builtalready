@@ -124,9 +124,13 @@ def _search_with_model_queries(
             hub_index.count_awesome_lists(result["candidates"])
             ecosystems.add_package_facts(result["candidates"], result["unavailable"])
         return result
+    if skipped := "" if plan.off else expansion.not_asked(query):
+        progress.progress(skipped)
     result = need_spec.without_model(query, search_variant, plan.given)
     if expansion.needs_model(query):
         result["model"] = f"{MODEL_UNAVAILABLE}{MODEL_OFF} (--no-model)"
+    elif skipped:
+        result["model"] = skipped
     return result
 
 
@@ -140,6 +144,7 @@ def _search_the_web(result: Result, plan: expansion.ModelPlan) -> None:
 def _refresh_and_demote(result: Result, today: date) -> None:
     """Step 3, today's names and measures (a renamed repository shows once); dead tools move
     down ten live places."""
+    progress.progress("refreshing: today's names and measures")
     enrich.refresh(result)
     result["candidates"] = demote_dead(result["candidates"], today)
 
@@ -147,6 +152,7 @@ def _refresh_and_demote(result: Result, today: date) -> None:
 def _add_extra_channels(result: Result, mode: RunMode, ahead: prescan.Ahead) -> None:
     """Step 4, the extra channels: they take slots; a quick search without a model fuses the
     semantic index into the list instead, if there is one."""
+    progress.progress("channels: small and new tools")
     query = result["query"]
     modelled = _model_answered(result)
     if not (modelled or mode.judged) and semantic.applies(query):

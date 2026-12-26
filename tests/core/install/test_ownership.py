@@ -225,9 +225,11 @@ def test_the_name_of_the_repository_goes_first_among_the_readme_names_of_its_eco
     assert [item.name for item in found] == ["x", "http", "cronet_http"]
 
 
-def test_a_manifest_name_stays_before_the_name_of_the_repository_in_the_readme():
+def test_only_the_name_of_the_repository_in_the_readme_goes_before_a_manifest_name():
     found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add bloc", "o/bloc")
-    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "bloc", "readme")]
+    assert found == [Stated("pub", "bloc", "readme"), Stated("pub", "root", "manifest")]
+    found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add other", "o/bloc")
+    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "other", "readme")]
 
 
 @pytest.mark.parametrize(("readme", "names"), README_CASES)
@@ -291,10 +293,16 @@ READS = {
 @pytest.mark.parametrize("shape", HOSTILE)
 def test_hostile_texts_take_linear_time(shape):
     """Sixteen times the input takes about sixteen times as long (a quadratic pattern takes 256). A
-    machine can be twice as slow after the first milliseconds, so the span is wide."""
-    for read in READS.values():
+    machine can be twice as slow after the first milliseconds, so the span is wide. Other work on
+    the machine can spoil a round, so one good round of five is enough: a quadratic pattern has
+    none."""
+
+    def is_linear(read):
         small, large = (_seconds(read, HOSTILE[shape](n)) for n in (1_250, 20_000))
-        assert large < 64 * max(small, 5e-5), (shape, small, large)
+        return large < 64 * max(small, 5e-5)
+
+    slow = [name for name, read in READS.items() if not any(is_linear(read) for _ in range(5))]
+    assert not slow
 
 
 def _badges(*names):

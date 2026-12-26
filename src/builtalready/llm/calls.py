@@ -196,13 +196,18 @@ def from_cache(question: Question) -> dict | None:
     return None if data is None else filter_rows(data, question.schema)
 
 
+def is_off() -> bool:
+    """Whether `BUILTALREADY_NO_MODEL` turns every model call off."""
+    return bool(os.environ.get("BUILTALREADY_NO_MODEL"))
+
+
 def cached(
     question: Question, ask: Callable[[str], dict] | None = None, fresh: bool = False
 ) -> tuple[dict, str]:
     """One schema-checked model answer and a note (empty, or that the cache could not be
     written). The cache comes first (`fresh` skips it; the answer is still written), else one
     call to `ask` (Codex with the question's schema if none is given)."""
-    if os.environ.get("BUILTALREADY_NO_MODEL"):
+    if is_off():
         raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
@@ -222,7 +227,7 @@ def ask_family(
     question (its key carries the family, e.g. `family_question`) and asker. Every family's
     cache is read first, so a fresh answer from one calls no family (`fresh` skips this). Then
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
-    if os.environ.get("BUILTALREADY_NO_MODEL"):
+    if is_off():
         raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
     cached_families = [] if fresh else families
     for family in cached_families:

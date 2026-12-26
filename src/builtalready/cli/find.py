@@ -8,13 +8,15 @@ import signal
 import sys
 import time
 
-from builtalready.cli import history, options
+from builtalready.cli import checks, history, options
+from builtalready.core.judgment import license_notes
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import json_view, render, terminal
+from builtalready.core.wording import INTERRUPTED
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
@@ -28,10 +30,6 @@ from builtalready.sources.registries import container_images, ecosystems
 
 INTERRUPT_EXIT = 130  # Ctrl-C (128 + SIGINT)
 TERMINATED_EXIT = 143  # 128 + SIGTERM
-INTERRUPTED = (
-    "builtalready: INTERRUPTED, no result "
-    "(the scan did not finish; this does not mean that no tool exists)"
-)
 WIDEST = 120  # columns of the list; longer lines are hard to read
 _STOPPED: dict[str, int] = {}  # the exit code of the first stop signal
 INCOMPLETE_EXIT = 3  # a search or a requested model path failed, or there is no candidate
@@ -88,6 +86,7 @@ def _abort(code: int) -> None:
     the start, inside the first run or instead of it: the exit code stays that of the first."""
     code = _STOPPED.setdefault("code", code)
     ignore_stops()
+    progress.stop()
     kill_children()
     print(INTERRUPTED, flush=True)
     print("builtalready: interrupted", file=sys.stderr)
@@ -102,7 +101,7 @@ def _run(argv: list[str] | None) -> None:
     options.join_words(parser, args)
     if args.exam or args.golden:  # measurements do not depend on configuration files
         with config.ignored():
-            options.verify_measurement(parser, args)
+            checks.verify_measurement(parser, args)
             _measure(args)
         return
     with github_quota.limited_waits():  # a search answers in time; measurements stay patient
@@ -112,21 +111,23 @@ def _run(argv: list[str] | None) -> None:
 def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     # The spec from the caller (without a query, its job becomes the query).
     given = need_spec.from_arguments(parser, args)
-    options.verify(parser, args)
+    checks.verify(parser, args)
     given, defaults_view = _with_defaults(parser, args, given)
-    if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
-        progress.PROGRESS["head"] = time.monotonic()
-    progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
-    if args.deep and not args.no_model:
-        _warn_without_judge()
-    _enable_speedups()
-    search_options = SearchOptions(args.area, args.starred)
-    model = _model_input(args, given)
-    queries = in_house_queries(args.in_house) if args.in_house else [args.query]
-    start = time.monotonic()
-    results = [pipeline.scan(query, search_options, model=model) for query in queries]
+    # stage lines for a person; `2>&1` in a script stays clean
+    with progress.shown(sys.stderr.isatty()):
+        progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
+        if args.deep and not args.no_model:
+            _warn_without_judge()
+        _enable_speedups()
+        search_options = SearchOptions(args.area, args.starred)
+        model = _model_input(args, given)
+        queries = in_house_queries(args.in_house) if args.in_house else [args.query]
+        start = time.monotonic()
+        results = [pipeline.scan(query, search_options, model=model) for query in queries]
     if defaults_view is not None:
         _attach_defaults(results, defaults_view)
+    for result in results:
+        license_notes.add(result)  # the rules of the files are known only here
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)

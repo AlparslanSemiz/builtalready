@@ -6,7 +6,7 @@ change everything else.
 ## Configuration file
 
 Say once what holds in a project: "we use Python on Linux, no copyleft licenses, this is our registry". The registry works
-in every search; the rest is checked in a deep search and only listed in a quick one.
+in every search; the rest is checked in a deep search and only listed in a quick one, which warns about a license that breaks the rules.
 
 ```toml
 # builtalready.toml in the project: closed values only
@@ -52,8 +52,8 @@ added: `--must` and `--must-not` of a call come first, then those of the files; 
 | `refuse_licenses` | the same | one exclusion "licensed under …": a tool with such a license is eliminated |
 
 A quick search has no judge. There every key except `registry` is only listed, and the result says that the conditions were not
-checked. If the call gives a spec itself (`--must`, `--must-not`, `--job`, `--form`, `--spec-json`), the defaults join it and the
-model is told, but still nothing checks them.
+checked; only a tool whose known license contradicts the license rules gets a warning in its row. If the call gives a spec itself (`--must`, `--must-not`, `--job`, `--form`, `--spec-json`), the defaults join it and the
+model is told, but still nothing else checks them.
 
 **Licenses** are named by family, because GitHub's license field is checked by family: `MIT`, `Apache`, `BSD`, `ISC`,
 `Unlicense`, `Zlib`, `0BSD`, `CC0`, `WTFPL`, `MPL`, `EPL`, `LGPL`, `GPL`, `AGPL`, `EUPL`, and `permissive` (MIT to WTFPL in this

@@ -35,19 +35,29 @@ def is_tool_name(name: object) -> TypeGuard[str]:
     )
 
 
+class PrivateRepositoryError(ValueError):
+    """A repository that only the user's GitHub login can see, or one of another GitHub server.
+    It is no candidate: its name and texts must not reach another service or a model."""
+
+
 def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     """Build a candidate row from a GitHub repository object; missing fields stay "?" (a REST
     object has no release date, `github_batch.rest_shape` adds `latest_release_at`). A
     malformed `full_name` (with `..`, say) raises `ValueError`: this is the only way a repository
-    name reaches an API path."""
+    name reaches an API path. A private repository, or one that is not on github.com, raises
+    `PrivateRepositoryError`."""
+    if repo.get("private"):
+        raise PrivateRepositoryError("private repository")
     if not is_repo(name := repo.get("full_name")):
         raise ValueError("malformed repository name")
     topics = [topic for topic in _typed(repo.get("topics"), list, []) if isinstance(topic, str)]
     description = _typed(repo.get("description"), str, "")
     stars = repo.get("stargazers_count")
     link = repo.get("html_url")
-    if not (isinstance(link, str) and link.startswith("https://github.com/")):
+    if not isinstance(link, str) or not link:
         link = f"https://github.com/{name}"
+    if not link.startswith("https://github.com/"):
+        raise PrivateRepositoryError("not on github.com")
     license_info = _typed(repo.get("license"), dict, {})
     return {
         "name": name,
@@ -90,14 +100,16 @@ def _owner_text(repo: dict[str, Any]) -> str:
 
 def repo_list(found: object) -> tuple[list[tuple[int, Candidate]], int]:
     """Return the repository objects of a GitHub page as (original rank, candidate) and the
-    number of malformed items; a broken item drops only itself. Raise `TypeError` for a
-    non-list."""
+    number of malformed items; a broken item drops only itself, a private repository is left out
+    without a word. Raise `TypeError` for a non-list."""
     if not isinstance(found, list):
         raise TypeError("not a list of items")
     good, broken = [], 0
     for rank, repo in enumerate(found, 1):
         try:
             good.append((rank, candidate_from_repo(repo)))
+        except PrivateRepositoryError:
+            continue
         except (ValueError, AttributeError, TypeError):
             broken += 1
     return good, broken

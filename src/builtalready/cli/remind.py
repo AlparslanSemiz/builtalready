@@ -1,6 +1,6 @@
 """`builtalready remind`: the plugin's Stop and SubagentStop hook. It reads the hook's input on
-standard input and asks the agent to note its choice (`reminder`): a subagent once about its
-own searches, the main agent at most twice per search, at two different turns.
+standard input and asks the agent to note its choice (`reminder`), once per search: a subagent
+about its own searches, the main agent about those that no subagent was asked about.
 
 It is never in the way: no search, the history switched off, a broken or unreadable file or
 input, or any other failure means no output and exit code 0, and so does a turn that a stop hook
@@ -70,9 +70,9 @@ def reply(raw: str, now: datetime) -> str | None:
     event = reminder.SUBAGENT if hook.get("hook_event_name") == reminder.SUBAGENT else reminder.STOP
     history = paths.FILES["history"].path()
     state_path = history.with_name(history.name + ".reminded")  # not in the history: old readers
-    state = reminder.asked(_state(state_path), session)
+    reminded = reminder.asked(_state(state_path), session)
     mine = [record for record in jsonl.tail(history, TAIL) if record.get("session") == session]
-    searches = _attributed(hook, reminder.due(mine, state, event, now))
+    searches = _attributed(hook, reminder.due(mine, reminded, now))
     if not searches:
         return None
     for search in searches:  # noted first: a reminder that cannot be noted is not given

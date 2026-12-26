@@ -348,3 +348,9 @@ def test_the_last_push_lowers_the_score_in_steps(days, factor):
 def test_stars_break_a_tie():
     few, many = (_candidate(f"o/{n}", stargazerCount=n) for n in (100, 101))
     assert rules.rank_all([few, many], TODAY) == [many, few]
+
+
+@pytest.mark.parametrize("days", ["0", "31", "99", "-1", "x", "1.5"])
+def test_a_wrong_window_names_the_range_and_not_every_number(capsys, days):
+    with stops(capsys, "argument --days: give a whole number, 1 to 30\n"):
+        scan.main([f"--days={days}"])

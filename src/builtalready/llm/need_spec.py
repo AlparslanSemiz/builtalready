@@ -89,21 +89,6 @@ def parse_input(data: object) -> spec_rules.Spec:
     return spec
 
 
-def flags(parser: argparse.ArgumentParser) -> None:
-    """Add the spec options to the parser (every condition the caller gives is "stated")."""
-    parser.add_argument("--job", help="the job to be done (also the query if none is given)")
-    parser.add_argument(
-        "--must", action="append", help="a condition the tool must meet (repeatable)"
-    )
-    parser.add_argument(
-        "--must-not", action="append", help="something to exclude (never searched; repeatable)"
-    )
-    parser.add_argument("--form", choices=spec_rules.FORMS, help="wanted form")
-    parser.add_argument(
-        "--spec-json", help="spec as a JSON file or '-' (stdin); see schemas/spec.json"
-    )
-
-
 def from_arguments(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> spec_rules.Spec | None:
