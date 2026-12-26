@@ -40,21 +40,27 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 
 ## Install
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready     # permanent command
-uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"   # run without installing
+uv tool install git+https://github.com/AlparslanSemiz/builtalready
+builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes
+builtalready status      # what is there, what is missing
+builtalready "csv diff viewer for the terminal"
 ```
 
-Optional, but each one makes the results better:
+Only the first line is needed. To try it without installing:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"`. A few things work differently on Windows:
+[platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
+
+Each of these makes the results better:
 
 | What | Why |
 |---|---|
 | `gh auth login` | 5,000 GitHub requests an hour instead of 60 |
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
-| `builtalready setup` | local data files (about 1 GB, 1.4 GB with `--embeddings`). The catalogs are there after 2 minutes; the index of curated lists takes another 30, and you can search meanwhile |
+| `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
 With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
@@ -62,21 +68,6 @@ and when no model is free the index takes its place. `builtalready status` says 
 
 builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
-
-### Platforms
-
-macOS, Linux and Windows (no WSL needed). On Windows quick and deep searches were tried with Codex and with Claude Code, and the
-test suite passes there. What is different on Windows:
-
-- Claude gets no web tools, because there is no sandbox for it (as on Linux until the bubblewrap sandbox is verified); the
-  web search of `--deep` runs with Codex only.
-- A model CLI installed as a `.cmd` file (npm) only gets arguments that `cmd.exe` cannot read as commands. Codex passes;
-  Claude and Antigravity pass JSON on their command line and need their `.exe` builds (Claude's native installer).
-- A time box or Ctrl-C ends a model CLI with the processes it started, but not a process whose parent has already ended:
-  Windows finds descendants only through their running parents.
-
-[WSL 2](https://learn.microsoft.com/windows/wsl/install) runs everything as on Linux. `builtalready status` says what is
-missing on Windows.
 
 ## Use
 
@@ -89,6 +80,9 @@ builtalready "csv diff viewer for the terminal" --json
 
 Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
+The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
+("3 lists"), whether Debian describes it, and the package to install with what confirms it ("its own manifest": the
+repository itself names this package).
 
 `--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
 candidate. `NO_COLOR=1` turns bold and yellow off.
@@ -110,10 +104,8 @@ README, its documentation or homepage or a curated list, or read from GitHub's o
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
 heavy prerequisites.
 
-**What to install.** A package can claim any repository, and the most downloaded package of a large project is often an
-inner part of it. builtalready asks the repository first (its manifest, the install commands in its README) and then checks
-that the registry points back. On 44 repositories it had not seen before, the most downloaded package was the right one for
-31 and this rule for 39; after fixing the causes of the misses 43, and one marked as not confirmed.
+**The right package name.** A package can claim any repository. builtalready asks the repository first (its manifest, the install
+commands in its README) and then checks that the registry points back.
 
 **Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
 allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
@@ -151,27 +143,19 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 
 ## How good is it?
 
-Measured once (17 December 2026, the code that became 0.2.0), with questions written by someone who did not see the tool's
-output and with limits written down before the run. Most questions ask for lesser-known tools; everybody finds the famous
-ones.
+Measured with sealed exams: questions by someone who had not seen the tool's output, limits written down before the run, most
+of them about lesser-known tools (everybody finds the famous ones).
 
-| Sealed exam | Result | Limit |
-|---|---|---|
-| Quick search, a full sentence, 45 tools | right tool in the top 10: 35, top 3: 32 | 27, 20 |
-| The same with 0.7.0 and 45 other tools | top 10: 43, top 3: 40 | 36, 34 |
-| Quick search, a few words, same tools | top 10: 31 | 15 |
-| Deep search, 40 obscure tools | top 10: 29 | 24 |
-| Deep search, 20 needs with conditions | top 10: 20, top 3: 18, a tool that breaks a condition in the top 3: 0 | 18, 16, 2 |
-| Deep search, 30 needs believed to have no tool | wrong "use": 1 | 2 |
+| Exam | Right tool in the top 10 |
+|---|---|
+| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
+| Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
+| Deep search, obscure tools (0.2.0) | 29 of 40 |
+| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
 
-For 20 everyday needs ("back up a Linux server to S3", "python retry backoff") the first result was a well-known, fitting
-tool 17 times, in quick and in deep searches. The developer of builtalready wrote these questions, so count them as a hint,
-not as proof.
-
-An earlier version missed one limit of an exam with conditions; the cause was fixed and a new exam written. It does not
-find everything: new tools that nobody has written about yet are the common misses. builtalready never claims that a tool
-does not exist; the strongest negative answer is "no strong candidate". [docs/evaluation.md](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) explains
-the method.
+It does not find everything: new tools that nobody has written about yet are the common misses. It never claims that a tool
+does not exist; the strongest negative answer is "no strong candidate". Method, all results and the missed limits:
+[docs/evaluation.md](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md).
 
 ## Similar tools
 
@@ -199,6 +183,6 @@ model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blo
 
 ## Documentation
 
-[Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
+[Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
 [Configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md) · [Data sources and licenses](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/data-sources.md) ·
 [Evaluation](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) · [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md)

@@ -7,7 +7,8 @@ Thank you for helping. Small, focused pull requests are easiest to review.
 - Report a tool that builtalready missed or ranked too low
   ([form](https://github.com/AlparslanSemiz/builtalready/issues/new?template=missed-tool.yml)). No code needed, and the most
   useful thing you can do: it becomes a question of the next exam.
-- Add a curated list that we do not read yet: `src/builtalready/data/hubs.toml`.
+- Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
+  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`.
 - Take an open item of the [roadmap](ROADMAP.md).
 
 New to the code? [Where to change what](docs/architecture.md#where-to-change-what) names the place for every kind of change.
@@ -30,7 +31,7 @@ uv run ruff check . && uv run ruff format --check .   # lint and format
 uv run basedpyright                                   # types
 uv run lint-imports                                   # package layers
 uv run vulture                                        # dead code
-uv run pytest                                         # tests: no network, no model, a few seconds
+uv run pytest                                         # tests: no network, no model, under a minute
 ```
 
 Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m smoke`.
