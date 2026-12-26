@@ -8,14 +8,19 @@ another language, so a wrong filter costs more than a missing one: a word in dou
   inside a sentence. For Go also: it starts the need, or the need is a bare list of words ("http
   router go"). For Node these two prove nothing: nouns stand beside "node" in any list ("node
   graph editor").
-- Every other word of the dictionary is the language, unless a word of `OTHER_SENSE` is there."""
+- Every other word of the dictionary is the language, unless a word of `OTHER_SENSE` is there.
+- A language that the need excludes ("a wiki without java") is no filter and is not searched for."""
 
 import re
 from collections.abc import Sequence
 from typing import Literal
 
-Sense = Literal["language", "verb", "word"]  # a verb says nothing; a word is worth searching for
+Sense = Literal[
+    "language", "verb", "word"
+]  # "verb": says nothing, or is excluded; "word": worth searching for
 
+NEGATIONS = frozenset({"no", "non", "not", "without"})
+ARTICLES = frozenset({"a", "an", "any", "the"})
 MARKERS = frozenset({"in", "for", "using", "with"})
 CODE_THINGS = frozenset(
     {"app", "application", "applications", "apps", "backend", "code", "js", "lib", "libraries",
@@ -57,6 +62,8 @@ def sense(words: Sequence[str], place: int, names: set[str]) -> Sense:
     """Tell what the word at `place` means. `words` are all words of the need in lower case,
     `names` those that are `written_as_names`."""
     word = words[place]
+    if _is_excluded(words, place):
+        return "verb"
     before = words[place - 1] if place else ""
     after = words[place + 1] if place + 1 < len(words) else ""
     if word == "node" and after == "js":
@@ -70,6 +77,14 @@ def sense(words: Sequence[str], place: int, names: set[str]) -> Sense:
         ends = before in MARKERS and (not after or after in SENTENCE_WORDS | MARKERS)
         return "language" if ends or after in CODE_THINGS or word in names else "word"
     return "language"
+
+
+def _is_excluded(words: Sequence[str], place: int) -> bool:
+    """Tell whether a negation stands before the word: "without java", "not in java"."""
+    start = place - 1
+    if start > 0 and words[start] in MARKERS | ARTICLES:
+        start -= 1
+    return start >= 0 and words[start] in NEGATIONS
 
 
 def _sense_of_go(words: Sequence[str], before: str, after: str, names: set[str]) -> Sense:

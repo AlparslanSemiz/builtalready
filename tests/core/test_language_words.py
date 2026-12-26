@@ -39,6 +39,10 @@ LANGUAGE = [
     ("python retry backoff", "python"),
 ]
 NO_LANGUAGE = [
+    # excluded by the need
+    "a wiki without java",
+    "static site generator, not in ruby",
+    "build tool without the node runtime",
     # go, the verb
     "jump to a directory and go back",
     "Go back to the last directory",

@@ -34,6 +34,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   compared.
 - An unknown model family is an error; before, Claude answered in its name.
 - The table column "open issues" is now called "open issues + PRs": GitHub counts both.
+- "go back" or "node graph" no longer limits the search to that language, and neither does a language that you exclude ("a wiki
+  without java").
+- `/dev/null` as a path switches configuration, history and caches off on Windows too, as documented.
+- The list in a terminal shows the package of all ten candidates, not only of the first three.
+- When the judge gives no answer, the result says that the stated conditions were not checked.
+- `news` reports a repository for every in-house part that it fits, not only for the last one.
 - The test suite passes with all extras installed.
 
 ### Security

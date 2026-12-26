@@ -28,7 +28,7 @@ def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | No
     """Return the words to search for and a language filter. Filler words and adverbs are dropped,
     phrases are written as one word ("command line" → cli; "open source" → nothing). The first
     word that names a language becomes the filter (`language_words.sense`); a word such as "go"
-    that means something else is searched for, unless it is a verb."""
+    that means something else is searched for, unless it is a verb or excluded."""
     terms, language, filler = [], None, set(dictionary["filler"])
     names = language_words.written_as_names(query)
     text = small(query)

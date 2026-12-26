@@ -116,6 +116,23 @@ Without a model the semantic index (if it was built) takes part in the ranking i
    often leave the features to the documentation.
 6. **Verdict**, computed from the proven conditions: `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`.
 
+## Switches
+
+A search is one process, so a few modules keep a switch or a counter for the whole run. They are off until somebody sets them;
+tests set them with `monkeypatch`.
+
+| Where | Set by | Holds for | What it changes |
+|---|---|---|---|
+| `disk_cache.RUN` | `run_scope` in the pipeline | one search | the same request goes out once |
+| `disk_cache.STATE` | the exam (`--cache`) | the exam | GitHub answers come from disk, batched reads are off |
+| `github_batch.PERSISTENT`, `ecosystems.STORE`, `image_registries.STORE` | `cli.find` | the process | answers are kept on disk; batched reads and the image step are on |
+| `github_quota.BUDGET` | `cli.find` | the process | how long a search may wait for GitHub in total |
+| `github_quota.SEARCH`, `ecosystems.QUOTA`, `github_allowance.STATE` | the servers' answers | until the quota resets | whether a call waits, is skipped or is saved |
+| `search_budget.WITH_MODEL`, `SUB`, `RECORD` | the pipeline | one search | how many GitHub searches each query gets |
+| `config` (`ignored`) | the exam | the exam | no configuration files, so a result does not depend on a person |
+| `limits.FULL` | a limit that could not be written to disk | until its end | that model family is skipped |
+| `process.SHUTDOWN` | a stop signal | the process | no new child process starts |
+
 ## Principles
 
 - **Nothing is made up.** Unknown values stay `?`. A failed source is named in the result and changes the exit code.
