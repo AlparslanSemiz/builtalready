@@ -65,6 +65,16 @@ def test_only_proven_candidates_enter_the_slot_and_the_first_rows_stay(
     assert result["not_found"] == ["o/d1"] and "hub-index" in result["sources_checked"]
 
 
+def test_a_repository_that_the_search_missed_stays_missing_next_to_one_of_the_slots(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, ORDERED)))
+    fake_github(monkeypatch, absent={"o/d1"})
+    result = _result(3) | {"not_found": ["o/gone"]}
+    slots.add_channel_candidates(result, "backup")
+    assert result["not_found"] == ["o/d1", "o/gone"]
+
+
 def test_unverified_candidate_does_not_enter_the_slot_or_push_the_list(monkeypatch, tmp_path):
     rows = [*ORDERED, _s("B", "on", "http://open.example", "backup " * 6)]  # at the front, http
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, rows)))
@@ -267,6 +277,21 @@ def test_neighbors_come_from_the_first_two_candidates_at_most_three_each(monkeyp
     result = _result(3)
     slots.add_neighbors(result)
     assert result["hub_neighbors"] == ["a0/k0", "a0/k1", "a0/k2", "a1/k0", "a1/k1", "a1/k2"]
+
+
+def test_a_neighbor_of_both_leading_tools_takes_one_place(monkeypatch, tmp_path):
+    """The second tool gives its three places to neighbors that the first one did not bring."""
+    both, second = ("o/a0", "o/a1", "k/both"), ("o/a1", "k/x", "k/y", "k/z")
+    rows = [
+        _s(section, name, f"https://github.com/{name}", "backup")
+        for section, names in (("Both", both), ("Second", second), ("Again", ("o/a1", "k/both")))
+        for name in names
+    ]
+    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, rows)))
+    fake_github(monkeypatch)
+    result = _result(2)
+    slots.add_neighbors(result)
+    assert sorted(result["hub_neighbors"]) == ["k/both", "k/x", "k/y", "k/z"]
 
 
 def test_live_verification_is_at_most_four_per_query_and_the_first_round_is_concurrent(

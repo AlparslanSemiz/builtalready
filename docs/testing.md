@@ -67,7 +67,9 @@ does nothing. Tools such as [mutmut](https://github.com/boxed/mutmut) and
 [cosmic-ray](https://github.com/sixty-north/cosmic-ray) do this for many lines.
 
 In December 2026, 504 such mistakes were made across the package and the tests noticed 454 (90 %). Most of the others change
-nothing that a user could see, or move a limit by one. This is a check now and then, not a part of CI.
+nothing that a user could see, or move a limit by one. Less obvious mistakes, chosen by hand (a wrong order, a lost note, the
+smaller of two counts), are noticed less often: 18 of 27 in one review, and 36 of 60 in another before tests were written for
+them. So a green run does not prove a subtle change right. This is a check now and then, not a part of CI.
 
 ## Platforms
 

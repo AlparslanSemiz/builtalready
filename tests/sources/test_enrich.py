@@ -1,14 +1,16 @@
-"""Current name and measures of candidates (`enrich.refresh`; no network, a fake GraphQL): a
-moved repo becomes one row, a stale measure and the archive mark are refreshed, REST is not
-called, and with the batch read off the list stays as it is."""
+"""Today's names, measures and README intros of candidates (`sources.enrich`; the batched and the
+single reads are fakes): a moved repo becomes one row, stale measures are renewed, a failed read
+is a note, and a known value never gives way to an unknown one."""
+
+import json
 
 import pytest
 
 from builtalready.core import candidate_rows
-from builtalready.infra import disk_cache
-from builtalready.search import last_order, pipeline
+from builtalready.infra import disk_cache, net
+from builtalready.infra.net import Unavailable
 from builtalready.sources import enrich, remote_search
-from builtalready.sources.github import github_batch
+from builtalready.sources.github import github_allowance, github_batch
 from tests.fake_gh import fake_gh, node
 
 
@@ -144,38 +146,118 @@ def test_with_the_batch_read_off_the_list_stays_as_it_is(monkeypatch):
     assert result["candidates"] == candidates and result["channel_pool"] == []
 
 
-def test_scan_refreshes_after_the_web_step_and_before_demoting_dead_repos(
-    empty_network, monkeypatch
-):
-    """A candidate that turns out archived in the live read can be moved back."""
-    rank = []
+def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypatch):
+    """An HN, package or list candidate: a repo with HTTP status 404 leaves the candidates and a
+    note stays; any other error (502, timeout) does not drop the candidate, even if "404" appears
+    in the message or in the name."""
+    errors = {
+        "repos/o/dead": Unavailable("gh: Not Found", None, net.Http(404)),
+        "repos/o/broken": Unavailable("HTTP Error 502: Bad Gateway", None, net.Http(502)),
+        "repos/o/http404": Unavailable("timeout (20 s) (gh api repos/o/http404)"),
+        "repos/o/c404": Unavailable("HTTP Error 502: 404 upstream", None, net.Http(502)),
+    }
+
+    def read_github(path, *_a, **_k):
+        if path in errors:
+            raise errors[path]
+        return json.dumps({"full_name": "o/alive", "stargazers_count": 7})
+
+    monkeypatch.setattr(remote_search, "read_github", read_github)
+    candidates = {
+        name: candidate_rows.empty_candidate(name, "")
+        for name in ("o/dead", "o/broken", "o/http404", "o/c404")
+    }
+    candidates["o/alive"] = candidate_rows.empty_candidate("o/alive", "")
+    unavailable: dict[str, str] = {}
+    assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
+    assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
+    assert candidates["o/alive"]["stars"] == 7 and "repos/o/dead" in unavailable
+
+
+def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
+    """A registry's or a list's description stays when the repo has none on GitHub; GitHub's own
+    description still replaces it."""
+    described = {"o/bare": None, "o/own": "GitHub's words"}
     monkeypatch.setattr(
-        pipeline.web_search, "add_web_candidates", lambda *_a, **_k: rank.append("web")
+        remote_search,
+        "read_github",
+        lambda path, *_a, **_k: json.dumps(
+            {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
+        ),
     )
-    monkeypatch.setattr(pipeline.enrich, "refresh", lambda _s: rank.append("refresh"))
+    candidates = {name: candidate_rows.empty_candidate(name, "") for name in described}
+    for candidate in candidates.values():
+        candidate["description"] = "the registry's words"
+    enrich.enrich_all(candidates, {})
+    assert candidates["o/bare"]["description"] == "the registry's words"
+    assert candidates["o/own"]["description"] == "GitHub's words"
+
+
+@pytest.mark.parametrize(("known", "on_github", "kept"), [
+    (None, None, "?"), ("", None, "?"), ("   ", None, "?"),
+    ("the registry's words", "   ", "the registry's words"),
+])  # fmt: skip
+def test_a_blank_description_counts_as_none(monkeypatch, known, on_github, kept):
+    """An empty or blank description on either side is unknown: it neither stays nor replaces."""
     monkeypatch.setattr(
-        pipeline, "demote_dead", lambda candidates, _b: rank.append("dead") or candidates
+        remote_search,
+        "read_github",
+        lambda *_a, **_k: json.dumps(
+            {"full_name": "o/r", "stargazers_count": 3, "description": on_github}
+        ),
     )
-    pipeline.scan("traefik")
-    assert rank == ["web", "refresh", "dead"]
+    candidates = {"o/r": candidate_rows.empty_candidate("o/r", "") | {"description": known}}
+    enrich.enrich_all(candidates, {})
+    assert candidates["o/r"]["description"] == kept
 
 
-def test_the_judge_pool_names_that_refresh_reads_include_the_model_names_found():
-    result = {"candidates": [], "name_guesses": {"found": ["o/far"]}, "channel_pool": ["o/c"]}
-    assert pipeline.pool_names(result) == ["o/c", "o/far"]
+def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
+    def read_github(path, *_a, **_k):
+        if path == "repos/o/a":
+            raise IndexError("x")
+        return json.dumps({"full_name": path[6:], "stargazers_count": 50})
+
+    monkeypatch.setattr(remote_search, "read_github", read_github)
+    candidates = {
+        name: candidate_rows.empty_candidate(name, f"https://github.com/{name}")
+        for name in ("o/a", "o/b")
+    }
+    unavailable: dict[str, str] = {}
+    enrich.enrich_all(candidates, unavailable)
+    assert (
+        unavailable == {"repos/o/a": "internal error: IndexError"}
+        and candidates["o/b"]["stars"] == 50
+    )
 
 
-def test_a_row_the_last_order_moves_up_from_beyond_the_live_read_is_read_then(
-    tmp_path, monkeypatch
-):
-    """Read only that row, in one request; one that GitHub has not leaves the first ten."""
+def test_no_readme_is_read_while_the_allowance_is_low(monkeypatch):
+    monkeypatch.setattr(github_allowance, "STATE", {"remaining": 10.0, "reset": None})
+    monkeypatch.setattr(
+        remote_search, "read_github", lambda *a, **k: pytest.fail("a README was read")
+    )
+    enrich.read_readmes(
+        {"o/a": {"name": "o/a", "readme": True, "stars": 5, "text": "o/a"}}, [{"x"}], {}
+    )
+
+
+def test_a_measure_that_github_does_not_name_leaves_the_known_one(tmp_path, monkeypatch):
+    """A live "?" says nothing: the push date, the owner and the homepage of the row stay."""
     monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
-    call = []
-    fake_gh(monkeypatch, {"o/gone": None}, call, {"o/gone": ("NOT_FOUND",)})
-    rows = [_candidate(f"o/r{i}", "hn", stars=5, match="yes") for i in range(enrich.REFRESHED)]
-    result = {"candidates": [*rows, _candidate("o/gone", "catalog", stars=300, match="yes")]}
+    fake_gh(monkeypatch, {"o/r": node("o/r", pushedAt=None, owner=None)}, [])
+    known = {"last_push": "2026-10-01", "owner": "organization", "homepage": "https://r.example"}
+    row = _candidate("o/r", "catalog", stars=5, **known)
     with disk_cache.run_scope():
-        last_order.apply(result, depsdev=False)
-    assert len(call) == 1 and '"r0"' not in call[0] and '"gone"' in call[0]
-    assert [c["name"] for c in result["candidates"]] == [c["name"] for c in rows]
-    assert result["not_found"] == ["o/gone"]
+        enrich.refresh({"candidates": [row]})
+    assert row["stars"] == 722
+    assert {key: row[key] for key in known} == known
+
+
+def test_a_web_candidate_behind_the_first_rows_gets_todays_name(tmp_path, monkeypatch):
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    fake_gh(monkeypatch, {"o/old": node("o/new")}, [])
+    rows = [_candidate("tool", "npm"), _candidate("o/old", "web")]
+    result = {"candidates": rows, "web": {"candidates": [{"name": "o/old"}]}}
+    with disk_cache.run_scope():
+        enrich.refresh(result, first=1)
+    assert [row["name"] for row in result["candidates"]] == ["tool", "o/new"]
+    assert result["web"]["candidates"] == [{"name": "o/new"}]

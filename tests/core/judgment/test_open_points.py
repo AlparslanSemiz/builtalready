@@ -1,0 +1,45 @@
+"""Open points in the order of the judged tools: of two used tools that do the job, the one with
+fewer conditions left to check comes first (pure)."""
+
+from datetime import date
+
+import pytest
+
+from builtalready.core.judgment import evidence, verdict
+from tests import factories
+
+CONDITIONS = [
+    {"kind": kind, "text": text, "origin": "stated"}
+    for kind, text in (("job", "linter"), ("must", "offline"), ("must", "fast"))
+]
+ONE_OPEN = {1: "met", 2: "met", 3: "unknown"}
+
+
+def _order(states, disputed):
+    """The names after the judge: `o/first` leads the list and has `states` and `disputed`,
+    `o/second` has one open point."""
+    used = {"stars": 5000, "license": "MIT", "last_push": "2026-12-01"}
+    first = factories.candidate("o/first", disputed=disputed, **used)
+    second = factories.candidate("o/second", **used)
+    result = factories.result(first, second)
+    context = ([(1, first), (2, second)], CONDITIONS, date(2026, 12, 17))
+    labels = dict.fromkeys(("o/first", "o/second"), ("job_proven", 1))
+    verdict.conclude(result, context, (labels, {"o/first": states, "o/second": ONE_OPEN}), [])
+    return [tool["name"] for tool in result["candidates"]]
+
+
+@pytest.mark.parametrize(
+    ("states", "disputed"),
+    [
+        pytest.param({2: "unknown"}, [], id="a must without proof"),
+        pytest.param({2: evidence.CONFLICT}, [], id="a must that the README also denies"),
+        pytest.param({}, [2], id="a must that the judge disputes"),
+    ],
+)
+def test_each_kind_of_open_point_puts_a_tool_behind_one_with_fewer(states, disputed):
+    assert _order(ONE_OPEN, []) == ["o/first", "o/second"]  # as many: the order stays
+    assert _order(ONE_OPEN | states, disputed) == ["o/second", "o/first"]
+
+
+def test_an_unknown_must_that_the_judge_disputes_is_one_open_point_not_two():
+    assert _order(ONE_OPEN, [3]) == ["o/first", "o/second"]

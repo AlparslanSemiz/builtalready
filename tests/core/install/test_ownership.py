@@ -165,6 +165,15 @@ def test_origins_tell_a_signed_repository_from_a_claimed_one():
     assert ownership.origins(record) == {"o/claimed": False, "o/signed": True}
 
 
+def test_a_signed_origin_stays_signed_whatever_order_the_record_has():
+    entries = [
+        {"projectKey": {"id": "github.com/o/r"}, "relationProvenance": kind}
+        for kind in ("SLSA_ATTESTATION", "UNVERIFIED_METADATA")
+    ]
+    for related in (entries, entries[::-1]):
+        assert ownership.origins({"relatedProjects": related}) == {"o/r": True}
+
+
 def test_a_homebrew_formula_for_something_else_comes_last():
     def entry(manager, name, proof) -> ownership.Package:
         return {"manager": manager, "name": name, "confirmed_by": proof}

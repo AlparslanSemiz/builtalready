@@ -9,7 +9,7 @@ from builtalready.cli import find
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline
-from builtalready.sources import enrich, remote_search
+from builtalready.sources import remote_search
 from builtalready.sources.github import github_allowance, github_batch
 
 # conftest turns this off; the test of its own calls the real function
@@ -47,16 +47,6 @@ def test_enabling_speedups_reads_the_allowance_and_prints_one_line_when_throttle
     assert not github_allowance.is_throttled()  # an allowance that cannot be read does not throttle
 
 
-def test_throttled_mode_reads_no_readme_and_does_not_enrich_sub_queries(monkeypatch):
-    monkeypatch.setattr(github_allowance, "STATE", {"remaining": 10.0, "reset": None})
-    monkeypatch.setattr(
-        remote_search, "read_github", lambda *a, **k: pytest.fail("a README was read")
-    )
-    enrich.read_readmes(
-        {"o/a": {"name": "o/a", "readme": True, "stars": 5, "text": "o/a"}}, [{"x"}], {}
-    )
-
-
 def test_a_secondary_limit_or_another_error_does_not_count_as_an_exhausted_allowance():
     assert github_allowance.is_exhausted(QUOTA) and not github_allowance.is_exhausted(
         "You have exceeded a secondary rate limit"
@@ -64,6 +54,15 @@ def test_a_secondary_limit_or_another_error_does_not_count_as_an_exhausted_allow
     result = {"unavailable": {"repos/o/a": "HTTP 503"}}
     github_allowance.collapse_exhausted_notes(result)
     assert result == {"unavailable": {"repos/o/a": "HTTP 503"}}
+
+
+def test_the_note_of_the_search_allowance_stays_next_to_the_one_reason(monkeypatch):
+    """The search allowance is another one: it is back in a minute, not at the hour named."""
+    monkeypatch.setattr(github_allowance, "STATE", {"remaining": 0, "reset": 0})
+    result = {"unavailable": {"github-search": QUOTA, "repos/o/a": QUOTA, "repos/o/b": QUOTA}}
+    github_allowance.collapse_exhausted_notes(result)
+    assert result["unavailable"] == {"github-search": QUOTA}
+    assert len(result["extra_incomplete"]) == 1
 
 
 @pytest.mark.parametrize(("drop", "missing"), [(1, False), (9, True)])

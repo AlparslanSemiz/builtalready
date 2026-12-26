@@ -259,6 +259,21 @@ def test_unreadable_readme_counts_but_404_does_not(monkeypatch):
     assert judge.read_readmes(candidates) == 1 and candidates[2]["judge_readme"] == "ok fine"
 
 
+def test_a_name_guess_that_github_did_not_answer_for_breaks_the_coverage(judged, monkeypatch):
+    """One of three guesses could not be read, two are made up; two candidates are in the pool."""
+
+    def gh(path, param=None, raw=False):
+        if path.endswith("/readme"):
+            return "# x\nA markdown linter."
+        raise net.Unavailable("HTTP", None, net.Http(503 if path == "repos/o/quota" else 404))
+
+    monkeypatch.setattr(one_query.remote_search, "github", gh)
+    s = result()
+    s["name_guesses"] = {"given": ["o/quota", "o/made-up", "o/too"], "found": []}
+    judge.evaluate(s, lambda _prompt: ANSWER)
+    assert "unreadable: 1/5 (README or suggested name)" in s["judge"]["incomplete"]
+
+
 def test_pool_chunks_run_at_once_each_candidate_once_failed_chunk_stays_unjudged(
     judged, monkeypatch
 ):
@@ -317,6 +332,20 @@ def test_a_chunk_that_fails_while_others_answer_is_asked_once_more(
                     for i in range(25)]  # fmt: skip
     judge.evaluate(s, ask)
     assert s["judge"]["coverage"]["judged"] == judged_names
+
+
+def test_nobody_is_asked_again_when_every_chunk_failed(judged):
+    """Then the family is down: a second round would only double the wait."""
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        raise expansion.ModelUnavailable("claude 1")
+
+    s = result()
+    s["candidates"] = [factories.candidate(f"o/e{i}") for i in range(judge.CHUNK + 1)]
+    judge.evaluate(s, ask)
+    assert len(asked) == 2 and s["judge"]["verdict"] is None
 
 
 def test_every_id_of_the_largest_pool_fits_the_schema():

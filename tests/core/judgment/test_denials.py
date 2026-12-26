@@ -249,3 +249,13 @@ def test_a_negation_of_something_else_breaks_no_must(text):
 def test_a_plain_absence_breaks_a_must(text):
     broken = _verdict(WINDOWS, text, state="violated", quote=text.strip("."))
     assert broken == ("no-strong-candidate", "violated")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("It is not built with Electron.", ("use", "met")), ("", ("no-strong-candidate", "violated"))],
+)
+def test_a_topic_does_not_dispute_an_absence_that_the_readme_proves(text, expected):
+    """The topic "electron" can also name what the tool replaces."""
+    spec, quote = {"must_not": ["built with Electron"]}, "not built with Electron"
+    assert _verdict(spec, text, state="met", quote=quote, topics=["electron"]) == expected

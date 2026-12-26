@@ -72,6 +72,14 @@ def test_recipe_lists_merge_with_the_catalog_and_the_candidate_carries_source_an
     ]
 
 
+def test_a_tool_carries_only_the_texts_of_the_lists_that_found_it(files):
+    """They count for its relevance, and `recipes` names their lists."""
+    tools = {tool["name"]: tool for tool in needs.search_needs([{"terminal"}], None, *files)}
+    fzf = tools["junegunn/fzf"]  # its tldr text does not say "terminal"
+    assert fzf["recipes"] == ["awesome"]
+    assert "for the terminal" in fzf["text"] and "Command-line fuzzy" not in fzf["text"]
+
+
 def test_javascript_filter_keeps_typescript_in_the_need_texts(tmp_path):
     """Only the need text says "snap", so the recipe query's filter decides."""
     catalog = tmp_path / "catalog.db"

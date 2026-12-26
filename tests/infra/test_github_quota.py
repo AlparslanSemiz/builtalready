@@ -265,3 +265,28 @@ def test_a_refusal_although_calls_seem_to_be_left_keeps_the_fixed_wait(shared, m
     monkeypatch.setattr(net, "gh", gh)
     assert net.github("search/repositories", {"q": "need"}) == "{}"
     assert sleeps == [github_quota.QUOTA_WAIT]
+
+
+def test_no_more_searches_go_out_than_the_quota_has_left(github):
+    """GitHub names the calls left once a window; the run counts them down itself."""
+    sleeps, sent, quota = github
+    quota["remaining"] = 3
+    with github_quota.limited_waits():
+        _searches(3)
+        assert (sent["search"], sleeps) == (3, [])
+        _searches(3)  # the window is used up: they wait for the next one
+    assert (sent["search"], sleeps) == (6, [61])
+
+
+def test_a_quota_error_on_another_path_makes_the_next_search_read_the_quota_again(github):
+    """The server disagreed with the count: another process may have taken the calls."""
+    sleeps, sent, quota = github
+    quota["remaining"] = 30
+    _searches(1)
+    with pytest.raises(Unavailable):
+        net.github("repos/o/r")
+    assert sleeps == [30] and sent["rate_limit"] == 1  # still inside the first window
+    quota["remaining"] = 0
+    with github_quota.limited_waits():
+        assert github_quota.USED_UP in _searches(1)[0]
+    assert sent["search"] == 1 and sleeps == [30, 61]  # it waited instead of being refused

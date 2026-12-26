@@ -6,11 +6,11 @@ import time
 
 import pytest
 
-from builtalready.core import candidate_rows, word_match
+from builtalready.core import word_match
 from builtalready.infra import net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline, scoring
-from builtalready.sources import enrich, remote_search
+from builtalready.sources import remote_search
 from tests.conftest import SOURCES
 
 QUERY = "markdown link checker"
@@ -65,25 +65,6 @@ def test_an_unexpected_error_of_a_source_becomes_an_internal_error_note(monkeypa
     result = pipeline.scan(QUERY, model=False)
     assert result["unavailable"]["hn"] == "internal error: ZeroDivisionError"
     assert [a["name"] for a in result["candidates"]] == ["o/good"]
-
-
-def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
-    def read_github(path, *_a, **_k):
-        if path == "repos/o/a":
-            raise IndexError("x")
-        return json.dumps(_repo(path.removeprefix("repos/")))
-
-    monkeypatch.setattr(remote_search, "read_github", read_github)
-    candidates = {
-        name: candidate_rows.empty_candidate(name, f"https://github.com/{name}")
-        for name in ("o/a", "o/b")
-    }
-    unavailable: dict[str, str] = {}
-    enrich.enrich_all(candidates, unavailable)
-    assert (
-        unavailable == {"repos/o/a": "internal error: IndexError"}
-        and candidates["o/b"]["stars"] == 50
-    )
 
 
 def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypatch):

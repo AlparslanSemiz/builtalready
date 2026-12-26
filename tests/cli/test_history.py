@@ -43,6 +43,17 @@ def test_a_search_is_noted_and_a_choice_counts_where_the_tool_stood(file, capsys
     assert "a → o/first (use)" in out and "chose none (glue · nothing fits)" in out
 
 
+def test_a_choice_counts_where_the_tool_stood_in_the_latest_search_before_it(file, capsys):
+    for names in (["o/x", "o/y"], ["o/y", "o/x"]):
+        history.add_search(_result("a", *names), False, 1)
+    history.chose(["o/x"])
+    history.add_search(_result("a", "o/x"), False, 1)  # after the choice
+    capsys.readouterr()
+    history.show(["--json"])
+    summary = json.loads(capsys.readouterr().out)["summary"]
+    assert (summary["found_first"], summary["found_top"]) == (0, 1)
+
+
 @pytest.mark.parametrize(
     "name",
     ["two words", "../etc/passwd", "a..b", "@scope/a..b", "-rf", "@/x", "a" * 101, "x\x1b[2J"],
@@ -81,6 +92,14 @@ def test_the_command_writes_the_history_and_an_unwritable_one_does_not_matter(
     monkeypatch.setenv("BUILTALREADY_HISTORY", str(file / "below-a-file"))
     find.main(["markdown linter", "--json"])
     assert capsys.readouterr().out.count('"o/a"') == 2
+
+
+def test_the_tail_keeps_a_record_that_starts_exactly_at_the_cut(file):
+    file.write_text('{"n": 1}\n{"n": 2}\n{"n": 3}\n', encoding="utf-8", newline="\n")
+    line = len('{"n": 1}\n')
+    assert jsonl.tail(file, 2 * line) == [{"n": 2}, {"n": 3}]
+    assert jsonl.tail(file, 2 * line - 1) == [{"n": 3}]  # one byte less cuts the second record
+    assert len(jsonl.tail(file, 3 * line)) == 3
 
 
 def test_no_character_of_a_note_loses_a_record(file, capsys):

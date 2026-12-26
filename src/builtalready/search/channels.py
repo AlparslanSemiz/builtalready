@@ -159,13 +159,16 @@ def into_pool(
     for_check: bool = False,
     others: Sequence[dict[str, list[Candidate]]] = (),
 ) -> None:
-    """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
-    of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
-    (`channel_pool`), or more of them if a relevance check reads them first (`for_check`: a quick
-    search without the judge, and a deep search). Those of the other queries (`others`) follow in
-    `channel_others`. A candidate that is already further down keeps its row. Above the maximum the
-    tail is cut, never the main list. A repo in `not_found` may come back here; `enrich.refresh`,
-    which follows, takes it out again."""
+    """Add the best candidates of every channel to the end of the list and to the judge pool.
+
+    - Only candidates outside the main part of the pool (the first `judging.POOL` rows) count.
+    - Each channel gives its first `POOL_PER_CHANNEL`; more if a relevance check reads them first
+      (`for_check`: a quick search without the judge, and a deep search).
+    - Their names go to `channel_pool`, those of the other queries (`others`) to `channel_others`.
+    - A candidate that is already further down the list keeps its row.
+    - Above the maximum the added tail is cut, never the main list.
+
+    A repo in `not_found` may come back here; `enrich.refresh`, which follows, takes it out."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
     listed = {candidate["name"].lower() for candidate in result["candidates"]}

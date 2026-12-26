@@ -61,3 +61,21 @@ def test_a_found_name_is_admitted_under_todays_name(records, monkeypatch):
     with disk_cache.run_scope():
         checked = live_names.check(["o/old"])
     assert checked.admitted["o/old"]["name"] == "o/new"
+
+
+def test_a_name_that_the_batch_answered_costs_no_rest_call(records, monkeypatch):
+    """Also when the disk cannot remember that it is missing."""
+    (records / "file").write_text("")
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", records / "file" / "below-a-file")
+    fake_gh(monkeypatch, {"o/gone": None}, [], {"o/gone": ("NOT_FOUND",)})
+    asked = []
+
+    def rest(path, *_a, **_k):
+        asked.append(path)
+        raise Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
+
+    monkeypatch.setattr(remote_search, "github", rest)
+    with disk_cache.run_scope():
+        checked = live_names.check(["o/gone", "o/unread"], rest=True)
+    assert checked.missing == ["o/gone", "o/unread"]
+    assert asked == ["repos/o/unread"]

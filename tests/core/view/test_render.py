@@ -116,7 +116,8 @@ def test_the_default_json_is_short_enough_for_an_agent():
         short.get("judge") == {"verdict": "use"} and full.get("judge", {}).get("labels") == labels
     )
     assert "advisories" not in short["candidates"][0]  # empty
-    assert "evidence" in short["candidates"][0] and "evidence" not in short["candidates"][9]
+    quoted = [rank for rank, row in enumerate(short["candidates"], 1) if "evidence" in row]
+    assert quoted == [1, 2, 3, 4, 5]  # the first ones only
 
 
 def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():

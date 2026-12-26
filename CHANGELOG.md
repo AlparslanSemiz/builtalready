@@ -45,6 +45,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Comments in a README, which no reader sees, no longer count as proof of a condition and name no package or image.
 - The downloads that npm or crates.io give are shown in the usage column. They were known, but the cell said `?`.
 - Two runs of `build-needs` at the same time no longer disturb each other.
+- The reminder after a search no longer misses a record that starts exactly where its reading of the history begins.
 - The test suite passes with all extras installed.
 
 ### Security

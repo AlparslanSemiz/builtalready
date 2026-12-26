@@ -255,6 +255,20 @@ def test_run_memory_is_shared_by_nested_and_concurrent_blocks_and_closes_with_th
     assert len(call) == 3 and disk_cache.RUN.memory is None
 
 
+def test_a_batch_answer_does_not_replace_a_read_that_is_still_running():
+    """Those who wait for the read and those who come later get the same answer."""
+
+    def fetch():
+        disk_cache.put("k", "batch", replace=True)
+        return "read"
+
+    with disk_cache.run_scope():
+        assert disk_cache.once("k", fetch) == "read"
+        assert disk_cache.peek("k") == "read"
+        disk_cache.put("k", "batch", replace=True)  # finished: the fuller record counts
+        assert disk_cache.peek("k") == "batch"
+
+
 def test_cap_is_kept_while_writing_and_the_directory_is_scanned_only_on_overflow(
     tmp_path, monkeypatch
 ):

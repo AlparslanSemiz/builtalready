@@ -6,7 +6,7 @@ proven; a proven job with an unknown stated must gives "verify"; no proof with s
 
 from datetime import date
 
-from builtalready.core.judgment import judging, verdict
+from builtalready.core.judgment import evidence, judging, verdict
 from builtalready.core.need import spec_rules
 from tests import factories
 
@@ -148,3 +148,20 @@ def test_the_prompt_keeps_non_english_conditions_as_they_are_written():
     conditions = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
     prompt = judging.build_prompt(spec, conditions, [(1, candidate("o/a"))], "x")
     assert '"text": "şifreli yedek"' in prompt
+
+
+def test_the_words_of_the_job_stand_in_for_a_badly_copied_quote_only_if_there_are_two():
+    """One word in a README is too little to say that the tool does the job."""
+    tool = factories.candidate("o/x", judge_readme="Monitoring dashboards for servers.")
+    checks = [{"c": 1, "s": "met", "q": "made-up quote"}]
+    for job, state in (("monitoring", "unknown"), ("monitoring servers", "met")):
+        conditions = [{"kind": "job", "text": job, "origin": "stated"}]
+        assert judging.proven(tool, conditions, checks) == {1: state}
+
+
+def test_an_exclusion_in_doubt_blocks_use_and_eliminates_nothing():
+    """The README says both, or only GitHub's language field speaks against the tool."""
+    met = {1: "met", 2: "met", 3: "unknown", 4: "unknown", 5: "unknown"}
+    assert judging.label(CONDITION, met)[0] == "fit"
+    for doubt in (evidence.CONFLICT, evidence.SUSPECT):
+        assert judging.label(CONDITION, met | {4: doubt})[0] == "job_proven"

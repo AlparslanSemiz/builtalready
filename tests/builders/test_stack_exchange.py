@@ -68,6 +68,17 @@ def test_it_resumes_from_the_last_date_and_writes_the_rows(env):
     assert {"need 1", "T"} <= names
 
 
+def test_an_empty_page_does_not_move_the_date_back(env, monkeypatch):
+    """The next run would download everything again."""
+    b, state = env
+    stack_exchange.download(b, 1, HUB)
+    with monkeypatch.context() as nothing_new:
+        nothing_new.setattr(stack_exchange, "fetch", lambda *_: '{"items": [], "has_more": false}')
+        stack_exchange.download(b, 1, HUB)
+    stack_exchange.download(b, 1, HUB)
+    assert state["request"] == [0, 1002]
+
+
 def test_it_obeys_the_daily_limit_the_quota_and_backoff_and_stops_at_the_end(env):
     b, state = env
     stack_exchange._write(

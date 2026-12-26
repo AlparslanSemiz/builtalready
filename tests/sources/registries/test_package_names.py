@@ -392,6 +392,13 @@ def test_known_vulnerabilities_of_the_confirmed_package_are_a_risk_and_a_quality
     assert risks == ["1 known vulnerability in the latest release", "needs Redis"]
 
 
+def test_a_package_that_only_claims_the_repository_shows_its_vulnerabilities_too(world):
+    world({}, "Build it from source.", _registry({"npm/a": "o/a"}, advisories=["GHSA-1"]))
+    one = _candidate(package=("a", "1.0.0"), ecosystem="npm")
+    assert _run(one)[0] == [{"manager": "npm", "name": "a", "confirmed_by": None}]
+    assert one["advisories"] == ["GHSA-1"]
+
+
 def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):
     """felangel/bloc: the root pubspec.yaml is a foreign package `root`, the README names
     `bloc_lint` before `bloc`; both of these point back into the repository's folders."""
@@ -522,3 +529,15 @@ def test_a_malformed_packagist_answer_is_a_note(world, broken):
     )
     _, notes = _run(_candidate())
     assert notes["packages/o/a"].startswith("packagist.org: unexpected answer")
+
+
+def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(world):
+    """The known number is of another package of the repository; the larger one says how much the
+    tool is used."""
+    address = package_names.DOWNLOADS["npm"][0].format("a")
+    known = {"package": ("a-core", "1.0.0"), "monthly_downloads": 5000}
+    for count, expected in ((40, 5000), (90_000, 90_000)):
+        world({}, "npm install a", _registry({"npm/a": "o/a"}) | {address: {"downloads": count}})
+        one = _candidate(**known)
+        assert _run(one)[0] == [{"manager": "npm", "name": "a", "confirmed_by": "readme"}]
+        assert one["monthly_downloads"] == expected

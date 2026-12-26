@@ -56,6 +56,14 @@ def test_the_second_look_replaces_confirms_or_contradicts():
     assert quotes == ["new a", "old b", "new b", "old c", "d"]
 
 
+def test_a_quote_that_does_not_give_the_final_state_is_not_shown():
+    """A second look that calls the proven job violated does not change its state."""
+    quote: Evidence = {"condition": "job", "state": "met", "quote": "old", "source": "readme"}
+    against: Evidence = {**quote, "state": "violated", "quote": "new"}
+    assert proof.merge([quote], [against], {"job": "met"}) == [quote]
+    assert proof.merge([], [against], {"job": "unknown"}) == []
+
+
 def test_the_table_shows_the_quotes_of_the_first_candidate_and_escapes_them():
     entry: Evidence = {
         "condition": "x",

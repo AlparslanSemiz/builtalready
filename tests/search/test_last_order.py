@@ -1,6 +1,12 @@
-"""The last step: a row that moves up gets the facts that the rows there had already."""
+"""The last step: a row that moves up gets the live read and the facts that the rows there had
+already."""
 
+from builtalready.infra import disk_cache
 from builtalready.search import last_order
+from builtalready.sources import enrich
+from builtalready.sources.github import github_batch
+from tests import factories
+from tests.fake_gh import fake_gh
 
 
 def _row(name, stars):
@@ -33,3 +39,27 @@ def test_a_row_that_the_little_used_ones_let_up_gets_its_scorecard_and_packages(
     asked.clear()
     last_order.apply({"candidates": [*little_used, _row("o/popular", 9000)]}, depsdev=False)
     assert asked == {}
+
+
+def test_a_row_the_last_order_moves_up_from_beyond_the_live_read_is_read_then(
+    tmp_path, monkeypatch
+):
+    """Read only that row, in one request; one that GitHub has not leaves the first ten."""
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    call = []
+    fake_gh(monkeypatch, {"o/gone": None}, call, {"o/gone": ("NOT_FOUND",)})
+    rows = [
+        factories.candidate(f"o/r{i}", sources=["hn"], stars=5, match="yes")
+        for i in range(enrich.REFRESHED)
+    ]
+    result = {
+        "candidates": [
+            *rows,
+            factories.candidate("o/gone", sources=["catalog"], stars=300, match="yes"),
+        ]
+    }
+    with disk_cache.run_scope():
+        last_order.apply(result, depsdev=False)
+    assert len(call) == 1 and '"r0"' not in call[0] and '"gone"' in call[0]
+    assert [c["name"] for c in result["candidates"]] == [c["name"] for c in rows]
+    assert result["not_found"] == ["o/gone"]

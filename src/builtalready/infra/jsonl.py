@@ -53,8 +53,9 @@ def tail(path: Path, size: int) -> list[dict[str, Any]]:
     or unreadable file raises OSError: the caller tells "nothing yet" from "cannot know"."""
     with os.fdopen(open_no_link(path, os.O_RDONLY), "rb") as file:
         start = max(file.seek(0, os.SEEK_END) - size, 0)
-        file.seek(start)
-        chunk = file.read(size)
+        # One byte more: if it is a line feed, the cut is between two lines and drops none.
+        file.seek(max(start - 1, 0))
+        chunk = file.read()
     if start:
         chunk = chunk.partition(b"\n")[2]
     return _parse(chunk.decode(errors="replace"))

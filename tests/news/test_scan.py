@@ -2,6 +2,7 @@
 the feeds and GraphQL are fakes)."""
 
 import json
+import re
 from datetime import UTC, date, datetime
 
 import pytest
@@ -173,11 +174,14 @@ def fake(monkeypatch):
         "y/missing": None,
         "l/unlicensed": _node("l/unlicensed", licenseInfo=None),
     }
-    monkeypatch.setattr(
-        scan,
-        "measure",
-        lambda names: {a.lower(): nodes[a.lower()] for a in names if a.lower() in nodes},
-    )
+
+    def answer(query: str) -> dict:
+        asked = re.findall(r'(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"', query)
+        names = {alias: f"{owner}/{name}".lower() for alias, owner, name in asked}
+        return {alias: nodes[name] for alias, name in names.items() if name in nodes}
+
+    monkeypatch.setattr(scan.net, "is_installed", lambda: True)
+    monkeypatch.setattr(scan.github_batch, "graphql", answer)
     monkeypatch.setattr(
         scan.own_registry,
         "load",
@@ -211,6 +215,16 @@ def test_scan_merges_rejects_finds_relevant_ones_and_remembers_them(fake):
     assert (second["best"], second["previously_shown"]) == ([], 2)
 
 
+def test_a_relevant_tool_below_the_best_ones_is_shown_once_too(fake, monkeypatch):
+    """It stands in the report as "relevant to your own tools", so it was seen."""
+    monkeypatch.setattr(scan.report, "FIRST", 1)
+    first = scan.scan(7, datetime(2026, 12, 16, tzinfo=UTC))
+    assert [tool["name"] for tool in first["best"]] == ["X/new"]
+    assert [tool["name"] for tool in first["relevant"]] == ["a/good"]
+    scan.remember(first)
+    assert scan.scan(7, datetime(2026, 12, 17, tzinfo=UTC))["relevant"] == []
+
+
 def test_broken_seen_record_counts_as_missing_and_old_entries_are_pruned(fake):
     scan.seen_path().parent.mkdir(parents=True)
     scan.seen_path().write_text("{broken")
@@ -233,6 +247,16 @@ def test_command_writes_escaped_markdown_to_the_file_and_exits_with_3(fake, tmp_
     assert "[X/new](https://github.com/X/new)" in text and "\\[tick\\]\\(javascript:x\\)" in text
     assert "| console.dev | 0 | 0 | 0 | failed: HTTP 503 |" in text
     assert "you built this yourself" in text and "a\\]b" in text
+
+
+def test_a_repository_without_measures_makes_the_run_incomplete(fake, monkeypatch, capsys):
+    answered = {name: read for name, read in scan.SOURCES.items() if name != "console.dev"}
+    monkeypatch.setattr(scan, "SOURCES", answered)
+    with pytest.raises(SystemExit) as exit_info:
+        scan.main(["--json"])
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["unmeasured"] == 1 and not any(s["failed"] for s in shown["sources"].values())
+    assert exit_info.value.code == 3
 
 
 def test_tools_that_could_not_be_shown_come_again(fake, tmp_path, monkeypatch, capsys):

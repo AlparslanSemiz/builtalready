@@ -255,6 +255,22 @@ def test_the_call_beats_the_files_and_the_result_says_what_took_part(project, mo
     assert shown["judged"] is False
 
 
+def test_a_registry_from_the_environment_is_not_shown_as_one_of_the_file(
+    project, monkeypatch, capsys
+):
+    _project(project, 'registry = "tools.toml"\nlanguage = "Python"\n')
+    for name in ("tools.toml", "own.toml"):
+        (project / name).write_text("")
+    _scan(monkeypatch, verdict=False)
+    for value, keys in (
+        ("", {"registry", "language"}),
+        (str(project / "own.toml"), {"language"}),
+    ):
+        monkeypatch.setenv(own_registry.VARIABLE, value)
+        find.main(["markdown linter", "--json", "--no-model"])
+        assert set(json.loads(capsys.readouterr().out)["defaults"]["keys"]) == keys
+
+
 @pytest.mark.parametrize("verdict", [None, "use"])
 def test_judged_means_that_the_judge_gave_a_verdict(project, monkeypatch, capsys, verdict):
     judged = verdict is not None

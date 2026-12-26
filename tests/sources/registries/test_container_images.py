@@ -329,7 +329,7 @@ def test_compose_files_that_fail_or_come_late_are_noted_and_the_candidate_stays_
     assert notes == {"images/compose": "compose files not read: GraphQL down"}
     assert not candidate[container_images.DONE]
     late = _late({"o/xtool": (False, [])}, container_images.TIME + 0.2)
-    started = time.monotonic() - container_images.TIME + 0.1
+    started = time.monotonic() - container_images.TIME + 0.6  # enough on a busy machine
     notes = container_images.add([candidate], late, started, lambda _: "")
     assert notes == {"images/time": "stopped after 3 s: compose files and READMEs not read"}
     assert not candidate[container_images.DONE]  # the next step checks it again
@@ -340,11 +340,11 @@ def test_a_readme_that_comes_late_is_noted(registries):
     registries({})
 
     def readme(_name):
-        time.sleep(0.3)
+        time.sleep(1.2)
         return "docker run o/xtool"
 
     candidate: dict[str, Any] = {"name": "o/xtool"}
-    started = time.monotonic() - container_images.TIME + 0.15
+    started = time.monotonic() - container_images.TIME + 0.6  # enough on a busy machine
     notes = container_images.add([candidate], _texts({"o/xtool": (False, [])}), started, readme)
     assert notes == {"images/time": "stopped after 3 s: 1 READMEs not read"}
     assert not candidate[container_images.DONE]

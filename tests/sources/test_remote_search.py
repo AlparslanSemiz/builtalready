@@ -12,7 +12,7 @@ from builtalready.core.result import incomplete_reasons
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import one_query
-from builtalready.sources import enrich, remote_search
+from builtalready.sources import remote_search
 from builtalready.sources.registries import deps_dev, ecosystems
 
 QUERY = "markdown link checker"
@@ -158,68 +158,3 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
     ]
     result = {"unavailable": unavailable, "candidates": candidates, "model": ""}
     assert incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
-
-
-def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypatch):
-    """An HN, package or list candidate: a repo with HTTP status 404 leaves the candidates and a
-    note stays; any other error (502, timeout) does not drop the candidate, even if "404" appears
-    in the message or in the name."""
-    errors = {
-        "repos/o/dead": Unavailable("gh: Not Found", None, net.Http(404)),
-        "repos/o/broken": Unavailable("HTTP Error 502: Bad Gateway", None, net.Http(502)),
-        "repos/o/http404": Unavailable("timeout (20 s) (gh api repos/o/http404)"),
-        "repos/o/c404": Unavailable("HTTP Error 502: 404 upstream", None, net.Http(502)),
-    }
-
-    def read_github(path, *_a, **_k):
-        if path in errors:
-            raise errors[path]
-        return json.dumps({"full_name": "o/alive", "stargazers_count": 7})
-
-    monkeypatch.setattr(remote_search, "read_github", read_github)
-    candidates = {
-        name: candidate_rows.empty_candidate(name, "")
-        for name in ("o/dead", "o/broken", "o/http404", "o/c404")
-    }
-    candidates["o/alive"] = candidate_rows.empty_candidate("o/alive", "")
-    unavailable: dict[str, str] = {}
-    assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
-    assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
-    assert candidates["o/alive"]["stars"] == 7 and "repos/o/dead" in unavailable
-
-
-def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
-    """A registry's or a list's description stays when the repo has none on GitHub; GitHub's own
-    description still replaces it."""
-    described = {"o/bare": None, "o/own": "GitHub's words"}
-    monkeypatch.setattr(
-        remote_search,
-        "read_github",
-        lambda path, *_a, **_k: json.dumps(
-            {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
-        ),
-    )
-    candidates = {name: candidate_rows.empty_candidate(name, "") for name in described}
-    for candidate in candidates.values():
-        candidate["description"] = "the registry's words"
-    enrich.enrich_all(candidates, {})
-    assert candidates["o/bare"]["description"] == "the registry's words"
-    assert candidates["o/own"]["description"] == "GitHub's words"
-
-
-@pytest.mark.parametrize(("known", "on_github", "kept"), [
-    (None, None, "?"), ("", None, "?"), ("   ", None, "?"),
-    ("the registry's words", "   ", "the registry's words"),
-])  # fmt: skip
-def test_a_blank_description_counts_as_none(monkeypatch, known, on_github, kept):
-    """An empty or blank description on either side is unknown: it neither stays nor replaces."""
-    monkeypatch.setattr(
-        remote_search,
-        "read_github",
-        lambda *_a, **_k: json.dumps(
-            {"full_name": "o/r", "stargazers_count": 3, "description": on_github}
-        ),
-    )
-    candidates = {"o/r": candidate_rows.empty_candidate("o/r", "") | {"description": known}}
-    enrich.enrich_all(candidates, {})
-    assert candidates["o/r"]["description"] == kept
