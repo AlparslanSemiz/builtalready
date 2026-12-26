@@ -12,7 +12,11 @@ from typing import Any
 DELETED_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
 JOINER = frozenset({"\u200c", "\u200d"})
 SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and skin tone (prefixes)
-SELECTORS = frozenset(map(chr, range(0xFE00, 0xFE10)))  # they choose the look of a character
+# they choose the look of a character (also of a Mongolian letter)
+SELECTORS = frozenset(map(chr, (*range(0xFE00, 0xFE10), 0x180B, 0x180C, 0x180D, 0x180F)))
+# letters and marks of other categories that show nothing: grapheme joiner, Hangul fillers, Khmer
+# inherent vowels, empty Braille cell
+BLANK = frozenset(map(chr, (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0)))
 SUPPLEMENT = ("\U000e0100", "\U000e01ef")
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 
@@ -23,10 +27,10 @@ def _may_touch_joiner(text: str, i: int) -> bool:
 
 
 def _is_hidden(text: str, i: int) -> bool:
-    """A variation selector that no reader sees: one of the supplement (U+E0100 and up), or one
-    after another. Rows of them can carry a hidden text."""
+    """A character that no reader sees: a `BLANK` one, a variation selector of the supplement
+    (U+E0100 and up), or one selector after another. Rows of them can carry a hidden text."""
     char = text[i]
-    if SUPPLEMENT[0] <= char <= SUPPLEMENT[1]:
+    if char in BLANK or SUPPLEMENT[0] <= char <= SUPPLEMENT[1]:
         return True
     return char in SELECTORS and i > 0 and text[i - 1] in SELECTORS
 

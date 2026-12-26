@@ -275,17 +275,19 @@ def prefetch(names: Sequence[str]) -> set[str]:
         for name, text in records.items():
             _put(f"repos/{name}", False, text)
         for name in absent:
-            _mark_missing(name)
+            forget(name)
             gone.add(name.lower())
     return gone
 
 
-def _mark_missing(name: str) -> None:
-    """GitHub's "missing" on disk, without the record a fresh one would hide it behind."""
-    if (file := disk_file(f"repos/{name}", False)) is not None:
-        with contextlib.suppress(OSError):
-            file.with_suffix(".txt").unlink(missing_ok=True)
-        disk_cache.write(file.with_suffix(".missing"), "")
+def forget(name: str) -> None:
+    """A repository that is gone or private now: GitHub's "missing" on disk instead of its measures
+    and README, which a fresh record would hide it behind."""
+    for path, raw in ((f"repos/{name}", False), (f"repos/{name}/readme", True)):
+        if (file := disk_file(path, raw)) is not None:
+            with contextlib.suppress(OSError):
+                file.with_suffix(".txt").unlink(missing_ok=True)
+            disk_cache.write(file.with_suffix(".missing"), "")
 
 
 def prefetch_readmes(names: Sequence[str]) -> None:
@@ -301,7 +303,9 @@ def prefetch_readmes(names: Sequence[str]) -> None:
 
     def read(chunk: Sequence[str]) -> None:
         for name, node in nodes(answer(query(chunk, README_FRAGMENT)), chunk).items():
-            if node and (text := readme_text(node)) is not None:
+            if node is None:
+                forget(name)
+            elif (text := readme_text(node)) is not None:
                 _put(f"repos/{name}/readme", True, text)
 
     in_batches(missing, read)

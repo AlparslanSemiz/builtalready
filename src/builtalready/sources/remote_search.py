@@ -74,10 +74,18 @@ def read_github(path: str, param: dict[str, str | int] | None = None, raw: bool 
 
 
 def _refuse_private(path: str) -> None:
-    """Before a file of a repository is read: is the repository public? Without `gh` GitHub is
-    asked without a login, and shows nothing private."""
-    if net.is_installed() and (part := PART_OF_REPO.match(path)):
-        read_github(part[1])
+    """Before a file of a repository is read: is the repository public now? GitHub itself is asked,
+    once per run: a record on disk can be a week old, and the owner may have closed the repository
+    since. Without `gh` GitHub is asked without a login, and shows nothing private."""
+    if not net.is_installed() or not (part := PART_OF_REPO.match(path)):
+        return
+    repo = part[1]
+    try:
+        disk_cache.once(repr(("public now", repo)), lambda: _public(github(repo)))
+    except Unavailable as error:
+        if error.http.state == 404:
+            github_batch.forget(repo.removeprefix("repos/"))
+        raise
 
 
 def read_source_list(name: str) -> str:

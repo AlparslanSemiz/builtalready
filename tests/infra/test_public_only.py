@@ -43,8 +43,9 @@ def _connect(monkeypatch, *found):
 
 def test_a_name_that_resolves_to_the_own_network_is_not_contacted(tried, monkeypatch):
     private = ("10.0.0.1", "192.168.1.1", "127.0.0.1", "169.254.169.254", "::1", "fd00::1")
+    old = ("fec0::1", "ff02::1", "224.0.0.1")  # site-local and multicast
     with net_opener.public_only():
-        assert _connect(monkeypatch, *private) == "not a public address" and tried == []
+        assert _connect(monkeypatch, *private, *old) == "not a public address" and tried == []
         _connect(monkeypatch, "10.0.0.1", "93.184.216.34")
         assert tried == ["93.184.216.34"]
         _connect(monkeypatch, "64:ff9b::a00:1")  # 10.0.0.1 written as a NAT64 address

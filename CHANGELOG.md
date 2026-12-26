@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Security
+- A repository that was public when a search read it and was made private since is now left out at once. 0.18.0 trusted its
+  own record of it for up to a week, so its README could still be read with your `gh` login and sent to the model provider.
+- `status` cleans the folder names it prints, more invisible characters are removed from texts of others, and links to old
+  site-local and multicast addresses are not followed.
+
 ## [0.18.0] - 2026-12-26
 
 In short: update. Private repositories stay out of a search altogether, small and new tools no longer drop out of it without a
