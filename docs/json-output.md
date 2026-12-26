@@ -34,7 +34,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `unverified` | list of `{name, url}` | names that could not be checked, [see below](#names-that-could-not-be-checked) |
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
-| `model` | string | note on the model step, empty if no model was used |
+| `model` | string | note on the model step, also why no model was asked (`model not asked: …` for a need of one search term); empty if it was turned off for such a need |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
 | `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
@@ -199,6 +199,21 @@ A `required` field also goes into the sample outputs in `tests/data/output`.
 
 **A column of the table**: `METRIC_COLUMNS` in `core/view/render.py`. If the terminal list shows it too, also `LISTED` in
 `core/view/terminal.py`; the hint below the list names the others.
+
+## Errors
+
+A call that ends with exit code 2 prints one object without a result. The message stands on standard error too:
+
+```json
+{"schema_version": 1, "error": {"code": "usage", "message": "give a query or --in-house (exactly one)"}}
+```
+
+| `error.code` | Meaning |
+|---|---|
+| `usage` | the call or a file that it names is wrong; correct it |
+| `failed` | something outside the call: the disk, a permission, a missing file or the network |
+
+The other commands with `--json` print the same object. The schema of a result does not describe it: look for `error` first.
 
 ## Exit codes
 

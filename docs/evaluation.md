@@ -38,7 +38,8 @@ the top 3 and the top 10. It takes these options:
 | `--index-only` | measures the index of curated lists alone: no network, no model |
 | `--area` | adds the sources of one area of the registry, as in a search |
 
-`builtalready --golden` runs the small set in the repository.
+`builtalready --golden` runs the small set in the repository. `builtalready exam --help` lists these options; the help of a
+search leaves them out.
 
 ## Rules that keep the numbers honest
 

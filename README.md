@@ -44,7 +44,7 @@ macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv tool install git+https://github.com/AlparslanSemiz/builtalready
-builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes
+builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
@@ -80,7 +80,8 @@ builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-Quotes are optional for a plain need of several words. In a terminal you get the first 10 candidates as a list. The headings
+Quotes are optional for a plain need of several words. A model helps with two or more search terms; one term (`tmux`, but
+also "retry library for python", where only "retry" says something) is a name search, and the result says so. In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
 ("3 lists"), whether Debian describes it, and the package to install with what confirms it ("its own manifest": the
@@ -116,7 +117,8 @@ every search; the rest is checked in a deep search and only listed in a quick on
 
 Other commands: `builtalready chose <name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
-`builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options.
+`builtalready exam <file>` (measure the hit rate on your own questions). `builtalready --help` lists all options,
+`builtalready help <command>` explains one command, and `builtalready find <word>` searches for a word that is a command.
 
 ## With coding agents
 

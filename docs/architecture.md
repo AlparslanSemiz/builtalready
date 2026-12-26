@@ -49,7 +49,8 @@ Start with `search/pipeline.py`: it is the list of steps of a search. The two st
 
 Take `--starred` as the example:
 
-1. the option, and a check of its value: `cli/options.py`;
+1. the option: `cli/options.py`, which imports nothing of the search, so that `--help` is quick; a check of its value:
+   `cli/checks.py`;
 2. a field of `SearchOptions` in `search/one_query.py`, filled in `cli/find.py`; every query of the search then has it;
 3. what it does: in `one_query.py` if it changes what is read. If it hides tools, see below;
 4. the option in the README, a changelog line, and `cli/mcp_server.py` if agents need it.
@@ -68,7 +69,7 @@ finds in `result["web"]["candidates"]` have no measures, so filter them by the n
 ### Adding a command or an output format
 
 A **command** is a function that takes its arguments: a line in `COMMANDS` of `__main__.py` and one in the help text of
-`cli/options.py`. Failures end with `errors.stop` (exit code 2). Its place in the documents is the README.
+`cli/options.py`. Its parser is `infra/command_line.Parser`. Failures end with `errors.stop` (exit code 2). Its place in the documents is the README.
 
 An **output format** is a function in `core/view` that turns a finished `Result` into text, without network or clock:
 
@@ -209,7 +210,8 @@ tests set them with `monkeypatch` (see [testing.md](testing.md)).
 | `limits.FULL` | a limit that could not be written to disk | until its end | that model family is skipped |
 | `process.SHUTDOWN` | a stop signal | the process | no new child process starts |
 | `process_tree.WAIT` | the MCP server | the process | children get longer to close (POSIX) |
-| `progress.PROGRESS` | `cli.find`, at a terminal | the process | progress lines are printed |
+| `progress.PROGRESS`, `SEEN`, `COUNTS` | `cli.find` (`progress.shown`), at a terminal | the search | progress lines are printed, and a pulse every 8 s |
+| `errors.AS_JSON` | `__main__`, with `--json` | the process | an error is printed as JSON on standard output too |
 | `homebrew._brew_index`, `remote_search.stars_of` and `dictionary` | the first call | the process | the index, your stars and the dictionary are read once |
 
 ## The way of one GitHub read
