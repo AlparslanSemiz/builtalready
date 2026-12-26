@@ -1,0 +1,54 @@
+"""Projects that declare themselves given up; descriptions from the catalog of GitHub."""
+
+from datetime import date
+
+import pytest
+
+from builtalready.core import quality
+from builtalready.core.selection import ranking
+from builtalready.core.texts import given_up
+from tests import factories
+
+TODAY = date(2026, 12, 26)
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "DEPRECATED: Like diff but for PostgreSQL schemas",
+        "[no longer maintained] Code mirror of a jQuery based WYSIWYG-editor.",
+        "Deprecated in favour of Video.js 10; security updates only.",
+        "OpenTracing API for Python. This library is DEPRECATED! https://example.org",
+        "Morphological Analysis Plugin for ElasticSearch (No longer maintained)",
+        "CasperJS is no longer actively maintained. Navigation scripting for PhantomJS",
+        "DEPRECATED Java I/O library for Raspberry Pi",
+        "ARCHIVED",
+    ],
+)
+def test_the_description_declares_it(description):
+    assert given_up.says_so(description)
+    tool = factories.candidate(description=description, stars=3000, last_push="2026-12-20")
+    assert "given up, says the project" in quality.quality_notes(tool, TODAY)
+    assert quality.is_neglected(tool, TODAY) and ranking.is_dead(tool, TODAY)
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Finds deprecated APIs in your code",
+        "Deprecated API finder for Kubernetes clusters",
+        "Fork of tool X, which is no longer maintained",
+        "A maintained fork of the abandoned library Y",
+        "Drop-in replacement for the discontinued Z",
+        "Archived web pages, searchable",
+        "?",
+    ],
+)
+def test_a_word_about_something_else_is_no_notice(description):
+    assert not given_up.says_so(description)
+
+
+def test_the_readme_counts_only_at_its_top_and_about_the_project():
+    assert given_up.readme_says_so("# x\n\n**This project is no longer\nmaintained.**")
+    assert not given_up.readme_says_so("The option `--old` is deprecated.")
+    assert not given_up.readme_says_so("x " * 600 + "This project is deprecated.")

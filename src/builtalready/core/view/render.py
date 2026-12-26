@@ -297,14 +297,20 @@ def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
     return header + ([_row(candidate, judged, checked) for candidate in candidates] or [empty])
 
 
+def unverified(result: Result) -> list:
+    """The names that could not be checked, without those that became candidates after all."""
+    names = {candidate["name"] for candidate in result["candidates"]}
+    return [item for item in result.get("unverified", []) if item["name"] not in names]
+
+
 def _after_table(result: Result, shown: int) -> list[str]:
     """How many candidates are hidden, and the names that are not in the table."""
     rows = []
     total = len(result["candidates"])
     if shown < total:
         rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
-    if unverified := result.get("unverified"):  # only verified candidates get a slot
-        rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
+    if names := unverified(result):  # only verified candidates get a slot
+        rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in names))
     if names := result.get("unresolved_names"):  # never candidates: search for them by name
         rows.append(UNRESOLVED + ", ".join(free_text(name) for name in names))
     return rows

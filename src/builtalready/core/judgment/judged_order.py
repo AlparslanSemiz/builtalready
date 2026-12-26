@@ -26,19 +26,21 @@ def rank_all(
     the judge skipped), assumption violated, outside the pool, eliminated.
 
     - Among those that do the job, fewer open conditions (`Standing`) come first.
-    - Among those that fit, neglected tools (`quality.is_neglected`) come last.
+    - Among those that fit, and among those with equally many open conditions, neglected tools
+      (`quality.is_neglected`) come last.
     - Among equals, a tool that does the whole job (`match` of the relevance check) comes before
       one that does a part, and that before one that does not help; else the old order stays.
     - Some well-used tools go before neglected ones that fit (`_established_first`)."""
 
-    def place(candidate: Candidate) -> tuple[int, int]:
+    def place(candidate: Candidate) -> tuple[int, int, bool]:
         # a candidate that the judge skipped counts as unproven
         label, open_conditions = standing.get(candidate["name"], ("unknown", 0))
         if label != "eliminated" and candidate["name"] not in in_pool:
-            return (OUTSIDE, 0)
-        if label == "fit":
-            return (RANK[label], quality.is_neglected(candidate, today))
-        return (RANK[label], open_conditions if label == "job_proven" else 0)
+            return (OUTSIDE, 0, False)
+        neglected = quality.is_neglected(candidate, today)
+        if label == "job_proven":
+            return (RANK[label], open_conditions, neglected)
+        return (RANK[label], 0, neglected and label == "fit")
 
     helps = {"part": 1, "no": 2}
     ranked = sorted(
@@ -48,19 +50,20 @@ def rank_all(
 
 
 def _established_first(
-    ranked: list[Candidate], places: list[tuple[int, int]], today: date
+    ranked: list[Candidate], places: list[tuple[int, int, bool]], today: date
 ) -> list[Candidate]:
     """Move up to `ESTABLISHED` well-used tools with at most one open condition before the first
     neglected one that fits: a complete README and nine stars do not beat a tool that thousands
     rely on. `places` holds the sort place of each of `ranked`."""
-    neglected_fit = (RANK["fit"], 1)
+    neglected_fit = (RANK["fit"], 0, True)
     if neglected_fit not in places:
         return ranked
     first_neglected = places.index(neglected_fit)
     established = [
         candidate
         for candidate, place in zip(ranked, places, strict=True)
-        if (RANK["job_proven"], 0) <= place <= (RANK["job_proven"], 1)
+        if place[0] == RANK["job_proven"]
+        and place[1] <= 1
         and quality.is_established(candidate, today)
     ][:ESTABLISHED]
     moved = {candidate["name"] for candidate in established}

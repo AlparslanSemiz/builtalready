@@ -81,7 +81,10 @@ class Answer(NamedTuple):
 
 
 def judge_all(
-    pool: list[tuple[int, Candidate]], conditions: list[Condition], data: dict
+    pool: list[tuple[int, Candidate]],
+    conditions: list[Condition],
+    data: dict,
+    today: date | None = None,
 ) -> Judgment:
     """Return proven labels and condition states from the judge's schema-valid answer. Unknown or
     repeated ids are ignored, so the judge cannot invent candidates. Each candidate gets a table
@@ -92,13 +95,24 @@ def judge_all(
         if candidate is None or candidate["name"] in labels:
             continue
         name, checks = candidate["name"], item["checks"]
-        proven = states[name] = judging.proven(candidate, conditions, checks)
+        proven = states[name] = judging.proven(candidate, conditions, checks, today)
         candidate["disputed"] = proof.disputed(candidate, conditions, checks, proven)
         labels[name] = judging.label(conditions, proven, candidate["disputed"])
         candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
         why = " ".join(item["why"].split())[:100]
-        candidate["judge"] = f"{labels[name][0]}: {why}"
+        candidate["judge"] = f"{labels[name][0]}{_open_exclusions(conditions, proven)}: {why}"
     return Judgment(labels, states)
+
+
+def _open_exclusions(conditions: list[Condition], states: States) -> str:
+    """The stated exclusions that no text settles, for the row of a candidate that does the job: a
+    README rarely says what a tool does not need."""
+    texts = [
+        shown(conditions[i - 1])
+        for i in judging.stated_exclusions(conditions)
+        if states[i] == "unknown"
+    ]
+    return f" (open: {'; '.join(texts)})" if texts and states.get(1) == "met" else ""
 
 
 def details(

@@ -5,6 +5,7 @@ from datetime import date
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.releases import latest
+from builtalready.core.texts import given_up
 
 # the beginnings of the notes that are facts: who packages the tool (`brew_search.package_note`) and
 # where it lives (`forge_home.notes`, a new name); every other note is a warning
@@ -59,10 +60,10 @@ def is_listed(candidate: Candidate) -> bool:
 # and counted by `is_neglected`. `selection.use_order.is_little_used` asks something else, only to
 # order a quick search: under 50 stars with less use than its floors. It moves a row down silently.
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
-    """Return notes that push a candidate down without eliminating it: archived, no update for 2
-    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents, not
-    `is_listed`; not if its use is unread), a retired latest version (Hex) or a
-    discontinued package (pub.dev).
+    """Return notes that push a candidate down without eliminating it: archived, given up by its own
+    words (`texts.given_up`), no update for 2 years, no or unclear license, no sign of use (under 20
+    stars, no downloads or dependents, not `is_listed`; not if its use is unread), a retired latest
+    version (Hex) or a discontinued package (pub.dev).
 
     A new note changes the order too: each one costs `ranking.NOTE_PENALTY` points. Add it to
     `NEGLECTED` only if it means that nobody uses or maintains the tool."""
@@ -73,6 +74,7 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     no_license, in_readme = candidate.get("license") == "none", candidate.get("readme_license")
     checks = [
         ("archived", bool(candidate.get("archived"))),
+        ("given up, says the project", is_given_up(candidate)),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         # GitHub did not detect one; that does not mean there is none
         ("no license detected", no_license and not in_readme),
@@ -99,7 +101,13 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
     return facts + ([f"described in {', '.join(described)}"] if described else []), warnings
 
 
-NEGLECTED = {"archived", "no update for 2 years", "no sign of use"}
+NEGLECTED = {"archived", "given up, says the project", "no update for 2 years", "no sign of use"}
+
+
+def is_given_up(candidate: Candidate) -> bool:
+    """Does the project itself say so, in its description or at the top of its README?"""
+    description = str(candidate.get("description") or "")
+    return bool(candidate.get("given_up")) or given_up.says_so(description)
 
 
 def is_neglected(candidate: Candidate, today: date) -> bool:

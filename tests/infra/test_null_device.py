@@ -38,7 +38,7 @@ def test_a_history_that_is_off_keeps_nothing_and_creates_no_file(monkeypatch, tm
     assert paths.FILES["history"].path() == Path(os.devnull)  # else the next line creates \dev
     history.chose(["o/tool"])
     history.show([])
-    assert "searches: 0" in capsys.readouterr().out
+    assert "the history is off" in capsys.readouterr().out
     assert remind.reply('{"session_id": "s1"}', history.datetime.now(history.UTC)) is None
     assert list(tmp_path.iterdir()) == []
 

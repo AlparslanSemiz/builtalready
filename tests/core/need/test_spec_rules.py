@@ -125,6 +125,20 @@ def test_excluded_language_does_not_also_become_a_language_condition():
     assert ("must", "written in Go") in [(k["kind"], k["text"]) for k in spec_rules.conditions(a)]
 
 
+def test_a_must_that_explains_the_language_replaces_written_in():
+    """Real run: "usable from Node.js" also became "written in Node.js" and put engines in Rust
+    with Node packages behind."""
+    spec = spec_rules.empty() | {"language": {"value": "Node.js", "origin": "stated"}}
+
+    def texts(must: str) -> list[str]:
+        wanted = spec | {"must": [{"text": must, "origin": "stated"}]}
+        return [condition["text"] for condition in spec_rules.conditions(wanted)]
+
+    assert texts("usable from Node.js") == ["usable from Node.js"]
+    assert texts("built with Node.js") == ["built with Node.js", "written in Node.js"]
+    assert texts("works offline") == ["works offline", "written in Node.js"]
+
+
 def test_an_assumed_language_that_is_also_excluded_is_dropped():
     model = MODEL | {
         "language": {"value": "Python", "origin": "assumed"},

@@ -9,6 +9,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 - The MCP tool `find_existing_tools` takes `must` and `must_not`, describes each input and is marked read-only.
+- Each candidate in `--json` has `warnings`: what speaks against it, apart from the neutral notes. The list in the terminal shows
+  the language.
+- A project that gives itself up ("DEPRECATED: …" in the description, "this project is no longer maintained" at the top of the
+  README) carries the warning `given up, says the project` and moves down like an archived one.
+- "Actively maintained" as a condition is decided by the dates of the last push and release, not by what the README claims.
+- In a deep result the row of a tool names the exclusions that no text settles (`fit (open: not: requires PostgreSQL)`).
 - `docs/agents.md` and the skill say what a search sends, what it costs and how to allow it in Claude Code.
 
 ### Fixed
@@ -23,6 +29,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   (inversify). On 60 known projects the right name is shown for 55 instead of 50, a wrong or partial one for 3 instead of 10.
 - Known vulnerabilities of Go modules are read; before, they were neither read nor reported as unread.
 - A registry that cannot be read no longer hides the packages found in another one, and is named in `unavailable`.
+- The license of a package record is shown as stated when ecosyste.ms guesses another one: madmom `BSD, CC BY-NC-SA` (not
+  BSD-3-Clause), Liquibase `FSL-1.1-ALv2` (not CERN-OHL-W-2.0).
+- A Go module with several major versions has the release date of the newest one; disabled Homebrew formulas and casks are not
+  offered.
+- Among tools with equally many open conditions, those without a sign of use come last. A name that became a candidate is no
+  longer listed as unverified too.
+- One failed read (README, a guessed name, an old repository name) no longer hides a package that another read has proven, and a
+  rename that could not be checked is reported instead of counting as "no".
+- "Usable from Node.js" no longer also demands "written in Node.js", which put engines in Rust with Node packages behind.
+- Two contradicting proofs for one condition are a conflict whatever their order; an unticked task ("- [ ] offline mode") proves
+  nothing.
 - Two rows of a renamed repository merge with everything both know (downloads, Homebrew, lists), not only their sources.
 - A deep search whose judge gives no answer orders the list by the relevance check that it already had; an error while reading
   the risks no longer discards the verdict; nearest parts stand first when nothing fits.

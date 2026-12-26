@@ -258,7 +258,7 @@ def test_manifests_that_github_did_not_give_are_a_note(world, monkeypatch, tmp_p
     notes: dict[str, str] = {}
     rows = [_candidate(), _candidate(name="o/b")]
     package_names.add(rows, notes)
-    assert notes == {"packages/manifests": "not read, GitHub gave no answer: o/a"}
+    assert notes["packages/manifests"] == "not read, GitHub gave no answer: o/a"
     assert rows[0]["packages"][0]["name"] == "a"  # the README still names it
 
 

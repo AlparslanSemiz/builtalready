@@ -185,7 +185,9 @@ def _merge(
     has by this look alone and how many the look proved."""
     numbers, conditions, _ = asked
     # the first look used the topics; what they did not prove there, the judge had denied
-    fresh = judging.proven({**candidate, "topics": []}, conditions, checks)
+    fresh = judging.proven(
+        {**candidate, "topics": []}, conditions, checks, datetime.now(UTC).date()
+    )
     weak = _overruled(candidate, conditions, checks)
     proven = 0
     for i, new in fresh.items():

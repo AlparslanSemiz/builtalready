@@ -162,11 +162,14 @@ def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> Non
 
 
 def current_name(name: str) -> str:
-    """Today's `owner/name` of a repo (GitHub redirects an old name); the same name if unread."""
+    """Today's `owner/name` of a repo (GitHub redirects an old name); the same name if GitHub has
+    no such repo. Raises if it cannot be read."""
     try:
         return str(read_json(remote_search.read_github(f"repos/{name}"))["full_name"])
-    except errors.ERRORS:
-        return name
+    except Unavailable as error:
+        if is_not_found(error):
+            return name
+        raise
 
 
 def is_not_found(error: BaseException) -> bool:

@@ -1,11 +1,14 @@
 """Records of package registries as candidate rows (pure): npm, crates.io and ecosyste.ms."""
 
+import re
 from typing import Any
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import REPO_NAME, RepoResolver, empty_candidate
 from builtalready.core.wording import counted
+
+LICENSE_MAX = 60  # characters of a license text
 
 
 def package_candidate(
@@ -67,6 +70,33 @@ def usage_text(monthly: int | None, dependents: int | None, total: int | None = 
     return f"{downloads} · {used}"
 
 
+# the words of a license name that its SPDX id leaves out ("The Apache License, Version 2.0")
+GENERAL_WORDS = frozenset(
+    {"the", "license", "licence", "licensed", "under", "version", "v", "software", "and", "or",
+     "later", "only", "new", "revised", "simplified", "modified", "clause", "public", "general",
+     "gnu", "foundation", "inc"}
+)  # fmt: skip
+FULL_NAMES = {"mpl": "mozilla", "epl": "eclipse", "agpl": "affero", "lgpl": "lesser",
+              "isc": "internet systems consortium", "unlicense": "unlicensed"}  # fmt: skip
+
+
+def _license_words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", re.sub(r"v?\d", " ", text.casefold())))  # "GPLv3": gpl
+
+
+def stated_license(record: dict[str, Any]) -> str:
+    """The license of a package record. ecosyste.ms also gives a guessed SPDX id; it counts only if
+    it covers every word of the stated text: it makes "BSD, CC BY-NC-SA" (not for commercial use)
+    a BSD-3-Clause and "FSL-1.1-ALv2" (not open source) a CERN-OHL-W-2.0."""
+    raw = " ".join(str(record.get("licenses") or "").split())[:LICENSE_MAX]
+    guessed = " OR ".join(map(str, record.get("normalized_licenses") or []))
+    if raw.casefold() in {"", "other"}:
+        return guessed
+    known = _license_words(guessed)
+    known |= {word for id_, name in FULL_NAMES.items() if id_ in known for word in name.split()}
+    return guessed if guessed and _license_words(raw) <= known | GENERAL_WORDS else raw
+
+
 def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize ecosyste.ms package records (one repository, one ecosystem): last release date,
     most downloads and dependent repositories, the most downloaded package with its version, and
@@ -76,11 +106,11 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
         return {}
     dates = [package.get("latest_release_published_at") for package in packages]
     download, dependents = _top(packages, "downloads"), _top(packages, "dependent_repos_count")
-    licenses = packages[0].get("normalized_licenses") or []
+    license_ = stated_license(packages[0])
     in_total = packages[0].get("downloads_period") == "total"
     return {
         "last_release": releases.later(*dates),
         "total_downloads" if in_total else "monthly_downloads": download,
         "dependents": dependents,
         "package": (packages[0].get("name"), packages[0].get("latest_release_number")),
-    } | ({"package_license": " OR ".join(map(str, licenses))} if licenses else {})
+    } | ({"package_license": license_} if license_ else {})

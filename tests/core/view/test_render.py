@@ -119,7 +119,9 @@ def test_json_view_drops_internal_fields_and_untrusted_text():
     output = json_view.build(whole, everything=True)
     assert "IGNORE" not in json.dumps(output) and output["query"] == "x"
     assert "channel_pool" not in output
-    fields = {"name", "url", "description", *render.METRIC_COLUMNS, "sources", "language"}
+    fields = {"name", "url", "description", *render.METRIC_COLUMNS, "sources", "language"} | {
+        "warnings"
+    }
     assert set(output["candidates"][0]) == fields
 
 

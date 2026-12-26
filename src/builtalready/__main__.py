@@ -99,7 +99,7 @@ def spell_out_help(argv: list[str]) -> list[str]:
         return ["--help"]
     if argv[1] in COMMANDS:
         return [argv[1], "--help"]
-    if near := nearest([argv[1]]):
+    if near := "search" if is_one_typo(argv[1], "search") else nearest([argv[1]]):
         errors.stop(f'"{argv[1]}" is not a command; did you mean `builtalready help {near}`?')
     return argv
 

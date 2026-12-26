@@ -66,7 +66,8 @@ Changes of `schema_version`:
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected` (or `no license file (the README says MIT)`), `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `warnings` | list: what speaks against the tool, the warnings of `quality_notes` |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `given up, says the project` (its description or the top of its README), `no update for 2 years`, `no license detected` (or `no license file (the README says MIT)`), `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -80,7 +81,7 @@ A value that is not known is `?` or missing. Nothing is made up. `name`, `descri
 `last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
 field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
-even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
+even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `warnings` as `[]`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
 
 ## Names that could not be checked

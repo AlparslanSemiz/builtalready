@@ -139,6 +139,15 @@ def _is_also_excluded(choice: Choice, must_not: list[SpecCondition]) -> bool:
     return any(re.search(pattern, entry["text"].casefold()) for entry in must_not)
 
 
+def _is_explained(language: Choice, must: list[SpecCondition]) -> bool:
+    """Tell whether a stated must names the language in another way than "written in": a tool that
+    must be "usable from Node.js" may be written in Rust."""
+    named = re.compile(rf"(?<!\w){re.escape(language['value'].casefold())}(?!\w)")
+    texts = [entry["text"].casefold() for entry in must if entry["origin"] == "stated"]
+    about = [text for text in texts if named.search(text)]
+    return bool(about) and not any(BUILD.search(text) for text in about)
+
+
 def conditions(spec: FinishedSpec) -> list[Condition]:
     """Return the judge's conditions with their origins: musts, form (unless "any"), language,
     platform, exclusions. A condition that comes twice ("written in Python" as a must and as the
@@ -160,7 +169,8 @@ def _condition(kind: ConditionKind, stated: SpecCondition) -> Condition:
 
 
 def _choice_conditions(spec: FinishedSpec) -> list[Condition]:
-    """Return the musts for the wanted language and platform, unless the value is also excluded.
+    """Return the musts for the wanted language and platform, unless the value is also excluded
+    or a stated must says how the language matters (`_is_explained`).
     They carry `field` and `value` besides the text."""
     found = []
     choices = (
@@ -169,6 +179,8 @@ def _choice_conditions(spec: FinishedSpec) -> list[Condition]:
     )
     for field, choice, wording in choices:
         if not choice["value"] or _is_also_excluded(choice, spec["must_not"]):
+            continue
+        if field == "language" and _is_explained(choice, spec["must"]):
             continue
         found.append(
             {

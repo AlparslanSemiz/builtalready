@@ -50,6 +50,8 @@ SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to
                          "over", "a", "i", "s"})  # fmt: skip
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
+# "- [ ] offline mode": a plan, not a feature
+UNTICKED = re.compile(r"^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ \t]\][ \t]*", re.M)
 ELLIPSIS = re.compile(r"\.\.\.|…")
 
 
@@ -63,7 +65,7 @@ def text(*chunks: str) -> Tokens:
     name, topics or language), joined by `SEPARATOR` so a quote cannot span two parts."""
     result = Tokens([], [], [])
     for chunk in chunks:
-        offset, part = len(result.phrases), tokens(chunk)
+        offset, part = len(result.phrases), tokens(UNTICKED.sub(r"\1TODO: ", chunk))
         result.phrases.extend([*part.phrases, SEPARATOR])
         result.read.extend([*part.read, SEPARATOR])
         result.head.extend([*(start + offset for start in part.head), offset + len(part.phrases)])

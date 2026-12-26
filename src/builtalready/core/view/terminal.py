@@ -123,7 +123,9 @@ def _key_facts(candidate: Candidate) -> str:
     stars, push, license_ = (candidate.get(key, "?") for key in ("stars", "last_push", "license"))
     shown = f"★ {stars:,}" if isinstance(stars, int) else f"stars {stars}"
     pushed = "push ?" if push == "?" else f"pushed {push}"
-    return sanitize(f"{shown} · {LICENSES.get(license_, license_)} · {pushed}")
+    language = candidate.get("language")
+    facts = [shown, *([language] if language else []), LICENSES.get(license_, license_), pushed]
+    return sanitize(" · ".join(map(str, facts)))
 
 
 def _usage(candidate: Candidate) -> str:
@@ -228,7 +230,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     more = [head for field, head in render.METRIC_COLUMNS.items() if field not in LISTED]
     hint = f"--table: also {', '.join(more)} and sources"
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
-    if unverified := result.get("unverified"):
+    if unverified := render.unverified(result):
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
     if names := result.get("unresolved_names"):
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)

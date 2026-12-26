@@ -141,6 +141,7 @@ class CandidateView(TypedDict):
     open_issues: int | Unknown
     owner: str
     scorecard: str
+    warnings: NotRequired[list[str]]
     quality_notes: NotRequired[str]
     sources: NotRequired[list[str]]
     in_registry: NotRequired[str]

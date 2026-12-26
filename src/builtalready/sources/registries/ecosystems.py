@@ -30,6 +30,8 @@ PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
 # tried as the install name (all packages of a repository can be 80 MB).
 ORDER = "&order=desc&sort="
 NAMES = 3
+# Go gives every major version its own record (`…/v8`), and the newest one has few dependents yet
+NAMES_OF = {"go": 10}
 MEASURE = "downloads"
 # These registries publish no download counts: sorted by them, any subpackage may come first, with
 # 0 dependents (`go.etcd.io/bbolt/internal/common` for bbolt).
@@ -38,6 +40,7 @@ AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 DAY = 24 * 3600  # seconds
 KEEP = 7 * DAY
 OLD = 60 * DAY
+FORMAT = "2 "  # of the kept facts: a new number when `package_records` reads a record differently
 DISK_MAX = 10 * 1024 * 1024  # bytes
 STORE: dict[str, Path | None] = {"dir": None}  # `enable` sets it when a command starts
 QUOTA: dict[str, float] = {"end": 0.0}  # epoch s; set when the service says the quota is used up
@@ -101,10 +104,13 @@ def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
         if not summary:
             return {}
         names = [str(record["name"]) for record in records or [] if record.get("name")]
-        return summary | {"ecosystem": system, "top_packages": names}
+        if system == "go":
+            dates = [record.get("latest_release_published_at") for record in records or []]
+            summary["last_release"] = releases.later(*dates)
+        return summary | {"ecosystem": system, "top_packages": names[:NAMES]}
 
     try:
-        return _remembered(f"{address}{NAMES}", list, facts)
+        return _remembered(f"{address}{NAMES_OF.get(system, NAMES)}", list, facts)
     except TooLargeError:  # hundreds of versions each (Prisma)
         return _remembered(f"{address}1", list, facts)
 
@@ -124,7 +130,7 @@ def _remembered(address: str, kind: type, facts: Callable[[Any], Any]) -> Any:  
     """`facts` of the answer (None for a 404), from disk if fresh enough; an old record stands in
     for an answer that cannot be read."""
     directory = STORE["dir"]
-    file = directory and directory / hashlib.sha256(address.encode()).hexdigest()
+    file = directory and directory / hashlib.sha256((FORMAT + address).encode()).hexdigest()
     if file and (record := disk_cache.read(file, KEEP)):
         return json.loads(record[0])
     try:

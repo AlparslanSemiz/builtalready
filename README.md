@@ -38,7 +38,7 @@ Then decide with facts:
 **Why not just ask a model?** For most needs a good model already knows a fitting name: of 128 needs drafted for an exam, only 2
 stumped both models that were asked. What a model cannot know is today's state. builtalready checks that the project exists and is
 the one that was meant, whether it is alive and used, which package really installs it, under which license, and in deep mode it
-proves your conditions with quotes. If you only want a famous name, a web search is faster.
+backs each condition with a quote from the tool's own text, for you to check. If you only want a famous name, a web search is faster.
 
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
 the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
@@ -102,7 +102,7 @@ repository itself names this package).
 candidate. `NO_COLOR=1` turns bold and yellow off. `--starred` also looks through your own GitHub stars, `--area game` through
 the curated lists of one area of your [registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md).
 
-A quick search does not check conditions such as "without Docker"; it says so, and `--deep` proves them. A language word
+A quick search does not check conditions such as "without Docker"; it says so, and `--deep` looks for the proof. A language word
 (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
@@ -142,7 +142,7 @@ An agent that writes code quickly rarely looks whether the code exists. In Claud
 
 It brings [a skill](https://github.com/AlparslanSemiz/builtalready/blob/main/skills/builtalready/SKILL.md) that says when to search, how to read the result and how to assemble a
 project from existing parts, and a reminder at the start of every session. In nine small tasks for which a library does most
-of the work, the same model got:
+of the work, the same model (Claude Sonnet, December 2026, plugin 0.7) got:
 
 | | Without the plugin | With the plugin |
 |---|---|---|
@@ -152,7 +152,7 @@ of the work, the same model got:
 | time per task, median | 14 s | 40 s |
 
 In three tasks where a search would be wrong (a bug fix, a rename, a changed text) it did not search. One run each: an
-example, not a proof.
+example, not a proof. It shows what the plugin changes; a prompt that says "look for a library first" was not compared.
 
 For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. For one project, without a plugin:
 `builtalready init`. For agents without a shell: an MCP server. [All ways, and what they change](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md).
@@ -195,7 +195,7 @@ Found with builtalready itself in December 2026; read in their own words, not te
 | [legwork](https://github.com/kumarganduri/legwork) | Finds a tool for a task, scans it for malware and runs it in a sandbox: for using a tool once, not for building on it |
 | [libraries.io](https://github.com/librariesio/libraries.io), [awesome lists](https://github.com/sindresorhus/awesome) | Directories to browse. builtalready reads about 900 such lists |
 
-builtalready is for the decision before you build: it proves your conditions with quotes, says what it could not check, and
+builtalready is for the decision before you build: it backs your conditions with quotes, says what it could not check, and
 publishes how often it is right.
 
 ## What leaves your machine

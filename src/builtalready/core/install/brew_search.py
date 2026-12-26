@@ -101,9 +101,14 @@ def brew_records(
     "cask": analytics}, each with an `items` list; `repo_parse` resolves repository addresses."""
     counts = {kind: _install_counts(installs, kind) for kind in ("formula", "cask")}
     return [
-        *(_formula_record(formula, counts["formula"], repo_parse) for formula in formulas),
-        *(_cask_record(cask, counts["cask"], repo_parse) for cask in casks),
+        *(_formula_record(entry, counts["formula"], repo_parse) for entry in _offered(formulas)),
+        *(_cask_record(entry, counts["cask"], repo_parse) for entry in _offered(casks)),
     ]
+
+
+def _offered(entries: list[dict]) -> list[dict]:
+    """Without the disabled ones: `brew install` refuses them."""
+    return [entry for entry in entries if not entry.get("disabled")]
 
 
 def _install_counts(installs: dict, kind: str) -> dict[str, int]:
