@@ -7,7 +7,7 @@ are cleaned of control characters. Adding a field is compatible; removing a fiel
 `schema_version` and is listed in the [changelog](../CHANGELOG.md).
 
 `builtalready schema` prints the [JSON Schema](../src/builtalready/data/schemas/output.json) (draft 2020-12) of this
-output. Its `$id` ends with the `schema_version` it describes (`builtalready/schemas/output/1`), so both change together; a
+output. Its `$id` ends with the `schema_version` it describes (`builtalready/schemas/output/2`), so both change together; a
 new field changes the schema but neither of them. The schema lets an object have fields it does not list, because adding a
 field is compatible: a reader should ignore what it does not know. The schema's root is the default (short) form,
 `#/$defs/all` the `--all` form, `#/$defs/in_house` and `#/$defs/in_house_all` the lists of `--in-house`. The JSON of
@@ -15,18 +15,27 @@ field is compatible: a reader should ignore what it does not know. The schema's 
 
 The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
-every field, the list of the web search and the label of every judged candidate.
+every field, the list of the web search and the label of every judged candidate. In
+both forms the warnings (`incomplete`, `conditions_checked`, `hints`) stand before `candidates`, so a cut output still has them.
+
+Changes of `schema_version`:
+
+| Version | What changed |
+|---|---|
+| 2 | an exclusion starts with `not: ` in `evidence` and in the lists of `judge.details`; before, only its text stood there, so `met` or `proven` read like the opposite. New: `kind` in `evidence` |
 
 ## Result
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | number | version of this format, now 1 |
+| `schema_version` | number | version of this format, now 2 |
 | `query` | string | what was searched |
-| `candidates` | list | ranked candidates, see below |
-| `candidates_total` | number | how many were found; `--all` shows them |
 | `incomplete` | bool | something important was unavailable (exit code 3) |
 | `incomplete_reasons` | list of strings | why |
+| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
+| `hints` | list of strings | what would make every later search on this machine better: without a local catalog, to run `builtalready setup` once. Missing when there is nothing to say |
+| `candidates_total` | number | how many were found; `--all` shows them |
+| `candidates` | list | ranked candidates, see below |
 | `sources_checked` | list of strings | sources that answered |
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
@@ -37,7 +46,6 @@ every field, the list of the web search and the label of every judged candidate.
 | `model` | string | note on the model step, also why no model was asked (`model not asked: …` for a need of one search term); empty if it was turned off for such a need |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
-| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
@@ -58,7 +66,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in the latest release`, `metrics from the catalog (stale)`. Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in the latest release`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -66,7 +74,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `in_registry` | its status in your registry |
 | `match` | quick search with a model, up to 85 candidates (the first 25 and up to 60 from the extra channels): does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at. The list shows `yes` before `part`; inside each, neglected tools and repositories with under 50 stars and no other sign of use come last |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, state, quote, source}`: what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
+| `evidence` | list of `{condition, kind, state, quote, source}`: `kind` is `job`, `must` or `must_not`, and the `condition` of a `must_not` starts with `not: ` (`not: GPL-licensed` is `met` by an MIT tool); what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
 A value that is not known is `?` or missing. Nothing is made up. `name`, `description`, `stars`, `last_push`,
 `last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
@@ -139,7 +147,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `incomplete` | why the coverage is broken (sources that failed, candidates not judged, unreadable READMEs) |
 | `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
 | `coverage` | how many candidates and conditions were judged: `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven` (with up to 5 `unproven_names`), `not_judged` |
-| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check, also a violation that the judge reported without proof; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads) |
+| `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check, also a violation that the judge reported without proof; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads). An exclusion starts with `not: ` in all of these lists |
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 
@@ -165,7 +173,7 @@ The fields of the objects inside the result (the schema has their types).
 | `spec` | `job`, `form`, `language`, `platform` (each `{value, origin}`), `must`, `must_not` (lists of `{text, origin}`), `anchors`, `queries`, `names` |
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
-| `evidence` | `condition`, `state`, `quote`, `source` |
+| `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
 | `packages` | `manager`, `name`, `confirmed_by` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
@@ -205,7 +213,7 @@ A `required` field also goes into the sample outputs in `tests/data/output`.
 A call that ends with exit code 2 prints one object without a result. The message stands on standard error too:
 
 ```json
-{"schema_version": 1, "error": {"code": "usage", "message": "give a query or --in-house (exactly one)"}}
+{"schema_version": 2, "error": {"code": "usage", "message": "give a query or --in-house (exactly one)"}}
 ```
 
 | `error.code` | Meaning |

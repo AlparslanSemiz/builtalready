@@ -78,6 +78,20 @@ def test_empty_values_keep_both_forms_valid():
     assert "url" not in short["candidates"][0] and everything["candidates"][0].get("url") == ""
 
 
+def test_what_a_reader_must_know_stands_before_the_candidates():
+    """Coding agents cut a long output; the warnings behind the candidates were lost."""
+    result = _empty_result() | {"conditions_checked": False}
+    result["not_applicable"] = {"catalog": "no catalog on this machine (x)"}
+    for everything in (False, True):
+        view = json_view.build(result, everything)
+        fields = list(view)
+        first = fields[: fields.index("candidates")]
+        assert {"incomplete", "incomplete_reasons", "conditions_checked", "hints"} <= set(first)
+        assert "builtalready setup" in view.get("hints", [""])[0]
+        assert problems(view, "all" if everything else "") == []
+    assert "hints" not in json_view.build(_empty_result())
+
+
 def test_a_judge_without_a_verdict_passes_in_both_forms():
     data = _read("deep-judged-all.json")
     data.pop("spec")

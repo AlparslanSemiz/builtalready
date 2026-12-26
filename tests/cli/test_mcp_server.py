@@ -17,7 +17,8 @@ def _ask(tool, arguments):
         async with Client(mcp_server.build()) as client:
             names = {entry.name for entry in (await client.list_tools()).tools}
             result = await client.call_tool(tool, arguments)
-            return names, getattr(result.content[0], "text", "")
+            text = getattr(result.content[0], "text", "")
+            return names, f"ERROR {text}" if result.is_error else text
 
     return asyncio.run(talk())
 
@@ -44,16 +45,51 @@ def test_a_package_name_is_noted_through_the_server(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("ended", "expected"),
     [
-        ((3, '{"incomplete": true}', "INCOMPLETE"), {"incomplete": True}),
-        ((2, "", "usage: …\nerror: no search term"), {"error": "error: no search term"}),
-        ((1, "", ""), {"error": "exit 1"}),
-        ((130, '{"half": 1', "stopped"), {"error": "stopped"}),
+        ((3, '{"incomplete": true}', "INCOMPLETE"), '{"incomplete": true}'),
+        (
+            (2, "", "usage: …\nbuiltalready: error: the query has no search term"),
+            "ERROR Error executing tool find_existing_tools: `need` has no search term",
+        ),
+        (
+            (1, '{"candidates": []}', "builtalready: no source could be scanned"),
+            "ERROR Error executing tool find_existing_tools: no source could be scanned",
+        ),
+        (
+            (1, "", ""),
+            "ERROR Error executing tool find_existing_tools: builtalready ended with exit code 1",
+        ),
+        (
+            (130, '{"half": 1', "stopped"),
+            "ERROR Error executing tool find_existing_tools: stopped",
+        ),
     ],
 )
-def test_an_incomplete_result_is_a_result_and_a_failure_is_one_line(monkeypatch, ended, expected):
+def test_an_incomplete_result_is_a_result_and_a_failure_is_a_tool_error(
+    monkeypatch, ended, expected
+):
+    """A failure came back as a normal result (`isError: false`) with an `error` in its text."""
+
     def fail(command, **_):
         code, output, stderr = ended
         raise subprocess.CalledProcessError(code, command, output=output, stderr=stderr)
 
     monkeypatch.setattr(mcp_server, "run", fail)
-    assert json.loads(mcp_server.call(["--json", "--", "x"])) == expected
+    assert _ask("find_existing_tools", {"need": "x"})[1] == expected
+
+
+def test_a_search_that_takes_too_long_is_a_tool_error(monkeypatch):
+    def late(command, **_):
+        raise subprocess.TimeoutExpired(command, 1)
+
+    monkeypatch.setattr(mcp_server, "run", late)
+    text = _ask("find_existing_tools", {"need": "x", "deep": True})[1]
+    assert text.startswith("ERROR ") and mcp_server.TIMED_OUT in text
+
+
+@pytest.mark.parametrize(
+    ("tool", "argument"), [("find_existing_tools", "need"), ("note_choice", "tool")]
+)
+def test_an_empty_argument_is_refused_before_a_process_starts(monkeypatch, tool, argument):
+    monkeypatch.setattr(mcp_server, "run", lambda *_, **__: pytest.fail("a process started"))
+    text = _ask(tool, {argument: " \n"})[1]
+    assert text.startswith("ERROR ") and f"`{argument}` is empty" in text and "--" not in text

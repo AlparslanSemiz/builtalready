@@ -7,6 +7,7 @@ from builtalready.cli import find
 from builtalready.infra import config, paths
 from builtalready.search import pipeline
 from builtalready.sources import own_registry
+from tests import factories
 
 
 @pytest.fixture
@@ -33,6 +34,20 @@ def test_measurements_read_no_file(project, monkeypatch, argv, runner):
     assert seen == [None]
     monkeypatch.setattr(config, "_read", read)
     assert config.load() is not None
+
+
+def test_a_quick_search_marks_a_license_that_breaks_the_rules_of_the_project(
+    project, monkeypatch, capsys
+):
+    (project / "builtalready.toml").write_text('allow_licenses = ["MIT"]\n')
+    rows = [
+        factories.candidate("o/a", license="AGPL-3.0"),
+        factories.candidate("o/b", license="MIT"),
+    ]
+    monkeypatch.setattr(pipeline, "scan", lambda *_, **__: factories.result(*rows))
+    find.main(["markdown linter", "--table"])
+    marked = [row for row in capsys.readouterr().out.splitlines() if "contradicts" in row]
+    assert len(marked) == 1 and "license AGPL-3.0 contradicts your license condition" in marked[0]
 
 
 @pytest.mark.parametrize("argv", [["--no-model"], ["--no-model", "--must", "fast"], ["--json"]])

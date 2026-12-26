@@ -9,6 +9,7 @@ import sys
 import time
 
 from builtalready.cli import checks, history, options
+from builtalready.core.judgment import license_notes
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
@@ -125,6 +126,8 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         results = [pipeline.scan(query, search_options, model=model) for query in queries]
     if defaults_view is not None:
         _attach_defaults(results, defaults_view)
+    for result in results:
+        license_notes.add(result)  # the rules of the files are known only here
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)

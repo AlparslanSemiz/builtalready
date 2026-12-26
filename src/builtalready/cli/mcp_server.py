@@ -6,7 +6,7 @@ server belongs to the protocol, and one contract (docs/json-output.md) is enough
 
 import argparse
 import asyncio
-import json
+import re
 import sys
 import threading
 from collections.abc import Sequence
@@ -25,9 +25,14 @@ from builtalready.infra.process import (
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
 
 TIMEOUT = 900  # seconds: one search at most
 PULSE = 10  # seconds between progress messages
+TIMED_OUT = f"no result within {TIMEOUT} s; ask again later, or without `deep`"
+# how a message of the command line starts, and what it calls the need
+PREFIX = re.compile(r"^builtalready[\w ]*: (?:error: )?")
+QUERY = re.compile(r"\b(?:a|the) query\b")
 COMPLETE = (0, 3)  # exit codes that come with a result; 3: incomplete, the reasons are in it
 INSTRUCTIONS = """Find existing open-source tools before you write code. Search for the whole first,
 then for every part; use quick searches for small helpers and deep ones for what you will build on.
@@ -42,16 +47,31 @@ def arguments(need: str, deep: bool) -> list[str]:
 
 
 def call(command: Sequence[str]) -> str:
-    """Run `builtalready` with these arguments; the output, also of an incomplete result."""
+    """Run `builtalready` with these arguments; the output, also of an incomplete result. Any
+    other end is a tool error (`_failure`), so that no client takes it for a result."""
     try:
         return run([sys.executable, "-m", "builtalready", *command], timeout=TIMEOUT, given="")
     except ProcessTimeout:
-        return json.dumps({"error": f"no result within {TIMEOUT} s"})
+        raise _failure(TIMED_OUT) from None
     except ProcessError as error:
         if error.returncode in COMPLETE and error.output:
             return str(error.output)
-        reason = str(error.stderr or "").strip().splitlines()[-1:] or [f"exit {error.returncode}"]
-        return json.dumps({"error": reason[0]})
+        said = str(error.stderr or "").strip().splitlines()
+        reason = said[-1] if said else f"builtalready ended with exit code {error.returncode}"
+        raise _failure(QUERY.sub("`need`", PREFIX.sub("", reason))) from None
+
+
+def _failure(message: str) -> "ToolError":
+    """The exception that the SDK answers with `isError` and this message."""
+    from mcp.server.mcpserver.exceptions import ToolError  # noqa: PLC0415  # an optional extra
+
+    return ToolError(message)
+
+
+def _check(name: str, value: str, example: str) -> None:
+    """Refuse an empty argument here: the command line would answer with its own options."""
+    if not value.strip():
+        raise _failure(f"`{name}` is empty; give {example}")
 
 
 def build() -> "MCPServer":
@@ -69,7 +89,9 @@ def build() -> "MCPServer":
 
         need: one line with the job and its conditions, e.g. "self-hosted uptime monitor with
         alerts to Matrix, must not need Docker". deep: also search the web and let a judge prove
-        every condition with quotes (1-4 minutes instead of 10-30 seconds)."""
+        every condition with quotes (usually 2-4 minutes, allow 10; a quick search takes usually
+        20-60 seconds)."""
+        _check("need", need, "one line with the job and its conditions")
         token = threading.Event()
         with cancellable(token):  # the task copies the context
             search = asyncio.create_task(asyncio.to_thread(call, arguments(need, deep)))
@@ -90,6 +112,7 @@ def build() -> "MCPServer":
         name if there is no repository), or `none` if the part is written by hand (glue around a
         tool that was taken is not `none`). The note stays on this machine and shows how often a
         search helps."""
+        _check("tool", tool, "the name as the result lists it, or `none`")
         return await asyncio.to_thread(call, ["chose", f"--for={part}", f"--why={why}", "--", tool])
 
     return server

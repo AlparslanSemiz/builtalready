@@ -28,7 +28,7 @@ from builtalready.core.install.brew_search import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
 from builtalready.core.judgment.evidence import State, States
 from builtalready.core.judgment.prerequisites import heavy
-from builtalready.core.need.spec_rules import Condition
+from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
 from builtalready.core.quality import is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
@@ -109,7 +109,7 @@ def details(
 ) -> LeadingConditions:
     """Split the first candidate's conditions into proven, unknown and violated, plus what to
     verify (`_to_verify`) and the stated exclusions that stay open."""
-    texts = [condition["text"] for condition in conditions]
+    texts = [shown(condition) for condition in conditions]
     result: LeadingConditions = {
         "candidate": name,
         "proven": [],
@@ -130,7 +130,7 @@ def details(
 def _to_verify(conditions: list[Condition], states: States, disputed: Collection[int]) -> list[str]:
     """What the user has to check: unknown stated musts, what the judge disputes, suspect and
     conflicting states."""
-    texts = [condition["text"] for condition in conditions]
+    texts = [shown(condition) for condition in conditions]
     unknown_musts = [
         texts[i - 1]
         for i in judging.stated_requirements(conditions)
@@ -138,7 +138,7 @@ def _to_verify(conditions: list[Condition], states: States, disputed: Collection
     ]
     contested = [f"{texts[i - 1]} ({disputes.NOTE})" for i in sorted(disputed)]
     suspects = [
-        f"{texts[i - 1]} (GitHub's language field says so; it was excluded)"
+        f"{texts[i - 1]} (GitHub's language field names it)"
         for i in judging.stated_exclusions(conditions)
         if states[i] == evidence.SUSPECT
     ]

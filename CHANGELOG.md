@@ -13,6 +13,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Behind a proxy, links from READMEs to names of your own network are not opened either.
 
 ### Fixed
+- **JSON `schema_version` 2:** an exclusion that a tool keeps no longer reads like its opposite. For "must not be GPL" an MIT tool
+  had `GPL-licensed` as `met` and `proven`; now `evidence`, `judge.details`, the verdict line and the quotes say `not: GPL-licensed`,
+  and `evidence` has a `kind` (`job`, `must`, `must_not`).
+- The MCP server answers a failed call with a tool error (`isError`) in its own terms. Before, a failure looked like a result and
+  named command line options.
 - Go and Java tools showed the use of any of their packages, often 0 dependents: bbolt has 124,846. The most used one is read now.
 - A search is no longer silent for long: at a terminal every stage says about every 8 seconds that it is running, with a count
   where there is one (`enriching: 17/43`). The same line does not come twice.
@@ -20,14 +25,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   JSON) and the progress lines say so now, and the help explains it.
 - With `--json` a wrong call left standard output empty. It prints an object with `error` there now (`docs/json-output.md`).
 - Ctrl-C while the search is still loading also prints "INTERRUPTED, no result".
-
 - The package that the README installs under the repository's own name goes before the manifest of a part: `docling`, not
   `docling-slim`.
 
 ### Changed
 - The Markdown table (a pipe) says per candidate whether it does the job, as the terminal list does.
 - When a need states conditions, a quick search no longer says "Does the job": the heading says that they are not checked.
-- A search without the local catalog says so, and how to build it. The lines below the list avoid internal words.
 - `builtalready help` and `builtalready help <command>` print the help. A single word that is nearly a command (`statsu`) stops
   at a terminal with a hint instead of a slow search; `builtalready find <word>` searches for it. Programs get their search as before.
 - An error comes first, with the option that was probably meant, then one line on where the help is. A call without arguments says
@@ -35,6 +38,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `--help` lists the commands first and the options in groups; those of measurements moved to `builtalready exam --help`.
 - `--version`, `--help` and `status` answer in about half the time or less.
 - `setup --dry-run` says what each file is for, how big it gets and where it goes.
+- The plugin's reminder to note a choice comes once per search, not twice.
+- The documents, the skill and the MCP server give realistic times: a quick search 20-60 seconds, a deep one 2-4 minutes, and to
+  allow 10 minutes.
+- A quick search marks a tool whose known license contradicts a license rule of your `builtalready.toml` or a `--must`/`--must-not`:
+  `license AGPL-3.0 contradicts your license condition`. The order stays.
+- `incomplete`, `incomplete_reasons` and `conditions_checked` stand before `candidates` in the JSON, so a cut output still has them.
+- A search without the local catalog says so, and how to build it, in the JSON too (`hints`). The lines below
+  the list avoid internal words.
 
 ## [0.12.0] - 2026-12-26
 

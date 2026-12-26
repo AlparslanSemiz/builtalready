@@ -14,16 +14,17 @@ from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
 from builtalready.core.view.render import METRIC_COLUMNS
 
-SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
+SCHEMA_VERSION = 2  # grows when a field is removed, renamed or changes its meaning
 SHOWN = FIRST_ROWS  # candidates in the short form
 PROVEN = 5  # of these, the first ones with quotes
 DESCRIPTION = 300  # characters of a description
 TOPICS = 8  # topics of a candidate in the short form
 RESULT_FIELDS = (
-    "schema_version", "query", "candidates", "candidates_total", "incomplete",
-    "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
-    "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
-    "conditions_checked", "assumptions", "web", "judge", "defaults",
+    # before the candidates: what a reader must know even if the output is cut
+    "schema_version", "query", "incomplete", "incomplete_reasons", "conditions_checked", "hints",
+    "candidates_total", "candidates", "sources_checked", "unavailable", "not_applicable",
+    "not_found", "unverified", "neighbors", "registry_matches", "model", "models", "searches",
+    "spec", "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRIC_COLUMNS, "quality_notes", "sources", "in_registry",
@@ -48,6 +49,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
     unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
     view = result | {
         **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
+        **({"hints": [hint]} if (hint := render.no_catalog_line(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "candidates_total": len(candidates),
