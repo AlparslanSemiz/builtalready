@@ -106,6 +106,21 @@ def test_the_repository_names_the_package_not_the_most_downloaded_part(world):
     assert (one["last_release"], released["last_release"]) == ("2026-12-01", "2026-12-15")
 
 
+def test_the_command_of_the_readme_goes_before_the_manifest_of_a_part(world):
+    """The root manifest of docling is that of `docling-slim`; its README installs `docling`."""
+    manifest = {"pyproject.toml": '[project]\nname = "tool-slim"'}
+    world(
+        manifest, "pip install tool", _registry({"pypi/tool": "o/tool", "pypi/tool-slim": "o/tool"})
+    )
+    row = {"manager": "pypi", "name": "tool", "confirmed_by": "readme"}
+    assert _run(_candidate(name="o/tool"))[0] == [row]
+    same = {"pyproject.toml": '[project]\nname = "Tool"'}
+    world(same, "pip install tool", _registry({"pypi/Tool": "o/tool"}))
+    assert _run(_candidate(name="o/tool"))[0] == [
+        {"manager": "pypi", "name": "Tool", "confirmed_by": "manifest"}
+    ]
+
+
 def test_a_package_in_the_readme_that_belongs_to_another_repository_is_not_the_tool(world):
     world({}, "npm install react @o/a", _registry({"npm/react": "f/react", "npm/@o/a": "o/a"}))
     assert _run(_candidate())[0] == [{"manager": "npm", "name": "@o/a", "confirmed_by": "readme"}]

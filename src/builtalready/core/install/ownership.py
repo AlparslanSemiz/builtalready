@@ -45,7 +45,8 @@ def normal(ecosystem: str, name: str) -> str:
 
 def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
-    name of the repository goes first within its ecosystem (`_main_first`). Each package once, and
+    name of the repository goes first within its ecosystem (`_main_first`), also before another
+    name in a manifest (`_before_parts`). Each package once, and
     not too many (`_capped`)."""
     readme = without_comments(readme)
     commands = (arguments for _, arguments in package_mentions.install_commands(readme))
@@ -60,11 +61,29 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
         for ecosystem, name in package_mentions.readme_names(readme)
         if name not in parts
     ]
-    names += _main_first(in_readme, repo)
+    names = _before_parts(names, in_readme, repo) + _main_first(in_readme, repo)
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
         first.setdefault((item.ecosystem, normal(item.ecosystem, item.name)), item)
     return _capped(list(first.values()))
+
+
+def _before_parts(manifest: list[Stated], in_readme: list[Stated], repo: str) -> list[Stated]:
+    """A repository of several packages may hold the manifest of a part at its root (`docling-slim`
+    in docling), while its README says `pip install docling`: then that name stands first."""
+    main = repo.rsplit("/", 1)[-1]
+    names: list[Stated] = []
+    for item in manifest:
+        own = (item.ecosystem, normal(item.ecosystem, main))
+        names += [said for said in in_readme if own == (said.ecosystem, normal(*said[:2]))]
+        names.append(item)
+    stated_there = {(item.ecosystem, normal(item.ecosystem, item.name)) for item in manifest}
+    return [
+        item
+        for item in names
+        if item.source == "manifest"
+        or (item.ecosystem, normal(item.ecosystem, item.name)) not in stated_there
+    ]
 
 
 def _capped(found: list[Stated]) -> list[Stated]:
