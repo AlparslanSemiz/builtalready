@@ -112,7 +112,7 @@ commands in its README) and then checks that the registry points back.
 
 **Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
 allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
-every search; the rest is checked in a deep search and only listed in a quick one ([configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md)).
+every search; the rest is checked in a deep search and only listed in a quick one, which marks a license that breaks the rules ([configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md)).
 
 Other commands: `builtalready chose <name>` and `builtalready history` (a local record of what you searched and took, to see
 how often a search helps), `builtalready status` (data files and access), `builtalready news` (new tools of the week),
