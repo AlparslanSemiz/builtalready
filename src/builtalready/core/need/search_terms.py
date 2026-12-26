@@ -63,9 +63,9 @@ def singular(word: str) -> str:
 
 
 def variants(
-    query: str, dictionary: Dictionary, max_: int = 8, strong: Sequence[tuple[str, str]] = ()
+    query: str, dictionary: Dictionary, most: int = 8, strong: Sequence[tuple[str, str]] = ()
 ) -> list[tuple[str, str | None]]:
-    """Return up to `max_` (query, sort) variants for GitHub repository search, in order: all
+    """Return up to `most` (query, sort) variants for GitHub repository search, in order: all
     terms; synonyms (else singular); all terms in READMEs too, by stars (an established tool whose
     description lacks a term); a joined topic for 2-3 terms (`topic:a-b-c`); every pair
     (`_term_pairs`); single topics for 2 terms. Over `LONG` terms the first three go (AND matches
@@ -84,11 +84,11 @@ def variants(
         ]
     if len(terms) in (2, 3):
         searches += [(f"topic:{'-'.join(terms)}", "stars")]
-    searches += [(" ".join(pair), "stars") for pair in _term_pairs(terms, strong[: max_ // 2])]
+    searches += [(" ".join(pair), "stars") for pair in _term_pairs(terms, strong[: most // 2])]
     if len(terms) == 2:
         searches += [(f"topic:{term}", "stars") for term in terms]
     qualifier = language_filter.github_qualifier(language)
-    return list(dict.fromkeys((text + qualifier, sort) for text, sort in searches))[:max_]
+    return list(dict.fromkeys((text + qualifier, sort) for text, sort in searches))[:most]
 
 
 def _term_pairs(terms: list[str], strong: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -109,14 +109,14 @@ def _term_pairs(terms: list[str], strong: Sequence[tuple[str, str]]) -> list[tup
     return [pair for both_forms in zip(original, singles, strict=True) for pair in both_forms]
 
 
-def fit_within(words: Sequence[str], max_: int) -> str:
-    """Join words with spaces, in order, as long as the text stays within `max_` characters."""
+def fit_within(words: Sequence[str], most: int) -> str:
+    """Join words with spaces, in order, as long as the text stays within `most` characters."""
     text = ""
     for word in words:
-        if len(f"{text} {word}".strip()) > max_:
+        if len(f"{text} {word}".strip()) > most:
             break
         text = f"{text} {word}".strip()
-    return text or "".join(words[:1])[:max_]
+    return text or "".join(words[:1])[:most]
 
 
 def term_groups(query: str, dictionary: Dictionary) -> list[set[str]]:

@@ -130,7 +130,7 @@ def trending(days: int, _now: datetime) -> FeedResult:
     given, repos, notes = 0, [], []
     for language in TREND_LANGUAGES:
         try:
-            chunks = items(fetch(TREND.format(period=period, language=language), max_=MAX))
+            chunks = items(fetch(TREND.format(period=period, language=language), size_max=MAX))
         except Unavailable as error:
             notes.append(f"{language}: {error}"[:80])
             continue
@@ -169,7 +169,7 @@ def console(days: int, now: datetime) -> FeedResult:
     """Console.dev tool selection (no sponsors): the link goes to the product site, the
     repository is not resolved."""
     outside = []
-    for chunk in items(fetch(CONSOLE, max_=MAX)):
+    for chunk in items(fetch(CONSOLE, size_max=MAX)):
         title = field(chunk, "title").strip()
         if (
             not _is_recent(iso_date(chunk), now, days)
@@ -187,19 +187,19 @@ def console(days: int, now: datetime) -> FeedResult:
 def selfhst(days: int, now: datetime) -> FeedResult:
     """selfh.st: repositories on the pages of the weekly issues in the window (at most two
     issues)."""
-    chunks = items(fetch(SELFHST, max_=MAX))
+    chunks = items(fetch(SELFHST, size_max=MAX))
     issues = [
         item_link(chunk).strip() for chunk in chunks if _is_recent(iso_date(chunk), now, days)
     ]
     issues = [link for link in issues if SELFHST_ISSUE.fullmatch(link)]
-    repos = [repo for link in issues[:2] for repo in repos_from_text(fetch(link, max_=MAX))]
+    repos = [repo for link in issues[:2] for repo in repos_from_text(fetch(link, size_max=MAX))]
     return FeedResult(len(issues), list(dict.fromkeys(repos)), [])
 
 
 def twir(days: int, now: datetime) -> FeedResult:
     """This Week in Rust: repositories of the issues in the window. A link in more than half of
     the issues of the feed is a template (it does not change per issue) and does not count."""
-    chunks = items(fetch(TWIR, max_=MAX))
+    chunks = items(fetch(TWIR, size_max=MAX))
     per_issue = [
         set(repos_from_text(field(chunk, "content") or field(chunk, "summary"))) for chunk in chunks
     ]

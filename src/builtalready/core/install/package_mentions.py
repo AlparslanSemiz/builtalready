@@ -13,7 +13,7 @@ import json
 import re
 import tomllib
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.core.install import hex_pub, install_options
 from builtalready.core.output_types import Manager
@@ -86,23 +86,30 @@ def _npm_names(text: str) -> list[Any]:
     return [] if data.get("private") else [data.get("name")]  # private: never published
 
 
-READERS: dict[str, Callable[[str], list[Any]]] = {
-    "package.json": _npm_names,
-    "pyproject.toml": _toml_names,
-    "Cargo.toml": _toml_names,
-    "setup.cfg": _cfg_names,
-    "setup.py": SETUP_PY_NAME.findall,
-    "go.mod": GO_MODULE.findall,
-    "composer.json": lambda text: [json.loads(text).get("name")],
-    "mix.exs": hex_pub.mix_names,
-    "pubspec.yaml": hex_pub.pub_names,
+class Manifest(NamedTuple):
+    """A project file: whose packages it names, and how the names are read from its text."""
+
+    ecosystem: Manager
+    names: Callable[[str], list[Any]]
+
+
+MANIFESTS = {  # file in the root of a repository, in the order in which their names count
+    "package.json": Manifest("npm", _npm_names),
+    "pyproject.toml": Manifest("pypi", _toml_names),
+    "setup.cfg": Manifest("pypi", _cfg_names),
+    "setup.py": Manifest("pypi", SETUP_PY_NAME.findall),
+    "Cargo.toml": Manifest("cargo", _toml_names),
+    "go.mod": Manifest("go", GO_MODULE.findall),
+    "composer.json": Manifest("packagist", lambda text: [json.loads(text).get("name")]),
+    "mix.exs": Manifest("hex", hex_pub.mix_names),
+    "pubspec.yaml": Manifest("pub", hex_pub.pub_names),
 }
 
 
 def manifest_names(file: str, text: str) -> list[str]:
     """The package names a manifest states; a file that cannot be read states none."""
     try:
-        names = READERS[file](text)
+        names = MANIFESTS[file].names(text)
     except (ValueError, AttributeError, RecursionError, configparser.Error):
         return []
     return [name for name in names if isinstance(name, str) and name]

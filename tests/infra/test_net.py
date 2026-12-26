@@ -78,7 +78,7 @@ def test_a_host_that_drips_bytes_is_cut_by_the_total_request_time(monkeypatch):
     monkeypatch.setattr(net.OPENER, "open", lambda *_a, **_k: Drip())
     head = time.monotonic()
     with pytest.raises(Unavailable, match="timed out"):
-        net.fetch("https://hn.algolia.com/api/v1/search", max_=1024)
+        net.fetch("https://hn.algolia.com/api/v1/search", size_max=1024)
     assert time.monotonic() - head < 2.5
 
 
@@ -216,3 +216,16 @@ def test_another_error_after_the_window_renewed_is_not_retried_again(monkeypatch
     with pytest.raises(Unavailable, match="502"):
         net.github("search/repositories", {"q": "x"})
     assert len(searches) == 2
+
+
+def test_the_last_status_of_gh_counts(monkeypatch):
+    """`gh` may first name a redirect or an earlier attempt."""
+
+    def gh(*_args, **_kwargs):
+        raise subprocess.CalledProcessError(1, ["gh"], stderr="gh: HTTP 301, then HTTP 404")
+
+    monkeypatch.setattr(net, "is_installed", lambda: True)
+    monkeypatch.setattr(net, "gh", gh)
+    with pytest.raises(Unavailable) as error:
+        net.github("repos/o/r")
+    assert error.value.http.state == 404

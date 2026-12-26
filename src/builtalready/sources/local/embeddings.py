@@ -58,14 +58,14 @@ def missing_package() -> str | None:
     return None
 
 
-def search(query: str, max_: int) -> list[int]:
+def search(query: str, limit: int) -> list[int]:
     """Answer of `embedding_worker` in its own process: catalog row numbers, best first."""
     command = [
         sys.executable,
         "-m",
         "builtalready",
         "embedding-search",
-        f"--max={max_}",
+        f"--max={limit}",
         "--",
         query,
     ]
@@ -92,9 +92,9 @@ def catalog() -> sqlite3.Connection:
     return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
 
 
-def scan(query: str, max_: int) -> list:
+def scan(query: str, limit: int) -> list:
     """Channel list: the first candidates of the embedding search, from their catalog rows."""
-    ids = search(query, max_)
+    ids = search(query, limit)
     rows = [row for row_id in ids for row in catalog_source.read_rows(None, ROW, (row_id,))]
     candidates = (catalog_source.catalog_candidate(row, rank) for rank, row in enumerate(rows, 1))
     return [candidate for candidate in candidates if candidate]

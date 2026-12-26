@@ -51,8 +51,8 @@ def test_the_brew_index_is_downloaded_with_an_explicit_64_mb_limit(monkeypatch):
     """formula.json is about 33 MB: with the default 2 MB limit Homebrew would silently drop out."""
     limits = []
 
-    def fetch(url, max_=None):
-        limits.append(max_)
+    def fetch(url, size_max=None):
+        limits.append(size_max)
         return '{"items": []}' if "analytics" in url else "[]"
 
     monkeypatch.setattr(homebrew, "fetch", fetch)

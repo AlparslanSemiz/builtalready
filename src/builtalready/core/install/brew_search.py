@@ -138,9 +138,9 @@ def _text(record: BrewRecord) -> str:
 
 
 def search_local(
-    records: list[BrewRecord], term_groups: list[set[str]], max_: int = MAX
+    records: list[BrewRecord], term_groups: list[set[str]], limit: int = MAX
 ) -> list[tuple[float, BrewRecord]]:
-    """Return up to `max_` (relevance, record) pairs whose IDF-weighted relevance passes the
+    """Return up to `limit` (relevance, record) pairs whose IDF-weighted relevance passes the
     threshold (`LONG_THRESHOLD` and at least two terms for more than three terms), sorted by
     relevance, then installs."""
     if not term_groups or not records:
@@ -160,7 +160,7 @@ def search_local(
         if relevance >= threshold and sum(row) >= minimum:
             found.append((relevance, record))
     found.sort(key=lambda pair: (-pair[0], -pair[1].installs))
-    return found[:max_]
+    return found[:limit]
 
 
 def brew_candidate(record: BrewRecord, rank: int) -> Candidate:

@@ -179,6 +179,18 @@ def test_neighbor_topic_comes_from_the_catalog_by_exact_topic_and_stars_else_git
     assert names(catalog.scan_topic("linux tool", "sandbox")) == ["gh/x"]
 
 
+def test_repositories_with_a_longer_topic_do_not_hide_the_exact_one(tmp_path):
+    """The phrase `linux` also finds the topic `linux-kernel`: sorted out after reading."""
+    path = tmp_path / "catalog.db"
+    near = [
+        (n, f"o/near{n}", "x", "linux-kernel", 90_000 - n, "mit", "C", "2026-01-01", False)
+        for n in range(1, 30)
+    ]
+    exact = (99, "o/exact", "x", "linux", 100, "mit", "C", "2026-01-01", False)
+    catalog_builder.write(path, [*near, exact], {}, {})
+    assert names(catalog.search_topic("linux", None, path)) == ["o/exact"]
+
+
 @pytest.mark.usefixtures("empty_network")
 def test_the_scan_takes_the_neighbor_topic_from_the_catalog_with_stale_measures(
     monkeypatch, tmp_path

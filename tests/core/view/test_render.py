@@ -14,6 +14,30 @@ from builtalready.core.view import json_view, render
 from tests import factories
 
 
+def test_every_value_stands_under_its_own_heading():
+    row = factories.candidate(
+        "o/a", stars=11, last_push="2026-01-02", last_release="2026-03-04", license="MIT",
+        monthly_downloads=5_000, open_issues=66, owner="person", scorecard=7.7,
+        description="what it is", sources=["hn"],
+    )  # fmt: skip
+    lines = render.table(factories.result(row), []).splitlines()
+    head = next(line for line in lines if line.startswith("| candidate"))
+    line = next(line for line in lines if "o/a" in line)
+    names, values = ([cell.strip() for cell in part.strip("|").split("|")] for part in (head, line))
+    shown = dict(zip(names, values, strict=True))
+    assert {name: shown[name] for name in list(shown)[1:10]} == {
+        "what it does": "what it is",
+        "stars": "11",
+        "last push": "2026-01-02",
+        "last release": "2026-03-04",
+        "license": "MIT",
+        "usage": render.usage(row),
+        "open issues + PRs": "66",
+        "owner": "person",
+        "scorecard": "7.7",
+    }
+
+
 def result(n, unavailable=None) -> dict[str, Any]:
     candidates = [factories.candidate(f"o/a{i}") for i in range(n)]
     candidates[0]["description"] = "Fast | async link checker\nwritten in Rust " + "x" * 80

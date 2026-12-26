@@ -85,7 +85,8 @@ The third line of a candidate is about use: downloads a month, repositories that
 repository itself names this package).
 
 `--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
-candidate. `NO_COLOR=1` turns bold and yellow off.
+candidate. `NO_COLOR=1` turns bold and yellow off. `--starred` also looks through your own GitHub stars, `--area game` through
+the curated lists of one area of your [registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md).
 
 A quick search does not check conditions such as "without Docker"; it says so, and `--deep` proves them. A language word
 (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
@@ -154,8 +155,9 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
 
 It does not find everything: new tools that nobody has written about yet are the common misses. It never claims that a tool
-does not exist; the strongest negative answer is "no strong candidate". Method, all results and the missed limits:
-[docs/evaluation.md](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md).
+does not exist; the strongest negative answer is "no strong candidate".
+[How it is measured](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) ·
+[all results, with the missed limits](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/measurements.md).
 
 ## Similar tools
 

@@ -137,5 +137,5 @@ def test_the_release_file_of_a_formula_names_its_registry_package(url, package):
 def test_a_long_query_needs_two_matching_terms(terms, hits):
     records = [BrewRecord("pdfx", "pdf", None, 1, "formula", None)]
     records += [BrewRecord(f"n{i}", "a b c", None, 1, "formula", None) for i in range(30)]
-    found = brew_search.search_local(records, [{term} for term in terms], max_=50)
+    found = brew_search.search_local(records, [{term} for term in terms], limit=50)
     assert sum(record.name == "pdfx" for _, record in found) == hits

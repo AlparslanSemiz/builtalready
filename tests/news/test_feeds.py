@@ -25,7 +25,7 @@ def _item(
 def _fake(monkeypatch, answers: dict[str, str]) -> list[str]:
     requested = []
 
-    def fetch(address: str, max_: int = 0) -> str:
+    def fetch(address: str, size_max: int = 0) -> str:
         requested.append(address)
         for chunk, answer in answers.items():
             if chunk in address:

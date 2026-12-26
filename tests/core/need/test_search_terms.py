@@ -30,7 +30,7 @@ def test_variants_have_language_filter_synonyms_topics_and_a_limit():
         ("issue pull request agent language:python", None),
     ]
     assert ("issue agent language:python", "stars") in endpoint  # every pair for three terms
-    assert len(search_terms.variants("a b c d e f g h", DICTIONARY, max_=4)) == 4
+    assert len(search_terms.variants("a b c d e f g h", DICTIONARY, most=4)) == 4
     long = search_terms.variants("record terminal sessions share", DICTIONARY)
     assert ("record terminal sessions share", None) in long  # all terms as they are
     assert ("record terminal session share", None) in long  # singular when there is no synonym

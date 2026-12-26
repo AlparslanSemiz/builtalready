@@ -19,8 +19,11 @@ from builtalready.sources import remote_search
 from builtalready.sources.github import github_allowance, github_batch
 
 REFRESHED = 40  # first candidates: live name and measures (one GraphQL request)
-FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "owner", "archived",
-                "description", "created", "homepage")  # fmt: skip
+# Facts of a live row that never replace the known ones: GitHub has none of them (`sources`,
+# `scorecard`), they are merged (`releases`), or the ranking has already used them. Every other
+# field of `candidate_rows.candidate_from_repo` is renewed, a new one too.
+MERGED = ("sources", "scorecard", "text", "last_release", "github_release")
+NOT_RENEWED = (*MERGED, "topics", "language")
 ENRICH_MAX = 15  # candidates whose missing measures are read
 README_MAX = 10  # READMEs read
 
@@ -58,7 +61,7 @@ def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) ->
 def _take(candidate: Candidate, fresh: Candidate) -> None:
     """The repo's measures over the row (its description too, unless GitHub has none: then the
     known one stays); its text only adds, its release date only raises the known one."""
-    kept = ("sources", "scorecard", "text", "last_release", "github_release", "description")
+    kept = (*MERGED, "description")
     known = _described(candidate.get("description"))
     github = _described(fresh.get("description"))
     by_name(candidate).update({key: value for key, value in fresh.items() if key not in kept})
@@ -118,10 +121,8 @@ def _renewed_rows(
         if candidate["name"].lower() in gone:
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
-            today = by_name(live)
-            by_name(candidate).update(
-                {key: today[key] for key in FRESH_FIELDS if today[key] != "?"}
-            )
+            today = {key: value for key, value in live.items() if key not in NOT_RENEWED}
+            by_name(candidate).update({key: value for key, value in today.items() if value != "?"})
             releases.from_github(candidate, live.get("github_release"))
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)

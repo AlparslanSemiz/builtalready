@@ -102,4 +102,4 @@ ran every result on hard cases:
 | time per task, median | 14 s | 40 s |
 
 The code written by hand passed every hard case too: what the search saved here is code to maintain, not mistakes.
-[Details and limits](evaluation.md#agents-with-and-without-the-plugin).
+[Details and limits](measurements.md#agents-with-and-without-the-plugin).

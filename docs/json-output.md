@@ -175,7 +175,7 @@ The fields of the objects inside the result (the schema has their types).
 
 ## Adding a field to the output
 
-The tests fail until every step is done:
+The tests fail until each of these steps is done:
 
 1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/view/json_view.py`
    (a nested object's field needs no constant);
@@ -184,6 +184,20 @@ The tests fail until every step is done:
 3. `core/output_types.py`: the same field with the same kind of value in the TypedDict (`NotRequired` unless required);
 4. this page: a row in its table (Result, Candidate, Judge, Defaults or Nested objects);
 5. a line in the changelog. `schema_version` stays: a new field is compatible.
+
+A `required` field also goes into the sample outputs in `tests/data/output`.
+
+**A fact from GitHub** (forks, say) needs three more places. Without them the field exists and stays `?`:
+
+1. `sources/github/github_batch.py`: the field in the query (`FIELDS`) and in `rest_shape`. Stored records of the earlier query
+   are then read again by themselves;
+2. `core/candidate_rows.py`: `candidate_from_repo` and `empty_candidate`. `enrich.refresh` renews every field of
+   `candidate_from_repo` that `enrich.NOT_RENEWED` does not name;
+3. `test_every_fact_of_the_query_reaches_the_candidate` in `tests/sources/github/test_github_batch.py`: add the fact. The fake
+   GitHub answers only the fields that the query names, so this test shows a gap.
+
+**A column of the table**: `METRIC_COLUMNS` in `core/view/render.py`, and the hint in `_below` of `core/view/terminal.py`, which
+names the columns that the terminal list leaves out.
 
 ## Exit codes
 

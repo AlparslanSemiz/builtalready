@@ -192,3 +192,13 @@ def test_a_folder_where_the_settings_belong_is_named_with_the_reason(tmp_path, c
     (tmp_path / init.SETTINGS).mkdir(parents=True)
     with stops(capsys, "settings.json cannot be read (not a regular file)"):
         _run(tmp_path, capsys)
+
+
+def test_a_skill_with_windows_line_ends_is_unchanged(tmp_path, capsys):
+    """Git on Windows may check the file out with other line ends."""
+    _run(tmp_path, capsys)
+    skill = tmp_path / init.SKILL
+    text = skill.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    skill.write_bytes(text)
+    assert _run(tmp_path, capsys).count(": unchanged") == 2
+    assert skill.read_bytes() == text

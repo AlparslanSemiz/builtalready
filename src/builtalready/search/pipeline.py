@@ -139,7 +139,7 @@ def _search_the_web(result: Result, plan: expansion.ModelPlan) -> None:
 
 def _refresh_and_demote(result: Result, today: date) -> None:
     """Step 3, today's names and measures (a renamed repository shows once); dead tools move
-    down. Run again after a step that added candidates with older measures."""
+    down ten live places."""
     enrich.refresh(result)
     result["candidates"] = demote_dead(result["candidates"], today)
 
@@ -188,11 +188,13 @@ def _judge(result: Result, deep: bool) -> None:
 
 
 def _check_relevance(result: Result) -> None:
-    """The quick check: one short question about which candidates help."""
+    """The quick check: one short question about which candidates help. The answer gives a new
+    order, and candidates of the channels come with stale measures, so names, measures and dead
+    tools are looked at again. A dead tool that the answer left where it was moves down twice."""
     progress.progress("checking: which candidates do the job")
     today = datetime.now(UTC).date()
     relevance.sort(result, today)
-    _refresh_and_demote(result, today)  # candidates of the channels come with stale measures
+    _refresh_and_demote(result, today)
 
 
 def _score_and_order(result: Result, mode: RunMode, depsdev: bool) -> None:

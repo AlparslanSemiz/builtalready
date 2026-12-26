@@ -158,9 +158,9 @@ def _zip() -> bytes:
 class FakeNetwork:
     """Debian and tldr answers (a fake network)."""
 
-    def payload(self, url: str, headers: dict, max_: int) -> bytes:
+    def payload(self, url: str, headers: dict, size_max: int) -> bytes:
         assert headers["User-Agent"] == needs_builder.HEADERS["User-Agent"]
-        assert max_ == needs_builder.ARCHIVE_MAX
+        assert size_max == needs_builder.ARCHIVE_MAX
         if url == needs_builder.SOURCE:
             return lzma.compress(SOURCES.encode())
         return bz2.compress(TRANSLATION.encode()) if url == needs_builder.TRANSLATION else _zip()

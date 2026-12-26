@@ -127,9 +127,30 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     terms, language = search_terms.parse_terms(query, remote_search.dictionary())
     if query and not terms and language is None:
         parser.error("the query has no search term (only punctuation or filler words)")
+    _verify_area(parser, args.area)
+
+
+# What a measurement takes; any other option would be ignored, and the numbers would then belong
+# to something else than what was asked for.
+EXAM_TAKES = {"exam", "details", "cache", "no_model", "fresh_model", "area", "index_only"}
+GOLDEN_TAKES = {"golden", "no_model"}
+
+
+def verify_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Check the command line of `--exam` and `--golden`: only options that they take, and
+    `--area` is an area of the registry."""
+    mode, takes = ("--exam", EXAM_TAKES) if args.exam else ("--golden", GOLDEN_TAKES)
+    for name, value in vars(args).items():
+        if name not in takes and value != parser.get_default(name):
+            given = "a need" if name == "query" else f"--{name.replace('_', '-')}"
+            parser.error(f"{mode} does not take {given}")
+    _verify_area(parser, args.area)
+
+
+def _verify_area(parser: argparse.ArgumentParser, area: str | None) -> None:
     areas = _known_areas()
-    if args.area is not None and args.area not in areas:
-        parser.error(f"unknown area: {sanitize(args.area)} (known: {', '.join(sorted(areas))})")
+    if area is not None and area not in areas:
+        parser.error(f"unknown area: {sanitize(area)} (known: {', '.join(sorted(areas))})")
 
 
 def _known_areas() -> set[str]:

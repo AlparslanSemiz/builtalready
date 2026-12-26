@@ -31,7 +31,7 @@ uv run ruff check . && uv run ruff format --check .   # lint and format
 uv run basedpyright                                   # types
 uv run lint-imports                                   # package layers
 uv run vulture                                        # dead code
-uv run pytest                                         # tests: no network, no model, under a minute
+uv run pytest                                         # tests: no network, no model, about a minute
 ```
 
 How the tests are laid out, what is faked and how to add one: [docs/testing.md](docs/testing.md).

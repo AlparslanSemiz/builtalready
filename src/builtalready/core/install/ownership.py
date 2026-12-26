@@ -18,18 +18,6 @@ from builtalready.core.output_types import Manager, Package, PackageProof
 from builtalready.core.safe_text import cell, free_text
 from builtalready.core.texts.readme_text import without_comments
 
-# file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
-MANIFESTS: dict[str, Manager] = {
-    "package.json": "npm",
-    "pyproject.toml": "pypi",
-    "setup.cfg": "pypi",
-    "setup.py": "pypi",
-    "Cargo.toml": "cargo",
-    "go.mod": "go",
-    "composer.json": "packagist",
-    "mix.exs": "hex",
-    "pubspec.yaml": "pub",
-}
 HOMEBREW: tuple[Manager, ...] = ("brew", "brew --cask")
 PROOF: dict[PackageProof | None, str] = {
     "homebrew": "Homebrew index",
@@ -63,8 +51,8 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     commands = (arguments for _, arguments in package_mentions.install_commands(readme))
     parts = npm_scopes.listed_parts(package_mentions.npm_links(readme), commands, repo)
     names = [
-        Stated(MANIFESTS[file], name, "manifest")
-        for file in MANIFESTS
+        Stated(manifest.ecosystem, name, "manifest")
+        for file, manifest in package_mentions.MANIFESTS.items()
         for name in package_mentions.manifest_names(file, manifests.get(file, ""))
     ]
     in_readme = [

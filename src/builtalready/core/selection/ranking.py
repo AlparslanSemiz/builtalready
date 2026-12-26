@@ -125,9 +125,9 @@ def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1
 
 
 def neighbor_topics(
-    candidates: Iterable[Candidate], term_groups: Groups, general: set[str], max_: int = 3
+    candidates: Iterable[Candidate], term_groups: Groups, general: set[str], limit: int = 3
 ) -> list[str]:
-    """Pseudo relevance feedback: the `max_` most common GitHub topics of relevant candidates
+    """Pseudo relevance feedback: the `limit` most common GitHub topics of relevant candidates
     (relevance ≥ 0.5) that are not in the query, not general and on at least two candidates."""
     query_terms = {term for entry in term_groups for term in entry}
     counts = {}
@@ -140,7 +140,7 @@ def neighbor_topics(
     frequent = sorted(
         (entry for entry, n in counts.items() if n >= 2), key=lambda entry: (-counts[entry], entry)
     )
-    return frequent[:max_]
+    return frequent[:limit]
 
 
 def rank_all(candidates: Iterable[Candidate], term_groups: Groups, today: date) -> list[Candidate]:

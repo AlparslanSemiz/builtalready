@@ -64,6 +64,20 @@ def test_every_key_of_the_configuration_file_is_documented_and_nothing_else_is_p
     assert documented == set(schema["properties"])
 
 
+def test_every_address_that_the_code_names_is_in_the_table_of_addresses():
+    """A new service must be written down: SECURITY.md points to this table for what leaves your
+    computer. The addresses of the curated lists are in `data/hubs.toml`."""
+    links_only = {"no-color.org", "www.npmjs.com"}  # shown to the reader, never requested
+    files = [*(ROOT / "src").rglob("*.py"), ROOT / "src/builtalready/data/sources.toml"]
+    text = "\n".join(file.read_text(encoding="utf-8") for file in files)
+    named = set(re.findall(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)", text)) - links_only
+    page = (ROOT / "docs" / "data-sources.md").read_text(encoding="utf-8")
+    table = page.split("## Addresses", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9-]+)+)`", table))
+    assert named - documented == set(), "add these to the table in docs/data-sources.md"
+    assert documented - named == set(), "these are no longer used"
+
+
 def test_every_command_for_users_is_listed_in_the_help():
     internal = {"find", "embedding-search", "remind"}  # default; own process; the plugin's hook
     listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))

@@ -20,12 +20,12 @@ YAML_KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
 YAML_ITEM = re.compile(r"^\s*-\s+(.+)$")
 
 
-def plain(text: object, max_: int = TEXT_MAX) -> str:
+def plain(text: object, limit: int = TEXT_MAX) -> str:
     """Return the plain text of Markdown or HTML: links become their text, tags and marks drop."""
     if not isinstance(text, str):
         return ""
     content = MARK.sub(" ", LINK.sub(r"\1", html.unescape(LABEL.sub(" ", text))))
-    return " ".join(content.split()).strip(" -\u2013\u2014:")[:max_]
+    return " ".join(content.split()).strip(" -\u2013\u2014:")[:limit]
 
 
 def rows_of(text: str) -> list[str]:

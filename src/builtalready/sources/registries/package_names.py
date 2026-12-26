@@ -13,7 +13,7 @@ from typing import Any
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
-from builtalready.core.install import ownership
+from builtalready.core.install import ownership, package_mentions
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
@@ -23,7 +23,8 @@ from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import container_images, deps_dev, ecosystems, homebrew
 
 CHECKED = FIRST_ROWS  # first candidates
-DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
+# ecosystem: address of the downloads of the last month, path to the number (keys, positions)
+DOWNLOADS: dict[str, tuple[str, tuple[str | int, ...]]] = {
     "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),
     "pub": ("https://pub.dev/api/packages/{}/score", ("downloadCount30Days",)),
@@ -44,7 +45,7 @@ def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
     if not chosen:
         return
     with concurrency.pool(4) as pool:
-        files = pool.submit(github_files.read_files, names, tuple(ownership.MANIFESTS))
+        files = pool.submit(github_files.read_files, names, tuple(package_mentions.MANIFESTS))
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
         brewed = homebrew.repo_packages()
@@ -249,9 +250,10 @@ def _downloads(item: Stated) -> int | None:
         return None
     address, path = DOWNLOADS[item.ecosystem]
     try:
-        data: Any = read_json(remote_search.read_https(address.format(item.name)))
+        # any JSON: some statistics answer with a list, and `path` may start with a position in it
+        data: Any = read_json(remote_search.read_https(address.format(item.name)), object)
         for key in path:
             data = data[key]
-    except (*errors.ERRORS, KeyError, TypeError):
+    except (*errors.ERRORS, LookupError, TypeError):
         return None
     return data if isinstance(data, int) else None

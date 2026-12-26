@@ -37,7 +37,10 @@ FIELDS = (
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
     "latestRelease { publishedAt }"
 )
-RELEASE = "latest_release_at"  # only in records of the batched read: one without it is read again
+# Every record names the query that wrote it. One of REST or of an earlier `FIELDS` lacks facts that
+# the search shows, so it is read again (`is_current`), also after an upgrade.
+QUERY = "batched_query"
+QUERY_ID = hashlib.sha256(FIELDS.encode()).hexdigest()[:12]
 PERSISTENT: dict[str, Path | None] = {"dir": None}  # `enable` sets it when a command starts
 
 
@@ -115,7 +118,8 @@ def rest_shape(repo: dict) -> dict:
         "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
         "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
-        RELEASE: (repo.get("latestRelease") or {}).get("publishedAt"),  # always there, maybe None
+        "latest_release_at": (repo.get("latestRelease") or {}).get("publishedAt"),
+        QUERY: QUERY_ID,
     }
 
 
@@ -203,17 +207,19 @@ def readme_text(node: object) -> str | None:
 def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     """Names with a fresh disk record go to the run cache; the others are returned, and apart
     (lower case) those "missing" (404) on disk: the REST path raises that 404 again. A measures
-    record without `RELEASE` (written by REST or an earlier version) counts as not read."""
+    record that is not current (`is_current`) counts as not read."""
     missing, gone = [], set()
     repos = [name for name in names if candidate_rows.is_repo(name)]
     for name in dict.fromkeys(repos):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:
             text = persistent(path, raw, _not_on_disk)
-            if raw or has_release_field(text):
+            if raw or is_current(json.loads(text)):
                 disk_cache.put(key(path, None, raw), text)
             else:
                 missing.append(name)
+        except FORMAT_ERRORS:  # a damaged record
+            missing.append(name)
         except Unavailable as error:
             if error.http.state != 404:
                 missing.append(name)
@@ -222,11 +228,9 @@ def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     return missing, gone
 
 
-def has_release_field(text: str) -> bool:
-    """Does a measures record come from the batched read (it has `RELEASE`)?"""
-    with contextlib.suppress(*FORMAT_ERRORS):
-        return RELEASE in json.loads(text)
-    return False
+def is_current(record: object) -> bool:
+    """Does a measures record come from today's batched query, with every field of `FIELDS`?"""
+    return isinstance(record, dict) and record.get(QUERY) == QUERY_ID
 
 
 def _put(path: str, raw: bool, text: str) -> None:

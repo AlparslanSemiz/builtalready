@@ -351,7 +351,7 @@ def test_nobody_is_asked_again_when_every_chunk_failed(judged):
 def test_every_id_of_the_largest_pool_fits_the_schema():
     """The largest pool (main list, name guesses, web, neighbours, extra channels) stays within
     the schema's id limit; otherwise the schema would reject that chunk's whole answer."""
-    max_ = (
+    largest_id = (
         judging.POOL
         + 8
         + judge.WEB_POOL
@@ -359,7 +359,7 @@ def test_every_id_of_the_largest_pool_fits_the_schema():
         + channels.POOL_MAX
     )
     validate = json_schema.validator("judge")
-    assert not validate({"items": [{"id": max_, "checks": [], "why": "x"}]})
+    assert not validate({"items": [{"id": largest_id, "checks": [], "why": "x"}]})
 
 
 def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypatch):

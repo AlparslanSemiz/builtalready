@@ -32,6 +32,8 @@ Only the latest version gets fixes.
 | OpenAI or Anthropic, through their CLI, if you use a model | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
 
+Every address that the code requests is in the table "Addresses" of [docs/data-sources.md](docs/data-sources.md#addresses).
+
 There is no telemetry, and `gh` is called with its own telemetry off (`GH_TELEMETRY=false`, unless you set it). The user agent
 is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG` and `USER` are
 passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and

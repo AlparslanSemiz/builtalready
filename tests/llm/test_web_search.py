@@ -334,3 +334,20 @@ def test_paired_with_one_cached_answer_still_drops_the_late_family(monkeypatch, 
     ready, failed = web_search._call(("codex", "claude"), "x", True)
     assert list(ready) == ["claude"] and failed == ["codex: 0.3 s was not enough, dropped"]
     assert time.monotonic() - head < 5
+
+
+@pytest.mark.usefixtures("web_network")
+def test_the_variable_can_ask_both_families_without_deep(monkeypatch):
+    asked = []
+    for family in ("codex", "claude"):
+        monkeypatch.setitem(
+            web_search.ASKERS,
+            family,
+            lambda *_, name=family: asked.append(name) or {"candidates": [CANDIDATE]},
+        )
+    for value, families in (("both", ["claude", "codex"]), ("auto", ["codex"])):
+        asked.clear()
+        monkeypatch.setenv("BUILTALREADY_WEB", value)
+        result = {"candidates": [], "unavailable": {}, "sources_checked": []}
+        web_search.add_web_candidates(result, f"a need for {value}")
+        assert sorted(asked) == families

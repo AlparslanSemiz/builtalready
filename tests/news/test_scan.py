@@ -306,3 +306,10 @@ def test_measure_works_in_chunks_a_failed_request_leaves_its_names_unmeasured(mo
     )
     monkeypatch.setattr(scan.net, "is_installed", lambda: False)
     assert scan.measure(names) == {}
+
+
+def test_a_repository_created_today_can_be_inflated():
+    """Its age is 0 days; it is measured as one."""
+    born = {"createdAt": f"{TODAY}T00:00:00Z", "forkCount": 0, "releases": {"totalCount": 0}}
+    assert rules.is_inflated(_candidate(stargazerCount=100_000, **born), TODAY)
+    assert not rules.is_inflated(_candidate(stargazerCount=1, **born), TODAY)

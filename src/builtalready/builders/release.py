@@ -59,4 +59,4 @@ def _download(name: str, target: pathlib.Path) -> None:
         else:
             return
     url = f"https://github.com/{REPOSITORY}/releases/download/{RELEASE}/{name}"
-    target.write_bytes(fetch_bytes(url, max_=SIZE_MAX))
+    target.write_bytes(fetch_bytes(url, size_max=SIZE_MAX))

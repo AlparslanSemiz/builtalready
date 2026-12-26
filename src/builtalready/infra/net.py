@@ -49,14 +49,14 @@ ERROR_BODY = 300  # bytes read from an HTTP error body (for the quota message)
 def fetch(
     url: str,
     headers: dict[str, str] | None = None,
-    max_: int = BODY_MAX,
+    size_max: int = BODY_MAX,
     permission: Callable[[], None] | None = None,
 ) -> str:
-    """Keyless HTTPS GET; returns the body as text. Every error and a body over `max_` bytes is
+    """Keyless HTTPS GET; returns the body as text. Every error and a body over `size_max` bytes is
     `Unavailable` (a large download, such as the Homebrew index, raises the limit on purpose).
     `permission` (the search quota) is called after the slot is taken, just before sending."""
     try:
-        return fetch_bytes(url, headers, max_, permission).decode("utf-8")
+        return fetch_bytes(url, headers, size_max, permission).decode("utf-8")
     except UnicodeDecodeError as error:
         raise Unavailable("the response is not UTF-8") from error
 
@@ -64,7 +64,7 @@ def fetch(
 def fetch_bytes(
     url: str,
     headers: dict[str, str] | None = None,
-    max_: int = BODY_MAX,
+    size_max: int = BODY_MAX,
     permission: Callable[[], None] | None = None,
 ) -> bytes:
     """`fetch` with the raw body (for example a compressed archive); same limits and errors."""
@@ -76,17 +76,17 @@ def fetch_bytes(
         with in_turn():  # the permission and the time limit start after the wait for a slot
             if permission:
                 permission()
-            seconds = getattr(TIME_LIMIT, "value", None) or REQUEST_TIMEOUT + max_ / (1 << 20)
+            seconds = getattr(TIME_LIMIT, "value", None) or REQUEST_TIMEOUT + size_max / (1 << 20)
             deadline = time.monotonic() + seconds
             DEADLINE.value = deadline
             with OPENER.open(request, timeout=min(DEFAULT_TIMEOUT, seconds)) as answer:
-                body = _timed_read(answer, max_, deadline)
+                body = _timed_read(answer, size_max, deadline)
     except TimeoutError as error:
         raise Unavailable("timed out") from error
     except (OSError, ValueError, http.client.HTTPException) as error:  # including IncompleteRead
         raise _request_error(error) from error
-    if len(body) > max_:
-        raise Unavailable(f"the response exceeds {max_} bytes")
+    if len(body) > size_max:
+        raise Unavailable(f"the response exceeds {size_max} bytes")
     return body
 
 
@@ -126,18 +126,18 @@ def _retry_after(error: BaseException) -> float | None:
     return float(value) if value and str(value).strip().isdigit() else None
 
 
-def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
+def _timed_read(answer: Any, size_max: int, deadline: float) -> bytes:  # a readable HTTP response
     """Read the body in chunks (`read1`: one socket read, as much as has arrived), at most
-    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
+    `size_max` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
     before the announced length (`read1` does not raise IncompleteRead then)."""
     chunks, size = [], 0
     read = getattr(answer, "read1", answer.read)
-    while size <= max_ and (chunk := read(min(CHUNK, max_ + 1 - size))):
+    while size <= size_max and (chunk := read(min(CHUNK, size_max + 1 - size))):
         chunks.append(chunk)
         size += len(chunk)
         if time.monotonic() > deadline:
             raise Unavailable("timed out (while reading the body)")
-    if size <= max_ and (left := getattr(answer, "length", None)):
+    if size <= size_max and (left := getattr(answer, "length", None)):
         raise Unavailable(f"the connection closed {left} bytes before the end of the body")
     return b"".join(chunks)
 

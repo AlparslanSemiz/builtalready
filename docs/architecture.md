@@ -69,8 +69,15 @@ A registry is known in several places. Search for `"hex"` to see an example of e
 5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`;
 6. the documentation: "Packages" in `docs/json-output.md`, `docs/data-sources.md`, and `SECURITY.md` for what is sent to it.
 
-In step 2 these are `package_mentions.COMMANDS` (the install command; a call such as `install.packages("x")` needs a pattern
-in `DECLARED`), `install_options.VALUED` (options that take a value) and `ownership.MANIFESTS` (the project file).
+In step 2 these are
+
+- in `package_mentions.py`: `COMMANDS` (the install command; a call such as `install.packages("x")` needs a pattern in
+  `DECLARED`), `PAGES` (a link to the package's page, a badge) and `MANIFESTS` (the project file and how its name is read);
+- `install_options.VALUED`: options that take a value;
+- in `ownership.py`: `normal` and `likely_names`, if names are case-sensitive or built differently, and `OWN_SHARE`: put the
+  new registry there, so that its names never take a place from another one.
+
+`tests/sources/registries/test_registry_places.py` fails for every place that still lacks the new registry and names it.
 
 ## A quick search
 

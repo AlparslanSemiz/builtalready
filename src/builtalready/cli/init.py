@@ -1,6 +1,6 @@
 """`builtalready init [DIR]`: put the skill and the plugin's hooks into one project.
 
-Claude Code then uses the tool there without a plugin in an agent profile (docs/evaluation.md: 8 of
+Claude Code then uses the tool there without a plugin in an agent profile (docs/measurements.md: 8 of
 9 small tasks searched with these two files, 9 of 9 with the plugin, 2 to 3 with a line in
 `CLAUDE.md`). The files come from the installed package, which carries the plugin's own files.
 

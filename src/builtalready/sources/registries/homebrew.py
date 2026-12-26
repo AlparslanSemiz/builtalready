@@ -36,7 +36,7 @@ def download_brew() -> list[BrewRecord]:
     """Download the Homebrew index and the 30-day install analytics as records."""
     data = {
         name: read_json(
-            fetch(f"{BREW_API}/{path}", max_=INDEX_MAX), kind=dict if "_" in name else list
+            fetch(f"{BREW_API}/{path}", size_max=INDEX_MAX), kind=dict if "_" in name else list
         )
         for name, path in BREW_FILES.items()
     }

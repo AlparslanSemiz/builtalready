@@ -9,7 +9,7 @@ the catalogs. A new measurement can reopen any of them.
   search already includes them
 - More of Stack Exchange than the download now brings by itself: the 10,000 questions of an older build named 31 of 929
   accepted tools and decided none of 157 questions
-- Judging an exclusion from language statistics, build files or release file names (see `docs/evaluation.md`)
+- Judging an exclusion from language statistics, build files or release file names (see [measurements.md](measurements.md))
 - Finding the taken tool from the project's dependency files, as a first step: right in 25 of 28 agent trial runs, but in
   the real searches so far it would have shown nothing (most were surveys, and the one take was a command line tool that
   no dependency file names), and worktrees, monorepos and later unrelated additions give wrong answers

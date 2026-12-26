@@ -51,7 +51,7 @@ def test_a_graphql_node_converted_to_the_rest_shape_gives_the_same_candidate():
     shaped += [{"full_name": "o/a", "latest_release_at": "2026-00-00"}, {"full_name": "o/a"}]
     dates = [enrich.candidate_rows.candidate_from_repo(shape)["last_release"] for shape in shaped]
     assert dates == ["2026-12-15", "?", "?", "?"]  # a release, none (null), not a date, REST
-    assert github_batch.RELEASE in shaped[1]  # a release-less record is not read again
+    assert github_batch.is_current(shaped[1])  # a release-less record is not read again
 
 
 def test_a_rest_record_is_read_again_by_the_batch_and_replaced_on_disk_and_in_the_run(
@@ -81,14 +81,46 @@ def test_a_rest_record_is_read_again_by_the_batch_and_replaced_on_disk_and_in_th
     with disk_cache.run_scope():
         remote_search.read_github("repos/o/c")
         checked = live_names.batched(["o/a", "o/c"])
-        assert github_batch.RELEASE in json.loads(remote_search.read_github("repos/o/c"))  # run
+        in_run = json.loads(remote_search.read_github("repos/o/c"))
+        assert github_batch.is_current(in_run)
         enrich.enrich_all(newer, {})
-    assert (
-        all(github_batch.RELEASE in (record or {}) for record in checked.values())
-        and len(call) == 3
-    )
+    assert all(github_batch.is_current(record) for record in checked.values()) and len(call) == 3
     assert '"a"' not in call[1]  # the batched answer of the first run was kept on disk
     assert [row["last_release"] for row in newer.values()] == ["2026-12-18", *["2026-12-15"] * 2]
+
+
+def test_a_record_of_an_earlier_query_is_read_again(persistent, monkeypatch):
+    """After an upgrade that asks GitHub for one more fact, a stored record lacks that fact."""
+    call = []
+    fake_gh(monkeypatch, {"o/a": node("o/a")}, call)
+    for query_id, calls in (("before", 1), ("before", 1), ("after", 2)):
+        monkeypatch.setattr(github_batch, "QUERY_ID", query_id)
+        with disk_cache.run_scope():
+            github_batch.prefetch(["o/a"])
+        assert len(call) == calls
+
+
+def test_every_fact_of_the_query_reaches_the_candidate(persistent, monkeypatch):
+    """The whole way of the real command: query, answer, stored record, renewed row."""
+    facts = {
+        "stargazerCount": 41,
+        "createdAt": "2020-01-02T00:00:00Z",
+        "pushedAt": "2026-11-12T00:00:00Z",
+        "homepageUrl": "https://a.example",
+        "description": "what it does",
+        "latestRelease": {"publishedAt": "2026-10-11T00:00:00Z"},
+        "issues": {"totalCount": 3},
+        "pullRequests": {"totalCount": 4},
+        "isArchived": True,
+    }
+    fake_gh(monkeypatch, {"o/a": node("o/a", **facts)}, [])
+    row = enrich.candidate_rows.candidate_from_repo({"full_name": "o/a"})
+    with disk_cache.run_scope():
+        enrich.refresh({"candidates": [row]})
+    assert (row["stars"], row["created"], row["last_push"]) == (41, "2020-01-02", "2026-11-12")
+    assert (row["last_release"], row["open_issues"]) == ("2026-10-11", 7)
+    assert (row["homepage"], row["description"]) == ("https://a.example", "what it does")
+    assert row["archived"] and row["license"] == "ISC" and row["owner"].startswith("person")
 
 
 def test_a_gone_repo_with_a_fresh_rest_record_is_not_asked_again(persistent, monkeypatch):

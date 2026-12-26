@@ -46,6 +46,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The downloads that npm or crates.io give are shown in the usage column. They were known, but the cell said `?`.
 - Two runs of `build-needs` at the same time no longer disturb each other.
 - The reminder after a search no longer misses a record that starts exactly where its reading of the history begins.
+- After an upgrade that reads one more fact from GitHub, answers stored before are read again. Until now the new fact could
+  stay `?` for up to 7 days.
+- `build-hubs` stopped, and named a rate limit, when an unrelated network error had "429" somewhere in its text.
+- `exam` and `--golden` refuse options that they would ignore, and an unknown `--area`. Before, they measured something else than
+  what was asked for.
 - The test suite passes with all extras installed.
 
 ### Security

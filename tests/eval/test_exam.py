@@ -348,3 +348,47 @@ def test_report_and_details_strip_escape_sequences_from_the_exam_file(env, capsy
         and "secret short" in output
         and not any(unicodedata.category(k) in {"Cc", "Cf"} for k in output.replace("\n", ""))
     )
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--exam", "s.toml", "--area", "nosuch"], "unknown area: nosuch"),
+        (["--exam", "s.toml", "--deep"], "--exam does not take --deep"),
+        (["--exam", "s.toml", "--golden"], "--exam does not take --golden"),
+        (["--golden", "--area", "game"], "--golden does not take --area"),
+        (["--golden", "--must", "MIT"], "--golden does not take --must"),
+        (["--golden", "--json"], "--golden does not take --json"),
+        (["need", "--exam", "s.toml"], "--exam does not take a need"),
+    ],
+)
+def test_a_measurement_refuses_what_it_would_ignore(monkeypatch, capsys, argv, message):
+    monkeypatch.setattr(exam, "execute", lambda *_: pytest.fail("measured"))
+    monkeypatch.setattr(exam, "golden", lambda *_, **__: pytest.fail("measured"))
+    with pytest.raises(SystemExit) as exit_info:
+        find.main(argv)
+    assert exit_info.value.code == 2 and message in capsys.readouterr().err
+
+
+def test_every_unmeasured_text_is_forgotten_before_the_first_is_measured_again():
+    """The arms share the scans of a text: forgetting one late would throw away a new scan."""
+    calls = []
+
+    class Meter:
+        def forget(self, _text):
+            calls.append("forget")
+
+        def result(self, *_):
+            calls.append("measure")
+            return {
+                "candidates": [],
+                "sources_checked": ["hn"],
+                "unavailable": {"hn": "HTTP 502"},
+                "model": "",
+            }
+
+    question = {"short": "a", "sentence": "a b c", "accepted": ["o/a"], "none": False}
+    questions = [question | {"no": number} for number in (1, 2)]
+    _, again = exam.measure(questions, Meter(), ["short-off"])
+    assert again == 2
+    assert calls == ["measure"] * 2 + ["forget"] * 2 + ["measure"] * 2

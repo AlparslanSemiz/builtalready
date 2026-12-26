@@ -80,7 +80,7 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
             record = None if error.http.state == 404 else {}
         except FORMAT_ERRORS:
             record = {}
-        if record is None or github_batch.RELEASE in record:  # else REST or older: read again
+        if record is None or github_batch.is_current(record):  # else REST or older: read again
             found[name] = record
         else:
             ask.append(name)

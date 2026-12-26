@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from builtalready.builders import hub_builder, hub_fetch
-from builtalready.infra.net import Unavailable
+from builtalready.infra.net import Http, Unavailable
 
 
 def _no_wait(monkeypatch):
@@ -22,7 +22,7 @@ def test_the_budget_and_a_429_stop_the_run_and_no_further_request_goes_out(monke
 
     def fetch(url, *_):
         requests.append(url)
-        raise Unavailable("HTTP 429")
+        raise Unavailable("HTTP 429", None, Http(429))
 
     monkeypatch.setattr(hub_fetch, "fetch", fetch)
     budget = hub_fetch.Budget(5)
@@ -32,6 +32,20 @@ def test_the_budget_and_a_429_stop_the_run_and_no_further_request_goes_out(monke
     assert len(requests) == 1
     with pytest.raises(hub_fetch.Stopped, match="budget"):
         hub_fetch.Budget(0).json("https://e.example/x")
+
+
+def test_an_error_that_only_contains_429_does_not_stop_the_run(monkeypatch):
+    _no_wait(monkeypatch)
+
+    def fetch(*_):
+        raise Unavailable("the connection closed 14290 bytes before the end")
+
+    monkeypatch.setattr(hub_fetch, "fetch", fetch)
+    budget = hub_fetch.Budget(5)
+    for _ in range(2):
+        with pytest.raises(Unavailable, match="14290"):
+            budget.json("https://e.example/x")
+    assert budget.counter == 2 and not budget.stopped
 
 
 def test_a_part_that_suddenly_has_no_rows_keeps_the_old_ones(monkeypatch, tmp_path):

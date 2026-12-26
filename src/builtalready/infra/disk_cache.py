@@ -224,9 +224,9 @@ def delete_partials(directory: Path) -> None:
             _delete(Path(entry.path))
 
 
-def prune(directory: Path, ttl: float, max_: int) -> int:
+def prune(directory: Path, ttl: float, size_max: int) -> int:
     """Delete expired and future-dated records and unfinished temporary files. If what remains
-    is larger than `max_` bytes, delete the oldest first. Returns the remaining total (0 if the
+    is larger than `size_max` bytes, delete the oldest first. Returns the remaining total (0 if the
     directory cannot be scanned). Errors are not fatal."""
     try:
         entries = list(os.scandir(directory))
@@ -248,7 +248,7 @@ def prune(directory: Path, ttl: float, max_: int) -> int:
                 remaining.append((info.st_mtime, info.st_size, Path(entry.path)))
     total = sum(size for _, size, _ in remaining)
     for _, size, path in sorted(remaining):
-        if total <= max_:
+        if total <= size_max:
             break
         _delete(path)
         total -= size

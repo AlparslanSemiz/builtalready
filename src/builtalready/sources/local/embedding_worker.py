@@ -79,8 +79,8 @@ def _scale(archive: Any) -> Any:
     return archive["scale"] if "scale" in archive else np.ones(len(archive["id"]), np.float32)
 
 
-def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
-    """Row numbers of the `max_` best-scoring catalog rows, best first."""
+def search(query: str, limit: int, encode: Encode | None = None) -> list[int]:
+    """Row numbers of the `limit` best-scoring catalog rows, best first."""
     vectors, ids, log_stars = index(embeddings.embeddings_path())
     query_vector = (encode or encoder())([PREFIX + query])[0]
     block_scores = [
@@ -90,7 +90,7 @@ def search(query: str, max_: int, encode: Encode | None = None) -> list[int]:
         for start in range(0, len(part), CHUNK)
     ]
     row_scores = np.concatenate(block_scores) + BETA * log_stars
-    best = np.argsort(-row_scores)[:max_]
+    best = np.argsort(-row_scores)[:limit]
     return [int(ids[i]) for i in best]
 
 

@@ -80,7 +80,7 @@ class Part(NamedTuple):
 class Budget:
     """Request counter of one run for awesome.ecosyste.ms; it waits `WAIT` after each request."""
 
-    max_: int
+    limit: int
     counter: int = 0
     stopped: str = ""  # once stopped, no other request goes out in this run
 
@@ -88,15 +88,15 @@ class Budget:
         """Return the JSON answer (untrusted: the caller checks its shape).
 
         Raise `Stopped` if the budget is used up or on a 429, and on later calls too."""
-        if self.counter >= self.max_ and not self.stopped:
-            self.stopped = f"request budget used up ({self.max_})"
+        if self.counter >= self.limit and not self.stopped:
+            self.stopped = f"request budget used up ({self.limit})"
         if self.stopped:
             raise Stopped(self.stopped)
         self.counter += 1
         try:
             return read_json(fetch(url, HEADERS, PAGE_MAX), kind)
         except Unavailable as error:
-            if "429" in str(error):
+            if error.http.state == 429:
                 self.stopped = f"429 (request {self.counter})"
                 raise Stopped(self.stopped) from error
             raise

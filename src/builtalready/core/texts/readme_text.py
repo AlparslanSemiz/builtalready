@@ -30,10 +30,10 @@ def _plain(text: str, code: bool) -> str:
     return re.sub(r"[#*_`>|!]", " ", text)
 
 
-def readme_intro(text: str, max_: int = 400) -> str:
+def readme_intro(text: str, limit: int = 400) -> str:
     """Return the README's first plain text without comments and code blocks (the rest is cut)."""
-    text = without_comments(text)[: max_ * 20]
-    return " ".join(_plain(text, code=False).split())[:max_]
+    text = without_comments(text)[: limit * 20]
+    return " ".join(_plain(text, code=False).split())[:limit]
 
 
 def paragraphs(text: str, longest: int = 800) -> list[str]:

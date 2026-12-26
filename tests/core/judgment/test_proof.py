@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.judgment import evidence, judging, proof, verdict
 from builtalready.core.output_types import Evidence, EvidenceState
@@ -124,3 +126,18 @@ def test_a_date_that_is_none_does_not_lose_the_verdict():
     today = date(2026, 12, 17)
     for created in ("invalid", "2026-00-00", None, 5):
         assert verdict.risks({"name": "o/x", "created": created}, today) == []
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "same"),
+    [
+        ("encrypt", "encrypted", True),
+        ("telemetry", "telemetric", True),  # the shorter word without its last two letters
+        ("container", "contained", True),
+        ("container", "continuous", False),
+        ("mac", "macos", False),  # too short for a stem
+        ("mac", "mac", True),
+    ],
+)
+def test_two_words_share_a_stem_up_to_two_letters_of_the_shorter_one(left, right, same):
+    assert evidence.same_stem(left, right) is evidence.same_stem(right, left) is same

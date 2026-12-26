@@ -541,3 +541,12 @@ def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(worl
         one = _candidate(**known)
         assert _run(one)[0] == [{"manager": "npm", "name": "a", "confirmed_by": "readme"}]
         assert one["monthly_downloads"] == expected
+
+
+def test_download_counts_may_come_in_a_list(monkeypatch):
+    """Some statistics (cranlogs, for one) answer with a list; a wrong shape is no count."""
+    item = package_names.Stated("npm", "a", "manifest")
+    monkeypatch.setitem(package_names.DOWNLOADS, "npm", ("https://e.example/{}", (0, "downloads")))
+    for answer, count in (('[{"downloads": 7}]', 7), ("[]", None), ('{"downloads": 7}', None)):
+        monkeypatch.setattr(package_names.remote_search, "read_https", lambda _, text=answer: text)
+        assert package_names._downloads(item) == count

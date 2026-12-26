@@ -179,3 +179,16 @@ def test_a_signal_that_is_not_ignored_closes_the_children_inside_the_block_only(
     with process.close_children_on(signal.SIGTERM):
         assert signal.getsignal(signal.SIGTERM) not in (before, signal.SIG_IGN)
     assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_an_empty_environment_is_not_the_environment_of_this_process(monkeypatch):
+    """`variables` is the whole environment: `{}` must not fall back to every variable, secrets
+    included."""
+    given = []
+    monkeypatch.setattr(
+        process, "_run_in_group", lambda *args: given.append(args[3]) or (0, "", "")
+    )
+    process.run(["x"], variables={})
+    process.run(["x"])
+    assert given[0] is not None and given[0].variables == {}
+    assert given[1] is None  # inherited on purpose

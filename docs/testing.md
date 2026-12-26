@@ -49,6 +49,10 @@ turn it on, as `tests/llm/test_relevance.py` and `tests/sources/github/test_gith
 for the whole run ("Switches" in [architecture.md](architecture.md)) is set with `monkeypatch`, or `offline` resets it; else one
 test changes the next.
 
+A search runs inside `disk_cache.run_scope()`, which keeps every answer until the search ends. A test that calls a step alone,
+such as `enrich.refresh`, needs `with disk_cache.run_scope():` around it: without it the step finds no answers, and nothing
+changes or fails.
+
 Replace the lowest layer (the web request, the program), not the function next to the one you test. The test then still
 checks the code between them.
 

@@ -126,7 +126,8 @@ def test_every_enumeration_of_the_conditions_is_the_set_of_the_code():
 def _managers() -> set[str]:
     """Every ecosystem a package can come from: manifests, README commands, dependency lines and
     registry pages, the language of the repository, Homebrew."""
-    found = {*ownership.MANIFESTS.values(), *ownership.HOMEBREW, *ecosystems.SYSTEMS.values()}
+    manifests = {manifest.ecosystem for manifest in package_mentions.MANIFESTS.values()}
+    found = {*manifests, *ownership.HOMEBREW, *ecosystems.SYSTEMS.values()}
     stated = (*package_mentions.COMMANDS, *package_mentions.DECLARED, *package_mentions.PAGES)
     return found | {ecosystem for ecosystem, _ in stated}
 

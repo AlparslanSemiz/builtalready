@@ -102,6 +102,7 @@ def _run(argv: list[str] | None) -> None:
     options.join_words(parser, args)
     if args.exam or args.golden:  # measurements do not depend on configuration files
         with config.ignored():
+            options.verify_measurement(parser, args)
             _measure(args)
         return
     with github_quota.limited_waits():  # a search answers in time; measurements stay patient
