@@ -72,7 +72,7 @@ Query: retry http requests
     in your registry: in_use
     https://codeberg.org/o/tool
 
---table: also open issues, owner, scorecard and sources
+--table: also open issues + PRs, owner, scorecard and sources
 Named by the model, not among the candidates (not checked; search by name): other
 
 Unavailable: npm (HTTP 502)

@@ -41,6 +41,18 @@ FILE_MAX = 16 << 20  # bytes of a repository file
 WAIT = 0.4  # seconds after each request to awesome.ecosyste.ms
 RAW_WAIT = 0.15  # seconds after each README or file
 CSV_MAX = 20_000  # rows of a CSV collection
+# form of a hub record -> the fields it needs besides the common ones (explained in `hubs.toml`)
+FORM_FIELDS: dict[str, tuple[str, ...]] = {
+    "awesome": (),
+    "awesome-family": ("pattern",),
+    "awesome-selection": ("by_stars", "by_size"),
+    "cncf": (),
+    "collection": ("repo", "pattern"),
+    "csv": ("repo", "file"),
+    "markdown": ("repo", "files"),
+    "stack-exchange": (),
+    "topic": ("repo", "pattern"),
+}
 FRESH_DAYS = 7  # a part without a push date (CNCF) older than this many days is fetched again
 sleep = time.sleep  # tests replace it with a fake
 
@@ -248,8 +260,19 @@ def _tree_parts(hub: dict[str, Any], last: str) -> list[Part]:
     return parts
 
 
+def check_record(hub: dict[str, Any]) -> None:
+    """Raise `ValueError` that names the hub if its form is unknown or a field of the form is
+    missing."""
+    form = hub["form"]
+    if form not in FORM_FIELDS:
+        raise ValueError(f"hubs.toml: {hub['name']}: unknown form {form!r}: {sorted(FORM_FIELDS)}")
+    if missing := [field for field in FORM_FIELDS[form] if field not in hub]:
+        raise ValueError(f"hubs.toml: {hub['name']}: form {form!r} needs {missing}")
+
+
 def chunks(hub: dict[str, Any], budget: Budget) -> list[Part]:
     """Return the parts of a hub record to download; a listing request, if needed, goes out here."""
+    check_record(hub)
     form = hub["form"]
     if form == "awesome-selection":
         selected = ecosystems_selection(budget, hub["by_stars"], hub["by_size"])

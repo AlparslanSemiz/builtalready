@@ -16,7 +16,7 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
-from builtalready.core.result import Result, incomplete_reasons, not_found
+from builtalready.core.result import Result, not_found, reasons_of
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.wording import counted
@@ -29,7 +29,7 @@ METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?"
     "last_release": "last release",
     "license": "license",
     "usage": "usage",
-    "open_issues": "open issues",
+    "open_issues": "open issues + PRs",
     "owner": "owner",
     "scorecard": "scorecard",
 }
@@ -170,7 +170,7 @@ def table(result: Result, attributions: list[str], everything: bool = False) -> 
 
 def _above(result: Result) -> list[str]:
     """What stands above the table: warning, query, your registry, conditions, verdict, quotes."""
-    reasons = incomplete_reasons(result)
+    reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
     rows += [UNCHECKED] if "conditions_checked" in result else []

@@ -13,7 +13,7 @@ from builtalready.cli import history, options
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
-from builtalready.core.result import Result, incomplete_reasons
+from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import json_view, render, terminal
 from builtalready.eval import exam
@@ -205,7 +205,7 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
         print("\n\n".join(table(item, args.all) for item in results))
     if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
-    if any(incomplete_reasons(item) for item in results):  # "could not look", not "none"
+    if any(reasons_of(item) for item in results):  # "could not look", not "none"
         print(
             "builtalready: INCOMPLETE RESULT (exit 3); the first line of the result says why",
             file=sys.stderr,

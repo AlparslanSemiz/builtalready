@@ -110,6 +110,13 @@ def judge_gap(judged: int, pool_length: int) -> list[str]:
     return [f"judge {judged}/{pool_length}"] if judged < pool_length else []
 
 
+def reasons_of(result: Result) -> list[str]:
+    """Return the reasons that the search stored; every view and the exit code read them here, so
+    they always agree. A result that no search finished is judged now."""
+    stored = result.get("incomplete_reasons")
+    return incomplete_reasons(result) if stored is None else stored
+
+
 def incomplete_reasons(result: Result) -> list[str]:
     """Return why the result is incomplete; empty means complete. The caller can then tell "none"
     from "not checked": this goes to the table header, the JSON and the exit code. Finding

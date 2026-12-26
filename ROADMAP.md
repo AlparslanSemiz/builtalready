@@ -33,7 +33,6 @@ not taken are in [docs/decisions.md](docs/decisions.md). A miss in real use is f
 - [ ] Windows: try the Antigravity CLI there; tests of signals and process groups are skipped there
 
 ## Open to other people
-- [ ] Typed candidates inside the search instead of plain dictionaries (the printed output is typed already)
 - [ ] A license, and a check of the licenses of all bundled lists
 - [ ] On PyPI. The release workflow has the job; it is off until the repository variable `PYPI` is `true`. In this order:
       public repository, data release, green CI, publisher registered on PyPI, first upload. Only then may a text say

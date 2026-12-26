@@ -5,6 +5,12 @@
 # form: the reader (`builders.hub_fetch`): awesome-selection, awesome, awesome-family, markdown,
 #   cncf, collection, topic, csv, stack-exchange. A row whose address equals the address of its
 #   section (a topic page, a question) is a page that links to tools, not a tool.
+# Every row has name (for `awesome`: the `owner/name` of the list), url, form, license, topic (what it
+# holds), reading (how it is read) and status. Some forms need more (`hub_fetch.FORM_FIELDS`):
+#   awesome-selection: by_stars, by_size (how many lists); awesome-family: pattern (of repository names)
+#   markdown: repo, files (pages without .md); excluded (optional: pattern of sections to skip)
+#   csv: repo, file; collection, topic: repo, pattern (of files; its first group is the entry's name);
+#   collection: page (optional: address of a section, {} is the name; without it the url of the row)
 # An empty license means that the repository has no license: the index stays on this machine, is
 # not distributed, and the name of the source shows in the output.
 

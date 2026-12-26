@@ -139,6 +139,6 @@ def _helpful(
     matches |= {number: "part" for number in answer.data["part"] if number not in matches}
     for number, candidate in enumerate(checked, 1):
         candidate["match"] = matches.get(number, "no")
-    ranked = [number for number in matches if number <= len(checked)]
-    ranked.sort(key=lambda number: matches[number] == "part")
-    return [checked[number - 1] for number in ranked]
+    in_answer_order = [checked[number - 1] for number in matches if number <= len(checked)]
+    helpful = [candidate for candidate in in_answer_order if candidate.get("match") in HELPFUL]
+    return sorted(helpful, key=lambda candidate: candidate.get("match") == "part")

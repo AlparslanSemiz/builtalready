@@ -18,7 +18,7 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
-from builtalready.core.result import Result, incomplete_reasons, not_found
+from builtalready.core.result import Result, not_found, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
@@ -217,7 +217,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
     total, absent = len(result["candidates"]), not_found(result)
     count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
-    hint = "--table: also open issues, owner, scorecard and sources"
+    hint = "--table: also open issues + PRs, owner, scorecard and sources"
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
     if unverified := result.get("unverified"):
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
@@ -242,7 +242,7 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     """Return the list (first `SHOWN` candidates, all with `everything`). An incomplete result
     says so in the first and, because the first may have scrolled away, in the last line."""
     screen = screen._replace(width=max(screen.width, NARROWEST))
-    reasons = sanitize("; ".join(incomplete_reasons(result)))
+    reasons = sanitize("; ".join(reasons_of(result)))
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]
     candidates = result["candidates"] if everything else result["candidates"][:SHOWN]

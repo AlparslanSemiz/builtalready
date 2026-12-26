@@ -53,7 +53,8 @@ A registry is known in several places. Search for `"hex"` to see an example of e
 2. which package a repository names (manifest, install command): `core/install`;
 3. the record of a package, and whether it points back to the repository: `sources/registries/registry_records.py`, unless
    deps.dev knows the registry;
-4. downloads and dependents by language: `SYSTEMS` in `sources/registries/ecosystems.py`;
+4. downloads and dependents by language: `SYSTEMS` in `sources/registries/ecosystems.py`; a registry with its own download
+   counts also in `DOWNLOADS` of `sources/registries/package_names.py`;
 5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`.
 
 ## A quick search
