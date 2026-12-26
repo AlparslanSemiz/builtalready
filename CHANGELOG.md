@@ -21,11 +21,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Go and Java tools showed the use of any of their packages, often 0 dependents: bbolt has 124,846. The most used one is read now.
 
 ### Changed
+- The plugin's reminder to note a choice comes once per search, not twice.
+- The documents, the skill and the MCP server give realistic times: a quick search 20-60 seconds, a deep one 2-4 minutes, and to
+  allow 10 minutes.
 - A quick search marks a tool whose known license contradicts a license rule of your `builtalready.toml` or a `--must`/`--must-not`:
   `license AGPL-3.0 contradicts your license condition`. The order stays.
 - When a need states conditions, a quick search no longer says "Does the job": the heading says that they are not checked.
 - `incomplete`, `incomplete_reasons` and `conditions_checked` stand before `candidates` in the JSON, so a cut output still has them.
-- A search without the local catalog says so, and how to build it, in the JSON too (`hints`). The lines below the list avoid internal words.
+- A search without the local catalog says so, and how to build it, in the JSON too (`hints`). The lines below
+  the list avoid internal words.
 
 ## [0.12.0] - 2026-12-26
 

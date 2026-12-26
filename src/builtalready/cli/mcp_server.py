@@ -89,8 +89,8 @@ def build() -> "MCPServer":
 
         need: one line with the job and its conditions, e.g. "self-hosted uptime monitor with
         alerts to Matrix, must not need Docker". deep: also search the web and let a judge prove
-        every condition with quotes (usually 2-4 minutes, up to 10 on a busy machine; a quick search usually takes 20-60
-        seconds)."""
+        every condition with quotes (usually 2-4 minutes, allow 10; a quick search takes usually
+        20-60 seconds)."""
         _check("need", need, "one line with the job and its conditions")
         token = threading.Event()
         with cancellable(token):  # the task copies the context

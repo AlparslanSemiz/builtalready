@@ -94,7 +94,7 @@ A quick search does not check conditions such as "without Docker"; it says so, a
 (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
-**Deep search** (2-4 minutes), before you build on something:
+**Deep search** (usually 2-4 minutes; allow 10 on a busy machine), before you build on something:
 
 ```sh
 builtalready --deep "feature flag service with SDKs, self-hosted"

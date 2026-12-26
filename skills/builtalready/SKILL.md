@@ -18,8 +18,8 @@ command per need, without loops or variables; several commands can run at the sa
 
 - Before every plan, new project, feature, service or dependency.
 - **Before code that adds a general ability, also in an existing file.** "Retry with growing waits", "cache for an hour",
-  "parse this format", "send a mail", "show a table": somebody maintains that already. One quick search per ability takes 20
-  seconds; hand-written versions cost bugs and upkeep.
+  "parse this format", "send a mail", "show a table": somebody maintains that already. One quick search per ability usually
+  takes 20-60 seconds; hand-written versions cost bugs and upkeep.
 - Not needed for logic that only this project has, for renaming, fixing or moving code, or when the standard library does
   it in a line or two.
 
@@ -30,16 +30,17 @@ command per need, without loops or variables; several commands can run at the sa
 2. **Then the parts** that are left (login, queue, search, editor, deployment …). `--deep` for what you will build on, quick
    search for small helpers. Put the project's conditions into the need: language, license, self-hosted, what must not be
    used. If the repository has a `builtalready.toml`, a deep search adds its language, platform and license rules; a quick
-   search only lists them (`defaults`), so repeat them in its need.
+   search only lists them (`defaults`) and marks a license that breaks the rules, so repeat them in its need.
 3. **Check that they fit together** (versions, language, data formats) with a small trial.
 4. **Connect them.** Our own code is glue. Write a part yourself only if nothing fits, and note in one sentence what you
    searched for and why nothing fit.
 
 ## Which mode
 
-- **Quick** (10-30 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.
-- **Deep** (1-4 min): `builtalready --deep "<need with conditions>" --json`, or name the conditions yourself:
-  `--job "<job>" --must "<condition>" --must-not "<exclusion>"`. Allow the command at least 5 minutes.
+- **Quick** (usually 20-60 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.
+- **Deep** (usually 2-4 min): `builtalready --deep "<need with conditions>" --json`, or name the conditions yourself:
+  `--job "<job>" --must "<condition>" --must-not "<exclusion>"`. Allow the command 10 minutes, or run it in the
+  background.
 - **Exit code 3 and a reason with "usage limit reached":** no model is free and the result is weak. Translate the need into
   2-5 English search words, ask two or three different ways with `--no-model`, check the READMEs yourself, and repeat
   important searches with `--deep` later.
@@ -49,7 +50,8 @@ command per need, without loops or variables; several commands can run at the sa
 `candidates` are ranked; look at the first three. Stars alone decide nothing: read `last_push`, `license`, `usage`,
 `listed_in` and `quality_notes` together. A tool that you know and miss in the list deserves its own search by name.
 `conditions_checked: false`: nobody checked the conditions in your need. Check them in the README, or repeat with `--deep`,
-before you build on the tool.
+before you build on the tool. If `hints` says that there is no local catalog, tell the user to run `builtalready setup` once.
+In a deep result a condition that starts with `not: ` is an exclusion: `met` means that the tool keeps it.
 
 | `judge.verdict` (deep) | What to do |
 |---|---|
