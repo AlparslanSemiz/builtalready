@@ -85,6 +85,7 @@ class Candidate(TextRow):
     monthly_downloads: NotRequired[int | None]
     total_downloads: NotRequired[int | None]  # crates.io counts in total, not per month
     dependents: NotRequired[int | None]  # repositories that depend on the package
+    usage_unread: NotRequired[bool]  # internal: the package facts could not be read (`ecosystems`)
     # (name, latest version) of the most downloaded package (`ecosyste.ms`)
     package: NotRequired[Sequence[str | None]]
     package_license: NotRequired[str]  # license of that package, for display only

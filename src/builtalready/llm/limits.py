@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 
 from builtalready.infra import disk_cache, paths
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.llm.codex_cli import OFF_SCHEMA
+from builtalready.llm.failures import OFF_SCHEMA
 from builtalready.llm.reset_time import MAX_S, parse_reset, quota_reset
 
 DEFAULT_S = 15 * 60  # seconds: a limit whose end cannot be read

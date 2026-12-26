@@ -63,6 +63,7 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
             # a source without a count does not take away the count of another one
             candidate.update({k: v for k, v in summary.items() if v is not None})
             releases.from_package(candidate, summary.get("last_release"))
+        candidate["usage_unread"] = package.exception() is not None
         if (count := _answer(lists, candidate, unavailable)) is not None:
             candidate["awesome"] = count
 

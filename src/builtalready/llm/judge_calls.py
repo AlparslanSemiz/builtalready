@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 
 from builtalready.core.result import Result
 from builtalready.infra import concurrency
-from builtalready.llm import calls, routing
+from builtalready.llm import calls, failures, routing
 
 VERSION = "2"  # part of the cache key; bump when the prompt changes
 TIMEOUT = 90  # seconds per call
@@ -24,13 +24,13 @@ SEARCHER = "codex"  # first family of the suggestion step (the searcher if unkno
 
 def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     """(families in order, Claude model). `BUILTALREADY_JUDGE_FAMILY` (codex | claude) means only
-    that one; otherwise `routing.in_order("judge", searcher)`: the searcher's opposite first,
-    then the other. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or the
+    that one; otherwise `routing.in_order("judge", searcher)`: a family that did not
+    search first. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or the
     default of the other calls."""
     choice = os.environ.get(ADAPTER)
     families = (
         (choice,)
-        if choice in routing.OPPOSITE
+        if choice in routing.JUDGE
         else routing.in_order("judge", set(searcher) or {SEARCHER})
     )
     return families, os.environ.get(MODEL) or calls.CLAUDE_MODEL
@@ -42,7 +42,7 @@ def searchers(result: Result) -> set[str]:
     if web := (result.get("web") or {}).get("family"):
         return set(web.split("+"))
     suggestion = (result.get("models") or {}).get("suggestion")
-    return {suggestion if suggestion in routing.OPPOSITE else SEARCHER}
+    return {suggestion if suggestion in routing.JUDGE else SEARCHER}
 
 
 def _model(family: str, model: str) -> str:
@@ -108,7 +108,7 @@ def _ask_together(
             answers.append(future.result())
         except calls.ModelUnavailable as error:
             failed.append(str(error))
-            if "time box" not in str(error):
+            if failures.TIME_BOX not in str(error):
                 again.append(text)
     return answers, failed, again
 

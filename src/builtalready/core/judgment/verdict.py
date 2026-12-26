@@ -14,9 +14,9 @@ from code, not from what the model says:
   search cannot prove absence; this is the honest answer. The line gives the judged, unproven
   (`unknown` label, up to 5 names), eliminated and not judged counts;
 - `inconclusive`: only when coverage is broken (`coverage`): a search source failed (scoring
-  sources do not count), the model was not used, the judge skipped candidates, or unreadable
-  READMEs and name guesses reach `UNREADABLE_RATIO`. One unreadable README or one unproven
-  candidate does not break coverage.
+  sources do not count), the model was not used, the judge skipped candidates, or too
+  much was unreadable (`UNREADABLE_RATIO`): of the READMEs and name guesses, or of the web finds.
+  One unreadable README or one unproven candidate does not break coverage.
 """
 
 from collections.abc import Collection
@@ -154,6 +154,8 @@ def coverage(result: Result, judged: int, pool_length: int, answer: Answer) -> l
     broken = [name for name in missing_sources(result) if name.split(" (")[0] not in SCORING]
     broken += [] if "model" in result["sources_checked"] else ["model"]
     broken += judge_gap(judged, pool_length)
+    if result.get("web", {}).get("incomplete") and "web" not in result["unavailable"]:
+        broken.append("web")  # it answered, but too many of its finds could not be checked
     unreadable = answer.readme_unreadable + answer.names_unreadable
     denominator = max(1, pool_length + answer.names_tried)
     if unreadable / denominator >= UNREADABLE_RATIO:

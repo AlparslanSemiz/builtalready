@@ -45,3 +45,10 @@ def test_a_commented_out_command_names_no_package_image_or_requirement():
     assert image_text.readme_references(readme) == []
     assert prerequisites.heavy("Requires Docker.\n") == ["Docker"]
     assert prerequisites.heavy(readme) == []
+
+
+def test_paragraphs_without_a_condition_word_are_left_out_of_a_long_readme():
+    """Also when there is room: they would be noise for the judge."""
+    parts = ["# tool", *(f"filler {i} " + "x" * 90 for i in range(20)), "runs offline"]
+    text = judging.focused_text("\n\n".join(parts), {"offline"}, most=1000, start=50)
+    assert "runs offline" in text and "filler" not in text

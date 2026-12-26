@@ -9,6 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.judgment import verdict
 from builtalready.core.result import incomplete_reasons
 from builtalready.core.view import json_view
 from builtalready.infra import net
@@ -359,3 +360,36 @@ def test_the_dropped_candidates_of_every_family_and_of_the_check_add_up():
     total = web_search._totals(infos, {"no url": 3, "not found": 1})
     assert total["failed"] == {"no url": 6, "unsafe": 1, "not found": 1}
     assert (total["call"], total["model_s"], total["raw"]) == (2, 3.0, 8)
+
+
+def _web_result(monkeypatch, packages):
+    finds = [
+        {"name": name, "registry": "npm", "seen_at": ["https://x.example"], "why": ""}
+        for name in packages
+    ]
+    monkeypatch.setitem(web_search.ASKERS, "codex", lambda *_: {"candidates": [CANDIDATE, *finds]})
+    result = factories.result(factories.candidate("o/z"))
+    web_search.add_web_candidates(result, "need", "codex")
+    return result
+
+
+@pytest.mark.usefixtures("web_network")
+def test_finds_that_could_not_be_checked_are_named_and_break_the_coverage(monkeypatch):
+    """They are not in the list: without this the result would say that the web has nothing."""
+    result = _web_result(monkeypatch, ["quota"])
+    assert "1 of 2 finds could not be checked" in result["web"]["note"]
+    assert any("web search incomplete" in reason for reason in incomplete_reasons(result))
+    assert "web" in verdict.coverage(result, 1, 1, verdict.Answer({}, 0, 0, 0))
+
+
+@pytest.mark.usefixtures("web_network")
+def test_a_made_up_find_or_one_unread_among_many_leaves_the_web_search_complete(monkeypatch):
+    made_up = _web_result(monkeypatch, ["made-up"])
+    assert not made_up["web"]["incomplete"] and "checked" not in made_up["web"]["note"]
+    many = [CANDIDATE | {"name": f"o/{i}"} for i in range(5)]
+    counts = {"fabricated": 0, "package_missing": 0, "unreadable": 1, "extra": 0}
+    info = {"duration_s": 1.0, "cache": False, "raw": 0, "failed": {}}
+    monkeypatch.setattr(web_search, "_call", lambda *_: ({"codex": ([], info)}, []))
+    monkeypatch.setattr(web_search.web_verify, "verify", lambda _: (many, dict(counts)))
+    web = web_search.generate("x", ("codex",))
+    assert not web["incomplete"] and "1 of 6 finds could not be checked" in web["note"]

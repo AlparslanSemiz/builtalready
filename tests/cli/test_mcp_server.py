@@ -47,6 +47,7 @@ def test_a_package_name_is_noted_through_the_server(tmp_path, monkeypatch):
         ((3, '{"incomplete": true}', "INCOMPLETE"), {"incomplete": True}),
         ((2, "", "usage: …\nerror: no search term"), {"error": "error: no search term"}),
         ((1, "", ""), {"error": "exit 1"}),
+        ((130, '{"half": 1', "stopped"), {"error": "stopped"}),
     ],
 )
 def test_an_incomplete_result_is_a_result_and_a_failure_is_one_line(monkeypatch, ended, expected):

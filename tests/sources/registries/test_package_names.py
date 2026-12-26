@@ -553,3 +553,15 @@ def test_download_counts_may_come_in_a_list(monkeypatch):
     for answer, count in (('[{"downloads": 7}]', 7), ("[]", None), ('{"downloads": 7}', None)):
         monkeypatch.setattr(package_names.remote_search, "read_https", lambda _, text=answer: text)
         assert package_names._downloads(item) == count
+
+
+def test_the_newest_stable_version_goes_by_its_date_not_by_its_text(monkeypatch):
+    versions = [
+        {"versionKey": {"version": "0.10.0"}, "publishedAt": "2026-05-01"},
+        {"versionKey": {"version": "0.9.0"}, "publishedAt": "2026-01-01"},
+        {"versionKey": {"version": "0.11.0a1"}, "publishedAt": "2026-06-01", "isDefault": True},
+    ]
+    monkeypatch.setattr(
+        deps_dev, "_package", lambda _s, _n, version=None: {"got": version, "versions": versions}
+    )
+    assert deps_dev.latest("pypi", "a")["got"] == "0.10.0"

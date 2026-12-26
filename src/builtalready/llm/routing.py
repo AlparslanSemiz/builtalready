@@ -17,33 +17,26 @@ from concurrent.futures import FIRST_COMPLETED, Future, wait
 from builtalready.core.result import Result
 from builtalready.infra import concurrency, errors
 from builtalready.infra.process import cancel, cancellable
-from builtalready.llm import gemini_cli, limits
+from builtalready.llm import failures, gemini_cli, limits
 
 FAMILIES = ("codex", "claude")  # order for the suggestion and the quick web search
 RESERVE = "gemini"  # suggestions only, when both families fail (why: `gemini_cli`)
 BINARIES = {"codex": "codex", "claude": "claude", RESERVE: gemini_cli.BINARY}  # the CLI of each
-OPPOSITE = {"codex": "claude", "claude": "codex"}
 JUDGE = ("claude", "codex")  # judge order when both families searched
 LATENESS = 150  # seconds; in a paired run the late family is dropped then
-TEMP = "called a tool"  # a passing error: the same prompt usually works the second time
 
 
 def in_order(step: str, searcher: Iterable[str] = ()) -> tuple[str, ...]:
     """The step's families in order: Codex then Claude for suggestion and web (then the reserve
-    for the suggestion, if it is installed); for the judge the searcher's opposite first, then the
-    `JUDGE` order."""
+    for the suggestion, if it is installed); for the judge the `JUDGE` order, families that
+    searched last."""
     reserve = os.environ.get("BUILTALREADY_RESERVE") != "0" and gemini_cli.is_installed()
     if step == "suggestion" and reserve:
         return (*FAMILIES, RESERVE)
     if step != "judge":
         return FAMILIES
-    searcher = set(searcher)
-    opposites = [
-        OPPOSITE[family]
-        for family in sorted(searcher)
-        if family in OPPOSITE and OPPOSITE[family] not in searcher
-    ]
-    return tuple(dict.fromkeys([*opposites, *JUDGE]))
+    searched = set(searcher)
+    return tuple(sorted(JUDGE, key=lambda family: family in searched))
 
 
 def who(step: str) -> tuple[list[str], str]:
@@ -63,8 +56,8 @@ def attempt[T](
     """Try the families in order, skipping full ones (but a full family's hourly probe goes
     through, `limits.claim`; its answer lifts the marker if it came from the provider:
     `provided`, default yes. A cached answer still uses up that hour's probe). If all fail and
-    the last failure is a passing one (`TEMP`: the model tried to call a tool, the answer was
-    dropped), that family gets one more try. Return (answer, family, "family: reason" notes);
+    the last failure is a passing one (`CALLED_A_TOOL`: the model tried it, the answer
+    was dropped), that family gets one more try. Return (answer, family, "family: reason" notes);
     raise `error_type` with all reasons if it still fails."""
     failed: list[str] = []
 
@@ -85,7 +78,7 @@ def attempt[T](
             return answer, family, failed
     last = next((name for name in reversed(families) if not limits.is_skipped(name)), None)
     own = next((note for note in reversed(failed) if note.startswith(f"{last}: ")), "")
-    if last and TEMP in own and (answer := one(last)) is not None:
+    if last and failures.CALLED_A_TOOL in own and (answer := one(last)) is not None:
         return answer, last, failed
     raise error_type("; ".join(failed) or "no family")
 

@@ -8,6 +8,7 @@ import pytest
 
 from builtalready.core.judgment import evidence, judging, verdict
 from builtalready.core.need import spec_rules
+from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import one_query
 from builtalready.sources import extra_evidence
@@ -354,3 +355,21 @@ def test_the_note_counts_only_the_conditions_that_the_second_look_proved(with_mo
     answer = {"items": [{"id": 1, "checks": [], "why": "w"}]}
     _, note = second_look.run(s, conditions_, judgment, lambda _prompt: answer)
     assert note.startswith("second look: 1 candidates, 0 conditions proven")
+
+
+_NO_PROOF = {"checks": [], "why": ""}
+
+
+def test_the_result_does_not_claim_a_readme_that_could_not_be_read(monkeypatch):
+    def refused(*_, **__):
+        raise Unavailable("403")
+
+    monkeypatch.setattr(second_look.remote_search, "read_github", refused)
+    monkeypatch.setattr(second_look.extra_evidence, "documentation", lambda *_: {})
+    (read,) = second_look._with_full_text([factories.candidate("o/a", judge_readme="intro")], [])
+    assert read["judge_readme"] == "intro" and read["full_readme"] is False
+    every = [judging.job_condition({"job": "Lint."}, "lint", job_assumed=False)]
+    judgment = verdict.Judgment({}, {"o/a": {1: "unknown"}})
+    asked = second_look.Asked([1], every, every)
+    second_look._take_answer(row := {"name": "o/a"}, (read, _NO_PROOF), asked, judgment)
+    assert row["full_readme"] is False

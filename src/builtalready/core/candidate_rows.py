@@ -141,11 +141,21 @@ def fill(kept: Candidate, other: Candidate) -> None:
             row[field] = value
 
 
+def _is_another_package(kept: Candidate, other: Candidate) -> bool:
+    """Tell whether two rows of one name are packages of two registries, not one repository."""
+    registries = {kept.get("ecosystem"), other.get("ecosystem")} - {None}
+    return not is_repo(kept["name"]) and len(registries) > 1
+
+
 def add_candidates(candidates: dict[str, Candidate], new: Iterable[Candidate], source: str) -> None:
     """Add candidates, one row per repository (case-insensitive): sources merge, known values
-    replace "?", texts and package lists merge."""
+    replace "?", texts and package lists merge. A row is known by its name, so of two packages of
+    the same name in different registries, both without a repository, only the first stays; the
+    other one's facts are not mixed into it."""
     for candidate in new:
         kept = candidates.setdefault(candidate["name"].lower(), candidate)
+        if _is_another_package(kept, candidate):
+            continue
         if kept is not candidate and "rrf" in candidate:
             kept["rrf"] = kept.get("rrf", 0.0) + candidate["rrf"]  # source ranks add up
         fill(kept, candidate)

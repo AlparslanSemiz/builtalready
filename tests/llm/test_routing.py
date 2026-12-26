@@ -258,3 +258,8 @@ def test_a_time_just_before_midnight_has_passed_just_after_it():
     now = datetime(2026, 12, 17, 0, 1, tzinfo=LOCAL)
     assert limits.parse_reset("resets 11:58pm", now) == now + timedelta(minutes=1)
     assert limits.parse_reset("resets 11:50pm", now) == now.replace(hour=23, minute=50)
+
+
+def test_a_leap_day_that_the_next_year_has_not_is_no_time():
+    now = datetime(2028, 3, 1, 12, 0, tzinfo=UTC)
+    assert limits.parse_reset("try again at Feb 29th 9:30 AM", now) is None

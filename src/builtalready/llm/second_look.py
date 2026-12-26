@@ -84,7 +84,8 @@ def _with_full_text(
     """Copies of the candidates with what the judge reads this time: the parts of the full README
     and of the documentation around the words of the asked conditions."""
     terms = {word for condition in asked for word in evidence.meaningful(condition["text"])}
-    readmes = {candidate["name"]: full_readme(candidate) for candidate in selected}
+    read = {candidate["name"]: _read_readme(candidate) for candidate in selected}
+    readmes = {row["name"]: read[row["name"]] or _intro(row) for row in selected}
     docs = extra_evidence.documentation(selected, readmes)
     return [
         {
@@ -94,6 +95,7 @@ def _with_full_text(
             ),
             "judge_readme": judging.focused_text(readmes[candidate["name"]], terms),
             "readme_max": judging.FULL_README,
+            "full_readme": read[candidate["name"]] is not None,
         }
         for candidate in selected
     ]
@@ -125,7 +127,7 @@ def _take_answer(
     )
     labels[name] = judging.label(asked.every, mine, original["disputed"])
     original["judge"] = f"{labels[name][0]}: {' '.join(item['why'].split())[:100]}"
-    original["full_readme"] = True
+    original["full_readme"] = candidate.get("full_readme", False)
     original["evidence"] = proof.merge(
         original.get("evidence", []),
         proof.of(candidate, asked.conditions, item["checks"], fresh),
@@ -228,7 +230,17 @@ def _merged_state(first: evidence.State, new: evidence.State, condition_no: int)
 
 def full_readme(candidate: Candidate) -> str:
     """The candidate's full README (read once per run); the first-look intro if unreadable."""
+    return _read_readme(candidate) or _intro(candidate)
+
+
+def _read_readme(candidate: Candidate) -> str | None:
+    """The full README, or None if it cannot be read."""
     try:
         return remote_search.read_github(f"repos/{candidate['name']}/readme", raw=True)
     except errors.ERRORS:
-        return str(candidate.get("judge_readme") or "")
+        return None
+
+
+def _intro(candidate: Candidate) -> str:
+    """What the first look read."""
+    return str(candidate.get("judge_readme") or "")

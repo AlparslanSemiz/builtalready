@@ -334,3 +334,11 @@ def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):
     monkeypatch.setattr(fresh_builder, "UNPACKED_MAX", 50)
     with pytest.raises(Unavailable, match="exceeds"):
         fresh_builder._fresh_part(0, 10)
+
+
+def test_the_latest_snapshot_is_noted_whatever_the_order_of_the_rows():
+    row = "{}\tx\t\t12\tmit\tGo\t2026-11-01\t0\t{}"
+    lines = [row.format("n/a", "2026-11-19 09:00:00"), row.format("n/b", "2026-11-18 01:00:00")]
+    metadata = {}
+    assert len(list(fresh_builder.fresh_rows("\n".join(lines) + "\n", set(), metadata))) == 2
+    assert metadata["last_snapshot"] == "2026-11-19 09:00:00"

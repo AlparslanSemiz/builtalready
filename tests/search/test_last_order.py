@@ -63,3 +63,21 @@ def test_a_row_the_last_order_moves_up_from_beyond_the_live_read_is_read_then(
     assert len(call) == 1 and '"r0"' not in call[0] and '"gone"' in call[0]
     assert [c["name"] for c in result["candidates"]] == [c["name"] for c in rows]
     assert result["not_found"] == ["o/gone"]
+
+
+def test_a_joined_formula_does_not_make_the_same_rows_be_asked_again(monkeypatch):
+    asked, joins = [], []
+
+    def one_row(rows, _built):
+        joins.append(len(rows))
+        return rows[:-1] if len(joins) == 1 else rows
+
+    monkeypatch.setattr(last_order.brew_search, "one_row", one_row)
+    monkeypatch.setattr(last_order.enrich, "was_read", lambda _name: True)
+    monkeypatch.setattr(last_order.deps_dev, "score_all", lambda *_: None)
+    monkeypatch.setattr(
+        last_order.package_names, "add", lambda rows, _: asked.extend(row["name"] for row in rows)
+    )
+    rows = [*(_row(f"o/small{i}", 1) for i in range(60)), _row("o/popular", 9000)]
+    last_order.apply({"candidates": rows, "unavailable": {}}, depsdev=True)
+    assert len(joins) == 2 and asked == ["o/popular"]

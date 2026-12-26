@@ -53,7 +53,7 @@ def parse(data: dict[str, Any]) -> tuple[list[WebCandidate], dict[str, int]]:
     """Return candidates from schema-valid model output (same names and their URLs merge) and
     drop counts: `no_url` (no valid https URL) and `form` (name does not fit the registry)."""
     dropped = {"no_url": 0, "form": 0}
-    candidates: dict[str, WebCandidate] = {}
+    candidates: dict[tuple[str, str], WebCandidate] = {}
     for item in data.get("candidates", []):
         record = item.get("registry") if item.get("registry") in RECORDS else "other"
         urls = [url for url in map(_url, item.get("seen_at") or []) if url]
@@ -64,26 +64,32 @@ def parse(data: dict[str, Any]) -> tuple[list[WebCandidate], dict[str, int]]:
             dropped["form"] += 1
             continue
         candidate = candidates.setdefault(
-            name.lower(),
+            (record, name.lower()),
             {"name": name, "record": record, "urls": [], "reason": _reason(item.get("why"))},
         )
         candidate["urls"] = list(dict.fromkeys([*candidate["urls"], *urls]))[:URL_MAX]
     return list(candidates.values()), dropped
 
 
+def _key(candidate: WebCandidate) -> str:
+    """The registry and the name: `slugify` on PyPI and on npm are two tools."""
+    return f"{candidate['record']}:{candidate['name'].lower()}"
+
+
 def merge(*families: list[WebCandidate]) -> list[WebCandidate]:
-    """Merge the families' candidates into one list: each name once (URLs merge). Names in more
-    lists (families) come first; ties follow RRF (`ranking.rrf_order`; one list stays as it is)."""
+    """Merge the families' candidates into one list: each name of a registry once (URLs
+    merge). Names in more lists (families) come first; ties follow RRF (`ranking.rrf_order`; one
+    list stays as it is)."""
     result: dict[str, WebCandidate] = {}
     appearances: Counter[str] = Counter()
     for family in families:
         for candidate in family:
-            key = candidate["name"].lower()
+            key = _key(candidate)
             appearances[key] += 1
             merged = result.setdefault(key, dict(candidate))
             merged["urls"] = list(dict.fromkeys([*merged["urls"], *candidate["urls"]]))[:URL_MAX]
-    order = rrf_order([[candidate["name"].lower() for candidate in family] for family in families])
-    return [result[name] for name in sorted(order, key=lambda name: -appearances[name])]
+    order = rrf_order([[_key(candidate) for candidate in family] for family in families])
+    return [result[key] for key in sorted(order, key=lambda key: -appearances[key])]
 
 
 def table_section(web: Web) -> str:

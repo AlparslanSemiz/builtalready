@@ -121,11 +121,11 @@ def _on_date(clock: re.Match[str], local: datetime, hour: int, minute: int) -> d
     try:
         year = int(clock["year"] or local.year)
         named = local.replace(year, month, int(clock["day"]), hour, minute, 0, 0)
-    except ValueError:
+        if clock["year"] or named > local:
+            return named
+        return named.replace(year=named.year + 1)
+    except ValueError:  # no such day, or a Feb 29 that the next year has not
         return None
-    if clock["year"] or named > local:
-        return named
-    return named.replace(year=named.year + 1)
 
 
 def _zone(name: str | None) -> tzinfo | None:

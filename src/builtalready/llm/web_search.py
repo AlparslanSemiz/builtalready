@@ -30,13 +30,14 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from builtalready.core.judgment.verdict import UNREADABLE_RATIO
 from builtalready.core.need.spec_rules import FORM_TEXT
 from builtalready.core.result import Result
 from builtalready.core.selection import ranking, web_candidates
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.infra.sandbox import SandboxError
-from builtalready.llm import calls, launcher, limits, routing
+from builtalready.llm import calls, failures, launcher, limits, routing
 from builtalready.llm.claude_cli import ModelError
 from builtalready.sources import web_verify
 from builtalready.sources.local import hub_index
@@ -146,7 +147,7 @@ def _claude(prompt: str, seconds: float) -> dict:
     if outside := set(runner.measurement[-1].get("read") or []) - {
         f"<{tool}>" for tool in WEB_TOOLS
     }:
-        raise WebUnavailable(f"called a tool other than web: {sorted(outside)[:3]}")
+        raise WebUnavailable(f"{failures.CALLED_A_TOOL} other than web: {sorted(outside)[:3]}")
     return data
 
 
@@ -224,21 +225,25 @@ def _provided(answer: tuple[list[web_candidates.WebCandidate], dict[str, Any]]) 
 
 def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[str, Any]:
     """Web candidates: one call per family (`_call`), the merged list verified once. Returns
-    the family (both: "claude+codex"), candidates, counters, duration, note and `incomplete`
-    (always False: a family answers or `WebUnavailable` is raised)."""
+    the family (both: "claude+codex"), candidates, counters, duration, note and `incomplete`: too
+    many finds could not be checked (`UNREADABLE_RATIO`, as for READMEs). They are not in the
+    list, so without this their absence would look like "nothing found"."""
     start = time.monotonic()
     ready, failed_family = _call(order, prompt, paired)
     in_order = [ready[family] for family in order if family in ready]
     verified, counts = web_verify.verify(
         web_candidates.merge(*(candidates for candidates, _ in in_order))
     )
+    unread, checked = counts["unreadable"], len(verified) + sum(counts.values()) - counts["extra"]
     state = _totals([info for _, info in in_order], dict(counts))
     state["family"] = "+".join(sorted(ready))
     note = f"{state['family']}, " + ("concurrent" if len(ready) > 1 else "single call")
     note += f"; failed: {'; '.join(failed_family)}" if failed_family else ""
+    note += f"; {unread} of {checked} finds could not be checked" if unread else ""
     state["duration_s"] = round(time.monotonic() - start, 1)
     state["failed_family"] = failed_family
-    return state | {"candidates": verified, "incomplete": False, "note": note}
+    incomplete = unread > 0 and unread / checked >= UNREADABLE_RATIO
+    return state | {"candidates": verified, "incomplete": incomplete, "note": note}
 
 
 def _totals(infos: list[dict[str, Any]], dropped: dict[str, int]) -> dict[str, Any]:

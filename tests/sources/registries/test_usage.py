@@ -47,3 +47,7 @@ def test_the_list_count_stays_when_the_package_cannot_be_read(monkeypatch):
     row = _npm_row()
     ecosystems.add_package_facts([row], unavailable := {})
     assert row["awesome"] == 2 and list(unavailable) == [f"ecosyste.ms/{row['name']}"]
+    assert row["usage_unread"]
+    monkeypatch.setattr(remote_search, "fetch", lambda _address: "[]")
+    ecosystems.add_package_facts([row], {})  # asked again: there is no package
+    assert not row["usage_unread"]

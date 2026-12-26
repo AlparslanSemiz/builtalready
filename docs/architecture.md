@@ -70,6 +70,22 @@ finds in `result["web"]["candidates"]` have no measures, so filter them by the n
 2. Its text in the row `quality_notes` of `docs/json-output.md`, and a changelog line.
 3. Each warning costs points, so it changes the order: measure before and after, see [evaluation.md](evaluation.md).
 
+### Adding a model provider
+
+1. An adapter like `llm/gemini_cli.py` (the shortest one): it starts the provider's own CLI in an empty directory with a minimal
+   environment and gives the answer or a reason. `llm/failures.py` holds the words of a reason that decide what happens next.
+2. Its question function in `calls.asker`; its CLI in `routing.BINARIES`.
+3. Where it stands: `routing.FAMILIES` (suggestions, quick web search) and `routing.JUDGE`. The judge prefers a family that did
+   not search. Only if it can search the web safely: `web_search.ASKERS`.
+4. How it says that a usage limit is reached: a message in `tests/llm/test_limits.py`, and `llm/limits.py` if it is not read.
+5. The documents: [configuration.md](configuration.md), and `SECURITY.md` for what is sent to it.
+
+### Adding a place beside GitHub
+
+Finding tools on GitLab, for example, is not one more source: a name `owner/name` means GitHub everywhere (`candidate_rows.is_repo`
+decides it), and such a row is read there. The row needs its forge first, then a reader of its measures next to `sources/enrich.py`.
+Please open an issue before you start; [ROADMAP.md](../ROADMAP.md) says when it is worth it.
+
 ### Adding a package registry
 
 1. Its name: `Manager` in `core/output_types.py` and `data/schemas/output.json`. Take the name that ecosyste.ms and deps.dev use

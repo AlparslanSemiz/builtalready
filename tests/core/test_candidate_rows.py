@@ -83,3 +83,20 @@ def test_the_texts_of_two_sources_are_joined_once():
 def test_a_measure_that_github_leaves_out_is_unknown_and_not_zero():
     row = candidate_rows.candidate_from_repo({"full_name": "o/r"})
     assert (row["stars"], row["open_issues"], row["last_push"]) == ("?", "?", "?")
+
+
+def test_packages_of_one_name_in_two_registries_do_not_mix():
+    npm = factories.candidate("same", sources=[], ecosystem="npm", text="for the browser")
+    crate = factories.candidate("same", sources=[], ecosystem="cargo", text="for embedded")
+    rows = {}
+    candidate_rows.add_candidates(rows, [npm], "npm")
+    candidate_rows.add_candidates(rows, [crate], "crates.io")
+    assert rows["same"]["text"] == "for the browser" and rows["same"]["sources"] == ["npm"]
+
+
+def test_one_repository_found_through_two_registries_stays_one_row():
+    rows = {}
+    for system in ("npm", "cargo"):
+        row = factories.candidate("o/r", sources=[], ecosystem=system)
+        candidate_rows.add_candidates(rows, [row], system)
+    assert rows["o/r"]["sources"] == ["npm", "cargo"]

@@ -18,6 +18,13 @@ def last_date(candidate: Candidate) -> date | None:
     return latest(candidate.get("last_release"), candidate.get("last_push"))
 
 
+def is_usage_unread(candidate: Candidate) -> bool:
+    """Tell whether the package facts could not be read and no other source gave a count: then
+    nobody knows whether the tool is used, which is not the same as "not used"."""
+    counts = (candidate.get("monthly_downloads"), candidate.get("dependents"))
+    return bool(candidate.get("usage_unread")) and not any(isinstance(n, int) for n in counts)
+
+
 def is_listed(candidate: Candidate) -> bool:
     """Tell whether somebody else names or packages the tool: a curated list, a Homebrew formula,
     another packager or a text about needs. `selection.use_order` counts these signs too."""
@@ -36,7 +43,8 @@ def is_listed(candidate: Candidate) -> bool:
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
     """Return notes that push a candidate down without eliminating it: archived, no update for 2
     years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents, not
-    `is_listed`), a retired latest version (Hex) or a discontinued package (pub.dev).
+    `is_listed`; not if its use is unread), a retired latest version (Hex) or a
+    discontinued package (pub.dev).
 
     A new note changes the order too: each one costs `ranking.NOTE_PENALTY` points. Add it to
     `NEGLECTED` only if it means that nobody uses or maintains the tool."""
@@ -44,13 +52,16 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     stars = candidate.get("stars")
     counts = (candidate.get("monthly_downloads"), candidate.get("dependents"))
     is_used = any(isinstance(count, int) and count > 0 for count in counts) or is_listed(candidate)
+    is_unused = (
+        isinstance(stars, int) and stars < 20 and not (is_used or is_usage_unread(candidate))
+    )
     checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         # GitHub did not detect one; that does not mean there is none
         ("no license detected", candidate.get("license") == "none"),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
-        ("no sign of use", isinstance(stars, int) and stars < 20 and not is_used),
+        ("no sign of use", is_unused),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
     ]

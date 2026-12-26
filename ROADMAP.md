@@ -18,7 +18,8 @@ not taken are in [docs/decisions.md](docs/decisions.md). A miss in real use is f
       (5.7 % of all rows, none in a first ten); the catalog's GitHub description would replace nearly all of them
 - [ ] No gap stays silent and no install name is dead: disabled Homebrew formulae carry no flag in the index, and a
       documentation page that could not be read in a judged search is not named in the result
-- [ ] Small known defects, none seen in real use: a child process that starts in the same instant as a stop signal can
+- [ ] Small known defects, none seen in real use: of two packages with one name in npm and crates.io, both without a
+      repository, only the first is listed; a child process that starts in the same instant as a stop signal can
       survive; Ctrl-\ leaves child processes running; an uncompressed catalog answer
       that is cut exactly at a line end replaces the stored file; a truncated part of the semantic index stops its build
       instead of being fetched again; "no telemetry and no tracking" stays unknown for "no tracking" (the safe side)

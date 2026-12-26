@@ -84,3 +84,10 @@ def test_an_unconfirmed_package_is_no_sign_of_use():
     package = {"manager": "npm", "name": "x", "confirmed_by": None}
     tool = candidate(**GOOD | {"stars": 3, "packages": [package], "listed_in": 0, "recipes": []})
     assert quality.quality_notes(tool, TODAY) == ["no sign of use"] and is_little_used(tool)
+
+
+def test_use_that_could_not_be_read_is_not_called_no_use():
+    unread = candidate(**GOOD | {"stars": 3, "usage_unread": True})
+    assert quality.quality_notes(unread, TODAY) == [] and not is_little_used(unread)
+    known = unread | {"dependents": 0}  # another source gave the count
+    assert quality.quality_notes(known, TODAY) == ["no sign of use"] and is_little_used(known)

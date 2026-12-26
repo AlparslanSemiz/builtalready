@@ -16,6 +16,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The README is shorter; what the plugin, the skill, `init` and the MCP server do for coding agents is in `docs/agents.md`.
 
 ### Fixed
+- Web finds that could not be checked (GitHub refused, say) are named, and too many of them make the result incomplete. Before,
+  they vanished and the result could say that there is no such tool.
+- A small tool whose downloads could not be read is no longer marked `no sign of use` and moved down: unknown is not unused.
+- `slugify` on PyPI and `slugify` on npm are two web finds; the second one was lost. Two packages of one name in npm and
+  crates.io no longer mix their descriptions.
+- `full_readme` is true only if the full README was really read.
 - Several searches at once lose fewer GitHub results. When other processes had used up the 30 searches a minute, every
   call slept 30 seconds, whatever the reset time, and sleeps at the same time were added up until the wait budget was gone. Now
   the reset time is read and a search waits for it once. Six processes with 8 calls each: 20 of 48 calls lost before (with 20 of 30 left at the

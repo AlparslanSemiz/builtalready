@@ -65,3 +65,10 @@ def test_merge_puts_names_in_two_lists_first_then_follows_rrf():
     combined = web_candidates.merge([*list_("a"), shared], [*list_("b"), shared])
     assert [a["name"] for a in combined[:3]] == ["o/shared", "a/0", "b/0"]  # 3rd by RRF alone
     assert web_candidates.merge(list_("a")) == list_("a")  # one list stays as it is
+
+
+def test_one_name_in_two_registries_is_two_tools():
+    data = {"candidates": [_candidate("slugify", "pypi"), _candidate("slugify", "npm")]}
+    found, _ = web_candidates.parse(data)
+    assert [tool["record"] for tool in found] == ["pypi", "npm"]
+    assert len(web_candidates.merge(found[:1], found[1:])) == 2

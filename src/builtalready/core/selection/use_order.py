@@ -11,7 +11,7 @@ penalty. Only the order changes; the row's own stars and usage show why it stand
 from datetime import date
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.quality import is_listed
+from builtalready.core.quality import is_listed, is_usage_unread
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
@@ -30,7 +30,8 @@ def is_little_used(candidate: Candidate) -> bool:
     """Tell whether a repository has a known number of stars under `STARS` and no other sign of
     use: enough monthly downloads or dependents, or somebody else names it (`quality.is_listed`).
     The crate floor applies to a crate's row even when its larger download count came from npm or
-    PyPI (`package_names` keeps the larger number); that errs on the side of "used"."""
+    PyPI (`package_names` keeps the larger number); that errs on the side of "used", as does a
+    row whose use could not be read."""
     stars = _number(candidate.get("stars"))
     if stars is None or stars >= STARS:
         return False
@@ -39,7 +40,7 @@ def is_little_used(candidate: Candidate) -> bool:
         _count(candidate, "monthly_downloads") >= least
         or _count(candidate, "dependents") >= DEPENDENTS
     )
-    return not (is_used or is_listed(candidate))
+    return not (is_used or is_listed(candidate) or is_usage_unread(candidate))
 
 
 def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate]:
