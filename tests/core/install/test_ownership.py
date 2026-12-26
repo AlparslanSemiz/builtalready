@@ -4,9 +4,10 @@ import time
 
 import pytest
 
-from builtalready.core.install import ownership, package_mentions
+from builtalready.core.install import install_options, ownership, package_mentions
 from builtalready.core.install.ownership import Stated
 from builtalready.core.texts import repo_files
+from tests import factories
 
 PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
 
@@ -304,3 +305,19 @@ def test_parts_of_one_scope_that_the_readme_only_lists_are_not_the_package():
     assert names(f"npm install {parts[2]}\n{table}")[0] == parts[2]
     assert names(table, "clauderic/dom") == ["@dnd-kit/dom"]
     assert names(table + _badges("dnd-kit")) == ["dnd-kit"]  # other names stay
+
+
+def test_joined_short_options_give_their_value_to_the_last_one():
+    words = ["-Ur", "requirements.txt", "requests"]
+    assert list(install_options.arguments("pypi", words)) == ["-Ur", "requests"]
+
+
+def test_the_package_lines_show_the_first_three_candidates():
+    packages = [{"manager": "pypi", "name": "x", "confirmed_by": "manifest"}]
+    rows = [factories.candidate(f"o/a{i}", packages=packages) for i in range(4)]
+    shown = ownership.lines(rows)[2:]
+    assert [line.split(":")[0] for line in shown] == ["- o/a0", "- o/a1", "- o/a2"]
+
+
+def test_a_long_option_is_not_read_as_joined_short_options():
+    assert list(install_options.arguments("pypi", ["--pre", "requests"])) == ["--pre", "requests"]

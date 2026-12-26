@@ -94,3 +94,8 @@ def test_a_dead_row_keeps_the_place_that_the_demotion_gave_it():
     small = _row("small-yes", "yes", 3)
     rows = [small, *live_yes[1:], *parts[:5], archived, parts[5]]
     assert _names(rows)[4:6] == ["small-yes", "part0"] and _names(rows)[10] == "archived-yes"
+
+
+def test_one_homebrew_install_is_already_a_sign_of_use():
+    assert not use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=1))
+    assert use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=0))

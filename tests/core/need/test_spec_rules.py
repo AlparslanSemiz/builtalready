@@ -116,3 +116,12 @@ def test_excluded_language_does_not_also_become_a_language_condition():
         {"job": "type checker", "language": language | {"value": "Go"}, "must_not": excluded}, None
     )
     assert ("must", "written in Go") in [(k["kind"], k["text"]) for k in spec_rules.conditions(a)]
+
+
+def test_an_assumed_language_that_is_also_excluded_is_dropped():
+    model = MODEL | {
+        "language": {"value": "Python", "origin": "assumed"},
+        "must_not": [{"text": "anything written in Python", "origin": "stated"}],
+    }
+    texts = [entry["text"] for entry in spec_rules.conditions(spec_rules.merge(model, None))]
+    assert "anything written in Python" in texts and "written in Python" not in texts

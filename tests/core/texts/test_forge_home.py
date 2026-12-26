@@ -3,9 +3,11 @@
 import pytest
 
 from builtalready.core import safe_text
+from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.texts import forge_home
 from builtalready.core.view import json_view, render
+from tests import factories
 
 
 @pytest.mark.parametrize(
@@ -113,12 +115,8 @@ def test_every_character_an_address_may_have_needs_no_escaping():
         assert safe_text.cell(char) == safe_text.free_text(char) == char
 
 
-def _repo(name: str, description: str, homepage: str, archived: bool = False) -> dict:
-    return empty_candidate(name, f"https://github.com/{name}") | {
-        "description": description,
-        "homepage": homepage,
-        "archived": archived,
-    }
+def _repo(name: str, description: str, homepage: str, archived: bool = False) -> Candidate:
+    return factories.candidate(name, description=description, homepage=homepage, archived=archived)
 
 
 def test_home_needs_an_archived_or_mirror_repository_with_a_forge_homepage():

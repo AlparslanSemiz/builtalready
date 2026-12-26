@@ -139,3 +139,8 @@ def test_negative_condition_markers():
 )
 def test_a_condition_word_counts_only_as_a_whole_word(need, stated):
     assert query_conditions.states_condition(need) is stated
+
+
+def test_a_word_of_six_letters_with_a_turkish_suffix_is_not_english():
+    assert query_conditions.is_non_english("find evleri on a map")
+    assert not query_conditions.is_non_english("find homes on a map")

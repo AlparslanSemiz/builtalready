@@ -2,6 +2,8 @@
 
 import re
 
+import pytest
+
 from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search
 from builtalready.core.install.brew_search import BrewRecord
@@ -108,3 +110,30 @@ def test_a_formula_row_before_its_repository_row_leaves_and_the_repository_keeps
     )
     found = brew_search.one_row([formula, other, repo], {"npm:a": ["a", "a@1"]})
     assert found == [other, repo] and repo["packages"][0]["name"] == "a"
+
+
+@pytest.mark.parametrize(
+    ("url", "package"),
+    [
+        ("https://registry.npmjs.org/likec4/-/likec4-1.0.0.tgz", "npm:likec4"),
+        ("https://registry.npmjs.org/@Scope/Tool/-/Tool-1.0.0.tgz", "npm:@scope/tool"),
+        ("https://registry.npmjs.org/likec4", None),
+        ("https://files.pythonhosted.org/packages/ab/cd/My_Tool-1.2.tar.gz", "pypi:my-tool"),
+        ("https://pypi.org/packages/source/x/xkcd/xkcd-2.0.zip", "pypi:xkcd"),
+        ("https://pypi.org/simple/xkcd/xkcd-2.0.zip", None),
+        ("https://static.crates.io/crates/RipGrep/ripgrep-14.0.0.crate", "cargo:ripgrep"),
+        ("http://static.crates.io/crates/ripgrep/ripgrep-14.0.0.crate", None),
+        ("https://x.dev/tool-1.0.tar.gz", None),
+        (None, None),
+    ],
+)
+def test_the_release_file_of_a_formula_names_its_registry_package(url, package):
+    assert brew_search.source_package(url) == package
+
+
+@pytest.mark.parametrize(("terms", "hits"), [(["pdf", "a", "b"], 1), (["pdf", "a", "b", "c"], 0)])
+def test_a_long_query_needs_two_matching_terms(terms, hits):
+    records = [BrewRecord("pdfx", "pdf", None, 1, "formula", None)]
+    records += [BrewRecord(f"n{i}", "a b c", None, 1, "formula", None) for i in range(30)]
+    found = brew_search.search_local(records, [{term} for term in terms], max_=50)
+    assert sum(record.name == "pdfx" for _, record in found) == hits

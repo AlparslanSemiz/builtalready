@@ -5,6 +5,7 @@ import pytest
 
 from builtalready.core import candidate_rows
 from builtalready.core.texts import linked_tools, package_records
+from tests import factories
 
 
 def _row(title, description="", link="https://x.dev"):
@@ -67,3 +68,13 @@ def test_package_summary_takes_the_newest_release_and_crate_monthly_downloads():
         {"name": "x", "recent_downloads": 30}, lambda _address: None
     )
     assert crate["monthly_downloads"] == 10
+
+
+def test_the_texts_of_two_sources_are_joined_once():
+    kept, other = (
+        factories.candidate(text="tmux source code"),
+        factories.candidate(text="multiplexer"),
+    )
+    candidate_rows.merge_texts(kept, other)
+    candidate_rows.merge_texts(kept, other)
+    assert kept.get("text") == "tmux source code multiplexer"

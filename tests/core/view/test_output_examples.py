@@ -12,7 +12,7 @@ from builtalready.core.view import json_view
 from builtalready.llm import judge
 from tests.output_schema import PUBLISHED, problems
 
-OUTPUTS = Path(__file__).parents[1] / "data" / "output"
+OUTPUTS = Path(__file__).parents[2] / "data" / "output"
 
 
 def _read(name: str) -> Any:

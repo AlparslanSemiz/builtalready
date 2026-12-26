@@ -10,16 +10,16 @@ import sys
 
 import pytest
 
-from builtalready.core import candidate_rows
 from builtalready.eval import arms
 from builtalready.llm import expansion
 from builtalready.sources.local import catalog_names
+from tests import factories
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
 
 
 def candidate(name):
-    return candidate_rows.empty_candidate(name, "") | {"sources": ["hn"]}
+    return factories.candidate(name, url="", sources=["hn"])
 
 
 def scan_log(calls):

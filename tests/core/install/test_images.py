@@ -367,3 +367,16 @@ def test_hostile_texts_take_linear_time(shape):
     for read in READS.values():
         small, large = (_seconds(read, HOSTILE[shape](n)) for n in (500, 8_000))
         assert large < 64 * max(small, 1e-4), (shape, small, large)
+
+
+def test_a_reference_longer_than_any_real_one_is_dropped():
+    part = "a" * 128  # each part alone is allowed
+    assert parse(f"ghcr.io/o/{part}") is not None
+    assert parse(f"ghcr.io/{part}/{part}") is None
+
+
+def test_a_later_mention_with_a_tag_completes_an_image_named_without_one():
+    readme = "docker pull ghcr.io/o/tool\n"
+    compose = ["services:\n  a:\n    image: ghcr.io/o/tool:2.1\n"]
+    ((image, where),) = images.stated(readme, compose, "o/tool", False)
+    assert (image.tag, where) == ("2.1", "readme")

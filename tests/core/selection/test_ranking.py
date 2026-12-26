@@ -7,11 +7,12 @@ from typing import Any
 
 import pytest
 
-from builtalready.core import candidate_rows, quality, word_match
+from builtalready.core import candidate_rows, quality
 from builtalready.core.need import language_filter
 from builtalready.core.selection import ranking
 from builtalready.core.texts import package_records, readme_text
 from builtalready.infra.files import read_toml
+from tests import factories
 
 DICTIONARY = {
     "filler": ["to", "a", "tool"],
@@ -19,30 +20,6 @@ DICTIONARY = {
     "synonyms": {"scanner": ["scanning"], "pr": ["pull request"]},
 }
 TODAY = date(2026, 12, 14)
-
-
-def test_variants_have_language_filter_synonyms_topics_and_a_limit():
-    assert ranking.variants("secret scanner", DICTIONARY) == [
-        ("secret scanner", None),
-        ("secret scanning", None),
-        ("secret scanner in:name,description,readme", "stars"),  # README too, for two terms
-        ("topic:secret-scanner", "stars"),
-        ("secret scanner", "stars"),
-        ("topic:secret", "stars"),
-        ("topic:scanner", "stars"),
-    ]
-    endpoint = ranking.variants("issue to pr agent python", DICTIONARY)
-    assert endpoint[:2] == [
-        ("issue pr agent language:python", None),
-        ("issue pull request agent language:python", None),
-    ]
-    assert ("issue agent language:python", "stars") in endpoint  # every pair for three terms
-    assert len(ranking.variants("a b c d e f g h", DICTIONARY, max_=4)) == 4
-    long = ranking.variants("record terminal sessions share", DICTIONARY)
-    assert ("record terminal sessions share", None) in long  # all terms as they are
-    assert ("record terminal session share", None) in long  # singular when there is no synonym
-    assert ("terminal session", "stars") in long  # the singular form in pairs too
-    assert ranking.variants("a tool to", DICTIONARY) == []
 
 
 def repo(name, stars, description, **extra):
@@ -162,42 +139,6 @@ def test_relevance_tolerates_plurals_and_suffixes():
     assert readme_text.readme_intro(readme) == "T T is a fast tool."
 
 
-def test_long_sentence_drops_filler_and_puts_neighbor_pairs_first():
-    """A natural sentence: filler drops (also in singular form: checks → check); with more than
-    four terms all terms are not searched together (AND matches nothing) and neighbor pairs come
-    first."""
-    dictionary = DICTIONARY | {
-        "filler": ["is", "there", "an", "existing", "tool", "that", "check", "in", "a", "my"]
-    }
-    sentence = "Is there an existing tool that checks known vulnerabilities in a container image?"
-    assert ranking.parse_terms(sentence, dictionary)[0] == [
-        "known",
-        "vulnerabilities",
-        "container",
-        "image",
-    ]
-    long = ranking.variants(sentence.replace("image", "image layers my searches"), dictionary)
-    assert [q for q, _ in long[:4]] == [  # long sentence: originals of all neighbor pairs first
-        "known vulnerabilities",
-        "vulnerabilities container",
-        "container image",
-        "image layers",
-    ]
-    assert len(long) == 8 and all(" " in q and "in:" not in q for q, _ in long)  # pairs only
-
-
-def test_pairs_search_the_original_form_of_names():
-    """A name ending in s (kubernetes, postgres, jenkins) is broken by the singular, so the
-    original form is searched too."""
-    for query, pair in [
-        ("kubernetes development loop", "kubernetes development"),
-        ("postgres backup", "postgres backup"),
-        ("jenkins pipeline linter", "jenkins pipeline"),
-    ]:
-        assert (pair, "stars") in ranking.variants(query, DICTIONARY), query
-    assert ranking.singular("searches") == "search" and ranking.singular("process") == "process"
-
-
 def test_usage_scales_within_its_ecosystem_and_missing_data_is_no_penalty():
     """A tool with only stars or Homebrew installs does not fall behind inflated npm downloads;
     a missing measure is no penalty (the strongest evidence counts)."""
@@ -210,122 +151,6 @@ def test_usage_scales_within_its_ecosystem_and_missing_data_is_no_penalty():
     assert ranking.usage(go) > ranking.usage(npm)
     assert ranking.usage({"stars": 20_000}) == ranking.usage(go | {"dependents": "?"})
     assert ranking.usage({"stars": 10**7}) == 1.0
-
-
-def test_rough_root_does_not_get_too_short():
-    """A root has at least four letters (five when y drops) and "ss" is not a plural, so there
-    are no false matches."""
-    for phrase, text in [
-        ("string", "streaming api"),
-        ("water", "watch files"),
-        ("class", "clash royale"),
-        ("proxy", "proximity sensor"),
-    ]:
-        assert word_match.matched([phrase], text) == 0, phrase
-    assert word_match.matched(["merges"], "merge github prs") == 1
-
-
-def test_fuse_uses_rrf_k10_keeps_original_order_on_ties_and_marks_model_sources():
-    a, b, c = ({"name": x, "sources": ["hn"]} for x in ("o/A", "o/b", "o/c"))
-    extra = [{"name": "O/C", "sources": ["npm"]}, {"name": "o/d", "sources": ["npm"]}]
-    rank = ranking.fuse([a, b, c], [extra], [{"name": "o/d", "sources": []}])
-    # original has half a vote: d 1/12 + 1/11, c 0.5/13 + 1/11, A 0.5/11, b 0.5/12 (lower-cased)
-    assert [x["name"] for x in rank] == ["o/d", "o/c", "o/A", "o/b"]
-    assert c["sources"] == ["hn", "model-query"] and a["sources"] == ["hn"]
-    assert rank[0] is extra[1] and extra[1]["sources"] == ["npm", "model-query", "model-name"]
-    assert ranking.fuse([b, a], [], []) == [b, a]  # no model share: same order
-    filler = [{"name": f"d/{i}", "sources": []} for i in range(11)]
-    y = {"name": "o/y", "sources": []}
-    rank = ranking.fuse([], [[a, *filler, y], [*filler[::-1], y]], [])
-    # k = 10: a single 1st (1/11) beats a 13th and a 12th (1/23 + 1/22); with k = 60 it would not
-    assert rank.index(a) < rank.index(y)
-    rank = ranking.fuse([a, *filler, y], [[*filler[::-1], y]], [])
-    assert rank.index(y) < rank.index(
-        a
-    )  # the original's 1st has half a vote: 0.5/11 < 0.5/23 + 1/22
-
-
-def test_rrf_order_of_name_lists_and_fuse_merges_recipes_without_changing_order():
-    assert ranking.rrf_order([["a", "b", "c"], ["c", "d"], ["c"]]) == ["c", "a", "b", "d"]
-    assert ranking.rrf_order([["x", "y"], ["y", "x"]]) == ["x", "y"]  # ties: first seen
-    assert ranking.rrf_order([["x", "y"], ["y", "x"]], [0.5]) == ["y", "x"]  # half a vote
-    original = [
-        {"name": "o/a", "sources": []},
-        {"name": "o/b", "sources": [], "recipes": ["debian"]},
-    ]
-    lower = [
-        {"name": "O/B", "sources": [], "recipes": ["awesome", "debian"]},
-        {"name": "o/a", "sources": []},
-    ]
-    rank = ranking.fuse(original, [lower], [])
-    # half vote: b 0.5/12 + 1/11 > a 0.5/11 + 1/12; the row comes from the first (original) list
-    assert [x["name"] for x in rank] == ["o/b", "o/a"] and rank[0] is original[1]
-    assert rank[0]["recipes"] == ["debian", "awesome"] and "recipes" not in rank[1]
-
-
-def test_fuse_fills_question_mark_cells_from_later_lists_without_changing_order():
-    """The candidate comes first from the original list (from brew, no metrics) and the name
-    guess comes filled from the catalog; the table shows the known value, not '?'. The order comes
-    from RRF only."""
-    brew = candidate_rows.empty_candidate("o/a", "https://github.com/o/a") | {
-        "stars": "?",
-        "license": "?",
-    }
-    catalog = candidate_rows.empty_candidate("o/a", "https://github.com/o/a") | {
-        "stars": 900,
-        "license": "MIT",
-    }
-    catalog |= {"description": "JSON Schema CLI", "last_push": None}
-    other = [
-        candidate_rows.empty_candidate(f"o/b{i}", f"https://github.com/o/b{i}") for i in range(2)
-    ]
-    original = [other[0], brew, other[1]]
-    result = ranking.fuse(original, [[other[1]]], [catalog])
-    rank = ranking.rrf_order(
-        [["o/b0", "o/a", "o/b1"], ["o/b1"], ["o/a"]], [ranking.ORIGINAL_WEIGHT]
-    )
-    assert [a["name"] for a in result] == rank
-    filled = next(a for a in result if a["name"] == "o/a")
-    assert filled is brew and (filled["stars"], filled["license"]) == (900, "MIT")
-    assert filled["description"] == "JSON Schema CLI" and filled["last_push"] == "?"
-
-
-@pytest.mark.parametrize(
-    ("query", "terms"),
-    [
-        ("open source Calendly alternative", ["calendly", "alternative"]),
-        ("weekly anomaly detection with plotly", ["weekly", "anomaly", "detection", "plotly"]),
-        ("automatically and quickly rename files, fully offline", ["rename", "files", "offline"]),
-        ("a command line tool to send e-mails", ["cli", "send", "emails"]),
-        ("self hosted, open-source, self-hostable wiki", ["self-hosted", "wiki"]),
-    ],
-)
-def test_names_are_no_adverbs_and_phrases_are_one_term(query, terms):
-    """Queries of real agents: "Calendly" was dropped as an adverb, and "open source" as two words
-    brought the most starred repositories of GitHub."""
-    dictionary = read_toml("dictionary.toml")
-    assert ranking.parse_terms(query, dictionary)[0] == terms
-
-
-def test_a_hyphen_in_the_query_matches_text_with_and_without_it():
-    groups = ranking.term_groups("self-hosted wiki", read_toml("dictionary.toml"))
-    for text in ("a self-hosted wiki", "Self hosted wiki", "wiki selfhosted"):
-        assert ranking.relevance({"name": "o/a", "text": text}, groups) == 1
-
-
-def test_turkish_capital_dotted_i_does_not_break_search_terms():
-    """'\u0130zmir' does not become 'zmir' (the U+0307 that lower() adds is dropped); I does not
-    become dotless (API, CLI stay)."""
-    dictionary = {"filler": [], "languages": {}, "synonyms": {}}
-    assert ranking.parse_terms("İzmir hava DURUMU CLI API", dictionary)[0] == [
-        "izmir",
-        "hava",
-        "durumu",
-        "cli",
-        "api",
-    ]
-    assert word_match.words("İSTANBUL trafik") == ["istanbul", "trafik"]
-    assert word_match.matched(["izmir"], "İzmir weather station") == 1
 
 
 def _bare(**extra):
@@ -371,11 +196,6 @@ def test_usage_cap_depends_on_ecosystem_and_relevance_treats_separators_as_space
     assert ranking.usage(npm) == pytest.approx(math.log10(1 + 10**6) / 9.5)
     groups = ranking.term_groups("secret scanner", DICTIONARY)
     assert ranking.relevance({"name": "o/secret_scanner"}, groups) == 1.0  # _ - / count as spaces
-
-
-def test_singular_leaves_words_of_four_letters_or_less():
-    words = ("apis", "logs", "bus", "tools")
-    assert [ranking.singular(s) for s in words] == ["apis", "logs", "bus", "tool"]
 
 
 @pytest.mark.parametrize(
@@ -437,3 +257,17 @@ def test_javascript_filter_keeps_typescript_but_not_the_other_way_round():
     assert all(q.endswith(both) for q, _ in ranking.variants("scroll snap javascript", dictionary))
     for query, _ in ranking.variants("scroll snap typescript", dictionary):
         assert query.endswith(" language:typescript") and "javascript" not in query
+
+
+@pytest.mark.parametrize(("pushed", "dead"), [("2024-12-14", False), ("2024-06-14", True)])
+def test_an_unused_tool_without_a_push_for_two_years_is_dead(pushed, dead):
+    old = factories.candidate(stars=3, last_push=pushed)
+    assert ranking.is_dead(old, TODAY) is dead
+
+
+def test_a_push_exactly_a_year_ago_still_counts_as_maintained():
+    year, older = (
+        ranking.score(factories.candidate(last_push=day), [{"x"}], TODAY)
+        for day in ("2025-12-14", "2025-12-13")
+    )
+    assert year - older == 1

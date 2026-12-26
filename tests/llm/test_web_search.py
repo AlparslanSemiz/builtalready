@@ -17,6 +17,7 @@ from builtalready.infra.process import run
 from builtalready.llm import claude_cli, codex_cli, launcher, web_search
 from builtalready.search import one_query, pipeline
 from builtalready.sources import web_verify
+from tests import factories
 
 CANDIDATE = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycombinator.com/x"],
         "why": "good"}  # fmt: skip
@@ -30,8 +31,7 @@ OTHER_FORMS = {  # package -> its repository address as registries write it
 
 
 def _repo(name, **extra):
-    return json.dumps({"full_name": name, "html_url": f"https://github.com/{name}",
-                       "stargazers_count": 5, **extra})  # fmt: skip
+    return json.dumps(factories.repo_answer(name, stargazers_count=5, **extra))
 
 
 @pytest.fixture(autouse=True)

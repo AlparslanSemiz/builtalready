@@ -12,7 +12,7 @@ from builtalready.cli import find
 from builtalready.core.need import spec_rules
 from builtalready.llm import expansion, need_spec
 from builtalready.search import one_query, pipeline
-from tests.llm.test_expansion import SENTENCE, candidate, counting, result
+from tests.llm.helpers import SENTENCE, candidate, counting, result
 
 ANSWER = {
     "job": "Serve apps behind a reverse proxy with automatic TLS.",

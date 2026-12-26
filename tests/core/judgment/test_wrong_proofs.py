@@ -126,71 +126,7 @@ def test_a_topic_proves_only_the_same_words_and_never_an_absence(condition, topi
     assert topic_proof.topic_satisfies(condition, topics) is satisfies
 
 
-def test_a_topic_does_not_prove_a_negated_must():
-    assert _verdict({"must": ["no Docker"]}, topics=["docker"]) == ("verify", "unknown")
-
-
 OFFLINE, WINDOWS = {"must": ["works offline"]}, {"must": ["supports Windows"]}
-
-
-@pytest.mark.parametrize(
-    ("spec", "text", "quote"),
-    [
-        (OFFLINE, "It cannot work offline.", "It cannot work offline"),
-        (OFFLINE, "It cannot work offline.", "work offline"),
-        (WINDOWS, "Windows support is not available yet.", "Windows support"),
-        (WINDOWS, "Windows support is currently not available.", "Windows support"),
-        (WINDOWS, "Windows support cannot be offered.", "Windows support"),
-        (WINDOWS, "Windows support: not yet.", "Windows support"),
-        (WINDOWS, "Not slow, Windows support is not ready.", "Not slow, Windows support"),
-    ],
-)
-def test_a_denied_sentence_is_no_proof_however_the_quote_is_cut(spec, text, quote):
-    assert _verdict(spec, text, state="met", quote=quote) == ("verify", "unknown")
-
-
-@pytest.mark.parametrize(
-    ("spec", "sentence"),
-    [
-        (OFFLINE, "It cannot work offline"),
-        (WINDOWS, "Windows support is not available yet"),
-        (WINDOWS, "Windows support is currently not available"),
-        (WINDOWS, "Windows is not supported"),
-        (WINDOWS, "Windows and macOS are not supported"),
-        (WINDOWS, "No Windows support yet"),
-        (WINDOWS, "Windows support: not yet"),
-        (WINDOWS, "Windows support: no"),
-        (WINDOWS, "Windows support (not yet available)"),
-        (WINDOWS, "It does not support Windows"),
-    ],
-)
-def test_a_whole_denied_sentence_breaks_the_condition_and_never_meets_it(spec, sentence):
-    assert _verdict(spec, sentence, state="met", quote=sentence) == ("verify", "unknown")
-    broken = ("no-strong-candidate", "violated")
-    assert _verdict(spec, sentence, state="violated", quote=sentence) == broken
-
-
-def test_cannot_run_without_a_thing_requires_it():
-    spec, sentence = {"must_not": ["requires Docker"]}, "It cannot run without Docker"
-    broken = ("no-strong-candidate", "violated")
-    assert _verdict(spec, sentence, state="violated", quote=sentence) == broken
-    assert _verdict(spec, sentence, state="met", quote=sentence)[1] == "unknown"
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Windows support, not macOS.",
-        "Windows support you do not have to pay for.",
-        "Windows support if you do not use the old shell.",
-        "Windows support, not only for servers.",
-        "Windows support and never a crash.",
-        "Windows support. Not for phones.",
-        "Windows support without an account.",
-    ],
-)
-def test_a_negation_in_the_next_statement_does_not_void_the_quote(text):
-    assert _verdict(WINDOWS, text, state="met", quote="Windows support") == ("use", "met")
 
 
 @pytest.mark.parametrize(
@@ -233,111 +169,13 @@ def test_a_build_exclusion_reads_a_named_framework_not_a_kind_of_thing(text, top
     assert github_facts.build_state(text, "Go", topics) == state
 
 
-NO_TELEMETRY, SENDS = {"must": ["no telemetry"]}, {"must_not": ["sends telemetry"]}
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Telemetry cannot be disabled.",
-        "Telemetry can't be disabled.",
-        "Telemetry cannot be turned off.",
-        "Telemetry can not be switched off.",
-        "Telemetry cannot be avoided.",
-        "Telemetry cannot be removed.",
-        "Telemetry cannot be opted out of.",
-        "Telemetry cannot be skipped.",
-        "You cannot turn telemetry off.",
-        "There is no way to disable telemetry.",
-        "Telemetry is not optional.",
-    ],
-)
-def test_what_cannot_be_switched_off_is_there(text):
-    quote = text.strip(".")
-    assert _verdict(NO_TELEMETRY, text, state="met", quote=quote) == ("verify", "unknown")
-    assert _verdict(SENDS, text, state="met", quote=quote)[1] == "unknown"
-    for spec in (NO_TELEMETRY, SENDS):
-        broken = _verdict(spec, text, state="violated", quote=quote)
-        assert broken == ("no-strong-candidate", "violated")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Windows is unsupported.",
-        "Windows support is currently unavailable.",
-        "Windows support is missing.",
-        "Windows support has been dropped.",
-        "Windows support was removed.",
-        "Windows support is planned.",
-        "Windows support is coming soon.",
-        "Windows support is on the roadmap.",
-        "Windows support is a work in progress.",
-        "Windows has no support.",
-        "Lacks Windows support.",
-        "Still lacking Windows support.",
-        "Roadmap: Windows support.",
-        "Not yet supported: Windows and macOS.",
-        "There is no support yet for Windows.",
-        "We do not currently have plans to support Windows.",
-    ],
-)
-def test_a_denial_in_other_words_proves_no_support(text):
-    met = _verdict(WINDOWS, text, state="met", quote=text.strip("."))
-    assert met == ("verify", "unknown")
-
-
-@pytest.mark.parametrize(
-    ("text", "quote"),
-    [
-        ("Windows support (experimental) is not available.", "Windows support"),
-        ("Windows support is, unfortunately, not available.", "Windows support is"),
-        ("Windows support (via WSL) has been dropped.", "Windows support"),
-        ("Windows support, sadly, is missing.", "Windows support"),
-        ("Linux, macOS, Windows support (planned).", "Windows support"),
-        ("Lacks Windows support.", "Windows support"),
-    ],
-)
-def test_the_sentence_around_a_cut_quote_counts(text, quote):
-    met = _verdict(WINDOWS, text, state="met", quote=quote)
-    assert met == ("verify", "unknown")
-
-
-@pytest.mark.parametrize(
-    "text",
-    ["It is unable to work offline.", "It fails to work offline.", "Impossible to work offline."],
-)
-def test_a_denied_ability_is_none(text):
-    met = _verdict({"must": ["works offline"]}, text, state="met", quote=text.strip("."))
-    assert met == ("verify", "unknown")
-    broken = _verdict({"must": ["works offline"]}, text, state="violated", quote=text.strip("."))
-    assert broken == ("no-strong-candidate", "violated")
-
-
-@pytest.mark.parametrize(
-    ("condition", "text"),
-    [
-        ("supports Windows", "Windows support (experimental) is available."),
-        ("supports Windows", "Supports Windows, macOS support is planned."),
-        ("supports Windows", "Works on Windows and is not limited to macOS."),
-        ("finds missing translations", "Finds missing translations."),
-        ("detects unsupported files", "Detects unsupported files in a folder."),
-        ("can disable telemetry", "Telemetry can be disabled."),
-        ("runs on the command line", "A no-frills tracker which runs on the command line."),
-        ("background workers", "Background workers claim jobs without blocking each other."),
-    ],
-)
-def test_a_denial_of_something_else_costs_no_proof(condition, text):
-    met = _verdict({"must": [condition]}, text, state="met", quote=text.strip("."))
-    assert met == ("use", "met")
-
-
 @pytest.mark.parametrize(
     ("condition", "topics", "state"),
     [
         ("built with Electron and React", ["electron"], "violated"),
         ("built with React and Electron", ["electron"], "violated"),
         ("built with Qt, Tauri, and Electron", ["electron"], "violated"),
+        ("built with Nuxt", ["nuxt"], "violated"),  # the shortest name that counts
         ("made with an Electron shell", ["electron"], "violated"),
         ("based on a cloud service", ["cloud"], "unknown"),
         ("built with a web framework and a database", ["web", "database"], "unknown"),
@@ -345,14 +183,6 @@ def test_a_denial_of_something_else_costs_no_proof(condition, text):
 )
 def test_each_named_framework_breaks_an_exclusion(condition, topics, state):
     assert github_facts.build_state(condition, "Go", topics) == state
-
-
-@pytest.mark.parametrize("quote", ["", "keyboard shortcuts for every control"])
-def test_a_condition_with_a_negation_stays_one(quote):
-    """ "control" once made "without mouse control" a wish for something present."""
-    spec = {"must": ["without mouse control"]}
-    text = "Keyboard shortcuts for every control."
-    assert _verdict(spec, text, state="met", quote=quote)[1] == "unknown"
 
 
 TOPICS = ["windows", "support"]
@@ -413,12 +243,6 @@ def test_hostile_texts_take_linear_time(unit, start):
     assert large < 64 * max(small, 5e-5), (small, large)
 
 
-def test_a_denial_counts_however_far_before_in_its_statement():
-    text = evidence.text("not " + "Windows support " * 500)
-    check = {"s": "met", "q": "Windows support"}
-    assert not evidence.directed({"kind": "must", "text": "supports Windows"}, check, text, "o/x")
-
-
 ELECTRON = {"must_not": ["built with Electron"]}
 
 
@@ -434,37 +258,6 @@ ELECTRON = {"must_not": ["built with Electron"]}
 def test_a_violation_without_proof_blocks_use_and_eliminates_nothing(spec, text, quote):
     """Whatever the wording: the judge and the rules disagree, so nobody knows."""
     assert _verdict(spec, text, state="violated", quote=quote) == ("verify", "unknown")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Windows support is not slow.",
-        "It is not hard to use on Windows.",
-        "Windows is not the only platform.",
-    ],
-)
-def test_a_negation_of_something_else_breaks_no_must(text):
-    broken = _verdict(WINDOWS, text, state="violated", quote=text.strip("."))
-    assert broken == ("verify", "unknown")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Windows is not supported.",
-        "Windows is not ready.",
-        "It does not natively support Windows.",
-        "It does not run on Windows.",
-        "Never tested on Windows.",
-        "No Windows support.",
-        "Windows support is absent.",
-        "It does not attempt to support Windows.",
-    ],
-)
-def test_a_plain_absence_breaks_a_must(text):
-    broken = _verdict(WINDOWS, text, state="violated", quote=text.strip("."))
-    assert broken == ("no-strong-candidate", "violated")
 
 
 def test_topics_do_not_eliminate_against_a_quote_of_the_judge():

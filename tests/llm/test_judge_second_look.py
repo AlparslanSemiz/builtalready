@@ -11,6 +11,7 @@ from builtalready.core.need import spec_rules
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
 from builtalready.search import one_query
 from builtalready.sources import extra_evidence
+from tests import factories
 from tests.llm.test_judge import ANSWER, judged, result
 
 __all__ = ["judged"]  # fixture
@@ -333,3 +334,23 @@ def test_the_second_look_settles_a_dispute_only_with_proof(with_model, monkeypat
     found = {"query": "x", "spec": spec, "candidates": [tool]}
     second_look.run(found, listed, judgment, lambda _: again)
     assert tool["disputed"] == left
+
+
+def test_at_most_three_candidates_that_fit_are_read_again():
+    conditions_ = [{"kind": "job", "text": "job", "origin": "stated"}]
+    names = [f"o/fit{i}" for i in range(5)]
+    candidates = [factories.candidate(name) for name in names]
+    judgment = (dict.fromkeys(names, ("fit", 1)), {name: {1: "met"} for name in names})
+    selected, _ = second_look._selection(candidates, conditions_, judgment)
+    assert [row["name"] for row in selected] == names[:3]
+
+
+def test_the_note_counts_only_the_conditions_that_the_second_look_proved(with_model, monkeypatch):
+    spec = spec_rules.merge({"job": "Lint markdown."}, None)
+    conditions_ = [judging.job_condition(spec, "x", job_assumed=False)]
+    s = factories.result(factories.candidate("o/a"), spec=spec)
+    judgment = ({"o/a": ("unknown", 0)}, {"o/a": {1: "unknown"}})
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: "Readme.")
+    answer = {"items": [{"id": 1, "checks": [], "why": "w"}]}
+    _, note = second_look.run(s, conditions_, judgment, lambda _prompt: answer)
+    assert note.startswith("second look: 1 candidates, 0 conditions proven")

@@ -5,6 +5,7 @@ import pytest
 
 from builtalready.core.judgment import evidence, github_facts, judging, topic_proof, verdict
 from builtalready.core.need import spec_rules
+from tests import factories
 
 README = (
     "No Docker required. It doesn't need Node at all. Sends alerts to Matrix rooms and "
@@ -53,15 +54,15 @@ CONDITION = [
 
 
 def _candidate(description="", readme="", language="", topics=(), *, name="o/x", **extra):
-    """A candidate row with only what the judge reads (missing fields read as empty anyway)."""
-    return {
-        "name": name,
-        "description": description,
-        "topics": list(topics),
-        "language": language,
-        "judge_readme": readme,
+    """A candidate row with what the judge reads."""
+    return factories.candidate(
+        name,
+        description=description,
+        topics=list(topics),
+        language=language,
+        judge_readme=readme,
         **extra,
-    }
+    )
 
 
 def _direction(readme, c, s, q, *, name="o/x"):
@@ -400,3 +401,26 @@ def test_negation_does_not_cross_a_comma_before_the_quote():
     d = evidence.text("", "No cookies, self-hosted or in the cloud. No Docker required.")
     assert evidence.is_valid("self-hosted or in the cloud", d)
     assert not evidence.is_valid("Docker required", d, conditional=True)
+
+
+def test_free_two_words_after_a_word_of_the_job_does_not_deny_it():
+    spec = spec_rules.merge({"job": "edit markdown"}, None)
+    condition = [judging.job_condition(spec, "x", job_assumed=False)]
+    made = _candidate("Edit markdown app free for everyone")
+    checks = [{"c": 1, "s": "met", "q": "edit markdown for everyone"}]  # not word for word
+    assert judging.proven(made, condition, checks)[1] == "met"
+
+
+@pytest.mark.parametrize("quote", ["a markdown linter …", "A markdown linter … for documentation"])
+def test_an_ellipsis_at_the_end_or_between_adjacent_words_keeps_the_quote_valid(quote):
+    assert evidence.is_valid(quote, evidence.tokens("A markdown linter for documentation files."))
+
+
+def test_a_chinese_quote_mentions_a_condition_only_if_it_holds_its_words():
+    assert evidence.mention("支持中文搜索", "它支持中文搜索功能", helps=False) is not None
+    assert evidence.mention("支持中文搜索", "完全离线运行的工具", helps=False) is None
+
+
+def test_a_word_of_eight_letters_ending_in_less_denies_its_stem():
+    found = evidence.mention("requires code", "a codeless editor", helps=False)
+    assert found is not None and not found[0]

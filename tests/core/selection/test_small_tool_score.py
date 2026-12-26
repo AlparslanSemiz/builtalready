@@ -5,7 +5,10 @@ break ties."""
 
 from datetime import date
 
+import pytest
+
 from builtalready.core.selection import small_tool_score
+from tests import factories
 
 FROZEN = date(2026, 10, 22)
 
@@ -69,3 +72,8 @@ def test_stars_only_break_ties_quality_and_freshness_win(monkeypatch):
     assert small_tool_score.rank_all(equal, groups, FROZEN)[0]["name"] == "many"
     scores = [small_tool_score.score(a, 1, groups, FROZEN) for a in equal]
     assert scores[0] == scores[1]  # stars are not part of the score
+
+
+@pytest.mark.parametrize(("description", "share"), [("split pdf pages", 0.5), ("split pdf", 0.25)])
+def test_a_description_counts_from_three_words_on(description, share):
+    assert small_tool_score.quality(factories.candidate(description=description)) == share

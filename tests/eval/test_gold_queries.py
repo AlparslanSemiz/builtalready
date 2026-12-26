@@ -2,6 +2,7 @@
 
 from builtalready.core import candidate_rows
 from builtalready.eval import gold_queries
+from tests import factories
 
 
 def test_hit_looks_at_the_top_10_ignoring_case():
@@ -42,8 +43,8 @@ def test_model_summary_tells_the_real_state():
 
 
 def _result(names, unavailable=None):
-    candidates = [candidate_rows.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
-    return {"candidates": candidates, "sources_checked": ["hn"], "unavailable": unavailable or {}}
+    candidates = [factories.candidate(a, url="", sources=["hn"]) for a in names]
+    return factories.result(*candidates, sources_checked=["hn"], unavailable=unavailable or {})
 
 
 def test_top_10_and_top_3_limits():

@@ -3,6 +3,7 @@ missing on GitHub only as a count."""
 
 import json
 import unicodedata
+from typing import Any, cast
 
 import pytest
 
@@ -10,20 +11,16 @@ from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.result import incomplete_reasons
 from builtalready.core.texts.package_records import package_summary, usage_text
 from builtalready.core.view import json_view, render
+from tests import factories
 
 
-def result(n, unavailable=None):
-    candidates = [empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(n)]
+def result(n, unavailable=None) -> dict[str, Any]:
+    candidates = [factories.candidate(f"o/a{i}") for i in range(n)]
     candidates[0]["description"] = "Fast | async link checker\nwritten in Rust " + "x" * 80
-    return {
-        "query": "q",
-        "registry_matches": [],
-        "candidates": candidates,
-        "sources_checked": ["hn"],
-        "unavailable": unavailable or {},
-        "neighbors": [],
-        "model": "",
-    }
+    made = factories.result(
+        *candidates, query="q", sources_checked=["hn"], unavailable=unavailable or {}, neighbors=[]
+    )
+    return cast("dict[str, Any]", made)  # tests change it freely
 
 
 def test_first_15_by_default_and_all_with_the_flag():
@@ -94,8 +91,10 @@ def test_json_view_drops_internal_fields_and_untrusted_text():
         | internal
         | {"catalog_stale": True, "language": "Go"}
     )
-    output = json_view.build({"query": "x", "candidates": [candidate]}, everything=True)
+    whole = {"query": "x", "candidates": [candidate], "channel_pool": ["o/b"]}
+    output = json_view.build(whole, everything=True)
     assert "IGNORE" not in json.dumps(output) and output["query"] == "x"
+    assert "channel_pool" not in output
     fields = {"name", "url", "description", *render.METRIC_COLUMNS, "sources", "language"}
     assert set(output["candidates"][0]) == fields
 

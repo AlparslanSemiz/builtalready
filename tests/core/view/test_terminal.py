@@ -7,29 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.install import brew_search
 from builtalready.core.view import render, terminal
 from builtalready.sources.local import needs
+from tests import factories
 
-JUDGED = Path(__file__).parents[1] / "data" / "output" / "deep-judged-all.json"
+JUDGED = Path(__file__).parents[2] / "data" / "output" / "deep-judged-all.json"
 PLAIN = terminal.Screen(100)
 
 
 def candidate(name="o/a", **fields):
-    return empty_candidate(name, f"https://github.com/{name}") | fields
+    return factories.candidate(name, **fields)
 
 
 def result(*candidates, **fields):
-    return {
-        "query": "retry http requests",
-        "registry_matches": [],
-        "candidates": list(candidates),
-        "sources_checked": ["hn", "npm"],
-        "unavailable": {},
-        "neighbors": [],
-        "model": "",
-    } | fields
+    made = {"query": "retry http requests", "sources_checked": ["hn", "npm"], "neighbors": []}
+    return factories.result(*candidates, **made | fields)
 
 
 def test_the_whole_view_of_a_result():
@@ -181,12 +174,12 @@ def test_a_very_narrow_terminal_gets_the_view_of_the_smallest_width():
     """It looped for ever; an own process, so that a relapse fails instead of hanging."""
     code = (
         "from builtalready.core.view import terminal as t\n"
-        "from tests.core.test_terminal import candidate, result\n"
+        "from tests.core.view.test_terminal import candidate, result\n"
         "data = result(candidate(description='a tool for many things ' * 9))\n"
         "print(t._cut('abc', 0) == t._cut('abc', -3) == '', "
         "t.view(data, [], t.Screen(4)) == t.view(data, [], t.Screen(40)))"
     )
-    root = Path(__file__).parents[2]
+    root = Path(__file__).parents[3]
     run = subprocess.run(
         [sys.executable, "-c", code],
         cwd=root,

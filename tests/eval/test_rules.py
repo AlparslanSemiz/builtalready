@@ -7,6 +7,7 @@ import pytest
 from builtalready.core import candidate_rows
 from builtalready.core.result import incomplete_reasons
 from builtalready.eval import exam_file, rules
+from tests import factories
 
 
 def test_both_file_layouts_give_the_same_questions():
@@ -64,8 +65,8 @@ def test_malformed_or_empty_file_is_rejected_without_the_query_text(data):
 
 
 def _result(names, unavailable=None):
-    candidates = [candidate_rows.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
-    return {"candidates": candidates, "sources_checked": ["hn"], "unavailable": unavailable or {}}
+    candidates = [factories.candidate(a, url="", sources=["hn"]) for a in names]
+    return factories.result(*candidates, sources_checked=["hn"], unavailable=unavailable or {})
 
 
 def _question(no, accepted, absent=False):

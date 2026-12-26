@@ -40,6 +40,12 @@ LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 4:17 PM."
         ("limit reached|1797440400", datetime.fromtimestamp(1797440400, UTC)),
         ("usage limit; resets 2", None),  # bare number
         ("usage limit; try again at 13:75", None),
+        ("usage limit; try again at 23:59", datetime(2026, 12, 16, 23, 59, tzinfo=LOCAL)),
+        ("usage limit; try again at 24:00", None),
+        ("usage limit; try again at 15:60", None),
+        ("usage limit; try again at 1am", datetime(2026, 12, 17, 1, 0, tzinfo=LOCAL)),
+        ("usage limit; try again at 12pm", datetime(2026, 12, 17, 12, 0, tzinfo=LOCAL)),
+        ("usage limit; try again at 13pm", None),
         ("usage limit; try again at Jan 1st, 2020 1:00 PM", None),  # past
         ("usage limit reached", None),
     ],
@@ -220,3 +226,18 @@ def test_an_unknown_family_is_an_error_and_never_another_family():
         assert callable(calls.asker(family, "suggestion"))
     with pytest.raises(ValueError, match="unknown model family: mistral"):
         calls.asker("mistral", "suggestion")
+
+
+def test_a_passing_error_is_retried_on_the_last_family_that_was_really_called():
+    """The last family in the order is full and skipped: the retry goes to the one before it."""
+    limits.reason_of("claude", "claude 1: You've hit your usage limit. Try again in 4 days.")
+    called = []
+
+    def invoke(family):
+        called.append(family)
+        if len(called) == 1:
+            raise expansion.ModelUnavailable("runner called a tool")
+        return "answer"
+
+    answer, family, _ = routing.attempt(("codex", "claude"), invoke, expansion.ModelUnavailable)
+    assert (answer, family, called) == ("answer", "codex", ["codex", "codex"])

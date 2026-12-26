@@ -1,9 +1,10 @@
 """The published schema of the `--json` output (`data/schemas/output.json`) says what the code
-produces: the same fields as the documentation, `json_view` and `output_types`, the same kinds of
+produces: the same fields as docs/json-output.md, `json_view` and `output_types`, the same kinds of
 values and the same enumerations as the code. Real outputs are in `test_output_examples.py`."""
 
 import json
 import re
+from pathlib import Path
 from typing import Any, get_args, get_type_hints, is_typeddict
 
 import pytest
@@ -12,13 +13,13 @@ from builtalready.__main__ import main
 from builtalready.core import output_types as types
 from builtalready.core.install import images, ownership, package_mentions
 from builtalready.core.judgment import evidence, judged_order, proof
-from builtalready.core.need import spec_rules
+from builtalready.core.need import defaults, spec_rules
 from builtalready.core.view import json_view
 from builtalready.infra import json_schema
 from builtalready.sources.registries import ecosystems
-from tests.core.test_json_contract import DOCUMENT, _section
 from tests.output_schema import PUBLISHED, STRICT, schema_kinds, type_kinds
 
+DOCUMENT = (Path(__file__).parents[3] / "docs" / "json-output.md").read_text(encoding="utf-8")
 DEFS = PUBLISHED["$defs"]
 RESULT = DEFS["result"]["properties"]
 PAIRS = [  # TypedDict, its object in the schema, and its name in the docs' table of nested objects
@@ -51,6 +52,13 @@ def _enum(schema: dict[str, Any]) -> set[Any]:
     return set(schema["enum"]) - {None}
 
 
+def _section(title: str) -> set[str]:
+    """Field names in the first column of the table under a heading."""
+    text = DOCUMENT.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+    cells = [row.split("|")[1] for row in text.splitlines() if row.startswith("| `")]
+    return set(re.findall(r"`(\w+)`", " ".join(cells)))
+
+
 def _nested() -> dict[str, set[str]]:
     """The docs' table of nested objects: object name → the fields named in its row."""
     text = DOCUMENT.split("## Nested objects\n", 1)[1].split("\n## ", 1)[0]
@@ -66,6 +74,11 @@ def test_documented_fields_are_the_schema_and_the_code():
     assert _section("Defaults") == set(DEFS["defaults"]["properties"])
     documented = {name: schema for _, schema, name in PAIRS if name}
     assert _nested() == {name: set(schema["properties"]) for name, schema in documented.items()}
+
+
+def test_the_defaults_field_of_the_code_is_documented():
+    view = defaults.view([("project", "/p/builtalready.toml")], {}, {}, judged=False)
+    assert _section("Defaults") == set(view)
 
 
 @pytest.mark.parametrize("typed, schema, _", PAIRS, ids=lambda item: getattr(item, "__name__", ""))

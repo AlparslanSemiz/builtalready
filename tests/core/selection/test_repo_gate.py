@@ -3,7 +3,7 @@ two years, and a fork only if it continues its parent."""
 
 from datetime import date
 
-from builtalready.core.selection.repo_gate import refusal
+from builtalready.core.selection.repo_gate import not_found, refusal
 
 TODAY = date(2026, 12, 18)
 OLD, RECENT = "2020-01-01T00:00:00Z", "2026-06-01T00:00:00Z"
@@ -44,3 +44,7 @@ def test_an_established_fork_passes_and_push_times_compare_as_instants():
     assert refusal(later, TODAY) is None
     same = fork | {"pushed_at": "2026-12-01T01:00:00+01:00"}  # the same instant
     assert refusal(same, TODAY) == "a fork not pushed after its live parent"
+
+
+def test_an_answer_without_errors_names_no_missing_repository():
+    assert not_found(None) == set()

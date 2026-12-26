@@ -6,7 +6,7 @@ environment; the table shows a verdict line and a judge column."""
 import json
 import re
 import threading
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -19,6 +19,7 @@ from builtalready.infra import json_schema, net
 from builtalready.llm import calls, claude_cli, expansion, judge, judge_calls, need_spec
 from builtalready.search import channels, one_query, pipeline, slots
 from builtalready.sources.github import search_budget
+from tests import factories
 from tests.platforms import CHILD_ENV
 
 SPEC = spec_rules.merge(
@@ -30,25 +31,17 @@ ANSWER = {"items": []}
 
 def result() -> dict[str, Any]:
     candidates = [
-        {
-            "name": name,
-            "url": f"https://github.com/{name}",
-            "description": "markdown linter",
-            "stars": 50,
-            "sources": ["hn"],
-        }
+        factories.candidate(name, description="markdown linter", stars=50, sources=["hn"])
         for name in ("o/node", "o/good")
     ]
-    return {
-        "query": "markdown linter please",
-        "candidates": candidates,
-        "spec": SPEC,
-        "sources_checked": ["github-search", "model"],
-        "unavailable": {},
-        "not_applicable": {},
-        "registry_matches": [],
-        "name_guesses": {"given": ["o/good"], "found": ["o/good"]},
-    }
+    made = factories.result(
+        *candidates,
+        query="markdown linter please",
+        spec=SPEC,
+        sources_checked=["github-search", "model"],
+        name_guesses={"given": ["o/good"], "found": ["o/good"]},
+    )
+    return cast("dict[str, Any]", made)  # tests change it freely
 
 
 @pytest.fixture
