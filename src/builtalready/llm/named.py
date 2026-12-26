@@ -6,17 +6,25 @@ longer swapped for its dead namesake. Every other guess goes the old way
 one that GitHub does not have or the gate refuses is never taken from the fresh catalog by its
 exact name. When the batched read is off (the exam, no `gh`), every guess goes the old way."""
 
+import functools
+import re
+import urllib.parse
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.selection import ranking
-from builtalready.infra import errors
+from builtalready.core.texts import github_urls
+from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
+from builtalready.sources import remote_search
 from builtalready.sources.github import live_names
 from builtalready.sources.github.live_names import Checked
 from builtalready.sources.local import catalog_names
+
+SCOPED = re.compile(r"@[a-z0-9][\w.-]*/[a-z0-9][\w.-]*", re.IGNORECASE)
 
 
 def unmatched(names: Sequence[str]) -> list[str]:
@@ -34,12 +42,47 @@ def unmatched(names: Sequence[str]) -> list[str]:
 
 
 def check(names: Sequence[str]) -> Checked:
-    """Live check of the unmatched `owner/name` guesses; a failure checks nothing."""
+    """Live check of the unmatched `owner/name` guesses, and of the repositories that npm records
+    for the guesses that are scoped packages; a failure checks nothing."""
     try:
-        wanted = unmatched(names)
-        return live_names.check(wanted) if wanted else live_names.NONE
+        packages = _npm_repositories(names)
+        wanted = [*unmatched(names), *(found.name for found in packages.values())]
+        checked = live_names.check(wanted) if wanted else live_names.NONE
     except errors.ERRORS:
         return live_names.NONE
+    for guess, repository in packages.items():  # `resolve` asks by the name the model gave
+        if (candidate := checked.admitted.get(repository.name.lower())) is not None:
+            if candidate.get("description") in {None, "", "?"}:  # GitHub has none
+                candidate["description"] = repository.description
+            checked.admitted[guess.lower()] = candidate
+    return checked
+
+
+class _Repository(NamedTuple):
+    name: str
+    description: str  # of the package
+
+
+def _npm_repositories(names: Sequence[str]) -> dict[str, _Repository]:
+    """Scoped npm package → the GitHub repository in its record. Only "@scope/name" says by its
+    form where it lives; a bare word could be a package of any registry, also a stranger's."""
+    packages = [name for name in names if SCOPED.fullmatch(name)]
+    reads = [functools.partial(_npm_repository, name) for name in packages]
+    answers = zip(packages, concurrency.run_concurrently(reads), strict=True)
+    return {name: repo for name, answer in answers if (repo := answer.result())}
+
+
+def _npm_repository(package: str) -> _Repository | None:
+    address = f"https://registry.npmjs.org/{urllib.parse.quote(package, safe='@')}/latest"
+    try:
+        record = net.read_json(remote_search.read_https(address))
+    except errors.ERRORS:
+        return None
+    repository = record.get("repository")
+    if isinstance(repository, dict):
+        repository = repository.get("url")
+    name = github_urls.github_repo(repository)
+    return _Repository(name, str(record.get("description") or "?")) if name else None
 
 
 def resolve(

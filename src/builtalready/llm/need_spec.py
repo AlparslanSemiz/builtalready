@@ -21,7 +21,7 @@ from builtalready.core.need import defaults, query_conditions, spec_rules
 from builtalready.core.output_types import Spec as FinishedSpec
 from builtalready.core.result import Result
 from builtalready.infra import json_schema
-from builtalready.infra.net import Unavailable, read_json
+from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.sources.local import catalog_names
 
 VERSION = "4"  # bump when the prompt changes (part of the model cache key)
@@ -190,13 +190,43 @@ def _limits() -> dict[str, int]:
     }
 
 
+KNOWN_TOOL = 1000  # stars: "without zod" names a tool, "without downtime" does not
+
+
+def _without_refused_tools(query: str, scan: Callable[[str], Result]) -> Result:
+    """The scan of "x without zod": the words of `query_conditions.refused_words` that are the name
+    of a well-known repository in the local catalog are not searched for, and that repository is no
+    candidate. Without the catalog nothing is known, and the need is searched as it stands."""
+    refused = {word for word in query_conditions.refused_words(query) if _is_known_tool(word)}
+    if not refused:
+        return scan(query)
+    result: Result = {
+        **scan(query_conditions.without_exclusions(query, refused) or query),
+        "query": query,
+    }
+    result["candidates"] = [
+        candidate
+        for candidate in result["candidates"]
+        if candidate["name"].rsplit("/", 1)[-1].lower() not in refused
+    ]
+    return result
+
+
+def _is_known_tool(word: str) -> bool:
+    try:
+        found = catalog_names.resolve_names([word], fresh=False)
+    except NotApplicable:
+        return False
+    return any(isinstance(row["stars"], int) and row["stars"] >= KNOWN_TOOL for row in found)
+
+
 def without_model(
     query: str, scan: Callable[[str], Result], given: spec_rules.Spec | None
 ) -> Result:
     """Model path off: with a caller's spec, exclusions stay out of the search and the spec
-    goes to the result."""
+    goes to the result. Without one, a known tool that the need refuses in plain words does."""
     if given is None:
-        return scan(query)
+        return _without_refused_tools(query, scan)
     result: Result = {**scan(query_for(query, given)), "query": query}
     write(result, spec_rules.merge(None, given), given)
     return result

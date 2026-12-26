@@ -7,7 +7,7 @@ Only the latest version gets fixes. Known problems of earlier versions:
 
 - **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
   project.
-- **before 0.18.1:** if a public package or link named a private repository that your `gh` login can see, a deep search could
+- **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
 

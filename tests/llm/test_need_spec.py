@@ -12,6 +12,7 @@ from builtalready.cli import find
 from builtalready.core.need import spec_rules
 from builtalready.llm import expansion, need_spec
 from builtalready.search import one_query, pipeline
+from tests import factories
 from tests.llm.helpers import SENTENCE, candidate, counting, result
 
 ANSWER = {
@@ -312,3 +313,24 @@ def test_the_extra_channels_get_the_first_model_query(empty_network, monkeypatch
     pipeline.scan(SENTENCE, model=suggestion)
     pipeline.scan(SENTENCE, model=False)
     assert asked == ["uptime monitor", SENTENCE]
+
+
+def test_without_a_model_a_known_tool_that_the_need_refuses_is_left_out(monkeypatch):
+    """The first result of "… without zod" was zod."""
+    known = {"zod": 44_000, "downtime": 3}
+    monkeypatch.setattr(
+        need_spec.catalog_names,
+        "resolve_names",
+        lambda names, **_: [{"stars": known[name]} for name in names if name in known],
+    )
+    searched = []
+
+    def scan(query):
+        searched.append(query)
+        return factories.result(factories.candidate("c/zod"), factories.candidate("o/valid"))
+
+    result = need_spec.without_model("validate env without zod", scan, None)
+    assert searched == ["validate env"] and result["query"] == "validate env without zod"
+    assert [row["name"] for row in result["candidates"]] == ["o/valid"]
+    need_spec.without_model("deploy without downtime", scan, None)
+    assert searched[-1] == "deploy without downtime"

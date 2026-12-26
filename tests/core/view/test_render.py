@@ -50,7 +50,7 @@ def result(n, unavailable=None) -> dict[str, Any]:
 
 def test_first_15_by_default_and_all_with_the_flag():
     text = render.table(result(20), [])
-    assert "[o/a14]" in text and "[o/a15]" not in text and "Top 15 / 20 candidates" in text
+    assert "[o/a14]" in text and "[o/a15]" not in text and "Top 15 of 20 candidates (--all" in text
     everything = render.table(result(20), [], everything=True)
     assert "[o/a19]" in everything and "Top 15" not in everything
     assert "Top " not in render.table(result(3), [])
@@ -237,3 +237,22 @@ def test_the_usage_names_the_counted_package_only_if_it_is_another_one(counted, 
     listed = [{"manager": "pypi", "name": "aiohttp_retry", "confirmed_by": "manifest"}]
     row: Any = {"package": (counted, "pypi"), "packages": listed}
     assert render.usage(row | {"monthly_downloads": 5, "dependents": 3}) == text
+
+
+def test_a_note_of_the_projects_registry_brings_no_live_markdown():
+    row = factories.candidate("o/a", sources=["x"], in_registry="rejected: ![p](https://e.example)")
+    assert "](https://e.example)" not in render._row(row, False, False)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_rows_that_do_not_help_are_left_out_and_counted():
+    marks = ["yes", "part", "no", "no"]
+    rows = [
+        factories.candidate(f"o/a{i}", match=mark, sources=["x"]) for i, mark in enumerate(marks)
+    ]
+    found = factories.result(*rows)
+    table = render.table(found, [])
+    assert "o/a1" in table and "o/a2" not in table and "2 of the first 4 left out" in table
+    assert "o/a2" in render.table(found, [], everything=True)
+    assert [row["name"] for row in json_view.build(found)["candidates"]] == ["o/a0", "o/a1"]
+    nothing = factories.result(*rows[2:])  # an empty list would say less
+    assert "o/a2" in render.table(nothing, [])

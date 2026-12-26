@@ -18,7 +18,7 @@ from builtalready.core.judgment.summary import summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
-from builtalready.core.result import FIRST_ROWS, Result, reasons_of
+from builtalready.core.result import FIRST_ROWS, Result, count_line, listed, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
@@ -228,7 +228,7 @@ def _web(web: Web, width: int) -> list[str]:
 def _below(result: Result, shown: int, width: int) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
     total = len(result["candidates"])
-    count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
+    count = count_line(shown, total, FIRST_ROWS)
     more = [head for field, head in render.METRIC_COLUMNS.items() if field not in LISTED]
     hint = f"--table: also {', '.join(more)} and sources"
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
@@ -256,7 +256,11 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     reasons = sanitize("; ".join(reasons_of(result)))
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]
-    candidates = result["candidates"] if everything else result["candidates"][:FIRST_ROWS]
+    candidates = (
+        result["candidates"]
+        if everything
+        else listed(result["candidates"], FIRST_ROWS, "judge" in result)
+    )
     rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
     rows += _below(result, len(candidates), screen.width)
     unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)

@@ -20,14 +20,16 @@ NAME_QUERY = (  # model name guess: full "owner/name" or only the repo name (mos
     "(lower(r.name) = ? OR (? AND lower(r.name) LIKE ? ESCAPE '\\')) "  # the index alone is loose
     "ORDER BY r.stars DESC LIMIT 10"
 )
+CLEARLY = 3  # times the stars of the next one
 NAME_PATTERN = re.compile(r"[\w.-]+(?:/[\w.-]+)?")
 
 
 def pick_name(rows: list, name: str, groups: Sequence[set[str]]) -> list[tuple]:
     """The repository row for a name guess. "owner/name" matches exactly. A bare name with one
     repository (or a need without terms) gives the most starred. With several (a name clash: cog,
-    fabric) the row whose description overlaps the need most (`ranking.relevance`) wins alone. If
-    none overlaps or the best tie, nothing is chosen: stars do not settle a name clash."""
+    fabric) the row whose description overlaps the need most (`ranking.relevance`) wins; of
+    two that overlap equally (two tools `pdfcompare`, both compare PDFs), one that is `CLEARLY`
+    better known. Otherwise nothing is chosen: stars alone do not settle a name clash."""
     if "/" in name or len(rows) <= 1 or not groups:
         return rows[:1]
     scores = [
@@ -35,7 +37,9 @@ def pick_name(rows: list, name: str, groups: Sequence[set[str]]) -> list[tuple]:
         for row in rows
     ]
     best = max(scores)
-    return [rows[scores.index(best)]] if best > 0 and scores.count(best) == 1 else []
+    first, *others = [row for row, score in zip(rows, scores, strict=True) if score == best]
+    known = [row[4] or 0 for row in others]  # stars; `rows` come sorted by them
+    return [first] if best > 0 and (not others or first[4] >= CLEARLY * max(known) > 0) else []
 
 
 def resolve_names(

@@ -244,16 +244,17 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
     line = summary.summary_line(h)
-    assert "every stated requirement; exclusion that the first one's text does not mention" in line
+    assert "every stated requirement, 1 of them with an exclusion open; exclusion that" in line
+    assert "that the first one's text does not mention" in line
     assert line.count("check yourself: not: Node.js)") == 1 and "every stated condition" not in line
     h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
     assert (
         "exclusions that the first one's text does not mention, check yourself: requires Java, "
         in (summary.summary_line(h))
     )
-    # a later fitting candidate may have an open exclusion too: the line never claims them all
+    # a later fitting candidate may have an open exclusion too: the line says so
     h["details"]["exclusions_unknown"] = []
-    assert "proven for the job and every stated requirement)" in summary.summary_line(h)
+    assert "stated requirement, 1 of them with an exclusion open)" in summary.summary_line(h)
 
 
 def _tool(name, stars, **fields):

@@ -10,7 +10,7 @@ from typing import Any
 from builtalready.core import failures, quality
 from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
-from builtalready.core.result import FIRST_ROWS, Result
+from builtalready.core.result import FIRST_ROWS, Result, listed
 from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
 from builtalready.core.view.render import METRIC_COLUMNS
@@ -77,10 +77,10 @@ def _description(candidate: Candidate) -> str:
 
 
 def _short(view: dict[str, Any]) -> dict[str, Any]:
-    """The first `SHOWN` candidates without empty fields (quotes for the first `PROVEN`), and no
-    lists about the other candidates."""
+    """The first `SHOWN` candidates (`listed`) without empty fields (quotes for the first
+    `PROVEN`), and no lists about the other candidates."""
     chosen = []
-    for rank, candidate in enumerate(view["candidates"][:SHOWN]):
+    for rank, candidate in enumerate(listed(view["candidates"], SHOWN, "judge" in view)):
         kept = {key: value for key, value in candidate.items() if value not in ("", None, [], {})}
         kept |= {"topics": kept["topics"][:TOPICS]} if "topics" in kept else {}
         if rank >= PROVEN:

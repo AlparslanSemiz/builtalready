@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
-from builtalready.core.judgment import judging, verdict
+from builtalready.core.judgment import judging, services, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
@@ -21,9 +21,10 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import enrich, extra_evidence, remote_search
 from builtalready.sources.github import github_batch, live_names, search_budget
-from builtalready.sources.registries import package_names
+from builtalready.sources.registries import container_images, package_names
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
+COMPOSE_MAX = 20  # tools whose compose files are read for an open exclusion
 WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused list
 
 
@@ -75,6 +76,7 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         progress.progress("second look: open conditions, with the full READMEs")
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
+        _check_compose_files(result, conditions, judgment)
     today = datetime.now(UTC).date()
     result["judge"] = {
         **verdict.conclude(result, verdict.Context(pool, conditions, today), judgment, broken),
@@ -83,6 +85,32 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         "notes": notes,
     }
     _risk(result)
+
+
+def _check_compose_files(
+    result: Result, conditions: list[spec_rules.Condition], judgment: verdict.Judgment
+) -> None:
+    """The compose files of the first tools that do the job and leave an exclusion open: one that
+    starts the excluded service is no longer proven to fit (`services.suspect`)."""
+    labels, states = judgment
+    doubtful = [
+        candidate
+        for candidate in result["candidates"]
+        if labels.get(candidate["name"], ("",))[0] in ("fit", "job_proven")
+        and services.open_exclusions(conditions, states[candidate["name"]])
+    ][:COMPOSE_MAX]
+    if not doubtful:
+        return
+    texts = container_images.repository_texts([candidate["name"] for candidate in doubtful])
+    for candidate in doubtful:
+        name = candidate["name"]
+        _, files = texts.get(name, (None, []))
+        if not (proofs := services.suspect(conditions, states[name], files)):
+            continue
+        candidate["evidence"] = [*candidate.get("evidence", []), *proofs]
+        labels[name] = judging.label(conditions, states[name], candidate.get("disputed", ()))
+        started = "; ".join(f"{proof['condition']}: its compose file starts it" for proof in proofs)
+        candidate["judge"] = f"{labels[name][0]}: {started}"
 
 
 def _conditions(result: Result) -> list[spec_rules.Condition]:

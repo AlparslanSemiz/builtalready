@@ -64,6 +64,8 @@ def test_in_house_runs_with_the_stored_queries(monkeypatch, capsys):
         }
 
     monkeypatch.setattr(pipeline, "scan", scan)
+    # stored queries of a project are no search of its user
+    monkeypatch.setattr(find.history, "add_search", lambda *_: pytest.fail("not a search"))
     find.main(["--in-house", "document", "--json"])
     assert ran == [("a b", None), ("c d", None)]
     assert [s["query"] for s in json.loads(capsys.readouterr().out)] == ["a b", "c d"]

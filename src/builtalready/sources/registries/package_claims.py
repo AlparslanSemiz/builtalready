@@ -5,6 +5,7 @@ that another read has found. The rules of ownership are in `core.install.ownersh
 that the repository itself names are in `package_names`."""
 
 import functools
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -95,16 +96,20 @@ def _claim(
     ones, which need a signed origin) whose record in this registry names the repository: a current
     one before one that the project left behind, then one with a signed origin, then in the order of
     the names (npm's `hey-api` is an empty trial of hey-api/hey-api, `@hey-api/openapi-ts` the
-    signed package). An npm package counts as confirmed too if its own manifest in the repository
-    has the name (`_in_workspace`)."""
+    signed package). A scoped npm package that the README names is proven from both sides, and goes
+    before a stranger's package with the repository's name (`background-removal-js`; the README says
+    `@imgly/background-removal`). An npm package counts as confirmed too if its own manifest in the
+    repository has the name (`_in_workspace`)."""
     likely, used = names
     claims: list[tuple[Package, dict[str, Any]]] = []
     for name in dict.fromkeys([*likely, *used]):
         record = reads.record(system, name)
         if (signed := names_repository(record, candidate["name"], reads)) is not None:
-            if not signed and name not in likely:
-                continue  # some package of the repository (`@hasura/dc-api-types`), not the tool
             proof: PackageProof | None = "attestation" if signed else None
+            if not signed and _is_named_in_readme(candidate["name"], name, reads):
+                proof = "readme"
+            if not proof and name not in likely:
+                continue  # some package of the repository (`@hasura/dc-api-types`), not the tool
             claims.append((package_row(candidate, record, system, name, proof), record))
     if not claims:
         return None
@@ -117,6 +122,14 @@ def _claim(
         proven = functools.partial(_in_workspace, candidate["name"], package)
         package["confirmed_by"] = "manifest" if reads.attempt(proven, False) else None
     return package, record
+
+
+def _is_named_in_readme(repo: str, package: str, reads: Reads) -> bool:
+    """Does the README name this scoped package? Another name could be any word of the text."""
+    if not package.startswith("@"):
+        return False
+    readme = reads.attempt(functools.partial(readme_of, repo), "")
+    return re.search(rf"(?<![\w/@.-]){re.escape(package)}(?![\w/-])", readme) is not None
 
 
 def _in_workspace(repo: str, package: Package) -> bool:
