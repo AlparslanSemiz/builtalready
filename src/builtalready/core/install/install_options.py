@@ -2,41 +2,14 @@
 not the value of an option, and not the sentence around the command
 ("pip install foo to get started").
 
-The options are kept per ecosystem: `-f` is `--find-links <url>` for pip and
-`--force` for npm. Options that name a package (`npx -p`, `uvx --from`, `uv run --with`) are left
-out on purpose. The pip and uv lists follow their `--help`."""
+The options with a value are kept per registry (`Registry.valued`): `-f` is `--find-links <url>`
+for pip and `--force` for npm. Options that name a package (`npx -p`, `uvx --from`,
+`uv run --with`) are left out there on purpose. The pip and uv lists follow their `--help`."""
 
 from collections.abc import Iterator
 
-VALUED: dict[str, frozenset[str]] = {
-    ecosystem: frozenset(options.split())
-    for ecosystem, options in {
-        "npm": "--prefix --registry --tag --omit --include --cpu --os --libc --install-strategy"
-        " --before --cache --filter -F --dir -C --cwd",
-        "pypi": "-r --requirement --requirements -c --constraint --constraints --build-constraint"
-        " -e --editable -i --index-url --extra-index-url --index --default-index --index-strategy"
-        " -f --find-links -t --target --prefix --root --src --only-binary --no-binary --platform"
-        " --python-platform --python-version --implementation --abi --progress-bar --proxy --cert"
-        " --client-cert --trusted-host --timeout --retries --log --report --cache-dir"
-        " --upgrade-strategy --exists-action --root-user-action --keyring-provider --use-feature"
-        " --use-deprecated -C --config-setting --config-settings --global-option --install-option"
-        " -p --python -m --group -G --extra --extras -E --optional --rev --tag --branch --marker"
-        " --script --package --project --directory --env-file --config-file --resolution"
-        " --prerelease --link-mode --exclude-newer --suffix --pip-args --source",
-        "cargo": "--version --vers --git --branch --tag --rev --path --features -F --registry"
-        " --index --root --target --target-dir --bin --example --profile --config --color -j --jobs"
-        " --manifest-path --package -p --rename",
-        "rubygems": "--version -v --install-dir -i --bindir -n --source -s --trust-policy -P"
-        " --platform --group -g --git --github --branch --ref --path --glob",
-        "packagist": "--working-dir -d --repository --stability -s",
-        "nuget": "--version -v --verbosity --framework -f --source -s --add-source --configfile"
-        " --package-directory --tool-path -Version -Source -ProjectName",
-        "pub": "--sdk --git-url --git-ref --git-path --path --hosted-url --directory -C",
-    }.items()
-}
+from builtalready.core.install.registries import Registry
 
-
-FROM_FILE = frozenset({"-r", "--requirement", "--requirements", "-e", "--editable"})
 # after the first package (or file of packages) these go on with the sentence; no install command
 # has them as arguments
 PROSE = frozenset(
@@ -47,16 +20,16 @@ PROSE = frozenset(
 )  # fmt: skip
 
 
-def arguments(ecosystem: str, words: list[str]) -> Iterator[str]:
+def arguments(registry: Registry, words: list[str]) -> Iterator[str]:
     """The words after an install command up to the sentence around it (`PROSE`), without the
     values of its options. Of joined short options the last one takes the value (`pip install -Ur
     requirements.txt`)."""
-    valued, before, named = VALUED.get(ecosystem, frozenset()), "", False
+    before, named = "", False
     for word in words:
-        is_joined = before[:1] == "-" and before[1:].isalpha() and before not in valued
+        is_joined = before[:1] == "-" and before[1:].isalpha() and before not in registry.valued
         option = f"-{before[-1]}" if is_joined else before
-        if option in valued:
-            named = named or (ecosystem == "pypi" and option in FROM_FILE)
+        if option in registry.valued:
+            named = named or option in registry.from_file
         elif named and word.casefold() in PROSE:
             return
         else:

@@ -11,12 +11,12 @@ import pytest
 
 from builtalready.__main__ import main
 from builtalready.core import output_types as types
-from builtalready.core.install import images, ownership, package_mentions
+from builtalready.core.install import images, ownership
+from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import evidence, judged_order, proof
 from builtalready.core.need import defaults, spec_rules
 from builtalready.core.view import json_view
 from builtalready.infra import json_schema
-from builtalready.sources.registries import ecosystems
 from tests.output_schema import PUBLISHED, STRICT, schema_kinds, type_kinds
 
 DOCUMENT = (Path(__file__).parents[3] / "docs" / "json-output.md").read_text(encoding="utf-8")
@@ -124,12 +124,8 @@ def test_every_enumeration_of_the_conditions_is_the_set_of_the_code():
 
 
 def _managers() -> set[str]:
-    """Every ecosystem a package can come from: manifests, README commands, dependency lines and
-    registry pages, the language of the repository, Homebrew."""
-    manifests = {manifest.ecosystem for manifest in package_mentions.MANIFESTS.values()}
-    found = {*manifests, *ownership.HOMEBREW, *ecosystems.SYSTEMS.values()}
-    stated = (*package_mentions.COMMANDS, *package_mentions.DECLARED, *package_mentions.PAGES)
-    return found | {ecosystem for ecosystem, _ in stated}
+    """Every ecosystem a package can come from: the registries and Homebrew."""
+    return {*REGISTRIES, *ownership.HOMEBREW}
 
 
 def test_the_short_form_has_the_limits_of_the_code():

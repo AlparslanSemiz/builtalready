@@ -25,7 +25,7 @@ def test_every_value_stands_under_its_own_heading():
     line = next(line for line in lines if "o/a" in line)
     names, values = ([cell.strip() for cell in part.strip("|").split("|")] for part in (head, line))
     shown = dict(zip(names, values, strict=True))
-    assert {name: shown[name] for name in list(shown)[1:10]} == {
+    assert {name: shown[name] for name in list(shown)[1:-3]} == {
         "what it does": "what it is",
         "stars": "11",
         "last push": "2026-01-02",

@@ -66,6 +66,20 @@ def test_a_tool_that_somebody_else_names_is_not_without_a_sign_of_use(sign):
     assert quality.quality_notes(tool, TODAY) == [] and not is_little_used(tool)
 
 
+def test_where_a_tool_lives_is_a_fact_and_no_warning():
+    """`!` marks warnings only; a renamed tool in good health has none. The comma inside the
+    parentheses separates nothing."""
+    facts = [
+        "brew formula: 848 installs/30 days",
+        "unofficial mirror",
+        "lives at https://codeberg.org/o/r (its GitHub homepage, not checked)",
+        "moved: o/new",
+    ]
+    notes = ", ".join(["archived", facts[0], "need texts: awesome, debian", *facts[1:]])
+    tool = candidate(quality_notes=notes, recipes=["awesome", "debian"])
+    assert quality.split_notes(tool) == ([*facts, "described in awesome, debian"], ["archived"])
+
+
 def test_an_unconfirmed_package_is_no_sign_of_use():
     package = {"manager": "npm", "name": "x", "confirmed_by": None}
     tool = candidate(**GOOD | {"stars": 3, "packages": [package], "listed_in": 0, "recipes": []})

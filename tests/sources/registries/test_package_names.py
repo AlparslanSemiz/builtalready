@@ -9,6 +9,7 @@ import pytest
 from builtalready.core import quality
 from builtalready.core.install import brew_search
 from builtalready.core.install.brew_search import BrewRecord
+from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import verdict
 from builtalready.core.view import render
 from builtalready.infra import net
@@ -19,6 +20,7 @@ from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import deps_dev, homebrew, package_names
 
 DEPS = "https://api.deps.dev/v3/systems"
+NPM_DOWNLOADS = "https://api.npmjs.org/downloads/point/last-month/a"
 RECORDED = Path(__file__).parents[2] / "data" / "registries" / "hex_pub.json"
 HEX_PUB = json.loads(RECORDED.read_text(encoding="utf-8"))  # trimmed answers of hex.pm and pub.dev
 TODAY = date(2026, 12, 18)
@@ -360,7 +362,7 @@ def test_a_repository_row_that_moves_into_the_first_ten_late_still_takes_its_for
 
 
 def test_missing_downloads_come_from_the_registry_itself(world):
-    npm = package_names.DOWNLOADS["npm"][0].format("a")
+    npm = NPM_DOWNLOADS
     world(
         {"package.json": '{"name": "a"}'},
         "",
@@ -534,7 +536,7 @@ def test_a_malformed_packagist_answer_is_a_note(world, broken):
 def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(world):
     """The known number is of another package of the repository; the larger one says how much the
     tool is used."""
-    address = package_names.DOWNLOADS["npm"][0].format("a")
+    address = NPM_DOWNLOADS
     known = {"package": ("a-core", "1.0.0"), "monthly_downloads": 5000}
     for count, expected in ((40, 5000), (90_000, 90_000)):
         world({}, "npm install a", _registry({"npm/a": "o/a"}) | {address: {"downloads": count}})
@@ -546,7 +548,8 @@ def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(worl
 def test_download_counts_may_come_in_a_list(monkeypatch):
     """Some statistics (cranlogs, for one) answer with a list; a wrong shape is no count."""
     item = package_names.Stated("npm", "a", "manifest")
-    monkeypatch.setitem(package_names.DOWNLOADS, "npm", ("https://e.example/{}", (0, "downloads")))
+    in_list = REGISTRIES["npm"]._replace(downloads=("https://e.example/{}", (0, "downloads")))
+    monkeypatch.setitem(REGISTRIES, "npm", in_list)
     for answer, count in (('[{"downloads": 7}]', 7), ("[]", None), ('{"downloads": 7}', None)):
         monkeypatch.setattr(package_names.remote_search, "read_https", lambda _, text=answer: text)
         assert package_names._downloads(item) == count

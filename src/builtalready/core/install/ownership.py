@@ -9,11 +9,11 @@ confirmed only by a signed origin; the Homebrew index is reviewed by its maintai
 
 Which names a text states at all is in `package_mentions`."""
 
-import re
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import images, npm_scopes, package_mentions
+from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.output_types import Manager, Package, PackageProof
 from builtalready.core.safe_text import cell, free_text
 from builtalready.core.texts.readme_text import without_comments
@@ -27,7 +27,6 @@ PROOF: dict[PackageProof | None, str] = {
 }
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
-OWN_SHARE = ("hex", "pub")  # added later: their names never take a place of another ecosystem's
 
 
 class Stated(NamedTuple):
@@ -40,7 +39,8 @@ class Stated(NamedTuple):
 
 def normal(ecosystem: str, name: str) -> str:
     """The name as its registry compares it (PyPI: `-`, `_` and `.` are the same)."""
-    return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "pypi" else name.lower()
+    registry = REGISTRIES.get(ecosystem)  # Homebrew is none
+    return registry.normal(name) if registry else name.lower()
 
 
 def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
@@ -68,9 +68,10 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
 
 
 def _capped(found: list[Stated]) -> list[Stated]:
-    """At most `STATED` of Hex and pub.dev and `STATED` of the other ecosystems, in their order."""
-    own = [item for item in found if item.ecosystem in OWN_SHARE][:STATED]
-    others = [item for item in found if item.ecosystem not in OWN_SHARE][:STATED]
+    """At most `STATED` of the registries with a share of their own (`Registry.own_share`) and
+    `STATED` of the others, in their order."""
+    own = [item for item in found if REGISTRIES[item.ecosystem].own_share][:STATED]
+    others = [item for item in found if not REGISTRIES[item.ecosystem].own_share][:STATED]
     kept = set(own + others)
     return [item for item in found if item in kept]
 
@@ -94,13 +95,8 @@ def _main_first(names: list[Stated], repo: str) -> list[Stated]:
 def likely_names(ecosystem: str, repo: str) -> list[str]:
     """Names a package of `owner/name` may have if the repository does not say it: `next` for
     vercel/next.js, `vue` for vuejs/core, `@scope/name`; Hex and pub.dev names use `_`."""
-    if ecosystem == "packagist":
-        return [repo.lower()]
     owner, name = repo.lower().split("/")
-    if ecosystem in ("hex", "pub"):
-        return [re.sub(r"[-.]", "_", name)]
-    names = (name, name.removesuffix(".js"), f"@{owner}/{name}", owner, owner.removesuffix("js"))
-    return list(dict.fromkeys(names))
+    return REGISTRIES[ecosystem].likely(owner, name)
 
 
 def is_module_of(item: Stated, repo: str) -> bool:

@@ -144,6 +144,7 @@ def test_neighbors_add_only_proven_github_neighbors_to_the_pool(monkeypatch, ind
         slots.add_neighbors(result)
         assert result["hub_neighbors"] == [] and len(result["candidates"]) == 1
         assert result["not_found"] == [*bad.get("absent", []), "o/earlier"]  # adds up
+        assert "repos/kopia/kopia" in result["unavailable"]  # what failed is named
 
 
 def test_scan_adds_the_index_slots_and_keeps_the_top_rows(

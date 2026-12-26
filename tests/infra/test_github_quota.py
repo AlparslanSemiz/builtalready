@@ -138,9 +138,10 @@ def test_only_the_result_made_while_a_wait_was_refused_is_incomplete(github):
 
 def test_a_nested_budget_gives_the_outer_one_back(github):
     with github_quota.limited_waits(50):
+        github_quota.BUDGET.refused = True
         with github_quota.limited_waits(10):
-            pass
-        assert github_quota.BUDGET.left == 50
+            assert not github_quota.BUDGET.refused
+        assert github_quota.BUDGET.left == 50 and github_quota.BUDGET.refused
 
 
 def test_the_search_command_limits_its_waits_and_an_exam_does_not(monkeypatch):
@@ -241,7 +242,10 @@ def test_the_quota_read_after_an_error_has_its_slot_before_the_lock(shared, monk
     assert len(others) == net.CONCURRENCY_MAX
 
 
-@pytest.mark.parametrize("change", [{"error": SECONDARY}, {"readable": False}])
+@pytest.mark.parametrize(
+    "change",
+    [{"error": SECONDARY}, {"error": SECONDARY.replace("sec", "Sec")}, {"readable": False}],
+)
 def test_a_limit_without_a_known_reset_keeps_the_fixed_wait(shared, change):
     sleeps, settings = shared
     settings |= change

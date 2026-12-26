@@ -6,6 +6,7 @@ import pytest
 
 from builtalready.core.install import install_options, ownership, package_mentions
 from builtalready.core.install.ownership import Stated
+from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.texts import repo_files
 from tests import factories
 
@@ -318,7 +319,7 @@ def test_parts_of_one_scope_that_the_readme_only_lists_are_not_the_package():
 
 def test_joined_short_options_give_their_value_to_the_last_one():
     words = ["-Ur", "requirements.txt", "requests"]
-    assert list(install_options.arguments("pypi", words)) == ["-Ur", "requests"]
+    assert list(install_options.arguments(REGISTRIES["pypi"], words)) == ["-Ur", "requests"]
 
 
 def test_the_package_lines_show_the_first_three_candidates():
@@ -329,4 +330,21 @@ def test_the_package_lines_show_the_first_three_candidates():
 
 
 def test_a_long_option_is_not_read_as_joined_short_options():
-    assert list(install_options.arguments("pypi", ["--pre", "requests"])) == ["--pre", "requests"]
+    assert list(install_options.arguments(REGISTRIES["pypi"], ["--pre", "requests"])) == [
+        "--pre",
+        "requests",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("project", "expected"),
+    [
+        ("gitlab.com/O/x", True),
+        ("bitbucket.org/o/x", True),
+        ("bitbucket.org/o/y", False),
+        ("github.com/o/x", False),
+    ],
+)
+def test_the_same_name_on_another_forge_is_seen(project, expected):
+    record = {"relatedProjects": [{"projectKey": {"id": project}}]}
+    assert ownership.on_other_forge(record, "o/X") is expected

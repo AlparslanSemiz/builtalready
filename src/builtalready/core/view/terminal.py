@@ -23,6 +23,8 @@ from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
 INDENT = "    "
+# the columns of the table that the list shows too (`_key_facts`, `_more`)
+LISTED = {"stars", "last_push", "last_release", "license", "usage"}
 NARROW = 60  # columns: below this, line 1 of a candidate is split
 NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
 BOLD, YELLOW = "1", "33"  # ANSI codes
@@ -215,7 +217,8 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
     total, absent = len(result["candidates"]), not_found(result)
     count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
-    hint = "--table: also open issues + PRs, owner, scorecard and sources"
+    more = [head for field, head in render.METRIC_COLUMNS.items() if field not in LISTED]
+    hint = f"--table: also {', '.join(more)} and sources"
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
     if unverified := result.get("unverified"):
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)

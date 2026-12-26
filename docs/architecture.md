@@ -58,26 +58,20 @@ Take `--starred` as the example:
 
 ### Adding a package registry
 
-A registry is known in several places. Search for `"hex"` to see an example of each:
+1. Its name: `Manager` in `core/output_types.py` and `data/schemas/output.json`. Take the name that ecosyste.ms and deps.dev use
+   (`rubygems`, `packagist`); it goes into their addresses unchanged, and with another one the downloads and dependents are
+   missing without an error.
+2. Its record in `core/install/registries.py`: install commands, links, project files, how names look, languages, its own
+   download counts. `Registry` explains every part; leave out what does not exist there. Set `own_share`, so that its names never
+   take a place from another registry.
+3. Only if deps.dev does not know it: a reader in `sources/registries/registry_records.py`, which says whether the package points
+   back to the repository.
+4. Only if it finds tools that GitHub does not: searching in it, in `data/sources.toml` and `sources/remote_search.py`.
+5. The documents: "Packages" in `docs/json-output.md`, "Addresses" in `docs/data-sources.md`, and `SECURITY.md` for what is sent
+   to it.
 
-1. its name: `core/output_types.py` and `data/schemas/output.json`;
-2. which package a repository names (manifest, install command): `core/install`;
-3. the record of a package, and whether it points back to the repository: `sources/registries/registry_records.py`, unless
-   deps.dev knows the registry;
-4. downloads and dependents by language: `SYSTEMS` in `sources/registries/ecosystems.py`; a registry with its own download
-   counts also in `DOWNLOADS` of `sources/registries/package_names.py`;
-5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`;
-6. the documentation: "Packages" in `docs/json-output.md`, `docs/data-sources.md`, and `SECURITY.md` for what is sent to it.
-
-In step 2 these are
-
-- in `package_mentions.py`: `COMMANDS` (the install command; a call such as `install.packages("x")` needs a pattern in
-  `DECLARED`), `PAGES` (a link to the package's page, a badge) and `MANIFESTS` (the project file and how its name is read);
-- `install_options.VALUED`: options that take a value;
-- in `ownership.py`: `normal` and `likely_names`, if names are case-sensitive or built differently, and `OWN_SHARE`: put the
-  new registry there, so that its names never take a place from another one.
-
-`tests/sources/registries/test_registry_places.py` fails for every place that still lacks the new registry and names it.
+`tests/sources/registries/test_registry_places.py` fails until the record is complete or a reason is written down, the example
+of an install command is read, and the documents name the registry.
 
 ## A quick search
 

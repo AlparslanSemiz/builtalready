@@ -136,10 +136,8 @@ def test_only_warnings_get_the_mark_and_other_notes_are_facts():
     notes = ["archived", *brew_search.package_note(row), *needs.recipe_note(row), "mirror"]
     row["quality_notes"] = ", ".join(notes)
     rows = terminal.view(result(row), [], PLAIN).splitlines()
-    facts = (
-        "    3 lists · brew formula · brew cask: 848 installs/30 days · described in tldr, debian"
-    )
-    assert facts in rows and "    ! archived, mirror" in rows
+    facts = "    3 lists · brew formula · brew cask: 848 installs/30 days · mirror · "
+    assert facts + "described in tldr, debian" in rows and "    ! archived" in rows
     unlisted = candidate(recipes=["awesome"], quality_notes="need texts: awesome")
     text = terminal.view(result(unlisted), [], PLAIN)
     assert "    described in awesome" in text and "!" not in text

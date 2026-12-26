@@ -53,6 +53,8 @@ Only the first line is needed. To try it without installing:
 `uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
+To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
+
 Each of these makes the results better:
 
 | What | Why |

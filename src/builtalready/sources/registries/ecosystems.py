@@ -16,32 +16,13 @@ from typing import Any
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
-from builtalready.core.output_types import Manager
+from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
 from builtalready.sources.enrich import is_not_found
 
-SYSTEMS: dict[
-    str, Manager
-] = {  # main language of a repository: package ecosystem (name at ecosyste.ms and deps.dev)
-    "Python": "pypi",
-    "JavaScript": "npm",
-    "TypeScript": "npm",
-    "Rust": "cargo",
-    "Go": "go",
-    "Ruby": "rubygems",
-    "PHP": "packagist",
-    "C#": "nuget",
-    "F#": "nuget",
-    "Java": "maven",
-    "Kotlin": "maven",
-    "Scala": "maven",
-    "Elixir": "hex",
-    "Erlang": "hex",
-    "Dart": "pub",
-}
 CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
 ORDER = "per_page=1&sort=downloads&order=desc"  # the most downloaded one (all can be 80 MB)
@@ -92,7 +73,7 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
 
 def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
     """The facts of the most downloaded package in the repository's language."""
-    system = SYSTEMS.get(candidate.get("language") or "")
+    system = OF_LANGUAGE.get(candidate.get("language") or "")
     if not system:
         return None
     repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{candidate['name']}"})

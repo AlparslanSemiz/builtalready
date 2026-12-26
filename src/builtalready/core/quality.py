@@ -1,13 +1,16 @@
 """Signs of quality that need no model: maintenance, license and use (pure)."""
 
+import re
 from datetime import date
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.releases import latest
 
-# notes that say who packages or describes a tool (`brew_search.package_note`, `needs.recipe_note`);
-# every other note is a warning
-INFORMATIONAL = ("brew ", "need texts: ")
+# the beginnings of the notes that are facts: who packages the tool (`brew_search.package_note`) and
+# where it lives (`forge_home.notes`, a new name); every other note is a warning
+FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
+DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
+SEPARATOR = re.compile(r", (?![^()]*\))")  # between two notes, not inside "(…, not checked)"
 
 
 def last_date(candidate: Candidate) -> date | None:
@@ -58,11 +61,11 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
     """Return (facts, warnings) of the joined `quality_notes`. Who describes the tool (`recipes`)
     is worded anew, without the curated lists if their number (`listed_in`) is shown anyway."""
     recipes, listed = candidate.get("recipes") or [], candidate.get("listed_in")
-    notes = [note for note in str(candidate.get("quality_notes") or "").split(", ") if note]
-    facts = [note for note in notes if note.startswith(INFORMATIONAL[0])]
+    notes = [note for note in SEPARATOR.split(str(candidate.get("quality_notes") or "")) if note]
+    facts = [note for note in notes if note.startswith(FACTS)]
     # "need texts: awesome, debian" holds the separator itself: its other parts are in `recipes`
     warnings = [
-        note for note in notes if not note.startswith(INFORMATIONAL) and note not in recipes
+        note for note in notes if not note.startswith((*FACTS, DESCRIBED)) and note not in recipes
     ]
     described = [name for name in recipes if not (listed and name == "awesome")]
     return facts + ([f"described in {', '.join(described)}"] if described else []), warnings

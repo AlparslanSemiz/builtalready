@@ -15,20 +15,15 @@ from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership, package_mentions
 from builtalready.core.install.ownership import Package, Stated
+from builtalready.core.install.registries import OF_LANGUAGE, REGISTRIES
 from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_batch, github_files
-from builtalready.sources.registries import container_images, deps_dev, ecosystems, homebrew
+from builtalready.sources.registries import container_images, deps_dev, homebrew
 
 CHECKED = FIRST_ROWS  # first candidates
-# ecosystem: address of the downloads of the last month, path to the number (keys, positions)
-DOWNLOADS: dict[str, tuple[str, tuple[str | int, ...]]] = {
-    "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
-    "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),
-    "pub": ("https://pub.dev/api/packages/{}/score", ("downloadCount30Days",)),
-}
 
 
 def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
@@ -172,7 +167,7 @@ def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
 def _claimed(candidate: Candidate) -> list[Package]:
     """The package that claims the repository: one with a likely name (`ownership.likely_names`),
     else the most downloaded one. It counts as confirmed only if its origin is signed."""
-    system = candidate.get("ecosystem") or ecosystems.SYSTEMS.get(candidate.get("language") or "")
+    system = candidate.get("ecosystem") or OF_LANGUAGE.get(candidate.get("language") or "")
     if not system:
         return []
     known = _known_name(candidate)
@@ -246,9 +241,10 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
 
 def _downloads(item: Stated) -> int | None:
     """Downloads of the last month from the registry's own statistics; None if not available."""
-    if item.ecosystem not in DOWNLOADS:
+    statistics = REGISTRIES[item.ecosystem].downloads
+    if not statistics:
         return None
-    address, path = DOWNLOADS[item.ecosystem]
+    address, path = statistics
     try:
         # any JSON: some statistics answer with a list, and `path` may start with a position in it
         data: Any = read_json(remote_search.read_https(address.format(item.name)), object)

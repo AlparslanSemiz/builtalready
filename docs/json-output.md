@@ -187,17 +187,18 @@ The tests fail until each of these steps is done:
 
 A `required` field also goes into the sample outputs in `tests/data/output`.
 
-**A fact from GitHub** (forks, say) needs three more places. Without them the field exists and stays `?`:
+**A fact from GitHub** (forks, say) needs four more places. Without the first two the field exists and stays `?`:
 
 1. `sources/github/github_batch.py`: the field in the query (`FIELDS`) and in `rest_shape`. Stored records of the earlier query
    are then read again by themselves;
 2. `core/candidate_rows.py`: `candidate_from_repo` and `empty_candidate`. `enrich.refresh` renews every field of
    `candidate_from_repo` that `enrich.NOT_RENEWED` does not name;
-3. `test_every_fact_of_the_query_reaches_the_candidate` in `tests/sources/github/test_github_batch.py`: add the fact. The fake
+3. `core/candidate.py`: the field in `Candidate`. Without it the type check fails with a long message about a dictionary;
+4. `test_every_fact_of_the_query_reaches_the_candidate` in `tests/sources/github/test_github_batch.py`: add the fact. The fake
    GitHub answers only the fields that the query names, so this test shows a gap.
 
-**A column of the table**: `METRIC_COLUMNS` in `core/view/render.py`, and the hint in `_below` of `core/view/terminal.py`, which
-names the columns that the terminal list leaves out.
+**A column of the table**: `METRIC_COLUMNS` in `core/view/render.py`. If the terminal list shows it too, also `LISTED` in
+`core/view/terminal.py`; the hint below the list names the others.
 
 ## Exit codes
 

@@ -183,14 +183,18 @@ def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
         "read_github",
         lambda path, *_a, **_k: json.dumps(
             {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
+            | {"topics": ["retry-queue"]}
         ),
     )
     candidates = {name: candidate_rows.empty_candidate(name, "") for name in described}
     for candidate in candidates.values():
         candidate["description"] = "the registry's words"
+        candidate["text"] = "a list says"
     enrich.enrich_all(candidates, {})
     assert candidates["o/bare"]["description"] == "the registry's words"
     assert candidates["o/own"]["description"] == "GitHub's words"
+    text = candidates["o/own"]["text"]  # what the ranking reads: GitHub's words join the known ones
+    assert "retry-queue" in text and "GitHub's words" in text and "a list says" in text
 
 
 @pytest.mark.parametrize(("known", "on_github", "kept"), [

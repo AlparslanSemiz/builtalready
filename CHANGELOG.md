@@ -56,6 +56,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `setup --embeddings` without the needed extra says so at once, not after the first build.
 - `build-hubs` no longer takes a list of files that GitHub cut short for the whole list; the files it lacks were deleted.
 - `builtalready history` skips a record that somebody edited into another shape, instead of ending with a traceback.
+- The terminal shows a new name (`moved:`), a mirror and `lives at` as facts, no longer behind `!`, which marks warnings.
+- The configuration page says how to remove the tool and its data.
 - The test suite passes with all extras installed.
 
 ### Security
