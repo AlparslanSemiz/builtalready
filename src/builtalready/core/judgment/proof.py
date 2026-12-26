@@ -46,13 +46,17 @@ def of(
         entries.append(
             {
                 "condition": shown(condition),
-                "kind": cast("EvidenceKind", condition["kind"]),
+                "kind": _kind(condition),
                 "state": state,
                 "quote": quote,
                 "source": source,
             }
         )
     return entries
+
+
+def _kind(condition: Condition) -> EvidenceKind:
+    return cast("EvidenceKind", condition["kind"])
 
 
 def disputed(
