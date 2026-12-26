@@ -67,7 +67,8 @@ def disk_file(path: str, raw: bool) -> Path | None:
     directory = PERSISTENT["dir"]
     if directory is None or not is_on() or not REPO.fullmatch(path):
         return None
-    return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
+    kind = "public" if raw else raw  # texts that were stored before private ones were refused
+    return directory / hashlib.sha256(f"{path}|{kind}".encode()).hexdigest()
 
 
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
@@ -151,7 +152,8 @@ def query(names: Sequence[str], body: str | None = None) -> str:
             f"r{i}: repository(owner: {json.dumps(owner)}, name: {json.dumps(given_name)})"
         )
     if body is not None:
-        return "query { " + " ".join(f"{head} {{ {body} }}" for head in chunks) + " }"
+        parts = (f"{head} {{ isPrivate {body} }}" for head in chunks)
+        return "query { " + " ".join(parts) + " }"
     nodes = " ".join(f"{head} {{ ...d }}" for head in chunks)
     return f"query {{ {nodes} }} fragment d on Repository {{ {FIELDS} }}"
 
@@ -173,9 +175,16 @@ def answer(text_query: str) -> dict:
     return whole if isinstance(whole, dict) else {}
 
 
+def is_private(node: dict) -> bool:
+    """Is it a private repository that the user's login can see? For this tool it does not exist:
+    neither its name nor its texts may reach a result or a model (every `query` asks for this)."""
+    return node.get("isPrivate") is True
+
+
 def nodes(whole: dict, names: Sequence[str]) -> dict[str, dict | None]:
     """The repositories of an `answer` to `query(names)`: name -> its node, or None if GitHub says
-    that there is none (a NOT_FOUND error of its alias). A name whose node is null for another
+    that there is none (a NOT_FOUND error of its alias) or if it is private (`is_private`). A name
+    whose node is null for another
     reason (FORBIDDEN, a rate limit) or missing is left out: it was not read."""
     data, gone = whole.get("data"), repo_gate.not_found(whole.get("errors"))
     data = data if isinstance(data, dict) else {}
@@ -183,7 +192,7 @@ def nodes(whole: dict, names: Sequence[str]) -> dict[str, dict | None]:
     for i, name in enumerate(names):
         node = data.get(f"r{i}", False)  # False: absent, not null
         if isinstance(node, dict):
-            found[name] = node
+            found[name] = None if is_private(node) else node
         elif node is None and f"r{i}" in gone:
             found[name] = None
     return found
@@ -292,7 +301,7 @@ def prefetch_readmes(names: Sequence[str]) -> None:
 
     def read(chunk: Sequence[str]) -> None:
         for name, node in nodes(answer(query(chunk, README_FRAGMENT)), chunk).items():
-            if (text := readme_text(node)) is not None:
+            if node and (text := readme_text(node)) is not None:
                 _put(f"repos/{name}/readme", True, text)
 
     in_batches(missing, read)

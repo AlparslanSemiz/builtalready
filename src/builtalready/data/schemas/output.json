@@ -173,6 +173,7 @@
         },
         "stars": {"anyOf": [{"$ref": "#/$defs/count"}, {"$ref": "#/$defs/unknown"}]},
         "last_push": {"anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}]},
+        "created": {"anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}], "description": "day the repository was created; absent if no source gave it"},
         "last_release": {
           "anyOf": [{"$ref": "#/$defs/date"}, {"$ref": "#/$defs/unknown"}],
           "description": "the later of the latest release in the package registries and GitHub's latest release (no draft, no prerelease; only for rows read live)"

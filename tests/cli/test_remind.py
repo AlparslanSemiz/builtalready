@@ -9,6 +9,7 @@ import pytest
 
 from builtalready import __main__
 from builtalready.cli import history, options, remind
+from builtalready.core.agent import reminder
 from builtalready.infra import errors
 from tests.platforms import WINDOWS
 
@@ -93,9 +94,7 @@ def test_the_same_search_twice_in_one_second_is_one_search(file):
 def test_a_reminder_noted_before_there_were_events_counts(file, tmp_path):
     search = _search("diff")
     _write(file, search)
-    _write(
-        tmp_path / "history.jsonl.reminded", {"session": "s1", "search": f"{search['time']} diff"}
-    )
+    _write(tmp_path / "history.jsonl.asked", {"session": "s1", "search": reminder.key(search)})
     assert _stop() is None
 
 
@@ -192,7 +191,7 @@ def test_an_invalid_byte_costs_only_its_own_line(file, tmp_path):
     _write(file, _search("diff"))
     with file.open("ab") as out:
         out.write(b"\xff\xfe\n")
-    (tmp_path / "history.jsonl.reminded").write_bytes(b"\xff\n")
+    (tmp_path / "history.jsonl.asked").write_bytes(b"\xff\n")
     assert '"diff"' in _text(_stop())
 
 
@@ -207,7 +206,7 @@ def test_a_switched_off_history_is_silent(file, monkeypatch, capsys):
 @pytest.mark.skipif(WINDOWS, reason="no write-only file there")
 def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path):
     _write(file, _search("diff"))
-    state = tmp_path / "history.jsonl.reminded"
+    state = tmp_path / "history.jsonl.asked"
     state.write_text("")
     state.chmod(0o200)
     assert _stop() is None
@@ -217,7 +216,7 @@ def test_a_state_that_cannot_be_read_means_no_reminder(file, tmp_path):
 
 def test_an_unwritable_state_means_no_reminder(file, tmp_path):
     _write(file, _search("diff"))
-    state = tmp_path / "history.jsonl.reminded"
+    state = tmp_path / "history.jsonl.asked"
     state.write_text("")
     state.chmod(0o400)  # readable, so only the failed note keeps the reminder back
     assert _stop() is None
@@ -272,9 +271,9 @@ def test_the_state_is_read_from_its_end_even_if_the_cut_splits_a_character(
 ):
     search = _search("diff")
     _write(file, search)
-    state = tmp_path / "history.jsonl.reminded"
+    state = tmp_path / "history.jsonl.asked"
     older = json.dumps({"session": "s2", "search": "ü" * 200, "event": "Stop"}, ensure_ascii=False)
-    mine = json.dumps({"session": "s1", "search": f"{search['time']} diff", "event": "Stop"})
+    mine = json.dumps({"session": "s1", "search": reminder.key(search), "event": "Stop"})
     state.write_bytes(f"{older}\n{mine}\n".encode())  # as the tool writes it, on every platform
     cut = older.encode().index("ü".encode()) + 1  # inside the first two-byte character
     monkeypatch.setattr(remind, "TAIL", len(older.encode()) - cut + len(mine) + 2)

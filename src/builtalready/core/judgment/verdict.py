@@ -34,11 +34,13 @@ from builtalready.core.output_types import Coverage, Judge, Label, LeadingCondit
 from builtalready.core.quality import is_established, is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
 from builtalready.core.result import REQUIRED, Result, judge_gap, missing_sources, model_answered
+from builtalready.core.wording import counted
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
 NEW = 180  # days: a younger repository is shown with a warning
+BURST = 60  # days: a repository with changes in no longer time than this was hardly tried
 UNTRIED = (
     "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
     "rely on it"
@@ -312,4 +314,9 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     notes += [f"needs {name}" for name in heavy(readme)]
     if said := unfinished(f"{_own_words(candidate)}\n{readme}"):
         notes.append(f"calls itself {said}")
-    return notes + ([f"{age}-day-old repository"] if age < NEW else [])
+    if age < NEW:
+        notes.append(f"{age}-day-old repository")
+    pushed = as_date(candidate.get("last_push"))
+    if created and pushed and (active := (pushed - created).days) in range(min(BURST, age // 2)):
+        notes.append(f"changed only in its first {counted(active + 1, 'day')}")
+    return notes

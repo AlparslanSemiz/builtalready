@@ -8,6 +8,7 @@ and the results are handled in order, so the output equals a sequential run. The
 out once per run (`disk_cache.once`). The pure mapping lives in `builtalready.core`."""
 
 import functools
+import re
 import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
@@ -18,7 +19,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.need import language_filter, search_terms
 from builtalready.core.selection import ranking
 from builtalready.core.texts import github_urls, linked_tools, package_records
-from builtalready.infra import disk_cache, errors, json_schema, net_opener
+from builtalready.infra import disk_cache, errors, json_schema, net, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
@@ -37,18 +38,53 @@ STARS_PAGES = 30  # pages of 100 of your own stars
 STARS_MAX = 5  # matching ones that become candidates
 
 
+PART_OF_REPO = re.compile(r"(repos/[\w.-]+/[\w.-]+)/")
+
+
+def _public(text: str) -> str:
+    """The answer, unless it describes a private repository that the user's login can see: for this
+    tool it does not exist (404), so neither its name nor its texts reach a result or a model."""
+    try:
+        record = read_json(text, object)
+    except Unavailable:
+        return text  # not JSON: no repository record; the reader judges it
+    if isinstance(record, dict) and record.get("private") is True:
+        raise Unavailable("a private repository is left out", None, net.Http(404))
+    return text
+
+
 def read_github(path: str, param: dict[str, str | int] | None = None, raw: bool = False) -> str:
     """A GitHub read; the same request goes out once per run (`disk_cache.once`). Repo measures and
-    READMEs come from the persistent cache if it is on (`github_batch.persistent`)."""
+    READMEs come from the persistent cache if it is on (`github_batch.persistent`). A private
+    repository gives a 404, and none of its files is asked for."""
     key = github_batch.key(path, param, raw)
-    if raw:  # the call shape is unchanged (a fake network and the cache key see the same signature)
-        read = functools.partial(github, path, param, raw=True)
+    if raw:
+
+        def read() -> str:
+            _refuse_private(path)
+            return github(path, param, raw=True)
+
         return disk_cache.once(key, lambda: github_batch.persistent(path, True, read))
     if param is None:
-        return disk_cache.once(
-            key, lambda: github_batch.persistent(path, False, lambda: github(path))
+        text = disk_cache.once(
+            key, lambda: github_batch.persistent(path, False, lambda: _public(github(path)))
         )
+        return _public(text)  # also one that an earlier version stored
     return disk_cache.once(key, lambda: github(path, param))
+
+
+def _refuse_private(path: str) -> None:
+    """Before a file of a repository is read: is the repository public? Without `gh` GitHub is
+    asked without a login, and shows nothing private."""
+    if net.is_installed() and (part := PART_OF_REPO.match(path)):
+        read_github(part[1])
+
+
+def read_source_list(name: str) -> str:
+    """The README of a list that a registry names as a source. The user chose it, so it is read as
+    it is; only the repositories it links to become candidates."""
+    path = f"repos/{name}/readme"
+    return disk_cache.once(repr(("source list", name)), lambda: github(path, None, raw=True))
 
 
 def read_https(address: str) -> str:

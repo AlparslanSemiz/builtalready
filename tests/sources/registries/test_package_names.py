@@ -747,3 +747,27 @@ def test_a_package_that_moved_to_another_repository_of_the_owner_is_confirmed(wo
     del pages[f"{base}/versions/0.9.0"]  # no older version names it: no proof
     world(manifest, "", pages)
     assert _run(_candidate())[0] is None
+
+
+def test_an_unread_record_does_not_make_way_for_a_side_package(world, monkeypatch):
+    pages = _registry({"npm/a": "o/a", "npm/a-eslint-plugin": "o/a"})
+    manifest = {"package.json": '{"name": "a"}'}
+    world(manifest, "npm install a\n\nnpm install a-eslint-plugin", pages)
+    read = remote_search.read_https
+
+    def broken(url):
+        if "/packages/a/versions" in url:
+            raise Unavailable("503", None, Http(503))
+        return read(url)
+
+    monkeypatch.setattr(remote_search, "read_https", broken)
+    found, notes = _run(_candidate())
+    assert not found and "503" in notes[Side("packages", "o/a")]
+
+
+def test_a_crate_that_was_left_behind_brings_no_use(world):
+    pages = _registry({"cargo/a": "o/a"})
+    world({"Cargo.toml": '[package]\nname = "a"'}, "", pages)
+    one = _candidate(github_release="2028-06-01", total_downloads=54321, ecosystem="cargo")
+    one["package"] = ("a", "1.0.0")
+    assert "outdated" in (_run(one)[0] or [])[0] and one["total_downloads"] is None

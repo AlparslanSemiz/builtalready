@@ -165,8 +165,8 @@ def _row(candidate: Candidate, judged: bool, checked: bool) -> str:
         *(cell(metric(candidate, field)) for field in METRIC_COLUMNS),
         cell(candidate.get("quality_notes", "")),
         free_text(", ".join(candidate["sources"])),
-        cell(candidate.get("in_registry", "")),
-        *([cell(candidate.get("judge", ""))] if judged else []),
+        free_text(candidate.get("in_registry", "")),  # a note of the project's files
+        *([free_text(candidate.get("judge", ""))] if judged else []),
         *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
     )
     return "| " + " | ".join(values) + " |"

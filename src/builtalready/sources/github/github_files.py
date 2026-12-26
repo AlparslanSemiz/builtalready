@@ -50,7 +50,7 @@ def read_nodes(names: Sequence[str], body: str) -> dict[str, dict]:
             if repo_files.failed(errors, f"r{i}"):
                 continue
             if isinstance(node := data.get(f"r{i}"), dict):
-                found[name] = node
+                found[name] = {} if github_batch.is_private(node) else node
             elif f"r{i}" in gone:
                 found[name] = {}
 

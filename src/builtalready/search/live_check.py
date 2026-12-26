@@ -11,26 +11,28 @@ from builtalready.sources import enrich
 
 class Verification:
     """The live reads of one query (at most `limit`). `result`: old name (lower case) -> verified
-    candidate (name and link as GitHub returns them; `old_name` if it moved) or None (404,
-    unreadable or budget used up)."""
+    candidate (name and link as GitHub returns them; `old_name` if it moved) or None (404 or
+    unreadable). `skipped`: names that the budget left unread; nothing speaks against them."""
 
     def __init__(self, limit: int) -> None:
         self.limit = limit
         self.result: dict[str, Candidate | None] = {}
         self.unreadable: set[str] = set()
+        self.skipped: set[str] = set()
         self.notes: Failures = {}
         self.absent: list[str] = []
         self.alias: dict[str, set[str]] = {}
 
     def verify(self, candidates: list[Candidate]) -> None:
         """Read the candidates within the budget concurrently (`enrich.enrich_all`); the rest
-        drops without being examined."""
+        gets no place in the list but stays in the pool."""
         remaining = max(0, self.limit - len(self.result))
         examined = {candidate["name"].lower(): candidate for candidate in candidates[:remaining]}
         live: dict[str, Candidate] = {
             old: {**candidate, "stars": "?"} for old, candidate in examined.items()
         }
-        self.result |= dict.fromkeys((candidate["name"].lower() for candidate in candidates), None)
+        self.result |= dict.fromkeys(examined, None)
+        self.skipped |= {candidate["name"].lower() for candidate in candidates[remaining:]}
         self.absent += enrich.enrich_all(live, self.notes)
         for old, candidate in live.items():
             if not isinstance(candidate["stars"], int):
@@ -48,15 +50,16 @@ class Verification:
         return {candidate["name"].lower() for candidate in self.result.values() if candidate}
 
     def apply(self, candidates: list[Candidate], slot: bool, listed: set[str]) -> list[Candidate]:
-        """A channel list after verification: an examined candidate in its verified form or
-        dropped, the same name once. With `slot`, a non-GitHub candidate that is not in the
-        list drops too, because it cannot be verified."""
+        """A channel list after verification: an examined candidate in its verified form or, if it
+        is gone, dropped; the same name once. With `slot`, everything that nobody could verify
+        drops too: an unreadable or skipped one, a non-GitHub candidate that is not in the list."""
         output, names = [], set()
         for candidate in candidates:
-            examined = candidate["name"].lower() in self.result
-            verified = self.result[candidate["name"].lower()] if examined else candidate
-            unverifiable = (
-                slot and not is_repo(candidate["name"]) and candidate["name"].lower() not in listed
+            name = candidate["name"].lower()
+            unread = name in self.unreadable or name in self.skipped
+            verified = candidate if unread else self.result.get(name, candidate)
+            unverifiable = slot and (
+                unread or (not is_repo(candidate["name"]) and name not in listed)
             )
             if verified and not unverifiable and verified["name"].lower() not in names:
                 names.add(verified["name"].lower())

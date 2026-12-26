@@ -15,7 +15,7 @@ from builtalready.core.texts.hub_text import Row
 from builtalready.core.view import render
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
-from builtalready.search import channels, one_query, pipeline, slots
+from builtalready.search import channels, live_check, one_query, pipeline, slots
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems
 from tests.conftest import SHARED, fake_github
@@ -341,3 +341,25 @@ def test_awesome_count_from_the_local_index_does_not_ask_the_remote_site(index, 
     hub_index.count_awesome_lists(off)
     ecosystems.add_package_facts(off, {})
     assert "awesome" not in off[0] and len(asked) == 1 and "awesome.ecosyste" in asked[0]
+
+
+@pytest.mark.parametrize("answer", ["gone", "unreadable"])
+def test_names_that_the_budget_left_unread_stay_in_the_pool(monkeypatch, answer):
+    """Two repositories that are gone emptied the channels: a name that nobody read counted as
+    gone too."""
+    rows = [empty_candidate(f"h/y{i}", f"https://github.com/h/y{i}") for i in range(9)]
+
+    def enrich_all(live, notes):
+        for name in list(live):
+            if answer == "gone":
+                del live[name]
+            else:
+                notes[Side("repos", name)] = "HTTP 502"
+        return [] if answer == "unreadable" else ["h/y0", "h/y1", "h/y2", "h/y3"]
+
+    monkeypatch.setattr(live_check.enrich, "enrich_all", enrich_all)
+    monkeypatch.setattr(slots.catalog, "fill_from_catalog", lambda *_: None)
+    prepared = slots.prepare(({"fresh": rows}, {}), [])
+    assert not prepared.selected  # a place in the list needs a live answer
+    kept = [row["name"] for row in prepared.lists["fresh"]]
+    assert kept == [f"h/y{i}" for i in range(slots.TO_VERIFY if answer == "gone" else 0, 9)]

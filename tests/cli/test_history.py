@@ -123,7 +123,7 @@ def test_no_character_of_a_note_loses_a_record(file, capsys):
     report = json.loads(capsys.readouterr().out)
     assert (report["summary"]["searches"], report["summary"]["chosen"]) == (1, 5)
     assert [record.get("why") for record in report["records"][1:4]] == [
-        "a\u2028b", "a\u2029b", "a\x85b",
+        "a b", "a b", "ab",
     ]  # fmt: skip
 
 

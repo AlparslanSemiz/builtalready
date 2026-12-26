@@ -11,6 +11,8 @@ from builtalready.core.texts import given_up
 # where it lives (`forge_home.notes`, a new name); every other note is a warning
 FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
 DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
+MANY_DOWNLOADS = 10_000  # a month
+SHELL_AGE, SHELL_STARS = 90, 50  # days; `_is_a_shell`
 SEPARATOR = re.compile(r", (?![^()]*\))")  # between two notes, not inside "(…, not checked)"
 
 
@@ -44,6 +46,35 @@ def _has_few_stars(candidate: Candidate) -> bool:
     return isinstance(stars, int) and stars < 20
 
 
+def _is_a_shell(candidate: Candidate, today: date) -> bool:
+    """Tell whether a repository of a few weeks has many stars and nothing that somebody could have
+    tried: bought stars look like that, and so do lures for malware."""
+    created = latest(candidate.get("created"))
+    stars = candidate.get("stars")
+    return (
+        created is not None
+        and (today - created).days < SHELL_AGE
+        and isinstance(stars, int)
+        and stars >= SHELL_STARS
+        and latest(candidate.get("last_release")) is None
+        and not candidate.get("packages")
+        and not is_listed(candidate)
+        and not is_usage_unread(candidate)
+    )
+
+
+def _is_only_downloaded(candidate: Candidate) -> bool:
+    """Tell whether nothing but downloads speaks for the tool: scripts can make those."""
+    downloads = candidate.get("monthly_downloads")
+    return (
+        isinstance(downloads, int)
+        and downloads >= MANY_DOWNLOADS
+        and candidate.get("dependents") == 0
+        and _has_few_stars(candidate)
+        and not is_listed(candidate)
+    )
+
+
 def is_listed(candidate: Candidate) -> bool:
     """Tell whether somebody else names or packages the tool: a curated list, a Homebrew formula,
     another packager or a text about needs. `selection.use_order` counts these signs too."""
@@ -74,7 +105,7 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     no_license, in_readme = candidate.get("license") == "none", candidate.get("readme_license")
     checks = [
         ("archived", bool(candidate.get("archived"))),
-        ("given up, says the project", is_given_up(candidate)),
+        ("given up by the project", is_given_up(candidate)),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         ("no source repository found", _is_only_an_app(candidate)),
         # GitHub did not detect one; that does not mean there is none
@@ -82,6 +113,11 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         (f"no license file (the README says {in_readme})", no_license and bool(in_readme)),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
         ("no sign of use", is_unused),
+        (
+            "new and starred but without a release or package: look closely",
+            _is_a_shell(candidate, today),
+        ),
+        ("many downloads but no dependents and hardly a star", _is_only_downloaded(candidate)),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
         ("deprecated in Homebrew", candidate.get("package_status") == "deprecated"),
@@ -106,7 +142,7 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
 
 NEGLECTED = {
     "archived",
-    "given up, says the project",
+    "given up by the project",
     "no update for 2 years",
     "no sign of use",
     "unmaintained (RustSec notice)",

@@ -54,7 +54,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.17.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.18.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -63,11 +63,11 @@ builtalready "csv diff viewer for the terminal"
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.17.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.18.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.15.1 or later: earlier versions could run code of the project in the current folder.
+0.18.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 
@@ -80,7 +80,7 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.17.0"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.18.0"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
@@ -150,7 +150,8 @@ Install the command first (above); the plugin only calls it:
 ```
 
 It brings [a skill](https://github.com/AlparslanSemiz/builtalready/blob/main/skills/builtalready/SKILL.md) that says when to search, how to read the result and how to assemble a
-project from existing parts, and a reminder at the start of every session. In nine small tasks for which a library does most
+project from existing parts, a reminder at the start of every session, and a question at the end of a turn that
+searched but noted no choice. In nine small tasks for which a library does most
 of the work, the same model (Claude Sonnet, December 2026, plugin 0.7) got:
 
 | | Without the plugin | With the plugin |

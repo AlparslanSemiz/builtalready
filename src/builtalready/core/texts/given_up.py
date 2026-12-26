@@ -28,6 +28,8 @@ IN_DESCRIPTION = re.compile(
     rf"|[.!;:\u2013\u2014-]\s*(?:now |currently )?{WORD}\W*$",  # at the end
     re.I,
 )
+# a list says when it drops a project: owner says "this library is not maintained"
+QUOTED = re.compile(r"\"[^\"]{0,200}\"|\u201c[^\u201d]{0,200}\u201d")
 CAPITALS = re.compile(r"^\W*(?:DEPRECATED|UNMAINTAINED|ABANDONED|DISCONTINUED)\b")
 
 
@@ -39,4 +41,5 @@ def says_so(description: str) -> bool:
 
 def readme_says_so(readme: str) -> bool:
     """Does the start of the README say "this project is no longer maintained"?"""
-    return bool(NOTICE.search(" ".join(readme[:README_START].split())))
+    start = QUOTED.sub("", " ".join(readme[:README_START].split()))
+    return bool(NOTICE.search(start))

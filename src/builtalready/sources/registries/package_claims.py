@@ -193,6 +193,7 @@ def package_row(  # noqa: PLR0913, PLR0917
 def forget_use(candidate: Candidate) -> None:
     """The numbers of a package that the project has left say nothing about the project."""
     candidate["monthly_downloads"] = candidate["dependents"] = None
+    candidate["total_downloads"] = None  # the only count of crates.io
 
 
 def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:

@@ -28,7 +28,7 @@ TODAY = date(2026, 12, 26)
 def test_the_description_declares_it(description):
     assert given_up.says_so(description)
     tool = factories.candidate(description=description, stars=3000, last_push="2026-12-20")
-    assert "given up, says the project" in quality.quality_notes(tool, TODAY)
+    assert "given up by the project" in quality.quality_notes(tool, TODAY)
     assert quality.is_neglected(tool, TODAY) and ranking.is_dead(tool, TODAY)
 
 

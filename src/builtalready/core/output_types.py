@@ -150,6 +150,7 @@ class CandidateView(TypedDict):
     language: NotRequired[str]
     topics: NotRequired[list[str]]
     archived: NotRequired[bool]
+    created: NotRequired[str | Unknown]
     awesome: NotRequired[int]
     monthly_downloads: NotRequired[int | None]
     dependents: NotRequired[int | None]

@@ -270,7 +270,11 @@ def test_the_readme_batch_handles_name_variants_and_falls_back_to_rest_when_not_
         assert remote_search.read_github("repos/o/a/readme", raw=True) == "# small readme"
         # docs/README and the like: REST
         assert remote_search.read_github("repos/o/b/readme", raw=True) == "# rest"
-    assert len(queries) == 1 and '"readme.md"' in queries[0] and rest == ["repos/o/b/readme"]
+    assert (
+        len(queries) == 1
+        and '"readme.md"' in queries[0]
+        and rest == ["repos/o/b", "repos/o/b/readme"]
+    )
     with disk_cache.run_scope():  # the second run reads from disk
         github_batch.prefetch_readmes(["o/a", "o/b"])
     assert len(queries) == 1
