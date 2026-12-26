@@ -108,6 +108,7 @@ def offline(
         return
     monkeypatch.setattr(limits, "FULL", {})
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
+    monkeypatch.setitem(ecosystems.STORE, "dir", None)  # a test that starts the command sets it
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
     monkeypatch.setattr(socket.socket, "connect", _local_only(socket.socket.connect))

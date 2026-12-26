@@ -15,7 +15,10 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Software Development",
 ]
-dependencies = ["jsonschema>=4.26,<5"]
+dependencies = [
+    "jsonschema>=4.26,<5",
+    "tzdata>=2025.2; sys_platform == 'win32'",  # Windows has no time zone names ("resets 2:10pm (Europe/Istanbul)")
+]
 
 [project.optional-dependencies]
 build = ["duckdb>=2.0,<3"]             # `builtalready setup`: build the local catalog

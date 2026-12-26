@@ -8,7 +8,7 @@ from concurrent import futures
 import pytest
 
 from builtalready.infra import paths
-from builtalready.llm import calls, codex_cli, expansion, limits, routing, web_search
+from builtalready.llm import calls, codex_cli, expansion, limits, reset_time, routing, web_search
 
 HOUR = 3600  # `limits.RECHECK_S`
 FOUR_DAYS = "You've hit your usage limit. Try again in 4 days."
@@ -219,3 +219,8 @@ def test_a_late_probe_answer_does_not_lift_a_fresh_marker_with_the_same_end(cloc
     fresh = marker()
     limits.lift("codex", probe)
     assert fresh and fresh["end"] == probe.end and marker() == fresh
+
+
+def test_a_named_time_zone_is_known_on_every_system():
+    """Windows has no time zone names of its own; without `tzdata` the zone was silently ignored."""
+    assert str(reset_time._zone("Europe/Istanbul")) == "Europe/Istanbul"

@@ -21,6 +21,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   the slowest took 64 seconds instead of 32, because it now waits until the quota is really back.
 - On Windows a search opened console windows that flashed on the screen when it was started by a program without a console: the
   programs that builtalready starts now get none.
+- On Windows the time zone in a usage limit message ("resets 4pm (Europe/Istanbul)") was ignored, because Windows has no
+  time zone names: the `tzdata` package is now installed there.
 - The test suite passes with all extras installed.
 
 ### Security
