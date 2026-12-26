@@ -98,6 +98,13 @@ def sort(result: Result, today: date, ask: calls.Asker | None = None) -> None:
     ]
 
 
+def keep_order_of_match(result: Result) -> None:
+    """Order a deep search whose judge gave no verdict by the `match` that the check wrote before
+    it: tools that do the job, those that do a part, then the others as they were."""
+    place = {"yes": 0, "part": 1}
+    result["candidates"].sort(key=lambda tool: place.get(tool.get("match", "no"), 2))
+
+
 def screen(
     result: Result, candidates: list[Candidate], ask: calls.Asker | None = None
 ) -> list[Candidate]:

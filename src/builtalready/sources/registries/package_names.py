@@ -9,7 +9,7 @@ import functools
 import time
 from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
@@ -18,6 +18,7 @@ from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import OF_LANGUAGE, REGISTRIES
 from builtalready.core.output_types import Manager, PackageProof
 from builtalready.core.result import FIRST_ROWS
+from builtalready.core.texts import readme_text
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import enrich, remote_search
@@ -27,6 +28,13 @@ from builtalready.sources.registries import container_images, deps_dev, homebrew
 CHECKED = FIRST_ROWS  # first candidates
 LEFT_BEHIND = 365  # days
 COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
+
+
+class Answer(NamedTuple):
+    """What was found, and why a part could not be read (empty: everything was read)."""
+
+    packages: list[Package]
+    unread: list[Unavailable]
 
 
 def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
@@ -67,7 +75,7 @@ def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
 
 def _write(
     chosen: list[Candidate],
-    answers: list[Future[list[Package]]],
+    answers: list[Future[Answer]],
     brewed: dict[str, Package],
     unavailable: dict[str, str],
 ) -> None:
@@ -75,9 +83,12 @@ def _write(
     for candidate, answer in zip(chosen, answers, strict=True):
         found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
         try:
-            found += answer.result()
+            packages, unread = answer.result()
+            found += packages
         except errors.ERRORS as error:
-            unavailable[f"packages/{candidate['name']}"] = errors.reason_of(error)[:120]
+            unread = [error]
+        if unread:  # what was found stays, and the reader learns that it may not be all
+            unavailable[f"packages/{candidate['name']}"] = errors.reason_of(unread[0])[:120]
         if found:
             candidate["packages"] = ownership.in_order(found, candidate["name"])
 
@@ -112,22 +123,31 @@ def built_from() -> dict[str, list[str]]:
     return formulas
 
 
-def _registered(candidate: Candidate, manifests: dict[str, str]) -> list[Package]:
+def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     """One package per ecosystem that the repository states and its registry confirms; without
-    any, the best package that claims the repository (`_claimed`)."""
-    confirmed = _confirmed(candidate, manifests)
+    any, the best package that claims the repository (`_claimed`), unless a stated one could not be
+    read."""
+    unread: list[Unavailable] = []
+    if candidate.get("license") == "none":
+        candidate["readme_license"] = readme_text.stated_license(_readme(candidate["name"]))
+    confirmed = _confirmed(candidate, manifests, unread)
     if not confirmed:
-        return _claimed(candidate)
+        return Answer([] if unread else _claimed(candidate, unread), unread)
     current = [pair for pair in confirmed.values() if not _outdated(candidate, pair[1])]
     if current:
         _renew(candidate, *current[0])
-    else:
-        _forget_use(candidate)
     packages = [
         _package(candidate, record, item.ecosystem, item.name, item.source)
         for item, record in confirmed.values()
     ]
-    return sorted(packages, key=lambda package: "outdated" in package)
+    if (
+        not current
+    ):  # the README still names what the project has left (tiptap): is there a new one?
+        newer = [package for package in _claimed(candidate, unread) if "outdated" not in package]
+        if not newer:
+            _forget_use(candidate)
+        packages = newer + packages
+    return Answer(sorted(packages, key=lambda package: "outdated" in package), unread)
 
 
 def _forget_use(candidate: Candidate) -> None:
@@ -159,81 +179,128 @@ def _package(  # noqa: PLR0913, PLR0917
 
 
 def _confirmed(
-    candidate: Candidate, manifests: dict[str, str]
+    candidate: Candidate, manifests: dict[str, str], unread: list[Unavailable]
 ) -> dict[str, tuple[Stated, dict[str, Any]]]:
-    """Ecosystem → the first stated package that its registry confirms, with its record (empty
-    for a module path of the repository). A read error counts only if nothing is confirmed."""
+    """Ecosystem → the first stated package that its registry confirms, with its record. A
+    module path of the repository (Go) needs no other proof; its record is read for the warnings.
+    Read errors go to `unread`."""
     repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
-    failure: Unavailable | None = None
     for item in ownership.stated(manifests, _readme(repo), repo):
         if item.ecosystem in confirmed:
             continue
-        if ownership.is_module_of(item, repo):
-            confirmed[item.ecosystem] = (item, {})
-            continue
+        own_module = ownership.is_module_of(item, repo)
+        record: dict[str, Any] = {}
         try:
             record = deps_dev.latest(item.ecosystem, item.name)
         except Unavailable as error:
-            failure = error
-            continue
-        if _origin(record, repo) is not None:
+            unread.append(error)
+            if not own_module:
+                continue
+        if own_module or _origin(record, repo) is not None:
             confirmed[item.ecosystem] = (item, record)
-        elif _moved(item, record, repo):
+        elif _moved(item, record, repo, unread):
             confirmed[item.ecosystem] = (item, record)
             candidate["dependents"] = None  # counted for packages that still name GitHub: forks
-    if failure and not confirmed:
-        raise failure
     return confirmed
 
 
-def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
-    """Did the project move to another forge? Then the newest version names the same `owner/name`
-    there and an older version names this repository. A published version cannot be changed, so
+def _moved(item: Stated, record: dict[str, Any], repo: str, unread: list[Unavailable]) -> bool:
+    """Did the project move to another forge or to another repository of its owner (inversify)?
+    Then the newest version names the same `owner/name` there, or the owner's other repository,
+    and an older version names this repository. A published version cannot be changed, so
     somebody who takes the owner's name on GitHub later and copies the project has no such proof.
-    A read that fails is no proof."""
-    if not ownership.on_other_forge(record, repo):
+    A read that fails is no proof and goes to `unread`."""
+    if not (ownership.on_other_forge(record, repo) or ownership.of_same_owner(record, repo)):
         return False
     try:
         older = deps_dev.earlier(item.ecosystem, item.name)
         return any(_origin(version, repo) is not None for version in older)
-    except Unavailable:
+    except Unavailable as error:
+        unread.append(error)
         return False
 
 
-def _claimed(candidate: Candidate) -> list[Package]:
+def _claimed(candidate: Candidate, unread: list[Unavailable]) -> list[Package]:
     """The packages that claim the repository: in its own ecosystem one with a likely name
     (`ownership.likely_names`), else the most downloaded one; in the `COMMON` registries one with
     the repository's very name (Pagefind is written in Rust and installed from npm). Each counts as
-    confirmed only if its origin is signed; confirmed ones first."""
+    confirmed only if its origin is signed; confirmed ones first. A registry that cannot be read
+    goes to `unread` and does not hide the others."""
     language = candidate.get("language") or ""
     system: Manager | None = candidate.get("ecosystem") or OF_LANGUAGE.get(language)
     if not system and not language:  # no code: a list or a document
         return []
-    asked: list[tuple[Manager, list[str]]] = []
+    repo = candidate["name"]
+    asked: list[tuple[Manager, list[str], list[str]]] = []
     if system:
         known = _known_name(candidate)
-        likely = ownership.likely_names(system, candidate["name"])
-        asked.append((system, [*likely, *([known] if known else [])]))
-    same = candidate["name"].split("/")[1].lower()
+        used = [*([known] if known else []), *candidate.get("top_packages", [])]
+        asked.append((system, ownership.likely_names(system, repo), used))
+    same = repo.split("/")[1].lower()
     for common in COMMON:
         if common != system:
-            asked.append((common, [same]))  # keeps the type of `common`
-    found = [package for asked_for in asked if (package := _claim(candidate, *asked_for))]
+            asked.append((common, [same], []))  # keeps the type of `common`
+    found: list[Package] = []
+    for registry, likely, used in asked:
+        try:
+            if package := _claim(candidate, registry, likely, used):
+                found.append(package)
+        except Unavailable as error:
+            unread.append(error)
     if found and all("outdated" in package for package in found):
         _forget_use(candidate)
-    return sorted(found, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
+    # neither proven nor current: somebody's old trial, no help to anybody
+    kept = [package for package in found if package["confirmed_by"] or "outdated" not in package]
+    return sorted(kept, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
 
 
-def _claim(candidate: Candidate, system: Manager, names: list[str]) -> Package | None:
-    """The first of the names whose record in this registry names the repository."""
-    for name in dict.fromkeys(names):
+def _claim(
+    candidate: Candidate, system: Manager, likely: list[str], used: Sequence[str] = ()
+) -> Package | None:
+    """The best of the packages with these names (`likely`, and the most `used` ones, which need a
+    signed origin) whose record in this registry names the
+    repository: a current one before one that the project left behind, then one with a signed
+    origin, then in the order of the names (npm's `hey-api` is an empty trial of hey-api/hey-api,
+    `@hey-api/openapi-ts` the signed package). An npm package counts as confirmed too if its own
+    manifest in the repository has the name (`_in_workspace`)."""
+    claims: list[tuple[Package, dict[str, Any]]] = []
+    for name in dict.fromkeys([*likely, *used]):
         record = deps_dev.latest(system, name)
         if (signed := _origin(record, candidate["name"])) is not None:
-            if not _outdated(candidate, record) and not candidate.get("advisories"):
-                _warnings(candidate, record)
-            return _package(candidate, record, system, name, "attestation" if signed else None)
-    return None
+            if not signed and name not in likely:
+                continue  # some package of the repository (`@hasura/dc-api-types`), not the tool
+            proof: PackageProof | None = "attestation" if signed else None
+            claims.append((_package(candidate, record, system, name, proof), record))
+    if not claims:
+        return None
+    package, record = min(
+        claims, key=lambda claim: ("outdated" in claim[0], claim[0]["confirmed_by"] is None)
+    )
+    if "outdated" in package:
+        return package
+    if not candidate.get("advisories"):
+        _warnings(candidate, record)
+    if not package["confirmed_by"] and _in_workspace(candidate["name"], package):
+        package["confirmed_by"] = "manifest"
+    return package
+
+
+def _in_workspace(repo: str, package: Package) -> bool:
+    """Does `packages/<name>/package.json` of the repository have this npm name? A repository of
+    several packages often has only a private manifest at its root (orval)."""
+    if package["manager"] != "npm":
+        return False
+    folder = package["name"].rsplit("/", 1)[-1]
+    try:
+        text = remote_search.read_github(
+            f"repos/{repo}/contents/packages/{folder}/package.json", raw=True
+        )
+    except Unavailable as error:
+        if enrich.is_not_found(error):
+            return False
+        raise
+    return package["name"] in package_mentions.manifest_names("package.json", text)
 
 
 def _known_name(candidate: Candidate) -> str | None:
@@ -298,6 +365,7 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
         return
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
+        candidate["downloads_of"] = item.name
 
 
 def _downloads(item: Stated) -> int | None:

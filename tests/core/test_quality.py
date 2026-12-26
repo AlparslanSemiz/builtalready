@@ -1,11 +1,13 @@
 """Which warnings a candidate gets, and what they mean for it."""
 
 from datetime import date
+from typing import Any
 
 import pytest
 
 from builtalready.core import quality
 from builtalready.core.selection.use_order import is_little_used
+from builtalready.core.texts import readme_text
 from tests.factories import candidate
 
 TODAY = date(2026, 12, 16)
@@ -103,3 +105,19 @@ def test_a_tool_is_established_from_its_limit_on(measure, least):
     tool = GOOD | {"stars": 50}
     assert quality.is_established(candidate(**tool | {measure: least}), TODAY)
     assert not quality.is_established(candidate(**tool | {measure: least - 1}), TODAY)
+
+
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        ("Licensed under the GNU GPL.", "GNU GPL"),
+        ("## License\n\nThe MIT License (MIT)", "MIT"),
+        ("released under the Apache License, Version 2.0", "Apache License, Version 2.0"),
+        ("Checks that files have an MIT license header", ""),
+    ],
+)
+def test_a_license_that_only_the_readme_names_is_said(readme, expected):
+    said = readme_text.stated_license(readme)
+    row: Any = {"license": "none", "stars": 900, "readme_license": said}
+    note = f"no license file (the README says {expected})" if expected else "no license detected"
+    assert said == expected and quality.quality_notes(row, date(2026, 12, 26)) == [note]

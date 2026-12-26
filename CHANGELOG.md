@@ -18,6 +18,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - "No license detected" for projects that state the license only in their package: the license of a confirmed package is shown.
 - The usage says which package was counted if it is not the one to install. Rows that joined the list late have counts too.
 - A condition that came twice ("written in Python") stands once.
+- The install name: a signed, current package goes before an unproven one that only has the likely name (hey-api, Prisma, tRPC), an
+  abandoned one without proof is not shown, and a project that moved to another repository of its owner keeps its package
+  (inversify). On 60 known projects the right name is shown for 55 instead of 50, a wrong or partial one for 3 instead of 10.
+- Known vulnerabilities of Go modules are read; before, they were neither read nor reported as unread.
+- A registry that cannot be read no longer hides the packages found in another one, and is named in `unavailable`.
+- Two rows of a renamed repository merge with everything both know (downloads, Homebrew, lists), not only their sources.
+- A deep search whose judge gives no answer orders the list by the relevance check that it already had; an error while reading
+  the risks no longer discards the verdict; nearest parts stand first when nothing fits.
+- "needs Kafka" is no longer read out of a sentence about other tools.
+- Wrong names in `build-hubs` and missing data files end with exit code 2, as documented.
 - `builtalready help <typo>` and `<typo> --help` no longer start or announce a search; `chose` does not say "noted" while the
   history is off.
 
@@ -27,6 +37,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   top 10 for 14 instead of 12, none lost. The result says that it is weaker without a model.
 - One line says so when no candidate does the whole job (`hints` in the JSON).
 - The verdict of a deep search stands in lines at a terminal, and says `USE, 1 exclusion NOT PROVEN` when that is so.
+- `match: yes` reads "likely, by its description". A well-known archived tool that stands further down is named (MinIO), and
+  "no license detected" becomes "no license file (the README says MIT)" where that is so.
 - `status` ends with what there is to do; `setup --dry-run` says which files are there already.
 
 ## [0.13.0] - 2026-12-26

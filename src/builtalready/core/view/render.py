@@ -16,7 +16,14 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
-from builtalready.core.result import MODEL_UNAVAILABLE, TABLE_ROWS, Result, not_found, reasons_of
+from builtalready.core.result import (
+    FIRST_ROWS,
+    MODEL_UNAVAILABLE,
+    TABLE_ROWS,
+    Result,
+    not_found,
+    reasons_of,
+)
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.texts.package_records import usage_text
@@ -35,7 +42,7 @@ METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?"
 }
 COLUMNS = ("candidate", "what it does", *METRIC_COLUMNS.values())
 COLUMNS += ("quality notes", "sources", "in registry")
-FITS = {"yes": "yes, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
+FITS = {"yes": "likely, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -53,6 +60,7 @@ MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
     "(about 1 GB): builtalready setup"
 )
+WELL_KNOWN = 5000  # stars
 NO_MODEL = (
     "No model took part, so this list is much weaker, above all for a whole sentence: try two or "
     "three keywords."
@@ -98,9 +106,28 @@ def no_whole_line(result: Result) -> str:
     return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
 
 
+def archived_line(result: Result) -> str:
+    """Return the line that names well-known archived tools that stand behind the shown rows, else
+    "": a reader who knows the tool would think it was missed (MinIO)."""
+    hidden = [
+        f"{sanitize(row['name'])} ({row['stars']:,} stars)"
+        for row in result["candidates"][FIRST_ROWS:]
+        if row.get("archived")
+        and row.get("match") in ("yes", "part")
+        and isinstance(row["stars"], int)
+        and row["stars"] >= WELL_KNOWN
+    ]
+    return f"Archived, so not among the first: {', '.join(hidden[:3])}" if hidden else ""
+
+
 def hints(result: Result) -> list[str]:
     """Return what the reader should know before the list."""
-    lines = (no_catalog_line(result), no_model_line(result), no_whole_line(result))
+    lines = (
+        no_catalog_line(result),
+        no_model_line(result),
+        no_whole_line(result),
+        archived_line(result),
+    )
     return [line for line in lines if line]
 
 
@@ -166,7 +193,8 @@ def usage(candidate: Candidate) -> str:
     )
     if same or not listed or not counted_name or candidate.get("dependents") is None:
         return text
-    return f"{text} (counted for {sanitize(counted_name)})"
+    part = "dependents counted" if candidate.get("downloads_of") else "counted"
+    return f"{text} ({part} for {sanitize(counted_name)})"
 
 
 def _footer(result: Result, attributions: list[str]) -> list[str]:

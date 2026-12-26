@@ -8,6 +8,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core.need import search_terms
+from builtalready.infra import net
 from builtalready.search import one_query, pipeline
 from builtalready.sources import remote_search
 from builtalready.sources.github import search_budget
@@ -120,3 +121,12 @@ def test_the_skipped_searches_of_the_open_record_are_counted():
         search_budget.write("skipped", "a · budget")
         search_budget.write("used", "b")
         assert search_budget.skipped_count() == 1
+
+
+def test_a_query_that_github_refuses_in_every_form_is_not_a_search_without_results(monkeypatch):
+    def refuse(*_, **__):
+        raise net.NotApplicable("HTTP 422")
+
+    monkeypatch.setattr(remote_search, "read_github", refuse)
+    with pytest.raises(net.NotApplicable, match="no form of this query"):
+        remote_search.search_github("disk usage")

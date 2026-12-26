@@ -28,7 +28,7 @@ def rank_all(
     - Among those that do the job, fewer open conditions (`Standing`) come first.
     - Among those that fit, neglected tools (`quality.is_neglected`) come last.
     - Among equals, a tool that does the whole job (`match` of the relevance check) comes before
-      one that does a part; else the old order stays.
+      one that does a part, and that before one that does not help; else the old order stays.
     - Some well-used tools go before neglected ones that fit (`_established_first`)."""
 
     def place(candidate: Candidate) -> tuple[int, int]:
@@ -40,7 +40,10 @@ def rank_all(
             return (RANK[label], quality.is_neglected(candidate, today))
         return (RANK[label], open_conditions if label == "job_proven" else 0)
 
-    ranked = sorted(candidates, key=lambda tool: (*place(tool), tool.get("match") == "part"))
+    helps = {"part": 1, "no": 2}
+    ranked = sorted(
+        candidates, key=lambda tool: (*place(tool), helps.get(tool.get("match", ""), 0))
+    )
     return _established_first(ranked, [place(candidate) for candidate in ranked], today)
 
 

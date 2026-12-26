@@ -242,9 +242,7 @@ def _take_over(owner: Candidate, row: Candidate) -> None:
         shown = next(p["name"] for p in installs if p["manager"] in ownership.HOMEBREW)
         if row["name"].lower() != str(shown).lower():
             facts = {**row, "brew_installs": None}
-    candidate_rows.fill(owner, facts)
-    candidate_rows.merge_texts(owner, row)
-    owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
+    candidate_rows.merge_rows(owner, facts)
 
 
 def advisory_note(candidate: Candidate) -> list[str]:

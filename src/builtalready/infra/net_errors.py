@@ -29,6 +29,10 @@ class Unavailable(Exception):
         self.wait, self.http = retry_after, core or Http()
 
 
+class TooLargeError(Unavailable):
+    """The answer is larger than the reader takes; a smaller question may work."""
+
+
 class NotApplicable(Unavailable):
     """The source did not accept this query (HTTP 400 or 422, for example npm search text over 64
     characters): it counts as not applicable for this query; the question stays measurable."""

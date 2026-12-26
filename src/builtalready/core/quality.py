@@ -70,11 +70,13 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     counted = any(isinstance(count, int) and count > 0 for count in _use_counts(candidate))
     is_used = counted or is_listed(candidate)
     is_unused = _has_few_stars(candidate) and not (is_used or is_usage_unread(candidate))
+    no_license, in_readme = candidate.get("license") == "none", candidate.get("readme_license")
     checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         # GitHub did not detect one; that does not mean there is none
-        ("no license detected", candidate.get("license") == "none"),
+        ("no license detected", no_license and not in_readme),
+        (f"no license file (the README says {in_readme})", no_license and bool(in_readme)),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
         ("no sign of use", is_unused),
         ("the latest version is retired", candidate.get("package_status") == "retired"),

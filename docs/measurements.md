@@ -431,6 +431,19 @@ wait for the real reset (one run each; the first began with 20 of 30 calls left,
 The same day the model CLIs ran on Windows 11 for the first time: quick searches with Codex, one with Claude Code alone (17 s),
 and a deep search (164 s, web search by Codex, judged by Claude, verdict `use`). Claude gets no web tools there.
 
+### Is the install name right? 26 December 2026
+
+60 well-known projects in nine languages; the names that install them were written down from general knowledge before the first
+run. Not a sealed exam: about seven of the projects had been reported as wrong before, so they are in the list on purpose.
+
+| | Right name shown | of these first | Wrong or only a part | None shown |
+|---|---|---|---|---|
+| before | 50 | 43 | 10 | 0 |
+| after: signed and current names first, abandoned unproven ones hidden, projects that moved inside their owner | 55 | 48 | 3 | 2 |
+
+"Shown but not first" is always behind the project's Homebrew formula. Still wrong: TanStack/query (`@tanstack/query-core`, its
+README names no other), swc (a crate of its parser), tiptap (`@tiptap/pm`). None: dnd-kit and gtfs-validator.
+
 ### Long needs without a model, 26 December 2026
 
 The development set, 20 needs, each as a few words and as a sentence, `--no-model`. One run per variant, so a difference of one

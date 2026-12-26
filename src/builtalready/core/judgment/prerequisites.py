@@ -32,9 +32,9 @@ WORDS = {
 REQUIRED = re.compile(
     r"\b(?:requires?|required|depends on|you(?:'ll| will)? need)\b|^\W*prerequisites?:", re.I
 )
-WEAK = re.compile(  # alternatives, options, negations and steps for contributors
+WEAK = re.compile(  # alternatives, options, negations, other tools, steps for contributors
     r"\b(?:or|either|if|optional(?:ly)?|recommended|alternatively|instead|e\.g|for example|not|no|"
-    r"without|never|doesn['\u2019]t|don['\u2019]t|supports?|tests?|develop(?:ment|ing)?|"
+    r"without|never|like|unlike|existing|traditional(?:ly)?|other|doesn['\u2019]t|don['\u2019]t|supports?|tests?|develop(?:ment|ing)?|"
     r"build(?:ing)?|contribut\w+)\b|^\W*using\b",
     re.I,
 )

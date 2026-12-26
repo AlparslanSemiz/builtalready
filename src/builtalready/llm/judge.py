@@ -112,9 +112,12 @@ def _risk(result: Result) -> None:
             for candidate in result["candidates"]
             if candidate["name"] == details["candidate"]
         )
-        package_names.add([leading], result["unavailable"])  # with its known vulnerabilities
-        readme = second_look.full_readme(leading)
-        details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
+        try:
+            package_names.add([leading], result["unavailable"])  # with its known vulnerabilities
+            readme = second_look.full_readme(leading)
+            details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
+        except errors.ERRORS as error:  # the verdict stands without them
+            result["unavailable"]["judge/risks"] = errors.reason_of(error)[:120]
 
 
 def name_guesses(result: Result) -> tuple[list[str], int, int]:

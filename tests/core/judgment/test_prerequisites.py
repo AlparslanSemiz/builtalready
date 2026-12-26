@@ -17,6 +17,8 @@ from builtalready.core.judgment import prerequisites
         ("## Requirements\n- SQLite or PostgreSQL", []),
         ("If your team is huge and you need a flexible DBMS, use MySQL", []),
         ("It does not require Docker.", []),
+        ("Existing tools like Debezium require much infrastructure (Kafka).", []),
+        ("Unlike others, which require Redis, it is one binary.", []),
         ("Supports PostgreSQL, MySQL and Redis.", []),
         ("- [Setup](setup.md): prerequisites, CA trust, Docker, cleanup", []),
         ("# whisper\n## Docker\n### Prerequisites\n- Docker must be installed", []),

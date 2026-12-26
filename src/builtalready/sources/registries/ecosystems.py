@@ -20,14 +20,16 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, disk_cache, errors
-from builtalready.infra.net import Unavailable, read_json
+from builtalready.infra.net import TooLargeError, Unavailable, read_json
 from builtalready.sources import remote_search
 from builtalready.sources.enrich import is_not_found
 
 CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
-# One package of the repository, the most used one (all of them can be 80 MB).
-ORDER = "per_page=1&order=desc&sort="
+# The most used packages of the repository: the facts come from the first one, the names of all are
+# tried as the install name (all packages of a repository can be 80 MB).
+ORDER = "&order=desc&sort="
+NAMES = 3
 MEASURE = "downloads"
 # These registries publish no download counts: sorted by them, any subpackage may come first, with
 # 0 dependents (`go.etcd.io/bbolt/internal/common` for bbolt).
@@ -92,12 +94,19 @@ def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
     repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{candidate['name']}"})
 
     order = ORDER + MEASURE_OF.get(system, MEASURE)
+    address = f"{PACKAGES}{repo}&ecosystem={system}{order}&per_page="
 
     def facts(records: list[dict[str, Any]] | None) -> dict[str, Any]:
-        summary = package_records.package_summary(records or [])
-        return summary | ({"ecosystem": system} if summary else {})
+        summary = package_records.package_summary((records or [])[:1])
+        if not summary:
+            return {}
+        names = [str(record["name"]) for record in records or [] if record.get("name")]
+        return summary | {"ecosystem": system, "top_packages": names}
 
-    return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{order}", list, facts)
+    try:
+        return _remembered(f"{address}{NAMES}", list, facts)
+    except TooLargeError:  # hundreds of versions each (Prisma)
+        return _remembered(f"{address}1", list, facts)
 
 
 def _awesome_count(candidate: Candidate) -> int | None:

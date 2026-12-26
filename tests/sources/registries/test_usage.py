@@ -67,4 +67,4 @@ def test_the_most_used_package_is_asked_for_by_a_count_that_the_registry_has(
     asked = []
     monkeypatch.setattr(remote_search, "fetch", lambda address: asked.append(address) or "[]")
     ecosystems.add_package_facts([_npm_row() | {"language": language, "awesome": 1}], {})
-    assert [address.endswith(f"&sort={measure}") for address in asked] == [True]
+    assert [f"&sort={measure}&" in address for address in asked] == [True]

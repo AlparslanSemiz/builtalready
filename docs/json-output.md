@@ -33,7 +33,7 @@ Changes of `schema_version`:
 | `incomplete` | bool | something important was unavailable (exit code 3) |
 | `incomplete_reasons` | list of strings | why |
 | `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
-| `hints` | list of strings | what the reader should know before the list: there is no local catalog (run `builtalready setup` once), no model took part, or no candidate does the whole job. Missing when there is nothing to say |
+| `hints` | list of strings | what the reader should know before the list: there is no local catalog (run `builtalready setup` once), no model took part, no candidate does the whole job, or a well-known tool stands further down because it is archived. Missing when there is nothing to say |
 | `candidates_total` | number | how many were found; `--all` shows them |
 | `candidates` | list | ranked candidates, see below |
 | `sources_checked` | list of strings | sources that answered |
@@ -66,7 +66,7 @@ Changes of `schema_version`:
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected` (or `no license file (the README says MIT)`), `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |

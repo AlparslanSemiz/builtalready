@@ -98,13 +98,14 @@ def test_an_interrupt_leaves_the_index_in_use_intact_and_the_half_run_resumes(
     assert downloaded == ["h4"] and len(hub_index.candidate_list("backup", path=arg.output)) == 5
 
 
-def test_it_stops_before_starting_if_the_disk_is_too_small(monkeypatch, tmp_path):
+def test_it_stops_before_starting_if_the_disk_is_too_small(monkeypatch, tmp_path, capsys):
     arg, before = _installed(monkeypatch, tmp_path)
     monkeypatch.setattr(
         hub_builder.shutil, "disk_usage", lambda _: SimpleNamespace(free=hub_builder.COPY_SHARE)
     )
-    with pytest.raises(SystemExit, match="MB free on disk, the build needs"):
+    with pytest.raises(SystemExit, match="2"):
         hub_builder.build(arg)
+    assert "MB free on disk, the build needs" in capsys.readouterr().err
     assert _summary(arg.output) == before and not hub_builder.copy_path(arg.output).exists()
 
 

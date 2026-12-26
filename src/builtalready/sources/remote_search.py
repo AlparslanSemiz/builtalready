@@ -81,8 +81,9 @@ def search_github(
 ) -> tuple[list[Candidate], list[str]]:
     """GitHub repo search with variants (`search_terms.variants`); the rank of a candidate in each
     variant adds to its `rrf`. Returns (candidates, variants that failed or came back incomplete);
-    `Unavailable` if none can be searched. A variant that hit the search allowance is retried once
-    (`_retry_with_quota`); if it fails again it is skipped ("· allowance") and counts as missing."""
+    `Unavailable` if none can be searched, `NotApplicable` if GitHub refused every one. A variant
+    that hit the search allowance is retried once (`_retry_with_quota`); if it fails again it is
+    skipped ("· allowance") and counts as missing."""
     variants = search_budget.plan_searches(
         query, dictionary(), search_terms.variants(query, dictionary(), strong=strong)
     )
@@ -96,6 +97,9 @@ def search_github(
     failures = sorted(dict.fromkeys(failures), key=lambda failure: USED_UP not in failure)
     if failures and not candidates:
         raise Unavailable("; ".join(failures)[:300])
+    refused = [answer.exception() for answer in answers]
+    if refused and all(isinstance(error, NotApplicable) for error in refused):
+        raise NotApplicable("GitHub accepted no form of this query")
     return list(candidates.values()), failures
 
 

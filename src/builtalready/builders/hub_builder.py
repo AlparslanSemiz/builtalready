@@ -25,7 +25,7 @@ import sqlite3
 import sys
 
 from builtalready.builders import hub_cleanup, hub_fetch, hub_indexing, stack_exchange
-from builtalready.infra import build_lock
+from builtalready.infra import build_lock, errors
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
 from builtalready.sources.local import hub_index
@@ -42,10 +42,10 @@ GUESS = 1.5
 def hubs(selected: list[str] | None = None, record: pathlib.Path = RECORD) -> list[dict]:
     """Return the indexed hubs of the record, or only the `selected` ones.
 
-    An unknown name raises `SystemExit`."""
+    An unknown name ends the run (exit code 2)."""
     everything = [hub for hub in read_toml(record)["hub"] if hub["status"] == "indexed"]
     if unknown := set(selected or []) - {hub["name"] for hub in everything}:
-        raise SystemExit(f"no such indexed hub in hubs.toml: {', '.join(sorted(unknown))}")
+        errors.stop(f"no such indexed hub in hubs.toml: {', '.join(sorted(unknown))}")
     return [hub for hub in everything if not selected or hub["name"] in selected]
 
 
@@ -63,12 +63,12 @@ def prepare_copy(target: pathlib.Path) -> pathlib.Path:
     copy = copy_path(target)
     for path in (target, copy):
         if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise SystemExit(f"the index is not a regular file ({path}); check it by hand")
+            errors.stop(f"the index is not a regular file ({path}); check it by hand")
     target.parent.mkdir(parents=True, exist_ok=True)
     to_copy = target.is_file() and not copy.exists()
     needed = COPY_SHARE + (target.stat().st_size if to_copy else 0)
     if (free := shutil.disk_usage(target.parent).free) < needed:
-        raise SystemExit(
+        errors.stop(
             f"only {free >> 20} MB free on disk, the build needs about {needed >> 20} MB "
             f"({target.parent}); free some space or build on another disk with --output"
         )
@@ -88,7 +88,7 @@ def open_copy(path: pathlib.Path) -> sqlite3.Connection:
     The index tables (FTS, `tool`, `tool_rank`, copy clusters) are dropped: the end of the run
     builds them again, and the size estimate stays right."""
     if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise SystemExit(f"the index is not a regular file ({path}); check it by hand")
+        errors.stop(f"the index is not a regular file ({path}); check it by hand")
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path.resolve().as_uri(), uri=True)
     connection.executescript(

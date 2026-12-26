@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 
 from builtalready.builders import hub_indexing, needs_archive
 from builtalready.core.texts import recipe_text
-from builtalready.infra import build_lock
+from builtalready.infra import build_lock, errors
 from builtalready.infra.net import Unavailable, fetch_bytes
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index, needs
@@ -79,12 +79,12 @@ def collect_from_index(raw: sqlite3.Connection, index: pathlib.Path) -> None:
     `recipe_text.CHUNK_MAX` characters each). Raise `SystemExit` if the index is missing or not
     indexed (no FTS: the build did not finish)."""
     if not index.is_file():
-        raise SystemExit(f"no hub index ({index}); first run: builtalready build-hubs")
+        errors.stop(f"no hub index ({index}); first run: builtalready build-hubs")
     with contextlib.closing(
         sqlite3.connect(f"{index.resolve().as_uri()}?mode=ro", uri=True)
     ) as hubs:
         if not hubs.execute("SELECT 1 FROM sqlite_master WHERE name = 'search'").fetchone():
-            raise SystemExit(
+            errors.stop(
                 f"the hub index is incomplete: not indexed ({index}); first run: "
                 "builtalready build-hubs (and give the index that it puts in place)"
             )
@@ -177,7 +177,7 @@ def _temp(output: pathlib.Path, suffix: str) -> pathlib.Path:
 def build(output: pathlib.Path, catalog: pathlib.Path, index: pathlib.Path) -> str:
     """Collect (in a temporary raw file), join and write; return the summary line."""
     if not catalog.is_file():
-        raise SystemExit(f"no catalog ({catalog}); first run: builtalready build-catalog")
+        errors.stop(f"no catalog ({catalog}); first run: builtalready build-catalog")
     output.parent.mkdir(parents=True, exist_ok=True)
     raw_file = _temp(output, ".raw")
     try:

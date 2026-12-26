@@ -93,7 +93,7 @@ def scan(
         modelled = _model_answered(result)
         _add_extra_channels(result, mode, ahead)
         _check_against_the_need(result, mode, modelled)
-        _score_and_order(result, mode, depsdev)
+        _score_and_order(result, depsdev)
         own_registry_match.mark(data, result)
         _list_made_up_names(result)
     return _note_incompleteness(result, query, budget)
@@ -191,6 +191,13 @@ def _judge(result: Result, deep: bool) -> None:
         judge.evaluate(result, deep=deep)
     except errors.ERRORS as error:
         result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
+    if not _has_verdict(result):
+        relevance.keep_order_of_match(result)
+
+
+def _has_verdict(result: Result) -> bool:
+    """Tell whether a judge answered: planned is not done."""
+    return bool((result.get("judge") or {}).get("verdict"))
 
 
 def _check_relevance(result: Result) -> None:
@@ -203,13 +210,13 @@ def _check_relevance(result: Result) -> None:
     _refresh_and_demote(result, today)
 
 
-def _score_and_order(result: Result, mode: RunMode, depsdev: bool) -> None:
+def _score_and_order(result: Result, depsdev: bool) -> None:
     """Step 6, Scorecard and package names (`depsdev`: is deps.dev among the sources?), then
     little-used rows last."""
     last_order.count_use(result)
     if depsdev:
         scoring.add_scorecard_and_packages(result)
-    if not mode.judged:  # only now are stars, downloads and package facts final
+    if not _has_verdict(result):  # only now are stars, downloads and package facts final
         last_order.apply(result, depsdev)
 
 
@@ -249,11 +256,6 @@ def _note_incompleteness(result: Result, query: str, budget: dict[str, list[str]
     result["incomplete_reasons"] = incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result
-
-
-def _has_verdict(result: Result) -> bool:
-    """Tell whether the judge ran and gave a verdict (a judge that failed checked nothing)."""
-    return bool((result.get("judge") or {}).get("verdict"))
 
 
 def _states_condition(result: Result, query: str) -> bool:

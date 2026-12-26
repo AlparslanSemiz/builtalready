@@ -127,3 +127,12 @@ def test_a_forge_home_a_mirror_note_and_unresolved_names_pass_both_forms():
     assert short["candidates"][0].get("home") == "https://codeberg.org/dnkl/foot"
     result["candidates"][0]["home"] = "javascript:alert(1)"
     assert problems(json_view.build(result))  # the schema takes a plain https address only
+
+
+def test_a_well_known_archived_tool_behind_the_shown_rows_is_named():
+    rows = [empty_candidate(f"o/t{i}", "") | {"stars": 9} for i in range(12)]
+    rows[11] |= {"name": "minio/minio", "stars": 61000, "archived": True, "match": "yes"}
+    result = _empty_result() | {"candidates": rows}
+    assert render.hints(result) == ["Archived, so not among the first: minio/minio (61,000 stars)"]
+    rows[11]["match"] = "no"
+    assert render.hints(result) == []

@@ -90,6 +90,9 @@ class Candidate(TextRow):
     usage_unread: NotRequired[bool]  # internal: the package facts could not be read (`ecosystems`)
     # (name, latest version) of the most downloaded package (`ecosyste.ms`)
     package: NotRequired[Sequence[str | None]]
+    top_packages: NotRequired[list[str]]  # internal: its most used packages, the first is `package`
+    downloads_of: NotRequired[str]  # internal: the package of the downloads, if not `package`
+    readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
     package_license: NotRequired[str]  # license of that package, for display only
     awesome: NotRequired[int]  # number of awesome list sections that name it
     listed_in: NotRequired[int]  # number of independent lists in the hub index

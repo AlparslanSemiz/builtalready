@@ -165,10 +165,15 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Exam | Right tool in the top 10 | 95 % interval |
 |---|---|---|
 | Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 | 85-99 % |
+| of these, the model itself had named the tool | 35 of 45 | 64-87 % |
 | The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 | 20-46 % |
-| Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition | 84-100 % |
+| Deep search with conditions (0.2.0), second set after a fix; the first set gave 18 of 20 and missed its limit for the top 3 | 20 of 20; no tool in the top 3 that breaks a condition | 84-100 % |
 | Deep search, obscure tools (0.2.0) | 29 of 40 | 57-84 % |
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 | 1-17 % |
+
+So a model already knows most names. What the search adds is whether the tool is alive and which package installs it. For 60
+well-known projects the right install name is shown for 55, a wrong or partial one for 3, none for 2 (our own list, not a
+sealed exam; before a fix in 0.14.0 it was 50, 10 and 0).
 
 The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 
@@ -183,7 +188,7 @@ Found with builtalready itself in December 2026; read in their own words, not te
 
 | Tool | What it does differently |
 |---|---|
-| [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install, every run costs more of the agent's time |
+| [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install |
 | [reuse-before-build](https://github.com/Ai-Eastern/reuse-before-build), [network-reuse-protocol](https://github.com/RenatusPang/network-reuse-protocol) | Agent skills without a program too; reuse-before-build also looks for code to reuse inside your own project, which builtalready does not |
 | [fossick](https://github.com/Lipdog/fossick-mcp) | An MCP server that searches GitHub, PyPI and npm live and can also read files and search code in any repository |
 | [RepoRadar](https://github.com/Panther114/RepoRadar) | A web application with its own database and a local re-ranker |
