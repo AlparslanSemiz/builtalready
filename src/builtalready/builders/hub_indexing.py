@@ -9,10 +9,10 @@ import pathlib
 import sqlite3
 from collections import Counter, defaultdict
 
-from builtalready.core import hub_text
+from builtalready.core.texts import hub_text
 
 # `tool_rank` is a narrow copy of the tool row (row id, tool id, log stars x log independent hubs):
-# the candidate order is found without reading the wide row (`hub_index.TOOLS`).
+# the candidate order is found without reading the wide row (`hub_queries.TOOLS`).
 INDEX = """
 DROP TABLE IF EXISTS tool; DROP TABLE IF EXISTS tool_rank;
 CREATE TABLE tool(id INTEGER PRIMARY KEY, key TEXT UNIQUE, hub_count INT);
@@ -29,8 +29,9 @@ INSERT INTO search(search) VALUES('rebuild');
 INSERT INTO search(search) VALUES('optimize');
 INSERT OR REPLACE INTO progress SELECT 'row_count', count(*) FROM entry;
 """
-SECTION_SEPARATOR = " \u203a "  # joins section titles in `core.hub_text`; an escape avoids RUF001
-COPY_MIN, COPY_RATIO = 30, 0.6  # least tool rows in a list; share of the smaller list in the other
+SECTION_SEPARATOR = " \u203a "  # joins section titles in `hub_text`; an escape avoids RUF001
+COPY_MIN = 30  # tool rows; a shorter list is not compared
+COPY_RATIO = 0.6  # a copy: this share of the smaller list is in the other
 MEMBERSHIP = """
 DROP TABLE IF EXISTS temp.hub_keys; DROP TABLE IF EXISTS temp.hub_sizes;
 CREATE TEMP TABLE hub_keys AS SELECT DISTINCT hub, key FROM entry_view WHERE url != section_url;
@@ -90,11 +91,11 @@ def mark_junk(connection: sqlite3.Connection) -> int:
 
     They stay out of the independent hub count. Return their number."""
     roots: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    for hub, path, n in connection.execute(
+    for hub, path, rows in connection.execute(
         "SELECT b.hub, b.path, count(*) FROM entry s JOIN section b ON b.id = s.section "
         "WHERE s.url != b.url GROUP BY b.id"
     ):
-        roots[hub][(path or "").split(SECTION_SEPARATOR)[0]] += n
+        roots[hub][(path or "").split(SECTION_SEPARATOR)[0]] += rows
     junk = [(name,) for name, counts in roots.items() if hub_text.is_star_dump(name, counts)]
     connection.executescript(
         "DROP TABLE IF EXISTS junk_hub; CREATE TABLE junk_hub(hub TEXT PRIMARY KEY);"

@@ -9,7 +9,6 @@ repo; the key carries the family, Codex keeps the old key format). Entries older
 asked again; `fresh` skips the cache. `BUILTALREADY_NO_MODEL` turns the model off.
 """
 
-import dataclasses
 import functools
 import hashlib
 import json
@@ -20,17 +19,17 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+from builtalready.core.result import MODEL_OFF
 from builtalready.infra import disk_cache, json_schema, paths
-from builtalready.infra.files import read_toml
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
 from builtalready.llm import gemini_cli, launcher, limits, routing
-from builtalready.llm.claude_cli import ClaudeRunner
 from builtalready.llm.codex_cli import CodexRunner
 
 DEFAULT_TIMEOUT = 60  # time box (s): a sentence query should finish within 60 s
 TTL = 30 * 24 * 3600  # seconds: an older cache entry is a miss (the model is asked again)
-CLAUDE_MODEL, CLAUDE_TIMEOUT = "sonnet", 45  # defaults for Claude without tools (suggest, judge)
+CLAUDE_MODEL = "sonnet"  # Claude without tools (suggestion, relevance check, judge)
+CLAUDE_TIMEOUT = 45  # seconds, for the same calls
 Asker = Callable[[str], dict]
 
 
@@ -63,7 +62,8 @@ def _valid(item: str, pattern: re.Pattern[str]) -> bool:
 
 
 def _validator(schema_name: str = "suggestion") -> Callable[[dict], list[str]]:
-    """Schema problems of the filtered answer (runner, cache and `suggest` apply the same rule)."""
+    """Schema problems of the filtered answer (the runner and the cache use the
+    same rule)."""
     validate = json_schema.validator(schema_name)
     return lambda data: validate(filter_rows(data, schema_name))
 
@@ -77,16 +77,6 @@ def codex_runner(
         "codex", json_schema.read(schema_name), _validator(schema_name), minimal_env(), [],
         seconds, parent_flags=extra_flags,
     )  # fmt: skip
-
-
-def claude_runner(directory: Path, tools: str, model: str, seconds: float) -> ClaudeRunner:
-    """The one Claude setup (judge and web), built by `launcher.claude_runner`: settings, minimal
-    environment, denied secret paths and sandbox. Without a sandbox only reading tools are
-    allowed (`SandboxError` otherwise). Only the web run has tools; on macOS it runs in Seatbelt."""
-    settings = read_toml("settings.toml")
-    runner = launcher.claude_runner(settings, directory, [], web=bool(tools), tools=tools)
-    env = dataclasses.replace(runner.env, timeout=seconds)
-    return dataclasses.replace(runner, model=model, env=env)
 
 
 def ask_codex(
@@ -113,7 +103,7 @@ def ask_claude(
     is called, so no sandbox is needed); without an answer raise `ModelUnavailable` (only the
     error class, or the usage limit and its end)."""
     with tempfile.TemporaryDirectory(prefix="builtalready-claude-") as directory:
-        runner = claude_runner(Path(directory), "", model, seconds)
+        runner = launcher.claude_runner(Path(directory), "", model, seconds)
         output, measurement = runner.reviewer(prompt, json_schema.read(schema_name))
     if output is None:
         raise ModelUnavailable(
@@ -149,9 +139,12 @@ def asker(
         return functools.partial(
             ask_gemini, schema_name=schema_name, seconds=seconds or DEFAULT_TIMEOUT
         )
-    return functools.partial(
-        ask_claude, schema_name=schema_name, model=model, seconds=seconds or CLAUDE_TIMEOUT
-    )
+    if family == "claude":
+        return functools.partial(
+            ask_claude, schema_name=schema_name, model=model, seconds=seconds or CLAUDE_TIMEOUT
+        )
+    # another family's answer would get this name and be cached under it
+    raise ValueError(f"unknown model family: {family}")
 
 
 def _read_cache(path: Path, validate: Callable[[dict], list[str]]) -> dict | None:
@@ -210,14 +203,11 @@ def cached(
     written). The cache comes first (`fresh` skips it; the answer is still written), else one
     call to `ask` (Codex with the question's schema if none is given)."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
-        raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
+        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
-    ask = (
-        functools.partial(ask_codex, schema_name=question.schema)
-        if ask in (None, ask_codex)
-        else ask
-    )
+    if ask in (None, ask_codex):  # Codex needs the question's schema
+        ask = functools.partial(ask_codex, schema_name=question.schema)
     data = filter_rows(ask(question.prompt), question.schema)
     if _validator(question.schema)(data):
         raise ModelUnavailable("the answer does not match the schema")
@@ -233,8 +223,9 @@ def ask_family(
     cache is read first, so a fresh answer from one calls no family (`fresh` skips this). Then
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
-        raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
-    for family in () if fresh else families:
+        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
+    cached_families = [] if fresh else families
+    for family in cached_families:
         if (data := from_cache(question(family))) is not None:
             return Answer(data, "", family, [])
 

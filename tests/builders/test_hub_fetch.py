@@ -4,12 +4,13 @@ part, notes one that cannot be fetched, and resumes where it stopped. The networ
 
 import contextlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from builtalready.builders import hub_builder, hub_fetch
-from builtalready.infra.net import Unavailable
+from builtalready.infra.net import Http, Unavailable
 
 
 def _no_wait(monkeypatch):
@@ -22,7 +23,7 @@ def test_the_budget_and_a_429_stop_the_run_and_no_further_request_goes_out(monke
 
     def fetch(url, *_):
         requests.append(url)
-        raise Unavailable("HTTP 429")
+        raise Unavailable("HTTP 429", None, Http(429))
 
     monkeypatch.setattr(hub_fetch, "fetch", fetch)
     budget = hub_fetch.Budget(5)
@@ -32,6 +33,20 @@ def test_the_budget_and_a_429_stop_the_run_and_no_further_request_goes_out(monke
     assert len(requests) == 1
     with pytest.raises(hub_fetch.Stopped, match="budget"):
         hub_fetch.Budget(0).json("https://e.example/x")
+
+
+def test_an_error_that_only_contains_429_does_not_stop_the_run(monkeypatch):
+    _no_wait(monkeypatch)
+
+    def fetch(*_):
+        raise Unavailable("the connection closed 14290 bytes before the end")
+
+    monkeypatch.setattr(hub_fetch, "fetch", fetch)
+    budget = hub_fetch.Budget(5)
+    for _ in range(2):
+        with pytest.raises(Unavailable, match="14290"):
+            budget.json("https://e.example/x")
+    assert budget.counter == 2 and not budget.stopped
 
 
 def test_a_part_that_suddenly_has_no_rows_keeps_the_old_ones(monkeypatch, tmp_path):
@@ -51,6 +66,8 @@ def test_a_part_that_suddenly_has_no_rows_keeps_the_old_ones(monkeypatch, tmp_pa
         assert collect() == ([], 1)
         connection.execute("UPDATE done SET date = '2026-12-01'")
         answer = {"entries": items}
+        assert "no list `items`" in collect()[0][0]
+        answer = {"items": []}
         assert collect() == (["cncf/landscape: the answer has no entries; the old ones stay"], 1)
         assert connection.execute("SELECT date FROM done").fetchone() == ("2026-12-01",)
 
@@ -224,3 +241,22 @@ def test_the_cncf_part_is_fetched_again_once_a_week():
     today = datetime.now(UTC).date()
     assert not hub_builder.is_current(p, (today - timedelta(days=hub_fetch.FRESH_DAYS)).isoformat())
     assert hub_builder.is_current(p, (today - timedelta(days=hub_fetch.FRESH_DAYS - 1)).isoformat())
+
+
+def test_a_cut_list_of_files_is_an_error(monkeypatch):
+    """What is missing in it would be deleted from the index."""
+    answer = {"tree": [{"path": "docs/a.md"}], "truncated": False}
+    monkeypatch.setattr(hub_fetch, "github", lambda *_: json.dumps(answer))
+    assert hub_fetch.tree("o/r", r"docs/.*") == ["docs/a.md"]
+    answer["truncated"] = True
+    with pytest.raises(Unavailable, match="cut the list"):
+        hub_fetch.tree("o/r", r"docs/.*")
+
+
+def test_the_last_page_of_the_selection_is_read_too(monkeypatch):
+    """150 lists are two pages of 100."""
+    _no_wait(monkeypatch)
+    pages = []
+    monkeypatch.setattr(hub_fetch, "fetch", lambda url, *_: pages.append(url) or "[]")
+    hub_fetch.ecosystems_selection(hub_fetch.Budget(50), 150, 100)
+    assert [re.findall(r"[?&]page=(\d+)", url)[0] for url in pages] == ["1", "2", "1"]

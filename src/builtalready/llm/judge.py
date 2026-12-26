@@ -4,50 +4,47 @@ in a quick search, `0` off).
 For a result with a spec, the candidate pool (`judging.pool`) and its README intros are judged
 against the conditions, in parallel calls of `CHUNK` candidates (`judge_calls`); the rules are in
 `judging`, the verdict in `verdict`. The judge never learns who found a candidate. If it fails, the
-order stays, there is no verdict, and the result is incomplete (`render.incomplete_reasons`).
+order stays, there is no verdict, and the result is incomplete (`result.incomplete_reasons`).
 """
 
 import functools
 from datetime import UTC, datetime
-from typing import Any
 
-from builtalready.core import judging, spec_rules, verdict
-from builtalready.core.parsing import is_repo, readme_intro
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
+from builtalready.core.judgment import judging, verdict
+from builtalready.core.need import spec_rules
+from builtalready.core.result import Result, spec_of
+from builtalready.core.texts.readme_text import readme_intro
 from builtalready.infra import concurrency, errors
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
-from builtalready.sources import (
-    enrich,
-    extra_evidence,
-    github_batch,
-    live_names,
-    package_names,
-    remote_search,
-    search_budget,
-)
+from builtalready.sources import enrich, extra_evidence, remote_search
+from builtalready.sources.github import github_batch, live_names, search_budget
+from builtalready.sources.registries import package_names
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
 WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused list
 
 
 def _ask(
-    result: dict[str, Any], conditions: list[spec_rules.Condition],
-    pool: list[tuple[int, dict[str, Any]]], ask: judge_calls.Asker | None,
+    result: Result,
+    conditions: list[spec_rules.Condition],
+    pool: list[tuple[int, Candidate]],
+    ask: judge_calls.Asker | None,
 ) -> tuple[calls.Answer, str, str]:  # fmt: skip
     """The judge's answer, model and note; nobody is asked about an empty pool."""
     if not pool:
         return calls.Answer({"items": []}, "", "-", []), "-", ""
     prompts = [
         judging.build_prompt(
-            result["spec"], conditions, pool[start : start + CHUNK], result["query"]
+            spec_of(result), conditions, pool[start : start + CHUNK], result["query"]
         )
         for start in range(0, len(pool), CHUNK)
     ]
     return judge_calls.ask_judges(prompts, judge_calls.searchers(result), ask)
 
 
-def evaluate(
-    result: dict[str, Any], ask: judge_calls.Asker | None = None, deep: bool = False
-) -> None:
+def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = False) -> None:
     """Ask the judge about the candidates, label and reorder them; summary in
     `result["judge"]`. With `deep` (`--deep`) a second look follows (`second_look.run`)."""
     if not result.get("spec"):
@@ -67,7 +64,7 @@ def evaluate(
     routing.record(result, "judge", judge.family, judge.failed)
     answer = verdict.Answer(judge.data, unreadable, names_unreadable, names_tried)
     judgment = verdict.judge_all(pool, conditions, judge.data)
-    broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
+    broken = verdict.coverage(result, len(judgment.labels), len(pool), answer)
     notes = [family_note] if family_note else []
     if len(screened) < len(candidates):
         notes.append(f"judged {len(screened)} of {len(candidates)} after the relevance check")
@@ -75,8 +72,8 @@ def evaluate(
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
     today = datetime.now(UTC).date()
-    result["judge"] = verdict.conclude(result, (pool, conditions, today), judgment, broken)
-    result["judge"] |= {
+    result["judge"] = {
+        **verdict.conclude(result, verdict.Context(pool, conditions, today), judgment, broken),
         "adapter": f"{judge.family}/{model}",
         "over_budget": search_budget.skipped_count(),
         "notes": notes,
@@ -84,15 +81,15 @@ def evaluate(
     _risk(result)
 
 
-def _conditions(result: dict[str, Any]) -> list[spec_rules.Condition]:
+def _conditions(result: Result) -> list[spec_rules.Condition]:
     """The job and the conditions of the spec, in the order in which they are numbered."""
     assumptions = result.get("assumptions") or []
     job_assumed = any(assumption["field"] == "job" for assumption in assumptions)
-    job = judging.job_condition(result["spec"], result["query"], job_assumed)
-    return [job, *spec_rules.conditions(result["spec"])]
+    job = judging.job_condition(spec_of(result), result["query"], job_assumed)
+    return [job, *spec_rules.conditions(spec_of(result))]
 
 
-def _pool(result: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
+def _pool(result: Result) -> tuple[list[Candidate], int, int]:
     """(pool, unreadable name guesses, guesses tried): the first candidates, the model's names, the
     best of the web search and the candidates of the extra channels."""
     names, unreadable, tried = name_guesses(result)
@@ -102,8 +99,10 @@ def _pool(result: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
     return judging.pool(result["candidates"], wanted), unreadable, tried
 
 
-def _risk(result: dict[str, Any]) -> None:
+def _risk(result: Result) -> None:
     """Add the leading candidate's risks outside the conditions (`verdict.risks`)."""
+    if "judge" not in result:
+        raise KeyError("judge")
     if details := result["judge"].get("details"):
         leading = next(
             candidate
@@ -115,7 +114,7 @@ def _risk(result: dict[str, Any]) -> None:
         details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
 
 
-def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
+def name_guesses(result: Result) -> tuple[list[str], int, int]:
     """(name guesses for the pool, unreadable count, tried on GitHub but not added). The guesses
     found in the catalogs or live, plus `owner/name` guesses outside them that GitHub has and
     the gate admits (`live_names`, the same check as the quick search; batched, else by REST;
@@ -142,18 +141,27 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
         for item in outside
         if (candidate := checked.admitted.get(item.lower())) is not None
     }
-    for candidate in admitted.values():
-        # an old name: the repo is listed under its new one
-        if candidate["name"].lower() not in seen:
-            seen.add(candidate["name"].lower())
-            result["candidates"].append(candidate | {"sources": ["model"]})
-        if candidate["name"].lower() not in {item.lower() for item in found}:
-            found.append(candidate["name"])
+    _add_admitted(result, list(admitted.values()), found, seen)
     unread = sum(item.lower() not in checked.settled() for item in outside)
     return found, unread, len(outside) - len(admitted)
 
 
-def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:
+def _add_admitted(
+    result: Result, admitted: list[Candidate], found: list[str], seen: set[str]
+) -> None:
+    """Put the guesses that passed the live check into the candidates (`seen`: the lower-case
+    names that are there already) and into `found`."""
+    for candidate in admitted:
+        name = candidate["name"].lower()
+        # an old name: the repo is listed under its new one
+        if name not in seen:
+            seen.add(name)
+            result["candidates"].append({**candidate, "sources": ["model"]})
+        if name not in {item.lower() for item in found}:
+            found.append(candidate["name"])
+
+
+def read_readmes(candidates: list[Candidate], deep: bool = False) -> int:
     """Read the README intro (`judge_readme`, at most `judging.README_MAX` characters) and the
     README's own limitation sentences (`judging.limitations`) of the pool's repos, concurrently.
     Short READMEs get extra evidence (`extra_evidence`; also the home page in a deep search).

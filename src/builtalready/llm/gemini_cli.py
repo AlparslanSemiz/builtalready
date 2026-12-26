@@ -20,8 +20,10 @@ from builtalready.infra.process import (
     minimal_env,
     not_started,
 )
+from builtalready.llm.failures import CALLED_A_TOOL, TIME_BOX
 
-BINARY, MODEL = "agy", "gemini-4-carbon-low"
+BINARY = "agy"
+MODEL = "gemini-4-carbon-low"
 DENIED = (
     "command", "read_file", "write_file", "read_url", "execute_url", "mcp", "unsandboxed",
     "list_dir", "grep_search", "find_by_name", "search_web", "browser_subagent",
@@ -59,14 +61,14 @@ def ask(prompt: str, schema: dict[str, Any], seconds: float) -> tuple[Any, str]:
         try:
             code, output, error = execute(_argv(prompt, schema), environment)
         except ProcessTimeout:
-            return None, f"time box used up ({seconds:g} s)"
+            return None, f"{TIME_BOX} ({seconds:g} s)"
         except OSError as error:  # not installed or refused; a shutdown is raised again
             return None, not_started("gemini", error)
         except ValueError:  # the output is not UTF-8
             return None, "gemini output is not UTF-8"
     result, used_tool = _parse(output)
     if used_tool:
-        return None, "gemini called a tool"
+        return None, f"gemini {CALLED_A_TOOL}"
     if (answer := result.get("structured_output")) is not None:
         return answer, ""
     reason = str(result.get("error") or error.strip()[-ERROR_CAP:] or "no answer")

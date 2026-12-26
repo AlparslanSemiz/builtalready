@@ -14,8 +14,7 @@ from pathlib import Path
 
 from builtalready.infra.limits import ERROR_CAP
 from builtalready.infra.process import Environment, ProcessTimeout, execute, not_started
-
-OFF_SCHEMA = "does not match the schema"  # the problems after it quote the model's own words
+from builtalready.llm.failures import OFF_SCHEMA, TIME_BOX
 
 
 def usage(jsonl: str) -> dict:
@@ -108,7 +107,7 @@ class CodexRunner:
         try:
             code, jsonl, text, error = self._execute(prompt)
         except ProcessTimeout:
-            return None, {"error": f"time box used up ({self.timeout:g} s)"}
+            return None, {"error": f"{TIME_BOX} ({self.timeout:g} s)"}
         measurement = usage(jsonl)
         if code != 0 or text is None:
             reason = stream_error(jsonl)[:ERROR_CAP] or error[-ERROR_CAP:]

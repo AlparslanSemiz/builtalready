@@ -1,0 +1,155 @@
+"""Conditions in the need (pure).
+
+Excluded terms are removed from search queries, so "without Docker" does not pull the excluded tool
+up. A language gate also sends queries in other languages and short queries with a negative
+condition to the model. The word lists hold general Turkish and English function words on purpose
+(they parse Turkish queries); no tool or exam query is named. The Turkish dotless i and the
+typographic apostrophe are written as escapes only because ruff flags them as confusable.
+"""
+
+import re
+from collections.abc import Iterable
+
+NEGATED = frozenset(
+    {"without", "no", "not", "except", "excluding", "non", "avoid", "olmas\u0131n", "olmasin",
+     "olmadan", "kullanmadan", "gerektirmeyen", "istemeden", "hariç", "haric", "değil", "degil"}
+)  # fmt: skip
+TR_WORDS = frozenset(  # words that are also English ("her", "de") are left out
+    {"ve", "ile", "için", "icin", "bir", "şu", "olan", "gibi", "veya", "laz\u0131m", "lazim",
+     "istiyorum", "ar\u0131yorum", "ariyorum", "yapan", "eden", "araç", "arac", "arac\u0131",
+     "araci", "kütüphane", "kutuphane", "bana", "nas\u0131l", "nasil", "hangi", "tüm", "tum",
+     "çok", "cok", "olmal\u0131", "olmali", "yerel", "dosya", "otomatik", "kendi"}
+)  # fmt: skip
+# function words and "tool", "library" of other languages; words that are also English are left out
+OTHER_WORDS = frozenset(
+    {"für", "und", "zum", "zur", "eine", "einen", "einem", "eigenen", "nicht", "ohne", "oder",
+     "werkzeug", "bibliothek", "avec", "dans", "une", "outil", "logiciel", "bibliothèque", "una",
+     "herramienta", "biblioteca", "della", "strumento", "libreria", "senza", "uma", "ferramenta",
+     "necesita"}
+)  # fmt: skip
+# how a request starts in Spanish, Portuguese and German; some are also English words or names
+# ("ICH E2B", "suche a search engine"), so one alone needs a second sign of the other language
+# (only "necesita", in OTHER_WORDS, counts alone: a Spanish need has no other sign)
+REQUEST_WORDS = frozenset(
+    {"busco", "buscamos", "quiero", "queremos", "necesito", "necesitamos", "quero", "preciso",
+     "ich", "wir", "brauche", "suche", "möchte"}
+)  # fmt: skip
+# Spanish function words that are also English words, formats or names (".las" files, LOS, CON,
+# the que gem, Las Vegas): two of them count, and only next to a word with a non-ASCII letter
+AMBIGUOUS = frozenset({"para", "que", "los", "las", "con"})
+# articles and prepositions that count only together with a request word ("Busco un servidor",
+# "Preciso de um servidor"), never alone
+WITH_REQUEST = frozenset(
+    {"un", "una", "de", "el", "la", "um", "uma", "ein", "eine", "und", "mit", "für"}
+)
+TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden", "iyor", "uyor",
+             "abilen", "ebilen", "yacak", "yecek", "s\u0131n\u0131", "sini", "\u0131nda",
+             "inde")  # fmt: skip
+NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "dependency-free"
+# words that state a condition; "read-only" and "no-code" are kinds of tools, "I need to parse
+# dates" is the job itself, and a bare "not" often describes the job ("imports that are not
+# declared")
+STATED = re.compile(
+    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
+    r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
+    re.IGNORECASE,
+)
+WORD = re.compile(r"[\w.+#'\u2019-]+")
+
+
+def _base_word(word: str) -> str:
+    """Lower-case a word and drop an apostrophe suffix (Docker'siz) and trailing punctuation."""
+    return re.split(r"['\u2019]", _fold(word), maxsplit=1)[0].strip(".-")
+
+
+def _fold(word: str) -> str:
+    """Case-fold; the Turkish capital dotted I (U+0130) becomes a plain i, not i + U+0307."""
+    return word.casefold().replace("\u0307", "")
+
+
+def is_non_english(text: str) -> bool:
+    """Tell whether the need is probably not in English: at least a third of its words have a
+    non-ASCII letter, or one is a common Turkish, German, French, Spanish, Italian or Portuguese
+    word or (6+ letters) has a Turkish suffix. A single borrowed word ("naïve bayes classifier
+    library") does not count; a word in capitals in a text that is not in capitals is an acronym
+    or a name (ICH, DIE, CON); a `REQUEST_WORDS` word needs a second sign of the other language
+    (also a `WITH_REQUEST` article or preposition);
+    `AMBIGUOUS` words count only twice and next to a non-ASCII letter ("Las Vegas and Los
+    Angeles" is English)."""
+    words = [_base_word(word) for word in WORD.findall(text)]
+    foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
+    if foreign * 3 >= max(len(words), 1):
+        return True
+    candidates = _function_word_candidates(text)
+    if foreign and sum(word in AMBIGUOUS for word in candidates) >= 2:
+        return True
+    if any(word in TR_WORDS | OTHER_WORDS or _has_turkish_suffix(word) for word in candidates):
+        return True
+    requests = [word for word in candidates if word in REQUEST_WORDS]
+    if not requests:
+        return False
+    return bool(
+        foreign
+        or len(set(requests)) >= 2
+        or any(word in AMBIGUOUS | WITH_REQUEST for word in candidates)
+        or not all(word.isascii() for word in requests)
+    )
+
+
+def _function_word_candidates(text: str) -> list[str]:
+    """The words that may be function words: those in capitals are left out, unless the whole
+    text is in capitals."""
+    raw = WORD.findall(text)
+    shouting = sum(word.isupper() for word in raw) * 2 > len(raw)
+    return [_base_word(word) for word in raw if shouting or not (word.isupper() and len(word) >= 2)]
+
+
+def _has_turkish_suffix(word: str) -> bool:
+    return len(word) >= 6 and word.endswith(TR_SUFFIX)
+
+
+def is_conditional(text: str) -> bool:
+    """Tell whether the text has a negative condition: without, no, a Turkish negation word or
+    "-siz" suffix, or "x-free"."""
+    for raw in WORD.findall(text):
+        base, folded = _base_word(raw), _fold(raw)
+        if (
+            base in NEGATED
+            or base.endswith("-free")
+            or (len(folded) >= 6 and folded.endswith(NEGATING_SUFFIX))
+        ):
+            return True
+    return False
+
+
+def states_condition(text: str) -> bool:
+    """Tell whether an English need states a condition that name and description cannot prove."""
+    return STATED.search(text) is not None
+
+
+def excluded_phrases(excluded: Iterable[str]) -> set[str]:
+    """Return the words of the excluded items, the parts of dotted names and the joined form
+    (node.js → node.js, node, js, nodejs)."""
+    words: set[str] = set()
+    for item in excluded:
+        for raw in WORD.findall(item):
+            base = _base_word(raw)
+            parts = [part for part in re.split(r"[.+#-]", base) if len(part) >= 2]
+            words |= {base, "".join(parts), *parts}
+    return words - {""}
+
+
+def without_exclusions(text: str, excluded: Iterable[str]) -> str:
+    """Remove excluded words and negation markers from the text, so they do not reach a search."""
+    forbidden = excluded_phrases(excluded)
+    if not forbidden:
+        return text
+    remaining = [word for word in WORD.findall(text) if _base_word(word) not in forbidden | NEGATED]
+    return " ".join(remaining)
+
+
+def clean_queries(queries: Iterable[str], excluded: Iterable[str]) -> list[str]:
+    """Remove excluded words from the model's queries; drop empty and repeated queries."""
+    excluded = list(excluded)
+    clean = (" ".join(without_exclusions(query, excluded).split()) for query in queries)
+    return list(dict.fromkeys(query for query in clean if query))

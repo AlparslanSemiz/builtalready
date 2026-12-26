@@ -8,13 +8,16 @@ fitting tools in the first 5 for everyday needs 0.49 instead of 0.37. English on
 index."""
 
 import contextlib
-from typing import Any
 
-from builtalready.core import query_conditions, ranking
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
+from builtalready.core.need import query_conditions
+from builtalready.core.result import Result
+from builtalready.core.selection import ranking
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels
-from builtalready.sources import catalog, embeddings, enrich, hub_index
+from builtalready.sources import enrich
+from builtalready.sources.local import catalog, embeddings, hub_index
 
 DEPTH = {"embeddings": 40, "dir": 20}  # first candidates of each list
 WEIGHTS = (1.0, 1.0, 0.5)  # main list, embeddings, curated lists
@@ -25,7 +28,7 @@ def applies(query: str) -> bool:
     return embeddings.is_enabled() and not query_conditions.is_non_english(query)
 
 
-def fuse(result: dict[str, Any], query: str) -> None:
+def fuse(result: Result, query: str) -> None:
     """Fuse the semantic list and the curated lists into the candidates; new ones get the stale
     values of the catalog, then today's measures (`enrich.refresh`)."""
     notes: dict[str, str] = {}
@@ -54,7 +57,8 @@ def fuse(result: dict[str, Any], query: str) -> None:
 
 
 def _labelled(candidate: Candidate, channel: str) -> Candidate:
-    return candidate | {
+    return {
+        **candidate,
         "sources": [*candidate["sources"], f"{channels.LABEL}: {channel}"],
         "extra_channel": True,
     }

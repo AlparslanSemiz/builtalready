@@ -7,6 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def is_off(value: str) -> bool:
+    """Does the value of a variable switch its file off? `/dev/null` does on every system, and so
+    does the system's own name of the null device (`NUL` on Windows, in any case)."""
+    return value == "/dev/null" or os.path.normcase(value) == os.path.normcase(os.devnull)
+
+
+def named(value: str) -> Path:
+    """The path that a variable names. `/dev/null` becomes the null device of this system: on
+    Windows it would be a folder `dev` on the current drive, and a write would create it."""
+    return Path(os.devnull) if is_off(value) else Path(value)
+
+
 @dataclass(frozen=True)
 class DataFile:
     """One data file or directory: short name, environment variable, name under the cache root."""
@@ -18,7 +30,8 @@ class DataFile:
 
     def path(self) -> Path:
         """The path from the environment variable, else the default under the cache root."""
-        return Path(os.environ.get(self.variable) or cache_root() / self.file)
+        value = os.environ.get(self.variable)
+        return named(value) if value else cache_root() / self.file
 
 
 FILES = {
@@ -74,9 +87,16 @@ def project_config(start: Path) -> Path | None:
     up to the repository root (a directory with `.git`); outside any repository only `start`
     itself counts, so no file in `/tmp` or `/` speaks for every directory below it. A link or a
     directory with that name is returned too: the reader refuses it."""
+    for directory in _project_directories(start):
+        if os.path.lexists(directory / PROJECT_CONFIG):
+            return directory / PROJECT_CONFIG
+    return None
+
+
+def _project_directories(start: Path) -> list[Path]:
+    """Where a project file may lie: `start` up to the repository root, else `start` alone."""
     chain = [start, *start.parents]
-    root = next((i for i, directory in enumerate(chain) if (directory / ".git").exists()), None)
-    directories = chain[: root + 1] if root is not None else [start]
-    return next(
-        (d / PROJECT_CONFIG for d in directories if os.path.lexists(d / PROJECT_CONFIG)), None
-    )
+    for depth, directory in enumerate(chain):
+        if (directory / ".git").exists():
+            return chain[: depth + 1]
+    return [start]

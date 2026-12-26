@@ -1,6 +1,6 @@
 """Reading the configuration files (docs/configuration.md): the user file, the project file
 (`paths.project_config`) or the one file that `BUILTALREADY_CONFIG` names (`/dev/null`: none).
-What the keys mean is in `core.defaults`.
+What the keys mean is in `core.need.defaults`.
 
 A project file can come with a cloned repository, so it is data from outside: it may set only the
 closed keys of the schema (`schemas/config.json`, `defaults.problems`); anything else ends the run
@@ -15,16 +15,16 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
 
-from builtalready.core import defaults, spec_rules
+from builtalready.core.need import defaults, spec_rules
 from builtalready.core.output_types import Scope
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors, json_schema, paths
 from builtalready.infra.files import parse_toml, read_regular
 
 LIMIT = 64 * 1024  # bytes of one file
 READ_ERRORS = (OSError, ValueError, RecursionError)  # invalid UTF-8 and TOML are ValueErrors
-_STATE = {"ignored": False}  # measurements (exams, the golden run) read no file
-_NOTED: set[Path] = set()  # project files already named on standard error
+_STATE = {"ignored": False}  # `ignored` sets it for its block (exams and the golden run)
+_NOTED: set[Path] = set()  # project files that `_note` already named on standard error
 
 
 class Loaded(NamedTuple):
@@ -49,7 +49,7 @@ def locate() -> list[tuple[Scope, Path]]:
     """The files that take part, user file first. The variable replaces both. A project file of
     another user, or in another user's directory, is left out with a note."""
     if (named := os.environ.get(paths.CONFIG_VARIABLE)) is not None:
-        return [] if named in ("", os.devnull) else [("variable", Path(named))]
+        return [] if not named or paths.is_off(named) else [("variable", Path(named))]
     user = paths.user_config()
     found: list[tuple[Scope, Path]] = [("user", user)] if os.path.lexists(user) else []
     try:
@@ -114,7 +114,7 @@ def _registry(scope: str, path: Path, value: str) -> Path:
         return target
     if not target.is_relative_to(base):
         _stop(path, "registry: a project file can only name a file inside its own folder")
-    return base / value  # its last part is opened without following a link (`sources.registry`)
+    return base / value  # its last part is opened without following a link (`sources.own_registry`)
 
 
 def _foreign(path: Path) -> bool:

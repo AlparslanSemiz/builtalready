@@ -1,0 +1,157 @@
+"""The candidate row (pure): one tool on its way through a search. It is the central data of the
+package: the sources create it, later steps add fields, the views print some of them.
+
+At run time it is a plain dictionary. A field that is not `NotRequired` is in every row from its
+creation (`candidate_rows.candidate_from_repo` and `candidate_rows.empty_candidate`); any other
+field is there only after the step named at it has set it. "?" means not checked, or the source
+does not say. `json_view.FIELDS` names the fields that are printed."""
+
+from collections.abc import MutableMapping, Sequence
+from typing import NotRequired, TypedDict, cast
+
+from builtalready.core.output_types import Evidence, Image, Manager, Match, Package, Unknown
+
+
+class TextRow(TypedDict):
+    """What a search row and a row of the news scan share: enough to measure relevance."""
+
+    # `owner/name` of a GitHub repository; else a package name, host and path, or a title
+    name: str
+    # all the words that relevance looks at; not printed. Sources add to it
+    text: NotRequired[str]
+    # first plain text of the README (`enrich.read_readmes`); untrusted, only for relevance
+    readme_intro: NotRequired[str]
+
+
+class CatalogValues(TypedDict):
+    """The measures that a local catalog froze. They only count if no live ones come."""
+
+    stars: int
+    last_push: str  # "2026-12-17" or "?"
+    license: str  # SPDX id, "NOASSERTION" or "none"
+    archived: bool
+
+
+class Candidate(TextRow):
+    """A row of a search result."""
+
+    # --- from the source that found it ---
+
+    # the page of the tool; empty if no checked address is known
+    url: str
+    # the sources that found the row, such as "hn (12 points)" or "extra channel: fresh"
+    sources: list[str]
+    # the source's own short description; "?" if it has none
+    description: NotRequired[str]
+    topics: NotRequired[list[str]]  # GitHub topics
+    language: NotRequired[str]  # main language; empty if unknown
+    homepage: NotRequired[str]  # the repository's homepage field (GitHub); "?" if none
+    created: NotRequired[str]  # day the repository was created (GitHub), "?" if unknown
+    # summed reciprocal rank fusion share of the source rankings (`ranking.rrf`)
+    rrf: NotRequired[float]
+    # a GitHub search variant matched in the README, so the README is worth reading
+    readme: NotRequired[bool]
+    hn: NotRequired[str]  # Hacker News points, "12 points"
+    # recipe lists that describe the tool: "awesome", "tldr", "debian" (`needs`)
+    recipes: NotRequired[list[str]]
+    in_catalog: NotRequired[bool]  # hub index: the repository is in the main catalog
+    # waiting stale measures of a catalog row; removed once used (`catalog.fill_from_catalog`)
+    catalog: NotRequired[CatalogValues]
+    extra_channel: NotRequired[bool]  # came through a channel of small and new tools (`slots`)
+    old_name: NotRequired[str]  # name before a rename, lower case (`live_check`)
+
+    # --- measures from GitHub ---
+
+    stars: int | Unknown
+    last_push: str  # "2026-12-17" or "?"
+    license: str  # SPDX id, "NOASSERTION", "none" or "?"; a package record may replace it
+    open_issues: int | Unknown  # open issues plus open pull requests
+    owner: str  # "organization", "person" or "?", with " · archived" if so
+    archived: NotRequired[bool]
+    # the later of the package's and GitHub's latest release, or "?" (`releases`)
+    last_release: str
+    # GitHub's latest release alone, or "?", so that a package date can still be replaced
+    github_release: NotRequired[str]
+    # stars, last push and license may be the stale values of the catalog, not live ones
+    # (`catalog.fill_from_catalog`)
+    catalog_stale: NotRequired[bool]
+
+    # --- use (ecosyste.ms, package registries, deps.dev, hub index) ---
+
+    scorecard: str  # OpenSSF Scorecard score, "none" (no record) or "?" (`deps_dev`)
+    # package ecosystem of the row, or of its most downloaded package
+    ecosystem: NotRequired[Manager]
+    # of a month; None: the registry gives none
+    monthly_downloads: NotRequired[int | None]
+    # crates.io counts in total, not per month: a sign of use, but never compared with a monthly
+    # count (`use_order`, `usage_level`)
+    total_downloads: NotRequired[int | None]
+    dependents: NotRequired[int | None]  # repositories that depend on the package
+    usage_unread: NotRequired[bool]  # internal: the package facts could not be read (`ecosystems`)
+    # (name, latest version) of the most downloaded package (`ecosyste.ms`)
+    package: NotRequired[Sequence[str | None]]
+    package_license: NotRequired[str]  # license of that package, for display only
+    awesome: NotRequired[int]  # number of awesome list sections that name it
+    listed_in: NotRequired[int]  # number of independent lists in the hub index
+    # Homebrew formula or cask, such as "brew formula", and its installs in 30 days (None: the
+    # number belongs to another formula)
+    packaged_in: NotRequired[list[str]]
+    brew_installs: NotRequired[int | None]
+
+    # --- how to install (`package_names`, `container_images`) ---
+
+    packages: NotRequired[list[Package]]
+    images: NotRequired[list[Image]]
+    images_checked: NotRequired[bool]  # internal: an earlier step finished the image checks
+    advisories: NotRequired[list[str]]  # ids of known vulnerabilities of the latest version
+    package_status: NotRequired[str]  # "retired" (Hex) or "discontinued" (pub.dev)
+
+    # --- the check against the need (relevance check, judge) ---
+
+    match: NotRequired[Match]  # answer of the short relevance check
+    judge: NotRequired[str]  # "label: the judge's reason", as printed (`verdict.judge_all`)
+    evidence: NotRequired[list[Evidence]]  # the quote behind each decided condition
+    disputed: NotRequired[list[int]]  # numbers of conditions the judge disputes without proof
+    full_readme: NotRequired[bool]  # the second look read the full README
+    # what the judge reads: README text, documentation, extra evidence; untrusted, not printed
+    judge_readme: NotRequired[str]
+    readme_max: NotRequired[int]  # a longer limit for `judge_readme` on the second look
+    docs: NotRequired[str]
+    extra_evidence: NotRequired[str]
+
+    # --- marks added at the end (`own_registry_match.mark`) ---
+
+    quality_notes: NotRequired[str]  # notes joined with ", "
+    in_registry: NotRequired[str]  # status in your registry, or empty
+    moved_to: NotRequired[str]  # new `owner/name` of a row with stale catalog data
+    home: NotRequired[str]  # the forge an archived or mirror repository names as its home
+
+
+class NewsRepository(TextRow):
+    """A repository in the weekly news scan (`news.rules.candidate`), read from GitHub only."""
+
+    url: str
+    description: str  # empty if none
+    topics: list[str]
+    stars: int
+    last_push: str  # "2026-12-17", empty if unknown
+    created: str  # as `last_push`
+    license: str  # SPDX id or "none"
+    language: str  # empty if unknown
+    archived: bool
+    fork: bool
+    version: int  # number of releases
+    fork_count: int
+
+
+class NewsCandidate(NewsRepository):
+    """A measured repository together with the feeds that named it (`news.scan`)."""
+
+    sources: list[str]
+    score: NotRequired[float]  # set by `news.rules.rank_all`
+
+
+def by_name(candidate: Candidate) -> MutableMapping[str, object]:
+    """Return the same row as a mapping, for code that picks a field by a name that is only known
+    at run time. Writes through it are not type-checked."""
+    return cast("MutableMapping[str, object]", candidate)

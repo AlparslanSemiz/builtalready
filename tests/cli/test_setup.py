@@ -1,14 +1,19 @@
 """Command routing, file locations, the setup plan and the status report."""
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
+
+import pytest
 
 from builtalready import __main__
 from builtalready.__main__ import route
-from builtalready.builders import catalog_builder
+from builtalready.builders import catalog_builder, hub_builder, needs_builder
 from builtalready.cli import setup
 from builtalready.infra import paths
-from builtalready.sources import embedding_worker
+from builtalready.infra.net import Unavailable
+from builtalready.sources.local import embedding_worker
 from tests.conftest import stops
 
 
@@ -51,7 +56,8 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
 
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
-    monkeypatch.setattr(setup, "plan", lambda *_: [step for step in setup.STEPS if step.package])
+    monkeypatch.setattr(setup, "plan", lambda *_: setup.STEPS)
+    monkeypatch.setattr(setup, "_build", lambda step: pytest.fail(f"{step.file} was built first"))
     with stops(capsys, "builtalready[embeddings"):
         setup.setup(["--embeddings"])
 
@@ -127,3 +133,83 @@ def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys
     setup.status([])
     out = capsys.readouterr().out
     assert "builtalready setup" in out and "missing" in out
+    assert "access: gh: logged in" in out
+
+
+def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeypatch):
+    asked = []
+    monkeypatch.setattr(setup.process_tree, "find", lambda name: name)
+    monkeypatch.setattr(setup.github_cli, "gh", lambda *args, **_: asked.append(args))
+    assert setup._access()["gh"] == "logged in"
+    assert asked == [("auth", "status")]
+
+
+def test_setup_runs_every_step_whose_package_is_installed(monkeypatch, capsys):
+    monkeypatch.setattr(setup.importlib.util, "find_spec", str)
+    builder = MagicMock()
+    monkeypatch.setattr(setup.importlib, "import_module", lambda _name: builder)
+    monkeypatch.setattr(setup, "plan", lambda *_: list(setup.STEPS))
+    setup.setup([])
+    out = capsys.readouterr().out
+    assert out.count(" done (") == len(setup.STEPS), out
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (Unavailable("HTTP Error 503"), "HTTP Error 503"),
+        (sqlite3.OperationalError("disk is full"), "internal error: OperationalError"),
+        (SystemExit("no catalog"), "no catalog"),
+        (SystemExit(2), "see above"),
+    ],
+    ids=["service down", "disk full", "file missing", "builder said it"],
+)
+def test_a_failing_step_is_named_and_the_others_still_run(monkeypatch, capsys, failure, reason):
+    built = []
+
+    def module(name):
+        def main(_argv):
+            if name.endswith("fresh_builder"):
+                raise failure
+            built.append(name.rpartition(".")[2])
+
+        return MagicMock(main=main)
+
+    monkeypatch.setattr(setup.importlib, "import_module", module)
+    steps = [step for step in setup.STEPS if step.file != "embeddings"]
+    monkeypatch.setattr(setup, "plan", lambda *_: steps)
+    with pytest.raises(SystemExit) as exit_info:
+        setup.setup([])
+    err = capsys.readouterr().err
+    assert exit_info.value.code == 2 and built == [
+        "catalog_builder",
+        "hub_builder",
+        "needs_builder",
+    ]
+    assert f"fresh-catalog failed: {reason}" in err and "not built: fresh-catalog" in err
+
+
+def test_a_full_disk_is_one_line_and_not_a_traceback(monkeypatch, capsys):
+    def full(_argv):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(__main__.importlib, "import_module", lambda _: MagicMock(main=full))
+    with stops(capsys, "database or disk is full"):
+        __main__.main(["build-catalog"])
+
+
+def test_an_interrupt_of_the_longest_step_ends_the_setup(monkeypatch, capsys):
+    """`build-hubs` says that it can be resumed; the next step must not start all the same."""
+
+    def interrupted(_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hub_builder, "build", interrupted)
+    monkeypatch.setattr(needs_builder, "main", lambda _: pytest.fail("the next step ran"))
+    steps = [step for step in setup.STEPS if step.file in ("hubs", "needs")]
+    monkeypatch.setattr(setup, "plan", lambda *_: steps)
+    with pytest.raises(SystemExit) as exit_info:
+        __main__.main(["setup"])
+    assert exit_info.value.code == 130
+    err = capsys.readouterr().err
+    assert "resumes from the copy" in err and "builtalready: interrupted" in err

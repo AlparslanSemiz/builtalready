@@ -8,13 +8,15 @@ exact name. When the batched read is off (the exam, no `gh`), every guess goes t
 
 from collections.abc import Sequence
 
-from builtalready.core import ranking
-from builtalready.core.parsing import is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
+from builtalready.core.selection import ranking
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
-from builtalready.sources import catalog_names, live_names
-from builtalready.sources.live_names import Checked
+from builtalready.sources.github import live_names
+from builtalready.sources.github.live_names import Checked
+from builtalready.sources.local import catalog_names
 
 
 def unmatched(names: Sequence[str]) -> list[str]:
@@ -40,7 +42,9 @@ def check(names: Sequence[str]) -> Checked:
         return live_names.NONE
 
 
-def resolve(names: Sequence[str], groups: list[set[str]], loose: bool, checked: Checked) -> list:
+def resolve(
+    names: Sequence[str], groups: list[set[str]], loose: bool, checked: Checked
+) -> list[Candidate]:
     """Candidates for the guesses in the model's order: an admitted guess as GitHub gave it, the
     others through the catalogs (`need_spec.resolve_names`); a missing or refused one only by its
     bare name with the spec on (the frozen catalog lacks its exact name). Each repository once;
@@ -48,12 +52,12 @@ def resolve(names: Sequence[str], groups: list[set[str]], loose: bool, checked: 
     found, answered = [], {*checked.missing, *checked.refused}
     for name in names:
         if (candidate := checked.admitted.get(name.lower())) is not None:
-            found.append(candidate | {"sources": []})
+            found.append({**candidate, "sources": []})
         elif loose or name.lower() not in answered:
             found += need_spec.resolve_names([name], groups, loose)
-    unique: dict[str, dict] = {}
+    unique: dict[str, Candidate] = {}
     for candidate in found:
         unique.setdefault(candidate["name"].lower(), candidate)
     return [
-        candidate | {"rrf": ranking.rrf(rank)} for rank, candidate in enumerate(unique.values(), 1)
+        {**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in enumerate(unique.values(), 1)
     ]

@@ -43,6 +43,17 @@ def test_a_search_is_noted_and_a_choice_counts_where_the_tool_stood(file, capsys
     assert "a → o/first (use)" in out and "chose none (glue · nothing fits)" in out
 
 
+def test_a_choice_counts_where_the_tool_stood_in_the_latest_search_before_it(file, capsys):
+    for names in (["o/x", "o/y"], ["o/y", "o/x"]):
+        history.add_search(_result("a", *names), False, 1)
+    history.chose(["o/x"])
+    history.add_search(_result("a", "o/x"), False, 1)  # after the choice
+    capsys.readouterr()
+    history.show(["--json"])
+    summary = json.loads(capsys.readouterr().out)["summary"]
+    assert (summary["found_first"], summary["found_top"]) == (0, 1)
+
+
 @pytest.mark.parametrize(
     "name",
     ["two words", "../etc/passwd", "a..b", "@scope/a..b", "-rf", "@/x", "a" * 101, "x\x1b[2J"],
@@ -83,6 +94,14 @@ def test_the_command_writes_the_history_and_an_unwritable_one_does_not_matter(
     assert capsys.readouterr().out.count('"o/a"') == 2
 
 
+def test_the_tail_keeps_a_record_that_starts_exactly_at_the_cut(file):
+    file.write_text('{"n": 1}\n{"n": 2}\n{"n": 3}\n', encoding="utf-8", newline="\n")
+    line = len('{"n": 1}\n')
+    assert jsonl.tail(file, 2 * line) == [{"n": 2}, {"n": 3}]
+    assert jsonl.tail(file, 2 * line - 1) == [{"n": 3}]  # one byte less cuts the second record
+    assert len(jsonl.tail(file, 3 * line)) == 3
+
+
 def test_no_character_of_a_note_loses_a_record(file, capsys):
     """A line separator inside a text, an argument with an invalid byte (a lone surrogate in
     Python) and a byte that is not UTF-8 in the file (a torn write) cost no other record."""
@@ -112,3 +131,23 @@ def test_a_query_with_an_invalid_byte_is_printed_and_noted_with_the_same_text(
         __main__.main(["caf\udce9 linter", *option])
         assert "caf? linter" in capsys.readouterr().out
     assert {json.loads(line)["query"] for line in file.read_text().splitlines()} == {"caf? linter"}
+
+
+def test_a_record_of_another_shape_is_skipped(file, capsys):
+    history.add_search(_result("a", "o/first"), False, 5)
+    good = file.read_text(encoding="utf-8")
+    bad = [{"query": "no time"}, {"time": "2026-12-01", "chose": 7}, {"time": "2026-12-01"}]
+    bad += [{"time": "2026-12-01", "query": "x", "top": top} for top in (3, [None])]
+    file.write_text("\n".join(map(json.dumps, bad)) + "\n" + good, encoding="utf-8")
+    history.show([])
+    assert "searches: 1" in capsys.readouterr().out
+    history.show(["--json"])
+    assert len(json.loads(capsys.readouterr().out)["records"]) == 1
+
+
+def test_the_newest_records_are_shown(file, capsys):
+    for number in range(history.SHOWN + 1):
+        history.add_search(_result(f"need {number:02}"), False, 1)
+    history.show([])
+    shown = capsys.readouterr().out
+    assert "need 00" not in shown and f"need {history.SHOWN:02}" in shown

@@ -11,21 +11,30 @@ import functools
 import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
+from typing import Any, NamedTuple
 
-from builtalready.core import github_urls, language_filter, package_records, parsing, ranking
+from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
+from builtalready.core.need import language_filter, search_terms
+from builtalready.core.selection import ranking
+from builtalready.core.texts import github_urls, linked_tools, package_records
 from builtalready.infra import disk_cache, errors, json_schema, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
 from builtalready.infra.files import read_toml
 from builtalready.infra.github_quota import USED_UP
-from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
-from builtalready.sources import github_batch, search_budget
+from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json, read_list
+from builtalready.sources.github import github_batch, search_budget
 
 DICTIONARY = "dictionary.toml"
-GITHUB_MAX, HN_MAX, PACKAGE_MAX = 10, 10, 10
+# results per request
+GITHUB_MAX = 10
+HN_MAX = 10
+PACKAGE_MAX = 10
 PACKAGE_TEXT = 64  # npm search text is limited to 64 characters (400 ERR_TEXT_LENGTH)
-STARS_PAGES, STARS_MAX = 30, 5
+STARS_PAGES = 30  # pages of 100 of your own stars
+STARS_MAX = 5  # matching ones that become candidates
 
 
 def read_github(path: str, param: dict[str, str | int] | None = None, raw: bool = False) -> str:
@@ -59,7 +68,7 @@ def read_page(address: str) -> str:
 
 
 @functools.cache
-def dictionary() -> ranking.Dictionary:
+def dictionary() -> search_terms.Dictionary:
     """The query expansion dictionary (`DICTIONARY`; inside the package, checked by its schema)."""
     data = read_toml(DICTIONARY)
     if problems := json_schema.validator("dictionary")(data):
@@ -69,36 +78,20 @@ def dictionary() -> ranking.Dictionary:
 
 def search_github(
     query: str, strong: Sequence[tuple[str, str]] = ()
-) -> tuple[list[parsing.Candidate], list[str]]:
-    """GitHub repo search with variants (`ranking.variants`); the rank of a candidate in each
+) -> tuple[list[Candidate], list[str]]:
+    """GitHub repo search with variants (`search_terms.variants`); the rank of a candidate in each
     variant adds to its `rrf`. Returns (candidates, variants that failed or came back incomplete);
     `Unavailable` if none can be searched. A variant that hit the search allowance is retried once
     (`_retry_with_quota`); if it fails again it is skipped ("· allowance") and counts as missing."""
-    candidates, failures = {}, []
     variants = search_budget.plan_searches(
-        query, dictionary(), ranking.variants(query, dictionary(), strong=strong)
+        query, dictionary(), search_terms.variants(query, dictionary(), strong=strong)
     )
-    search = [
-        functools.partial(
-            read_github, "search/repositories", {"q": variant_query, "per_page": GITHUB_MAX} | order
-        )
-        for variant_query, order in (
-            (variant_query, {"sort": sort} if sort else {}) for variant_query, sort in variants
-        )
-    ]
-    answers = _retry_with_quota(search, run_concurrently(search))
+    searches = [_variant_search(variant_query, sort) for variant_query, sort in variants]
+    answers = _retry_with_quota(searches, run_concurrently(searches))
+    candidates: dict[str, Candidate] = {}
+    failures: list[str] = []
     for (variant_query, _), answer in zip(variants, answers, strict=True):
-        try:
-            if quota_exhausted(answer.exception()):
-                search_budget.write("skipped", f"{variant_query} · allowance")
-            page = read_json(answer.result())
-            search_budget.write("used", variant_query)
-            _add_page(variant_query, page, candidates, failures)
-        except NotApplicable:
-            continue  # GitHub did not accept this variant (422): not applicable, not missing
-        except ERRORS as error:
-            reason = reason_of(error)
-            failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
+        _take_answer(variant_query, answer, candidates, failures)
     # the run's quota waits used up: one note for all variants, first (the joined text is cut)
     failures = sorted(dict.fromkeys(failures), key=lambda failure: USED_UP not in failure)
     if failures and not candidates:
@@ -106,21 +99,53 @@ def search_github(
     return list(candidates.values()), failures
 
 
-def _add_page(
-    variant_query: str, page: dict, candidates: dict[str, parsing.Candidate], failures: list[str]
+def _variant_search(variant_query: str, sort: str | None) -> Callable[[], str]:
+    """The request of one variant, not yet sent."""
+    param: dict[str, str | int] = {"q": variant_query, "per_page": GITHUB_MAX}
+    if sort:
+        param["sort"] = sort
+    return functools.partial(read_github, "search/repositories", param)
+
+
+def _take_answer(
+    variant_query: str,
+    answer: Future[str],
+    candidates: dict[str, Candidate],
+    failures: list[str],
 ) -> None:
-    """Add the repos of one search page to `candidates` and note what is missing in `failures`."""
-    good, broken = parsing.repo_list(page.get("items", []))
+    """Record the search in the budget, add its repos, or note why the variant is missing."""
+    try:
+        if quota_exhausted(answer.exception()):
+            search_budget.write("skipped", f"{variant_query} · allowance")
+        text = answer.result()
+        page, found = read_json(text), read_list(text, "items")
+        search_budget.write("used", variant_query)
+        _add_page(variant_query, found, candidates, failures)
+        if page.get("incomplete_results") is True:  # GitHub could not finish the search
+            failures.append(
+                f"{variant_query}: GitHub reported an incomplete result (incomplete_results)"
+            )
+    except NotApplicable:
+        return  # GitHub did not accept this variant (422): not applicable, not missing
+    except ERRORS as error:
+        reason = reason_of(error)
+        failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
+
+
+def _add_page(
+    variant_query: str,
+    items: list[Any],
+    candidates: dict[str, Candidate],
+    failures: list[str],
+) -> None:
+    """Add the repos of one search page to `candidates` and note malformed ones in `failures`."""
+    good, broken = candidate_rows.repo_list(items)
     if broken:  # the good items stay; the page is incomplete
         failures.append(f"{variant_query}: {broken} malformed items")
-    if page.get("incomplete_results") is True:  # GitHub could not finish the search
-        failures.append(
-            f"{variant_query}: GitHub reported an incomplete result (incomplete_results)"
-        )
     for rank, repo in good:
-        candidate = candidates.setdefault(repo["name"].lower(), repo | {"rrf": 0.0})
-        candidate["rrf"] += ranking.rrf(rank)
-        candidate["readme"] = candidate.get("readme") or ranking.README in variant_query
+        candidate = candidates.setdefault(repo["name"].lower(), {**repo, "rrf": 0.0})
+        candidate["rrf"] = candidate.get("rrf", 0.0) + ranking.rrf(rank)
+        candidate["readme"] = candidate.get("readme") or search_terms.README in variant_query
 
 
 def quota_exhausted(error: BaseException | None) -> bool:
@@ -134,7 +159,7 @@ def _retry_with_quota[T](
     jobs: Sequence[Callable[[], T]], first: list[Future[T]]
 ) -> list[Future[T]]:
     """Jobs that failed because the allowance ran out run once more, in order (`infra.net` waits for
-    the allowance to reopen, at most `QUOTA_CAP`); other results stay as they are."""
+    the allowance to reopen, at most `github_quota.QUOTA_CAP`); other results stay as they are."""
     result = list(first)
     for i, future in enumerate(first):
         if quota_exhausted(future.exception()):
@@ -142,74 +167,88 @@ def _retry_with_quota[T](
     return result
 
 
-def search_neighbors(query: str, topic: str) -> list[parsing.Candidate]:
+def search_neighbors(query: str, topic: str) -> list[Candidate]:
     """Second round for a neighbor topic (`topic:<topic>`, by stars, with the language filter)."""
-    _, language = ranking.parse_terms(query, dictionary())
+    _, language = search_terms.parse_terms(query, dictionary())
     github_query = f"topic:{topic}" + language_filter.github_qualifier(language)
-    found = read_json(
-        read_github(
-            "search/repositories", {"q": github_query, "per_page": GITHUB_MAX, "sort": "stars"}
-        )
+    text = read_github(
+        "search/repositories", {"q": github_query, "per_page": GITHUB_MAX, "sort": "stars"}
     )
-    good, _ = parsing.repo_list(found.get("items", []))
-    return [candidate | {"rrf": ranking.rrf(rank)} for rank, candidate in good]
+    good, _ = candidate_rows.repo_list(read_list(text, "items"))
+    return [{**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in good]
 
 
-def search_hn(query: str) -> list[parsing.Candidate]:
+def search_hn(query: str) -> list[Candidate]:
     """Hacker News (Algolia): stories with a query term in the title that link to a GitHub repo."""
-    terms, _ = ranking.parse_terms(query, dictionary())
+    terms, _ = search_terms.parse_terms(query, dictionary())
     address = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
         {"query": " ".join(terms) or query, "tags": "story", "hitsPerPage": HN_MAX}
     )
-    groups, candidates = ranking.term_groups(query, dictionary()), []
-    for hit in read_json(read_https(address)).get("hits", []):
+    groups, candidates = search_terms.term_groups(query, dictionary()), []
+    for hit in read_list(read_https(address), "hits"):
         if ranking.hn_fits(hit.get("title") or "", hit.get("url"), groups):
-            candidate = parsing.candidate_from_link(hit["title"], hit["url"])
+            candidate = linked_tools.candidate_from_link(hit["title"], hit["url"])
             candidate["hn"] = f"{hit.get('points', '?')} points"
             candidates.append(candidate)
     return candidates
 
 
-def search_packages(query: str, record: str) -> list[parsing.Candidate]:
-    """npm or crates.io search (for another language filter nothing is searched: empty)."""
-    terms, language = ranking.parse_terms(query, dictionary())
-    text = urllib.parse.quote(ranking.fit_within(terms or [query], PACKAGE_TEXT))
-    if record == "npm":
-        if language not in (None, "javascript", "typescript"):
-            return []
-        address = f"https://registry.npmjs.org/-/v1/search?text={text}&size={PACKAGE_MAX}"
-        found = read_json(read_https(address)).get("objects", [])
-        candidates = [
-            package_records.npm_candidate(package, github_urls.github_repo) for package in found
-        ]
-    elif language not in (None, "rust"):
+class PackageSearch(NamedTuple):
+    """How one package registry is searched."""
+
+    address: str  # with `{text}` (search words, quoted) and `{most}` (rows)
+    field: str  # the list in the answer
+    languages: frozenset[str]  # languages of its packages; a need for another one does not ask it
+    row: Callable[[dict[str, Any], package_records.RepoResolver], Candidate]
+
+
+PACKAGE_SEARCHES = {  # by `scanner` in `data/sources.toml`
+    "npm": PackageSearch(
+        "https://registry.npmjs.org/-/v1/search?text={text}&size={most}",
+        "objects",
+        frozenset({"javascript", "typescript"}),
+        package_records.npm_candidate,
+    ),
+    "crates": PackageSearch(
+        "https://crates.io/api/v1/crates?q={text}&per_page={most}",
+        "crates",
+        frozenset({"rust"}),
+        package_records.crate_candidate,
+    ),
+}
+
+
+def search_packages(query: str, scanner: str) -> list[Candidate]:
+    """Search one package registry (`PACKAGE_SEARCHES`); empty if the need names a language that it
+    does not serve."""
+    registry = PACKAGE_SEARCHES[scanner]
+    terms, language = search_terms.parse_terms(query, dictionary())
+    if language is not None and language not in registry.languages:
         return []
-    else:
-        address = f"https://crates.io/api/v1/crates?q={text}&per_page={PACKAGE_MAX}"
-        found = read_json(read_https(address)).get("crates", [])
-        candidates = [
-            package_records.crate_candidate(crate, github_urls.github_repo) for crate in found
-        ]
-    return [candidate | {"rrf": ranking.rrf(rank)} for rank, candidate in enumerate(candidates, 1)]
+    text = urllib.parse.quote(search_terms.fit_within(terms or [query], PACKAGE_TEXT))
+    address = registry.address.format(text=text, most=PACKAGE_MAX)
+    found = read_list(read_https(address), registry.field)
+    candidates = [registry.row(package, github_urls.github_repo) for package in found]
+    return [{**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in enumerate(candidates, 1)]
 
 
 @functools.cache
-def stars_of() -> tuple[parsing.Candidate, ...]:
+def stars_of() -> tuple[Candidate, ...]:
     """Your GitHub stars (with the `gh` identity; paged, at most `STARS_PAGES` * 100)."""
     everything = []
     for page in range(1, STARS_PAGES + 1):
         chunk = read_json(github("user/starred", {"per_page": 100, "page": page}), kind=list)
-        everything += [candidate for _, candidate in parsing.repo_list(chunk)[0]]
+        everything += [candidate for _, candidate in candidate_rows.repo_list(chunk)[0]]
         if len(chunk) < 100:
             break
     return tuple(everything)
 
 
-def search_starred(query: str) -> list[parsing.Candidate]:
+def search_starred(query: str) -> list[Candidate]:
     """Starred repos where at least two thirds of the terms occur in name, description or topics."""
-    groups = ranking.term_groups(query, dictionary())
+    groups = search_terms.term_groups(query, dictionary())
     matching = [
         candidate for candidate in stars_of() if ranking.relevance(candidate, groups) >= 2 / 3
     ]
     matching.sort(key=lambda candidate: -ranking.relevance(candidate, groups))
-    return [dict(candidate, sources=[]) for candidate in matching[:STARS_MAX]]
+    return [{**candidate, "sources": []} for candidate in matching[:STARS_MAX]]

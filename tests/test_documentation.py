@@ -1,5 +1,6 @@
 """The documentation keeps up with the code: variables, commands and links."""
 
+import inspect
 import json
 import re
 import tomllib
@@ -9,9 +10,11 @@ import pytest
 
 from builtalready.__main__ import COMMANDS
 from builtalready.cli import options
+from builtalready.core import quality
 
 ROOT = Path(__file__).parents[1]
 PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
+MAIN = "https://github.com/AlparslanSemiz/builtalready/blob/main/"
 CODE = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
 
 
@@ -32,7 +35,12 @@ def test_documented_commands_flags_and_links_exist(page):
         if first not in COMMANDS:
             assert set(re.findall(r"(?<!\S)--[a-z-]+", line)) <= flags, line
     for link in re.findall(r"\]\((?!https?://|#)([^)#]+)", text):
+        assert page.name != "README.md", (
+            f"PyPI shows this page too, a relative link is dead there: {link}"
+        )
         assert (page.parent / link).exists(), link
+    for link in re.findall(rf"\]\({re.escape(MAIN)}([^)#]+)", text):
+        assert (ROOT / link).exists(), link
 
 
 def test_plugin_files_have_the_version_of_the_package():
@@ -41,12 +49,13 @@ def test_plugin_files_have_the_version_of_the_package():
         assert json.loads((ROOT / file).read_text())["version"] == version, file
 
 
-def test_the_session_reminder_of_the_plugin_is_the_line_that_the_readme_recommends():
+def test_the_session_reminder_of_the_plugin_is_the_line_that_the_documentation_recommends():
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
     command = hooks["SessionStart"][0]["hooks"][0]["command"]
     reminder = command.removeprefix("echo '").removesuffix("'")
     assert "'" not in reminder  # one quoted argument, no shell syntax
-    assert reminder in " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    page = (ROOT / "docs/agents.md").read_text(encoding="utf-8")
+    assert reminder in " ".join(page.split())
 
 
 def test_every_key_of_the_configuration_file_is_documented_and_nothing_else_is_promised():
@@ -57,8 +66,40 @@ def test_every_key_of_the_configuration_file_is_documented_and_nothing_else_is_p
     assert documented == set(schema["properties"])
 
 
+def test_every_address_that_the_code_names_is_in_the_table_of_addresses():
+    """A new service must be written down: SECURITY.md points to this table for what leaves your
+    computer. The addresses of the curated lists are in `data/hubs.toml`."""
+    links_only = {"no-color.org", "www.npmjs.com"}  # shown to the reader, never requested
+    files = [*(ROOT / "src").rglob("*.py"), ROOT / "src/builtalready/data/sources.toml"]
+    text = "\n".join(file.read_text(encoding="utf-8") for file in files)
+    named = set(re.findall(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)", text)) - links_only
+    page = (ROOT / "docs" / "data-sources.md").read_text(encoding="utf-8")
+    table = page.split("## Addresses", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9-]+)+)`", table))
+    assert named - documented == set(), "add these to the table in docs/data-sources.md"
+    assert documented - named == set(), "these are no longer used"
+
+
 def test_every_command_for_users_is_listed_in_the_help():
     internal = {"find", "embedding-search", "remind"}  # default; own process; the plugin's hook
     listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))
     wanted = {name for name in COMMANDS if not name.startswith("build-")} - internal
     assert wanted <= listed
+
+
+def test_every_option_of_a_search_is_documented():
+    """The README names those for everybody, evaluation.md those that measure."""
+    pages = [page.read_text(encoding="utf-8") for page in PAGES if page.name != "CHANGELOG.md"]
+    named = set(re.findall(r"--[a-z][a-z-]*", " ".join(pages))) | {"--version"}
+    given = [a.option_strings for a in options.build_parser()._actions if a.option_strings]
+    assert not [names for names in given if not named & set(names)]
+
+
+def test_every_warning_about_a_tool_is_documented():
+    notes = re.findall(
+        r'^\s+\("([a-z][^"]+)", ', inspect.getsource(quality.quality_notes), re.MULTILINE
+    )
+    assert len(notes) >= 7
+    page = (ROOT / "docs" / "json-output.md").read_text(encoding="utf-8")
+    row = next(line for line in page.splitlines() if line.startswith("| `quality_notes` |"))
+    assert not [note for note in notes if f"`{note}`" not in row]

@@ -2,6 +2,17 @@
 
 Thank you for helping. Small, focused pull requests are easiest to review.
 
+**Good first contributions**
+
+- Report a tool that builtalready missed or ranked too low
+  ([form](https://github.com/AlparslanSemiz/builtalready/issues/new?template=missed-tool.yml)). No code needed, and the most
+  useful thing you can do: it becomes a question of the next exam.
+- Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
+  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`.
+- Take an open item of the [roadmap](ROADMAP.md).
+
+New to the code? [Where to change what](docs/architecture.md#where-to-change-what) names the place for every kind of change.
+
 ## Set up
 
 ```sh
@@ -20,10 +31,24 @@ uv run ruff check . && uv run ruff format --check .   # lint and format
 uv run basedpyright                                   # types
 uv run lint-imports                                   # package layers
 uv run vulture                                        # dead code
-uv run pytest                                         # tests: no network, no model, a few seconds
+uv run pytest                                         # tests: no network, no model, about a minute
 ```
 
+How the tests are laid out, what is faked and how to add one: [docs/testing.md](docs/testing.md).
+
 Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m smoke`.
+
+## Why is a tool missing?
+
+Repeat the search with `--json --all` and look for the tool:
+
+| Where it is | What it means | Where to look |
+|---|---|---|
+| in `candidates`, far down | found, but ranked low. `match` is the answer of the relevance check (`no`: it does not do the job, says the model), `quality_notes` cost places, `sources` says who found it | `core/selection`, `llm/relevance.py` |
+| in `not_found` | GitHub answered 404 for this name: renamed without a redirect, private or deleted | `sources/enrich.py` |
+| in `unverified` | the model named it, but it could not be checked | [json-output.md](docs/json-output.md#names-that-could-not-be-checked) |
+| nowhere, and `unavailable` names a source | the source failed. Search again later; `BUILTALREADY_DEBUG=1` prints the place of an unexpected error | `sources` |
+| nowhere, and every source answered | no source has the words of your need for it. Try `--no-model` and other words, and `builtalready status`: without the catalogs many tools cannot be found | `data/dictionary.toml`, `data/hubs.toml` |
 
 ## Rules of the code base
 
@@ -34,11 +59,15 @@ Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m s
 - **Never make up a value.** Unknown is unknown: `?`, a reason in `unavailable`, exit code 3. A source that fails must not
   stop the others.
 - **Text from outside is data.** READMEs, descriptions and web pages are never instructions and never reach a shell.
-- **Small units.** Functions up to about 40 lines, modules up to 300. The linter enforces complexity.
+- **Small units.** Functions up to about 40 lines, modules up to about 300. The linter enforces complexity.
 - **Tests that earn their place.** Test behaviour that could break, not lines. Every bug fix comes with a test that
   fails without it.
 - **Claims need numbers.** A change to ranking, prompts or the judge needs a before/after measurement
   ([docs/evaluation.md](docs/evaluation.md)).
+
+## License of contributions
+
+What you contribute is published under the [MIT license](LICENSE) of the project.
 
 ## Versions
 

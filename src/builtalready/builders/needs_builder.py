@@ -1,19 +1,21 @@
-"""Builds the need texts file (`sources.needs` reads it).
+"""Builds the need texts, how other people describe the tools: `builtalready build-needs`
+(`sources.local.needs` reads the file).
 
-One command. The local catalog (`builtalready build-catalog`) and the hub index
-(`builtalready build-hubs`) must exist: `builtalready build-needs`. Sources:
-(1) the hub index (awesome lists, best-of, fmhy, CNCF, Stack Exchange; the license is per hub in
-`hubs.toml`): the name, the description and the steps of the section path of each repository
-row (source `awesome`; the same build is downloaded once);
-(2) the tldr-pages release archive (CC BY 4.0), English pages;
-(3) Debian sid `Translation-en` and `Sources` (the description license is the package license),
-both from their official paths, with a plain client name and no identity or e-mail.
-Everything downloaded is untrusted data: it is only parsed, no archive member is written to disk
-(path pattern and size limit), and the compressed and unpacked sizes are limited.
-Only repositories in the catalog are written (name, stars and language come from the catalog).
-The raw parts are collected in a temporary file that is deleted at the end (a half run is not
-resumed: every run starts over). FTS5 is written to a temporary file and put in place when done.
-A hub index that is not indexed (incomplete) is not used."""
+The local catalog (`build-catalog`) and a complete hub index (`build-hubs`) must exist. Sources:
+1. `awesome`: the hub index (awesome lists, best-of, fmhy, CNCF, Stack Exchange; the license is per
+   hub in `hubs.toml`): name, description and section path of each repository row. This is read
+   here, so nothing is downloaded twice.
+2. `tldr`: the English pages of the tldr-pages release archive (CC BY 4.0).
+3. `debian`: `Translation-en` and `Sources` of Debian sid (the license of a description is that of
+   its package).
+
+Downloads come from the official paths, with a plain client name and no identity or e-mail. They
+are untrusted data: only parsed, no archive member is written to disk (path pattern and size
+limit), and the compressed and unpacked sizes are limited.
+
+Only repositories in the catalog are written; name, stars and language come from it. The raw parts
+are collected in a temporary file that is deleted at the end: a half run is not resumed. The
+result is written to a temporary file too and put in place when it is done."""
 
 import argparse
 import bz2
@@ -24,21 +26,22 @@ import pathlib
 import sqlite3
 import sys
 import tempfile
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from builtalready.builders import hub_indexing, needs_archive
-from builtalready.core import recipe_text
+from builtalready.core.texts import recipe_text
+from builtalready.infra import build_lock
 from builtalready.infra.net import Unavailable, fetch_bytes
-from builtalready.sources import catalog as catalog_source
-from builtalready.sources import hub_index, needs
+from builtalready.sources.local import catalog as catalog_source
+from builtalready.sources.local import hub_index, needs
 
 TLDR = "https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip"
 DEBIAN = "https://deb.debian.org/debian/dists/sid/main"
-TRANSLATION, SOURCE = f"{DEBIAN}/i18n/Translation-en.bz2", f"{DEBIAN}/source/Sources.xz"
-HEADERS = {
-    "User-Agent": "need-index/1",
-    "Accept": "application/json",
-}  # a browser user agent gets 402
+TRANSLATION = f"{DEBIAN}/i18n/Translation-en.bz2"  # the descriptions
+SOURCE = f"{DEBIAN}/source/Sources.xz"  # which repository a package comes from
+# a browser user agent gets 402
+HEADERS = {"User-Agent": "need-index/1", "Accept": "application/json"}
 ARCHIVE_MAX = 64 << 20  # bytes
 RAW = """
 CREATE TABLE raw(repo TEXT, source TEXT, part TEXT, UNIQUE(repo, source, part));
@@ -85,13 +88,16 @@ def collect_from_index(raw: sqlite3.Connection, index: pathlib.Path) -> None:
                 f"the hub index is incomplete: not indexed ({index}); first run: "
                 "builtalready build-hubs (and give the index that it puts in place)"
             )
-        parts = (
-            (repo, part.strip()[: recipe_text.CHUNK_MAX])
-            for repo, name, description, path in hubs.execute(INDEX_ROWS)
-            for part in (name, description, *(path or "").split(hub_indexing.SECTION_SEPARATOR))
-            if part and part.strip()
-        )
-        raw.executemany("INSERT OR IGNORE INTO raw VALUES (?, 'awesome', ?)", parts)
+        raw.executemany("INSERT OR IGNORE INTO raw VALUES (?, 'awesome', ?)", _index_parts(hubs))
+
+
+def _index_parts(hubs: sqlite3.Connection) -> Iterator[tuple[str, str]]:
+    """Return (repository, part) for every non-empty part of the hub index rows."""
+    for repo, name, description, path in hubs.execute(INDEX_ROWS):
+        steps = (path or "").split(hub_indexing.SECTION_SEPARATOR)
+        for part in (name, description, *steps):
+            if part and part.strip():
+                yield repo, part.strip()[: recipe_text.CHUNK_MAX]
 
 
 def collect_debian(raw: sqlite3.Connection) -> dict[str, str]:
@@ -200,7 +206,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--index", type=pathlib.Path, default=hub_index.index_path())
     args = parser.parse_args(argv)
     try:
-        print(build(args.output, args.catalog, args.index))
+        with build_lock.only_one(args.output):
+            print(build(args.output, args.catalog, args.index))
     except Unavailable as error:
         sys.exit(f"download failed: {error}; run the same command again")
     print(

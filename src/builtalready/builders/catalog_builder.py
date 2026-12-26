@@ -1,27 +1,30 @@
-"""Builds the local catalog (`sources.catalog` reads it): `builtalready build-catalog`.
+"""Builds the local catalog: `builtalready build-catalog` (`sources.local.catalog` reads it).
 
-The rows come from the file of `builders.repositories` (the frozen OSSInsight dump); those with at
-least `repositories.MAIN_STARS` stars go into an SQLite FTS5 file (porter), joined with the Homebrew
-description by repository name. It is written to a temporary file and moved into place. The smaller
-ones go into the fresh catalog (`fresh_builder`).
+The rows come from the file of `builders.repositories` (the frozen OSSInsight dump). Those with at
+least `repositories.MAIN_STARS` stars go into an SQLite FTS5 file (porter), joined with the
+Homebrew description by repository name; the smaller ones go into the fresh catalog
+(`fresh_builder`). The file is written to a temporary place and moved when it is done.
 
 The index keeps no copy of the text: it is an FTS5 external-content table over the view
-`search_text` of `repo`, built once with `rebuild` after the rows. The file is written once and then
-only read, so index and rows cannot get out of step; whoever changes `repo` later must run
-`rebuild` (a plain UPDATE or DELETE leaves the index stale). Files built before this layout keep
-their own copy (`search_content`) and are read by the same queries."""
+`search_text` of `repo`, built once with `rebuild` after the rows. The file is only read after
+that, so index and rows cannot get out of step. Whoever changes `repo` later must run `rebuild`:
+a plain UPDATE or DELETE leaves the index stale. Files built before this layout keep their own
+copy (`search_content`) and are read by the same queries."""
 
 import argparse
 import contextlib
+import itertools
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from builtalready.builders import repositories
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra import build_lock
-from builtalready.sources import catalog, homebrew
+from builtalready.sources.local import catalog
+from builtalready.sources.registries import homebrew
 
 CHUNK = 50_000
 # The searched name is "owner repo" (separators as spaces) and, if it differs, the camelCase split
@@ -50,15 +53,13 @@ def name_split(name: str) -> str | None:
     return None if split == plain else split
 
 
-def brew_mapping(records: Iterable[list]) -> dict[str, str]:
-    """Map the repository name (lower case) to its description from the Homebrew records.
-
-    A record is (name, description, repository, installs, kind, source package)."""
+def brew_mapping(records: Iterable[BrewRecord]) -> dict[str, str]:
+    """Map the repository name (lower case) to its description from the Homebrew records."""
     described: dict[str, str] = {}
-    for name, description, repo, *_ in records:
-        if repo:
-            key = repo.lower()
-            described[key] = f"{described.get(key, '')} {name.split()[0]} {description}".strip()
+    for record in records:
+        if record.repo:
+            key, known = record.repo.lower(), described.get(record.repo.lower(), "")
+            described[key] = f"{known} {record.token} {record.description}".strip()
     return described
 
 
@@ -74,12 +75,12 @@ def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], met
     try:
         with contextlib.closing(sqlite3.connect(temp)) as connection:
             connection.executescript(SCHEMA)
-            for chunk in _parts(rows):
-                repo = [
-                    (repo_id, name, text, topics, brew.get(name.lower()), *rest, name_split(name))
-                    for repo_id, name, text, topics, *rest in chunk
+            for chunk in itertools.batched(rows, CHUNK):
+                repos = [
+                    (repo_id, name, about, topics, brew.get(name.lower()), *facts, name_split(name))
+                    for repo_id, name, about, topics, *facts in chunk
                 ]
-                connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repo)
+                connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repos)
                 count += len(chunk)
             connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
             connection.commit()
@@ -89,17 +90,6 @@ def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], met
     finally:
         temp.unlink(missing_ok=True)
     return count
-
-
-def _parts(rows: Iterable[tuple]) -> Iterator[list[tuple]]:
-    chunk: list[tuple] = []
-    for row in rows:
-        chunk.append(row)
-        if len(chunk) == CHUNK:
-            yield chunk
-            chunk = []
-    if chunk:
-        yield chunk
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -14,12 +14,12 @@ import unicodedata
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.eval import exam
 from builtalready.infra import files
 from builtalready.llm import expansion
 from builtalready.search import pipeline
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
 from tests.conftest import stops
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
@@ -38,9 +38,9 @@ def fake_scan(found=(), model="", calls=None, broken=()):
     def scan(text, model_on):
         if calls is not None:
             calls.append((text, model_on))
-        candidates = [parsing.empty_candidate("x/y", "")]
+        candidates = [candidate_rows.empty_candidate("x/y", "")]
         if text in found:
-            candidates.append(parsing.empty_candidate("owner/right", ""))
+            candidates.append(candidate_rows.empty_candidate("owner/right", ""))
         unavailable = {"hn": "HTTP 502"} if text in broken else {}
         return {
             "candidates": candidates,
@@ -66,7 +66,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         catalog_names,
         "resolve_names",
-        lambda names, groups, **_: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
+        lambda names, groups, **_: [
+            candidate_rows.empty_candidate(f"owner/{a}", "") for a in names
+        ],
     )
     (tmp_path / "s.toml").write_text(EXAM, encoding="utf-8")
     return tmp_path
@@ -261,7 +263,11 @@ def test_a_linked_history_is_not_read_and_the_default_path_is_under_xdg(env, mon
     assert exam.history_path() == env / "xdg" / "builtalready" / "exam-history.jsonl"
 
 
-def test_version_of_a_checkout_names_the_commit_and_local_changes(monkeypatch):
+def test_version_of_a_checkout_names_the_commit_and_local_changes(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "pyproject.toml").touch()
+    monkeypatch.setattr(exam, "DATA", tmp_path / "src" / "builtalready" / "data")
+
     def run(state):
         return lambda command, *_: "abc1234\n" if "rev-parse" in command else state
 
@@ -281,7 +287,7 @@ def test_command_flags_reach_the_settings_and_the_arm_model_state_reaches_scan(m
         exam, "execute", lambda path, scan, settings: taken.append((scan, settings))
     )
     monkeypatch.setattr(
-        pipeline, "scan", lambda s, area=None, model=True: scanned.append((area, model))
+        pipeline, "scan", lambda _need, options, model: scanned.append((options.area, model))
     )
     for argv, expected in (
         (["--no-model"], exam.Settings(cache=True, model=False)),
@@ -314,7 +320,7 @@ def test_golden_exit_code_is_0_if_passed_1_if_missed_2_if_unmeasured(capsys, sta
     accepted = {s["text"]: s["accepted"][0] for s in files.read_toml(exam.GOLDEN)["query"]}
 
     def scan(text, model):
-        candidates = [parsing.empty_candidate(accepted[text] if found else "x/y", "")]
+        candidates = [candidate_rows.empty_candidate(accepted[text] if found else "x/y", "")]
         return {
             "candidates": candidates,
             "sources_checked": ["hn"],
@@ -342,3 +348,47 @@ def test_report_and_details_strip_escape_sequences_from_the_exam_file(env, capsy
         and "secret short" in output
         and not any(unicodedata.category(k) in {"Cc", "Cf"} for k in output.replace("\n", ""))
     )
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--exam", "s.toml", "--area", "nosuch"], "unknown area: nosuch"),
+        (["--exam", "s.toml", "--deep"], "--exam does not take --deep"),
+        (["--exam", "s.toml", "--golden"], "--exam does not take --golden"),
+        (["--golden", "--area", "game"], "--golden does not take --area"),
+        (["--golden", "--must", "MIT"], "--golden does not take --must"),
+        (["--golden", "--json"], "--golden does not take --json"),
+        (["need", "--exam", "s.toml"], "--exam does not take a need"),
+    ],
+)
+def test_a_measurement_refuses_what_it_would_ignore(monkeypatch, capsys, argv, message):
+    monkeypatch.setattr(exam, "execute", lambda *_: pytest.fail("measured"))
+    monkeypatch.setattr(exam, "golden", lambda *_, **__: pytest.fail("measured"))
+    with pytest.raises(SystemExit) as exit_info:
+        find.main(argv)
+    assert exit_info.value.code == 2 and message in capsys.readouterr().err
+
+
+def test_every_unmeasured_text_is_forgotten_before_the_first_is_measured_again():
+    """The arms share the scans of a text: forgetting one late would throw away a new scan."""
+    calls = []
+
+    class Meter:
+        def forget(self, _text):
+            calls.append("forget")
+
+        def result(self, *_):
+            calls.append("measure")
+            return {
+                "candidates": [],
+                "sources_checked": ["hn"],
+                "unavailable": {"hn": "HTTP 502"},
+                "model": "",
+            }
+
+    question = {"short": "a", "sentence": "a b c", "accepted": ["o/a"], "none": False}
+    questions = [question | {"no": number} for number in (1, 2)]
+    _, again = exam.measure(questions, Meter(), ["short-off"])
+    assert again == 2
+    assert calls == ["measure"] * 2 + ["forget"] * 2 + ["measure"] * 2

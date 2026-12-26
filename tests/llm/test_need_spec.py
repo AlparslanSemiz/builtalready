@@ -9,10 +9,10 @@ import json
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import spec_rules
+from builtalready.core.need import spec_rules
 from builtalready.llm import expansion, need_spec
-from builtalready.search import pipeline
-from tests.llm.test_expansion import SENTENCE, candidate, counting, result
+from builtalready.search import one_query, pipeline
+from tests.llm.helpers import SENTENCE, candidate, counting, result
 
 ANSWER = {
     "job": "Serve apps behind a reverse proxy with automatic TLS.",
@@ -151,8 +151,10 @@ def test_command_line_bad_spec_exits_2(monkeypatch, argv):
 
 def test_scan_without_model_skips_exclusions_and_writes_the_spec(empty_network, monkeypatch):
     scanned = []
-    original = pipeline._scan
-    monkeypatch.setattr(pipeline, "_scan", lambda v, q, *a: scanned.append(q) or original(v, q, *a))
+    original = one_query.search_one_query
+    monkeypatch.setattr(
+        one_query, "search_one_query", lambda v, q, *a: scanned.append(q) or original(v, q, *a)
+    )
     given = need_spec.parse_input({"must_not": ["docker"]})
     s = pipeline.scan("disk usage without docker", model=expansion.ModelPlan(None, given, off=True))
     assert scanned == ["disk usage"] and s["query"] == "disk usage without docker"
@@ -303,7 +305,9 @@ def test_a_need_in_another_language_is_scanned_with_the_english_job():
 def test_the_extra_channels_get_the_first_model_query(empty_network, monkeypatch):
     """Through the real gate: what the channels are asked with a model, and without one."""
     asked = []
-    monkeypatch.setattr(pipeline.slots, "add", lambda _result, text, *_: asked.append(text))
+    monkeypatch.setattr(
+        pipeline.slots, "add_channel_candidates", lambda _result, text, *_: asked.append(text)
+    )
     suggestion = {"queries": ["uptime monitor", "status page"], "names": []}
     pipeline.scan(SENTENCE, model=suggestion)
     pipeline.scan(SENTENCE, model=False)

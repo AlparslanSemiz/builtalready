@@ -1,0 +1,82 @@
+"""The `--json` view of a result (pure).
+
+Only the fields listed here reach the output; internal ones (`text`, `rrf`, `readme*`, `catalog*`;
+untrusted recipe and README text) never do. docs/json-output.md describes every field; tests
+compare the two. The default is short: coding agents cut a long output (about 30,000 characters),
+and the whole result of a deep search had 190,000."""
+
+from typing import Any
+
+from builtalready.core.candidate import Candidate, by_name
+from builtalready.core.output_types import ResultView
+from builtalready.core.result import FIRST_ROWS, Result
+from builtalready.core.safe_text import sanitize, sanitize_data
+from builtalready.core.view import render
+from builtalready.core.view.render import METRIC_COLUMNS
+
+SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
+SHOWN = FIRST_ROWS  # candidates in the short form
+PROVEN = 5  # of these, the first ones with quotes
+DESCRIPTION = 300  # characters of a description
+TOPICS = 8  # topics of a candidate in the short form
+RESULT_FIELDS = (
+    "schema_version", "query", "candidates", "candidates_total", "incomplete",
+    "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",
+    "unverified", "neighbors", "registry_matches", "model", "models", "searches", "spec",
+    "conditions_checked", "assumptions", "web", "judge", "defaults",
+)  # fmt: skip
+FIELDS = (
+    "name", "url", "description", *METRIC_COLUMNS, "quality_notes", "sources", "in_registry",
+    "recipes",
+    "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
+    "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
+)  # fmt: skip
+LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used", "skipped")}
+
+
+def build(result: Result, everything: bool = False) -> ResultView:
+    """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `FIELDS`), every
+    text cleaned by `safe_text.sanitize_data`; the short form (`_short`) unless `everything`. Its
+    shape is `output_types.ResultView` and `data/schemas/output.json`. The type checker does not
+    check it here: `result` is a plain dictionary and the cleaner returns `Any`; the tests
+    validate real outputs against the schema instead."""
+    candidates = [
+        {field: by_name(candidate)[field] for field in FIELDS if field in candidate}
+        | {"usage": render.usage(candidate), "description": _description(candidate)}
+        for candidate in result["candidates"]
+    ]
+    unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
+    view = result | {
+        **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
+        "schema_version": SCHEMA_VERSION,
+        "candidates": candidates,
+        "candidates_total": len(candidates),
+    }
+    view = {field: view[field] for field in RESULT_FIELDS if field in view}
+    if not render.models(result):
+        view.pop("models", None)
+    return sanitize_data(view if everything else _short(view))
+
+
+def _description(candidate: Candidate) -> str:
+    """The description, cut to `DESCRIPTION`; `?` if there is none or nothing is left after the
+    cleaning (a text of control or format characters only)."""
+    text = str(candidate.get("description") or "?")[:DESCRIPTION]
+    return text if sanitize(text) else "?"
+
+
+def _short(view: dict[str, Any]) -> dict[str, Any]:
+    """The first `SHOWN` candidates without empty fields (quotes for the first `PROVEN`), and no
+    lists about the other candidates."""
+    chosen = []
+    for rank, candidate in enumerate(view["candidates"][:SHOWN]):
+        kept = {key: value for key, value in candidate.items() if value not in ("", None, [], {})}
+        kept |= {"topics": kept["topics"][:TOPICS]} if "topics" in kept else {}
+        if rank >= PROVEN:
+            kept.pop("evidence", None)
+        chosen.append(kept)
+    short = view | {"candidates": chosen}
+    for field, long_lists in LONG_LISTS.items():
+        if isinstance(part := view.get(field), dict):
+            short[field] = {key: value for key, value in part.items() if key not in long_lists}
+    return short

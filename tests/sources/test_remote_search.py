@@ -7,11 +7,14 @@ import time
 
 import pytest
 
-from builtalready.core import parsing, render
+from builtalready.core import candidate_rows
+from builtalready.core.result import incomplete_reasons
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.search import pipeline
-from builtalready.sources import deps_dev, ecosystems, enrich, remote_search
+from builtalready.search import one_query
+from builtalready.sources import remote_search
+from builtalready.sources.registries import deps_dev, ecosystems
+from tests import factories
 
 QUERY = "markdown link checker"
 
@@ -30,8 +33,8 @@ def test_package_search_does_not_call_the_registry_for_another_language(monkeypa
 
 def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monkeypatch):
     r = {"full_name": "o/a", "stargazers_count": 3, "language": "Python"}
-    candidate = parsing.candidate_from_repo(r)
-    released = parsing.candidate_from_repo(r | {"latest_release_at": "2026-12-15T10:00:00Z"})
+    candidate = candidate_rows.candidate_from_repo(r)
+    released = candidate_rows.candidate_from_repo(r | {"latest_release_at": "2026-12-15T10:00:00Z"})
 
     def fetch(url):
         if "awesome" in url:
@@ -40,7 +43,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
 
     monkeypatch.setattr(remote_search, "fetch", fetch)
     unavailable = {}
-    ecosystems.add([candidate, released], unavailable)
+    ecosystems.add_package_facts([candidate, released], unavailable)
     assert (
         unavailable == {}
         and candidate["last_release"] == "2026-12-01"
@@ -52,7 +55,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
         raise Unavailable("HTTP Error 503: 404 upstream", None, net.Http(503))
 
     monkeypatch.setattr(remote_search, "fetch", broken)
-    ecosystems.add([parsing.candidate_from_repo(r)], unavailable)
+    ecosystems.add_package_facts([candidate_rows.candidate_from_repo(r)], unavailable)
     # a note per candidate; the source does not count as dropped in the measurement
     assert "ecosyste.ms/o/a" in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record
@@ -148,76 +151,44 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
 
     monkeypatch.setattr(remote_search, "read_github", read_github)
     unavailable: dict[str, str] = {}
-    candidates = pipeline.scan_source(
+    candidates = one_query.search_source(
         {"name": "github-search", "scanner": "github-search"}, QUERY, unavailable
     )
     assert [a["name"] for a in candidates] == ["o/r"] and list(unavailable) == [
         "github-search (1 variants)"
     ]
     result = {"unavailable": unavailable, "candidates": candidates, "model": ""}
-    assert render.incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
+    assert incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
 
 
-def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypatch):
-    """An HN, package or list candidate: a repo with HTTP status 404 leaves the candidates and a
-    note stays; any other error (502, timeout) does not drop the candidate, even if "404" appears
-    in the message or in the name."""
-    errors = {
-        "repos/o/dead": Unavailable("gh: Not Found", None, net.Http(404)),
-        "repos/o/broken": Unavailable("HTTP Error 502: Bad Gateway", None, net.Http(502)),
-        "repos/o/http404": Unavailable("timeout (20 s) (gh api repos/o/http404)"),
-        "repos/o/c404": Unavailable("HTTP Error 502: 404 upstream", None, net.Http(502)),
-    }
-
-    def read_github(path, *_a, **_k):
-        if path in errors:
-            raise errors[path]
-        return json.dumps({"full_name": "o/alive", "stargazers_count": 7})
-
-    monkeypatch.setattr(remote_search, "read_github", read_github)
-    candidates = {
-        name: parsing.empty_candidate(name, "")
-        for name in ("o/dead", "o/broken", "o/http404", "o/c404")
-    }
-    candidates["o/alive"] = parsing.empty_candidate("o/alive", "")
-    unavailable: dict[str, str] = {}
-    assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
-    assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
-    assert candidates["o/alive"]["stars"] == 7 and "repos/o/dead" in unavailable
+@pytest.mark.parametrize(
+    "search",
+    [
+        remote_search.search_hn,
+        functools.partial(remote_search.search_packages, scanner="npm"),
+        functools.partial(remote_search.search_packages, scanner="crates"),
+        functools.partial(remote_search.search_neighbors, topic="markdown"),
+        remote_search.search_github,
+    ],
+)
+def test_an_answer_of_another_shape_is_a_failed_source_and_not_an_empty_one(monkeypatch, search):
+    text = '{"message": "moved"}'
+    monkeypatch.setattr(remote_search, "fetch", lambda *_: text)
+    monkeypatch.setattr(remote_search, "github", lambda *_, **__: text)
+    with pytest.raises(Unavailable, match="unexpected response format"):
+        search(QUERY)
 
 
-def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
-    """A registry's or a list's description stays when the repo has none on GitHub; GitHub's own
-    description still replaces it."""
-    described = {"o/bare": None, "o/own": "GitHub's words"}
+def test_your_stars_are_read_to_the_last_page_and_the_best_matches_kept(monkeypatch):
+    """The best match is on the second page and behind weaker ones."""
+    weak = [factories.repo_answer(f"o/w{i}", description="markdown link") for i in range(100)]
+    pages = [weak, [factories.repo_answer("o/best", description=QUERY)]]
     monkeypatch.setattr(
-        remote_search,
-        "read_github",
-        lambda path, *_a, **_k: json.dumps(
-            {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
-        ),
+        remote_search, "github", lambda _path, param: json.dumps(pages[param["page"] - 1])
     )
-    candidates = {name: parsing.empty_candidate(name, "") for name in described}
-    for candidate in candidates.values():
-        candidate["description"] = "the registry's words"
-    enrich.enrich_all(candidates, {})
-    assert candidates["o/bare"]["description"] == "the registry's words"
-    assert candidates["o/own"]["description"] == "GitHub's words"
-
-
-@pytest.mark.parametrize(("known", "on_github", "kept"), [
-    (None, None, "?"), ("", None, "?"), ("   ", None, "?"),
-    ("the registry's words", "   ", "the registry's words"),
-])  # fmt: skip
-def test_a_blank_description_counts_as_none(monkeypatch, known, on_github, kept):
-    """An empty or blank description on either side is unknown: it neither stays nor replaces."""
-    monkeypatch.setattr(
-        remote_search,
-        "read_github",
-        lambda *_a, **_k: json.dumps(
-            {"full_name": "o/r", "stargazers_count": 3, "description": on_github}
-        ),
-    )
-    candidates = {"o/r": parsing.empty_candidate("o/r", "") | {"description": known}}
-    enrich.enrich_all(candidates, {})
-    assert candidates["o/r"]["description"] == kept
+    remote_search.stars_of.cache_clear()
+    try:
+        found = remote_search.search_starred(QUERY)
+    finally:
+        remote_search.stars_of.cache_clear()
+    assert found[0]["name"] == "o/best" and len(found) == remote_search.STARS_MAX

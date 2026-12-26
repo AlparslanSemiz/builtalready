@@ -44,7 +44,9 @@ def test_without_a_login_it_comes_over_https(gh, tmp_path, monkeypatch):
         raise subprocess.CalledProcessError(4, ["gh"])
 
     monkeypatch.setattr(release.github_cli, "gh", not_logged_in)
-    monkeypatch.setattr(release, "fetch_bytes", lambda url, max_: BODY if "x.gz" in url else b"")
+    monkeypatch.setattr(
+        release, "fetch_bytes", lambda url, size_max: BODY if "x.gz" in url else b""
+    )
     release.fetch(FILE, tmp_path / "x.gz")
     assert (tmp_path / "x.gz").read_bytes() == BODY
 

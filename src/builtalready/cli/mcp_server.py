@@ -26,7 +26,8 @@ from builtalready.infra.process import (
 if TYPE_CHECKING:
     from mcp.server import MCPServer
 
-TIMEOUT, PULSE = 900, 10  # seconds: one search at most; between progress messages
+TIMEOUT = 900  # seconds: one search at most
+PULSE = 10  # seconds between progress messages
 COMPLETE = (0, 3)  # exit codes that come with a result; 3: incomplete, the reasons are in it
 INSTRUCTIONS = """Find existing open-source tools before you write code. Search for the whole first,
 then for every part; use quick searches for small helpers and deep ones for what you will build on.
@@ -69,7 +70,8 @@ def build() -> "MCPServer":
         need: one line with the job and its conditions, e.g. "self-hosted uptime monitor with
         alerts to Matrix, must not need Docker". deep: also search the web and let a judge prove
         every condition with quotes (1-4 minutes instead of 10-30 seconds)."""
-        with cancellable(token := threading.Event()):  # the task copies the context
+        token = threading.Event()
+        with cancellable(token):  # the task copies the context
             search = asyncio.create_task(asyncio.to_thread(call, arguments(need, deep)))
         seconds = 0
         try:

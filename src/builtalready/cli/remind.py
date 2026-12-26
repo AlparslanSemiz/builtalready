@@ -1,5 +1,5 @@
 """`builtalready remind`: the plugin's Stop and SubagentStop hook. It reads the hook's input on
-standard input and asks the agent to note its choice (`core.reminder`): a subagent once about its
+standard input and asks the agent to note its choice (`reminder`): a subagent once about its
 own searches, the main agent at most twice per search, at two different turns.
 
 It is never in the way: no search, the history switched off, a broken or unreadable file or
@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import reminder
+from builtalready.core.agent import reminder
 from builtalready.infra import errors, jsonl, paths
 
 TRANSCRIPT_MAX = 64 * 1024 * 1024  # bytes of a subagent's transcript that are read at most

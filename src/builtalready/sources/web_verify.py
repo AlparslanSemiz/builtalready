@@ -9,9 +9,10 @@ import functools
 import urllib.parse
 from typing import Any
 
-from builtalready.core import parsing
-from builtalready.core.parsing import sanitize
-from builtalready.core.web_candidates import URL, WebCandidate
+from builtalready.core import candidate_rows
+from builtalready.core.safe_text import sanitize
+from builtalready.core.selection.web_candidates import URL, WebCandidate
+from builtalready.core.texts.github_urls import github_repo
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import read_json
 from builtalready.sources import enrich, remote_search
@@ -39,11 +40,9 @@ def _repo_from_package(suggestion: WebCandidate) -> tuple[str | None, str, str]:
     in the registry; `not_a_repo` if it is there but its repository is not on GitHub."""
     record = ECO_RECORD.get(suggestion["record"])
     if record is None:  # "other": a name in the form `owner/name` counts as a repo
-        return (
-            (suggestion["name"], "repo", "")
-            if parsing.is_repo(suggestion["name"])
-            else (None, "package_missing", "")
-        )
+        if candidate_rows.is_repo(suggestion["name"]):
+            return suggestion["name"], "repo", ""
+        return None, "package_missing", ""
     address = ECO.format(record=record, name=urllib.parse.quote(suggestion["name"], safe=""))
     try:
         data = read_json(remote_search.read_https(address))
@@ -51,9 +50,8 @@ def _repo_from_package(suggestion: WebCandidate) -> tuple[str | None, str, str]:
         return None, "package_missing" if enrich.is_not_found(error) else "unreadable", ""
     if not isinstance(data, dict):
         return None, "unreadable", ""
-    match = parsing.GITHUB_LINK.fullmatch(str(data.get("repository_url") or ""))
-    if match and parsing.is_repo(match.group(1)):
-        return match.group(1), "repo", ""
+    if repo := github_repo(data.get("repository_url")):
+        return repo, "repo", ""
     return None, "not_a_repo", _record_link(data)
 
 
@@ -67,28 +65,24 @@ def _repo(name: str) -> tuple[dict[str, Any] | None, str]:
     return (data, "repo") if isinstance(data, dict) else (None, "unreadable")
 
 
-def _one(suggestion: WebCandidate) -> tuple[WebCandidate | None, str]:
+def _verify_one(suggestion: WebCandidate) -> tuple[WebCandidate | None, str]:
     """One candidate: (verified candidate or None, state). The link comes only from the
-    verification: for a repo the `html_url` of the `repos/` answer (`parsing.candidate_from_repo`),
-    for a package the page of the record; the addresses of the model stay in its own URL list."""
-    name, state, link = (
-        (suggestion["name"], "repo", "")
-        if suggestion["record"] == "github"
-        else _repo_from_package(suggestion)
-    )
+    verification: for a repo the `html_url` of the `repos/` answer
+    (`candidate_rows.candidate_from_repo`), for a package the page of the record; the addresses of
+    the model stay in its own URL list."""
+    if suggestion["record"] == "github":
+        name, state, link = suggestion["name"], "repo", ""
+    else:
+        name, state, link = _repo_from_package(suggestion)
     if name is None:
         if state != "not_a_repo":
             return None, state
-        empty = parsing.empty_candidate(suggestion["name"], link) | {"sources": ["web"]}
-        return suggestion | {
-            "candidate": empty,
-            "flag": ["a package whose repository is not on GitHub"],
-        }, state
+        return _package_only(suggestion, link), state
     repo, state = _repo(name)
     if repo is None:
         return None, state
     try:
-        candidate = parsing.candidate_from_repo(repo)
+        candidate = candidate_rows.candidate_from_repo(repo)
     except ValueError:
         return None, "unreadable"
     marks = (
@@ -99,6 +93,15 @@ def _one(suggestion: WebCandidate) -> tuple[WebCandidate | None, str]:
     flag = [text for text, present in marks if present]
     candidate["sources"] = ["web"]
     return suggestion | {"name": candidate["name"], "candidate": candidate, "flag": flag}, "repo"
+
+
+def _package_only(suggestion: WebCandidate, link: str) -> WebCandidate:
+    """A verified package whose repository is not on GitHub: no measures, the record's link."""
+    empty = candidate_rows.empty_candidate(suggestion["name"], link) | {"sources": ["web"]}
+    return suggestion | {
+        "candidate": empty,
+        "flag": ["a package whose repository is not on GitHub"],
+    }
 
 
 def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str, int]]:
@@ -114,7 +117,7 @@ def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str
     }
     result: dict[str, WebCandidate] = {}
     for future in concurrency.run_concurrently(
-        [functools.partial(_one, suggestion) for suggestion in selected]
+        [functools.partial(_verify_one, suggestion) for suggestion in selected]
     ):
         try:
             suggestion, state = future.result()

@@ -3,7 +3,9 @@ used up, and the waits of one search must not add up without a limit (a quick se
 39 minutes: 36 waits of about a minute)."""
 
 import json
+import threading
 from collections import Counter
+from typing import Any
 
 import pytest
 
@@ -60,13 +62,13 @@ def _searches(count: int) -> list[str]:
     return [future.result() for future in run_concurrently(jobs)]
 
 
-def _finish(unavailable: dict[str, str]) -> dict:
+def _finish(unavailable: dict[str, str]) -> Any:  # a partial search result
     result = {
         "unavailable": unavailable,
         "candidates": [{"name": "o/a"}],
         "sources_checked": ["github-search", "hn", "model"],
     }
-    return pipeline._finish(result, "markdown linter", {"used": [], "skipped": []})
+    return pipeline._note_incompleteness(result, "markdown linter", {"used": [], "skipped": []})
 
 
 def test_twenty_search_calls_of_a_run_wait_once_and_then_return_at_once(github):
@@ -136,9 +138,10 @@ def test_only_the_result_made_while_a_wait_was_refused_is_incomplete(github):
 
 def test_a_nested_budget_gives_the_outer_one_back(github):
     with github_quota.limited_waits(50):
+        github_quota.BUDGET.refused = True
         with github_quota.limited_waits(10):
-            pass
-        assert github_quota.BUDGET.left == 50
+            assert not github_quota.BUDGET.refused
+        assert github_quota.BUDGET.left == 50 and github_quota.BUDGET.refused
 
 
 def test_the_search_command_limits_its_waits_and_an_exam_does_not(monkeypatch):
@@ -167,3 +170,127 @@ def test_search_variants_refused_by_the_budget_leave_one_note_first(monkeypatch)
     with pytest.raises(Unavailable) as error:
         remote_search.search_github("markdown link checker for docs")
     assert str(error.value).startswith(f"{reason}; ") and str(error.value).count(reason) == 1
+
+
+PRIMARY = "gh: API rate limit exceeded for user ID 1. (HTTP 403)"
+SECONDARY = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
+
+
+@pytest.fixture
+def shared(github, monkeypatch):
+    """The fake clock of `github`, but through `gh` and the real request slots: the quota says 30
+    are left, then another process takes them, so search calls fail until the window
+    renews in 12 s. Returns the sleeps and the settings (`error`, `readable`)."""
+    sleeps, _, quota = github
+    clock = quota["clock"]
+    start, lock = clock["now"], threading.Lock()
+    settings = {"error": PRIMARY, "readable": True, "failed": 0}
+
+    def gh(*args, timeout):
+        renewed = clock["now"] >= start + 12
+        if "rate_limit" in args:
+            if settings["failed"] and not settings["readable"]:
+                raise OSError("no network")
+            left = 30 if renewed or not settings["failed"] else 0
+            reset = clock["now"] + 60 if renewed else start + 12
+            return json.dumps({"resources": {"search": {"remaining": left, "reset": reset}}})
+        if renewed:
+            return '{"items": []}'
+        with lock:
+            settings["failed"] += 1
+        raise OSError(settings["error"])
+
+    monkeypatch.setattr(net, "is_installed", lambda: True)
+    monkeypatch.setattr(net, "gh", gh)
+    return sleeps, settings
+
+
+def test_calls_that_another_process_left_without_quota_wait_once_until_it_renews(shared):
+    """Seen with six searches at once: every thread slept 30 s, whatever the reset, and two such
+    sleeps at the same time used up the budget, so 20 of 48 calls were lost."""
+    sleeps, _ = shared
+    with github_quota.limited_waits():
+        assert _searches(20) == ['{"items": []}'] * 20
+    assert sleeps == [13]
+
+
+def test_the_quota_read_after_an_error_has_its_slot_before_the_lock(shared, monkeypatch):
+    """In the instant between the lock and the read, other search calls take every free slot and
+    wait for the lock: a read that had no slot yet would never get one."""
+    read, others = net._read_quota, []
+
+    def crowded_read():
+        if shared[1]["failed"] and not others:
+            others.extend(
+                threading.Thread(target=_searches, args=(1,), daemon=True)
+                for _ in range(net.CONCURRENCY_MAX)
+            )
+            for thread in others:
+                thread.start()
+            threading.Event().wait(0.2)  # real time; `time.sleep` is the fake clock's
+        read()
+
+    monkeypatch.setattr(net, "_read_quota", crowded_read)
+    first = threading.Thread(target=_searches, args=(1,), daemon=True)
+    with github_quota.limited_waits():
+        first.start()
+        first.join(5)
+        assert not first.is_alive(), "deadlock"
+        for thread in others:
+            thread.join(5)
+            assert not thread.is_alive(), "deadlock"
+    assert len(others) == net.CONCURRENCY_MAX
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"error": SECONDARY}, {"error": SECONDARY.replace("sec", "Sec")}, {"readable": False}],
+)
+def test_a_limit_without_a_known_reset_keeps_the_fixed_wait(shared, change):
+    sleeps, settings = shared
+    settings |= change
+    with github_quota.limited_waits():
+        assert _searches(1) == ['{"items": []}']
+    assert sleeps == [github_quota.QUOTA_WAIT]
+
+
+def test_a_refusal_although_calls_seem_to_be_left_keeps_the_fixed_wait(shared, monkeypatch):
+    sleeps, _ = shared
+    left = {"resources": {"search": {"remaining": 5, "reset": 2_000_000}}}
+    errors = iter([OSError("HTTP 429")] * 2)
+
+    def gh(*args, timeout):
+        if "rate_limit" in args:
+            return json.dumps(left)
+        if error := next(errors, None):
+            raise error
+        return "{}"
+
+    monkeypatch.setattr(net, "gh", gh)
+    assert net.github("search/repositories", {"q": "need"}) == "{}"
+    assert sleeps == [github_quota.QUOTA_WAIT]
+
+
+def test_no_more_searches_go_out_than_the_quota_has_left(github):
+    """GitHub names the calls left once a window; the run counts them down itself."""
+    sleeps, sent, quota = github
+    quota["remaining"] = 3
+    with github_quota.limited_waits():
+        _searches(3)
+        assert (sent["search"], sleeps) == (3, [])
+        _searches(3)  # the window is used up: they wait for the next one
+    assert (sent["search"], sleeps) == (6, [61])
+
+
+def test_a_quota_error_on_another_path_makes_the_next_search_read_the_quota_again(github):
+    """The server disagreed with the count: another process may have taken the calls."""
+    sleeps, sent, quota = github
+    quota["remaining"] = 30
+    _searches(1)
+    with pytest.raises(Unavailable):
+        net.github("repos/o/r")
+    assert sleeps == [30] and sent["rate_limit"] == 1  # still inside the first window
+    quota["remaining"] = 0
+    with github_quota.limited_waits():
+        assert github_quota.USED_UP in _searches(1)[0]
+    assert sent["search"] == 1 and sleeps == [30, 61]  # it waited instead of being refused

@@ -1,0 +1,119 @@
+"""deps.dev (network): the OpenSSF Scorecard of a repository and the record of a package version
+(known vulnerabilities, signed origin). Every address is read once per run."""
+
+import functools
+import re
+import urllib.parse
+from collections.abc import Iterable, Iterator
+from typing import Any
+
+from builtalready.core.candidate import Candidate
+from builtalready.infra import concurrency, errors
+from builtalready.infra.net import Unavailable, read_json
+from builtalready.sources import remote_search
+from builtalready.sources.enrich import is_not_found
+from builtalready.sources.registries import registry_records
+
+SCORECARD_MAX = 5  # first candidates
+PREVIEW = re.compile(  # 2.0.0.dev6, 1.0rc1, 1.0b2, 2.0-b1, 7.0.0-M3, 1.0-SNAPSHOT
+    r"(?<![a-z])(?:alpha|beta|rc|cr|pr|pre|preview|dev|snapshot|milestone|[abm](?=\d)|ea|eap|canary"
+    r"|nightly)(?![a-z])",
+    re.I,
+)
+
+
+def scorecard(repo: str) -> str:
+    """The OpenSSF Scorecard score in the deps.dev project record; "none" if there is no record."""
+    try:
+        project = urllib.parse.quote(f"github.com/{repo}", safe="")
+        record = read_json(remote_search.read_https(f"https://api.deps.dev/v3/projects/{project}"))
+    except Unavailable as error:
+        if is_not_found(error):
+            return "none"
+        raise
+    score = (record.get("scorecard") or {}).get("overallScore")
+    return "none" if score is None else str(score)
+
+
+def is_preview(system: str, version: str) -> bool:
+    """Is it a preview by its words, or by a hyphen before the build metadata, as in semantic
+    versions? Maven's hyphen says nothing: `33.8.0-jre` is a release of guava."""
+    hyphen = system != "maven" and "-" in version.split("+", 1)[0]
+    return hyphen or PREVIEW.search(version) is not None
+
+
+def latest(system: str, name: str) -> dict[str, Any]:
+    """The deps.dev record of the version an installer takes: the default one, or the newest
+    stable one if the default is a preview. Empty if there is no such package. Packagist, Hex and
+    pub.dev, which deps.dev does not know, give their own record in the same form."""
+    if system in registry_records.READERS:
+        return registry_records.READERS[system](name)
+    versions = _package(system, name).get("versions") or []
+    default = next((entry for entry in versions if entry.get("isDefault")), None)
+    if default is None:
+        return {}
+    if is_preview(system, default["versionKey"]["version"]):
+        stable = [
+            entry for entry in versions if not is_preview(system, entry["versionKey"]["version"])
+        ]
+        default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
+    return _package(system, name, default["versionKey"]["version"])
+
+
+def earlier(system: str, name: str) -> Iterator[dict[str, Any]]:
+    """The records of up to three older versions, read one by one: from the middle, the first
+    quarter and the start of the package's history. None for the registries deps.dev does not
+    know."""
+    if system in registry_records.READERS:
+        return
+    dated = [
+        entry for entry in _package(system, name).get("versions") or [] if "publishedAt" in entry
+    ]
+    dated.sort(key=lambda entry: entry["publishedAt"])
+    for place in sorted({len(dated) // 2, len(dated) // 4, 0} if dated else (), reverse=True):
+        yield _package(system, name, dated[place]["versionKey"]["version"])
+
+
+def _package(system: str, name: str, version: str | None = None) -> dict[str, Any]:
+    """The record of a package or of one version; empty if deps.dev does not know it (404)."""
+    url = f"https://api.deps.dev/v3/systems/{system}/packages/{urllib.parse.quote(name, safe='')}"
+    if version is not None:
+        url += f"/versions/{urllib.parse.quote(version, safe='')}"
+    try:
+        return read_json(remote_search.read_https(url))
+    except Unavailable as error:
+        if is_not_found(error):
+            return {}
+        raise
+
+
+def first_repos(candidates: Iterable[Candidate]) -> list[Candidate]:
+    """The first `SCORECARD_MAX` GitHub candidates (known stars): those that get a Scorecard."""
+    return [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
+        :SCORECARD_MAX
+    ]
+
+
+def score_all(
+    candidates: Iterable[Candidate], examined: list[str], unavailable: dict[str, str]
+) -> None:
+    """The Scorecard score of the first GitHub candidates in order (concurrent). An error is a
+    note per candidate ("deps.dev/owner/name"). If at least one answer arrives, deps.dev counts
+    as examined; if none does, the source is unavailable."""
+    repos = first_repos(candidates)
+    if not repos:
+        return  # nothing to look at: deps.dev does not count as examined
+    answers = concurrency.run_concurrently(
+        [functools.partial(scorecard, candidate["name"]) for candidate in repos]
+    )
+    failures = {}
+    for candidate, score in zip(repos, answers, strict=True):
+        try:
+            candidate["scorecard"] = score.result()
+        except errors.ERRORS as error:
+            failures[f"deps.dev/{candidate['name']}"] = errors.reason_of(error)
+    if len(failures) == len(repos):
+        unavailable["deps.dev"] = next(iter(failures.values()))
+    else:
+        examined.append("deps.dev")
+        unavailable |= failures

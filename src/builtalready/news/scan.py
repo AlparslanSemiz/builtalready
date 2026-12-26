@@ -1,13 +1,16 @@
-"""`builtalready news [--days 7] [--json] [--output <file>]`: the weekly scan for what is new.
+"""The weekly scan for what is new: `builtalready news [--days 7] [--json] [--output <file>]`.
 
-The feeds (`SOURCES`) are read concurrently and the repositories are merged (counted by
-independent source). Live metrics come in batches through GraphQL (`github_batch.query`,
-`CHUNK` repositories per request, so the REST core allowance is not used). Junk is rejected
-(the reasons are counted, `rules.reason_of`) and what was shown before is skipped (a record in
-the user cache; a broken record is ignored). Two outputs: new repositories that match a stored
-`[[in_house]]` query of the registry ("an existing tool may be out now") and the best `FIRST`
-overall. It does not ask a model; `--json` is for agents. Exit code: 0 complete, 3 incomplete
-(a source or a metric failed), 1 no source could be read, 2 the output file cannot be written."""
+1. The feeds (`SOURCES`) are read concurrently and the repositories merged, counted by independent
+   source.
+2. Live metrics come in batches through GraphQL (`github_batch.query`), so the REST core allowance
+   is not used.
+3. Junk is rejected (`rules.reason_of`; the reasons are counted), and what was shown before is
+   skipped (a record in the user cache; a broken one is ignored).
+4. Two outputs: new repositories that match a stored `[[in_house]]` query of the registry ("an
+   existing tool may be out now"), and the best `report.FIRST` overall.
+
+It asks no model; `--json` is for agents. Exit code: 0 complete, 3 incomplete (a source or a metric
+failed), 1 no source could be read, 2 the output file cannot be written."""
 
 import argparse
 import functools
@@ -18,14 +21,15 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from builtalready.core.parsing import Candidate, free_text, sanitize, sanitize_data
-from builtalready.core.render import address_cell
+from builtalready.core.candidate import NewsCandidate, NewsRepository
+from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.infra import concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.news import feeds, rules
-from builtalready.sources import github_batch, registry, remote_search
+from builtalready.news import feeds, report, rules
+from builtalready.sources import own_registry, remote_search
+from builtalready.sources.github import github_batch
 
-FIRST, SEEN_DAYS, OUTSIDE_MAX = 15, 365, 6
+SEEN_DAYS = 365
 CHUNK = 20  # repositories per GraphQL request (a request with 50 got a 502 from GitHub)
 SOURCES = {
     "trending": feeds.trending,
@@ -60,6 +64,8 @@ def _read(days: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
     for name, future in zip(SOURCES, concurrency.run_concurrently(jobs), strict=True):
         try:
             result[name] = future.result()
+        except net.NotApplicable as error:  # nothing failed: there is nothing to read here
+            result[name] = feeds.FeedResult(0, [], [], f"not applicable: {sanitize(str(error))}")
         except errors.ERRORS as error:
             result[name] = sanitize(errors.reason_of(error))[:120]
     return result
@@ -67,47 +73,82 @@ def _read(days: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
 
 def measure(names: list[str]) -> dict[str, dict | None]:
     """GraphQL nodes (`github_batch.query`, `rules.BODY`): requested name (lower case) -> node, or
-    None (not on GitHub). If a request fails, its names are missing (not measured)."""
+    None (not on GitHub). A name that could not be read is missing (not measured)."""
     metric: dict[str, dict | None] = {}
-    for i in range(0, len(names), CHUNK) if net.is_installed() else ():
+    if not net.is_installed():
+        return metric
+    for i in range(0, len(names), CHUNK):
         chunk = names[i : i + CHUNK]
-        data = github_batch.graphql(github_batch.query(chunk, rules.BODY))
-        metric |= {name.lower(): data[f"r{j}"] for j, name in enumerate(chunk) if f"r{j}" in data}
+        answer = github_batch.answer(github_batch.query(chunk, rules.BODY))
+        nodes = github_batch.nodes(answer, chunk)
+        metric |= {name.lower(): node for name, node in nodes.items()}
     return metric
 
 
 def _candidates(
     read: dict[str, feeds.FeedResult | str], today: date
-) -> tuple[list[Candidate], Counter, int]:
+) -> tuple[list[NewsCandidate], Counter, int]:
     """Candidates that were measured, merged (by new name) and not rejected; counts of the
     rejection reasons (also per source as `source:reason`); number of repositories that could not
     be measured."""
+    listed = _listed(read)
+    metric = measure([repo["name"] for repo in listed.values()])
+    rejected: Counter[str] = Counter()
+    merged, named_by = _merged(listed, metric, rejected)
+    remaining = _accepted(merged, named_by, today, rejected)
+    return remaining, rejected, sum(repo not in metric for repo in listed)
+
+
+def _listed(read: dict[str, feeds.FeedResult | str]) -> dict[str, dict[str, Any]]:
+    """Repositories of all sources: name (lower case) -> first spelling and the sources."""
     listed: dict[str, dict[str, Any]] = {}
-    for name, outcome in read.items():
-        for full_name in outcome.repos if isinstance(outcome, feeds.FeedResult) else []:
-            listed.setdefault(full_name.lower(), {"name": full_name, "sources": set()})[
-                "sources"
-            ].add(name)
-    metric, combined, rejected = measure([repo["name"] for repo in listed.values()]), {}, Counter()
+    for source, outcome in read.items():
+        if not isinstance(outcome, feeds.FeedResult):
+            continue
+        for full_name in outcome.repos:
+            repo = listed.setdefault(full_name.lower(), {"name": full_name, "sources": set()})
+            repo["sources"].add(source)
+    return listed
+
+
+def _merged(
+    listed: dict[str, dict[str, Any]], metric: dict[str, dict | None], rejected: Counter
+) -> tuple[dict[str, NewsRepository], dict[str, set[str]]]:
+    """Candidates of the measured repositories, by their current name: two listed names of a
+    renamed repository become one, and the second result holds the sources that named each. A
+    repository that GitHub does not have counts as rejected."""
+    merged: dict[str, NewsRepository] = {}
+    named_by: dict[str, set[str]] = {}
     for key, repo in listed.items():
         try:
             candidate = rules.candidate(node) if (node := metric.get(key)) else None
         except (ValueError, *errors.ERRORS):
             candidate = None
-        if key in metric and candidate is None:
-            rejected.update(
-                ["not on GitHub", *(f"{source}:not on GitHub" for source in repo["sources"])]
-            )
         if candidate is not None:
-            merged = combined.setdefault(candidate["name"].lower(), candidate | {"sources": set()})
-            merged["sources"] |= repo["sources"]
+            merged.setdefault(candidate["name"].lower(), candidate)
+            named_by.setdefault(candidate["name"].lower(), set()).update(repo["sources"])
+        elif key in metric:
+            _reject(rejected, "not on GitHub", repo["sources"])
+    return merged, named_by
+
+
+def _accepted(
+    merged: dict[str, NewsRepository],
+    named_by: dict[str, set[str]],
+    today: date,
+    rejected: Counter,
+) -> list[NewsCandidate]:
     remaining = []
-    for candidate in combined.values():
+    for key, candidate in merged.items():
         if reason := rules.reason_of(candidate, today):
-            rejected.update([reason, *(f"{source}:{reason}" for source in candidate["sources"])])
+            _reject(rejected, reason, named_by[key])
         else:
-            remaining.append(candidate | {"sources": sorted(candidate["sources"])})
-    return remaining, rejected, sum(repo not in metric for repo in listed)
+            remaining.append({**candidate, "sources": sorted(named_by[key])})
+    return remaining
+
+
+def _reject(rejected: Counter, reason: str, sources: set[str]) -> None:
+    rejected.update([reason, *(f"{source}:{reason}" for source in sources)])
 
 
 def scan(days: int, now: datetime) -> dict[str, Any]:
@@ -117,7 +158,7 @@ def scan(days: int, now: datetime) -> dict[str, Any]:
     seen, seen_note = read_seen()
     seen = _recent(seen, today)
     new = [candidate for candidate in remaining if candidate["name"].lower() not in seen]
-    in_house = registry.load()["in_house"]
+    in_house = own_registry.load()["in_house"]
     relevance = rules.relevant_to(new, in_house, remote_search.dictionary())
     outside = [
         tool
@@ -133,7 +174,7 @@ def scan(days: int, now: datetime) -> dict[str, Any]:
         "unmeasured": unmeasured,
         "previously_shown": len(remaining) - len(new),
         "relevant": relevance,
-        "best": rules.rank_all(new, today)[:FIRST],
+        "best": rules.rank_all(new, today)[: report.FIRST],
         "outside_github": outside,
         "notes": [seen_note] if seen_note else [],
     }
@@ -173,65 +214,6 @@ def _source_summary(read: dict[str, feeds.FeedResult | str], rejected: Counter) 
     return summary
 
 
-def _link(name: str, link: str) -> str:
-    return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
-
-
-def _row(rank: int, candidate: Candidate) -> str:
-    cells = [
-        str(rank),
-        _link(candidate["name"], candidate["url"]),
-        free_text(candidate["description"][:90]),
-        ", ".join(candidate["sources"]),
-        str(candidate["stars"]),
-        candidate["last_push"],
-        free_text(candidate["license"]),
-    ]
-    return f"| {' | '.join(cells)} |"
-
-
-def markdown(result: dict[str, Any]) -> str:
-    """One-screen report: the source table, rejected, relevant to your own tools, best `FIRST`."""
-    lines = [
-        f"# What is new · {result['date']} (last {result['day']} days)",
-        "",
-        "| source | entries | repos | rejected | note |",
-        "|---|---|---|---|---|",
-    ]
-    lines += [
-        f"| {name} | {source['stated']} | {source['repo']} | {source['rejected']} | "
-        f"{'failed: ' * source['failed']}{free_text(source['note'])} |"
-        for name, source in result["sources"].items()
-    ]
-    rejected = " · ".join(
-        f"{name} {count}"
-        for name, count in sorted(result["rejected"].items(), key=lambda pair: -pair[1])
-    )
-    lines += [
-        "",
-        f"Rejected: {rejected or 'none'}; unmeasured {result['unmeasured']}; "
-        f"shown before {result['previously_shown']}",
-        "",
-        "## Relevant to your own tools",
-    ]
-    lines += [
-        f"- {_link(hit['name'], hit['url'])}: {free_text(hit['in_house'])} "
-        f'(query "{free_text(hit["query"])}"); you built this yourself, '
-        "an existing tool may be out now"
-        for hit in result["relevant"]
-    ] or ["- none"]
-    lines += [
-        "",
-        f"## Best {FIRST}",
-        "| # | repository | what | sources | stars | push | license |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    lines += [_row(rank, candidate) for rank, candidate in enumerate(result["best"], 1)]
-    outside = [_link(tool["name"], tool["url"]) for tool in result["outside_github"][:OUTSIDE_MAX]]
-    lines += [f"\nOutside GitHub (not measured): {' · '.join(outside)}"] if outside else []
-    return "\n".join(lines + [f"\nNote: {free_text(note)}" for note in result["notes"]]) + "\n"
-
-
 def _show(text: str, output: Path | None) -> None:
     """Write to the file, or to standard output; a file that cannot be written ends the run."""
     if output is None:
@@ -264,7 +246,9 @@ def main(argv: list[str] | None = None) -> None:
         errors.stop(f"cannot write {args.output}: no folder {args.output.parent}")
     found = scan(args.days, datetime.now(UTC))
     result = sanitize_data(found)
-    text = json.dumps(result, ensure_ascii=False, indent=1) if args.json else markdown(result)
+    text = (
+        json.dumps(result, ensure_ascii=False, indent=1) if args.json else report.markdown(result)
+    )
     _show(text, args.output)
     if note := remember(found):
         print(f"builtalready: seen items: {note}", file=sys.stderr)

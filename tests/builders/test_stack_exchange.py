@@ -10,7 +10,7 @@ import pytest
 
 from builtalready.builders import hub_builder, stack_exchange
 from builtalready.infra.net import Unavailable
-from builtalready.sources import hub_index
+from builtalready.sources.local import hub_index
 
 HUB = hub_index.Hub(
     stack_exchange.HUB, "https://softwarerecs.stackexchange.com", "k", "CC-BY-SA-4.0"
@@ -68,6 +68,17 @@ def test_it_resumes_from_the_last_date_and_writes_the_rows(env):
     assert {"need 1", "T"} <= names
 
 
+def test_an_empty_page_does_not_move_the_date_back(env, monkeypatch):
+    """The next run would download everything again."""
+    b, state = env
+    stack_exchange.download(b, 1, HUB)
+    with monkeypatch.context() as nothing_new:
+        nothing_new.setattr(stack_exchange, "fetch", lambda *_: '{"items": [], "has_more": false}')
+        stack_exchange.download(b, 1, HUB)
+    stack_exchange.download(b, 1, HUB)
+    assert state["request"] == [0, 1002]
+
+
 def test_it_obeys_the_daily_limit_the_quota_and_backoff_and_stops_at_the_end(env):
     b, state = env
     stack_exchange._write(
@@ -78,7 +89,7 @@ def test_it_obeys_the_daily_limit_the_quota_and_backoff_and_stops_at_the_end(env
     stack_exchange.download(b, 50, HUB)
     assert len(state["request"]) == 1  # the daily limit
     stack_exchange._write(b, day="2000-01-01")  # a new day: the counter starts again
-    state["remaining"], state["backoff"] = stack_exchange.QUOTA_SHARE - 1, 7
+    state["remaining"], state["backoff"] = stack_exchange.QUOTA_LEFT_MIN - 1, 7
     stack_exchange.download(b, 50, HUB)
     assert len(state["request"]) == 2  # it stopped below the quota share
     state["remaining"] = 100
@@ -161,3 +172,19 @@ def test_the_activity_scan_is_small_per_run(env, monkeypatch):
     monkeypatch.setattr(stack_exchange, "ACTIVE_MAX", 1)
     stack_exchange.download(b, 3, HUB, now=4000 + stack_exchange.ACTIVE_INTERVAL)
     assert state["request"] == [("activity", 4000), 0, 1004]  # the rest goes to new questions
+
+
+@pytest.mark.parametrize("name", ["items", "question_id"])
+def test_a_renamed_field_does_not_use_up_the_requests_of_the_day(env, monkeypatch, name):
+    """Without an error the same page was asked 280 times and "0 questions" reported."""
+    b, _ = env
+    page = json.dumps({"items": [_question(1), _question(2)], "has_more": True})
+    asked = []
+    monkeypatch.setattr(
+        stack_exchange,
+        "fetch",
+        lambda *_: asked.append(1) or page.replace(f'"{name}"', f'"{name}_2"'),
+    )
+    with pytest.raises(Unavailable):
+        stack_exchange.download(b, 50, HUB)
+    assert len(asked) == 1

@@ -1,0 +1,282 @@
+"""The judge's overall verdict (pure).
+
+The judge's answer becomes evidence (`judging`), candidates are ranked again and the verdict comes
+from code, not from what the model says:
+- `use`: one candidate has proof for the job AND every stated must, and no stated violation,
+  not even one that the judge reports without proof (`disputes`).
+  An exclusion that a text never mentions stays open, so the line says "every stated
+  requirement", never "condition", and names the open exclusions of the first candidate;
+- `verify`: a candidate is proven to do the job but a stated must is unknown (the header names the
+  candidate and the conditions to check); also when only neglected or unused tools have proof for
+  everything and a well-used one does the job;
+- `partial`: no candidate is proven to do the job, but one (not eliminated) proves a must;
+- `no-strong-candidate`: no judged candidate is proven to do the job and coverage is sound. A
+  search cannot prove absence; this is the honest answer. The line gives the judged, unproven
+  (`unknown` label, up to 5 names), eliminated and not judged counts;
+- `inconclusive`: only when coverage is broken (`coverage`): a search source failed (scoring
+  sources do not count), the model was not used, the judge skipped candidates, or too
+  much was unreadable (`UNREADABLE_RATIO`): of the READMEs and name guesses, or of the web finds.
+  One unreadable README or one unproven candidate does not break coverage.
+"""
+
+from collections.abc import Collection
+from datetime import date
+from typing import Any, Literal, NamedTuple
+
+from builtalready.core.candidate import Candidate
+from builtalready.core.install.brew_search import advisory_note
+from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
+from builtalready.core.judgment.evidence import State, States
+from builtalready.core.judgment.prerequisites import heavy
+from builtalready.core.need.spec_rules import Condition
+from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
+from builtalready.core.quality import is_neglected, is_use_unknown, quality_notes
+from builtalready.core.releases import as_date
+from builtalready.core.result import Result, judge_gap, missing_sources
+
+Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
+UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
+UNPROVEN_NAMES = 5  # unproven candidates named in the result
+NEW = 30  # days: a younger repository is shown with a warning
+UNTRIED = (
+    "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
+    "rely on it"
+)
+USE_UNREAD = "it has few stars, and its use could not be read: check that somebody uses it"
+SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
+# where `details` lists a condition
+COLUMN_OF_STATE: dict[State, Literal["proven", "unknown", "violated"]] = {
+    "met": "proven",
+    "unknown": "unknown",
+    "violated": "violated",
+    evidence.SUSPECT: "unknown",
+    evidence.CONFLICT: "unknown",
+}
+
+
+class Judgment(NamedTuple):
+    """What the judge's answer proves for each candidate (by name)."""
+
+    labels: Labels
+    states: dict[str, States]
+
+
+class Context(NamedTuple):
+    """What was judged: the numbered candidates, the conditions, and today."""
+
+    pool: list[tuple[int, Candidate]]
+    conditions: list[Condition]
+    today: date
+
+
+class Answer(NamedTuple):
+    """The judge's schema-valid answer, the READMEs and name guesses the adapter could not read,
+    and the name guesses tried with `repos/` that did not enter the pool (with the pool, the
+    coverage denominator)."""
+
+    data: dict[str, Any]
+    readme_unreadable: int = 0
+    names_unreadable: int = 0
+    names_tried: int = 0
+
+
+def judge_all(
+    pool: list[tuple[int, Candidate]], conditions: list[Condition], data: dict
+) -> Judgment:
+    """Return proven labels and condition states from the judge's schema-valid answer. Unknown or
+    repeated ids are ignored, so the judge cannot invent candidates. Each candidate gets a table
+    note (`judge`) and the quotes behind its states (`evidence`)."""
+    by_id, labels, states = dict(pool), {}, {}
+    for item in data["items"]:
+        candidate = by_id.get(item["id"])
+        if candidate is None or candidate["name"] in labels:
+            continue
+        name, checks = candidate["name"], item["checks"]
+        proven = states[name] = judging.proven(candidate, conditions, checks)
+        candidate["disputed"] = proof.disputed(candidate, conditions, checks, proven)
+        labels[name] = judging.label(conditions, proven, candidate["disputed"])
+        candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
+        why = " ".join(item["why"].split())[:100]
+        candidate["judge"] = f"{labels[name][0]}: {why}"
+    return Judgment(labels, states)
+
+
+def details(
+    name: str,
+    conditions: list[Condition],
+    states: States,
+    disputed: Collection[int] = (),
+) -> LeadingConditions:
+    """Split the first candidate's conditions into proven, unknown and violated, plus what to
+    verify (`_to_verify`) and the stated exclusions that stay open."""
+    texts = [condition["text"] for condition in conditions]
+    result: LeadingConditions = {
+        "candidate": name,
+        "proven": [],
+        "unknown": [],
+        "violated": [],
+        "verify": _to_verify(conditions, states, disputed),
+        "exclusions_unknown": [
+            texts[i - 1]
+            for i in judging.stated_exclusions(conditions)
+            if states[i] == "unknown" and i not in disputed
+        ],
+    }
+    for i, state in states.items():
+        result[COLUMN_OF_STATE[state]].append(texts[i - 1])
+    return result
+
+
+def _to_verify(conditions: list[Condition], states: States, disputed: Collection[int]) -> list[str]:
+    """What the user has to check: unknown stated musts, what the judge disputes, suspect and
+    conflicting states."""
+    texts = [condition["text"] for condition in conditions]
+    unknown_musts = [
+        texts[i - 1]
+        for i in judging.stated_requirements(conditions)
+        if states[i] == "unknown" and i not in disputed
+    ]
+    contested = [f"{texts[i - 1]} ({disputes.NOTE})" for i in sorted(disputed)]
+    suspects = [
+        f"{texts[i - 1]} (GitHub's language field says so; it was excluded)"
+        for i in judging.stated_exclusions(conditions)
+        if states[i] == evidence.SUSPECT
+    ]
+    conflicts = [
+        f"{texts[i - 1]} (the rest of the README says the opposite)"
+        for i, state in states.items()
+        if state == evidence.CONFLICT
+    ]
+    return [*unknown_musts, *contested, *suspects, *conflicts]
+
+
+def coverage(result: Result, judged: int, pool_length: int, answer: Answer) -> list[str]:
+    """Return the reasons coverage is broken; empty means sound (see the module docstring)."""
+    broken = [name for name in missing_sources(result) if name.split(" (")[0] not in SCORING]
+    broken += [] if "model" in result["sources_checked"] else ["model"]
+    broken += judge_gap(judged, pool_length)
+    if result.get("web", {}).get("incomplete") and "web" not in result["unavailable"]:
+        broken.append("web")  # it answered, but too many of its finds could not be checked
+    unreadable = answer.readme_unreadable + answer.names_unreadable
+    denominator = max(1, pool_length + answer.names_tried)
+    if unreadable / denominator >= UNREADABLE_RATIO:
+        broken.append(f"unreadable: {unreadable}/{denominator} (README or suggested name)")
+    return broken
+
+
+def decide(labels: Labels, broken: list[str]) -> Verdict:
+    """Return the overall verdict (see the module docstring); `broken` lists coverage reasons."""
+    plain_labels = [label for label, _ in labels.values()]
+    if "fit" in plain_labels:
+        return "use"
+    if "job_proven" in plain_labels:
+        return "verify"
+    if any(label in ("partial", "assumption_violated") and n for label, n in labels.values()):
+        return "partial"
+    return "inconclusive" if broken else "no-strong-candidate"
+
+
+def conclude(result: Result, context: Context, judgment: Judgment, broken: list[str]) -> Judge:
+    """Order the candidates and build verdict, counts and details from the labels (the second look
+    uses this too). "use" becomes "verify" if the first candidate cannot carry it
+    (`_is_only_to_verify`)."""
+    (pool, conditions, today), (labels, states) = context, judgment
+    result["candidates"] = judged_order.rank_all(
+        result["candidates"],
+        _standing(result["candidates"], conditions, judgment),
+        {candidate["name"] for _, candidate in pool},
+        today,
+    )
+    summary = _summary(result, context, labels, broken)
+    leading = next(
+        (candidate for candidate in result["candidates"] if candidate["name"] in states), None
+    )
+    if leading is None:
+        return summary
+    name = leading["name"]
+    first = details(name, conditions, states[name], leading.get("disputed", ()))
+    if summary["verdict"] == "use" and _is_only_to_verify(leading, labels, first, today):
+        summary["verdict"] = "verify"
+    summary["details"] = {**first, "full_readme": bool(leading.get("full_readme"))}
+    return summary
+
+
+def _standing(
+    candidates: list[Candidate], conditions: list[Condition], judgment: Judgment
+) -> judged_order.Standing:
+    """name -> (label, number of open points), what the order is built from. Open are: unknown
+    stated musts, suspect or conflicting states, and disputed conditions not counted already."""
+    labels, states = judgment
+    musts = judging.stated_requirements(conditions)
+    doubts = [*musts, *judging.stated_exclusions(conditions)]
+    disputed = {tool["name"]: tool.get("disputed", ()) for tool in candidates}
+    standing: judged_order.Standing = {}
+    for name, (label, _) in labels.items():
+        state = states[name]
+        unknown = sum(state[i] == "unknown" for i in musts)
+        unsettled = sum(state[i] in (evidence.SUSPECT, evidence.CONFLICT) for i in doubts)
+        contested = sum(state[i] != "unknown" or i not in musts for i in disputed.get(name, ()))
+        standing[name] = (label, unknown + unsettled + contested)
+    return standing
+
+
+def _summary(result: Result, context: Context, labels: Labels, broken: list[str]) -> Judge:
+    """The verdict with its counts and coverage, before the first candidate's details."""
+    pool, conditions, _ = context
+    plain_labels: dict[str, Label] = {name: label for name, (label, _) in labels.items()}
+    decision = decide(labels, broken)
+    unproven = [name for name, label in plain_labels.items() if label == "unknown"]
+    searched: Coverage = {
+        "sources": len(result["sources_checked"]),
+        "candidate": len(result["candidates"]),
+        "pool": len(pool),
+        "judged": len(labels),
+        "conditions": len(conditions),
+        "unproven": len(unproven),
+        "unproven_names": unproven[:UNPROVEN_NAMES],
+        "not_judged": len(result["candidates"]) - len(labels),
+    }
+    found = list(plain_labels.values())
+    counts: dict[Label, int] = {
+        label: found.count(label) for label in judged_order.RANK if label in found
+    }
+    return {
+        "verdict": decision,
+        "reason": broken if decision == "inconclusive" else [],
+        "incomplete": broken,
+        "counts": counts,
+        "coverage": searched,
+        "labels": plain_labels,
+    }
+
+
+def _is_only_to_verify(
+    leading: Candidate, labels: Labels, first: LeadingConditions, today: date
+) -> bool:
+    """Tell whether "use" cannot be said of the first candidate, and write why into its details
+    (`first`). A tool with an open condition leads over neglected ones that fit
+    (`judged_order.rank_all`): name those. A neglected tool leads: its use itself is what to
+    verify (`UNTRIED`), a README proves what a tool promises, not that it works. The same if its
+    use is unknown (`USE_UNREAD`)."""
+    if labels[leading["name"]][0] != "fit":
+        fits = [name for name, (label, _) in labels.items() if label == "fit"]
+        first["fit_but_neglected"] = fits
+        return True
+    if is_neglected(leading, today):
+        first["verify"].append(UNTRIED)
+        return True
+    if is_use_unknown(leading):
+        first["verify"].append(USE_UNREAD)
+        return True
+    return False
+
+
+def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
+    """Return the first candidate's risks outside the conditions (a warning, not elimination or
+    order): quality notes, known vulnerabilities, heavy prerequisites stated in the README and a
+    repository younger than `NEW` days (untested)."""
+    created = as_date(candidate.get("created"))
+    age = (today - created).days if created else NEW
+    notes = quality_notes(candidate, today) + advisory_note(candidate)
+    notes += [f"needs {name}" for name in heavy(readme)]
+    return notes + ([f"{age}-day-old repository"] if age < NEW else [])

@@ -5,11 +5,11 @@ import importlib.metadata
 import sys
 from typing import NoReturn
 
-from builtalready.core import ranking
-from builtalready.core.parsing import sanitize
+from builtalready.core.need import search_terms
+from builtalready.core.safe_text import sanitize
 from builtalready.eval import exam
 from builtalready.llm import need_spec
-from builtalready.sources import registry, remote_search
+from builtalready.sources import own_registry, remote_search
 
 QUERY_MAX = 1000  # characters; a longer query is an error (registry matching grows quadratically)
 EPILOG = """examples:
@@ -33,7 +33,7 @@ other commands (each but `exam` has its own --help):
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)
             2 usage error, or the result could not be measured
-            3 incomplete result (the first line of the result gives the reasons)
+            3 incomplete result (the first line, or `incomplete_reasons` in the JSON, says why)
             130 interrupted (Ctrl-C)
             143 terminated (SIGTERM, for example by a time box)
 on 130 and 143 stdout says "INTERRUPTED, no result"; this does not mean that no tool exists"""
@@ -106,8 +106,10 @@ def join_words(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Non
     stands beside a quoted text."""
     words = args.query
     if len(words) > 1:
-        free = (args.job, args.must, args.must_not, args.in_house, args.exam, args.golden)
-        if any(free) or any(word.startswith("-") or " " in word for word in words):
+        options_with_text = (
+            args.job, args.must, args.must_not, args.in_house, args.exam, args.golden
+        )  # fmt: skip
+        if any(options_with_text) or any(word.startswith("-") or " " in word for word in words):
             parser.error(f"put a text of several words in quotes: {sanitize(' '.join(words))[:60]}")
     args.query = " ".join(words) if words else None
 
@@ -122,11 +124,36 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         parser.error(f"a query cannot start with '--' (is it an option?): {sanitize(query)[:60]}")
     if len(query) > QUERY_MAX:
         parser.error(f"a query can have at most {QUERY_MAX} characters ({len(query)})")
-    terms, language = ranking.parse_terms(query, remote_search.dictionary())
+    terms, language = search_terms.parse_terms(query, remote_search.dictionary())
     if query and not terms and language is None:
         parser.error("the query has no search term (only punctuation or filler words)")
-    areas = {area for source in registry.load()["sources"] for area in registry.areas(source)} - {
-        "general"
-    }
-    if args.area is not None and args.area not in areas:
-        parser.error(f"unknown area: {sanitize(args.area)} (known: {', '.join(sorted(areas))})")
+    _verify_area(parser, args.area)
+
+
+# What a measurement takes; any other option would be ignored, and the numbers would then belong
+# to something else than what was asked for.
+EXAM_TAKES = {"exam", "details", "cache", "no_model", "fresh_model", "area", "index_only"}
+GOLDEN_TAKES = {"golden", "no_model"}
+
+
+def verify_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Check the command line of `--exam` and `--golden`: only options that they take, and
+    `--area` is an area of the registry."""
+    mode, takes = ("--exam", EXAM_TAKES) if args.exam else ("--golden", GOLDEN_TAKES)
+    for name, value in vars(args).items():
+        if name not in takes and value != parser.get_default(name):
+            given = "a need" if name == "query" else f"--{name.replace('_', '-')}"
+            parser.error(f"{mode} does not take {given}")
+    _verify_area(parser, args.area)
+
+
+def _verify_area(parser: argparse.ArgumentParser, area: str | None) -> None:
+    areas = _known_areas()
+    if area is not None and area not in areas:
+        parser.error(f"unknown area: {sanitize(area)} (known: {', '.join(sorted(areas))})")
+
+
+def _known_areas() -> set[str]:
+    """The areas of the registry that `--area` accepts."""
+    sources = own_registry.load()["sources"]
+    return {area for source in sources for area in own_registry.areas(source)} - {"general"}

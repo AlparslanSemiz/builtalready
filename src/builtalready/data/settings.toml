@@ -1,4 +1,0 @@
-# Claude models that builtalready may call (`BUILTALREADY_JUDGE_MODEL` picks one of them).
-[model]
-claude = ["opus", "sonnet", "haiku"]
-default = "sonnet"

@@ -114,5 +114,18 @@ Single files can live elsewhere; `builtalready status` shows where each one is.
 | `BUILTALREADY_CACHE` | cache |
 | `BUILTALREADY_WEB_CACHE` | cached web answers (default: inside the cache) |
 
+`BUILTALREADY_DEBUG=1` prints where an unexpected error happened, for a bug report: a search goes on without the source that
+failed, so the result has only a short note about it. The output holds paths of your computer, with your user name: remove
+them before you post it.
+
 For experiments: `BUILTALREADY_WEB_MAP=1` gives the web search the addresses of matching lists, `BUILTALREADY_EXAM_WEB=1`
 adds a web arm to exams.
+
+## Removing it
+
+1. `uv tool uninstall builtalready`.
+2. Its data, 1 to 1.5 GB, is in one folder: `~/.cache/builtalready` (`builtalready status` shows where, if you moved it). It also
+   holds your search history. Delete the folder.
+3. Your own defaults, if you wrote any: `~/.config/builtalready/config.toml`.
+4. In Claude Code: `/plugin uninstall builtalready@builtalready`. In a project where you ran `builtalready init`: delete
+   `.claude/skills/builtalready` and the hooks in `.claude/settings.json` whose command names `builtalready`.

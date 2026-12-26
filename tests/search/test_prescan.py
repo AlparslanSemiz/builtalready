@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.llm import relevance
 from builtalready.search import channels, pipeline, prescan
 
@@ -164,7 +164,7 @@ def test_without_the_check_one_query_is_read_and_nothing_is_added(scanned, check
         monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")
     if off == "judge":
         monkeypatch.setenv("BUILTALREADY_JUDGE", "1")
-    monkeypatch.setattr(pipeline.web_search, "add", lambda *_: None)
+    monkeypatch.setattr(pipeline.web_search, "add_web_candidates", lambda *_: None)
     monkeypatch.setattr(pipeline.judge, "evaluate", lambda *_, **__: None)
     if off == "no model":
         result = pipeline.scan("back up my photos", model=False)
@@ -182,7 +182,7 @@ def test_leaving_the_search_closes_the_scans(scanned, check, monkeypatch):
     def broken(*_):
         raise RuntimeError("broken step")
 
-    monkeypatch.setattr(pipeline.slots, "add", broken)
+    monkeypatch.setattr(pipeline.slots, "add_channel_candidates", broken)
     with pytest.raises(RuntimeError):
         _scan_with("back up my photos")
     assert closed == [["photo backup", "image sync"]]

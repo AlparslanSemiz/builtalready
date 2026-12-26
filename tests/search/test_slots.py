@@ -9,12 +9,14 @@ import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
+from builtalready.core.texts.hub_text import Row
+from builtalready.core.view import render
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
-from builtalready.search import channels, pipeline, slots
-from builtalready.sources import ecosystems, hub_index
+from builtalready.search import channels, one_query, pipeline, slots
+from builtalready.sources.local import hub_index
+from builtalready.sources.registries import ecosystems
 from tests.conftest import SHARED, fake_github
 from tests.conftest import source_row as _s
 
@@ -51,7 +53,7 @@ def test_only_proven_candidates_enter_the_slot_and_the_first_rows_stay(
     call = fake_github(monkeypatch, archived={"o/d0"}, absent={"o/d1"})
     result = _result(length)
     before = [a["name"] for a in result["candidates"]]
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     names = [a["name"] for a in result["candidates"]]
     spot = min(length, channels.FIRST - channels.QUOTA["dir"])
     assert names[:spot] == before[:spot] and names[spot + 2 :] == before[spot:]  # first rows stay
@@ -63,12 +65,22 @@ def test_only_proven_candidates_enter_the_slot_and_the_first_rows_stay(
     assert result["not_found"] == ["o/d1"] and "hub-index" in result["sources_checked"]
 
 
+def test_a_repository_that_the_search_missed_stays_missing_next_to_one_of_the_slots(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, ORDERED)))
+    fake_github(monkeypatch, absent={"o/d1"})
+    result = _result(3) | {"not_found": ["o/gone"]}
+    slots.add_channel_candidates(result, "backup")
+    assert result["not_found"] == ["o/d1", "o/gone"]
+
+
 def test_unverified_candidate_does_not_enter_the_slot_or_push_the_list(monkeypatch, tmp_path):
     rows = [*ORDERED, _s("B", "on", "http://open.example", "backup " * 6)]  # at the front, http
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, rows)))
     fake_github(monkeypatch, error={"o/d0"})  # quota or network: 502
     result = _result(12)
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert [a["name"] for a in result["candidates"]][8:11] == ["o/d1", "o/d2", "o/a8"]
     assert "repos/o/d0" in result["unavailable"]  # the verification note goes to the result
     assert result["unverified"] == [
@@ -77,11 +89,9 @@ def test_unverified_candidate_does_not_enter_the_slot_or_push_the_list(monkeypat
     ]
     fake_github(monkeypatch, error={"o/d0", "o/d1", "o/d2", "o/d3"})
     result = _result(12)
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert result["candidates"] == _result(12)["candidates"] and len(result["unverified"]) == 3
-    table = pipeline.render.table(
-        result | {"query": "backup", "registry_matches": [], "model": ""}, []
-    )
+    table = render.table(result | {"query": "backup", "registry_matches": [], "model": ""}, [])
     assert "not in the list): o/d0, o/d1, [w.example/x/](https://w.example/x)\n" in table
 
 
@@ -93,7 +103,7 @@ def test_slot_does_nothing_when_the_index_is_off_or_the_file_is_missing(
         monkeypatch.setenv("BUILTALREADY_HUBS", key)
         monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(file))
         result = _result(3)
-        slots.add(result, "backup")
+        slots.add_channel_candidates(result, "backup")
         slots.add_neighbors(result)
         assert result == _result(3)
 
@@ -102,7 +112,7 @@ def test_a_broken_index_file_adds_a_note_and_leaves_the_list_unchanged(monkeypat
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
     hub_builder.open_copy(index).close()  # FTS dropped: "being built"
     result = _result(3)
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert (
         result["candidates"] == _result(3)["candidates"] and "hub-index" in result["not_applicable"]
     )
@@ -130,8 +140,11 @@ def test_neighbors_add_only_proven_github_neighbors_to_the_pool(monkeypatch, ind
     for bad in ({"absent": {"kopia/kopia"}}, {"error": {"kopia/kopia"}}):  # 404 or unreadable
         fake_github(monkeypatch, None, **bad)
         result["candidates"] = result["candidates"][:1]
+        result["not_found"] = ["o/earlier"]
         slots.add_neighbors(result)
         assert result["hub_neighbors"] == [] and len(result["candidates"]) == 1
+        assert result["not_found"] == [*bad.get("absent", []), "o/earlier"]  # adds up
+        assert "repos/kopia/kopia" in result["unavailable"]  # what failed is named
 
 
 def test_scan_adds_the_index_slots_and_keeps_the_top_rows(
@@ -151,7 +164,7 @@ def test_scan_adds_the_index_slots_and_keeps_the_top_rows(
 def test_scan_adds_neighbors_only_in_a_judged_or_deep_run(monkeypatch, empty_network):
     call = []
     monkeypatch.setattr(pipeline.slots, "add_neighbors", lambda s: call.append(s["query"]))
-    monkeypatch.setattr(pipeline.web_search, "add", lambda *_: None)
+    monkeypatch.setattr(pipeline.web_search, "add_web_candidates", lambda *_: None)
     pipeline.scan("backup")
     assert call == []
     pipeline.scan("backup", model=pipeline.expansion.ModelPlan(deep=True))
@@ -163,7 +176,7 @@ def test_slot_writes_the_list_count_to_a_listed_candidate(monkeypatch, index):
     fake_github(monkeypatch)
     result = _result(0)
     result["candidates"] = [{"name": "restic/restic", "url": "https://github.com/restic/restic"}]
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert (
         result["candidates"][0]["listed_in"] == 2
         and result["candidates"][0]["name"] == "restic/restic"
@@ -174,7 +187,7 @@ def test_a_full_slot_verifies_no_other_candidate(monkeypatch, tmp_path):
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, ORDERED)))
     call = fake_github(monkeypatch)
     result = _result(3)
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert call == ["o/d0", "o/d1"] and len(result["candidates"]) == 5
     assert "unverified" not in result  # no non-GitHub candidate in the examined window
 
@@ -191,7 +204,7 @@ def test_index_candidates_do_not_hide_an_incomplete_result(monkeypatch, index, t
     def off(*_):
         raise Unavailable("hn off")
 
-    monkeypatch.setattr(pipeline.remote_search, "search_hn", off)
+    monkeypatch.setattr(one_query.remote_search, "search_hn", off)
     with pytest.raises(SystemExit) as exit_info:
         find.main(["backup"])
     output = capsys.readouterr().out
@@ -225,7 +238,7 @@ def test_a_renamed_repo_shows_once_and_the_list_counts_merge(monkeypatch, tmp_pa
         {"name": "11ty/buildawesome", "url": new, "sources": []},
         {"name": "W", "url": "https://www.w.example/x/", "sources": []},
     ]
-    slots.add(result, "static site generator")
+    slots.add_channel_candidates(result, "static site generator")
     assert [a["name"] for a in result["candidates"]] == ["11ty/buildawesome", "W"]
     assert result["candidates"][0]["listed_in"] == 2 and "unverified" not in result
     result["candidates"] = [
@@ -245,7 +258,7 @@ def test_two_index_candidates_that_turn_into_the_same_new_name_show_once(monkeyp
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, rows)))
     fake_github(monkeypatch, new_name={"o/old": "o/new"})
     result = _result(0)
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert [a["name"] for a in result["candidates"]] == ["o/new"]
 
 
@@ -254,7 +267,7 @@ def test_slot_deduplication_ignores_letter_case(monkeypatch, index):
     fake_github(monkeypatch)
     result = _result(0)
     result["candidates"] = [{"name": "Restic/Restic", "url": "https://github.com/Restic/Restic"}]
-    slots.add(result, "backup")
+    slots.add_channel_candidates(result, "backup")
     assert [a["name"].lower() for a in result["candidates"]].count("restic/restic") == 1
 
 
@@ -267,6 +280,21 @@ def test_neighbors_come_from_the_first_two_candidates_at_most_three_each(monkeyp
     result = _result(3)
     slots.add_neighbors(result)
     assert result["hub_neighbors"] == ["a0/k0", "a0/k1", "a0/k2", "a1/k0", "a1/k1", "a1/k2"]
+
+
+def test_a_neighbor_of_both_leading_tools_takes_one_place(monkeypatch, tmp_path):
+    """The second tool gives its three places to neighbors that the first one did not bring."""
+    both, second = ("o/a0", "o/a1", "k/both"), ("o/a1", "k/x", "k/y", "k/z")
+    rows = [
+        _s(section, name, f"https://github.com/{name}", "backup")
+        for section, names in (("Both", both), ("Second", second), ("Again", ("o/a1", "k/both")))
+        for name in names
+    ]
+    monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(_small_index(tmp_path, rows)))
+    fake_github(monkeypatch)
+    result = _result(2)
+    slots.add_neighbors(result)
+    assert sorted(result["hub_neighbors"]) == ["k/both", "k/x", "k/y", "k/z"]
 
 
 def test_live_verification_is_at_most_four_per_query_and_the_first_round_is_concurrent(
@@ -285,9 +313,9 @@ def test_live_verification_is_at_most_four_per_query_and_the_first_round_is_conc
             blocker.wait()  # a sequential read would raise BrokenBarrierError
         raise Unavailable("gh", None, net.Http(502))
 
-    monkeypatch.setattr(slots.enrich.remote_search, "read_github", read)
+    monkeypatch.setattr(one_query.remote_search, "read_github", read)
     result = _result(12)
-    slots.add(result, "split pdf")
+    slots.add_channel_candidates(result, "split pdf")
     assert len(call) == slots.TO_VERIFY and result["candidates"] == _result(12)["candidates"]
     assert {"repos/o/d0", "repos/o/d1", f"repos/{fresh[0]}"} == set(call[:3])
 
@@ -302,11 +330,11 @@ def test_awesome_count_from_the_local_index_does_not_ask_the_remote_site(index, 
     candidates = [
         empty_candidate(a, f"https://github.com/{a}") | {"stars": 5} for a in (name, "o/absent")
     ]
-    slots.local_list_counts(candidates)
-    ecosystems.add(candidates, {})
+    hub_index.count_awesome_lists(candidates)
+    ecosystems.add_package_facts(candidates, {})
     assert [a["awesome"] for a in candidates] == [2, 0] and asked == []
     monkeypatch.setenv("BUILTALREADY_HUBS", "0")
     off = [empty_candidate(name, f"https://github.com/{name}") | {"stars": 5}]
-    slots.local_list_counts(off)
-    ecosystems.add(off, {})
+    hub_index.count_awesome_lists(off)
+    ecosystems.add_package_facts(off, {})
     assert "awesome" not in off[0] and len(asked) == 1 and "awesome.ecosyste" in asked[0]

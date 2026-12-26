@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from builtalready.infra import process_tree
+from builtalready.infra import process_tree, windows_job
 
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
@@ -34,6 +34,17 @@ HANGUP: tuple[signal.Signals, ...] = (
     (signal.SIGHUP,) if sys.platform != "win32" else ()
 )  # the terminal was closed
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, *HANGUP)
+
+
+@dataclass(frozen=True)
+class Environment:
+    """The environment of a model CLI run: working directory, the variables that are set
+    explicitly (nothing is inherited from the parent), stdin (closed if empty) and the time box."""
+
+    directory: Path
+    variables: dict[str, str]
+    given: str = ""
+    timeout: float = 600
 
 
 class ShuttingDown(OSError):
@@ -138,7 +149,8 @@ def _forget(process: subprocess.Popen[str]) -> None:
 
 def _stopping() -> bool:
     """Whether shutdown began or this thread's token was set (call with the lock held)."""
-    return SHUTDOWN["active"] or bool((token := CANCEL_TOKEN.get()) and token.is_set())
+    token = CANCEL_TOKEN.get()
+    return SHUTDOWN["active"] or (token is not None and token.is_set())
 
 
 @contextlib.contextmanager
@@ -159,13 +171,11 @@ def _defer_sigint() -> Iterator[None]:
             signal.raise_signal(signal.SIGINT)
 
 
-def _popen(
-    command: list[str], given: str | None, env: "Environment | None"
-) -> subprocess.Popen[str]:
+def _popen(command: list[str], given: str | None, env: Environment | None) -> subprocess.Popen[str]:
     """`Popen` without a shell, in a group of its own; a program that is not found raises
     `NotInstalled`."""
     try:
-        return subprocess.Popen(
+        process = subprocess.Popen(
             process_tree.program(command),
             stdin=subprocess.PIPE if given is not None else None,
             stdout=subprocess.PIPE,
@@ -177,11 +187,11 @@ def _popen(
         )
     except FileNotFoundError as error:
         raise NotInstalled(f"not installed: {command[0]}") from error
+    windows_job.add(process)
+    return process
 
 
-def _start(
-    command: list[str], given: str | None, env: "Environment | None"
-) -> subprocess.Popen[str]:
+def _start(command: list[str], given: str | None, env: Environment | None) -> subprocess.Popen[str]:
     """Start the process and register it in `LIVE`. `Popen` can block, so it runs outside the
     lock (shutdown does not wait for it). If shutdown began before the registration, the process
     that started late is closed (`ShuttingDown`)."""
@@ -199,7 +209,7 @@ def _start(
 
 
 def _run_in_group(
-    command: list[str], given: str | None, timeout: float | None, env: "Environment | None" = None
+    command: list[str], given: str | None, timeout: float | None, env: Environment | None = None
 ) -> tuple[int, str, str]:
     """Run without a shell, in its own process group (a new session): (code, stdout, stderr).
     On timeout or interrupt the whole group is closed, then TimeoutExpired (or the interrupt) is
@@ -217,28 +227,24 @@ def _run_in_group(
     return process.returncode, output, error
 
 
-def run(command: list[str], timeout: float | None = None, given: str | None = None) -> str:
+def run(
+    command: list[str],
+    timeout: float | None = None,
+    given: str | None = None,
+    variables: dict[str, str] | None = None,
+) -> str:
     """Run the command without a shell, with a list of arguments, and return its stdout.
     `given` is written to stdin (an empty string closes stdin; None inherits it).
+    `variables` is the whole environment of the process (None: that of this one).
 
     Raises CalledProcessError on failure and TimeoutExpired on timeout. The process runs in its
     own group; on timeout the group is closed with its grandchildren (`_run_in_group`).
     """
-    code, output, error = _run_in_group(command, given, timeout)
+    env = Environment(Path(), variables) if variables is not None else None
+    code, output, error = _run_in_group(command, given, timeout, env)
     if code:
         raise subprocess.CalledProcessError(code, command, output=output, stderr=error)
     return output
-
-
-@dataclass(frozen=True)
-class Environment:
-    """The environment of a model CLI run: working directory, the variables that are set
-    explicitly (nothing is inherited from the parent), stdin (closed if empty) and the time box."""
-
-    directory: Path
-    variables: dict[str, str]
-    given: str = ""
-    timeout: float = 600
 
 
 def minimal_env() -> dict[str, str]:

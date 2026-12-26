@@ -31,13 +31,13 @@ every field, the list of the web search and the label of every judged candidate.
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
 | `not_found` | list of strings | repositories that GitHub does not have (REST 404 or GraphQL `NOT_FOUND`); they are left out of the lists |
-| `unverified` | list of `{name, url}` | names that could not be checked: extra-channel candidates that could not be verified, and, in a search without a judge, up to 5 tool names the model gave that no candidate stands for (by name, confirmed package or new name; a name the local catalogs lack, or one that several of their repositories share), with an empty `url`, so that you can search for them by name. They are never candidates and do not change the ranking. An `owner/name` guess that the frozen catalog lacks is read on GitHub first: one that GitHub confirms and that passes the gate (not archived; at least 10 stars; at least 50 stars or a push within two years; a fork only with 500 stars, or pushed after its parent, or with an archived or deleted parent) becomes a candidate and is not listed, also when GitHub knows it under another name; one that does not exist is not listed; one that the gate refuses is listed as before. Without the batched GitHub read (the `exam` command, or no `gh`) every guess is treated as before. A judged search checks the model's `owner/name` guesses on GitHub instead and does not list them |
+| `unverified` | list of `{name, url}` | names that could not be checked, [see below](#names-that-could-not-be-checked) |
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
 | `model` | string | note on the model step, empty if no model was used |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
-| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven. Missing otherwise |
+| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
@@ -48,7 +48,7 @@ every field, the list of the web search and the label of every judged candidate.
 |---|---|
 | `name`, `url` | `owner/name`, or the package name if there is no repository |
 | `description`, `topics`, `language` | as given by the source |
-| `stars`, `last_push`, `open_issues`, `archived` | activity |
+| `stars`, `last_push`, `open_issues`, `archived` | activity; `open_issues` counts open issues and open pull requests together, as GitHub does |
 | `last_release` | the later of the latest release in the package registries and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the rows whose measures come from the batched live read (the first 40, the web candidates and the judge's pool; a name the judge adds after that read is read by REST and gets GitHub's date from the next run on), never in an exam |
 | `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when GitHub says `NOASSERTION` and the package record names one |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
@@ -74,6 +74,26 @@ field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
 even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
+
+## Names that could not be checked
+
+`unverified` names are never candidates and do not change the order. They are there so that you can search for them by name.
+
+- Tools from the small-tool channels that could not be read.
+- In a search without a judge, up to 5 tool names from the model that no candidate stands for (by name, confirmed package or new
+  name). Their `url` is empty. These are names that the local catalogs lack, or that several repositories share.
+
+If the model gives an `owner/name` that the frozen catalog lacks, it is read on GitHub first:
+
+| GitHub says | Then |
+|---|---|
+| it exists and passes the gate | it becomes a candidate, also under a new name |
+| it does not exist | it is left out |
+| it exists but does not pass the gate | it is listed here |
+
+The gate: not archived; at least 10 stars; at least 50 stars or a push within two years; a fork only with 500 stars, or pushed
+after its parent, or with an archived or deleted parent. Without the batched GitHub read (the exam, or no `gh`) every such name
+is listed here. A judged search checks these names on GitHub itself and lists none.
 
 ## Packages
 
@@ -155,15 +175,30 @@ The fields of the objects inside the result (the schema has their types).
 
 ## Adding a field to the output
 
-The tests fail until every step is done:
+The tests fail until each of these steps is done:
 
-1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/json_view.py`
+1. the code puts it into the result or the candidate, and its name into `RESULT_FIELDS` or `FIELDS` of `core/view/json_view.py`
    (a nested object's field needs no constant);
 2. `data/schemas/output.json`: the property with its type, how an unknown value shows (`?`, missing, `""` or null), and
    `required` only if the short form can never leave it out (an empty value is left out there);
 3. `core/output_types.py`: the same field with the same kind of value in the TypedDict (`NotRequired` unless required);
 4. this page: a row in its table (Result, Candidate, Judge, Defaults or Nested objects);
 5. a line in the changelog. `schema_version` stays: a new field is compatible.
+
+A `required` field also goes into the sample outputs in `tests/data/output`.
+
+**A fact from GitHub** (forks, say) needs four more places. Without the first two the field exists and stays `?`:
+
+1. `sources/github/github_batch.py`: the field in the query (`FIELDS`) and in `rest_shape`. Stored records of the earlier query
+   are then read again by themselves;
+2. `core/candidate_rows.py`: `candidate_from_repo` and `empty_candidate`. `enrich.refresh` renews every field of
+   `candidate_from_repo` that `enrich.NOT_RENEWED` does not name;
+3. `core/candidate.py`: the field in `Candidate`. Without it the type check fails with a long message about a dictionary;
+4. `test_every_fact_of_the_query_reaches_the_candidate` in `tests/sources/github/test_github_batch.py`: add the fact. The fake
+   GitHub answers only the fields that the query names, so this test shows a gap.
+
+**A column of the table**: `METRIC_COLUMNS` in `core/view/render.py`. If the terminal list shows it too, also `LISTED` in
+`core/view/terminal.py`; the hint below the list names the others.
 
 ## Exit codes
 

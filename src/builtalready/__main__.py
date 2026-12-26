@@ -4,9 +4,10 @@ find`); every other command is listed in `COMMANDS` and loaded only when it is c
 import difflib
 import importlib
 import io
+import sqlite3
 import sys
 
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable, Unavailable
 
@@ -30,7 +31,10 @@ COMMANDS = {  # name: (module, function)
     "build-needs": ("builtalready.builders.needs_builder", "main"),
     "build-hubs": ("builtalready.builders.hub_builder", "main"),
     "build-embeddings": ("builtalready.builders.embedding_builder", "main"),
-    "embedding-search": ("builtalready.sources.embedding_worker", "main"),  # internal, own process
+    "embedding-search": (
+        "builtalready.sources.local.embedding_worker",
+        "main",
+    ),  # internal
 }
 
 
@@ -82,8 +86,13 @@ def main(argv: list[str] | None = None) -> None:
     module, function, rest = route(argv)
     try:
         getattr(importlib.import_module(module), function)(rest)
+    except KeyboardInterrupt:  # a search handles it itself (`cli.find`)
+        print("builtalready: interrupted", file=sys.stderr)
+        sys.exit(130)
     except (NotApplicable, Unavailable) as error:  # a missing file or extra, or no network
         errors.stop(sanitize(error))
+    except (OSError, sqlite3.Error) as error:  # a full disk, no permission, a damaged file
+        errors.stop(sanitize(f"{errors.reason_of(error)}: {error}"))
 
 
 if __name__ == "__main__":

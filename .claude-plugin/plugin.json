@@ -1,6 +1,6 @@
 {
   "name": "builtalready",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "description": "Find existing open-source tools before writing code; combine good ones and write only what does not exist.",
   "author": {
     "name": "AlparslanSemiz",
@@ -8,6 +8,7 @@
   },
   "homepage": "https://github.com/AlparslanSemiz/builtalready",
   "repository": "https://github.com/AlparslanSemiz/builtalready",
+  "license": "MIT",
   "keywords": [
     "open-source",
     "search",

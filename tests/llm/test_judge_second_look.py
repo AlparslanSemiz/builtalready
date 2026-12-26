@@ -6,10 +6,13 @@ import re
 
 import pytest
 
-from builtalready.core import evidence, judging, spec_rules, verdict
+from builtalready.core.judgment import evidence, judging, verdict
+from builtalready.core.need import spec_rules
+from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, second_look
-from builtalready.search import pipeline
+from builtalready.search import one_query
 from builtalready.sources import extra_evidence
+from tests import factories
 from tests.llm.test_judge import ANSWER, judged, result
 
 __all__ = ["judged"]  # fixture
@@ -43,7 +46,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
         + "\n\nIt can lint markdown deeply."
     )
     monkeypatch.setattr(
-        pipeline.remote_search,
+        one_query.remote_search,
         "read_github",
         lambda path, *a, **k: long if "o/good" in path else ("# node\nA markdown linter."),
     )
@@ -62,7 +65,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
     assert s["candidates"][0]["judge"].startswith("fit:")  # the note follows the second look
     assert s["judge"]["details"]["full_readme"] is True
     monkeypatch.setattr(
-        pipeline.remote_search, "read_github", lambda path, *a, **k: long + " v2"
+        one_query.remote_search, "read_github", lambda path, *a, **k: long + " v2"
     )  # cache miss
     s = result()
     judge.evaluate(s, _fake_second([], fail_second=True), deep=True)
@@ -71,7 +74,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
 
 
 def test_focused_readme_keeps_the_head_and_condition_paragraphs():
-    from builtalready.core import judging
+    from builtalready.core.judgment import judging
 
     short = "short text"
     assert judging.focused_text(short, {"matrix"}) == short
@@ -99,7 +102,7 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
     """The second look asks about candidates to verify and "fit" ones; as in the first look they
     go by id without order. A proven job stays; a proven condition contradicted later becomes a
     conflict (a "laws are out of scope" note once sat at the end of a README)."""
-    from builtalready.core import judging
+    from builtalready.core.judgment import judging
 
     spec = spec_rules.merge({"job": "Lint markdown.", "must": [
         {"text": "lint markdown", "origin": "stated"}, {"text": "fix files", "origin": "stated"}]},
@@ -112,7 +115,7 @@ def test_second_look_asks_open_and_fit_candidates_without_order_keeps_proven(
              "o/a": {1: "met", 2: "unknown", 3: "met"}}  # fmt: skip
     judgment = ({a: judging.label(condition, d) for a, d in state.items()}, state)
     readme = "It does not lint markdown or fix files at all, sadly."
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: readme)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: readme)
     asked = []
 
     def ask(prompt):
@@ -147,7 +150,7 @@ def test_second_look_time_box_is_120_s(judged, monkeypatch):
 
     monkeypatch.setattr(judge_calls, "asker", asker)
     monkeypatch.setattr(
-        pipeline.remote_search, "read_github", lambda *a, **k: "# x\nA markdown linter."
+        one_query.remote_search, "read_github", lambda *a, **k: "# x\nA markdown linter."
     )
     judge.evaluate(result(), deep=True)
     assert durations == [None, second_look.TIMEOUT] and second_look.TIMEOUT == 120
@@ -162,7 +165,7 @@ def test_second_look_asks_a_fit_candidate_about_unknown_exclusions(with_model, m
     """The first look sees only the README's start; an exclusion at the end would leave the
     candidate "fit" and first. The second look finds the violation and eliminates it."""
     last = "# x\nA markdown linter.\n\n" + "filler text. " * 300 + "\n\nIt uses Node.js runtime."
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda path, *a, **k: last)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda path, *a, **k: last)
 
     def ask(prompt):
         data = json.loads(re.split(r"<<<(?:DATA|END) \w+>>>", prompt)[1])
@@ -189,7 +192,7 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
     README; ten candidates make two chunks; a failing chunk is asked once more and does not drop
     the other."""
     last = "# x\nWelcome.\n\n" + "filler text. " * 300 + "\n\nIt is a markdown linter for everyone."
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda path, *a, **k: last)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda path, *a, **k: last)
     s = result()
     s["candidates"] = [
         {"name": f"o/d{i}", "url": "", "description": "x", "sources": ["hn"], "stars": 1}
@@ -224,7 +227,7 @@ def test_the_second_look_reads_the_documentation_when_the_readme_names_no_featur
     """Seen in a real run: paperless-ngx (49,000 stars) was 15th, because its README leaves the
     features to the documentation; the first page of it is in the repository (docs/index.md)."""
     monkeypatch.setattr(
-        pipeline.remote_search, "read_github", lambda *_, **__: "# node\nA markdown linter."
+        one_query.remote_search, "read_github", lambda *_, **__: "# node\nA markdown linter."
     )
     pages = {"o/good": {"docs/index.md": "## Features\n\n- It can lint markdown deeply."}}
     monkeypatch.setattr(extra_evidence.github_files, "read_files", lambda *_: pages)
@@ -257,7 +260,7 @@ def test_well_used_tools_get_the_second_look_first():
     ],
 )
 def test_topics_overrule_the_judge_of_neither_look(with_model, monkeypatch, looks, expected):
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: "Windows? Ha.")
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: "Windows? Ha.")
     spec = spec_rules.from_input({"job": "link checker", "must": ["supports Windows"]})
     listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
     tool = {"name": "o/x", "description": "A link checker.", "topics": ["windows", "support"]}
@@ -296,7 +299,7 @@ def test_a_violation_that_the_second_look_cannot_prove_blocks_use(
         "Windows support is available for older releases. "
         "Windows users are out of luck with the current release."
     )
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: readme)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: readme)
     spec = spec_rules.from_input({"job": "link checker", "must": ["supports Windows"]})
     listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
     tool = {"name": "o/x", "description": "A link checker. Windows support is available."}
@@ -319,7 +322,7 @@ def test_a_violation_that_the_second_look_cannot_prove_blocks_use(
 )
 def test_the_second_look_settles_a_dispute_only_with_proof(with_model, monkeypatch, second, left):
     readme = "Docker is not required."
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: readme)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: readme)
     spec = spec_rules.from_input({"job": "link checker", "must_not": ["requires Docker"]})
     listed = [judging.job_condition(spec, "x", False), *spec_rules.conditions(spec)]
     tool = {"name": "o/x", "description": "A link checker."}
@@ -332,3 +335,41 @@ def test_the_second_look_settles_a_dispute_only_with_proof(with_model, monkeypat
     found = {"query": "x", "spec": spec, "candidates": [tool]}
     second_look.run(found, listed, judgment, lambda _: again)
     assert tool["disputed"] == left
+
+
+def test_at_most_three_candidates_that_fit_are_read_again():
+    conditions_ = [{"kind": "job", "text": "job", "origin": "stated"}]
+    names = [f"o/fit{i}" for i in range(5)]
+    candidates = [factories.candidate(name) for name in names]
+    judgment = (dict.fromkeys(names, ("fit", 1)), {name: {1: "met"} for name in names})
+    selected, _ = second_look._selection(candidates, conditions_, judgment)
+    assert [row["name"] for row in selected] == names[:3]
+
+
+def test_the_note_counts_only_the_conditions_that_the_second_look_proved(with_model, monkeypatch):
+    spec = spec_rules.merge({"job": "Lint markdown."}, None)
+    conditions_ = [judging.job_condition(spec, "x", job_assumed=False)]
+    s = factories.result(factories.candidate("o/a"), spec=spec)
+    judgment = ({"o/a": ("unknown", 0)}, {"o/a": {1: "unknown"}})
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: "Readme.")
+    answer = {"items": [{"id": 1, "checks": [], "why": "w"}]}
+    _, note = second_look.run(s, conditions_, judgment, lambda _prompt: answer)
+    assert note.startswith("second look: 1 candidates, 0 conditions proven")
+
+
+_NO_PROOF = {"checks": [], "why": ""}
+
+
+def test_the_result_does_not_claim_a_readme_that_could_not_be_read(monkeypatch):
+    def refused(*_, **__):
+        raise Unavailable("403")
+
+    monkeypatch.setattr(second_look.remote_search, "read_github", refused)
+    monkeypatch.setattr(second_look.extra_evidence, "documentation", lambda *_: {})
+    (read,) = second_look._with_full_text([factories.candidate("o/a", judge_readme="intro")], [])
+    assert read["judge_readme"] == "intro" and read["full_readme"] is False
+    every = [judging.job_condition({"job": "Lint."}, "lint", job_assumed=False)]
+    judgment = verdict.Judgment({}, {"o/a": {1: "unknown"}})
+    asked = second_look.Asked([1], every, every)
+    second_look._take_answer(row := {"name": "o/a"}, (read, _NO_PROOF), asked, judgment)
+    assert row["full_readme"] is False

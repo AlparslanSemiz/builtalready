@@ -5,8 +5,9 @@ from datetime import date
 
 import pytest
 
+from builtalready.core.result import incomplete_reasons
 from builtalready.llm import calls, need_spec, relevance
-from builtalready.search import pipeline
+from builtalready.search import one_query, pipeline, scoring
 
 TODAY = date(2026, 12, 17)
 
@@ -103,7 +104,7 @@ def test_without_an_answer_the_order_stays_and_the_result_is_complete(monkeypatc
     relevance.sort(result, TODAY, no_answer)
     assert _order(result) == [("o/a", None), ("o/b", None)]
     assert result["models"]["relevance"] == "-"
-    assert pipeline.render.incomplete_reasons(result | {"unavailable": {}}) == []
+    assert incomplete_reasons(result | {"unavailable": {}}) == []
     monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")
     relevance.sort(result, TODAY, lambda _prompt: pytest.fail("asked although it is off"))
 
@@ -113,8 +114,9 @@ def test_a_quick_search_with_a_model_ends_with_the_check_and_one_without_does_no
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": 50, "description": name}
              for name in ("first", "meetings")]  # fmt: skip
-    for module in (pipeline, pipeline.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
     asked = []
     monkeypatch.setattr(
         calls, "asker", lambda *_: lambda prompt: asked.append(prompt) or {"yes": [2], "part": []}
@@ -131,8 +133,9 @@ def test_a_quick_search_puts_a_little_used_tool_after_a_used_one_of_its_group(
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
              for name, stars in (("small", 30), ("used", 4000))]  # fmt: skip
-    for module in (pipeline, pipeline.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
 
     def ask(prompt):  # the small one is named first
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
@@ -152,8 +155,9 @@ def test_rows_moved_up_by_the_last_order_get_the_facts_of_the_first_rows_once(
     used = [(f"used{n}", 4000) for n in range(8)]
     items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
              for name, stars in small + used]  # fmt: skip
-    for module in (pipeline, pipeline.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
 
     def ask(prompt):  # the small ones are named first
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
@@ -164,13 +168,13 @@ def test_rows_moved_up_by_the_last_order_get_the_facts_of_the_first_rows_once(
     scored: list[str] = []
 
     def names(candidates, _unavailable):
-        for candidate in candidates[: pipeline.package_names.CHECKED]:
+        for candidate in candidates[: scoring.package_names.CHECKED]:
             named.append(candidate["name"])
             candidate["packages"] = []
 
     monkeypatch.setattr(calls, "asker", lambda *_: ask)
-    monkeypatch.setattr(pipeline.package_names, "add", names)
-    monkeypatch.setattr(pipeline.deps_dev, "scorecard", lambda name: scored.append(name) or "7.0")
+    monkeypatch.setattr(scoring.package_names, "add", names)
+    monkeypatch.setattr(scoring.deps_dev, "scorecard", lambda name: scored.append(name) or "7.0")
     suggestion = {"queries": ["meeting scheduler"], "names": []}
     found = pipeline.scan("book meetings", model=suggestion)["candidates"]
     assert [c["name"] for c in found[:8]] == [f"o/{name}" for name, _ in used]
@@ -197,8 +201,9 @@ def test_a_quick_search_lists_the_names_no_candidate_stands_for_and_a_judged_one
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": 50, "description": name}
              for name in ("first", "meetings")]  # fmt: skip
-    for module in (pipeline, pipeline.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
     monkeypatch.setattr(calls, "asker", lambda *_: lambda _prompt: {"yes": [], "part": []})
     suggestion = {"queries": ["meeting scheduler"], "names": ["meetings", "Cactus Comments"]}
     quick = pipeline.scan("book meetings", model=suggestion)
@@ -220,5 +225,5 @@ def test_a_name_that_a_package_a_new_name_or_the_unverified_line_already_holds_i
     }
     result = {"candidates": [candidate], "unverified": [{"name": "Cactus", "url": "https://c.x"}],
               "model_names": ["tool", "renamed", "Cactus", "unsure"]}  # fmt: skip
-    pipeline._unresolved(result)  # pyright: ignore[reportPrivateUsage]
+    pipeline._list_made_up_names(result)  # pyright: ignore[reportPrivateUsage]
     assert result["unresolved_names"] == ["unsure"]  # an unconfirmed package is not the tool

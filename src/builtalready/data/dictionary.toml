@@ -1,9 +1,9 @@
 #:schema ./schemas/dictionary.json
-# Query expansion dictionary of the search (no model; `core.ranking.variants`). General English
+# Query expansion dictionary of the search (no model; `core.need.search_terms.variants`). General English
 # and software terms; no tool name is ever written here (that would make the golden set easy).
 # A new synonym comes from a real miss and is measured with `--exam`.
 
-# filler words that stay out of the search (common adverbs drop too: `core.ranking.ADVERB`)
+# filler words that stay out of the search (common adverbs drop too: `core.need.search_terms.ADVERB`)
 filler = [
   # Snowball English stop word list (snowballstem.org/algorithms/english/stop.txt, BSD-3;
   # without the words that have an apostrophe)
@@ -25,7 +25,8 @@ filler = [
 ]
 
 # a language name in the query becomes the GitHub `language:` filter (and leaves the word
-# search)
+# search), unless the word means something else there ("go back", `core.need.language_words`).
+# Swift, Dart, C, R, shell and Crystal are left out: a missing filter costs less than a wrong one
 languages = { python = "python", rust = "rust", go = "go", golang = "go", javascript = "javascript", typescript = "typescript", node = "javascript", java = "java", ruby = "ruby", elixir = "elixir" }
 
 # very general GitHub topics that the neighbor topic search does not use: language, ecosystem,

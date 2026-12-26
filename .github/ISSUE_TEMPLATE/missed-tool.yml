@@ -27,7 +27,7 @@ body:
     id: output
     attributes:
       label: Output of the same search with --json
-      description: If you can share it. It shows which sources found what.
+      description: If you can share it, with --all as well. It shows which sources found what (CONTRIBUTING.md, "Why is a tool missing?").
       render: json
   - type: textarea
     id: status

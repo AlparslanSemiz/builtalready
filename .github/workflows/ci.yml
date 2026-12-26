@@ -42,9 +42,9 @@ jobs:
           mkdir project && uvx --from "$GITHUB_WORKSPACE"/dist/*.whl builtalready init project
           test -f project/.claude/skills/builtalready/SKILL.md && test -f project/.claude/settings.json
   windows:
-    # Only for pull requests of a release (branch `release-…`): the suite on Windows before the tag,
-    # not after it. Other pull requests stay fast; `platforms.yml` runs it by hand at any time.
-    if: startsWith(github.head_ref, 'release-')
+    # Every pull request once the repository is public (the minutes are free then); in a private one
+    # only those of a release (branch `release-…`). `platforms.yml` runs it by hand at any time.
+    if: ${{ !github.event.repository.private || startsWith(github.head_ref, 'release-') }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:

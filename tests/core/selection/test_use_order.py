@@ -1,0 +1,101 @@
+"""The last order of a quick search: little-used repositories last inside `yes` and `part`."""
+
+from datetime import date
+
+import pytest
+
+from builtalready.core.selection import use_order
+
+TODAY = date(2026, 12, 18)
+
+
+def _row(name, match, stars, **facts):
+    return {"name": name, "match": match, "stars": stars, **facts}
+
+
+def _names(rows):
+    return [row["name"] for row in use_order.little_used_last(rows, TODAY)]
+
+
+def test_little_used_rows_go_last_inside_yes_and_inside_part_and_yes_stays_before_part():
+    rows = [
+        _row("small-yes", "yes", 3),
+        _row("old-yes", "yes", 5000, last_push="2020-01-01"),  # neglected, used: before the small
+        _row("small-part", "part", 0),
+        _row("big-part", "part", 900),
+    ]
+    assert _names(rows) == ["old-yes", "small-yes", "big-part", "small-part"]
+    assert _names([_row("small-yes", "yes", 3), _row("big-part", "part", 900)]) == [
+        "small-yes",
+        "big-part",
+    ]
+
+
+@pytest.mark.parametrize("stars", ["?", None, use_order.STARS])
+def test_unknown_or_enough_stars_are_no_penalty(stars):
+    rows = [_row("first", "yes", stars), _row("used", "yes", 4000)]
+    assert _names(rows) == ["first", "used"]
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"monthly_downloads": use_order.DOWNLOADS},
+        {"monthly_downloads": use_order.CRATE_DOWNLOADS, "ecosystem": "cargo"},
+        {"dependents": use_order.DEPENDENTS},
+        {"awesome": 1},
+        {"listed_in": 1},
+        {"brew_installs": 12},
+        {"packaged_in": ["brew formula"]},
+        {"recipes": ["tldr"]},
+        {"packages": [{"manager": "brew", "name": "tool", "confirmed_by": "homebrew"}]},
+    ],
+)
+def test_each_sign_of_use_keeps_a_row_in_place(facts):
+    rows = [_row("small", "yes", 3, **facts), _row("used", "yes", 4000)]
+    assert _names(rows) == ["small", "used"]
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"monthly_downloads": use_order.DOWNLOADS - 1},
+        {"monthly_downloads": use_order.CRATE_DOWNLOADS, "ecosystem": "npm"},
+        {"dependents": use_order.DEPENDENTS - 1},  # seen first with 0 stars: its own packages
+    ],
+)
+def test_downloads_and_dependents_under_their_floor_are_no_sign(facts):
+    rows = [_row("small", "yes", 3, **facts), _row("used", "yes", 4000)]
+    assert _names(rows) == ["used", "small"]
+
+
+def test_rows_after_the_leading_helpful_ones_are_untouched():
+    rows = [
+        _row("small", "yes", 3),
+        _row("used", "yes", 4000),
+        {"name": "unasked", "stars": 900},
+        _row("dead-small", "yes", 2),  # moved down after the check (dead): stays there
+        _row("dead-used", "yes", 4000),
+    ]
+    assert _names(rows) == ["used", "small", "unasked", "dead-small", "dead-used"]
+
+
+def test_a_true_or_false_is_not_a_number():
+    assert not use_order.is_little_used({"stars": False})
+    assert use_order.is_little_used({"stars": 10, "dependents": True})
+
+
+def test_a_dead_row_keeps_the_place_that_the_demotion_gave_it():
+    live_yes = [_row(f"yes{n}", "yes", 500) for n in range(5)]
+    parts = [_row(f"part{n}", "part", 500) for n in range(6)]
+    archived = _row("archived-yes", "yes", 500, archived=True)
+    rows = [*live_yes, *parts[:5], archived, parts[5]]  # as `ranking.demote_dead` left them
+    assert _names(rows) == [row["name"] for row in rows]
+    small = _row("small-yes", "yes", 3)
+    rows = [small, *live_yes[1:], *parts[:5], archived, parts[5]]
+    assert _names(rows)[4:6] == ["small-yes", "part0"] and _names(rows)[10] == "archived-yes"
+
+
+def test_one_homebrew_install_is_already_a_sign_of_use():
+    assert not use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=1))
+    assert use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=0))

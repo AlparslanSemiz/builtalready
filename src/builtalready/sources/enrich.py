@@ -6,20 +6,29 @@ error becomes a note per candidate; no value is invented. The pure mapping lives
 
 import functools
 from collections.abc import Sequence
-from typing import Any
 
-from builtalready.core import parsing, ranking, releases, render
+from builtalready.core import candidate_rows, releases
+from builtalready.core.candidate import Candidate, by_name
+from builtalready.core.output_types import WebCandidate
+from builtalready.core.result import Result, drop_not_found, not_found
+from builtalready.core.selection import ranking
+from builtalready.core.texts import readme_text
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.sources import github_allowance, github_batch, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.github import github_allowance, github_batch
 
 REFRESHED = 40  # first candidates: live name and measures (one GraphQL request)
-FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "owner", "archived",
-                "description", "created", "homepage")  # fmt: skip
-ENRICH_MAX, README_MAX = 15, 10
+# Facts of a live row that never replace the known ones: GitHub has none of them (`sources`,
+# `scorecard`), they are merged (`releases`), or the ranking has already used them. Every other
+# field of `candidate_rows.candidate_from_repo` is renewed, a new one too.
+MERGED = ("sources", "scorecard", "text", "last_release", "github_release")
+NOT_RENEWED = (*MERGED, "topics", "language")
+ENRICH_MAX = 15  # candidates whose missing measures are read
+README_MAX = 10  # READMEs read
 
 
-def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, str]) -> list[str]:
+def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) -> list[str]:
     """Fill the measures of GitHub repos that came from a list, HN or a package from the repo
     endpoint. A repo that GitHub does not find (HTTP status 404, not an error text) leaves the
     candidates whatever its source and is returned (`owner/name`, lower case; the note
@@ -28,21 +37,19 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     missing = [
         (key, candidate)
         for key, candidate in candidates.items()
-        if candidate["stars"] == "?" and parsing.is_repo(candidate["name"])
+        if candidate["stars"] == "?" and candidate_rows.is_repo(candidate["name"])
     ]
     missing = missing[:ENRICH_MAX]
-    github_batch.prefetch(
-        [candidate["name"] for _, candidate in missing]
-    )  # one GraphQL request if on (uses no core allowance)
+    # one batched request if on (uses no core allowance)
+    github_batch.prefetch([candidate["name"] for _, candidate in missing])
     reads = [
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}")
         for _, candidate in missing
     ]
-    for (candidate_key, candidate), answer in zip(
-        missing, concurrency.run_concurrently(reads), strict=True
-    ):
+    answers = concurrency.run_concurrently(reads)
+    for (candidate_key, candidate), answer in zip(missing, answers, strict=True):
         try:
-            _take(candidate, parsing.candidate_from_repo(read_json(answer.result())))
+            _take(candidate, candidate_rows.candidate_from_repo(read_json(answer.result())))
         except errors.ERRORS as error:
             unavailable[f"repos/{candidate['name']}"] = errors.reason_of(error)
             if is_not_found(error):
@@ -51,15 +58,16 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     return absent
 
 
-def _take(candidate: parsing.Candidate, fresh: parsing.Candidate) -> None:
+def _take(candidate: Candidate, fresh: Candidate) -> None:
     """The repo's measures over the row (its description too, unless GitHub has none: then the
     known one stays); its text only adds, its release date only raises the known one."""
-    kept = ("sources", "scorecard", "text", "last_release", "github_release", "description")
-    known, github = _described(candidate.get("description")), _described(fresh["description"])
-    candidate.update({key: value for key, value in fresh.items() if key not in kept})
+    kept = (*MERGED, "description")
+    known = _described(candidate.get("description"))
+    github = _described(fresh.get("description"))
+    by_name(candidate).update({key: value for key, value in fresh.items() if key not in kept})
     candidate["description"] = github if github != "?" else known
-    releases.from_github(candidate, fresh["github_release"])
-    candidate["text"] = f"{fresh['text']} {candidate.get('text') or ''}"
+    releases.from_github(candidate, fresh.get("github_release"))
+    candidate["text"] = f"{fresh.get('text', '')} {candidate.get('text') or ''}"
 
 
 def _described(value: object) -> str:
@@ -67,12 +75,12 @@ def _described(value: object) -> str:
     return value if isinstance(value, str) and value.strip() else "?"
 
 
-def _live(name: str) -> parsing.Candidate | None:
+def _live(name: str) -> Candidate | None:
     """The live row of a repo from the run cache (no network); None if it is not there."""
     if (text := disk_cache.peek(github_batch.key(f"repos/{name}", None, False))) is None:
         return None
     try:
-        return parsing.candidate_from_repo(read_json(text))
+        return candidate_rows.candidate_from_repo(read_json(text))
     except errors.ERRORS:
         return None
 
@@ -82,9 +90,7 @@ def was_read(name: str) -> bool:
     return _live(name) is not None
 
 
-def refresh(
-    result: dict[str, Any], extra_names: Sequence[str] = (), first: int = REFRESHED
-) -> None:
+def refresh(result: Result, extra_names: Sequence[str] = (), first: int = REFRESHED) -> None:
     """Today's name and measures of the first `first` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
     single REST calls); GitHub's latest release can only raise the release date. A moved repo
@@ -92,37 +98,52 @@ def refresh(
     stale catalog measure and archived flag are renewed. A repo in `not_found` or one that GitHub
     clearly has not (`github_batch.prefetch`, which joins `not_found`) leaves the result and its
     lists. An unreadable candidate stays as it is."""
-    render.drop_not_found(result)
+    drop_not_found(result)
     web = (result.get("web") or {}).get("candidates", [])
-    names = [candidate["name"] for candidate in [*result["candidates"][:first], *web]] + list(
-        extra_names
-    )
-    names = [name for name in names if parsing.is_repo(name)]
+    head = [*result["candidates"][:first], *web]
+    names = [candidate["name"] for candidate in head] + list(extra_names)
+    names = [name for name in names if candidate_rows.is_repo(name)]
     if new := github_batch.prefetch(names):
         result["not_found"] = sorted({*result.get("not_found", []), *new})
-    gone, requested, rows = set(render.not_found(result)), {name.lower() for name in names}, {}
-    for candidate in result["candidates"]:
+    gone = set(not_found(result))
+    requested = {name.lower() for name in names}
+    result["candidates"] = _renewed_rows(result["candidates"], requested, gone)
+    _renew_lists(result, web, gone)
+
+
+def _renewed_rows(
+    candidates: list[Candidate], requested: set[str], gone: set[str]
+) -> list[Candidate]:
+    """The candidates that still exist, with today's measures if `requested`; rows that now have
+    the same name merge into the first one."""
+    rows: dict[str, Candidate] = {}
+    for candidate in candidates:
         if candidate["name"].lower() in gone:
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
-            candidate.update({key: live[key] for key in FRESH_FIELDS if live[key] != "?"})
-            releases.from_github(candidate, live["github_release"])
+            today = {key: value for key, value in live.items() if key not in NOT_RENEWED}
+            by_name(candidate).update({key: value for key, value in today.items() if value != "?"})
+            releases.from_github(candidate, live.get("github_release"))
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)
         if kept is not candidate:
             kept["sources"] = list(dict.fromkeys([*kept["sources"], *candidate["sources"]]))
             releases.merge(kept, candidate)
-    result["candidates"] = list(rows.values())
-    _renew_lists(result, web, gone)
+    return list(rows.values())
 
 
-def _renew_lists(result: dict[str, Any], web: list[dict[str, Any]], gone: set[str]) -> None:
+def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> None:
     """Today's names in the web candidates and the name lists; names in `gone` leave them."""
     web[:] = [entry for entry in web if str(entry["name"]).lower() not in gone]
     for entry in web:
-        entry["name"] = live["name"] if (live := _live(entry["name"])) else entry["name"]
-    for carrier, field in ((result.get("name_guesses"), "found"), (result, "hub_neighbors"),
-                          (result, "channel_pool")):  # fmt: skip
+        if live := _live(entry["name"]):
+            entry["name"] = live["name"]
+    name_lists = (
+        (result.get("name_guesses"), "found"),
+        (result, "hub_neighbors"),
+        (result, "channel_pool"),
+    )
+    for carrier, field in name_lists:
         if carrier and carrier.get(field):
             kept = [name for name in carrier[field] if str(name).lower() not in gone]
             carrier[field] = [(_live(name) or {"name": name})["name"] for name in kept]
@@ -141,11 +162,15 @@ def is_not_found(error: BaseException) -> bool:
     return isinstance(error, Unavailable) and error.http.state == 404
 
 
-def moved_repos(candidates: Sequence[parsing.Candidate]) -> list[tuple[parsing.Candidate, str]]:
+def moved_repos(
+    candidates: Sequence[Candidate],
+) -> list[tuple[Candidate, str]]:
     """(candidate, new `owner/name`) for candidates from the stale catalog whose repo moved (GitHub
     redirects the old name to the new repo). An unreadable candidate is skipped. Used only to match
     the registry."""
-    candidates = [candidate for candidate in candidates if parsing.is_repo(candidate["name"])]
+    candidates = [
+        candidate for candidate in candidates if candidate_rows.is_repo(candidate["name"])
+    ]
     github_batch.prefetch([candidate["name"] for candidate in candidates])
     answers = concurrency.run_concurrently(
         [
@@ -159,13 +184,13 @@ def moved_repos(candidates: Sequence[parsing.Candidate]) -> list[tuple[parsing.C
             new_name = str(read_json(answer.result())["full_name"])
         except errors.ERRORS:
             continue
-        if new_name.lower() != candidate["name"].lower() and parsing.is_repo(new_name):
+        if new_name.lower() != candidate["name"].lower() and candidate_rows.is_repo(new_name):
             moved.append((candidate, new_name))
     return moved
 
 
 def read_readmes(
-    candidates: dict[str, parsing.Candidate],
+    candidates: dict[str, Candidate],
     groups: Sequence[set[str]],
     unavailable: dict[str, str],
 ) -> None:
@@ -179,22 +204,25 @@ def read_readmes(
         candidate
         for candidate in candidates.values()
         if candidate.get("readme")
-        and parsing.is_repo(candidate["name"])
+        and candidate_rows.is_repo(candidate["name"])
         and ranking.relevance(candidate, groups) < 1
     ]
-    missing.sort(
-        key=lambda candidate: -candidate["stars"] if isinstance(candidate["stars"], int) else 0
-    )
+    missing.sort(key=_stars_descending)
     missing = missing[:README_MAX]
-    github_batch.prefetch_readmes(
-        [candidate["name"] for candidate in missing]
-    )  # batched by GraphQL if on (uses no core allowance)
+    # batched if on (uses no core allowance)
+    github_batch.prefetch_readmes([candidate["name"] for candidate in missing])
     reads = [
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
         for candidate in missing
     ]
     for candidate, answer in zip(missing, concurrency.run_concurrently(reads), strict=True):
         try:
-            candidate["readme_intro"] = parsing.readme_intro(answer.result())
+            candidate["readme_intro"] = readme_text.readme_intro(answer.result())
         except errors.ERRORS as error:
             unavailable[f"repos/{candidate['name']}/readme"] = errors.reason_of(error)[:120]
+
+
+def _stars_descending(candidate: Candidate) -> int:
+    """Sort key: most starred first, unknown stars as none."""
+    stars = candidate["stars"]
+    return -stars if isinstance(stars, int) else 0

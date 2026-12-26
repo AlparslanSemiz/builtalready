@@ -1,27 +1,28 @@
-"""The last step of a quick search: little-used rows last inside their group (`core/use_order.py`),
+"""The last step of a quick search: little-used rows last inside their group (`use_order`),
 after the package facts are read, so it sees the final measures (`pipeline` calls `apply`); a
-formula's own row leaves when a repository row installs with it (`packages.one_row`)."""
+formula's own row leaves when a repository row installs with it (`brew_search.one_row`)."""
 
 import functools
 from datetime import UTC, date, datetime
-from typing import Any
 
-from builtalready.core import packages, parsing, use_order
-from builtalready.core.parsing import Candidate
+from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
+from builtalready.core.install import brew_search
+from builtalready.core.result import FIRST_ROWS, Result
+from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
-from builtalready.sources import deps_dev, enrich, package_names
-
-Result = dict[str, Any]
-TOP = 10  # the rows a reader sees first
+from builtalready.sources import enrich
+from builtalready.sources.registries import deps_dev, package_names
 
 
 def apply(result: Result, depsdev: bool) -> None:
     """Little-used rows last inside their group (`use_order`). A row that this moves up into the
-    first rows gets the facts that `pipeline._score` gave the rows there (Scorecard, packages,
-    images); rows that were there already are not asked again. Then a formula's own row leaves
-    when a repository row installs with it (`packages.one_row`, which needs the final packages);
-    a row that this moves up gets the facts too, and the join looks again. Only rows that are
-    not little used move up in the order, and new facts can only add signs of use."""
+    first rows gets the facts that `scoring.add_scorecard_and_packages` gave the rows there
+    (Scorecard, packages, images); rows that were there already are not asked again. Then a
+    formula's own row leaves when a repository row installs with it (`brew_search.one_row`, which
+    needs the final packages); a row that this moves up gets the facts too, and the join looks
+    again. Only rows that are not little used move up in the order, and new facts can only add signs
+    of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     result["candidates"] = use_order.little_used_last(before, today)
     built = package_names.built_from()
@@ -29,7 +30,7 @@ def apply(result: Result, depsdev: bool) -> None:
         _read_live(result, before, today)
         if depsdev:
             _facts(result, before)
-        joined = packages.one_row(result["candidates"], built)
+        joined = brew_search.one_row(result["candidates"], built)
         if len(joined) == len(result["candidates"]):
             return
         before, result["candidates"] = result["candidates"], joined
@@ -58,16 +59,18 @@ def _facts(result: Result, before: list[Candidate]) -> None:
 
 
 def _read_live(result: Result, before: list[Candidate], today: date) -> None:
-    """A repo row that the order moved into the first `TOP` without a live read (it stood after
-    the rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
+    """A repo row that the order moved into the `FIRST_ROWS` without a live read (it stood after the
+    rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
     has not leaves and the order is made again, as the next row moves up."""
-    seen = {id(row) for row in before[:TOP]}
+    seen = {id(row) for row in before[:FIRST_ROWS]}
     while names := [
         row["name"]
-        for row in result["candidates"][:TOP]
-        if id(row) not in seen and parsing.is_repo(row["name"]) and not enrich.was_read(row["name"])
+        for row in result["candidates"][:FIRST_ROWS]
+        if id(row) not in seen
+        and candidate_rows.is_repo(row["name"])
+        and not enrich.was_read(row["name"])
     ]:
-        seen |= {id(row) for row in result["candidates"][:TOP]}
+        seen |= {id(row) for row in result["candidates"][:FIRST_ROWS]}
         enrich.refresh(result, names, first=0)
         result["candidates"] = use_order.little_used_last(result["candidates"], today)
 

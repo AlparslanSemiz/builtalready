@@ -14,7 +14,7 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 
-from builtalready.core import recipe_text
+from builtalready.core.texts import recipe_text
 from builtalready.infra.net import Unavailable
 
 OPEN_MAX = 256 << 20  # unpacked Debian file (bytes; Sources is about 60 MB)
@@ -35,7 +35,10 @@ ZIP_ERRORS = (
     struct.error,
 )
 ZIP_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
-EOCD, ZIP64_POSITION, CENTRAL = b"PK\x05\x06", b"PK\x06\x07", b"PK\x01\x02"
+# signatures of the zip records
+EOCD = b"PK\x05\x06"  # end of central directory
+ZIP64_POSITION = b"PK\x06\x07"  # where the Zip64 end record lies
+CENTRAL = b"PK\x01\x02"  # a header of the central directory
 
 
 def unpack(data: bytes, opener: "bz2.BZ2Decompressor | lzma.LZMADecompressor") -> str:

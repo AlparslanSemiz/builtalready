@@ -10,15 +10,19 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from builtalready.core import ranking
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate import NewsCandidate, NewsRepository
+from builtalready.core.candidate_rows import is_repo
+from builtalready.core.need import search_terms
+from builtalready.core.selection import ranking
 
 BODY = (  # GraphQL repository fields (the body for `github_batch.query`)
     "nameWithOwner description stargazerCount pushedAt createdAt isArchived isFork "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 10) { nodes { topic "
     "{ name } } } releases { totalCount } forkCount"
 )
-INFLATED_DAILY, INFLATED_AGE, FORK_RATIO = 100, 180, 50  # stars/day; days; stars per fork
+INFLATED_DAILY = 100  # stars per day
+INFLATED_AGE = 180  # days
+FORK_RATIO = 50  # stars per fork
 LIST = re.compile(
     r"\b(awesome|curated list|list of|tutorials?|course|homework|assignments?|lecture|"
     r"cheat ?sheets?|roadmap|interview questions|study notes|exercises)\b",
@@ -30,15 +34,15 @@ LIST_TOPICS = frozenset(
 )
 
 
-def _int(value: object) -> int:
+def _count(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _number(node: dict, name: str) -> int:
-    return _int((node.get(name) or {}).get("totalCount"))
+def _total_count(node: dict, name: str) -> int:
+    return _count((node.get(name) or {}).get("totalCount"))
 
 
-def candidate(node: dict) -> Candidate:
+def candidate(node: dict) -> NewsRepository:
     """Candidate from a GraphQL repository node (a missing field stays empty); `ValueError`
     if the repository name is malformed."""
     if not is_repo(name := node.get("nameWithOwner")):
@@ -54,15 +58,15 @@ def candidate(node: dict) -> Candidate:
         "description": description,
         "topics": topics,
         "text": " ".join([name, description, *topics]),
-        "stars": _int(node.get("stargazerCount")),
+        "stars": _count(node.get("stargazerCount")),
         "last_push": str(node.get("pushedAt") or "")[:10],
         "created": str(node.get("createdAt") or "")[:10],
         "license": ((node.get("licenseInfo") or {}).get("spdxId")) or "none",
         "language": (node.get("primaryLanguage") or {}).get("name") or "",
         "archived": bool(node.get("isArchived")),
         "fork": bool(node.get("isFork")),
-        "version": _number(node, "releases"),
-        "fork_count": _int(node.get("forkCount")),
+        "version": _total_count(node, "releases"),
+        "fork_count": _count(node.get("forkCount")),
     }
 
 
@@ -74,12 +78,12 @@ def days_ago(day: str, today: date) -> int | None:
         return None
 
 
-def fork_trace(candidate: Candidate) -> bool:
+def fork_trace(candidate: NewsRepository) -> bool:
     """Do the forks show use, compared with the stars (one fork per `FORK_RATIO` stars)?"""
     return candidate["fork_count"] * FORK_RATIO >= candidate["stars"]
 
 
-def is_inflated(candidate: Candidate, today: date) -> bool:
+def is_inflated(candidate: NewsRepository, today: date) -> bool:
     """A young repository (`INFLATED_AGE` days) with `INFLATED_DAILY`+ stars per day that lacks
     at least two of these traces: forks (one per `FORK_RATIO` stars), a release, a topic."""
     age = days_ago(candidate["created"], today)
@@ -88,7 +92,7 @@ def is_inflated(candidate: Candidate, today: date) -> bool:
     return sum((not fork_trace(candidate), not candidate["version"], not candidate["topics"])) >= 2
 
 
-def is_list(candidate: Candidate) -> bool:
+def is_list(candidate: NewsRepository) -> bool:
     """A list, course or homework repository: `LIST` matches its name or description (also
     awesome-x), or one of its topics is in `LIST_TOPICS`."""
     return bool(
@@ -97,9 +101,9 @@ def is_list(candidate: Candidate) -> bool:
     )
 
 
-def reason_of(candidate: Candidate, today: date) -> str | None:
+def reason_of(candidate: NewsRepository, today: date) -> str | None:
     """Reason for rejection (the first rule that holds) or None (the repository stays)."""
-    rules = (
+    checks = (
         ("fork", candidate["fork"]),
         ("archived", candidate["archived"]),
         ("no description", not candidate["description"]),
@@ -107,10 +111,10 @@ def reason_of(candidate: Candidate, today: date) -> str | None:
         ("list or course repository", is_list(candidate)),
         ("possibly inflated stars", is_inflated(candidate, today)),
     )
-    return next((name for name, holds in rules if holds), None)
+    return next((name for name, holds in checks if holds), None)
 
 
-def score(candidate: Candidate, source_count: int, today: date) -> float:
+def score(candidate: NewsRepository, source_count: int, today: date) -> float:
     """Independent sources x content (description of 5+ words, topic, language) x quality (known
     license, a release, fork trace) x recency (last push: 30 days 1, 180 days 0.75, then 0.5) x
     newness (1 up to 30 days after creation, falling to 0.5 at one year)."""
@@ -124,8 +128,14 @@ def score(candidate: Candidate, source_count: int, today: date) -> float:
         candidate["version"] > 0,
         fork_trace(candidate),
     )
-    push, age = days_ago(candidate["last_push"], today), days_ago(candidate["created"], today)
-    current = 0.5 if push is None or push > 180 else 0.75 if push > 30 else 1.0
+    push = days_ago(candidate["last_push"], today)
+    if push is None or push > 180:
+        current = 0.5
+    elif push > 30:
+        current = 0.75
+    else:
+        current = 1.0
+    age = days_ago(candidate["created"], today)
     new = 0.5 if age is None else max(0.5, 1 - 0.5 * max(0, age - 30) / 335)
     sources_factor = 1 + 0.5 * (source_count - 1)
     return (
@@ -137,14 +147,16 @@ def score(candidate: Candidate, source_count: int, today: date) -> float:
     )
 
 
-def rank_all(candidates: Iterable[Candidate], today: date) -> list[Candidate]:
+def rank_all(candidates: Iterable[NewsCandidate], today: date) -> list[NewsCandidate]:
     """Sort by score, highest first (the score is stored in the candidate); stars break ties."""
     for candidate in candidates:
         candidate["score"] = round(score(candidate, len(candidate["sources"]), today), 3)
-    return sorted(candidates, key=lambda candidate: (-candidate["score"], -candidate["stars"]))
+    return sorted(
+        candidates, key=lambda candidate: (-candidate.get("score", 0.0), -candidate["stars"])
+    )
 
 
-def _full(candidate: Candidate, groups: list[set[str]]) -> bool:
+def _matches_all_terms(candidate: NewsRepository, groups: list[set[str]]) -> bool:
     in_name = len(groups) > 1 or any(
         term in candidate["name"].lower() for group in groups for term in group
     )
@@ -152,17 +164,17 @@ def _full(candidate: Candidate, groups: list[set[str]]) -> bool:
 
 
 def relevant_to(
-    candidates: Sequence[Candidate],
+    candidates: Sequence[NewsRepository],
     in_house: Iterable[dict[str, Any]],
-    dictionary: ranking.Dictionary,
+    dictionary: search_terms.Dictionary,
 ) -> list[dict[str, str]]:
     """Repositories whose name, description or topics contain all terms of a stored
     `[[in_house]]` query (for a one-term query the term must be in the name too):
-    `{in_house, query, name, url}`."""
+    `{in_house, query, name, url}`, once per repository and in-house part."""
     found = []
     for tool in in_house:
         for query in tool["queries"]:
-            groups = ranking.term_groups(query, dictionary)
+            groups = search_terms.term_groups(query, dictionary)
             found += [
                 {
                     "in_house": tool["name"],
@@ -171,6 +183,6 @@ def relevant_to(
                     "url": candidate["url"],
                 }
                 for candidate in candidates
-                if groups and _full(candidate, groups)
+                if groups and _matches_all_terms(candidate, groups)
             ]
-    return list({hit["name"]: hit for hit in found}.values())
+    return list({(hit["in_house"], hit["name"]): hit for hit in found}.values())

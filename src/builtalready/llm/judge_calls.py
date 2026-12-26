@@ -8,36 +8,41 @@ in an empty temp dir, model `BUILTALREADY_JUDGE_MODEL` (default sonnet), time bo
 import functools
 import os
 from collections.abc import Callable, Iterable
-from typing import Any
 
+from builtalready.core.result import Result
 from builtalready.infra import concurrency
-from builtalready.llm import calls, routing
+from builtalready.llm import calls, failures, routing
 
-VERSION, TIMEOUT = "2", 90
-ADAPTER, MODEL = "BUILTALREADY_JUDGE_FAMILY", "BUILTALREADY_JUDGE_MODEL"
+VERSION = "2"  # part of the cache key; bump when the prompt changes
+TIMEOUT = 90  # seconds per call
+# environment variables
+ADAPTER = "BUILTALREADY_JUDGE_FAMILY"
+MODEL = "BUILTALREADY_JUDGE_MODEL"
 Asker = Callable[[str], dict]
-OPPOSITE = routing.OPPOSITE
 SEARCHER = "codex"  # first family of the suggestion step (the searcher if unknown)
 
 
 def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     """(families in order, Claude model). `BUILTALREADY_JUDGE_FAMILY` (codex | claude) means only
-    that one; otherwise `routing.in_order("judge", searcher)`: the searcher's opposite first,
-    then the other. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or sonnet."""
+    that one; otherwise `routing.in_order("judge", searcher)`: a family that did not
+    search first. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or the
+    default of the other calls."""
     choice = os.environ.get(ADAPTER)
     families = (
-        (choice,) if choice in OPPOSITE else routing.in_order("judge", set(searcher) or {SEARCHER})
+        (choice,)
+        if choice in routing.JUDGE
+        else routing.in_order("judge", set(searcher) or {SEARCHER})
     )
-    return families, os.environ.get(MODEL) or "sonnet"
+    return families, os.environ.get(MODEL) or calls.CLAUDE_MODEL
 
 
-def searchers(result: dict[str, Any]) -> set[str]:
+def searchers(result: Result) -> set[str]:
     """The searching families: those that answered the web search, else the suggestion
     family (`SEARCHER` if unknown)."""
     if web := (result.get("web") or {}).get("family"):
         return set(web.split("+"))
     suggestion = (result.get("models") or {}).get("suggestion")
-    return {suggestion if suggestion in OPPOSITE else SEARCHER}
+    return {suggestion if suggestion in routing.JUDGE else SEARCHER}
 
 
 def _model(family: str, model: str) -> str:
@@ -50,7 +55,7 @@ def ask_judges(
     """The judge's answer, model and note. Chunks run together, each through
     `calls.ask_family` (a given `ask` replaces only the first family). Candidates of a chunk
     that failed for good stay unjudged (`verdict.coverage` sees it); if all fail,
-    `ModelUnavailable`."""
+    `calls.ModelUnavailable`."""
     families, model = adapter(searcher)
 
     def chunk(prompt: str) -> calls.Answer:
@@ -83,21 +88,29 @@ def _ask_twice(
     """The answers and the failure notes of all chunks, asked together. If some answered and some
     failed, the failure usually passes (an overloaded server): those are asked once more, except
     after a used-up time box."""
+    answers, failed, again = _ask_together(prompts, chunk)
+    if answers and again:
+        more, more_failed, _ = _ask_together(again, chunk)
+        answers, failed = answers + more, failed + more_failed
+    return answers, failed
+
+
+def _ask_together(
+    prompts: list[str], chunk: Callable[[str], calls.Answer]
+) -> tuple[list[calls.Answer], list[str], list[str]]:
+    """One round: (answers, failure notes, prompts worth asking again)."""
     answers: list[calls.Answer] = []
     failed: list[str] = []
-    for _ in range(2):
-        futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
-        again = []
-        for text, future in zip(prompts, futures, strict=True):
-            try:
-                answers.append(future.result())
-            except calls.ModelUnavailable as error:
-                failed.append(str(error))
-                again += [text] * ("time box" not in str(error))
-        prompts = again
-        if not answers or not prompts:
-            break
-    return answers, failed
+    again: list[str] = []
+    futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
+    for text, future in zip(prompts, futures, strict=True):
+        try:
+            answers.append(future.result())
+        except calls.ModelUnavailable as error:
+            failed.append(str(error))
+            if failures.TIME_BOX not in str(error):
+                again.append(text)
+    return answers, failed, again
 
 
 def _question(prompt: str, family: str, model: str) -> calls.Question:
@@ -106,5 +119,5 @@ def _question(prompt: str, family: str, model: str) -> calls.Question:
 
 def asker(family: str, model: str, seconds: float | None = None) -> Asker:
     """The family's one-question function for the `judge` schema (`calls.asker`); time box
-    `seconds`, else `TIMEOUT` (the second look uses `SECOND_TIMEOUT`)."""
+    `seconds`, else `TIMEOUT` (the second look passes its own)."""
     return calls.asker(family, "judge", seconds or TIMEOUT, model)

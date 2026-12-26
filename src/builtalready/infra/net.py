@@ -3,7 +3,6 @@ Every failure becomes `Unavailable`; no value is made up. No shell is opened: `g
 through `builtalready.infra.github_cli`, with a list of arguments."""
 
 import contextlib
-import dataclasses
 import functools
 import http.client
 import json
@@ -17,67 +16,47 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from builtalready.core.parsing import well_formed
+from builtalready.core.safe_text import well_formed
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
+from builtalready.infra.net_errors import (
+    FORMAT_ERRORS,
+    REJECTED,
+    Http,
+    NotApplicable,
+    Unavailable,
+    is_quota,
+)
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
-DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
+DEFAULT_TIMEOUT = 20  # seconds
+BODY_MAX = 2 * 1024 * 1024  # bytes (a larger response fails)
 # Seconds per request in total (connect, headers and body; +1 s for each MB of the body limit).
 # Every socket read is limited by the time left, so a server that drips bytes cannot hold the run.
-REQUEST_TIMEOUT, CHUNK = 30, 64 * 1024
+REQUEST_TIMEOUT = 30
+CHUNK = 64 * 1024  # bytes per read
 CONCURRENCY_MAX = 8  # most requests at once (GitHub's secondary limit punishes bursts)
 CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name
-HOLDER = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
-LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
+SLOT_HELD = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
+TIME_LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
 
 
-@dataclasses.dataclass(frozen=True)
-class Http:
-    """The core of an HTTP error response: status code, quota headers (lower case) and a bounded
-    body message (stderr on the `gh` path). Quota and rejection decisions read this, not text."""
-
-    state: int | None = None
-    headers: dict[str, str] = dataclasses.field(default_factory=dict)
-    message: str = ""
-
-
-class Unavailable(Exception):
-    """The source could not be reached or its answer could not be parsed. `wait` is the server's
-    Retry-After in seconds; `http` is the core of the HTTP error, if there was one (`Http`)."""
-
-    def __init__(
-        self, message: str, retry_after: float | None = None, core: Http | None = None
-    ) -> None:
-        super().__init__(message)
-        self.wait, self.http = retry_after, core or Http()
-
-
-class NotApplicable(Unavailable):
-    """The source did not accept this query (HTTP 400 or 422, for example npm search text over 64
-    characters): it counts as not applicable for this query; the question stays measurable."""
-
-
-REJECTED = (400, 422)  # HTTP statuses: the source did not accept the query (`NotApplicable`)
 QUOTA_HEADERS = ("retry-after", "x-ratelimit-remaining", "x-ratelimit-reset")
 ERROR_BODY = 300  # bytes read from an HTTP error body (for the quota message)
-
-# The JSON is valid but not in the expected shape.
-FORMAT_ERRORS = (KeyError, TypeError, AttributeError, ValueError)
 
 
 def fetch(
     url: str,
     headers: dict[str, str] | None = None,
-    max_: int = BODY_MAX,
+    size_max: int = BODY_MAX,
     permission: Callable[[], None] | None = None,
 ) -> str:
-    """Keyless HTTPS GET; returns the body as text. Every error and a body over `max_` bytes is
+    """Keyless HTTPS GET; returns the body as text. Every error and a body over `size_max` bytes is
     `Unavailable` (a large download, such as the Homebrew index, raises the limit on purpose).
     `permission` (the search quota) is called after the slot is taken, just before sending."""
     try:
-        return fetch_bytes(url, headers, max_, permission).decode("utf-8")
+        return fetch_bytes(url, headers, size_max, permission).decode("utf-8")
     except UnicodeDecodeError as error:
         raise Unavailable("the response is not UTF-8") from error
 
@@ -85,7 +64,7 @@ def fetch(
 def fetch_bytes(
     url: str,
     headers: dict[str, str] | None = None,
-    max_: int = BODY_MAX,
+    size_max: int = BODY_MAX,
     permission: Callable[[], None] | None = None,
 ) -> bytes:
     """`fetch` with the raw body (for example a compressed archive); same limits and errors."""
@@ -97,17 +76,17 @@ def fetch_bytes(
         with in_turn():  # the permission and the time limit start after the wait for a slot
             if permission:
                 permission()
-            seconds = getattr(LIMIT, "value", None) or REQUEST_TIMEOUT + max_ / (1 << 20)
+            seconds = getattr(TIME_LIMIT, "value", None) or REQUEST_TIMEOUT + size_max / (1 << 20)
             deadline = time.monotonic() + seconds
             DEADLINE.value = deadline
             with OPENER.open(request, timeout=min(DEFAULT_TIMEOUT, seconds)) as answer:
-                body = _timed_read(answer, max_, deadline)
+                body = _timed_read(answer, size_max, deadline)
     except TimeoutError as error:
         raise Unavailable("timed out") from error
     except (OSError, ValueError, http.client.HTTPException) as error:  # including IncompleteRead
         raise _request_error(error) from error
-    if len(body) > max_:
-        raise Unavailable(f"the response exceeds {max_} bytes")
+    if len(body) > size_max:
+        raise Unavailable(f"the response exceeds {size_max} bytes")
     return body
 
 
@@ -115,11 +94,11 @@ def fetch_bytes(
 def time_limit(seconds: float) -> Iterator[None]:
     """The requests of this thread in the block take at most `seconds` each (a caller with a
     deadline), counted from the moment the request has its slot."""
-    LIMIT.value = seconds
+    TIME_LIMIT.value = seconds
     try:
         yield
     finally:
-        LIMIT.value = None
+        TIME_LIMIT.value = None
 
 
 def _request_error(error: BaseException) -> Unavailable:
@@ -147,30 +126,18 @@ def _retry_after(error: BaseException) -> float | None:
     return float(value) if value and str(value).strip().isdigit() else None
 
 
-def _is_quota(path: str, error: Unavailable) -> bool:
-    """Whether the error is a quota error (from the HTTP status and message, `Http`). On every
-    path: 429 and the secondary limit (403 with Retry-After or "secondary rate limit"). On
-    search: 403 "rate limit" (the primary quota too)."""
-    info, message = error.http, error.http.message.lower()
-    if info.state == 429:
-        return True
-    secondary = "secondary rate limit" in message or "retry-after" in info.headers
-    search = path.startswith("search/") and "rate limit" in message
-    return info.state == 403 and (secondary or search)
-
-
-def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
+def _timed_read(answer: Any, size_max: int, deadline: float) -> bytes:  # a readable HTTP response
     """Read the body in chunks (`read1`: one socket read, as much as has arrived), at most
-    `max_` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
+    `size_max` + 1 bytes. `Unavailable` if `deadline` (monotonic) passes or the connection closes
     before the announced length (`read1` does not raise IncompleteRead then)."""
     chunks, size = [], 0
     read = getattr(answer, "read1", answer.read)
-    while size <= max_ and (chunk := read(min(CHUNK, max_ + 1 - size))):
+    while size <= size_max and (chunk := read(min(CHUNK, size_max + 1 - size))):
         chunks.append(chunk)
         size += len(chunk)
         if time.monotonic() > deadline:
             raise Unavailable("timed out (while reading the body)")
-    if size <= max_ and (left := getattr(answer, "length", None)):
+    if size <= size_max and (left := getattr(answer, "length", None)):
         raise Unavailable(f"the connection closed {left} bytes before the end of the body")
     return b"".join(chunks)
 
@@ -179,8 +146,9 @@ def github(path: str, param: dict[str, str | int] | None = None, raw: bool = Fal
     """GitHub REST GET: through `gh` if it is installed (logged in, higher rate limit), else
     keyless. A search call takes a unit of the search quota first (`github_quota.take_slot`), so
     concurrent calls take turns. If the quota is exceeded anyway (another process may use the
-    same identity; 429 and the secondary limit on every path), it waits for Retry-After (at
-    most `QUOTA_CAP`) or `QUOTA_WAIT` and tries once more. A quota wait beyond the budget of the
+    same identity; 429 and the secondary limit on every path), it tries once more: a search call
+    after the window has renewed (`_window_known`), any other after Retry-After (at most
+    `github_quota.QUOTA_CAP`) or `github_quota.QUOTA_WAIT`. A quota wait beyond the budget of the
     run (`github_quota.limited_waits`) is `Unavailable` at once."""
     try:
         return _with_retry(path, param or {}, raw)
@@ -192,8 +160,10 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     try:
         return _github(path, param, raw)
     except Unavailable as error:
-        if not _is_quota(path, error):
+        if not is_quota(path, error):
             raise
+        if (answer := _after_reset(path, param, raw, error)) is not None:
+            return answer
         seconds = github_quota.QUOTA_WAIT if error.wait is None else error.wait
     seconds = min(github_quota.QUOTA_CAP, seconds)
     github_quota.wait_for_quota(seconds)  # first: a refused wait leaves the known reset time
@@ -202,11 +172,42 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     return _github(path, param, raw)
 
 
+def _after_reset(
+    path: str, param: dict[str, str | int], raw: bool, error: Unavailable
+) -> str | None:
+    """The second try of a search call whose reset time is known (`github_quota.take_slot`
+    waits for it, once for all threads); None if it is not known, or if the server refuses again."""
+    if not _window_known(path, error):
+        return None
+    try:
+        return _github(path, param, raw)
+    except Unavailable as again:  # refused although calls seemed to be left
+        if not is_quota(path, again):
+            raise
+        return None
+
+
+def _window_known(path: str, error: Unavailable) -> bool:
+    """After a search call that found the quota (not the secondary limit) used up by another
+    process: read the quota again, and tell whether its reset time is known. `gh` passes on no
+    headers, so the error itself does not say when the window renews. The slot comes before the
+    lock, as in `_github`: the other way round, threads that hold every slot and wait for the
+    lock would block the read for good."""
+    if not path.startswith("search/") or error.wait is not None:
+        return False
+    if "secondary" in error.http.message.lower():
+        return False
+    with in_turn(), github_quota.SEARCH_LOCK:
+        if github_quota.SEARCH.remaining != 0 or time.time() >= github_quota.SEARCH.reset:
+            _read_quota()  # else another thread of this run has just read it
+        return github_quota.SEARCH.remaining is not None
+
+
 def _read_quota() -> None:
     """Read the search quota from the server (`rate_limit` does not count against it). If that
     fails, the quota is unknown for a minute: after an answer in the wrong shape calls wait
-    `SEARCH_INTERVAL` apart; after a network or server error they do not wait (the searches
-    will probably fail too)."""
+    `github_quota.SEARCH_INTERVAL` apart; after a network or server error they do not wait (the
+    searches will probably fail too)."""
     search = github_quota.SEARCH
     try:
         found = read_json(_github("rate_limit", {}, False))["resources"]["search"]
@@ -222,15 +223,15 @@ def _read_quota() -> None:
 def in_turn() -> Iterator[None]:
     """Take a slot of `CONCURRENCY`. A thread that already holds one does not take another, so
     the quota read inside `permission` cannot deadlock."""
-    if getattr(HOLDER, "held", False):
+    if getattr(SLOT_HELD, "value", False):
         yield
         return
     with CONCURRENCY:
-        HOLDER.held = True
+        SLOT_HELD.value = True
         try:
             yield
         finally:
-            HOLDER.held = False
+            SLOT_HELD.value = False
 
 
 def _github(path: str, param: dict[str, str | int], raw: bool) -> str:
@@ -290,3 +291,12 @@ def read_json(text: str, kind: type = dict) -> Any:  # the caller checks the sha
     if not isinstance(data, kind):
         raise Unavailable("unexpected response format")
     return data
+
+
+def read_list(text: str, field: str) -> list[Any]:
+    """The list under `field` of a JSON answer. Without it the service said something else (an
+    error in a 200 answer, a new format): `Unavailable`, for "could not look" is not "none"."""
+    found = read_json(text).get(field)
+    if not isinstance(found, list):
+        raise Unavailable(f"unexpected response format: no list `{field}`")
+    return found

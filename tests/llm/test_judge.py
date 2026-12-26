@@ -6,16 +6,20 @@ environment; the table shows a verdict line and a judge column."""
 import json
 import re
 import threading
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import judging, render, spec_rules
+from builtalready.core.judgment import judging
+from builtalready.core.need import spec_rules
+from builtalready.core.result import incomplete_reasons
+from builtalready.core.view import render
 from builtalready.infra import json_schema, net
-from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
-from builtalready.search import channels, pipeline, slots
-from builtalready.sources import search_budget
+from builtalready.llm import calls, claude_cli, expansion, judge, judge_calls, need_spec
+from builtalready.search import channels, one_query, pipeline, slots
+from builtalready.sources.github import search_budget
+from tests import factories
 from tests.platforms import CHILD_ENV
 
 SPEC = spec_rules.merge(
@@ -27,25 +31,17 @@ ANSWER = {"items": []}
 
 def result() -> dict[str, Any]:
     candidates = [
-        {
-            "name": name,
-            "url": f"https://github.com/{name}",
-            "description": "markdown linter",
-            "stars": 50,
-            "sources": ["hn"],
-        }
+        factories.candidate(name, description="markdown linter", stars=50, sources=["hn"])
         for name in ("o/node", "o/good")
     ]
-    return {
-        "query": "markdown linter please",
-        "candidates": candidates,
-        "spec": SPEC,
-        "sources_checked": ["github-search", "model"],
-        "unavailable": {},
-        "not_applicable": {},
-        "registry_matches": [],
-        "name_guesses": {"given": ["o/good"], "found": ["o/good"]},
-    }
+    made = factories.result(
+        *candidates,
+        query="markdown linter please",
+        spec=SPEC,
+        sources_checked=["github-search", "model"],
+        name_guesses={"given": ["o/good"], "found": ["o/good"]},
+    )
+    return cast("dict[str, Any]", made)  # tests change it freely
 
 
 @pytest.fixture
@@ -57,7 +53,7 @@ def judged(with_model, monkeypatch):
         read.append(path)
         return "# node\nUses Node.js runtime." if "o/node" in path else "# good\nA markdown linter."
 
-    monkeypatch.setattr(pipeline.remote_search, "github", gh)
+    monkeypatch.setattr(one_query.remote_search, "github", gh)
     return read
 
 
@@ -95,7 +91,7 @@ def test_failed_judge_keeps_order_gives_no_verdict_and_the_result_is_incomplete(
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
     assert s["judge"] == {"verdict": None, "reason": "judge unavailable: claude: codex 3"}
     assert s["models"] == {"judge": "-", "failed": {"judge": "claude: codex 3"}}
-    assert render.incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
+    assert incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
     table = find.table(s)
     assert "Verdict: none (judge unavailable" in table and "| judge |" in table
     nothing = result() | {"candidates": [], "name_guesses": {"given": [], "found": []}}
@@ -139,6 +135,13 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
     assert "secret" not in str(error.value)
     monkeypatch.setenv(judge_calls.ADAPTER, "other")
     assert judge_calls.adapter()[0] == ("claude", "codex")  # unknown: opposite of the searcher
+
+
+def test_the_default_model_of_the_judge_is_set_in_one_place(monkeypatch):
+    """The bundled settings file named a default model that no call used."""
+    monkeypatch.delenv(judge_calls.MODEL, raising=False)
+    monkeypatch.setattr(calls, "CLAUDE_MODEL", "haiku")
+    assert judge_calls.adapter()[1] == "haiku"
 
 
 def test_scan_calls_the_judge_only_with_the_key_and_the_model_on(empty_network, monkeypatch):
@@ -206,10 +209,10 @@ def test_name_guess_outside_catalog_is_verified_and_404_is_no_gap(with_model, mo
                                "stargazers_count": 300, "archived": name == "o/old",
                                "fork": False})  # fmt: skip
         if path == "repos/o/quota":
-            raise pipeline.Unavailable("HTTP", None, net.Http(503))
-        raise pipeline.Unavailable("gh: Not Found", None, net.Http(404))
+            raise net.Unavailable("HTTP", None, net.Http(503))
+        raise net.Unavailable("gh: Not Found", None, net.Http(404))
 
-    monkeypatch.setattr(pipeline.remote_search, "read_github", read_github)
+    monkeypatch.setattr(one_query.remote_search, "read_github", read_github)
     s = result()
     s["name_guesses"] = {
         "given": ["o/good", "o/real", "o/made-up", "only-name"],
@@ -248,12 +251,27 @@ def test_unreadable_readme_counts_but_404_does_not(monkeypatch):
     def read_github(path, param=None, raw=False):
         state = {"repos/o/missing/readme": 404, "repos/o/quota/readme": 503}.get(path)
         if state:
-            raise pipeline.Unavailable("HTTP", None, net.Http(state))
+            raise net.Unavailable("HTTP", None, net.Http(state))
         return "# ok\nfine"
 
-    monkeypatch.setattr(pipeline.remote_search, "read_github", read_github)
+    monkeypatch.setattr(one_query.remote_search, "read_github", read_github)
     candidates = [{"name": a} for a in ("o/missing", "o/quota", "o/ok", "only-name")]
     assert judge.read_readmes(candidates) == 1 and candidates[2]["judge_readme"] == "ok fine"
+
+
+def test_a_name_guess_that_github_did_not_answer_for_breaks_the_coverage(judged, monkeypatch):
+    """One of three guesses could not be read, two are made up; two candidates are in the pool."""
+
+    def gh(path, param=None, raw=False):
+        if path.endswith("/readme"):
+            return "# x\nA markdown linter."
+        raise net.Unavailable("HTTP", None, net.Http(503 if path == "repos/o/quota" else 404))
+
+    monkeypatch.setattr(one_query.remote_search, "github", gh)
+    s = result()
+    s["name_guesses"] = {"given": ["o/quota", "o/made-up", "o/too"], "found": []}
+    judge.evaluate(s, lambda _prompt: ANSWER)
+    assert "unreadable: 1/5 (README or suggested name)" in s["judge"]["incomplete"]
 
 
 def test_pool_chunks_run_at_once_each_candidate_once_failed_chunk_stays_unjudged(
@@ -291,7 +309,7 @@ def test_pool_chunks_run_at_once_each_candidate_once_failed_chunk_stays_unjudged
     judge.evaluate(s, one_fails)
     assert s["judge"]["coverage"]["judged"] == 24
     assert s["models"]["failed"]["judge"] == "claude: timed out"
-    assert render.incomplete_reasons(s) == ["judge 24/25"]
+    assert incomplete_reasons(s) == ["judge 24/25"]
 
 
 @pytest.mark.parametrize(("message", "judged_names"), [("claude 1", 25), ("time box used up", 24)])
@@ -316,10 +334,24 @@ def test_a_chunk_that_fails_while_others_answer_is_asked_once_more(
     assert s["judge"]["coverage"]["judged"] == judged_names
 
 
+def test_nobody_is_asked_again_when_every_chunk_failed(judged):
+    """Then the family is down: a second round would only double the wait."""
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        raise expansion.ModelUnavailable("claude 1")
+
+    s = result()
+    s["candidates"] = [factories.candidate(f"o/e{i}") for i in range(judge.CHUNK + 1)]
+    judge.evaluate(s, ask)
+    assert len(asked) == 2 and s["judge"]["verdict"] is None
+
+
 def test_every_id_of_the_largest_pool_fits_the_schema():
     """The largest pool (main list, name guesses, web, neighbours, extra channels) stays within
     the schema's id limit; otherwise the schema would reject that chunk's whole answer."""
-    max_ = (
+    largest_id = (
         judging.POOL
         + 8
         + judge.WEB_POOL
@@ -327,13 +359,13 @@ def test_every_id_of_the_largest_pool_fits_the_schema():
         + channels.POOL_MAX
     )
     validate = json_schema.validator("judge")
-    assert not validate({"items": [{"id": max_, "checks": [], "why": "x"}]})
+    assert not validate({"items": [{"id": largest_id, "checks": [], "why": "x"}]})
 
 
 def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypatch):
     repo = {"full_name": "o/good", "html_url": "https://github.com/o/good", "stargazers_count": 50,
             "fork": False}  # fmt: skip
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: json.dumps(repo))
     s: dict[str, Any] = result() | {"name_guesses": {"given": ["old/good"], "found": []}}
     assert judge.name_guesses(s) == (["o/good"], 0, 0)
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
@@ -342,7 +374,7 @@ def test_guess_by_old_name_does_not_add_a_listed_repo_twice(with_model, monkeypa
 
 
 def test_the_judge_does_not_read_again_what_the_first_check_answered(with_model, monkeypatch):
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: pytest.fail("read"))
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: pytest.fail("read"))
     guesses = {"given": ["o/gone", "o/small"], "found": [], "checked": ["o/gone", "o/small"]}
     assert judge.name_guesses(result() | {"name_guesses": guesses}) == ([], 0, 0)
 
@@ -351,7 +383,7 @@ def test_limitation_at_the_end_of_the_readme_reaches_the_prompt(with_model, monk
     long = (
         "# x\n" + "A markdown linter for everyone. " * 60 + "\n\nHTML is not supported here at all."
     )
-    monkeypatch.setattr(pipeline.remote_search, "read_github", lambda *a, **k: long)
+    monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: long)
     candidates: list[dict[str, Any]] = [{"name": "o/x", "description": "x"}]
     assert judge.read_readmes(candidates) == 0
     assert judging.candidate_data(candidates[0])["readme"].endswith(

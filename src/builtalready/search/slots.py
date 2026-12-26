@@ -1,32 +1,39 @@
-"""Add the extra channels to the product (single gate `add`, called by `pipeline.scan`).
+"""Adds the extra channels to the result (one gate, `add_channel_candidates`, called by
+`pipeline.scan`).
 
-The single slot rule (`channels.QUOTA`: fresh catalog 1, hub index 2) puts candidates into the
-last places of the first 10 rows and leaves the first 3 alone. Only a candidate that is verified
-live enters a slot (by the rules of the product, `enrich`: a 404 drops it; the archived and stale
-notes are made in `registry_match.mark`; a new name that the check returns is deduplicated
-again), or a row that is already further down moves up. At most `TO_VERIFY` live reads per
-query, concurrent within a round. A candidate that was examined but could not be verified
-(network, quota) and a non-GitHub candidate get a separate line under the table. Channel
-candidates carry `extra_channel`: the incompleteness of the result is judged on the list before
-the extra channels (`render.incomplete_reasons`). In a judged or deep run the channel candidates
-(`channels.into_pool`) and the hub neighbors (`add_neighbors`) also go to the judge pool, and in
-a deep run the embeddings channel too. With the hub index off (`hub_index.is_enabled`), without
-the channel files or without the embeddings package, the result equals one without extra
-channels."""
+- Places (`channels.QUOTA`: fresh catalog 1, hub index 2): the last ones of the first 10 rows; the
+  first 3 rows do not change. A slot goes only to a candidate that is verified live, or to a row
+  that is already further down and moves up.
+- Verification (`live_check`): at most `TO_VERIFY` live reads per query, concurrent within a round.
+  A 404 drops the candidate, and a new name that the check returns is deduplicated again. The
+  archived and stale notes are made in `own_registry_match.mark`.
+- A candidate that could not be verified (network, quota) and one outside GitHub get a separate line
+  under the table.
+- In a judged or deep run the channel candidates (`channels.into_pool`) and the hub neighbors
+  (`add_neighbors`) also go to the judge pool, in a deep run those of the embeddings channel too.
 
-import contextlib
+Channel candidates carry `extra_channel`: whether the result is incomplete is judged on the list
+before the extra channels (`result.incomplete_reasons`). With the hub index off
+(`hub_index.is_enabled`), without the channel files or without the embeddings package, the result
+equals one without extra channels."""
+
 from collections.abc import Sequence
-from typing import Any, Literal, NamedTuple
+from typing import Literal, NamedTuple
 
-from builtalready.core import hub_text
-from builtalready.core.parsing import Candidate, empty_candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.output_types import Unverified
+from builtalready.core.result import Result
+from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
-from builtalready.sources import catalog, enrich, hub_index
+from builtalready.search.live_check import Verification
+from builtalready.sources.local import catalog, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table
-NEIGHBORS_OF_TOP, NEIGHBORS_PER = 2, 3  # leading candidates with neighbors; neighbors per candidate
+NEIGHBORS_OF_TOP = 2  # leading candidates that get neighbors
+NEIGHBORS_PER = 3  # neighbors per candidate
 # pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
 Mode = Literal["", "pool", "deep", "check"]
 
@@ -39,7 +46,7 @@ class Prepared(NamedTuple):
 
     lists: dict[str, list[Candidate]]
     selected: list[Candidate]
-    unverified: list[dict[str, str]]
+    unverified: list[Unverified]
     notes: dict[str, str]
     absent: list[str]
     alias: dict[str, set[str]]
@@ -53,59 +60,6 @@ def identity(candidate: Candidate) -> str:
     return (
         candidate["name"].lower() if is_repo(candidate["name"]) else hub_text.key(candidate["url"])
     )
-
-
-class Verification:
-    """Live verification of one query (at most `max_` reads): old name (lower case) -> verified
-    candidate (name and link as GitHub returns them; `old_name` if it moved) or None (404,
-    unreadable or budget used up)."""
-
-    def __init__(self, limit: int = TO_VERIFY) -> None:
-        self.max_ = limit
-        self.result: dict[str, Candidate | None] = {}
-        self.unreadable: set[str] = set()
-        self.notes: dict[str, str] = {}
-        self.absent: list[str] = []
-        self.alias: dict[str, set[str]] = {}
-
-    def verify(self, candidates: list[Candidate]) -> None:
-        """Read the candidates within the budget concurrently (`enrich.enrich_all`); the rest
-        drops without being examined."""
-        remaining = max(0, self.max_ - len(self.result))
-        examined = {candidate["name"].lower(): candidate for candidate in candidates[:remaining]}
-        live = {old: candidate | {"stars": "?"} for old, candidate in examined.items()}
-        self.result |= dict.fromkeys((candidate["name"].lower() for candidate in candidates), None)
-        self.absent += enrich.enrich_all(live, self.notes)
-        for old, candidate in live.items():
-            if not isinstance(candidate["stars"], int):
-                self.unreadable.add(old)
-                continue
-            # live metrics came: the stale catalog value is not needed
-            candidate.pop("catalog", None)
-            if candidate["name"].lower() != old:
-                candidate["old_name"] = old
-                self.alias.setdefault(candidate["name"].lower(), set()).add(old)
-            self.result[old] = candidate
-
-    def verified_names(self) -> set[str]:
-        """Lower-case (new) names of the verified candidates."""
-        return {candidate["name"].lower() for candidate in self.result.values() if candidate}
-
-    def apply(self, candidates: list[Candidate], slot: bool, listed: set[str]) -> list[Candidate]:
-        """A channel list after verification: an examined candidate in its verified form or
-        dropped, the same name once. With `slot`, a non-GitHub candidate that is not in the
-        list drops too, because it cannot be verified."""
-        output, names = [], set()
-        for candidate in candidates:
-            examined = candidate["name"].lower() in self.result
-            verified = self.result[candidate["name"].lower()] if examined else candidate
-            unverifiable = (
-                slot and not is_repo(candidate["name"]) and candidate["name"].lower() not in listed
-            )
-            if verified and not unverifiable and verified["name"].lower() not in names:
-                names.add(verified["name"].lower())
-                output.append(verified)
-        return output
 
 
 def _select(
@@ -146,7 +100,8 @@ def prepare(
     product (only read). The lists of the other queries (`others`) only go to the pool."""
     found, not_applicable = scanned
     lists = _tagged(found)
-    listed, verification = {candidate["name"].lower() for candidate in candidates}, Verification()
+    listed = {candidate["name"].lower() for candidate in candidates}
+    verification = Verification(TO_VERIFY)
     top = {candidate["name"].lower() for candidate in candidates[: channels.FIRST]}
     selected = _select(top, listed, lists, verification)
     visible = _visible(lists, verification, {identity(candidate) for candidate in candidates})
@@ -166,7 +121,7 @@ def prepare(
 def _tagged(found: prescan.Lists) -> prescan.Lists:
     """Channel candidates carry `extra_channel` (see the module text)."""
     return {
-        channel: [candidate | {"extra_channel": True} for candidate in channel_list]
+        channel: [{**candidate, "extra_channel": True} for candidate in channel_list]
         for channel, channel_list in found.items()
     }
 
@@ -187,19 +142,21 @@ def _for_pool(lists: prescan.Lists, verification: Verification, listed: set[str]
 
 def _visible(
     lists: dict[str, list[Candidate]], verification: Verification, identities: set[str]
-) -> list[dict[str, str]]:
+) -> list[Unverified]:
     """Per channel, up to the last examined candidate: GitHub repositories that could not be
     verified (without a link, because a link only comes from the verification) and non-GitHub
     candidates that are not in the list (only with a safe `https` link, `hub_text.safe_address`);
     at most `UNSEEN`."""
-    visible: dict[str, dict[str, str]] = {}
+    visible: dict[str, Unverified] = {}
     for candidates in lists.values():
         examined = [
-            i
-            for i, candidate in enumerate(candidates)
+            position
+            for position, candidate in enumerate(candidates)
             if candidate["name"].lower() in verification.result
         ]
-        for candidate in candidates[: examined[-1] + 1] if examined else []:
+        if not examined:
+            continue
+        for candidate in candidates[: examined[-1] + 1]:
             if candidate["name"].lower() in verification.unreadable:
                 visible.setdefault(
                     candidate["name"].lower(), {"name": candidate["name"], "url": ""}
@@ -220,8 +177,8 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
     )
 
 
-def add(
-    result: dict[str, Any], query: str, mode: Mode = "", ahead: prescan.Ahead | None = None
+def add_channel_candidates(
+    result: Result, query: str, mode: Mode = "", ahead: prescan.Ahead | None = None
 ) -> None:
     """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
     neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
@@ -236,7 +193,7 @@ def add(
         add_neighbors(result)
 
 
-def _place(result: dict[str, Any], prepared: Prepared) -> None:
+def _place(result: Result, prepared: Prepared) -> None:
     """Put the selected candidates into the list (`channels.place`) and the notes into the
     result; if the hub index was read, add "listed in N lists" to every candidate."""
     result["unavailable"].update(prepared.notes)
@@ -256,27 +213,15 @@ def _place(result: dict[str, Any], prepared: Prepared) -> None:
         result.setdefault("not_applicable", {}).update(not_applicable)
 
 
-def local_list_counts(candidates: list[Candidate]) -> None:
-    """In how many independent awesome lists a candidate appears (`awesome`; a rank score), from
-    the local hub index: `ecosystems.add` does not ask the remote site for a filled field
-    (measured: one request took 34 s). Without an index nothing changes and the site stays the
-    fallback."""
-    if not hub_index.is_enabled():
-        return
-    with contextlib.suppress(NotApplicable):
-        hub_index.list_counts(candidates)
-        for candidate in candidates:
-            candidate["awesome"] = candidate.get("listed_in", 0)
-
-
-def add_neighbors(result: dict[str, Any]) -> None:
+def add_neighbors(result: Result) -> None:
     """Judged or deep run: the hub-index neighbors of the first `NEIGHBORS_OF_TOP` candidates
     (at most `NEIGHBORS_PER` GitHub neighbors each, not yet in the list and verified on GitHub;
     dropped if the new name is in the list) go to the end of the list and to the judge pool
     (`hub_neighbors`). Nothing happens when the index is off or broken."""
     if not hub_index.is_enabled():
         return
-    listed, added = {candidate["name"].lower() for candidate in result["candidates"]}, []
+    listed = {candidate["name"].lower() for candidate in result["candidates"]}
+    added = []
     try:
         for leading in result["candidates"][:NEIGHBORS_OF_TOP]:
             tool = leading["name"] if is_repo(leading["name"]) else leading["url"]
@@ -284,10 +229,8 @@ def add_neighbors(result: dict[str, Any]) -> None:
             for repo in repos[:NEIGHBORS_PER]:
                 listed.add(repo)
                 label = f"hub neighbor: {leading['name']}"[:90]
-                added.append(
-                    empty_candidate(repo, f"https://github.com/{repo}")
-                    | {"sources": [label], "extra_channel": True}
-                )
+                empty = empty_candidate(repo, f"https://github.com/{repo}")
+                added.append({**empty, "sources": [label], "extra_channel": True})
     except NotApplicable:
         return
     verification = Verification(len(added))

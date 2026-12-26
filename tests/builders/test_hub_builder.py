@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
-from builtalready.core.hub_text import Row
-from builtalready.sources import hub_index
+from builtalready.core.texts.hub_text import Row
+from builtalready.sources.local import hub_index
 from tests.conftest import source_row as _s
 
 SEP = hub_indexing.SECTION_SEPARATOR
@@ -124,6 +124,20 @@ def test_the_size_estimate_allows_for_the_indexing(monkeypatch, tmp_path):
             hub_builder.check_size(b)
 
 
+def test_the_pages_that_a_refresh_freed_do_not_count_for_the_size(monkeypatch, tmp_path):
+    with contextlib.closing(hub_builder.open_copy(tmp_path / "d.db")) as b:
+        used = b.execute("PRAGMA page_count").fetchone()[0] * 4096
+        monkeypatch.setattr(hub_builder, "SIZE_MAX", int(used * (hub_builder.GUESS + 1)))
+        hub = hub_index.Hub("h", "https://h", "h", "")
+        rows = [_s("Backup", f"t{i}", f"https://github.com/o/t{i}", "x" * 500) for i in range(2000)]
+        hub_index.write(b, "part", hub, rows)
+        with pytest.raises(hub_builder.hub_fetch.Stopped):
+            hub_builder.check_size(b)
+        hub_index.write(b, "part", hub, rows[:1])  # the refresh found one row: the rest is free
+        b.commit()
+        hub_builder.check_size(b)
+
+
 def test_a_partial_copy_leaves_no_file_and_a_reset_drops_the_index_tables(monkeypatch, tmp_path):
     arg, before = _installed(monkeypatch, tmp_path)
 
@@ -157,9 +171,8 @@ def _parts(monkeypatch, chunks):
         ]
 
     monkeypatch.setattr(hub_builder.hub_fetch, "chunks", list_all)
-    monkeypatch.setattr(
-        hub_builder, "hubs", lambda *_: [{"name": k, "form": "x", "license": ""} for k in chunks]
-    )
+    record = {"hub": [hub | {"status": "indexed"} for hub in _hubs(*chunks)]}
+    monkeypatch.setattr(hub_builder, "read_toml", lambda _file: record)
 
 
 def _parts_of(path):
@@ -186,6 +199,15 @@ def test_rows_of_parts_dropped_from_the_selection_or_of_a_hub_not_in_the_registr
     assert "choice: stale parts deleted: 1" in notes
     assert "hub not in the registry: stale parts deleted: 1" in notes
     assert "4 hub" in notes
+
+
+def test_a_build_of_one_hub_keeps_the_rows_of_the_others(monkeypatch, tmp_path):
+    arg = _arg(tmp_path)
+    _parts(monkeypatch, {"one": ["l1"], "two": ["t1"]})
+    hub_builder.build(arg)
+    arg.hub = ["one"]
+    assert "deleted" not in hub_builder.build(arg)
+    assert _parts_of(arg.output) == ["l1", "t1"]
 
 
 @pytest.mark.parametrize("choice", [[], ["l1"]])

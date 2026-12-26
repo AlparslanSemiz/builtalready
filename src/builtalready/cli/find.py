@@ -7,30 +7,27 @@ import shutil
 import signal
 import sys
 import time
-from typing import Any
 
 from builtalready.cli import history, options
-from builtalready.core import defaults, json_view, render, terminal
+from builtalready.core.need import defaults
+from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
-from builtalready.core.parsing import sanitize
-from builtalready.core.spec_rules import CHOICES, Spec, is_given
+from builtalready.core.result import Result, reasons_of
+from builtalready.core.safe_text import sanitize
+from builtalready.core.view import json_view, render, terminal
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
-from builtalready.search.pipeline import Result
-from builtalready.sources import (
-    catalog,
-    container_images,
-    ecosystems,
-    github_allowance,
-    github_batch,
-    needs,
-    registry,
-)
+from builtalready.search.one_query import SearchOptions
+from builtalready.sources import own_registry
+from builtalready.sources.github import github_allowance, github_batch
+from builtalready.sources.local import catalog, needs
+from builtalready.sources.registries import container_images, ecosystems
 
-INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
+INTERRUPT_EXIT = 130  # Ctrl-C (128 + SIGINT)
+TERMINATED_EXIT = 143  # 128 + SIGTERM
 INTERRUPTED = (
     "builtalready: INTERRUPTED, no result "
     "(the scan did not finish; this does not mean that no tool exists)"
@@ -44,11 +41,8 @@ def _attributions(result: Result) -> list[str]:
     """The credit lines of the data sources that took part."""
     from_catalog = any("catalog" in source for source in result["sources_checked"])
     attributions = ["Catalog data: " + catalog.ATTRIBUTION] if from_catalog else []
-    attributions += (
-        ["Need texts: " + needs.ATTRIBUTION]
-        if any(candidate.get("recipes") for candidate in result["candidates"])
-        else []
-    )
+    if any(candidate.get("recipes") for candidate in result["candidates"]):
+        attributions.append("Need texts: " + needs.ATTRIBUTION)
     return attributions + channels.fresh_note()
 
 
@@ -68,7 +62,7 @@ def _screen() -> terminal.Screen:
 
 def in_house_queries(name: str) -> list[str]:
     """The stored queries of an in-house tool (`[[in_house]]` in the registry)."""
-    for entry in registry.load()["in_house"]:
+    for entry in own_registry.load()["in_house"]:
         if entry["name"] == name:
             return entry["queries"]
     return errors.stop(f"the registry has no such in-house tool: {sanitize(name)}")
@@ -108,6 +102,7 @@ def _run(argv: list[str] | None) -> None:
     options.join_words(parser, args)
     if args.exam or args.golden:  # measurements do not depend on configuration files
         with config.ignored():
+            options.verify_measurement(parser, args)
             _measure(args)
         return
     with github_quota.limited_waits():  # a search answers in time; measurements stay patient
@@ -122,26 +117,43 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
         progress.PROGRESS["head"] = time.monotonic()
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
-    if args.deep and not args.no_model and not (free := routing.who("judge"))[0]:
-        print(f"builtalready: no verdict possible now, {free[1]}", file=sys.stderr)
+    if args.deep and not args.no_model:
+        _warn_without_judge()
     _enable_speedups()
-    extra: dict[str, Any] = {"starred": True} if args.starred else {}
-    if given or args.deep:  # `--deep` turns the web search on
-        extra["model"] = expansion.ModelPlan(
-            None, given, args.no_model, web_search.deep(args.deep), args.deep
-        )
-    elif args.no_model:
-        extra["model"] = False
+    search_options = SearchOptions(args.area, args.starred)
+    model = _model_input(args, given)
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
-    results = [pipeline.scan(item, args.area, **extra) for item in queries]
-    for item in results:  # the conditions were checked only if the judge gave a verdict
-        if defaults_view is not None:
-            judged = (item.get("judge") or {}).get("verdict") is not None
-            item["defaults"] = defaults_view | {"judged": judged}
+    results = [pipeline.scan(query, search_options, model=model) for query in queries]
+    if defaults_view is not None:
+        _attach_defaults(results, defaults_view)
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)
+
+
+def _warn_without_judge() -> None:
+    """Say at the start of a deep search that no model can judge now."""
+    family, reason = routing.who("judge")
+    if not family:
+        print(f"builtalready: no verdict possible now, {reason}", file=sys.stderr)
+
+
+def _model_input(args: argparse.Namespace, given: Spec | None) -> expansion.Model:
+    """The `model` argument of `pipeline.scan` that the command line asks for."""
+    if given or args.deep:  # `--deep` turns the web search on
+        return expansion.ModelPlan(
+            given=given, off=args.no_model, web=web_search.deep(args.deep), deep=args.deep
+        )
+    return not args.no_model
+
+
+def _attach_defaults(results: list[Result], view: Defaults) -> None:
+    """Add the `defaults` view to each result; its conditions were checked only if the judge
+    gave a verdict."""
+    for result in results:
+        judged = (result.get("judge") or {}).get("verdict") is not None
+        result["defaults"] = {**view, "judged": judged}
 
 
 def _measure(args: argparse.Namespace) -> None:
@@ -149,7 +161,7 @@ def _measure(args: argparse.Namespace) -> None:
     if args.exam:
         exam.execute(
             args.exam,
-            lambda item, model: pipeline.scan(item, args.area, model=model),
+            lambda item, model: pipeline.scan(item, SearchOptions(args.area), model=model),
             exam.settings(args),
         )
     else:
@@ -163,7 +175,7 @@ def _with_defaults(
     caller gave one, or the judge runs); the `defaults` view of the result says what took part."""
     if (loaded := config.load()) is None:
         return given, None
-    overridden = {"registry"} if os.environ.get(registry.VARIABLE) else set()
+    overridden = {"registry"} if os.environ.get(own_registry.VARIABLE) else set()
     if given is not None:
         overridden |= {field for field in CHOICES if is_given(given, field)}
     if given is not None or need_spec.is_enabled(args.deep):
@@ -192,18 +204,16 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
         print("\n\n".join(table(item, args.all) for item in results))
     if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
-    if any(render.incomplete_reasons(item) for item in results):  # "could not look", not "none"
-        print(
-            "builtalready: INCOMPLETE RESULT (exit 3); the first line of the result says why",
-            file=sys.stderr,
-        )
+    if any(reasons_of(item) for item in results):  # "could not look", not "none"
+        where = "`incomplete_reasons`" if args.json else "the first line of the result"
+        print(f"builtalready: INCOMPLETE RESULT (exit 3); {where} says why", file=sys.stderr)
         sys.exit(INCOMPLETE_EXIT)
 
 
 def _enable_speedups() -> None:
-    """At the start of a command run: turn on the persistent cache of repository size and
-    README, with GraphQL batch reads (`github_batch`), and read the core GitHub allowance. If it
-    is low, throttled mode and a single line (`github_allowance`)."""
+    """At the start of a command run: turn on the persistent caches (repository measures and READMEs
+    with their batched reads, ecosyste.ms, container images) and read the core GitHub allowance. If
+    it is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
     ecosystems.enable(paths.cache_dir() / "ecosystems")
     container_images.enable(paths.cache_dir() / "images")

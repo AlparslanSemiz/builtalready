@@ -12,10 +12,10 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from builtalready.core import json_view, render
+from builtalready.core.view import json_view, render
 from builtalready.infra import paths
 from builtalready.infra.process import run
-from builtalready.llm import claude_cli, codex_cli, expansion, limits, routing, web_search
+from builtalready.llm import calls, claude_cli, codex_cli, expansion, limits, routing, web_search
 
 LOCAL = timezone(timedelta(hours=3))
 NOW = datetime(2026, 12, 16, 15, 0, tzinfo=LOCAL)
@@ -37,9 +37,20 @@ LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 4:17 PM."
          datetime(2026, 12, 16, 13, 0, tzinfo=UTC)),
         ("try again at Dec 17th, 2026 4:17 PM.", datetime(2026, 12, 17, 16, 17, tzinfo=LOCAL)),
         ("try again in 2 hours 5 minutes", NOW + timedelta(hours=2, minutes=5)),
+        ("try again in 245ms", NOW + timedelta(seconds=1)),
+        ("Please try again in 11.054s. Visit", NOW + timedelta(seconds=12)),
+        ("try again in 1.5 hours", NOW + timedelta(minutes=90)),
+        ("resets in 1h 30m", NOW + timedelta(minutes=90)),
+        ("try again in 2 moons", None),
         ("limit reached|1797440400", datetime.fromtimestamp(1797440400, UTC)),
         ("usage limit; resets 2", None),  # bare number
         ("usage limit; try again at 13:75", None),
+        ("usage limit; try again at 23:59", datetime(2026, 12, 16, 23, 59, tzinfo=LOCAL)),
+        ("usage limit; try again at 24:00", None),
+        ("usage limit; try again at 15:60", None),
+        ("usage limit; try again at 1am", datetime(2026, 12, 17, 1, 0, tzinfo=LOCAL)),
+        ("usage limit; try again at 12pm", datetime(2026, 12, 17, 12, 0, tzinfo=LOCAL)),
+        ("usage limit; try again at 13pm", None),
         ("usage limit; try again at Jan 1st, 2020 1:00 PM", None),  # past
         ("usage limit reached", None),
     ],
@@ -212,3 +223,43 @@ def test_after_all_fail_only_a_passing_error_gets_one_more_try(message, call):
         with pytest.raises(expansion.ModelUnavailable):
             routing.attempt(("codex", "claude"), invoke, expansion.ModelUnavailable)
     assert len(called) == call
+
+
+def test_an_unknown_family_is_an_error_and_never_another_family():
+    """A family that is only half added got the answers of Claude under its own name."""
+    for family in (*routing.FAMILIES, routing.RESERVE):
+        assert callable(calls.asker(family, "suggestion"))
+    with pytest.raises(ValueError, match="unknown model family: mistral"):
+        calls.asker("mistral", "suggestion")
+
+
+def test_a_passing_error_is_retried_on_the_last_family_that_was_really_called():
+    """The last family in the order is full and skipped: the retry goes to the one before it."""
+    limits.reason_of("claude", "claude 1: You've hit your usage limit. Try again in 4 days.")
+    called = []
+
+    def invoke(family):
+        called.append(family)
+        if len(called) == 1:
+            raise expansion.ModelUnavailable("runner called a tool")
+        return "answer"
+
+    answer, family, _ = routing.attempt(("codex", "claude"), invoke, expansion.ModelUnavailable)
+    assert (answer, family, called) == ("answer", "codex", ["codex", "codex"])
+
+
+def test_a_date_without_a_year_after_new_year_is_in_the_next_year():
+    now = datetime(2026, 12, 30, 12, tzinfo=LOCAL)
+    end = datetime(2027, 1, 2, 9, 30, tzinfo=LOCAL)
+    assert limits.parse_reset("try again at Jan 2nd 9:30 AM", now) == end
+
+
+def test_a_time_just_before_midnight_has_passed_just_after_it():
+    now = datetime(2026, 12, 17, 0, 1, tzinfo=LOCAL)
+    assert limits.parse_reset("resets 11:58pm", now) == now + timedelta(minutes=1)
+    assert limits.parse_reset("resets 11:50pm", now) == now.replace(hour=23, minute=50)
+
+
+def test_a_leap_day_that_the_next_year_has_not_is_no_time():
+    now = datetime(2028, 3, 1, 12, 0, tzinfo=UTC)
+    assert limits.parse_reset("try again at Feb 29th 9:30 AM", now) is None

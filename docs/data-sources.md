@@ -22,6 +22,29 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | GitHub Trending RSS mirror (mshibanami), Show HN, Console.dev, selfh.st, This Week in Rust | feeds of `builtalready news` | public feeds |
 | npm, pypistats.org and pub.dev download counts | downloads of the last month, when ecosyste.ms has none for the package | public statistics |
 
+## Addresses
+
+Every address in the code, when it is asked, and what is sent. A test compares this table with the code. Not in it: the
+curated lists (`src/builtalready/data/hubs.toml`), sites of candidates that a deep search reads, and what `gh` and the model
+programs contact themselves.
+
+| Address | When | What is sent |
+|---|---|---|
+| `api.github.com`, `github.com` | search, `setup`, `news` | search terms, repository names; downloads of public files |
+| `hn.algolia.com` | search, `news` | search terms |
+| `registry.npmjs.org`, `crates.io` | search | search terms, package names |
+| `api.npmjs.org`, `pypistats.org`, `pub.dev`, `hex.pm`, `repo.packagist.org` | search | package names |
+| `api.deps.dev`, `deps.dev` | search | names of repositories and packages |
+| `ecosyste.ms`, `packages.ecosyste.ms`, `awesome.ecosyste.ms` | search, `setup` | repository names |
+| `ghcr.io`, `hub.docker.com`, `quay.io` | search | names of container images |
+| `formulae.brew.sh` | search | nothing: the whole index is downloaded |
+| `huggingface.co` | `build-repositories`, never in `setup` | nothing: a public file |
+| `raw.githubusercontent.com`, `landscape.cncf.io` | `setup` (`build-hubs`) | nothing: public lists |
+| `play.clickhouse.com` | `setup` (`build-fresh-catalog`) | a fixed query |
+| `api.stackexchange.com` | `setup` (`build-hubs`) | nothing about you: public questions |
+| `deb.debian.org` | `setup` (`build-needs`) | nothing about you: public descriptions |
+| `mshibanami.github.io`, `console.dev`, `selfh.st`, `this-week-in-rust.org` | `news` | nothing: public feeds |
+
 ## What is redistributed
 
 Two files in the data release; `setup` downloads them and checks their SHA-256. `embeddings-en.tar.gz` holds vectors of the

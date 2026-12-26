@@ -6,8 +6,8 @@ with a `spec`; the spec is checked against the schema and goes through the calle
 
 import pytest
 
-from builtalready.core import parsing
-from builtalready.eval import exam, rules
+from builtalready.core import candidate_rows
+from builtalready.eval import exam, exam_file, rules
 from builtalready.llm import expansion
 from tests.conftest import stops
 
@@ -45,7 +45,7 @@ def fake_scan(calls):
         verdict = "use" if oracle else VERDICT[text]
         label = {"o/RIGHT": "fit" if oracle else "unknown"}
         result = {
-            "candidates": [parsing.empty_candidate(a, "") for a in names],
+            "candidates": [candidate_rows.empty_candidate(a, "") for a in names],
             "sources_checked": ["hn"],
             "unavailable": {},
             "model": "",
@@ -169,7 +169,7 @@ def test_one_malformed_spec_leaves_only_that_question_unmeasured_on_the_oracle_a
 
 
 def test_golden_layout_carries_the_extra_fields():
-    s = rules.questions(
+    s = exam_file.questions(
         {
             "query": [
                 {
@@ -199,3 +199,23 @@ def test_web_arm_runs_only_with_the_switch_and_asks_for_web_with_the_same_sugges
     with_web = [m for _, m in calls if isinstance(m, expansion.ModelPlan) and m.web]
     assert len(with_web) == 3 and {m.web for m in with_web} == {"auto"}
     assert all(m.suggestion == {"queries": [], "names": []} and not m.off for m in with_web)
+
+
+@pytest.mark.parametrize("name", ["BUILTALREADY_RELEVANCE", "BUILTALREADY_RESERVE"])
+def test_runs_with_and_without_a_model_step_are_not_compared(env, monkeypatch, capsys, name):
+    """`=0` leaves out the relevance check or the reserve family, so the ranking can differ."""
+    monkeypatch.delenv(name, raising=False)
+    exam.execute(env / "s.toml", fake_scan([]))
+    monkeypatch.setenv(name, "0")
+    capsys.readouterr()
+    exam.execute(env / "s.toml", fake_scan([]))
+    assert "ran under other conditions (experiment): not comparable" in capsys.readouterr().out
+
+
+def test_runs_with_different_embedding_indexes_have_different_conditions(tmp_path, monkeypatch):
+    monkeypatch.setenv("BUILTALREADY_EMBEDDINGS", str(tmp_path))
+    assert exam._conditions(exam.Settings())["embeddings"] == "off"
+    (tmp_path / "p-0000.npz").write_bytes(b"one")
+    first = exam._conditions(exam.Settings())["embeddings"]
+    (tmp_path / "p-0000.npz").write_bytes(b"two")
+    assert first["parts"] == 1 and exam._conditions(exam.Settings())["embeddings"] != first

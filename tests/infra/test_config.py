@@ -7,11 +7,12 @@ from types import SimpleNamespace
 import pytest
 
 from builtalready.cli import find, setup
-from builtalready.core import defaults, judging, spec_rules
+from builtalready.core.judgment import judging
+from builtalready.core.need import defaults, spec_rules
 from builtalready.infra import config, paths
 from builtalready.llm import need_spec
 from builtalready.search import pipeline
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 from tests.conftest import stops
 from tests.platforms import WINDOWS
 
@@ -31,7 +32,7 @@ def project(tmp_path, monkeypatch):
     (root / "src" / "deep").mkdir(parents=True)
     monkeypatch.chdir(root / "src" / "deep")
     monkeypatch.delenv(paths.CONFIG_VARIABLE)
-    monkeypatch.delenv(registry.VARIABLE, raising=False)
+    monkeypatch.delenv(own_registry.VARIABLE, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     (tmp_path / "xdg" / "builtalready").mkdir(parents=True)
     return root
@@ -153,8 +154,8 @@ def test_a_project_registry_counts_from_its_folder_and_loses_its_sources(project
     (project / "tools").mkdir()
     (project / "tools" / "registry.toml").write_text(TOOLS + SOURCES)
     _project(project, 'registry = "tools/registry.toml"\n')
-    assert registry.own_path() == ((project / "tools" / "registry.toml").resolve(), True)
-    data = registry.load()
+    assert own_registry.own_path() == ((project / "tools" / "registry.toml").resolve(), True)
+    data = own_registry.load()
     assert data["tools"][0]["note"] == "too slow"  # display only, it comes from the project
     assert "x" not in [source["name"] for source in data["sources"]]
     assert "without its [[sources]]" in capsys.readouterr().err
@@ -166,9 +167,9 @@ def test_the_variable_beats_the_registry_of_a_file_and_keeps_its_sources(
     _project(project, 'registry = "tools/registry.toml"\n')
     own = tmp_path / "own.toml"
     own.write_text(SOURCES)
-    monkeypatch.setenv(registry.VARIABLE, str(own))
-    assert registry.own_path() == (own, False)
-    assert "x" in [source["name"] for source in registry.load()["sources"]]
+    monkeypatch.setenv(own_registry.VARIABLE, str(own))
+    assert own_registry.own_path() == (own, False)
+    assert "x" in [source["name"] for source in own_registry.load()["sources"]]
 
 
 @POSIX_ONLY
@@ -181,9 +182,9 @@ def test_a_link_in_the_project_cannot_lead_the_registry_outside(project, capsys,
 
 
 def test_registry_errors_reach_the_terminal_cleaned(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv(registry.VARIABLE, str(tmp_path / "\x1b]52;c;eA==\x07missing.toml"))
+    monkeypatch.setenv(own_registry.VARIABLE, str(tmp_path / "\x1b]52;c;eA==\x07missing.toml"))
     with stops(capsys, "cannot read the registry") as captured:
-        registry.load()
+        own_registry.load()
     assert "\x1b" not in captured["err"] and "\x07" not in captured["err"]
 
 
@@ -191,7 +192,9 @@ def test_a_project_file_is_named_on_standard_error_once(project, capsys):
     _project(project, 'language = "Python"\n')
     config.load()
     config.load()
-    assert capsys.readouterr().err.count("sets the defaults of this search") == 1
+    notes = capsys.readouterr().err
+    assert notes.count("sets the defaults of this search") == 1
+    assert "registry" not in notes  # the file names none
 
 
 def test_license_rules_reach_the_judge_in_the_wording_of_the_license_check(project):
@@ -252,6 +255,22 @@ def test_the_call_beats_the_files_and_the_result_says_what_took_part(project, mo
     assert shown["files"][1] == {"scope": "project", "path": str(project / "builtalready.toml")}
     assert shown["conditions"] == [{"kind": "must_not", "text": "requires Docker"}]
     assert shown["judged"] is False
+
+
+def test_a_registry_from_the_environment_is_not_shown_as_one_of_the_file(
+    project, monkeypatch, capsys
+):
+    _project(project, 'registry = "tools.toml"\nlanguage = "Python"\n')
+    for name in ("tools.toml", "own.toml"):
+        (project / name).write_text("")
+    _scan(monkeypatch, verdict=False)
+    for value, keys in (
+        ("", {"registry", "language"}),
+        (str(project / "own.toml"), {"language"}),
+    ):
+        monkeypatch.setenv(own_registry.VARIABLE, value)
+        find.main(["markdown linter", "--json", "--no-model"])
+        assert set(json.loads(capsys.readouterr().out)["defaults"]["keys"]) == keys
 
 
 @pytest.mark.parametrize("verdict", [None, "use"])

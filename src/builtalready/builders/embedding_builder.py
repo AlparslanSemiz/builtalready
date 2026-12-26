@@ -1,13 +1,14 @@
-"""Builds the embedding index (`builtalready build-embeddings`).
+"""Builds the embedding index: `builtalready build-embeddings`.
 
 An empty index is downloaded (`builders.release`, 228 MB) instead of computed (about 80 minutes on
-an M1). Then the catalog rows with at least the threshold in stars that the index lacks are
-embedded (`embeddings`), in parts of `CHUNK` rows. Each part is written to a temporary file and
-moved into place, so an interrupted run resumes where it stopped. A document is the name,
-description, topics and Homebrew description (at most `CHARS` characters). On an M1 a part takes
-about 50 s and 500 MB of memory. The model downloads from Hugging Face on first use with
-fastembed's own client, outside `infra.net`; this happens only in this hand command, on the
-machine where the index is built."""
+an M1). Then the catalog rows with enough stars that the index lacks are embedded, in parts of
+`CHUNK` rows (on an M1 about 50 s and 500 MB of memory each). Each part is written to a temporary
+file and moved into place, so an interrupted run resumes where it stopped.
+
+A document is the name, description, topics and Homebrew description, at most `CHARS` characters.
+
+The model downloads from Hugging Face on first use with fastembed's own client, outside
+`infra.net`. This happens only in this command, on the machine where the index is built."""
 
 import argparse
 import contextlib
@@ -17,19 +18,31 @@ import shutil
 import tarfile
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.builders import release
 from builtalready.infra import build_lock
 from builtalready.infra.net import Unavailable
-from builtalready.sources import embedding_worker, embeddings
-from builtalready.sources.embedding_worker import np
+from builtalready.sources.local import embedding_worker, embeddings
+from builtalready.sources.local.embedding_worker import np
 
-CHUNK, CHARS = 8192, 256
+CHUNK = 8192  # rows per part
+CHARS = 256  # of a document
 ARCHIVE = "download.tar.gz"  # in the index; there only until its parts are in place
 DOCUMENTS = (
     "SELECT id, name, description, topics, brew, stars FROM repo WHERE stars >= ? ORDER BY id"
 )
+
+
+class CatalogRow(NamedTuple):
+    """A row of `DOCUMENTS`."""
+
+    id: int
+    name: str
+    description: str | None
+    topics: str | None
+    brew: str | None
+    stars: int
 
 
 def document(name: str, description: str | None, topics: str | None, brew: str | None) -> str:
@@ -39,10 +52,11 @@ def document(name: str, description: str | None, topics: str | None, brew: str |
     return " ".join(piece for piece in pieces if piece)[:CHARS]
 
 
-def missing(threshold: int, indexed: set[int]) -> list[tuple]:
+def missing(threshold: int, indexed: set[int]) -> list[CatalogRow]:
     """Return the catalog rows with at least `threshold` stars that are not in the index, by id."""
     with contextlib.closing(embeddings.catalog()) as catalog:
-        return [row for row in catalog.execute(DOCUMENTS, (threshold,)) if row[0] not in indexed]
+        rows = (CatalogRow(*row) for row in catalog.execute(DOCUMENTS, (threshold,)))
+        return [row for row in rows if row.id not in indexed]
 
 
 def download(index: pathlib.Path) -> None:
@@ -108,9 +122,10 @@ def build(index: pathlib.Path, threshold: int, encode: Callable[[list[str]], Any
     number = len(parts)
     for start in range(0, len(rows), CHUNK):
         chunk = rows[start : start + CHUNK]
-        ids = np.array([row[0] for row in chunk], np.int32)
-        stars = np.array([row[5] for row in chunk], np.int32)
-        vectors = encode([document(*row[1:5]) for row in chunk])
+        ids = np.array([row.id for row in chunk], np.int32)
+        stars = np.array([row.stars for row in chunk], np.int32)
+        texts = [document(row.name, row.description, row.topics, row.brew) for row in chunk]
+        vectors = encode(texts)
         save(index / f"p-{number:04d}.npz", vectors, ids, stars)
         number += 1
         print(

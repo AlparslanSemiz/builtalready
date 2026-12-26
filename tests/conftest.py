@@ -21,13 +21,19 @@ import pytest
 
 from builtalready.builders import catalog_builder, hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.hub_text import Row
-from builtalready.infra import net
+from builtalready.core.texts.hub_text import Row
+from builtalready.infra import errors, github_quota, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
-from builtalready.search import channels, pipeline
-from builtalready.sources import catalog as catalog_source
-from builtalready.sources import ecosystems, homebrew, hub_index, registry, remote_search
+from builtalready.search import channels
+from builtalready.sources import own_registry, remote_search
+from builtalready.sources.local import catalog as catalog_source
+from builtalready.sources.local import hub_index
+from builtalready.sources.registries import ecosystems, homebrew
+from tests import recorded
+from tests.fake_web import NOTHING, FakeWeb, empty
+
+_BREW_INDEX = homebrew.brew_index  # `offline` replaces it; `web` puts it back
 
 
 def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:
@@ -100,10 +106,15 @@ def offline(
     directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
+    # the install hint names the extras of this environment: in a test there are none
+    monkeypatch.setattr(errors, "find_spec", lambda _module: None)
     if request.node.get_closest_marker("live"):
         return
     monkeypatch.setattr(limits, "FULL", {})
+    # the search allowance is counted per process: each test starts with an unread one
+    monkeypatch.setattr(github_quota, "SEARCH", github_quota.Quota())
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
+    monkeypatch.setitem(ecosystems.STORE, "dir", None)  # a test that starts the command sets it
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
     monkeypatch.setattr(net.OPENER, "open", _forbidden("https"))
     monkeypatch.setattr(socket.socket, "connect", _local_only(socket.socket.connect))
@@ -111,6 +122,7 @@ def offline(
         socket, "getaddrinfo", _forbidden("dns")
     )  # the name lookup before the connection too
     monkeypatch.setattr(net, "is_installed", lambda: False)  # GitHub calls go to HTTPS, not to `gh`
+    monkeypatch.setattr(net, "gh", _forbidden("gh"))  # also when a test says `gh` is installed
     monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")  # a model call; it has its own tests
     monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))  # 50 MB; an empty index
     monkeypatch.setattr(codex_cli, "execute", _forbidden("codex"))
@@ -131,21 +143,33 @@ def offline(
 
 
 @pytest.fixture
+def web(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeWeb]:
+    """The public services answer through one fake at the HTTPS opener (`tests.fake_web`), the
+    Homebrew index too; set `web.down` to make addresses fail, read `web.requests`."""
+    fake = FakeWeb()
+    monkeypatch.setattr(net.OPENER, "open", fake.open)
+    monkeypatch.setattr(homebrew, "brew_index", _BREW_INDEX)
+    homebrew._brew_index.cache_clear()  # read once per process: not one of an earlier test
+    yield fake
+    homebrew._brew_index.cache_clear()
+
+
+@pytest.fixture
 def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """`registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
+    """`own_registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
     data = copy.deepcopy(SOURCES)
-    monkeypatch.setattr(registry, "load", lambda: data)
+    monkeypatch.setattr(own_registry, "load", lambda: data)
     return data
 
 
 @pytest.fixture
-def empty_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]) -> dict[str, Any]:
+def empty_network(
+    web: FakeWeb, monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]
+) -> dict[str, Any]:
     """A scan with the fixed sources (returned); GitHub and HTTPS answer empty, the Homebrew
     index is empty."""
-    for module in (pipeline, pipeline.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: '{"items": []}')
-    monkeypatch.setattr(pipeline.remote_search, "fetch", lambda *_, **__: "{}")
-    monkeypatch.setattr(pipeline.homebrew, "brew_index", lambda: ([], None))
+    web.answer = empty
+    monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))
     return fixed_sources
 
 
@@ -225,6 +249,8 @@ def fake_github(
     def read(path: str, *_: object, **__: object) -> str:
         repo = path.removeprefix("repos/")
         call.append(repo)
+        if path == "search/repositories":
+            return json.dumps(NOTHING)
         if repo in state.get("absent", ()) or repo in state.get("error", ()):
             raise Unavailable(
                 "github", None, net.Http(404 if repo in state.get("absent", ()) else 502)
@@ -290,3 +316,14 @@ def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[dict[str
     assert exit_info.value.code == 2
     captured["err"] = capsys.readouterr().err
     assert message in captured["err"]
+
+
+@pytest.fixture
+def recorded_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: None) -> list[str]:
+    """With the fixed sources, GitHub and HTTPS give the recorded answers (`tests/recorded.py`);
+    returns the paths that were called."""
+    calls: list[str] = []
+    github, fetch = recorded.answers(calls)
+    monkeypatch.setattr(remote_search, "github", github)
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    return calls

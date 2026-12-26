@@ -15,6 +15,7 @@ from time import monotonic
 
 from builtalready.infra.limits import ERROR_CAP
 from builtalready.infra.process import Environment, ProcessTimeout, execute, not_started
+from builtalready.llm.failures import CALLED_A_TOOL, TIME_BOX
 
 FLAGS = (
     "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk",
@@ -185,7 +186,7 @@ class ClaudeRunner:
         measurement = self.measurement.pop()
         if measurement.get("read"):
             return None, measurement | {
-                "error": f"the model called a tool: {measurement['read'][:3]}"
+                "error": f"the model {CALLED_A_TOOL}: {measurement['read'][:3]}"
             }
         return output, measurement
 
@@ -198,7 +199,7 @@ class ClaudeRunner:
         try:
             code, dump, error = execute(command, replace(self.env, given=prompt))
         except ProcessTimeout:
-            return -1, {"error": f"time box used up ({self.env.timeout:g} s)"}
+            return -1, {"error": f"{TIME_BOX} ({self.env.timeout:g} s)"}
         except OSError as error:  # not installed or refused; a shutdown is raised again
             return None, {"error": not_started("claude", error)}
         if not dump:

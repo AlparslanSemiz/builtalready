@@ -3,16 +3,22 @@ the program is found in PATH (not in the current directory) and a batch file get
 that `cmd.exe` could read as a command."""
 
 import os
+import signal
+import subprocess
 import sys
+import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
+from builtalready.infra import github_cli, process, process_tree
 from builtalready.infra.process import ProcessTimeout, run
 from builtalready.infra.process_tree import (
     UnsafeArgument,
     check_batch,
     find,
+    group_options,
     program,
     taskkill_path,
     text_options,
@@ -36,6 +42,19 @@ def test_a_time_box_ends_the_child_and_its_grandchild(tmp_path):
     size = beat.stat().st_size  # the grandchild was running
     time.sleep(0.5)
     assert size and beat.stat().st_size == size  # and is gone
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects exist only on Windows")
+def test_a_time_box_ends_the_grandchild_also_when_taskkill_gives_no_help(tmp_path, monkeypatch):
+    """A slow `taskkill` left the grandchild alive, and it kept the output pipe open: the command
+    waited without an end."""
+    monkeypatch.setattr(process_tree, "taskkill_path", lambda _root: str(tmp_path / "none.exe"))
+    beat = tmp_path / "beat"
+    with pytest.raises(ProcessTimeout):
+        run([sys.executable, "-c", CHILD, GRANDCHILD, str(beat)], timeout=4)
+    size = beat.stat().st_size
+    time.sleep(0.5)
+    assert size and beat.stat().st_size == size
 
 
 @pytest.mark.parametrize("argument", ['a"b', "%PATH%", "x&calc", "a|b", "^x", "!x!", "(x)", "a\nb"])
@@ -87,3 +106,89 @@ def test_only_windows_forces_utf8_on_the_pipes(monkeypatch, platform, options):
     """POSIX keeps the locale's encoding as before; Windows would get its code page."""
     monkeypatch.setattr(sys, "platform", platform)
     assert text_options() == options
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows opens console windows")
+def test_a_child_opens_no_window_and_keeps_the_console_of_its_parent(monkeypatch):
+    """Seen on a desktop: a window that flashed for every call of a search without a console. A
+    child with a hidden console of its own would outlive a closed terminal."""
+    hidden = subprocess.CREATE_NO_WINDOW
+    for code_page, expected in ((0, hidden), (65001, 0)):  # 0: this process has no console
+        kernel = SimpleNamespace(GetConsoleCP=lambda value=code_page: value)
+        monkeypatch.setattr(process_tree.ctypes, "windll", SimpleNamespace(kernel32=kernel))
+        assert group_options()["creationflags"] & hidden == expected
+
+
+@pytest.mark.parametrize(("own", "expected"), [(None, "false"), ("log", "log")])
+def test_gh_runs_without_its_telemetry_unless_the_user_set_it(monkeypatch, own, expected):
+    monkeypatch.delenv("GH_TELEMETRY", raising=False)
+    if own:
+        monkeypatch.setenv("GH_TELEMETRY", own)
+    monkeypatch.setenv("KEPT", "yes")  # the rest of the environment (login, proxy) passes
+    real = github_cli.run
+    code = "import os; print(os.environ['GH_TELEMETRY'], os.environ['KEPT'])"
+    monkeypatch.setattr(
+        github_cli, "run", lambda command, *rest: real([sys.executable, "-c", code], *rest)
+    )
+    assert github_cli.gh("api", timeout=20).split() == [expected, "yes"]
+
+
+def test_shutting_down_closes_a_running_child_and_starts_no_new_one(monkeypatch):
+    """What Ctrl-C does: `kill_children` ends every child that was started."""
+    monkeypatch.setitem(process.SHUTDOWN, "active", False)
+    monkeypatch.setattr(process, "LIVE", set())
+    ended: list[BaseException] = []
+    command = [sys.executable, "-c", "import time; time.sleep(20)"]
+
+    def work() -> None:
+        try:
+            run(command, timeout=15)
+        except subprocess.CalledProcessError as error:  # killed: a non-zero exit
+            ended.append(error)
+
+    worker = threading.Thread(target=work)
+    started = time.monotonic()
+    worker.start()
+    while not process.LIVE and time.monotonic() - started < 5:
+        time.sleep(0.01)
+    process.kill_children()
+    worker.join(timeout=10)
+    assert ended and time.monotonic() - started < 10  # not after its 20 s
+    with pytest.raises(process.ShuttingDown):
+        run(command)
+
+
+def test_starting_a_child_leaves_the_ctrl_c_handler_as_it_was():
+    before = signal.getsignal(signal.SIGINT)
+    run([sys.executable, "-c", "pass"])
+    assert signal.getsignal(signal.SIGINT) == before
+
+
+def test_a_signal_that_the_parent_ignores_stays_ignored():
+    """`nohup` and background jobs: the command must not take the signal back."""
+    previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        with process.close_children_on(signal.SIGTERM):
+            assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def test_a_signal_that_is_not_ignored_closes_the_children_inside_the_block_only():
+    before = signal.getsignal(signal.SIGTERM)
+    with process.close_children_on(signal.SIGTERM):
+        assert signal.getsignal(signal.SIGTERM) not in (before, signal.SIG_IGN)
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_an_empty_environment_is_not_the_environment_of_this_process(monkeypatch):
+    """`variables` is the whole environment: `{}` must not fall back to every variable, secrets
+    included."""
+    given = []
+    monkeypatch.setattr(
+        process, "_run_in_group", lambda *args: given.append(args[3]) or (0, "", "")
+    )
+    process.run(["x"], variables={})
+    process.run(["x"])
+    assert given[0] is not None and given[0].variables == {}
+    assert given[1] is None  # inherited on purpose

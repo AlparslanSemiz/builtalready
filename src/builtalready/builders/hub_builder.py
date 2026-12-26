@@ -1,44 +1,42 @@
-"""Builds and refreshes the hub index (`sources.hub_index`).
+"""Builds and refreshes the hub index (`sources.local.hub_index` reads it): `builtalready build-hubs
+[--hub NAME ...] [--requests 1500] [--stack-exchange 280] [--refresh]`.
 
-One resumable command: `builtalready build-hubs [--hub NAME ...] [--requests 1500]
-[--stack-exchange 280] [--refresh]`. The hub record is `hubs.toml`; only hubs with
-`status = "indexed"` are read (`hub_fetch`; Stack Exchange: `stack_exchange`).
+The hub record is `hubs.toml`; only hubs with `status = "indexed"` are read (`hub_fetch`; Stack
+Exchange: `stack_exchange`). Everything downloaded is untrusted data: it is only parsed
+(`core.texts.hub_text`).
 
-The build runs in a copy (`<index>.build`) and replaces the index when it is done (rename). The
-product keeps reading the old index during the build, and Ctrl-C, an unexpected error or a full
-disk leave it intact. Each downloaded part is written to the copy and committed, so an
-interrupted run (429, request budget, network error, Ctrl-C) resumes from the copy with the same
-command. The build is incremental: a finished part is fetched again only if its repository was
-pushed after the day it was downloaded (`Part.push`; the weekly scan runs this command).
-`--refresh` fetches all parts of the selected hubs again, part by part, in place. At the end the
-index is built (`hub_indexing`: stars, copy clusters, star dumps, independent hub count, FTS5).
-The download stops if the final file would exceed `SIZE_MAX`, and a file that exceeds it is not
-put in place. Everything downloaded is untrusted data: it is only parsed (`core.hub_text`)."""
+- The build runs in a copy (`<index>.build`) that replaces the index when it is done. The product
+  reads the old index until then, and Ctrl-C, an unexpected error or a full disk leave it intact.
+- Each downloaded part is committed to the copy, so the same command resumes an interrupted run
+  (429, request budget, network error, Ctrl-C).
+- A finished part is fetched again only if its repository was pushed after the day it was
+  downloaded (`Part.push`; the weekly scan runs this command). `--refresh` fetches all parts of the
+  selected hubs again, part by part, in place.
+- At the end `hub_indexing` adds stars, copy clusters, star dumps, the count of independent hubs
+  and FTS5.
+- The download stops if the final file would exceed `SIZE_MAX`, and a file that exceeds it is not
+  put in place."""
 
 import argparse
 import contextlib
-import json
 import pathlib
 import shutil
 import sqlite3
 import sys
 
-from builtalready.builders import hub_fetch, hub_indexing, stack_exchange
+from builtalready.builders import hub_cleanup, hub_fetch, hub_indexing, stack_exchange
 from builtalready.infra import build_lock
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
-from builtalready.sources import hub_index
-from builtalready.sources.catalog import catalog_path
+from builtalready.sources.local import hub_index
+from builtalready.sources.local.catalog import catalog_path
 
 RECORD = DATA / "hubs.toml"
-REQUEST, SIZE_MAX = 1500, 450 << 20  # awesome.ecosyste.ms requests per run; bytes of the last file
+REQUEST = 1500  # awesome.ecosyste.ms requests per run
+SIZE_MAX = 450 << 20  # bytes of the final file
 COPY_SHARE = 64 << 20  # free bytes on top of the copy, for its growth and the FTS rebuild
-DELETION_SHARE = (
-    0.5  # if a hub loses more than this share of its parts at once, the selection is broken
-)
-GUESS = (
-    1.5  # last file / rows without the index tables (FTS, `tool` and `tool_rank` add about 50 %)
-)
+# final file / rows without the index tables (FTS, `tool` and `tool_rank` add about 50 %)
+GUESS = 1.5
 
 
 def hubs(selected: list[str] | None = None, record: pathlib.Path = RECORD) -> list[dict]:
@@ -143,71 +141,32 @@ def collect(
 
     Return the notes of the skipped parts: a part that cannot be fetched is skipped, and one that
     had rows and now has none (a changed format, an error page) keeps them. When the part
-    list arrives, old parts that are not in it are deleted (`delete_stale`: a list that dropped
-    from the selection, left its family or was deleted). Raise `hub_fetch.Stopped` on the budget,
-    a 429 or the size limit."""
-    skipped, done = [], dict(connection.execute("SELECT part, date FROM done").fetchall())
+    list arrives, old parts that are not in it are deleted (`hub_cleanup`). Raise
+    `hub_fetch.Stopped` on the budget, a 429 or the size limit."""
+    done = dict(connection.execute("SELECT part, date FROM done").fetchall())
     parts = hub_fetch.chunks(hub, budget)
-    if (deleted := delete_stale(connection, [hub["name"]], {item.key for item in parts})) < 0:
-        skipped.append(
-            f"{hub['name']}: the selection is empty or shrank too much; old parts were not deleted"
-        )
-    elif deleted:
-        skipped.append(
-            f"{hub['name']}: stale parts deleted: {deleted} "
-            "(dropped from the selection or the source)"
-        )
+    notes = hub_cleanup.delete_unlisted(connection, hub["name"], {part.key for part in parts})
     for part in parts:
         if not refresh and is_current(part, done.get(part.key)):
             continue
         check_size(connection)
-        try:
-            rows = part.read()
-        except Unavailable as error:
-            skipped.append(f"{part.key}: {str(error)[:60]}")
-            continue
-        if not rows and hub_index.has_rows(connection, part.key):
-            skipped.append(f"{part.key}: the answer has no entries; the old ones stay")
-            continue
-        hub_index.write(
-            connection,
-            part.key,
-            hub_index.Hub(part.hub, part.address, hub["name"], hub["license"]),
-            rows,
-        )
-        connection.commit()
-    return skipped
+        if note := _download_part(connection, hub, part):
+            notes.append(note)
+    return notes
 
 
-def delete_stale(
-    connection: sqlite3.Connection, records: list[str], remaining: set[str] | None = None
-) -> int:
-    """Delete the parts of the hubs of `records` (names in the hub record) that are not in
-    `remaining`, and return how many were deleted.
-
-    Without `remaining` all their parts go (a hub that left the record or was dropped). The
-    change is committed. If the share to delete is above `DELETION_SHARE`, the selection counts
-    as broken (an empty or cut answer): nothing is deleted and -1 is returned."""
-    parts = {
-        key
-        for (key,) in connection.execute(
-            "SELECT DISTINCT b.part FROM section b JOIN hub h ON h.name = b.hub "
-            "WHERE h.record IN (SELECT value FROM json_each(?))",
-            (json.dumps(records),),
-        )
-    }
-    deleted = sorted(parts - (remaining or set()))
-    if remaining is not None and len(deleted) > len(parts) * DELETION_SHARE:
-        return -1
-    for part in deleted:
-        hub_index.delete_part(connection, part)
-    connection.execute(
-        "DELETE FROM hub WHERE record IN (SELECT value FROM json_each(?)) "
-        "AND name NOT IN (SELECT hub FROM section)",
-        (json.dumps(records),),
-    )
+def _download_part(connection: sqlite3.Connection, hub: dict, part: hub_fetch.Part) -> str:
+    """Read one part and commit its rows; return why it was skipped, or ""."""
+    try:
+        rows = part.read()
+    except Unavailable as error:
+        return f"{part.key}: {str(error)[:60]}"
+    if not rows and hub_index.has_rows(connection, part.key):
+        return f"{part.key}: the answer has no entries; the old ones stay"
+    target = hub_index.Hub(part.hub, part.address, hub["name"], hub["license"])
+    hub_index.write(connection, part.key, target, rows)
     connection.commit()
-    return len(deleted)
+    return ""
 
 
 def _collect_hub(
@@ -245,14 +204,8 @@ def _build(args: argparse.Namespace) -> str:
         budget, notes = hub_fetch.Budget(args.requests), []
         for hub in selected:
             notes += _collect_hub(connection, hub, budget, args)
-        recorded = {entry["name"] for entry in hubs()}  # a hub that left the record keeps no rows
-        unrecorded = [
-            record
-            for (record,) in connection.execute("SELECT DISTINCT record FROM hub")
-            if record not in recorded
-        ]
-        if deleted := delete_stale(connection, unrecorded):
-            notes.append(f"hub not in the registry: stale parts deleted: {deleted}")
+        recorded = {entry["name"] for entry in hubs()}
+        notes += hub_cleanup.delete_unrecorded(connection, recorded)
         summary = hub_indexing.index_hubs(connection, args.catalog)
     if not_placed := replace_file(copy, args.output):
         notes.append(not_placed)
@@ -283,10 +236,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         print(build(parser.parse_args(argv)))
     except KeyboardInterrupt:
-        sys.exit(
+        print(
             "build-hubs: interrupted; the index in use is unchanged, "
-            "the same command resumes from the copy"
+            "the same command resumes from the copy",
+            file=sys.stderr,
         )
+        raise  # `setup` must not go on with its next step
     print(
         "Licenses are listed per hub in hubs.toml; "
         "the index stays on this machine and is not redistributed.",

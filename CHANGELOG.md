@@ -5,6 +5,90 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
+### Added
+- builtalready is open source under the MIT license.
+
+### Changed
+- A repository with fewer than 50 stars and only one or two dependents counts as little used and stands after the used ones of
+  its group: those are often the owner's own repositories. In 36 searches, 30 of them from real use, the first ten changed in 6
+  and the first place in none.
+- The code is easier to read and to change: modules grouped by subject, typed candidates and results, a map of the code in
+  `docs/architecture.md`. Nothing that you can call or read has changed.
+- The README is shorter; what the plugin, the skill, `init` and the MCP server do for coding agents is in `docs/agents.md`.
+
+### Fixed
+- Web finds that could not be checked (GitHub refused, say) are named, and too many of them make the result incomplete. Before,
+  they vanished and the result could say that there is no such tool.
+- A small tool whose downloads could not be read is no longer marked `no sign of use` and moved down: unknown is not unused.
+- `builtalready setup` goes on when one step fails (a service that is down, a full disk), names it and ends with exit code 2.
+  Before, one outage kept the later files from being built.
+- On Windows a README with Windows line ends came back from the cache with an empty line after every line, so the judge could read
+  other parts of it in a second search.
+- A Stack Exchange answer in another form stops the download at once instead of using up the requests of the day.
+- `BUILTALREADY_DEBUG=1` shows where an unexpected error happened; the note names the field that an answer lacks.
+- A README or project file with Windows line ends lost the commands that go over several lines, and with them packages and
+  container images.
+- A tool with few stars whose use could not be read is not recommended with a plain `use`: the verdict is `verify`.
+- Ctrl-C ends `setup` during every step, and every command without a traceback (exit code 130).
+- With `--json` the message about an incomplete result names `incomplete_reasons`, not the first line, which is `{` there.
+- A crate with few stars but many downloads in total is no longer marked `no sign of use`.
+- `slugify` on PyPI and `slugify` on npm are two web finds; the second one was lost. Two packages of one name in npm and
+  crates.io no longer mix their descriptions.
+- `full_readme` is true only if the full README was really read.
+- Several searches at once lose fewer GitHub results. When other processes had used up the 30 searches a minute, every
+  call slept 30 seconds, whatever the reset time, and sleeps at the same time were added up until the wait budget was gone. Now
+  the reset time is read and a search waits for it once. Six processes with 8 calls each: 20 of 48 calls lost before (with 20 of 30 left at the
+  start), 0 after (with 30);
+  the slowest took 64 seconds instead of 32, because it now waits until the quota is really back.
+- On Windows a search opened console windows that flashed on the screen when it was started by a program without a console: the
+  programs that builtalready starts now get none.
+- On Windows the time zone in a usage limit message ("resets 4pm (Europe/Istanbul)") was ignored, because Windows has no
+  time zone names: the `tzdata` package is now installed there.
+- A Go module such as `modernc.org/sqlite` was taken for a GitHub repository, reported as not found and removed from the
+  result.
+- A package found by the web search lost its GitHub measures if its registry writes the repository as `www.`, `git+https` or
+  the address of a folder. An address with an anchor (`#readme`) in your registry is recognised as its repository.
+- Exams count calls to the reserve model, and model calls on Windows and in the macOS sandbox, as model calls; fresh answers
+  were reported as cached. Runs with and without `BUILTALREADY_RELEVANCE=0` or `BUILTALREADY_RESERVE=0` are no longer
+  compared.
+- An unknown model family is an error; before, Claude answered in its name.
+- The table column "open issues" is now called "open issues + PRs": GitHub counts both.
+- "go back" or "node graph" no longer limits the search to that language, and neither does a language that you exclude ("a wiki
+  without java").
+- `/dev/null` as a path switches configuration, history and caches off on Windows too, as documented.
+- The list in a terminal shows the package of all ten candidates, not only of the first three.
+- When the judge gives no answer, the result says that the stated conditions were not checked.
+- `news` reports a repository for every in-house part that it fits, not only for the last one.
+- Windows: a program that runs out of time is always ended with everything it started. On a busy computer the command could
+  wait without an end.
+- Comments in a README, which no reader sees, no longer count as proof of a condition and name no package or image.
+- The downloads that npm or crates.io give are shown in the usage column. They were known, but the cell said `?`.
+- Two runs of `build-needs` at the same time no longer disturb each other.
+- The reminder after a search no longer misses a record that starts exactly where its reading of the history begins.
+- After an upgrade that reads one more fact from GitHub, answers stored before are read again. Until now the new fact could
+  stay `?` for up to 7 days.
+- `build-hubs` stopped, and named a rate limit, when an unrelated network error had "429" somewhere in its text.
+- `exam` and `--golden` refuse options that they would ignore, and an unknown `--area`. Before, they measured something else than
+  what was asked for.
+- A tool with few stars that curated lists, Homebrew or Debian name is no longer marked "no sign of use" beside "2 lists".
+- "doesn't need Docker" and "don't use Redis" count as conditions, like "does not": a quick search says that it did not check them.
+- `setup --embeddings` without the needed extra says so at once, not after the first build.
+- `build-hubs` no longer takes a list of files that GitHub cut short for the whole list; the files it lacks were deleted.
+- `builtalready history` skips a record that somebody edited into another shape, instead of ending with a traceback.
+- The terminal shows a new name (`moved:`), a mirror and `lives at` as facts, no longer behind `!`, which marks warnings.
+- An answer of a search service in an unexpected shape is named as a failed source. It counted as "nothing found".
+- A usage limit of milliseconds ("try again in 245ms") no longer blocks a model for hours, "11.054s" and "1.5 hours" are read, and "resets 11:58pm" just after midnight no longer means the next evening.
+- `news` counts a repository that GitHub did not let it read as not measured, not as "not on GitHub", and a missing fresh catalog no longer makes every run incomplete.
+- The number of curated lists stays when the package facts of the same tool cannot be read.
+- The configuration page says how to remove the tool and its data.
+- The test suite passes with all extras installed.
+
+### Security
+- `gh` sent GitHub a usage event with a device id for every call that builtalready made (the default since its telemetry was
+  added). It is now off for these calls (`GH_TELEMETRY=false`), unless you set `GH_TELEMETRY` yourself.
+
 ## [0.11.2] - 2026-12-25
 
 ### Security
@@ -553,7 +637,17 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.2...v0.12.0
+[0.11.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.1...v0.11.2
+[0.11.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.0...v0.11.1
+[0.11.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.9.2...v0.10.0
+[0.9.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.9.1...v0.9.2
+[0.9.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.8.1...v0.9.0
+[0.8.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.6.0...v0.7.0

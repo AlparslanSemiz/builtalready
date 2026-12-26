@@ -1,12 +1,13 @@
 """The GitHub search quota of this login (30 calls a minute) and the wait budget of a run.
 
-Every search call takes a unit of the quota first (`take_slot`, under `SEARCH_LOCK`, so the calls
-of a run take turns); with none left it waits for the window to renew. Another process with the
-same login can keep taking the quota, so a search command limits its quota waits in total
-(`limited_waits`, `RUN_BUDGET`, shared by all threads): when that is used up, a call that would wait
-fails at once (`UsedUp`, with `USED_UP` in its reason) and the search goes on with what it has;
-from the first refusal on, nothing in the run waits any more.
-Without `limited_waits` (builders, news, exams) every wait is made."""
+Every search call first takes a unit of the quota (`take_slot`, under `SEARCH_LOCK`, so the calls of
+a run take turns). With none left it waits for the window to renew.
+
+Another process with the same login can keep taking the quota, so a search command limits its waits
+in total (`limited_waits`, `RUN_BUDGET`, shared by all threads). When that is used up, a call that
+would wait fails at once (`UsedUp`, with `USED_UP` in its reason) and the search goes on with what
+it has; from the first refusal on, nothing in the run waits any more. Without `limited_waits`
+(builders, news, exams) every wait is made."""
 
 import contextlib
 import dataclasses
@@ -47,7 +48,8 @@ class Budget:
     refused: bool = False
 
 
-SEARCH, BUDGET = Quota(), Budget()
+SEARCH = Quota()  # `net` fills it from the server, `take_slot` counts it down
+BUDGET = Budget()  # opened by `limited_waits` for one search command
 
 
 class UsedUp(Exception):

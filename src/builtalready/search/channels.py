@@ -1,37 +1,45 @@
-"""Extra channels and the single-slot rule (pure selection, no network).
+"""Extra channels for small and new tools, and their places in the list (no network).
 
 The main list (GitHub, catalog bm25 x log stars, model) buries small and new tools. Three extra
 channels only add candidates: the main catalog without stars (`catalog`), the fresh catalog
-(`fresh`: repositories with 10+ stars that the frozen catalog lacks, `catalog.fresh_path`) and
-the hub index (`dir`). One quota table (`QUOTA`) puts them into the last places of the first
-`FIRST` rows (`select`, `place`): the first 3 rows and the top of the list do not change; a
-candidate that several channels bring takes one place and goes first; the place of a channel
-without candidates stays with the main list. In a judged or deep run, the first
-`POOL_PER_CHANNEL` new candidates of every channel also enter the judge pool (`into_pool`; at
-most `POOL_MAX`, the tail of the extra channels is cut); the relevance check of a quick search
-takes more, also from the other queries (`prescan`). Live verification, incompleteness and
-the product gate are in `slots`. A channel without its file is empty and never makes a query
-unmeasurable."""
+(`fresh`: repositories with 10+ stars that the frozen catalog lacks) and the hub index (`dir`).
+
+- Places in the list (`QUOTA`, `select`, `place`): the last ones of the first `FIRST` rows; the
+  first 3 rows do not change. A candidate that several channels bring takes one place and goes
+  first. The place of a channel without candidates stays with the main list.
+- Judge pool, in a quick search with the judge (`into_pool`): the first `POOL_PER_CHANNEL` new
+  candidates of every channel, at most `POOL_MAX`.
+- Relevance check, in a quick search without the judge and in a deep search, where it comes before
+  the judge: more of the embeddings (`CHECK_PER_CHANNEL`), so up to 45 candidates of one query; in a
+  quick search also some from the other queries (`prescan`). At most `relevance.EXTRA` in all.
+
+Live verification, incompleteness and the product gate are in `slots`. A channel without its file is
+empty and never makes a query unmeasurable."""
 
 import functools
 import pathlib
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from datetime import UTC, date, datetime
-from typing import Any
 
-from builtalready.core import judging, ranking, small_tool_score
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate import Candidate
+from builtalready.core.judgment import judging
+from builtalready.core.need import search_terms
+from builtalready.core.result import Result
+from builtalready.core.selection import small_tool_score
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import relevance
-from builtalready.sources import catalog, embeddings, hub_index, remote_search
+from builtalready.sources import remote_search
+from builtalready.sources.local import catalog, embeddings, hub_index
 
 QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); order breaks ties
-FIRST = 10  # measured window: the slots take the last places of the first FIRST rows
+# The slots take the last places of the first FIRST rows. Measured with 10, so it does not follow
+# `result.FIRST_ROWS`: more rows on the screen are no reason to move the slots.
+FIRST = 10
 POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
-POOL_MAX = 20  # new candidates of all extra channels together
-# The relevance check of a quick search looks at names and descriptions only, so it can see more.
+POOL_MAX = 20  # new candidates of all extra channels together, without a relevance check
+# The relevance check looks at names and descriptions only, so it can see more.
 # Measured: with 30 of the embeddings a lesser-known tool is first 38 times of 45 instead of 36.
 CHECK_PER_CHANNEL = {"embeddings": 30}  # at most `relevance.EXTRA` rows in all
 # The keyword channels also read the user's text and the other model queries (`prescan`): their
@@ -49,10 +57,8 @@ def _list(query: str, path: pathlib.Path | None) -> list[Candidate]:
     (`small_tool_score`; recency counts from the day the file froze or its last snapshot).
     A missing or broken file gives an empty list."""
     dictionary = remote_search.dictionary()
-    language, groups = (
-        ranking.parse_terms(query, dictionary)[1],
-        ranking.term_groups(query, dictionary),
-    )
+    language = search_terms.parse_terms(query, dictionary)[1]
+    groups = search_terms.term_groups(query, dictionary)
     try:
         candidates = catalog.search_catalog(groups, language, path, catalog.STARLESS)
     except NotApplicable:
@@ -123,7 +129,7 @@ def select(
                 taken += 1
     ranked = sorted(selected.values(), key=lambda pair: -len(pair[1]))  # stable sort
     return [
-        candidate | {"sources": [*candidate["sources"], f"{LABEL}: {', '.join(channel_names)}"]}
+        {**candidate, "sources": [*candidate["sources"], f"{LABEL}: {', '.join(channel_names)}"]}
         for candidate, channel_names in ranked
     ]
 
@@ -137,7 +143,7 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
     for candidate in slot:
         found = below.get(candidate["name"].lower())
         moved.append(
-            found | {"sources": [*found["sources"], candidate["sources"][-1]]}
+            {**found, "sources": [*found["sources"], candidate["sources"][-1]]}
             if found
             else candidate
         )
@@ -148,37 +154,51 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
 
 
 def into_pool(
-    result: dict[str, Any],
+    result: Result,
     lists: dict[str, list[Candidate]],
     for_check: bool = False,
     others: Sequence[dict[str, list[Candidate]]] = (),
 ) -> None:
-    """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
-    of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
-    (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
-    the other queries (`others`) follow in `channel_others`. A candidate that is already further
-    down keeps its row. Above the maximum the tail is cut, never the main list. A repo in
-    `not_found` may come back here; `enrich.refresh`, which follows, takes it out again."""
+    """Add the best candidates of every channel to the end of the list and to the judge pool.
+
+    - Only candidates outside the main part of the pool (the first `judging.POOL` rows) count.
+    - Each channel gives its first `POOL_PER_CHANNEL`; more if a relevance check reads them first
+      (`for_check`: a quick search without the judge, and a deep search).
+    - Their names go to `channel_pool`, those of the other queries (`others`) to `channel_others`.
+    - A candidate that is already further down the list keeps its row.
+    - Above the maximum the added tail is cut, never the main list.
+
+    A repo in `not_found` may come back here; `enrich.refresh`, which follows, takes it out."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
-    listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)
+    listed = {candidate["name"].lower() for candidate in result["candidates"]}
+    in_pool = set(main)
+    extras = _new_to_pool(lists, share, in_pool)[:most]
+    more = _from_others(others, main, in_pool)[: most - len(extras)]
+    added: list[Candidate] = [
+        {**candidate, "sources": [*candidate["sources"], LABEL]}
+        for candidate in [*extras, *more]
+        if candidate["name"].lower() not in listed
+    ]
+    result["candidates"] += added
+    if extras:  # no candidate: the result equals one without extra channels
+        result["channel_pool"] = [candidate["name"] for candidate in extras]
+    if more:
+        result["channel_others"] = [candidate["name"] for candidate in more]
+
+
+def _new_to_pool(
+    lists: dict[str, list[Candidate]], share: dict[str, int], in_pool: set[str]
+) -> list[Candidate]:
+    """Channel by channel, the first candidates that are not in the pool yet (`share`, else
+    `POOL_PER_CHANNEL` of a channel); their names are added to `in_pool`."""
     extras: list[Candidate] = []
     for channel, candidates in lists.items():
         new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
         new = new[: share.get(channel, POOL_PER_CHANNEL)]
         in_pool |= {candidate["name"].lower() for candidate in new}
         extras += new
-    extras = extras[:most]
-    more = _from_others(others, main, in_pool)[: most - len(extras)]
-    result["candidates"] += [
-        candidate | {"sources": [*candidate["sources"], LABEL]}
-        for candidate in [*extras, *more]
-        if candidate["name"].lower() not in listed
-    ]
-    if extras:  # no candidate: the result equals one without extra channels
-        result["channel_pool"] = [candidate["name"] for candidate in extras]
-    if more:
-        result["channel_others"] = [candidate["name"] for candidate in more]
+    return extras
 
 
 def _from_others(
@@ -186,7 +206,7 @@ def _from_others(
 ) -> list[Candidate]:
     """The first `CHECK_OTHERS` candidates of every list of the other queries that are not in
     the main part of the pool (the replayed rule), without those that are taken already."""
-    more = []
+    more: list[Candidate] = []
     for candidates in (candidates for other in others for candidates in other.values()):
         first = [candidate for candidate in candidates if candidate["name"].lower() not in main]
         for candidate in first[:CHECK_OTHERS]:

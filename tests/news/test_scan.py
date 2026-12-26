@@ -2,7 +2,8 @@
 the feeds and GraphQL are fakes)."""
 
 import json
-from datetime import UTC, date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -173,13 +174,20 @@ def fake(monkeypatch):
         "y/missing": None,
         "l/unlicensed": _node("l/unlicensed", licenseInfo=None),
     }
+
+    def answer(query: str) -> dict:
+        asked = re.findall(r'(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"', query)
+        names = {alias: f"{owner}/{name}".lower() for alias, owner, name in asked}
+        data = {alias: nodes[name] for alias, name in names.items() if name in nodes}
+        gone = [alias for alias, node in data.items() if node is None]
+        return {"data": data, "errors": [{"type": "NOT_FOUND", "path": [alias]} for alias in gone]}
+
+    monkeypatch.setattr(scan.net, "is_installed", lambda: True)
+    monkeypatch.setattr(scan.github_batch, "answer", answer)
     monkeypatch.setattr(
-        scan,
-        "measure",
-        lambda names: {a.lower(): nodes[a.lower()] for a in names if a.lower() in nodes},
-    )
-    monkeypatch.setattr(
-        scan.registry, "load", lambda: {"in_house": [{"name": "daily", "queries": ["log parser"]}]}
+        scan.own_registry,
+        "load",
+        lambda: {"in_house": [{"name": "daily", "queries": ["log parser"]}]},
     )
 
 
@@ -209,6 +217,16 @@ def test_scan_merges_rejects_finds_relevant_ones_and_remembers_them(fake):
     assert (second["best"], second["previously_shown"]) == ([], 2)
 
 
+def test_a_relevant_tool_below_the_best_ones_is_shown_once_too(fake, monkeypatch):
+    """It stands in the report as "relevant to your own tools", so it was seen."""
+    monkeypatch.setattr(scan.report, "FIRST", 1)
+    first = scan.scan(7, datetime(2026, 12, 16, tzinfo=UTC))
+    assert [tool["name"] for tool in first["best"]] == ["X/new"]
+    assert [tool["name"] for tool in first["relevant"]] == ["a/good"]
+    scan.remember(first)
+    assert scan.scan(7, datetime(2026, 12, 17, tzinfo=UTC))["relevant"] == []
+
+
 def test_broken_seen_record_counts_as_missing_and_old_entries_are_pruned(fake):
     scan.seen_path().parent.mkdir(parents=True)
     scan.seen_path().write_text("{broken")
@@ -233,6 +251,16 @@ def test_command_writes_escaped_markdown_to_the_file_and_exits_with_3(fake, tmp_
     assert "you built this yourself" in text and "a\\]b" in text
 
 
+def test_a_repository_without_measures_makes_the_run_incomplete(fake, monkeypatch, capsys):
+    answered = {name: read for name, read in scan.SOURCES.items() if name != "console.dev"}
+    monkeypatch.setattr(scan, "SOURCES", answered)
+    with pytest.raises(SystemExit) as exit_info:
+        scan.main(["--json"])
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["unmeasured"] == 1 and not any(s["failed"] for s in shown["sources"].values())
+    assert exit_info.value.code == 3
+
+
 def test_tools_that_could_not_be_shown_come_again(fake, tmp_path, monkeypatch, capsys):
     with stops(capsys, "no folder"):
         scan.main(["--output", str(tmp_path / "missing" / "report.md")])
@@ -253,7 +281,7 @@ def test_command_json_and_exit_code_1_when_all_sources_fail(monkeypatch, capsys)
         raise feeds.Unavailable("HTTP 503")
 
     monkeypatch.setattr(scan, "SOURCES", {"a": fail, "b": fail})
-    monkeypatch.setattr(scan.registry, "load", lambda: {"in_house": []})
+    monkeypatch.setattr(scan.own_registry, "load", lambda: {"in_house": []})
     with pytest.raises(SystemExit) as exit_info:
         scan.main(["--json", "--days", "3"])
     assert exit_info.value.code == 1
@@ -263,11 +291,15 @@ def test_command_json_and_exit_code_1_when_all_sources_fail(monkeypatch, capsys)
 def test_measure_works_in_chunks_a_failed_request_leaves_its_names_unmeasured(monkeypatch):
     requests = []
 
-    def graphql(query: str) -> dict:
+    def answer(query: str) -> dict:
         requests.append(query)
-        return {} if len(requests) == 2 else {"r0": {"nameWithOwner": "a/0"}, "r1": None}
+        if len(requests) == 2:
+            return {}
+        errors = [{"type": "NOT_FOUND", "path": ["r1"]}, {"type": "FORBIDDEN", "path": ["r2"]}]
+        data = {"r0": {"nameWithOwner": "a/0"}, "r1": None, "r2": None}
+        return {"data": data, "errors": errors}
 
-    monkeypatch.setattr(scan.github_batch, "graphql", graphql)
+    monkeypatch.setattr(scan.github_batch, "answer", answer)
     monkeypatch.setattr(scan.net, "is_installed", lambda: True)
     names = [f"A/{i}" for i in range(scan.CHUNK + 1)]
     metric = scan.measure(names)
@@ -278,5 +310,41 @@ def test_measure_works_in_chunks_a_failed_request_leaves_its_names_unmeasured(mo
         None,
         False,
     )
+    assert "a/2" not in metric  # it is on GitHub, but we may not read it
     monkeypatch.setattr(scan.net, "is_installed", lambda: False)
     assert scan.measure(names) == {}
+
+
+def test_a_repository_created_today_can_be_inflated():
+    """Its age is 0 days; it is measured as one."""
+    born = {"createdAt": f"{TODAY}T00:00:00Z", "forkCount": 0, "releases": {"totalCount": 0}}
+    assert rules.is_inflated(_candidate(stargazerCount=100_000, **born), TODAY)
+    assert not rules.is_inflated(_candidate(stargazerCount=1, **born), TODAY)
+
+
+def test_a_source_that_does_not_apply_is_no_failure(fake, monkeypatch, capsys):
+    """Without a fresh catalog every run would else end as incomplete."""
+
+    def no_catalog(*_):
+        raise scan.net.NotApplicable("no fresh catalog")
+
+    monkeypatch.setattr(scan, "SOURCES", {"fresh": no_catalog})
+    scan.main(["--json"])  # exit code 0
+    source = json.loads(capsys.readouterr().out)["sources"]["fresh"]
+    assert not source["failed"] and source["note"] == "not applicable: no fresh catalog"
+
+
+@pytest.mark.parametrize(
+    ("days", "factor"), [(30, 1.0), (31, 0.75), (180, 0.75), (181, 0.5)], ids=str
+)
+def test_the_last_push_lowers_the_score_in_steps(days, factor):
+    def score(days_before):
+        pushed = f"{TODAY - timedelta(days=days_before)}T00:00:00Z"
+        return rules.score(_candidate(pushedAt=pushed), 1, TODAY)
+
+    assert score(days) == pytest.approx(score(0) * factor)
+
+
+def test_stars_break_a_tie():
+    few, many = (_candidate(f"o/{n}", stargazerCount=n) for n in (100, 101))
+    assert rules.rank_all([few, many], TODAY) == [many, few]

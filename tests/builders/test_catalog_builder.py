@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 
 from builtalready.builders import catalog_builder
-from builtalready.sources import catalog, catalog_names
+from builtalready.sources.local import catalog, catalog_names
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "nathan-hoche/RepoSniffer", "Sniff git repos", None, 900, "mit", "Go", "2026-01-01", 0),

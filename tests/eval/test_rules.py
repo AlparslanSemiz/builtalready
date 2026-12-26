@@ -4,8 +4,10 @@ leaves the denominator; runs with different experiment conditions are not compar
 
 import pytest
 
-from builtalready.core import parsing, render
-from builtalready.eval import rules
+from builtalready.core import candidate_rows
+from builtalready.core.result import incomplete_reasons
+from builtalready.eval import exam_file, rules
+from tests import factories
 
 
 def test_both_file_layouts_give_the_same_questions():
@@ -25,15 +27,15 @@ def test_both_file_layouts_give_the_same_questions():
         "short": "k1",
         "sentence": "c1",
     }
-    assert rules.questions(need) == [expected | {"difficulty": "hard"}]
-    both = rules.questions(golden)
+    assert exam_file.questions(need) == [expected | {"difficulty": "hard"}]
+    both = exam_file.questions(golden)
     assert both[0] == expected | {"difficulty": None}
     assert both[1] == expected | {"no": 2, "difficulty": None, "short": "k2", "sentence": None}
 
 
 def test_no_tool_question_keeps_its_tier():
     data = {"need": [{"sentence": "c", "accepted": [], "expected": "none", "tier": "under-500"}]}
-    (question,) = rules.questions(data)
+    (question,) = exam_file.questions(data)
     assert (
         question["none"] is True and question["tier"] == "under-500" and question["accepted"] == []
     )
@@ -58,13 +60,13 @@ def test_malformed_or_empty_file_is_rejected_without_the_query_text(data):
     with pytest.raises(
         ValueError, match=r"^(question|row) \d|exactly one question|no questions"
     ) as error:
-        rules.questions(data)
+        exam_file.questions(data)
     assert "HIDDEN" not in str(error.value)
 
 
 def _result(names, unavailable=None):
-    candidates = [parsing.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
-    return {"candidates": candidates, "sources_checked": ["hn"], "unavailable": unavailable or {}}
+    candidates = [factories.candidate(a, url="", sources=["hn"]) for a in names]
+    return factories.result(*candidates, sources_checked=["hn"], unavailable=unavailable or {})
 
 
 def _question(no, accepted, absent=False):
@@ -134,7 +136,7 @@ def test_paired_comparison_needs_both_runs_fully_measured():
 
 def _single_result(model="", unavailable=None):
     return {
-        "candidates": [parsing.empty_candidate("o/a", "")],
+        "candidates": [candidate_rows.empty_candidate("o/a", "")],
         "unavailable": unavailable or {},
         "sources_checked": ["hn"],
         "model": model,
@@ -145,7 +147,9 @@ def test_unmeasured_does_not_depend_on_the_hit_and_a_model_failure_hits_the_mode
     """A question with a source outage is unmeasured even if it hit. A question where the model
     failed is unmeasured on the arms with the model and measured on the arm without it. Rates and
     MRR use the same fully measured set."""
-    (question,) = rules.questions({"need": [{"short": "k", "sentence": "c", "accepted": ["o/a"]}]})
+    (question,) = exam_file.questions(
+        {"need": [{"short": "k", "sentence": "c", "accepted": ["o/a"]}]}
+    )
     interrupted = rules.measurement(
         question, "short-off", _single_result(unavailable={"github-search": "HTTP 503"})
     )
@@ -173,13 +177,13 @@ def test_exam_and_table_share_the_rule_for_missing_sources(remark):
     """The kind of a note comes from the part of the key before the parenthesis, so a "/" in the
     text of a model query does not turn a source note into a candidate note. The table (without
     candidates) and the exam count the same notes as missing."""
-    (question,) = rules.questions({"need": [{"short": "k", "sentence": "c", "accepted": ["o/a"]}]})
+    (question,) = exam_file.questions(
+        {"need": [{"short": "k", "sentence": "c", "accepted": ["o/a"]}]}
+    )
     s = _single_result(unavailable={remark: "HTTP 502"})
     unmeasurable = rules.measurement(question, "short-off", s)["status"] == "unmeasured"
     assert (
-        unmeasurable
-        == bool(render.incomplete_reasons(s | {"candidates": []}))
-        == (remark in SOURCE_NOTES)
+        unmeasurable == bool(incomplete_reasons(s | {"candidates": []})) == (remark in SOURCE_NOTES)
     )
 
 

@@ -5,20 +5,21 @@ query-only baseline adds no name guesses. If the model fails, a baseline is unme
 again after `forget`. Fresh and cached answers are counted. The audit hook counts HTTPS requests,
 Codex calls and other processes."""
 
+import subprocess
 import sys
 
 import pytest
 
-from builtalready.core import parsing
 from builtalready.eval import arms
 from builtalready.llm import expansion
-from builtalready.sources import catalog_names
+from builtalready.sources.local import catalog_names
+from tests import factories
 
 SENTENCE = "I need a secret tool that does many different useful things for me"
 
 
 def candidate(name):
-    return parsing.empty_candidate(name, "") | {"sources": ["hn"]}
+    return factories.candidate(name, url="", sources=["hn"])
 
 
 def scan_log(calls):
@@ -165,3 +166,31 @@ def test_call_counter_counts_https_model_cli_and_other_processes_only_inside_the
     assert counter == {"https": 1, "process": 2, "model": 3}
     sys.audit("urllib.Request", "https://x.invalid", None, {}, "GET")
     assert counter["https"] == 1  # not counted outside the block
+
+
+@pytest.mark.parametrize(
+    ("command", "kind"),
+    [
+        (["agy", "-p=question"], "model"),  # the reserve family
+        ([r"C:\Program Files\nodejs\codex.CMD", "exec", "-"], "model"),
+        ([r"C:\Users\x\.local\bin\claude.exe", "-p", 'a "quoted" text'], "model"),
+        ([r"C:\Users\x\bin\agy.EXE", "-p=question"], "model"),
+        ([r"C:\Program Files\GitHub CLI\gh.exe", "search", "claude"], "process"),
+    ],
+)
+def test_a_model_call_is_recognized_in_the_windows_command_line_too(command, kind):
+    """On Windows the audit event carries one string, with the program's full path and suffix."""
+    with arms.call_counter() as counter:
+        sys.audit("subprocess.Popen", None, subprocess.list2cmdline(command), None, None)
+        sys.audit("subprocess.Popen", None, command, None, None)
+    assert counter == {"https": 0, "process": 0, "model": 0} | {kind: 2}
+
+
+def test_a_model_call_inside_the_macos_sandbox_is_a_model_call():
+    """`sandbox.mac_wrap` starts `env`, and names the resolved program: the native installation
+    of Claude is a link to `versions/<number>`."""
+    program = "/Users/x/.local/share/claude/versions/2.1.346"
+    command = ["/usr/bin/env", "HOME=/r", "/usr/bin/sandbox-exec", "-p", "(profile)", program, "-p"]
+    with arms.call_counter() as counter:
+        sys.audit("subprocess.Popen", command[0], command, None, None)
+    assert counter == {"https": 0, "process": 0, "model": 1}

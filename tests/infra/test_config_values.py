@@ -4,7 +4,7 @@ files that are opened without following a link."""
 import pytest
 
 from builtalready.infra import config, paths
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 from tests.conftest import stops
 from tests.platforms import WINDOWS
 
@@ -18,7 +18,7 @@ def project(tmp_path, monkeypatch):
     (root / ".git").mkdir(parents=True)
     monkeypatch.chdir(root)
     monkeypatch.delenv(paths.CONFIG_VARIABLE)
-    monkeypatch.delenv(registry.VARIABLE, raising=False)
+    monkeypatch.delenv(own_registry.VARIABLE, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     (tmp_path / "xdg" / "builtalready").mkdir(parents=True)
     return root
@@ -101,4 +101,4 @@ def test_a_project_registry_that_is_a_link_is_not_followed(project, capsys):
     (project / "tools" / "registry.toml").symlink_to(project / "tools" / "real.toml")
     _write(project, "project", 'registry = "tools/registry.toml"\n')
     with stops(capsys, "cannot read the registry"):
-        registry.load()
+        own_registry.load()

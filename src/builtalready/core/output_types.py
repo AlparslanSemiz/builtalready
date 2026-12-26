@@ -1,10 +1,8 @@
 """The types of the `--json` output (pure): the nested objects that code builds and the view
 that is printed. `data/schemas/output.json` is the published form of the same contract; a test
 keeps the two in step (same keys, same required keys, same enumerations). At run time these are
-plain dictionaries.
-
-Internally a candidate is still `parsing.Candidate` (`dict[str, Any]`): typing it would touch
-about 40 modules at once; the output boundary is typed here first."""
+plain dictionaries. The row a search works on is `candidate.Candidate`; `json_view` makes the
+printed one from it."""
 
 from typing import Literal, NotRequired, TypedDict
 
@@ -40,7 +38,7 @@ class Evidence(TypedDict):
 
 
 class Package(TypedDict):
-    """What to install (`sources.package_names`); `confirmed_by` None: nothing confirms it."""
+    """What to install (`package_names`); `confirmed_by` None: nothing confirms it."""
 
     manager: Manager
     name: str
@@ -92,8 +90,8 @@ class Coverage(TypedDict):
     not_judged: int
 
 
-class Details(TypedDict):
-    """The first judged candidate (`verdict.conclude`, `judge._risk`)."""
+class LeadingConditions(TypedDict):
+    """How the first judged candidate meets the conditions (`verdict.details`)."""
 
     candidate: str
     proven: list[str]
@@ -101,9 +99,14 @@ class Details(TypedDict):
     violated: list[str]
     verify: list[str]
     exclusions_unknown: list[str]
+    fit_but_neglected: NotRequired[list[str]]
+
+
+class Details(LeadingConditions):
+    """The first judged candidate (`verdict.conclude`, `judge._risk`)."""
+
     full_readme: bool
     risks: NotRequired[list[str]]
-    fit_but_neglected: NotRequired[list[str]]
 
 
 class Judge(TypedDict):
@@ -165,7 +168,7 @@ class Unverified(TypedDict):
 
 
 class RegistryMatch(TypedDict):
-    """A match in your own registry (`registry_match`)."""
+    """A match in your own registry (`own_registry_match`)."""
 
     status: RegistryStatus
     name: str
@@ -184,7 +187,7 @@ class Models(TypedDict):
 
 
 class Searches(TypedDict):
-    """GitHub searches (`pipeline._finish`); `used` and `skipped` only with `--all`."""
+    """GitHub searches (`pipeline._note_incompleteness`); `used` and `skipped` only with `--all`."""
 
     summary: str
     used: NotRequired[list[str]]
@@ -234,7 +237,7 @@ class Assumption(TypedDict):
 
 
 class WebCandidate(TypedDict):
-    """A tool that the web search named."""
+    """A tool that the web search named. Its measures are in its row of `candidates`, not here."""
 
     name: str
     urls: list[str]
@@ -243,7 +246,7 @@ class WebCandidate(TypedDict):
 
 
 class Web(TypedDict):
-    """The web search (`web_search.add`); `candidates` only with `--all`."""
+    """The web search (`web_search.add_web_candidates`); `candidates` only with `--all`."""
 
     family: str | None
     note: str

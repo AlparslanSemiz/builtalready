@@ -1,0 +1,150 @@
+"""Conditions in the need (pure): excluded words and negation markers leave the search.
+
+The Turkish samples are on purpose: the module parses Turkish queries."""
+
+import pytest
+
+from builtalready.core.need import query_conditions
+
+
+def test_excluded_words_and_negation_markers_are_removed():
+    assert query_conditions.without_exclusions(
+        "static site generator without Node.js", ["Node.js"]
+    ) == ("static site generator")
+    assert query_conditions.without_exclusions(
+        "Docker's\u0131z çal\u0131şan, Docker kullanmadan kurulan", ["Docker"]
+    ) == ("çal\u0131şan kurulan")
+    assert (
+        query_conditions.without_exclusions("no change without exclusions", [])
+        == "no change without exclusions"
+    )
+
+
+def test_clean_queries_drops_empty_and_repeated_queries():
+    queries = ["nodejs linter", "node", "markdown linter", "linter node"]
+    assert query_conditions.clean_queries(queries, ["node.js"]) == ["linter", "markdown linter"]
+
+
+def test_language_gate_uses_letters_function_words_and_suffixes():
+    for text in (
+        "pdf birleştirme",
+        "markdown linter ve formatter",
+        "dosyalari esitleyen",
+        "resim kucultmek icin",
+        "Zeiterfassung für kleine Teams auf dem eigenen Server",
+        "JavaScript-Bibliothek zum Hochladen von Dateien per Drag and Drop",
+        "outil pour fusionner des fichiers avec une interface web",
+        "herramienta para comparar archivos",
+        "Busco un servidor de streaming de música compatible con Subsonic y pocos recursos",
+        "copias de un servidor Linux en un disco compatible con S3, con cifrado y deduplicación",
+        "PYTHON DOCKER \u0130LE WEB",
+    ):
+        assert query_conditions.is_non_english(text), text
+    for text in (
+        "reverse proxy",
+        "markdown linter",
+        "terminal multiplexer session recorder",
+        "golden file testing",
+        "hidden files finder",
+        "password manager for her team",
+        "naïve bayes classifier library",
+        "die rolling library with MIT license",
+        "cost per user, pour over coffee timer",
+        "Las Vegas and Los Angeles map viewer",
+        "ICH E2B R3 XML validator for pharmacovigilance",
+        "parser for ICH M4 eCTD submissions",
+        "WIR wavelet impulse response library",
+        "busco alternative: job search scraper",
+        "tool named Quiero for flashcards",
+        "preciso time tracking",
+        "suche a search engine",
+        "convert .las lidar files for LOS calculation",
+        "naïve parser for .las lidar files",
+        "Zürich LOS coverage tool",
+        "read .las lidar point cloud files in Python",
+        "compute RF LOS coverage from terrain DEM",
+        "detect Windows reserved filenames like CON and NUL",
+        "benchmark sidekiq vs que in ruby",
+    ):
+        assert not query_conditions.is_non_english(text), text
+
+
+@pytest.mark.parametrize(
+    "need",
+    [  # real needs, two per language: a request word with a second sign, or one that stands alone
+        "Ich suche einen Subsonic-kompatiblen Musik-Streaming-Server, der mit wenig Ressourcen "
+        "auskommt; er soll nicht auf Java basieren.",
+        "Ich brauche ein Audit-Log, das festhält, wie sich meine Java-Domänenobjekte im Lauf der "
+        "Zeit verändert haben, wer welches Feld geändert hat.",
+        "Busco un pastebin autoalojado para nuestro equipo que funcione sin un servidor de base de "
+        "datos aparte (nada de PostgreSQL, MySQL ni MongoDB).",
+        "Mi pipeline de entrenamiento necesita leer fotogramas de archivos mp4 directamente a "
+        "tensores de Torch, idealmente decodificados en la GPU y sin llamar a ffmpeg desde fuera.",
+        "Android için KeePass veritaban\u0131 açabilen, hesap ya da bulut sunucusu "
+        "gerektirmeyen bir parola yöneticisi ar\u0131yorum.",
+        "Birkaç yüz sat\u0131r C ile kodlay\u0131p çözebileceğim, "
+        "bağ\u0131ml\u0131l\u0131ğ\u0131 olmayan, PNG'den çok daha h\u0131zl\u0131, küçük "
+        "ve kay\u0131ps\u0131z bir görüntü biçimi istiyorum.",
+    ],
+)
+def test_real_needs_in_other_languages_stay_recognised(need):
+    assert query_conditions.is_non_english(need)
+
+
+def test_a_request_word_with_an_article_is_enough_and_alone_it_is_not():
+    for need in (
+        "Busco un servidor de correo autoalojado",
+        "Preciso de um servidor de arquivos leve",
+    ):
+        assert query_conditions.is_non_english(need), need
+    for text in (
+        "tool named Quiero for flashcards",
+        "busco alternative: job search scraper",
+        "un de la",
+    ):
+        assert not query_conditions.is_non_english(text), text
+
+
+def test_negative_condition_markers():
+    for text in (
+        "linter without node",
+        "no-docker? no docker",
+        "dependency-free parser",
+        "Docker's\u0131z",
+        "bağ\u0131ml\u0131l\u0131ks\u0131z kurulum",
+        "node olmas\u0131n",
+        "DOCKER \u0130STEMEDEN KURULUM",
+    ):
+        assert query_conditions.is_conditional(text), text
+    assert not query_conditions.is_conditional(
+        "notebook viewer"
+    ) and not query_conditions.is_conditional("annotation tool")
+
+
+@pytest.mark.parametrize(
+    ("need", "stated"),
+    [
+        ("parse dates, must support German", True),
+        ("Only MIT licensed date parser", True),
+        ("queue that has  to run offline", True),
+        ("a tool needs to work on Windows", True),
+        ("wiki, no database", True),
+        ("uptime monitor that does not need Docker", True),
+        ("uptime monitor that doesn't need Docker", True),
+        ("queue, don\u2019t use Redis", True),
+        ("it shouldn't phone home", True),
+        ("find imports that aren't declared", False),  # the job, like "are not"
+        ("find imports that are not declared as dependencies", False),
+        ("node notebook for nothing", False),
+        ("no-code app builder", False),
+        ("read-only file system", False),
+        ("I need to parse dates", False),
+    ],
+)
+def test_a_condition_word_counts_only_as_a_whole_word(need, stated):
+    assert query_conditions.states_condition(need) is stated
+
+
+def test_a_word_of_six_letters_with_a_turkish_suffix_is_not_english():
+    assert query_conditions.is_non_english("find evleri on a map")
+    assert not query_conditions.is_non_english("find homes on a map")

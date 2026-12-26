@@ -1,13 +1,15 @@
-"""An HTTPS opener with a time limit (used by `net.fetch_bytes`). It keeps urllib's default
-handlers (proxy, TLS verification with `ssl.create_default_context`) and only recomputes the
-remaining absolute time of the request (`DEADLINE`) at every step: DNS lookup, each address
-attempt, the TLS handshake, sending and each socket read (status line, headers, body). A server
-that drips bytes or a stuck DNS lookup cannot hold the request. Redirects go only to HTTPS (and,
-inside `public_only(same_host=True)`, only to the same host): http and ftp are rejected (the time
-limit and TLS exist only on the HTTPS path, and the opener has no handler for another scheme). The
-opener installed with `urllib.request.install_opener` is not
-used on purpose; the proxy comes only from `urllib.request.getproxies` (environment variables,
-and the system settings on macOS)."""
+"""An HTTPS opener with a time limit for the whole request (`net.fetch_bytes` uses it).
+
+It keeps urllib's default handlers (proxy, TLS verification with `ssl.create_default_context`) and
+recomputes the remaining time of the request (`DEADLINE`) at every step: DNS lookup, each address
+attempt, TLS handshake, sending and each socket read (status line, headers, body). So a server that
+drips bytes or a stuck DNS lookup cannot hold the request.
+
+- Redirects go only to HTTPS, and inside `public_only(same_host=True)` only to the same host. The
+  time limit and TLS exist only on the HTTPS path, and there is no handler for another scheme.
+- The opener installed with `urllib.request.install_opener` is not used, on purpose. The proxy
+  comes only from `urllib.request.getproxies` (environment variables, and the system settings on
+  macOS)."""
 
 import contextlib
 import functools

@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 
-from builtalready.core import parsing
+from builtalready.core import safe_text
 
 LOCK = threading.Lock()  # progress lines come from concurrent scans
 
@@ -24,5 +24,5 @@ def progress(stage: str, repeat: bool = False) -> None:
         if not repeat and PROGRESS["last"] == name:
             return
         PROGRESS["last"] = None if repeat else name
-        row = f"builtalready: [{time.monotonic() - head:3.0f} s] {parsing.sanitize(stage)}"
+        row = f"builtalready: [{time.monotonic() - head:3.0f} s] {safe_text.sanitize(stage)}"
         print(row, file=sys.stderr, flush=True)

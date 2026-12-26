@@ -1,55 +1,43 @@
-"""Usage limits of the model families: a family that hit its limit is marked full.
+"""Usage limits of the model families: a family that hit its limit is marked full and skipped.
 
-The marker (`{"end": <epoch>, "checked": <epoch>}`) is on disk (`cache_dir()/family/<family>.json`)
-and is read again on every check, so all runs share it; only a marker that could not be written
-stays in the process (`FULL`), under the same rules. It holds until the end time in the message,
-or for `DEFAULT_S` if that cannot be parsed (`reason_of`). Providers sometimes lift a limit early,
-so a marker is trusted only for `RECHECK_S` after it was last checked: then the next call that
-would skip the family claims the probe (`claim`; the check time is set first, so the other
-threads of the run wait for the next hour, and so do runs that read the marker later) and goes
-through. Its answer from the provider removes the marker it claimed (`lift`; a cached answer
-does not, but uses up the probe); the limit again marks it again; another failure keeps it until
-the next probe. A marker without a check time (older versions) or with one in the future is due
-at once; a broken marker file is ignored. There is no lock between processes, on purpose: two
-runs that check at the same instant can both probe, which costs one extra failing call. `now` is
-the clock.
-"""
+The marker is `{"end": <epoch>, "checked": <epoch>}` in `cache_dir()/family/<family>.json`. It is
+read again on every check, so all runs share it. A marker that cannot be written stays in this
+process (`FULL`), under the same rules.
+
+1. Set (`reason_of`): a limit error marks the family until the end time in the message, or for
+   `DEFAULT_S` if that time cannot be read (`reset_time`).
+2. Probe (`claim`): providers sometimes lift a limit early. When the last check is `RECHECK_S` old,
+   one call goes through. The check time is written before that call, so other threads and later
+   runs do not probe too.
+3. Result: an answer from the provider removes the marker (`lift`). A cached answer does not, but
+   it uses up the probe. Another limit error sets a new marker. Any other failure keeps the old one
+   until the next probe.
+
+A marker without a check time (older versions) or with one in the future is probed at once. A broken
+file is ignored. There is no lock between processes, on purpose: two runs can probe at the same
+instant, which costs one extra failing call."""
 
 import contextlib
 import json
 import re
 import threading
 import time
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from builtalready.infra import disk_cache, paths
 from builtalready.infra.net import Unavailable, read_json
-from builtalready.llm.codex_cli import OFF_SCHEMA
+from builtalready.llm.failures import OFF_SCHEMA
+from builtalready.llm.reset_time import MAX_S, parse_reset, quota_reset
 
-DEFAULT_S, MAX_S, RECHECK_S = 15 * 60, 7 * 24 * 3600, 3600
-JUST_PAST = timedelta(minutes=5)  # a clock time this little ago is the limit's end, not tomorrow
+DEFAULT_S = 15 * 60  # seconds: a limit whose end cannot be read
+RECHECK_S = 3600  # seconds a marker is trusted before the family is probed again
 LOCK = threading.RLock()  # `claim` reads and writes the marker in one step
 STATUS = re.compile(r"(?:API Error|status|code)\D{0,10}([45]\d\d)\b", re.I)
 LIMIT = re.compile(
     r"usage limit|hit your (?:usage )?limit|limit reached|rate.?limit|quota|too many requests", re.I
 )
-HOUR = re.compile(
-    r"(?:try again at|resets?(?: at)?)\s+(?:(?P<month>[a-z]{3})[a-z]*\.?\s+(?P<day>\d{1,2})"
-    r"(?:st|nd|rd|th)?,?\s+(?:(?P<year>\d{4}),?\s+)?(?:at\s+)?)?"
-    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?"
-    r"\s*(?P<meridiem>[ap]\.?m\b\.?)?(?:\s*\((?P<zone>[\w/+-]+)\))?",
-    re.I,
-)
-INSIDE = re.compile(
-    r"(?:try again|resets) in\s+(?P<duration>(?:\d+\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I
-)
-UNIT = {"d": 86400, "h": 3600, "m": 60, "s": 1}
-MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-MONTHS = {name: i for i, name in enumerate(MONTH_NAMES, 1)}
-STAMP = re.compile(r"limit reached\|(\d{10})")  # old Claude message: "…|<epoch>"
 
 
 class Marker(NamedTuple):
@@ -71,9 +59,8 @@ def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) ->
     """Short note for a failed call (only its class and HTTP status, e.g. "claude 1 (HTTP 529)",
     never the raw message).
     On a usage limit the family is marked full until the end, and the note gives the end."""
-    if message.startswith(
-        OFF_SCHEMA
-    ):  # an answer came; the rest quotes the model, not the provider
+    # an answer came; the rest quotes the model, not the provider
+    if message.startswith(OFF_SCHEMA):
         return OFF_SCHEMA
     full = bool(quota and (quota.get("percent") or 0) >= 100)  # Claude's quota event
     if not (full or LIMIT.search(message)):
@@ -81,7 +68,7 @@ def reason_of(family: str, message: str, quota: dict[str, Any] | None = None) ->
         return message.split(":", 1)[0][:80] + (f" (HTTP {status[1]})" if status else "")
     moment = now()
     local = datetime.fromtimestamp(moment, UTC).astimezone()  # times in the message are local
-    end = parse_reset(message, local) or _quota_reset(quota, local)
+    end = parse_reset(message, local) or quota_reset(quota, local)
     marker = Marker((end or local + timedelta(seconds=DEFAULT_S)).timestamp(), moment)
     _store(family, marker)
     return _text(marker.end)
@@ -175,75 +162,3 @@ def _path(family: str) -> Path:
 def _text(end: float) -> str:
     local = datetime.fromtimestamp(end, UTC).astimezone()
     return f"usage limit reached (until {local:%d.%m %H:%M})"
-
-
-def _quota_reset(quota: dict[str, Any] | None, now_: datetime) -> datetime | None:
-    """Reset time (ISO) of Claude's `rate_limit_event`, if plausible."""
-    try:
-        end = datetime.fromisoformat(str((quota or {}).get("resets_at")))
-    except ValueError:
-        return None
-    return _plausible(end, now_)
-
-
-def _plausible(end: datetime | None, now_: datetime) -> datetime | None:
-    """The end if it has a time zone, is in the future and at most `MAX_S` away, else None."""
-    if end is None or end.tzinfo is None:
-        return None
-    return end if now_ < end <= now_ + timedelta(seconds=MAX_S) else None
-
-
-def parse_reset(message: str, now_: datetime) -> datetime | None:
-    """End time in a limit message (pure; `now_` has a time zone): "try again at 4:17 PM",
-    "resets 2:10pm (Europe/Istanbul)", "try again at Dec 17th, 2026 4:17 PM", "try again in
-    2 hours 5 minutes", "…|<epoch>". Without a zone `now_`'s zone is used. A clock time up to
-    `JUST_PAST` ago is the end that the provider named, read after it passed (the message names
-    the minute, and the answer takes a while): the limit holds for one more minute. An older
-    clock time means the next day. None if it cannot be parsed or is implausible (past, beyond
-    `MAX_S`)."""
-    if stamp := STAMP.search(message):
-        return _plausible(datetime.fromtimestamp(int(stamp[1]), UTC), now_)
-    if inside := INSIDE.search(message):
-        chunks = re.findall(r"(\d+)\s*([a-z])", inside["duration"], re.I)
-        seconds = sum(int(amount) * UNIT.get(unit.lower(), 0) for amount, unit in chunks)
-        return _plausible(now_ + timedelta(seconds=seconds), now_) if seconds else None
-    clock = HOUR.search(message)
-    return _plausible(_from_clock(clock, now_), now_) if clock else None
-
-
-def _from_clock(clock: re.Match[str], now_: datetime) -> datetime | None:
-    hour, minute, meridiem = (
-        int(clock["hour"]),
-        int(clock["minute"] or 0),
-        (clock["meridiem"] or "").lower(),
-    )
-    invalid = (not clock["minute"] and not meridiem) or (meridiem and not 1 <= hour <= 12)
-    if invalid or hour > 23 or minute > 59:  # a bare number ("resets 2") is not a time
-        return None
-    hour = hour % 12 + 12 * meridiem.startswith("p") if meridiem else hour
-    local = now_.astimezone(_zone(clock["zone"]) or now_.tzinfo)
-    if not clock["month"]:
-        candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if timedelta(0) <= local - candidate < JUST_PAST:  # the answer came late: ends now
-            return local + timedelta(minutes=1)
-        return candidate if candidate > local else candidate + timedelta(days=1)
-    if (month := MONTHS.get(clock["month"][:3].lower())) is None:
-        return None
-    try:
-        year = int(clock["year"] or local.year)
-        candidate = local.replace(year, month, int(clock["day"]), hour, minute, 0, 0)
-    except ValueError:
-        return None
-    return (
-        candidate
-        if clock["year"] or candidate > local
-        else candidate.replace(year=candidate.year + 1)
-    )
-
-
-def _zone(name: str | None) -> tzinfo | None:
-    """The IANA time zone named in the message, or None (then `now_`'s zone is used)."""
-    try:
-        return ZoneInfo(name) if name and "/" in name else None
-    except (ZoneInfoNotFoundError, ValueError):
-        return None

@@ -5,7 +5,8 @@ side package) while GitHub's date can only raise the result."""
 
 import re
 from datetime import date
-from typing import Any
+
+from builtalready.core.candidate import Candidate
 
 
 def as_date(text: object) -> date | None:
@@ -30,18 +31,18 @@ def later(*texts: object) -> str:
     return day.isoformat() if day else "?"
 
 
-def from_github(candidate: dict[str, Any], published: object) -> None:
+def from_github(candidate: Candidate, published: object) -> None:
     """GitHub's latest release (never a draft or prerelease): kept apart, raises `last_release`."""
     candidate["github_release"] = later(published, candidate.get("github_release"))
     candidate["last_release"] = later(candidate.get("last_release"), candidate["github_release"])
 
 
-def from_package(candidate: dict[str, Any], published: object) -> None:
+def from_package(candidate: Candidate, published: object) -> None:
     """A package's release replaces the package date; GitHub's date can only raise it."""
     candidate["last_release"] = later(published, candidate.get("github_release"))
 
 
-def merge(kept: dict[str, Any], other: dict[str, Any]) -> None:
+def merge(kept: Candidate, other: Candidate) -> None:
     """Two rows of one repository (a moved one): the later dates stay."""
     from_github(kept, other.get("github_release"))
     kept["last_release"] = later(kept.get("last_release"), other.get("last_release"))

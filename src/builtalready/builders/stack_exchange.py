@@ -1,19 +1,19 @@
-"""Download of the Stack Exchange `softwarerecs` site into the hub index.
+"""Downloads the questions of the Stack Exchange site `softwarerecs` into the hub index.
 
-It uses the official API 2.3 `/questions` without a key: 300 requests per day per IP, 100
-questions per page, answers in the same request. The filter (`FILTERS`, made with filters/create)
-includes the question body and the answer bodies and scores, and leaves out the question and
-answer owners and the last editor, so no user name or personal field arrives. The plain text of
-the question title and body is the need text. The links in answers with a score of at least 1
-are the tools (`hub_text.question`).
+The plain text of the question title and body is the need text; the links in answers with a score of
+at least 1 are the tools (`hub_text.question`).
 
-The download is resumable: it goes up by creation date, the last date is kept in the `progress`
-table, and the same command continues where it stopped (at the end, the next run takes the new
-questions). Once a month it scans again by last activity date, for old questions that got an
-answer later (`ACTIVE_INTERVAL`, `ACTIVE_MAX`). It sends at most `DAILY_MAX` requests per day
-(the counter is written to the file before the request), obeys the `backoff` field, and stops
-when the remaining quota falls below `QUOTA_SHARE`. License CC BY-SA 4.0: the attribution is in
-the candidate label and in the hub registry (hub license)."""
+It uses the official API 2.3 `/questions` without a key: 300 requests per day per IP, 100 questions
+per page, answers in the same request. `FILTERS` (made with filters/create) asks for the bodies and
+the answer scores and leaves out the owners and the last editor, so no user name or personal field
+arrives. License CC BY-SA 4.0: the attribution is in the candidate label and in `hubs.toml`.
+
+- Resumable: it goes up by creation date and keeps the last date in the `progress` table, so the
+  same command continues where it stopped, and after the end takes the new questions.
+- Once a month it scans again by last activity date, for old questions that got an answer later
+  (`ACTIVE_INTERVAL`, `ACTIVE_MAX`).
+- Polite: at most `DAILY_MAX` requests per day (counted in the file before the request), it obeys
+  the `backoff` field, and it stops when fewer than `QUOTA_LEFT_MIN` requests are left."""
 
 import dataclasses
 import sqlite3
@@ -22,21 +22,23 @@ import urllib.parse
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core import hub_text
+from builtalready.core.texts import hub_text
 from builtalready.infra.net import Unavailable, fetch, read_json
-from builtalready.sources import hub_index
+from builtalready.sources.local import hub_index
 
 ROOT = "https://api.stackexchange.com/2.3/questions"
-SITE, HUB = "softwarerecs", "softwarerecs.stackexchange.com"
+SITE = "softwarerecs"  # its name in the API
+HUB = "softwarerecs.stackexchange.com"  # its name in the hub record
 # Adds question.body, answers and answer.body/score; removes owner and editor.
 FILTERS = "!FuhdUmAz2O0QhWsN-hULrqFBHu"
-DAILY_MAX, QUOTA_SHARE, PAGE = 280, 10, 100
-ACTIVE_INTERVAL, ACTIVE_MAX = (
-    30 * 86_400,
-    20,
-)  # seconds the activity cursor may lag; requests per run
+DAILY_MAX = 280  # requests per day (the site allows 300)
+QUOTA_LEFT_MIN = 10  # requests; with fewer left the download stops
+PAGE = 100  # questions per request
+ACTIVE_INTERVAL = 30 * 86_400  # seconds the activity cursor may lag
+ACTIVE_MAX = 20  # requests per run for the scan by activity
 RANK = {"last": ("creation", "creation_date"), "active": ("activity", "last_activity_date")}
-BODY_MAX, INTERVAL = 16 << 20, 0.5  # bytes; least wait between requests (seconds)
+BODY_MAX = 16 << 20  # bytes of a page
+INTERVAL = 0.5  # seconds between requests, at least
 sleep = time.sleep  # tests replace it with a fake
 
 
@@ -78,16 +80,18 @@ def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub,
     the download never moves past questions that it did not store. A single question that
     cannot be read does not stop it: the same page would come again with every run."""
     questions = data.get("items")
+    if not isinstance(questions, list):
+        raise Unavailable("unexpected response format: no list `items`")
     parts = [
         (question["question_id"], question[field], hub_text.question(question))
-        for question in (questions if isinstance(questions, list) else [])
+        for question in questions
         if isinstance(question, dict)
         and isinstance(question.get("question_id"), int)
         and isinstance(question.get(field), int)
     ]
     readable = [(identity, rows) for identity, _, rows in parts if rows]
-    if len(parts) > 1 and not readable:
-        raise Unavailable(f"none of the {len(parts)} questions of a page could be read")
+    if len(questions) > 1 and not readable:
+        raise Unavailable(f"none of the {len(questions)} questions of a page could be read")
     for identity, rows in readable:
         hub_index.write(db, f"stack:{identity}", hub, rows)
     return max((day for _, day, _ in parts), default=0)
@@ -109,7 +113,7 @@ class Quota:
 
     def has_room(self) -> bool:
         """Tell whether the limits and the remaining quota allow one more request."""
-        low = isinstance(self.remaining, int) and self.remaining < QUOTA_SHARE
+        low = isinstance(self.remaining, int) and self.remaining < QUOTA_LEFT_MIN
         return self.request < self.limit and self.counter < DAILY_MAX and not low
 
 
@@ -121,14 +125,16 @@ def _scan(db: sqlite3.Connection, hub: hub_index.Hub, cursor: str, quota: Quota)
     last = int(_read(db, f"stack_{cursor}", "0"))
     while quota.has_room():
         sleep(max(quota.wait, INTERVAL))
-        quota.request, quota.counter = quota.request + 1, quota.counter + 1
+        quota.request += 1
+        quota.counter += 1
         _write(db, day=quota.day, counter=quota.counter)  # a failed request still counts
         db.commit()
         data = read_json(fetch(address(last, rank), None, BODY_MAX))
         last = max(last, write_page(db, data, hub, field))
         _write(db, **{cursor: last})
         db.commit()
-        quota.remaining, quota.wait = data.get("quota_remaining"), float(data.get("backoff") or 0)
+        quota.remaining = data.get("quota_remaining")
+        quota.wait = float(data.get("backoff") or 0)
         if not data.get("has_more"):
             break  # the end: the next run continues from this date
 

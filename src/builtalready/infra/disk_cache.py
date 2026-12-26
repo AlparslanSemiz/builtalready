@@ -2,7 +2,7 @@
 
 Disk (`read`, `write`): used by the Homebrew index, the model suggestions and, when switched on
 (`builtalready exam <file> --cache`, to run an exam again without spending the quota), GitHub
-answers (`github`, `is_enabled`). Writes are atomic and directories are 0700; reads do not
+answers (`github`, `enabled`). Writes are atomic and directories are 0700; reads do not
 follow links. A record that cannot be read or checked is deleted and counts as a miss, a record
 dated in the future is stale, and a disk error becomes a note, not a failed run.
 In-run memory (`run_scope`, `once`): during one scan the same request goes out only once
@@ -30,25 +30,26 @@ TTL = 7 * 24 * 3600  # seconds: an older record is ignored and fetched again fro
 DISK_MAX = 50 * 1024 * 1024  # bytes: cap of the GitHub disk cache (the oldest go first)
 PARTIAL_AGE = 60  # seconds: an older `.write-*.tmp` file is an unfinished write
 LOW = 0.8  # past the cap, prune down to this share (so that not every write scans the directory)
-STATE: dict[str, Path | None] = {"dir": None}
-COUNTER = {"disk": 0, "network": 0, "unwritable": 0}
+STATE: dict[str, Path | None] = {"dir": None}  # `enabled` sets it for its block (exam `--cache`)
+COUNTER = {"disk": 0, "network": 0, "unwritable": 0}  # `enabled` resets it, `github` counts
 LOCK = threading.Lock()  # the counters and the in-run memory are written by concurrent threads
 
 
 @dataclasses.dataclass
 class Run:
-    """The in-run memory and the number of open blocks that keep it alive (`run_scope`)."""
+    """The in-run memory and how many open blocks (`run_scope`) keep it alive."""
 
     memory: dict[str, Future[str]] | None = None
-    is_open: int = 0
+    open_blocks: int = 0
 
 
 RUN = Run()
-BUDGET = {"total": 0}  # size estimate of the open GitHub cache in this process (bytes)
+# size estimate (bytes) of the GitHub cache; `enabled` measures it, each write adds to it
+BUDGET = {"total": 0}
 # The budget, pruning and GitHub writes share one lock (no pruning between reserving and
 # writing). It is re-entrant: `write` calls `delete_partials`, which takes the same lock.
 BUDGET_LOCK = threading.RLock()
-CLEANED_DIRS: set[Path] = set()  # directories already cleaned of unfinished writes (this process)
+CLEANED_DIRS: set[Path] = set()  # directories that `delete_partials` cleaned in this process
 
 
 @contextlib.contextmanager
@@ -57,15 +58,15 @@ def run_scope() -> Iterator[None]:
     memory. It is counted: the memory closes when the last open block exits, in whatever order
     the blocks exit."""
     with LOCK:
-        RUN.is_open += 1
-        if RUN.is_open == 1:
+        RUN.open_blocks += 1
+        if RUN.open_blocks == 1:
             RUN.memory = {}
     try:
         yield
     finally:
         with LOCK:
-            RUN.is_open -= 1
-            if not RUN.is_open:
+            RUN.open_blocks -= 1
+            if not RUN.open_blocks:
                 RUN.memory = None
 
 
@@ -77,9 +78,10 @@ def once(key: str, fetch: Callable[[], str]) -> str:
     if memory is None:
         return fetch()
     with LOCK:
-        future, owner = memory.get(key), False
+        future = memory.get(key)
+        owner = future is None
         if future is None:
-            future, owner = memory.setdefault(key, Future()), True
+            future = memory[key] = Future()
     if not owner:
         return future.result()
     try:
@@ -100,8 +102,9 @@ def put(key: str, text: str, replace: bool = False) -> None:
         return
     with LOCK:
         if key not in memory or (replace and memory[key].done()):
-            memory[key] = future = Future()
+            future = Future()
             future.set_result(text)
+            memory[key] = future
 
 
 def peek(key: str) -> str | None:
@@ -121,9 +124,8 @@ def _count(name: str) -> None:
 def ensure_dir(directory: Path) -> None:
     """Create the cache directory and its missing parents with mode 0700. An existing directory
     is not touched."""
-    for folder in reversed(
-        [folder for folder in (directory, *directory.parents) if not folder.exists()]
-    ):
+    missing = [folder for folder in (directory, *directory.parents) if not folder.exists()]
+    for folder in reversed(missing):
         folder.mkdir(mode=0o700, exist_ok=True)
 
 
@@ -138,7 +140,8 @@ def read(
     """The record text and its age in seconds, or None for a miss. A symlink, an unusual file,
     a record dated in the future and one older than `ttl` are misses. A record that cannot be
     read, is not UTF-8 or fails `valid` is deleted (the next read downloads it again), unless it
-    was being replaced meanwhile (`_replaced_meanwhile`)."""
+    was being replaced meanwhile (`_replaced_meanwhile`). Line ends stay as they came (`newline`, in
+    `write` too): a text from the cache must equal the one from the network."""
     delete_partials(path.parent)
     try:
         info = path.lstat()
@@ -148,7 +151,7 @@ def read(
     if not stat.S_ISREG(info.st_mode) or age < 0 or (ttl is not None and age >= ttl):
         return None
     try:
-        with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8") as f:
+        with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8", newline="") as f:
             text = f.read()
     except OSError as error:
         if _replaced_meanwhile(error):  # a miss; keep what is there
@@ -181,7 +184,7 @@ def write(path: Path, text: str) -> str:
         delete_partials(path.parent)
         descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".write-", suffix=".tmp")
         temp = Path(name)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         temp.replace(path)
     except OSError as error:
@@ -222,28 +225,31 @@ def delete_partials(directory: Path) -> None:
             _delete(Path(entry.path))
 
 
-def prune(directory: Path, ttl: float, max_: int) -> int:
+def prune(directory: Path, ttl: float, size_max: int) -> int:
     """Delete expired and future-dated records and unfinished temporary files. If what remains
-    is larger than `max_` bytes, delete the oldest first. Returns the remaining total (0 if the
+    is larger than `size_max` bytes, delete the oldest first. Returns the remaining total (0 if the
     directory cannot be scanned). Errors are not fatal."""
     try:
         entries = list(os.scandir(directory))
     except OSError:
         return 0
-    now, remaining = time.time(), []
+    now = time.time()
+    remaining = []
     for entry in entries:
         with contextlib.suppress(OSError):
             info = entry.stat(follow_symlinks=False)
-            age, partial = now - info.st_mtime, entry.name.startswith(".write-")
             if not stat.S_ISREG(info.st_mode):
                 continue
-            if (age > PARTIAL_AGE) if partial else (age < 0 or age >= ttl):
+            age = now - info.st_mtime
+            is_partial = entry.name.startswith(".write-")  # maybe still being written
+            is_dead = age > PARTIAL_AGE if is_partial else not 0 <= age < ttl
+            if is_dead:
                 _delete(Path(entry.path))
-            elif not partial:
+            elif not is_partial:
                 remaining.append((info.st_mtime, info.st_size, Path(entry.path)))
     total = sum(size for _, size, _ in remaining)
     for _, size, path in sorted(remaining):
-        if total <= max_:
+        if total <= size_max:
             break
         _delete(path)
         total -= size
