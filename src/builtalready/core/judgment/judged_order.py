@@ -4,34 +4,41 @@ from datetime import date
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
+from builtalready.core.output_types import Label
 
-RANK = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3, "": 3, "assumption_violated": 4,
-        "eliminated": 6}  # fmt: skip
+# name → (label, number of open conditions). Open are stated musts without proof, stated
+# conditions that are suspect or in conflict, and those the judge disputes (`verdict._standing`).
+Standing = dict[str, tuple[Label, int]]
+
+RANK: dict[Label, int] = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3,
+                          "assumption_violated": 4, "eliminated": 6}  # fmt: skip
 OUTSIDE = 5  # rank of candidates that the judge was not asked about
 ESTABLISHED = 3  # well-used tools with one open condition that go before neglected ones that fit
 
 
 def rank_all(
     candidates: list[Candidate],
-    standing: dict[str, tuple[str, int]],
+    standing: Standing,
     in_pool: set[str],
     today: date,
 ) -> list[Candidate]:
-    """Order by `standing` (name -> label, number of stated musts without proof): fit, job proven,
-    partial, unknown (and pool candidates the judge skipped), assumption violated; then
-    candidates outside the pool; eliminated last. Among those that do the job, fewer open musts
-    come first; among those that fit, neglected tools (`quality.is_neglected`) come last. Among
-    equals a tool that does the whole job (`match` of the relevance check) comes before one that
-    does a part; else the old order stays. Some well-used tools go before neglected ones that fit
-    (`_established_first`)."""
+    """Return the candidates in this order: fit, job proven, partial, unknown (and pool candidates
+    the judge skipped), assumption violated, outside the pool, eliminated.
+
+    - Among those that do the job, fewer open conditions (`Standing`) come first.
+    - Among those that fit, neglected tools (`quality.is_neglected`) come last.
+    - Among equals, a tool that does the whole job (`match` of the relevance check) comes before
+      one that does a part; else the old order stays.
+    - Some well-used tools go before neglected ones that fit (`_established_first`)."""
 
     def place(candidate: Candidate) -> tuple[int, int]:
-        label, open_musts = standing.get(candidate["name"], ("", 0))
+        # a candidate that the judge skipped counts as unproven
+        label, open_conditions = standing.get(candidate["name"], ("unknown", 0))
         if label != "eliminated" and candidate["name"] not in in_pool:
             return (OUTSIDE, 0)
         if label == "fit":
             return (RANK[label], quality.is_neglected(candidate, today))
-        return (RANK[label], open_musts if label == "job_proven" else 0)
+        return (RANK[label], open_conditions if label == "job_proven" else 0)
 
     ranked = sorted(candidates, key=lambda tool: (*place(tool), tool.get("match") == "part"))
     return _established_first(ranked, [place(candidate) for candidate in ranked], today)

@@ -19,6 +19,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+from builtalready.core.result import MODEL_OFF
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
@@ -201,7 +202,7 @@ def cached(
     written). The cache comes first (`fresh` skips it; the answer is still written), else one
     call to `ask` (Codex with the question's schema if none is given)."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
-        raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
+        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
     if ask in (None, ask_codex):  # Codex needs the question's schema
@@ -221,7 +222,7 @@ def ask_family(
     cache is read first, so a fresh answer from one calls no family (`fresh` skips this). Then
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
-        raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
+        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
     cached_families = [] if fresh else families
     for family in cached_families:
         if (data := from_cache(question(family))) is not None:

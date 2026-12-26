@@ -10,7 +10,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
-from builtalready.core.texts import readme_text
+from builtalready.core.texts import linked_tools, readme_text
 from builtalready.core.view import json_view, render
 from builtalready.eval import exam
 from builtalready.infra import json_schema, net
@@ -69,7 +69,7 @@ def recorded_network(monkeypatch, fixed_sources):
 
 
 def test_list_search_title_threshold_badge_and_non_github_entry():
-    names = [a["name"] for a in candidate_rows.search_list(sample("awesome.md"), QUERY)]
+    names = [a["name"] for a in linked_tools.search_list(sample("awesome.md"), QUERY)]
     # the most words in the title come first
     assert names[:2] == ["Claude Code Hooks Guide", "inoX-Network/claude-code-safety-guard"]
     assert set(names) == {  # the badge line and "x/unrelated" are not candidates
@@ -130,7 +130,14 @@ def test_without_a_network_sources_are_unavailable_and_the_exit_code_says_so(mon
 
 @pytest.mark.parametrize(
     "name, valid",
-    [("a/b", True), ("o.r/x-y_z", True), ("../..", False), ("a/..", False), ("a", False)],
+    [
+        ("a/b", True),
+        ("o-r/x.y_z", True),
+        ("modernc.org/sqlite", False),
+        ("../..", False),
+        ("a/..", False),
+        ("a", False),
+    ],
 )
 def test_repo_name(name, valid):
     assert bool(candidate_rows.REPO_NAME.fullmatch(name)) is valid

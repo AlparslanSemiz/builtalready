@@ -8,10 +8,17 @@ whom" or "success criterion" field: the tool does not ask and wait, it writes do
 assumptions."""
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from builtalready.core.judgment.github_facts import BUILD
-from builtalready.core.output_types import ConditionKind
+from builtalready.core.output_types import (
+    Assumption,
+    AssumptionField,
+    Choice,
+    ConditionKind,
+    SpecCondition,
+)
+from builtalready.core.output_types import Spec as FinishedSpec
 
 FORMS = ("cli", "library", "service", "action", "app", "any")
 FORM_TEXT = {  # the judge's condition, compared with the candidate's text
@@ -22,8 +29,8 @@ FORM_TEXT = {  # the judge's condition, compared with the candidate's text
     "app": "is an end-user application",
 }
 LISTS: tuple[ConditionKind, ConditionKind] = ("must", "must_not")
-CHOICES = ("language", "platform")
-Spec = dict[str, Any]
+CHOICES: tuple[Literal["language"], Literal["platform"]] = ("language", "platform")
+Spec = dict[str, Any]  # while it is put together, field by field; when done `output_types.Spec`
 Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin
 
 
@@ -111,7 +118,7 @@ def excluded(spec: Spec) -> list[str]:
     return [condition["text"] for condition in spec["must_not"]]
 
 
-def _is_also_excluded(choice: dict[str, str], must_not: list[Condition]) -> bool:
+def _is_also_excluded(choice: Choice, must_not: list[SpecCondition]) -> bool:
     """Tell whether the value is also excluded. For "a Python checker not written in Python" the
     model writes Python as both the wanted language and an exclusion; the explicit exclusion
     wins. A stated value goes only if the exclusion says exactly that: "requires Python 2" does not
@@ -124,25 +131,32 @@ def _is_also_excluded(choice: dict[str, str], must_not: list[Condition]) -> bool
     return any(re.search(pattern, entry["text"].casefold()) for entry in must_not)
 
 
-def conditions(spec: Spec) -> list[Condition]:
+def conditions(spec: FinishedSpec) -> list[Condition]:
     """Return the judge's conditions with their origins: musts, form (unless "any"), language,
     platform, exclusions. Nothing is cut; no spec means no conditions (the sentence does not become
     one condition)."""
-    required = [condition | {"kind": "must"} for condition in spec["must"]]
+    required = [_condition("must", stated) for stated in spec["must"]]
     if (form := spec["form"])["value"] in FORM_TEXT:
         required.append(
             {"kind": "must", "text": FORM_TEXT[form["value"]], "origin": form["origin"]}
         )
     required += _choice_conditions(spec)
-    return required + [condition | {"kind": "must_not"} for condition in spec["must_not"]]
+    return required + [_condition("must_not", stated) for stated in spec["must_not"]]
 
 
-def _choice_conditions(spec: Spec) -> list[Condition]:
+def _condition(kind: ConditionKind, stated: SpecCondition) -> Condition:
+    return {"kind": kind, "text": stated["text"], "origin": stated["origin"]}
+
+
+def _choice_conditions(spec: FinishedSpec) -> list[Condition]:
     """Return the musts for the wanted language and platform, unless the value is also excluded.
     They carry `field` and `value` besides the text."""
     found = []
-    for field, wording in (("language", "written in {}"), ("platform", "runs on {}")):
-        choice = spec[field]
+    choices = (
+        ("language", spec["language"], "written in {}"),
+        ("platform", spec["platform"], "runs on {}"),
+    )
+    for field, choice, wording in choices:
         if not choice["value"] or _is_also_excluded(choice, spec["must_not"]):
             continue
         found.append(
@@ -157,20 +171,21 @@ def _choice_conditions(spec: Spec) -> list[Condition]:
     return found
 
 
-def assumptions(spec: Spec, job_stated: bool = False) -> list[dict[str, str]]:
+def assumptions(spec: Spec, job_stated: bool = False) -> list[Assumption]:
     """Return what the model assumed (`assumptions` in `--json`): its reading of the job (unless
     the caller gave it), form, language, platform, musts and exclusions; each {"field", "text"}."""
-    result = [{"field": "job", "text": spec["job"]}] if spec["job"] and not job_stated else []
-    for field in ("form", *CHOICES):
+    result: list[Assumption] = []
+    if spec["job"] and not job_stated:
+        result.append({"field": "job", "text": spec["job"]})
+    choices: tuple[AssumptionField, ...] = ("form", *CHOICES)
+    for field in choices:
         choice = spec[field]
         if choice["origin"] == "assumed" and choice["value"] not in ("", "any"):
             result.append({"field": field, "text": choice["value"]})
     for field in LISTS:
-        result += [
-            {"field": field, "text": condition["text"]}
-            for condition in spec[field]
-            if condition["origin"] != "stated"
-        ]
+        for condition in spec[field]:
+            if condition["origin"] != "stated":
+                result.append({"field": field, "text": condition["text"]})
     return result
 
 
@@ -178,7 +193,7 @@ LABEL = {"job": "job", "form": "form", "language": "language", "platform": "plat
          "must": "must", "must_not": "must not", "note": "note"}  # fmt: skip
 
 
-def assumptions_line(assumed: list[dict[str, str]]) -> str:
+def assumptions_line(assumed: list[Assumption]) -> str:
     """Return the one line above the table; empty if nothing was assumed."""
     if not assumed:
         return ""

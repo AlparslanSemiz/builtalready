@@ -19,9 +19,10 @@ HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
 STARS = 50  # a known number below this, without another sign, is little use
 # repositories that depend on it: one or two are often the owner's own (a second package, a demo)
 DEPENDENTS = 3
-# monthly downloads that count as use; robots download a new crate less often than an npm or PyPI
-# package (3,724 a month for an npm package with 3 stars)
-DOWNLOADS, CRATE_DOWNLOADS = 10_000, 3_000
+DOWNLOADS = 10_000  # monthly downloads that count as use
+# the same for a crate: robots download a new crate less often than an npm or PyPI package (3,724 a
+# month for an npm package with 3 stars)
+CRATE_DOWNLOADS = 3_000
 
 
 def is_little_used(candidate: Candidate) -> bool:

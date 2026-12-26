@@ -9,20 +9,20 @@ uses the structured HTTP status: the verified-missing set `result["not_found"]` 
 the free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
 not change here."""
 
-from typing import Any
-
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
+from builtalready.core.output_types import Models
 from builtalready.core.result import Result, incomplete_reasons, not_found
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.wording import counted
 
-SHOWN, DESCRIPTION_LIMIT = 15, 70
+SHOWN = 15  # candidates in the table
+DESCRIPTION_LIMIT = 70  # characters
 METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?" when unknown
     "stars": "stars",
     "last_push": "last push",
@@ -57,11 +57,11 @@ def address_cell(address: object) -> str:
     return sanitize(address).translate(ADDRESS_ESCAPES)
 
 
-def models(result: Result) -> dict[str, Any] | None:
+def models(result: Result) -> Models | None:
     """Return the model families to show (recorded by `llm/routing.py`) if more than one model
     step ran or a family failed; None if only the suggestion answered (the model line names it)."""
-    families = result.get("models") or {}
-    return families if set(families) - {"suggestion", "relevance"} else None
+    families = result.get("models")
+    return families if families and set(families) - {"suggestion", "relevance"} else None
 
 
 def short_description(candidate: Candidate) -> str:
@@ -134,7 +134,7 @@ def unavailable(result: Result) -> dict[str, str]:
     }
 
 
-def models_line(families: dict[str, Any]) -> str:
+def models_line(families: Models) -> str:
     """Return one line with the model family that answered each step and why others failed."""
     row = "Models: " + " · ".join(
         f"{name} {families[step]}" for step, name in STEPS if step in families

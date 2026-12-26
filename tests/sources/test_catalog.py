@@ -9,6 +9,7 @@ import pytest
 
 from builtalready.builders import catalog_builder
 from builtalready.cli import find
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
 from builtalready.search import one_query, pipeline
@@ -20,7 +21,7 @@ ROWS = [  # id, name, description, topics, stars, license, language, push date, 
     (3, "b/linux-notes", "Notes on Linux", "linux", 90000, "", "Python", "2026-01-01", True),
     (4, "../bad", "Terminal multiplexer", None, 99999, "mit", "C", "2026-01-01", False),
 ]
-BREW = [["tmux", "Terminal multiplexer", "tmux/tmux", 70000, "formula"]]
+BREW = [BrewRecord("tmux", "Terminal multiplexer", "tmux/tmux", 70000, "formula", None)]
 
 
 def catalog_build(index):
@@ -128,7 +129,7 @@ def test_the_scan_counts_the_catalog_as_a_source_and_a_missing_one_is_harmless(
 
 
 def test_brew_mapping():
-    assert catalog_builder.brew_mapping([*BREW, ["x", "y", None, 0, "cask"]]) == {
+    assert catalog_builder.brew_mapping([*BREW, BrewRecord("x", "y", None, 0, "cask", None)]) == {
         "tmux/tmux": "tmux Terminal multiplexer"
     }
 

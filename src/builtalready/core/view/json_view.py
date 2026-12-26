@@ -15,8 +15,10 @@ from builtalready.core.view import render
 from builtalready.core.view.render import METRIC_COLUMNS
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
-SHOWN, PROVEN = 10, 5  # candidates in the short form; with quotes
-DESCRIPTION, TOPICS = 300, 8  # characters; topics in the short form
+SHOWN = 10  # candidates in the short form
+PROVEN = 5  # of these, the first ones with quotes
+DESCRIPTION = 300  # characters of a description
+TOPICS = 8  # topics of a candidate in the short form
 RESULT_FIELDS = (
     "schema_version", "query", "candidates", "candidates_total", "incomplete",
     "incomplete_reasons", "sources_checked", "unavailable", "not_applicable", "not_found",

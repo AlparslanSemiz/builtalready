@@ -236,7 +236,8 @@ def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_t
     monkeypatch.setattr(catalog.ranking, "neighbor_topics", lambda *_: ["sandbox"])
     monkeypatch.setattr(catalog, "scan_topic", unreachable)
     unavailable: dict = {}
-    assert catalog.scan_neighbors("q", {}, [{"q"}], ([], unavailable, [])) == ["sandbox"]
+    notes = catalog.ScanNotes(examined=[], unavailable=unavailable, absent=[])
+    assert catalog.scan_neighbors("q", {}, [{"q"}], notes) == ["sandbox"]
     assert "neighbor" in unavailable
 
 

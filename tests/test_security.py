@@ -14,7 +14,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
-from builtalready.core.texts import github_urls, package_records, recipe_text
+from builtalready.core.texts import github_urls, linked_tools, package_records, recipe_text
 from builtalready.infra import disk_cache, json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
 from builtalready.llm import calls, expansion
@@ -130,7 +130,7 @@ def test_npm_description_escape_sequences_do_not_reach_the_table():
 
 def test_awesome_title_escape_sequences_do_not_reach_the_table():
     readme = "- [\x1b[8mmarkdown lint\x1b[0m](https://example.org/x) - lints markdown"
-    candidates = candidate_rows.search_list(readme, "markdown lint")
+    candidates = linked_tools.search_list(readme, "markdown lint")
     assert candidates  # the attack line became a candidate
     output = find.table(_result(candidates))
     assert not CONTROL.search(output), repr(output[:300])
@@ -323,7 +323,7 @@ def test_enrichment_and_moved_repos_filter_a_path_traversal(monkeypatch):
 
 
 def test_a_hn_link_with_a_path_traversal_is_not_a_repository_candidate():
-    candidate = candidate_rows.candidate_from_link("tool", "https://github.com/../..")
+    candidate = linked_tools.candidate_from_link("tool", "https://github.com/../..")
     assert candidate["name"] == "tool" and not candidate_rows.is_repo(candidate["name"])
 
 

@@ -16,7 +16,7 @@ from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import language_filter
 from builtalready.core.selection import ranking
-from builtalready.core.texts import github_urls, package_records
+from builtalready.core.texts import github_urls, linked_tools, package_records
 from builtalready.infra import disk_cache, errors, json_schema, net_opener
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.disk_cache import github
@@ -187,7 +187,7 @@ def search_hn(query: str) -> list[Candidate]:
     groups, candidates = ranking.term_groups(query, dictionary()), []
     for hit in read_json(read_https(address)).get("hits", []):
         if ranking.hn_fits(hit.get("title") or "", hit.get("url"), groups):
-            candidate = candidate_rows.candidate_from_link(hit["title"], hit["url"])
+            candidate = linked_tools.candidate_from_link(hit["title"], hit["url"])
             candidate["hn"] = f"{hit.get('points', '?')} points"
             candidates.append(candidate)
     return candidates

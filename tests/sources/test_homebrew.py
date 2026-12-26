@@ -6,6 +6,7 @@ import pytest
 
 from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra.net import Unavailable
 from builtalready.sources.registries import homebrew
 
@@ -67,7 +68,7 @@ def test_a_fresh_but_broken_cache_is_downloaded_again_once(directory):
 
 
 def test_a_long_description_stays_within_the_github_description_limit():
-    long = ["x", "a" * 5000, "o/r", 1, "formula"]
+    long = BrewRecord("x", "a" * 5000, "o/r", 1, "formula", None)
     assert len(brew_search.brew_candidate(long, 1)["text"]) <= candidate_rows.DESCRIPTION_MAX + 2
 
 
@@ -77,7 +78,8 @@ def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(director
     older = directory / "brew.json"
     older.write_text('[["likec4", "Architecture tool", null, 70, "formula"]]', encoding="utf-8")
     monkeypatch.setattr(homebrew, "download_brew", lambda: RECORD)
-    assert homebrew._brew_index.__wrapped__() == (RECORD, None)  # the tests stub `brew_index`
+    records, note = homebrew._brew_index.__wrapped__()  # the tests stub `brew_index`
+    assert records == [BrewRecord(*RECORD[0])] and note is None
     assert older.read_text(encoding="utf-8").startswith('[["likec4"')
 
 

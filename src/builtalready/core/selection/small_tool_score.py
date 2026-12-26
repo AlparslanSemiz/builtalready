@@ -15,7 +15,8 @@ from builtalready.core.selection import ranking
 
 # content = rank weight / rank + (1 - rank weight) * relevance
 WEIGHT = {"rank": 0.5, "quality": 0.3, "freshness": 1.0}
-OLD, YEAR = 0.5, 365.25  # multiplier for an archived candidate or one not pushed for 3+ years
+OLD = 0.5  # multiplier for an archived candidate or one not pushed for 3+ years
+YEAR = 365.25  # days
 
 
 def age_years(candidate: Candidate, frozen: date) -> float | None:

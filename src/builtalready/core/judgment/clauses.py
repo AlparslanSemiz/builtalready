@@ -87,7 +87,9 @@ def readings(words: list[str]) -> list[str]:
     for i, word in enumerate(words):
         for phrase, meaning in PHRASES.get(word, ()):
             if tuple(words[i : i + len(phrase)]) == phrase:
-                read[i + (meaning == HAS_NO)] = meaning
+                # "has no telemetry": "has" stays a verb, the reading takes the place of "no"
+                place = i + 1 if meaning == HAS_NO else i
+                read[place] = meaning
         if word in SWITCHING and "off" in words[i + 1 : i + 5]:
             read[i] = GONE
     if NEGATED.isdisjoint(read):
@@ -124,20 +126,28 @@ def _is_label(words: list[str]) -> bool:
 
 
 def _continued(before: list[_Clause], delimiter: str, words: list[str]) -> _Clause | None:
-    """The earlier clause that these words go on with, or None: "Windows support (experimental)
-    is not available", "Windows support is, sadly, missing", "Roadmap: Windows"."""
+    """The earlier clause of the sentence that these words go on with, or None."""
     if not before or not words or STOP.search(delimiter):
         return None
     last = before[-1]
-    if last.is_label and (":" in delimiter or len(words) <= SHORT):
+    is_short = len(words) <= SHORT
+    # a label and what it is about: "Roadmap: Windows"
+    if last.is_label and (":" in delimiter or is_short):
         return last
-    if last.words[-1] in LINKING or (words[0] in WEAK and len(words) <= SHORT):
+    # "Windows support is, sadly, missing": the clause before ends in the middle of its predicate
+    if last.words[-1] in LINKING:
         return last
-    linking = INSERTED if ")" in delimiter else LINKING
-    if words[0] in linking and AFTER & set(words[:SHORT]):
-        return before[-2] if len(before) > 1 and len(last.words) <= SHORT else last
-    is_list = len(last.words) == 1 and words[0] not in NO_LIST
-    return last if is_list and AFTER & set(words[1:SHORT]) else None
+    # "Windows support, planned"
+    if words[0] in WEAK and is_short:
+        return last
+    # "Windows support (experimental) is not available": skip the insertion, take its subject
+    starts_predicate = words[0] in (INSERTED if ")" in delimiter else LINKING)
+    if starts_predicate and AFTER & set(words[:SHORT]):
+        last_is_insertion = len(before) > 1 and len(last.words) <= SHORT
+        return before[-2] if last_is_insertion else last
+    # "Windows, macOS not supported": a list of single words shares one predicate
+    is_list_item = len(last.words) == 1 and words[0] not in NO_LIST
+    return last if is_list_item and AFTER & set(words[1:SHORT]) else None
 
 
 def tokens(text: str) -> Tokens:

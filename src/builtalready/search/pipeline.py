@@ -20,7 +20,13 @@ from typing import NamedTuple
 
 from builtalready.core.judgment import judging
 from builtalready.core.need import query_conditions
-from builtalready.core.result import Result, incomplete_reasons, not_found
+from builtalready.core.result import (
+    MODEL_OFF,
+    MODEL_UNAVAILABLE,
+    Result,
+    incomplete_reasons,
+    not_found,
+)
 from builtalready.core.selection import name_guesses
 from builtalready.core.selection.ranking import demote_dead
 from builtalready.infra import errors, progress
@@ -119,7 +125,7 @@ def _search_with_model_queries(
         return result
     result = need_spec.without_model(query, search_variant, plan.given)
     if expansion.needs_model(query):
-        result["model"] = "model unavailable: off (--no-model)"
+        result["model"] = f"{MODEL_UNAVAILABLE}{MODEL_OFF} (--no-model)"
     return result
 
 
@@ -216,7 +222,11 @@ def _note_incompleteness(result: Result, query: str, budget: dict[str, list[str]
     non-English query without a model, whether stated conditions stayed unchecked, and the reasons
     why the result is incomplete."""
     if budget["used"] or budget["skipped"]:
-        result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
+        result["searches"] = {  # to JSON
+            "summary": search_budget.summary(budget),
+            "used": budget["used"],
+            "skipped": budget["skipped"],
+        }
     # allowance used up: one reason, not a note per candidate
     github_allowance.collapse_exhausted_notes(result)
     # quota waits used up: one reason, not one per query

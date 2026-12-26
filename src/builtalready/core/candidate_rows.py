@@ -1,5 +1,5 @@
-"""Candidate rows (pure): building one from a GitHub answer, a link or an awesome README, checking
-repository names, and merging the rows of one tool.
+"""Candidate rows (pure): building one from a GitHub answer, checking repository names, and merging
+the rows of one tool. Rows from links are in `texts/linked_tools.py`.
 
 No I/O: the network is in `sources/`, ranking in `selection/ranking.py`."""
 
@@ -9,19 +9,17 @@ from typing import Any, TypeGuard
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate, by_name
-from builtalready.core.word_match import matched, words
 
 RepoResolver = Callable[[object], str | None]  # address → GitHub `owner/name` (from the I/O layer)
-LIST_MAX = 6
 DESCRIPTION_MAX = 350  # GitHub's limit for a repository description; other sources get the same
-# repository name: no `..`, owner does not start with `.`, name is not a lone `.` (stays in the API)
-REPO_NAME = re.compile(r"(?!.*\.\.)[\w-][\w.-]*/(?!\.$)[\w.-]+")
+# Repository name. No dot in the owner: GitHub allows none, and `modernc.org/sqlite` is a Go module.
+# Otherwise the owner is not checked closely: old accounts have odd names such as `odd-`. No `..`
+# and no lone `.` as the name, so an API path stays inside `repos/`.
+REPO_NAME = re.compile(r"(?!.*\.\.)[\w-]+/(?!\.$)[\w.-]+")
 # a package name as a candidate's `name` shows it when there is no repository: npm may add a
 # @scope/, a Go module path has more slashes (as `web_candidates.PACKAGE_NAME`); never `..`
 PACKAGE_NAME = re.compile(r"(?!.*\.\.)@?[A-Za-z0-9][\w.-]*(?:/[\w.-]+)*")
 PACKAGE_MAX = 100
-GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
-LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
 
 
 def is_repo(name: object) -> TypeGuard[str]:
@@ -121,38 +119,6 @@ def empty_candidate(name: str, link: str) -> Candidate:
         "scorecard": "?",
         "sources": [],
     }
-
-
-def candidate_from_link(title: str, link: str) -> Candidate:
-    """Build a repository candidate if the link is a GitHub repository with a valid name, else an
-    empty candidate named by the title."""
-    found = GITHUB_LINK.fullmatch(link)
-    if found and REPO_NAME.fullmatch(found.group(1)):
-        return empty_candidate(found.group(1), f"https://github.com/{found.group(1)}")
-    return empty_candidate(title, link)
-
-
-def search_list(text: str, query: str) -> list[Candidate]:
-    """Return the rows of an awesome README with a query word in the title, best match first."""
-    query_words, scored = words(query), []
-    threshold = (len(query_words) + 1) // 2  # at least half the words in title or description
-    for row in text.splitlines():
-        found = LIST_ROW.match(row)
-        if not found or found.group(1).startswith("!"):
-            continue
-        title, link, description = found.groups()
-        in_title = matched(query_words, title)
-        in_row = matched(query_words, f"{title} {description}")
-        if in_title and in_row >= threshold:
-            scored.append((in_title * 2 + in_row, title, link, description))
-    scored.sort(key=lambda entry: -entry[0])
-    return [
-        {
-            **candidate_from_link(title, link),
-            "description": description.strip(" -\u2013\u2014:") or "?",
-        }
-        for _, title, link, description in scored[:LIST_MAX]
-    ]
 
 
 def merge_texts(kept: Candidate, other: Candidate) -> None:

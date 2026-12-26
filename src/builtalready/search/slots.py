@@ -21,6 +21,7 @@ from typing import Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.output_types import Unverified
 from builtalready.core.result import Result
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
@@ -44,7 +45,7 @@ class Prepared(NamedTuple):
 
     lists: dict[str, list[Candidate]]
     selected: list[Candidate]
-    unverified: list[dict[str, str]]
+    unverified: list[Unverified]
     notes: dict[str, str]
     absent: list[str]
     alias: dict[str, set[str]]
@@ -140,12 +141,12 @@ def _for_pool(lists: prescan.Lists, verification: Verification, listed: set[str]
 
 def _visible(
     lists: dict[str, list[Candidate]], verification: Verification, identities: set[str]
-) -> list[dict[str, str]]:
+) -> list[Unverified]:
     """Per channel, up to the last examined candidate: GitHub repositories that could not be
     verified (without a link, because a link only comes from the verification) and non-GitHub
     candidates that are not in the list (only with a safe `https` link, `hub_text.safe_address`);
     at most `UNSEEN`."""
-    visible: dict[str, dict[str, str]] = {}
+    visible: dict[str, Unverified] = {}
     for candidates in lists.values():
         examined = [
             position

@@ -12,17 +12,19 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
 from builtalready.core.need import spec_rules
+from builtalready.core.output_types import Label
 from builtalready.core.result import Result, spec_of
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import extra_evidence, remote_search
 
 TIMEOUT = 120  # time box (s)
-OPEN = {"unknown", evidence.SUSPECT}  # states asked again
+OPEN: set[evidence.State] = {"unknown", evidence.SUSPECT}  # states asked again
 CANDIDATES = 10  # at most
 CHUNK = 5  # candidates per call
 FIT_AUDIT = 3  # this many "fit" candidates are checked again with the full README
-LABELS = ("fit", "job_proven", "partial", "unknown")  # eliminated ones are not asked
+# eliminated ones are not asked
+LABELS: tuple[Label, ...] = ("fit", "job_proven", "partial", "unknown")
 
 
 class Asked(NamedTuple):
@@ -148,7 +150,9 @@ def _selection(
         *judging.stated_exclusions(conditions),
     ]
     in_order = [
-        candidate for candidate in candidates if labels.get(candidate["name"], ("",))[0] in LABELS
+        candidate
+        for candidate in candidates
+        if candidate["name"] in labels and labels[candidate["name"]][0] in LABELS
     ]
     fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"]
     fits = fits[:FIT_AUDIT]
@@ -173,8 +177,8 @@ def _merge(
     candidate: Candidate,
     checks: list[dict[str, Any]],
     asked: Asked,
-    states: dict[int, str],
-) -> tuple[dict[int, str], int]:
+    states: evidence.States,
+) -> tuple[evidence.States, int]:
     """Merge the answers into the candidate's `states`. Returns the state that each asked condition
     has by this look alone and how many the look proved."""
     numbers, conditions, _ = asked
@@ -192,7 +196,7 @@ def _merge(
 
 
 def _still_disputed(
-    before: Collection[int], asked: list[int], fresh: dict[int, str], states: dict[int, str]
+    before: Collection[int], asked: list[int], fresh: evidence.States, states: evidence.States
 ) -> set[int]:
     """The disputes of the first look that this one did not settle with proof."""
     settled = {asked[i - 1] for i, state in fresh.items() if state in ("met", "violated")}
@@ -213,7 +217,7 @@ def _overruled(
     return {i for i, entry in enumerate(asked, 1) if i in denied and entry["text"] in by_topics}
 
 
-def _merged_state(first: str, new: str, condition_no: int) -> str:
+def _merged_state(first: evidence.State, new: evidence.State, condition_no: int) -> evidence.State:
     """The condition's state after the second look: an open state takes the new evidence. A
     proven condition (not the job) that the rest of the README violates becomes `CONFLICT` (a
     "laws are out of scope" note at the end once let a tool get "use"); other evidence stays."""

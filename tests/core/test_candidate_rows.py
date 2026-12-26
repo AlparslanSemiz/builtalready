@@ -1,17 +1,29 @@
 """Candidate row rules (pure): title search in awesome lists, merging candidates, package
 summary."""
 
+import pytest
+
 from builtalready.core import candidate_rows
-from builtalready.core.texts import package_records
+from builtalready.core.texts import linked_tools, package_records
 
 
 def _row(title, description="", link="https://x.dev"):
     return f"- [{title}]({link}) - {description}"
 
 
+@pytest.mark.parametrize("name", ["modernc.org/sqlite", "gopkg.in/yaml.v3", "k8s.io/api"])
+def test_a_go_module_path_is_a_package_name_and_no_repository(name):
+    assert not candidate_rows.is_repo(name) and candidate_rows.is_tool_name(name)
+
+
+@pytest.mark.parametrize("name", ["odd-/tool", "-odd/tool", "team_corp/tool", "O2/node.js"])
+def test_odd_owner_names_that_github_once_gave_are_repositories(name):
+    assert candidate_rows.is_repo(name)
+
+
 def test_list_search_skips_badges_and_weak_rows_and_stops_at_the_limit():
     swallowed = "\n".join(_row(f"secret scanner {i}") for i in range(7))
-    assert len(candidate_rows.search_list(swallowed, "secret scanner")) == 6
+    assert len(linked_tools.search_list(swallowed, "secret scanner")) == 6
     readme = "\n".join(
         [
             _row("Other tool", "a secret scanner"),  # the terms only in the description
@@ -20,7 +32,7 @@ def test_list_search_skips_badges_and_weak_rows_and_stops_at_the_limit():
             _row("secret scanner tool"),
         ]
     )
-    names = [a["name"] for a in candidate_rows.search_list(readme, "secret scanner rotation")]
+    names = [a["name"] for a in linked_tools.search_list(readme, "secret scanner rotation")]
     assert names == ["secret scanner tool"]
 
 

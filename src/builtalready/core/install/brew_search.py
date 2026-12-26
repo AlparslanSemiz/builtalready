@@ -16,6 +16,7 @@ share one (all of `CycloneDX/*` give cyclonedx.org)."""
 import math
 import re
 import urllib.parse
+from typing import NamedTuple
 
 from builtalready.core import candidate_rows, word_match
 from builtalready.core.candidate import Candidate
@@ -23,15 +24,31 @@ from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
 from builtalready.core.selection import ranking
 
-# weighted relevance threshold (lower for more than three terms); most candidates returned
-THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
+THRESHOLD = 0.5  # least weighted relevance (0-1) of a hit
+LONG_THRESHOLD = 0.3  # the same for a query of more than three terms
+MAX = 10  # most candidates returned
 BREW = "https://formulae.brew.sh"
 NPM = "https://www.npmjs.com/package"
-FIELDS = 6  # name, description, repository, installs, kind, source package
-INSTALLS = 3  # place of the installs in such a record
 SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
 VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: no clear name
 BUILT_FROM = ("npm", "pypi", "cargo")
+
+
+class BrewRecord(NamedTuple):
+    """A formula or cask of the index. The cache file holds it as a list in this order, so a new
+    field needs a new file name (`homebrew.INDEX`)."""
+
+    name: str  # of a cask: its token, then its display names
+    description: str
+    repo: str | None  # GitHub `owner/name`
+    installs: int  # in 30 days
+    kind: str  # "formula" or "cask"
+    source: str | None  # the registry package a formula is built from (`source_package`)
+
+    @property
+    def token(self) -> str:
+        """The name that `brew install` takes."""
+        return self.name.split()[0]
 
 
 def _repo(repo_parse: candidate_rows.RepoResolver, *addresses: object) -> str | None:
@@ -78,9 +95,8 @@ def source_package(url: object) -> str | None:
 
 def brew_records(
     formulas: list[dict], casks: list[dict], installs: dict, repo_parse: candidate_rows.RepoResolver
-) -> list[list]:
-    """Build plain records from formula.json and cask.json: (name, description, repository,
-    installs in 30 days, kind, source package of a formula). `installs` is {"formula": analytics,
+) -> list[BrewRecord]:
+    """Build the records from formula.json and cask.json. `installs` is {"formula": analytics,
     "cask": analytics}, each with an `items` list; `repo_parse` resolves repository addresses."""
     counts = {kind: _install_counts(installs, kind) for kind in ("formula", "cask")}
     return [
@@ -97,31 +113,33 @@ def _install_counts(installs: dict, kind: str) -> dict[str, int]:
 
 def _formula_record(
     formula: dict, counts: dict[str, int], repo_parse: candidate_rows.RepoResolver
-) -> list:
+) -> BrewRecord:
     urls = formula.get("urls") or {}
     head = (urls.get("head") or {}).get("url")
     stable = (urls.get("stable") or {}).get("url")
     repo = _repo(repo_parse, head, formula.get("homepage"), stable)
     name, description = formula["name"], formula.get("desc") or ""
-    return [name, description, repo, counts.get(name, 0), "formula", source_package(stable)]
+    return BrewRecord(
+        name, description, repo, counts.get(name, 0), "formula", source_package(stable)
+    )
 
 
 def _cask_record(
     cask: dict, counts: dict[str, int], repo_parse: candidate_rows.RepoResolver
-) -> list:
+) -> BrewRecord:
     repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
     token, description = cask["token"], cask.get("desc") or ""
     name = " ".join([token, *(cask.get("name") or [])])
-    return [name, description, repo, counts.get(token, 0), "cask", None]
+    return BrewRecord(name, description, repo, counts.get(token, 0), "cask", None)
 
 
-def _text(record: list) -> str:
-    return re.sub(r"[-_/@]", " ", f"{record[0]} {record[1]}").lower()
+def _text(record: BrewRecord) -> str:
+    return re.sub(r"[-_/@]", " ", f"{record.name} {record.description}").lower()
 
 
 def search_local(
-    records: list[list], term_groups: list[set[str]], max_: int = MAX
-) -> list[tuple[float, list]]:
+    records: list[BrewRecord], term_groups: list[set[str]], max_: int = MAX
+) -> list[tuple[float, BrewRecord]]:
     """Return up to `max_` (relevance, record) pairs whose IDF-weighted relevance passes the
     threshold (`LONG_THRESHOLD` and at least two terms for more than three terms), sorted by
     relevance, then installs."""
@@ -141,25 +159,23 @@ def search_local(
         relevance = sum(weight for weight, hit in zip(weights, row, strict=True) if hit) / total
         if relevance >= threshold and sum(row) >= minimum:
             found.append((relevance, record))
-    found.sort(key=lambda pair: (-pair[0], -pair[1][INSTALLS]))
+    found.sort(key=lambda pair: (-pair[0], -pair[1].installs))
     return found[:max_]
 
 
-def brew_candidate(record: list, rank: int) -> Candidate:
+def brew_candidate(record: BrewRecord, rank: int) -> Candidate:
     """Build a candidate from a local search record: named by its GitHub repository if any (so it
     merges), else by the formula page. Installs are usage evidence (`brew_installs`)."""
-    name, description, repo, installs, kind = record[:5]
-    short = name.split()[0]
-    page = f"{BREW}/{kind}/{short}"
-    candidate = candidate_rows.empty_candidate(
-        *((repo, f"https://github.com/{repo}") if repo else (short, page))
-    )
+    if record.repo:
+        name, page = record.repo, f"https://github.com/{record.repo}"
+    else:
+        name, page = record.token, f"{BREW}/{record.kind}/{record.token}"
     return {
-        **candidate,
-        "text": f"{short} {description[: candidate_rows.DESCRIPTION_MAX]}",
-        "brew_installs": installs,
-        "description": description or "?",
-        "packaged_in": [f"brew {kind}"],
+        **candidate_rows.empty_candidate(name, page),
+        "text": f"{record.token} {record.description[: candidate_rows.DESCRIPTION_MAX]}",
+        "brew_installs": record.installs,
+        "description": record.description or "?",
+        "packaged_in": [f"brew {record.kind}"],
         "rrf": ranking.rrf(rank),
     }
 
@@ -239,7 +255,7 @@ def advisory_note(candidate: Candidate) -> list[str]:
 
 def package_note(candidate: Candidate) -> list[str]:
     """Return positive evidence for the quality notes: which package manager and how many
-    installs ("brew formula: 72.620 installs/30 days"); empty if not packaged."""
+    installs ("brew formula: 72,620 installs/30 days"); empty if not packaged."""
     if not (packaged_in := candidate.get("packaged_in")):
         return []
     installs = candidate.get("brew_installs")

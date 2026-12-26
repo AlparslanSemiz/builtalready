@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
 from builtalready.core.judgment.clauses import words_of
-from builtalready.core.judgment.evidence import MEANINGFUL_MIN, SUSPECT
+from builtalready.core.judgment.evidence import MEANINGFUL_MIN, SUSPECT, State
 from builtalready.core.judgment.negation_words import NEGATED
 from builtalready.core.judgment.topic_proof import topic_is_job, topic_satisfies
 
@@ -20,7 +20,7 @@ def _language(name: str) -> object:
     return next((i for i, family in enumerate(LANGUAGE_FAMILY) if name in family), name)
 
 
-def language_state(requested: str, language: object) -> str:
+def language_state(requested: str, language: object) -> State:
     """Decide a language condition from GitHub's `language`: only "met" (same language or alias)
     or "unknown", so a Python tool written in Rust is not eliminated."""
     return "met" if _language(str(language or "")) == _language(requested) else "unknown"
@@ -53,7 +53,7 @@ def _frameworks(text: str) -> set[str]:
     return {name for name in names if len(name) >= MEANINGFUL_MIN} - LANGUAGES
 
 
-def build_state(text: str, language: object, topics: Sequence[str]) -> str:
+def build_state(text: str, language: object, topics: Sequence[str]) -> State:
     """Decide an excluded way of building. A named framework (not a language) in the GitHub
     topics is "violated". A named language equal to GitHub's language is only `SUSPECT`: GitHub
     says Python for pyright and ty, yet neither is written in Python. Otherwise "unknown". Language
@@ -70,8 +70,8 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> str:
 
 
 def weaker_state(
-    condition: Mapping[str, str], language: object, topics: Sequence[str], said: str | None
-) -> str:
+    condition: Mapping[str, str], language: object, topics: Sequence[str], said: State | None
+) -> State:
     """The state that GitHub's topics and language give a condition without README proof. They are
     weaker than the judge, who read the text: they prove nothing against what it said
     (`disputes.claims`), even if its quote failed the rules."""
@@ -198,7 +198,7 @@ def _refusing(text: str, kind: str) -> bool:
     return (kind == "must_not") != bool(NEGATED & set(words_of(text)))
 
 
-def _decided(given: list[License | None], requested: list[License], refusing: bool) -> str:
+def _decided(given: list[License | None], requested: list[License], refusing: bool) -> State:
     """Compare. "MIT OR GPL-3.0" (`given` has two) is a choice: it meets a wish for the MIT license,
     but whether it breaks a refusal of the GPL is open."""
     answers = {_is_one_of(item, requested) if item else False for item in given}
@@ -209,7 +209,7 @@ def _decided(given: list[License | None], requested: list[License], refusing: bo
     return "violated" if answers == {refusing} else "met"
 
 
-def license_state(text: str, kind: str, license_: object) -> str | None:
+def license_state(text: str, kind: str, license_: object) -> State | None:
     """Decide a license condition from GitHub's license: a license of a requested family meets a
     `must`, any other known license breaks it; `must_not` and negated conditions ("not GPL") read
     the other way. If GitHub does not know the license (NOASSERTION, none, ?), "unknown": no

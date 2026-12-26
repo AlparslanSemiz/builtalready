@@ -8,12 +8,11 @@ from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.result import Findings, missing_sources
+from builtalready.core.result import MODEL_UNAVAILABLE, Findings, missing_sources
 from builtalready.core.safe_text import cell, sanitize
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
 TITLE = "| query | top 10 | best answer | found by | missed by | unavailable |"
-FAILED = "model unavailable: "  # how a result's `model` line starts if the model failed
 
 
 class Outcome(NamedTuple):
@@ -119,7 +118,11 @@ def model_state(results: Iterable[Findings]) -> tuple[int, list[str]]:
     """Count the sentences where the model was used and list why it failed in the others."""
     states = [str(result.get("model") or "") for result in results]
     used = sum(state.startswith("model (") for state in states)
-    return used, [state.removeprefix(FAILED) for state in states if state.startswith(FAILED)]
+    return used, [
+        state.removeprefix(MODEL_UNAVAILABLE)
+        for state in states
+        if state.startswith(MODEL_UNAVAILABLE)
+    ]
 
 
 def model_summary(results: Iterable[Findings], model_on: bool) -> str:

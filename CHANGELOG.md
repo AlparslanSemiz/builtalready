@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A repository with fewer than 50 stars and only one or two dependents counts as little used and stands after the used ones of
   its group: those are often the owner's own repositories. In 36 searches, 30 of them from real use, the first ten changed in 6
   and the first place in none.
+- The code is easier to read and to change: modules grouped by subject, typed candidates and results, a map of the code in
+  `docs/architecture.md`. Nothing that you can call or read has changed.
 - The README is shorter; what the plugin, the skill, `init` and the MCP server do for coding agents is in `docs/agents.md`.
 
 ### Fixed
@@ -23,6 +25,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   programs that builtalready starts now get none.
 - On Windows the time zone in a usage limit message ("resets 4pm (Europe/Istanbul)") was ignored, because Windows has no
   time zone names: the `tzdata` package is now installed there.
+- A Go module such as `modernc.org/sqlite` was taken for a GitHub repository, reported as not found and removed from the
+  result.
+- A package found by the web search lost its GitHub measures if its registry writes the repository as `www.`, `git+https` or
+  the address of a folder. An address with an anchor (`#readme`) in your registry is recognised as its repository.
+- Exams count calls to the reserve model, and model calls on Windows and in the macOS sandbox, as model calls; fresh answers
+  were reported as cached. Runs with and without `BUILTALREADY_RELEVANCE=0` or `BUILTALREADY_RESERVE=0` are no longer
+  compared.
+- An unknown model family is an error; before, Claude answered in its name.
 - The test suite passes with all extras installed.
 
 ### Security

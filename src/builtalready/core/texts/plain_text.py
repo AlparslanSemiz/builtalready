@@ -8,7 +8,8 @@ import html
 import re
 
 TEXT_MAX = 400  # characters of one field
-ROW_MAX, BYTES_MAX = 50_000, 4 << 20  # one document: lines and characters
+ROW_MAX = 50_000  # lines of one document
+BYTES_MAX = 4 << 20  # characters of one document
 ROW_LENGTH = 4096  # characters per line: patterns are linear, this also caps work per line
 LINK = re.compile(
     r"!?\[([^\[\]]{0,300})\]\(\s{0,20}<?(https?://[^()\[\]\s<>]{1,500}+)>?[^()\n]{0,300}+\)"

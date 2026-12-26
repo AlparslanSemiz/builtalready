@@ -11,13 +11,16 @@ from collections import Counter
 from typing import Any
 
 from builtalready.core.candidate_rows import REPO_NAME
+from builtalready.core.output_types import Web
 from builtalready.core.safe_text import cell, sanitize
 from builtalready.core.selection.ranking import rrf_order
 
 WebCandidate = dict[str, Any]  # name, record, urls, reason (+ after verification: flag, ...)
 PACKAGE_NAME = re.compile(r"@?[a-z0-9][\w.-]*(?:/[\w.-]+)*", re.IGNORECASE)
 CODE = re.compile(r"\w+://\S*|\bwww\.\S*|[`$<>{}\[\]\\|;]")  # links and code characters
-REASON_MAX, URL_MAX, NAME_MAX = 120, 3, 100
+REASON_MAX = 120  # characters
+URL_MAX = 3  # addresses kept per candidate
+NAME_MAX = 100  # characters
 URL = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:[/?#]\S*)?")
 RECORDS = ("github", "pypi", "npm", "crates", "go", "other")
 
@@ -83,14 +86,14 @@ def merge(*families: list[WebCandidate]) -> list[WebCandidate]:
     return [result[name] for name in sorted(order, key=lambda name: -appearances[name])]
 
 
-def table_section(web: dict[str, Any]) -> str:
+def table_section(web: Web) -> str:
     """Return the section below the result table: verified web candidates, where they were seen
     and their flags."""
     rows = [
         f"| {cell(candidate['name'])} | {cell(', '.join(candidate['urls']))} "
         f"| {cell(candidate.get('reason') or '-')} "
         f"| {cell(', '.join(candidate.get('flag', [])) or '-')} |"
-        for candidate in web["candidates"]
+        for candidate in web.get("candidates", [])
     ]
     title = f"Candidates from the web ({cell(web['note'])})"  # `note`: the family that answered
     if not rows:

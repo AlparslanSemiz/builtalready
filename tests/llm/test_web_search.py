@@ -22,6 +22,13 @@ CANDIDATE = {"name": "o/a", "registry": "github", "seen_at": ["https://news.ycom
         "why": "good"}  # fmt: skip
 
 
+OTHER_FORMS = {  # package -> its repository address as registries write it
+    "with-www": "https://www.github.com/p/q",
+    "with-git": "git+https://github.com/p/q.git",
+    "in-a-folder": "https://github.com/p/q/tree/main/packages/x",
+}
+
+
 def _repo(name, **extra):
     return json.dumps({"full_name": name, "html_url": f"https://github.com/{name}",
                        "stargazers_count": 5, **extra})  # fmt: skip
@@ -49,6 +56,8 @@ def web_network(monkeypatch, tmp_path):
     def https(address):
         if address.endswith("/pypi.org/packages/q"):
             return '{"repository_url": "https://github.com/p/q"}'
+        if name := OTHER_FORMS.get(address.rpartition("/npmjs.org/packages/")[2]):
+            return json.dumps({"repository_url": name})
         if address.endswith("/npmjs.org/packages/outside"):  # repo not on GitHub
             return ('{"repository_url": "https://git.example/x", '
                     '"registry_url": "https://www.npmjs.com/package/outside"}')  # fmt: skip
@@ -123,6 +132,14 @@ def test_verification_drops_made_up_marks_archived_resolves_packages():
     assert [a["name"] for a in correct] == ["o/a", "o/b", "p/q"]
     assert correct[1]["flag"] == ["archived"]
     assert counter == {"fabricated": 1, "package_missing": 1, "unreadable": 1, "extra": 0}
+
+
+@pytest.mark.usefixtures("web_network")
+@pytest.mark.parametrize("package", OTHER_FORMS)
+def test_a_package_finds_its_repository_in_every_form_of_the_address(package):
+    suggestion = {"name": package, "record": "npm", "urls": ["https://a.example"], "reason": ""}
+    (found,), _ = web_verify.verify([suggestion])
+    assert found["name"] == "p/q" and found["candidate"]["stars"] == 5 and found["flag"] == []
 
 
 @pytest.mark.usefixtures("web_network")

@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import brew_search
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package
 from builtalready.core.texts import github_urls
 from builtalready.infra import disk_cache
@@ -31,8 +32,8 @@ BREW_FILES = {
 }
 
 
-def download_brew() -> list[list]:
-    """Download the Homebrew index and the 30-day install analytics as plain records."""
+def download_brew() -> list[BrewRecord]:
+    """Download the Homebrew index and the 30-day install analytics as records."""
     data = {
         name: read_json(
             fetch(f"{BREW_API}/{path}", max_=INDEX_MAX), kind=dict if "_" in name else list
@@ -49,14 +50,14 @@ def download_brew() -> list[list]:
 
 
 def _is_list(text: str) -> bool:
-    """A list of records of this format (lists of `brew_search.FIELDS`)? Anything else is a broken
+    """A list of records of this format (lists as long as a `BrewRecord`)? Anything else is a broken
     cache entry."""
     try:
         records = read_json(text, kind=list)
     except Unavailable:
         return False
     return isinstance(records, list) and all(
-        isinstance(record, list) and len(record) == brew_search.FIELDS for record in records
+        isinstance(record, list) and len(record) == len(BrewRecord._fields) for record in records
     )
 
 
@@ -86,11 +87,12 @@ BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 
 @functools.cache
-def _brew_index() -> tuple[list, str | None]:
-    return cached(INDEX, download_brew)
+def _brew_index() -> tuple[list[BrewRecord], str | None]:
+    records, note = cached(INDEX, download_brew)
+    return [BrewRecord(*record) for record in records], note
 
 
-def brew_index() -> tuple[list, str | None]:
+def brew_index() -> tuple[list[BrewRecord], str | None]:
     """The Homebrew records, read once per process, and the staleness note."""
     with BREW_LOCK:
         return _brew_index()
@@ -114,10 +116,10 @@ def repo_packages() -> dict[str, Package]:
         records, _ = brew_index()
     except Unavailable:
         return {}
-    rows = [  # a cask record's name also holds its display names
-        _Install(repo.lower(), kind, name.split()[0], installs)
-        for name, _, repo, installs, kind, *_ in records
-        if repo
+    rows = [
+        _Install(record.repo.lower(), record.kind, record.token, record.installs)
+        for record in records
+        if record.repo
     ]
     rows.sort(key=lambda row: (row.name.lower() == row.repo.split("/")[1], row.installs))
     best_of_kind = {(row.repo, row.kind): row for row in rows}  # sorted: the best one comes last

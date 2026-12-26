@@ -4,6 +4,7 @@ import re
 
 from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.selection import ranking
 
 DICTIONARY = {"filler": ["a", "for"], "languages": {}, "synonyms": {}}
@@ -38,14 +39,15 @@ def records():
 
 def test_brew_record_resolves_its_repository_and_reads_the_install_count():
     tmux, kapp, scan = records()[:3]
-    assert tmux[2:4] == ["tmux/tmux", 120345] and kapp[2] is None and scan[2] == "o/scan"
+    assert (tmux.repo, tmux.installs) == ("tmux/tmux", 120345)
+    assert kapp.repo is None and scan.repo == "o/scan"
 
 
 def test_selective_term_outweighs_a_general_term():
     """In a long sentence a rare term (container) weighs more than a common one (application):
     records with only the general term do not pass the threshold."""
     groups = ranking.term_groups("application vulnerabilities container image", DICTIONARY)
-    found = [k[0] for _, k in brew_search.search_local(records(), groups)]
+    found = [k.name for _, k in brew_search.search_local(records(), groups)]
     assert found == ["scan"]
 
 
@@ -71,12 +73,12 @@ def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_descript
 
 def _search(records, query):
     return [
-        k[0] for _, k in brew_search.search_local(records, ranking.term_groups(query, DICTIONARY))
+        k.name for _, k in brew_search.search_local(records, ranking.term_groups(query, DICTIONARY))
     ]
 
 
 def _k(name, description, installs=0):
-    return [name, description, None, installs, "formula"]
+    return BrewRecord(name, description, None, installs, "formula", None)
 
 
 def test_short_query_half_relevance_passes_and_ties_go_to_more_installs():
@@ -96,7 +98,7 @@ def test_long_sentence_needs_two_terms_and_has_a_lower_threshold():
 
 
 def test_a_formula_row_before_its_repository_row_leaves_and_the_repository_keeps_its_place():
-    formula = brew_search.brew_candidate(["a", "", None, 9, "formula", "npm:a"], 1) | {
+    formula = brew_search.brew_candidate(BrewRecord("a", "", None, 9, "formula", "npm:a"), 1) | {
         "sources": []
     }
     npm = {"manager": "npm", "name": "a", "confirmed_by": "manifest"}

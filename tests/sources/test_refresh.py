@@ -57,6 +57,21 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
     assert result["channel_pool"] == ["pyrefly-org/pyrefly"]
 
 
+def test_a_go_module_whose_path_looks_like_a_repo_stays_and_is_not_asked(tmp_path, monkeypatch):
+    """`modernc.org/sqlite` is not on GitHub: asked as a repository it would be "not found"."""
+    monkeypatch.setitem(github_batch.PERSISTENT, "dir", tmp_path)
+    call = []
+    fake_gh(monkeypatch, {"modernc.org/sqlite": None, "o/a": node("o/a")}, call)
+    result = {"candidates": [_candidate("modernc.org/sqlite", "web"), _candidate("o/a", "hn")]}
+    with disk_cache.run_scope():
+        enrich.refresh(result)
+    assert [candidate["name"] for candidate in result["candidates"]] == [
+        "modernc.org/sqlite",
+        "o/a",
+    ]
+    assert not result.get("not_found") and "modernc" not in str(call)
+
+
 def test_the_release_date_is_the_later_of_the_package_and_the_github_release(tmp_path, monkeypatch):
     """github/spec-kit: a GitHub release but an old package; a package newer than the release or
     a repo without a release keeps the package date."""

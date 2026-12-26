@@ -72,7 +72,8 @@ class Candidate(TextRow):
     last_release: str
     # GitHub's latest release alone, or "?", so that a package date can still be replaced
     github_release: NotRequired[str]
-    # `metrics` came from the stale catalog, not from a live read (`catalog.fill_from_catalog`)
+    # stars, last push and license may be the stale values of the catalog, not live ones
+    # (`catalog.fill_from_catalog`)
     catalog_stale: NotRequired[bool]
 
     # --- use (ecosyste.ms, package registries, deps.dev, hub index) ---

@@ -12,18 +12,20 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import evidence, github_facts
+from builtalready.core.judgment.evidence import State, States
 from builtalready.core.need.spec_rules import Condition
 
 NOTE = "the judge reported a violation that could not be confirmed"
-SETTLED = ("violated", evidence.SUSPECT, evidence.CONFLICT)  # these block "use" themselves
+# these block "use" themselves
+SETTLED: tuple[State, ...] = ("violated", evidence.SUSPECT, evidence.CONFLICT)
 
 
 def claims(
     conditions: list[Condition], checks: list[dict[str, Any]], data: dict[str, Any]
-) -> dict[int, str]:
+) -> States:
     """What the judge says about each condition, proven or not: "violated", or "met" for an
     exclusion if the quote stands in the text and names it."""
-    said: dict[int, str] = {}
+    said: States = {}
     for check in checks:
         i = check["c"]
         if check["s"] == "violated":
@@ -38,8 +40,8 @@ def claims(
 def unresolved(
     candidate: Candidate,
     conditions: list[Condition],
-    said: dict[int, str],
-    states: dict[int, str],
+    said: States,
+    states: States,
 ) -> set[int]:
     """The numbers of the stated conditions whose state the judge disputes."""
     found = set()

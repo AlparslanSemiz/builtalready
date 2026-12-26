@@ -12,6 +12,7 @@ from typing import Any
 from builtalready.core import candidate_rows
 from builtalready.core.safe_text import sanitize
 from builtalready.core.selection.web_candidates import URL, WebCandidate
+from builtalready.core.texts.github_urls import github_repo
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import read_json
 from builtalready.sources import enrich, remote_search
@@ -49,9 +50,8 @@ def _repo_from_package(suggestion: WebCandidate) -> tuple[str | None, str, str]:
         return None, "package_missing" if enrich.is_not_found(error) else "unreadable", ""
     if not isinstance(data, dict):
         return None, "unreadable", ""
-    match = candidate_rows.GITHUB_LINK.fullmatch(str(data.get("repository_url") or ""))
-    if match and candidate_rows.is_repo(match.group(1)):
-        return match.group(1), "repo", ""
+    if repo := github_repo(data.get("repository_url")):
+        return repo, "repo", ""
     return None, "not_a_repo", _record_link(data)
 
 

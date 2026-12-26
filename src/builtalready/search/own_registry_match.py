@@ -4,9 +4,11 @@ the ranking, the "in registry" mark, the quality note and the display license of
 candidate. The order and the set of candidates do not change."""
 
 from datetime import UTC, date, datetime
+from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note, package_note
+from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
 from builtalready.core.result import Result
 from builtalready.core.selection.ranking import singular
@@ -24,7 +26,7 @@ STOPWORDS = frozenset(
 )
 
 
-def find_in_registry(data: own_registry.Registry, query: str) -> list[dict[str, str]]:
+def find_in_registry(data: own_registry.Registry, query: str) -> list[RegistryMatch]:
     """Your own registry first: the tools, rejected ones too, whose name, url or note
     matches the query. Common words (`STOPWORDS` and the filler of the dictionary) do not count;
     if no meaningful word is left, nothing matches."""
@@ -41,8 +43,13 @@ def find_in_registry(data: own_registry.Registry, query: str) -> list[dict[str, 
     ]
 
 
-def _row(tool: dict[str, str]) -> dict[str, str]:
-    return {key: tool[key] for key in ("status", "name", "url", "note")}
+def _row(tool: dict[str, Any]) -> RegistryMatch:
+    return {
+        "status": tool["status"],
+        "name": tool["name"],
+        "url": tool["url"],
+        "note": tool["note"],
+    }
 
 
 def mark(data: own_registry.Registry, result: Result) -> None:

@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from builtalready.builders import repositories
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra import build_lock
 from builtalready.sources.local import catalog
 from builtalready.sources.registries import homebrew
@@ -52,15 +53,13 @@ def name_split(name: str) -> str | None:
     return None if split == plain else split
 
 
-def brew_mapping(records: Iterable[list]) -> dict[str, str]:
-    """Map the repository name (lower case) to its description from the Homebrew records.
-
-    A record is (name, description, repository, installs, kind, source package)."""
+def brew_mapping(records: Iterable[BrewRecord]) -> dict[str, str]:
+    """Map the repository name (lower case) to its description from the Homebrew records."""
     described: dict[str, str] = {}
-    for name, description, repo, *_ in records:
-        if repo:
-            key = repo.lower()
-            described[key] = f"{described.get(key, '')} {name.split()[0]} {description}".strip()
+    for record in records:
+        if record.repo:
+            key, known = record.repo.lower(), described.get(record.repo.lower(), "")
+            described[key] = f"{known} {record.token} {record.description}".strip()
     return described
 
 

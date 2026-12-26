@@ -131,6 +131,22 @@ def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():
     assert incomplete_reasons(offline) == [offline["model"]]
 
 
+def test_candidates_that_the_judge_skipped_make_a_result_incomplete_whatever_the_note_says():
+    judge = {"verdict": "use", "incomplete": ["another wording"]}
+    partly = result(3) | {"judge": judge | {"coverage": {"judged": 36, "pool": 46}}}
+    assert incomplete_reasons(partly) == ["judge 36/46"]
+    whole = result(3) | {"judge": judge | {"coverage": {"judged": 46, "pool": 46}}}
+    assert incomplete_reasons(whole) == []
+
+
+def test_a_missing_verdict_is_a_reason_only_if_there_is_no_other():
+    """Without a model there is no spec to judge: the missing model says it already."""
+    unjudged = result(3) | {"judge": {"verdict": None, "reason": "no spec"}}
+    assert incomplete_reasons(unjudged) == ["no spec"]
+    offline = unjudged | {"model": "model unavailable: codex: offline"}
+    assert incomplete_reasons(offline) == [offline["model"]]
+
+
 def test_json_view_cleans_text():
     """`--json` (ensure_ascii=False) never prints raw C1 or format characters."""
     candidate = empty_candidate("o/a", "https://github.com/o/a") | {"description": "\u009b2J\u200b"}

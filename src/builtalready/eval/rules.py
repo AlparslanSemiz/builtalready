@@ -10,11 +10,11 @@ and no repository name, only numbers and question numbers."""
 from collections.abc import Iterable
 from typing import Any
 
-from builtalready.core.result import Findings, missing_sources
+from builtalready.core.result import MODEL_UNAVAILABLE, Findings, missing_sources
 from builtalready.core.safe_text import sanitize
 from builtalready.eval import conditions
 from builtalready.eval.exam_file import Question
-from builtalready.eval.gold_queries import FAILED, evaluate, hit
+from builtalready.eval.gold_queries import evaluate, hit
 from builtalready.eval.stats import mrr
 
 Measurement = dict[str, Any]  # no, mode, status, top3, rank, none, shown, row
@@ -82,7 +82,7 @@ def measurement(question: Question, mode: str, result: Findings) -> Measurement:
     failed on an arm with the model, the question is unmeasured even if it hit. Rates, the Wilson
     interval and MRR then use the same fully measured set of questions."""
     text, shown = question[kind(mode)], min(3, len(result["candidates"]))
-    failed = model_enabled(mode) and str(result.get("model") or "").startswith(FAILED)
+    failed = model_enabled(mode) and str(result.get("model") or "").startswith(MODEL_UNAVAILABLE)
     unmeasured = failed or bool(missing_sources(result))
     shared = {"no": question["no"], "mode": mode, "shown": shown, "model_failed": failed}
     shared |= conditions.measurement_extras(question, result, unmeasured)

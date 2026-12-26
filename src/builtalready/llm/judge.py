@@ -72,8 +72,8 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
     today = datetime.now(UTC).date()
-    result["judge"] = verdict.conclude(result, (pool, conditions, today), judgment, broken)
-    result["judge"] |= {
+    result["judge"] = {
+        **verdict.conclude(result, (pool, conditions, today), judgment, broken),
         "adapter": f"{judge.family}/{model}",
         "over_budget": search_budget.skipped_count(),
         "notes": notes,

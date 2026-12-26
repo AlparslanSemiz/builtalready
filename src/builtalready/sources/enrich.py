@@ -6,10 +6,10 @@ error becomes a note per candidate; no value is invented. The pure mapping lives
 
 import functools
 from collections.abc import Sequence
-from typing import Any
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate, by_name
+from builtalready.core.output_types import WebCandidate
 from builtalready.core.result import Result, drop_not_found, not_found
 from builtalready.core.selection import ranking
 from builtalready.core.texts import readme_text
@@ -131,7 +131,7 @@ def _renewed_rows(
     return list(rows.values())
 
 
-def _renew_lists(result: Result, web: list[dict[str, Any]], gone: set[str]) -> None:
+def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> None:
     """Today's names in the web candidates and the name lists; names in `gone` leave them."""
     web[:] = [entry for entry in web if str(entry["name"]).lower() not in gone]
     for entry in web:

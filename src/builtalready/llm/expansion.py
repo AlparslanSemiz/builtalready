@@ -21,7 +21,14 @@ from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import query_conditions, spec_rules
-from builtalready.core.result import Result, drop_not_found, merge_notes, not_found
+from builtalready.core.result import (
+    MODEL_UNAVAILABLE,
+    Result,
+    drop_not_found,
+    merge_notes,
+    model_failed,
+    not_found,
+)
 from builtalready.core.selection import ranking
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable
@@ -256,8 +263,8 @@ def _for_judge(
 def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Result:
     """The model path failed: the reason goes to the note and to `models` (turning it off is
     not a failure); the caller's spec still applies."""
-    result["model"] = f"model unavailable: {reason}"
-    if not reason.startswith("off"):
+    result["model"] = f"{MODEL_UNAVAILABLE}{reason}"
+    if model_failed(result):
         routing.record(result, "suggestion", "-", [reason])
     if given is not None:
         need_spec.write(result, spec_rules.merge(None, given), given)

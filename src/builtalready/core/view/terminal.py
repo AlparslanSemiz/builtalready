@@ -8,7 +8,7 @@ cut; long texts wrap, names and addresses stay whole. The caller gives width and
 import re
 import unicodedata
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
@@ -17,13 +17,16 @@ from builtalready.core.install import ownership
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
+from builtalready.core.output_types import Web
 from builtalready.core.result import Result, incomplete_reasons, not_found
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
-SHOWN, INDENT = 10, "    "  # candidates
-NARROW, NARROWEST = 60, 40  # below: line 1 is split; laid out as if it were this wide
-BOLD, YELLOW = "1", "33"
+SHOWN = 10  # candidates
+INDENT = "    "
+NARROW = 60  # columns: below this, line 1 of a candidate is split
+NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
+BOLD, YELLOW = "1", "33"  # ANSI codes
 ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `safe_text.free_text` and `cell` add
 GROUPS = {  # `match` of the relevance check; it does not look at every candidate
     "yes": "Does the job, by its name and description:",
@@ -193,12 +196,13 @@ def _above(result: Result, width: int) -> list[str]:
     return [*rows, ""]
 
 
-def _web(web: dict[str, Any], width: int) -> list[str]:
+def _web(web: Web, width: int) -> list[str]:
     title = f"Candidates from the web ({sanitize(web['note'])})"
-    if not web["candidates"]:
+    candidates = web.get("candidates")
+    if not candidates:
         return ["", *_wrap(f"{title}: no verified candidate", width)]
     rows = ["", *_wrap(f"{title}, the model's words (unverified):", width)]
-    for item in web["candidates"]:
+    for item in candidates:
         parts = [
             item["name"],
             *item["urls"][:1],

@@ -21,7 +21,9 @@ HOSTS = {  # host in a reference: the registry it names
     "quay.io": "quay.io",
     "lscr.io": "lscr.io",
 }
-REFERENCE_MAX, PART_MAX, TOKENS = 255, 128, 40  # characters; characters; words after `docker run`
+REFERENCE_MAX = 255  # characters of an image reference
+PART_MAX = 128  # characters of one part of it
+TOKENS = 40  # words that are read after `docker run`
 PART = re.compile(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*")
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")

@@ -10,7 +10,7 @@ GitHub's own fields decide is in `github_facts`, what its topics prove in `topic
 
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, NamedTuple
+from typing import Any, Final, Literal, NamedTuple
 
 from builtalready.core.judgment.clauses import Tokens, tokens, words_of
 from builtalready.core.judgment.negation import (
@@ -25,11 +25,20 @@ from builtalready.core.judgment.negation import (
     view,
 )
 from builtalready.core.judgment.negation_words import NEGATED, TRAILING_NEGATED
+from builtalready.core.output_types import EvidenceState
 
 TEXT_FIELDS = ("description", "readme", "homepage_and_lists", "docs")  # quotes: only from these
-SUSPECT = "suspect"  # may be a violation: blocks "use", does not eliminate
-CONFLICT = "conflict"  # first look proven, full README says violated: blocks "use", not eliminated
-PHRASE_MIN, CHARS_MIN, CHUNK_MIN, MEANINGFUL_MIN, CJK_MIN = 3, 15, 2, 4, 6
+# what is known about one condition; the type checker refuses any other word
+State = Literal[EvidenceState, "unknown"]
+States = dict[int, State]  # number of the condition (from 1) → its state
+SUSPECT: Final = "suspect"  # may be a violation: blocks "use", does not eliminate
+# proven in the first look, but the full README says violated: blocks "use", does not eliminate
+CONFLICT: Final = "conflict"
+PHRASE_MIN = 3  # words of a quote that does not name the condition, or
+CHARS_MIN = 15  # letters of it
+CHUNK_MIN = 2  # words of each part of a quote cut with "..."
+MEANINGFUL_MIN = 4  # letters of a word that carries meaning
+CJK_MIN = 6  # letters of a Chinese, Japanese or Korean quote
 # words of 4+ letters that carry no meaning, including the predicate ("requires Docker" → Docker)
 FILLER = frozenset({"with", "that", "from", "this", "into", "have", "does", "your", "their",
                    "they", "them", "than", "will", "also", "only", "some", "such", "which",
@@ -247,8 +256,11 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
     helps = state == "met"
     denials = careful(wanted) if helps else PLAIN
     positive, mentioned = positive_condition(wanted), mention(wanted, quote, helps)
-    # must the quote say that the thing named by the condition is absent, or that it is there?
-    needs_absence = positive != ((kind != "must_not") == helps)
+    # A met must and a violated exclusion need a quote that says what the condition says;
+    # a violated must and a met exclusion need one that says the opposite.
+    must_agree = helps != (kind == "must_not")
+    # Agreeing with a negative condition ("no telemetry") means that the thing is absent.
+    needs_absence = must_agree != positive
     # a denial that is to break a condition may stand under another one ("Not supported: ...")
     is_denial = needs_absence and not helps
     places = _places(quote, view(haystack, NONE if is_denial else denials))

@@ -44,6 +44,11 @@ def test_without_a_file_only_the_bundled_sources_are_known(monkeypatch):
     assert "general" in own_registry.areas(data["sources"][0])
 
 
+def test_an_address_with_an_anchor_still_names_its_repository():
+    assert own_registry.key("https://github.com/O/Tool#readme") == "o/tool"
+    assert own_registry.key("https://github.com/o/tool/tree/main/part") != "o/tool"  # a part
+
+
 def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
     data = own_registry.load()
     assert data["sources"][0]["name"] == "github-search" and own.exists()

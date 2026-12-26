@@ -36,7 +36,8 @@ PROOF: dict[PackageProof | None, str] = {
     "manifest": "its own manifest",
     "readme": "its README",
 }
-SHOWN, STATED = 3, 10  # candidates in the table's package lines; stated names that are looked up
+SHOWN = 3  # candidates in the table's package lines
+STATED = 10  # stated names that are looked up
 OWN_SHARE = ("hex", "pub")  # added later: their names never take a place of another ecosystem's
 
 

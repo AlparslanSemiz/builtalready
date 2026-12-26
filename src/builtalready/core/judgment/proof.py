@@ -8,6 +8,7 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, github_facts, judging
+from builtalready.core.judgment.evidence import State, States
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import EVIDENCE_STATES, Evidence, EvidenceSource
 from builtalready.core.safe_text import free_text
@@ -25,7 +26,7 @@ def of(
     candidate: Candidate,
     conditions: list[Condition],
     checks: list[dict[str, Any]],
-    states: dict[int, str],
+    states: States,
 ) -> list[Evidence]:
     """One entry {condition, state, quote, source} per condition that is not unknown (a state
     of `EVIDENCE_STATES`)."""
@@ -47,7 +48,7 @@ def disputed(
     candidate: Candidate,
     conditions: list[Condition],
     checks: list[dict[str, Any]],
-    states: dict[int, str],
+    states: States,
 ) -> list[int]:
     """The stated conditions whose state the judge disputes without proof (`disputes`)."""
     said = disputes.claims(conditions, checks, judging.candidate_data(candidate))
@@ -64,7 +65,9 @@ def _source(quotes: list[str], data: dict[str, Any]) -> tuple[str, EvidenceSourc
     return None
 
 
-def merge(first: list[Evidence], second: list[Evidence], states: dict[str, str]) -> list[Evidence]:
+def merge(
+    first: list[Evidence], second: list[Evidence], states: dict[str, State]
+) -> list[Evidence]:
     """The entries after a second look, in the order of `states` (condition text -> final state):
     the second look's entry if it gave the final state, else the first one; both if they
     contradict each other (`evidence.CONFLICT`)."""

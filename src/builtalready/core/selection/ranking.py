@@ -206,6 +206,14 @@ def _take_later_row(kept: Candidate, later: Candidate) -> None:
         kept["recipes"] = list(dict.fromkeys(merged))
 
 
+# the terms of `score`, in points; `usage_level.USAGE_WEIGHT` is the one for use
+RELEVANCE_WEIGHT = 4  # full relevance
+SOURCE_WEIGHT = 1.5  # each source after the first
+RRF_WEIGHT = 8  # times the summed reciprocal ranks, which are small
+MAINTAINED_DAYS = 365  # a push or release this recent gives one point
+NOTE_PENALTY = 1.5  # each quality note; an archived repository counts twice
+
+
 def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1.0) -> float:
     """Return the ranking score. Relevance weighs most; usage (stars, downloads, dependents,
     awesome lists) is scaled by relevance so a famous but unrelated candidate does not lead. Source
@@ -216,12 +224,12 @@ def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1
     share = relevance(candidate, term_groups) / top if top > 0 else 0.0
     last = last_date(candidate)
     return (
-        4 * share
+        RELEVANCE_WEIGHT * share
         + share * (USAGE_WEIGHT * usage(candidate) + log_scale(candidate.get("awesome")))
-        + 1.5 * (len(source_names) - 1)
-        + 8 * candidate.get("rrf", 0.0)
-        + (last is not None and (today - last).days <= 365)
-        - 1.5 * (len(quality_notes(candidate, today)) + bool(candidate.get("archived")))
+        + SOURCE_WEIGHT * (len(source_names) - 1)
+        + RRF_WEIGHT * candidate.get("rrf", 0.0)
+        + (last is not None and (today - last).days <= MAINTAINED_DAYS)
+        - NOTE_PENALTY * (len(quality_notes(candidate, today)) + bool(candidate.get("archived")))
     )
 
 
@@ -256,7 +264,9 @@ def rank_all(candidates: Iterable[Candidate], term_groups: Groups, today: date) 
     return sorted(candidates, key=key)
 
 
-DEAD_AGE, DEAD_USAGE, DEAD_DEMOTION = 2 * 365, 0.4, 10  # days; usage 0-1; live ones to pass
+DEAD_AGE = 2 * 365  # days without a push or release
+DEAD_USAGE = 0.4  # `usage` (0-1) below which an old tool is dead
+DEAD_DEMOTION = 10  # live candidates that go before a dead one
 
 
 def is_dead(candidate: Candidate, today: date) -> bool:

@@ -43,7 +43,7 @@ Start with `search/pipeline.py`: it is the list of steps of a search. The two st
 | what a model is asked | `llm`; the prompts are part of cache keys and measured, see [evaluation.md](evaluation.md) |
 | a command or an option | `cli` |
 | the skill, the hooks and the reminder for agents | `skills`, `hooks`, `core/agent` |
-| curated lists, settings and limits that are data | `data/*.toml` |
+| curated lists, the dictionary and the sandbox version | `data/*.toml` |
 
 ### Adding a package registry
 

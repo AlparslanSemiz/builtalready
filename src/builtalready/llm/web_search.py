@@ -26,7 +26,7 @@ import json
 import os
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -90,7 +90,7 @@ def families(requested: str | None = None) -> tuple[str, ...]:
     return (selected,) if selected in ASKERS else ()
 
 
-def build_prompt(need: str, spec: dict[str, Any] | None = None) -> str:
+def build_prompt(need: str, spec: Mapping[str, Any] | None = None) -> str:
     """The prompt: with a spec, the job, must and form; exclusions only as a rejection rule,
     never as search terms. Without a spec the need as it is (the measured prompt)."""
     if not spec:
@@ -272,11 +272,20 @@ def add_web_candidates(
     _fuse(result, web["candidates"])
     result["sources_checked"].append("web")
     routing.record(result, "web", web["family"], web["failed_family"])
-    fields = ("name", "urls", "reason", "flag")
-    result["web"] = {key: web[key] for key in ("family", "note", "incomplete")}
-    result["web"]["candidates"] = [
-        {key: entry.get(key) for key in fields} for entry in web["candidates"]
-    ]
+    result["web"] = {
+        "family": web["family"],
+        "note": web["note"],
+        "incomplete": web["incomplete"],
+        "candidates": [
+            {
+                "name": entry["name"],
+                "urls": entry["urls"],
+                "reason": entry["reason"],
+                "flag": entry["flag"],
+            }
+            for entry in web["candidates"]
+        ],
+    }
 
 
 def _note_unavailable(result: Result, reason: str) -> None:

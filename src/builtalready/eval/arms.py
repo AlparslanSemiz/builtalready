@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterator
 from pathlib import PureWindowsPath
 from typing import Any
 
-from builtalready.core.result import Findings, drop_not_found, merge_notes
+from builtalready.core.result import MODEL_UNAVAILABLE, Findings, drop_not_found, merge_notes
 from builtalready.core.selection import ranking
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
@@ -178,7 +178,7 @@ class Meter:
                 family = self.model_answer["family"]
                 family[answer.family] = family.get(answer.family, 0) + 1
             except expansion.ModelUnavailable as error:
-                self.suggestions[text] = f"model unavailable: {error}"
+                self.suggestions[text] = f"{MODEL_UNAVAILABLE}{error}"
                 self.model_answer["failed"] += 1
         return self.suggestions[text]
 

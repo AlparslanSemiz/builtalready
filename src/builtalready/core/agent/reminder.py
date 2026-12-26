@@ -12,7 +12,8 @@ from builtalready.core.safe_text import sanitize
 # A search older than this is left alone: the hook runs at the end of every turn, so a search
 # that got no reminder within two hours belongs to a session that was resumed or broke off.
 WINDOW = timedelta(hours=2)
-SHOWN, QUERY_MAX = 3, 120  # searches named in the message; characters per search
+SHOWN = 3  # searches named in the message
+QUERY_MAX = 120  # characters per search
 MENTION = 40  # characters of a query that must appear in one of a subagent's own tool calls
 STOP, SUBAGENT = "Stop", "SubagentStop"
 STOP_MAX = 2  # reminders per search for the main agent: the second at a later turn, the last

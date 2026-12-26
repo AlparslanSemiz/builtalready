@@ -35,7 +35,9 @@ from builtalready.core.output_types import Image as Entry
 from builtalready.core.output_types import ImageProof, StatedIn
 from builtalready.core.safe_text import cell, free_text
 
-SHOWN, STATED, STALE_DAYS = 3, 4, 3 * 365  # images per candidate; stated ones checked; days
+SHOWN = 3  # images per candidate
+STATED = 4  # stated images that are checked
+STALE_DAYS = 3 * 365
 COMMON = {
     "server", "app", "core", "api", "web", "cli", "client", "docker", "sdk", "lib", "ui",
     "backend", "frontend", "service", "platform", "engine", "main", "python", "node", "go",

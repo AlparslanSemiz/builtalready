@@ -8,6 +8,7 @@ import pytest
 
 from builtalready.core import quality
 from builtalready.core.install import brew_search
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.judgment import verdict
 from builtalready.infra import net
 from builtalready.infra.net import Http, Unavailable
@@ -60,7 +61,9 @@ def world(monkeypatch):
         monkeypatch.setattr(
             github_files, "read_files", lambda names, _: dict.fromkeys(names, manifests)
         )
-        monkeypatch.setattr(homebrew, "brew_index", lambda: (list(brew), None))
+        monkeypatch.setattr(
+            homebrew, "brew_index", lambda: ([BrewRecord(*record) for record in brew], None)
+        )
 
     return install
 
@@ -215,7 +218,7 @@ def test_manifests_that_github_did_not_give_are_a_note(world, monkeypatch, tmp_p
 
 
 def test_homebrew_gives_its_most_installed_formula(world):
-    brew = [["a", "", "O/A", 9, "formula"], ["a@1", "", "o/a", 1, "formula"]]
+    brew = [["a", "", "O/A", 9, "formula", None], ["a@1", "", "o/a", 1, "formula", None]]
     world({}, "", {}, brew)
     assert _run(_candidate())[0] == [{"manager": "brew", "name": "a", "confirmed_by": "homebrew"}]
 
@@ -247,7 +250,7 @@ def test_the_formula_with_the_name_of_the_repository_is_shown(world, repo, brew,
 
 def _formula_row(name, installs):
     """The row of a formula without a GitHub repository, as the Homebrew source names it."""
-    record = [name, "Architecture tool", None, installs, "formula", f"npm:{name}"]
+    record = BrewRecord(name, "Architecture tool", None, installs, "formula", f"npm:{name}")
     return brew_search.brew_candidate(record, 1) | {"sources": ["homebrew"]}
 
 

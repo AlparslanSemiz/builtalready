@@ -106,9 +106,9 @@ def built_from() -> dict[str, list[str]]:
     except Unavailable:
         return {}
     formulas: dict[str, list[str]] = {}
-    for name, _, _, _, _, source in sorted(records, key=lambda record: -record[3]):
-        if source:
-            formulas.setdefault(source, []).append(name)
+    for record in sorted(records, key=lambda record: -record.installs):
+        if record.source:
+            formulas.setdefault(record.source, []).append(record.name)
     return formulas
 
 

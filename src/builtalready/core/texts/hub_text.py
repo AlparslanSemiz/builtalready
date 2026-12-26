@@ -26,7 +26,7 @@ HTML_LINK = re.compile(  # link text cannot run into another link; at most 300 c
     re.I,
 )
 PRECEDING = re.compile(r"^[^\w(]+")  # decoration before a title (►, ▷, emoji)
-PARENT_FIELD = re.compile(r"\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")  # letters: no IP hosts
+TOP_LEVEL_DOMAIN = re.compile(r"\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")  # letters: no IP hosts
 GENERAL = frozenset({  # link texts that are not tool names (the most common ones in the index)
     "paper", "pub", "github", "gitlab", "pypi", "conda", "npm", "view", "here", "repo", "website",
     "pdf", "twitter", "arxiv", "link", "url", "source", "source code", "code", "demo", "docs",
@@ -86,8 +86,12 @@ def safe_address(address: object) -> bool:
     except ValueError:
         return False
     host = parts.hostname or ""  # netloc equal to host: no user info, no port
-    return (parts.scheme == "https" and parts.netloc.lower() == host
-            and bool(PARENT_FIELD.search(host)) and not host.endswith(".localhost"))  # fmt: skip
+    return (
+        parts.scheme == "https"
+        and parts.netloc.lower() == host
+        and bool(TOP_LEVEL_DOMAIN.search(host))
+        and not host.endswith(".localhost")
+    )
 
 
 def visible_name(address: str) -> str:

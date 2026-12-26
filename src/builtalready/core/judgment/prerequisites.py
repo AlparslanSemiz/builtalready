@@ -42,7 +42,8 @@ REQUIREMENTS = re.compile(
 )
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 SENTENCE = re.compile(r"(?<=[.;!?])\s")
-README_MAX, LINE_MAX = 60_000, 400
+README_MAX = 60_000  # characters that are looked at
+LINE_MAX = 400  # characters of one line
 
 
 def heavy(readme: str) -> list[str]:

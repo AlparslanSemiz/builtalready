@@ -14,10 +14,11 @@ import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import defaults, query_conditions, spec_rules
+from builtalready.core.output_types import Spec as FinishedSpec
 from builtalready.core.result import Result
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
@@ -190,7 +191,8 @@ def write(result: Result, spec: spec_rules.Spec, given: spec_rules.Spec | None) 
     assumed = spec_rules.assumptions(spec, job_stated) + [
         {"field": "note", "text": note} for note in notes
     ]
-    result["spec"], result["assumptions"], result["queries"] = spec, assumed, spec["queries"]
+    result["spec"] = cast("FinishedSpec", spec)  # it passed the schema
+    result["assumptions"], result["queries"] = assumed, spec["queries"]
     return spec
 
 

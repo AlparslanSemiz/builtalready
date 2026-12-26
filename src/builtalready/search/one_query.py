@@ -6,10 +6,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.candidate_rows import add_candidates, search_list
+from builtalready.core.candidate_rows import add_candidates
 from builtalready.core.result import Result
 from builtalready.core.selection.ranking import rank_all, term_groups
 from builtalready.core.texts import github_urls
+from builtalready.core.texts.linked_tools import search_list
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
@@ -107,8 +108,8 @@ def search_one_query(data: dict[str, Any], query: str, area: str | None, starred
     enrich.read_readmes({} if light else candidates, groups, unavailable)
     neighbors = []
     if not light:
-        report = (examined, unavailable, absent)
-        neighbors = catalog.scan_neighbors(query, candidates, groups, report)
+        notes = catalog.ScanNotes(examined=examined, unavailable=unavailable, absent=absent)
+        neighbors = catalog.scan_neighbors(query, candidates, groups, notes)
     in_order = rank_all(candidates.values(), groups, today)
     if not light and any(source["scanner"] == "ecosystems" for source in selected):
         hub_index.count_awesome_lists(in_order)

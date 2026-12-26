@@ -90,8 +90,8 @@ class Coverage(TypedDict):
     not_judged: int
 
 
-class Details(TypedDict):
-    """The first judged candidate (`verdict.conclude`, `judge._risk`)."""
+class LeadingConditions(TypedDict):
+    """How the first judged candidate meets the conditions (`verdict.details`)."""
 
     candidate: str
     proven: list[str]
@@ -99,9 +99,14 @@ class Details(TypedDict):
     violated: list[str]
     verify: list[str]
     exclusions_unknown: list[str]
+    fit_but_neglected: NotRequired[list[str]]
+
+
+class Details(LeadingConditions):
+    """The first judged candidate (`verdict.conclude`, `judge._risk`)."""
+
     full_readme: bool
     risks: NotRequired[list[str]]
-    fit_but_neglected: NotRequired[list[str]]
 
 
 class Judge(TypedDict):
