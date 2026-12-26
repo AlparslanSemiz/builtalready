@@ -40,6 +40,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The list in a terminal shows the package of all ten candidates, not only of the first three.
 - When the judge gives no answer, the result says that the stated conditions were not checked.
 - `news` reports a repository for every in-house part that it fits, not only for the last one.
+- Windows: a program that runs out of time is always ended with everything it started. On a busy computer the command could
+  wait without an end.
 - The test suite passes with all extras installed.
 
 ### Security

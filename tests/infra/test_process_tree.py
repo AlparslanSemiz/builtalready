@@ -44,6 +44,19 @@ def test_a_time_box_ends_the_child_and_its_grandchild(tmp_path):
     assert size and beat.stat().st_size == size  # and is gone
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects exist only on Windows")
+def test_a_time_box_ends_the_grandchild_also_when_taskkill_gives_no_help(tmp_path, monkeypatch):
+    """A slow `taskkill` left the grandchild alive, and it kept the output pipe open: the command
+    waited without an end."""
+    monkeypatch.setattr(process_tree, "taskkill_path", lambda _root: str(tmp_path / "none.exe"))
+    beat = tmp_path / "beat"
+    with pytest.raises(ProcessTimeout):
+        run([sys.executable, "-c", CHILD, GRANDCHILD, str(beat)], timeout=4)
+    size = beat.stat().st_size
+    time.sleep(0.5)
+    assert size and beat.stat().st_size == size
+
+
 @pytest.mark.parametrize("argument", ['a"b', "%PATH%", "x&calc", "a|b", "^x", "!x!", "(x)", "a\nb"])
 def test_a_batch_file_gets_no_argument_that_cmd_could_read_as_a_command(argument):
     with pytest.raises(UnsafeArgument):

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from builtalready.infra import process_tree
+from builtalready.infra import process_tree, windows_job
 
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
@@ -175,7 +175,7 @@ def _popen(command: list[str], given: str | None, env: Environment | None) -> su
     """`Popen` without a shell, in a group of its own; a program that is not found raises
     `NotInstalled`."""
     try:
-        return subprocess.Popen(
+        process = subprocess.Popen(
             process_tree.program(command),
             stdin=subprocess.PIPE if given is not None else None,
             stdout=subprocess.PIPE,
@@ -187,6 +187,8 @@ def _popen(command: list[str], given: str | None, env: Environment | None) -> su
         )
     except FileNotFoundError as error:
         raise NotInstalled(f"not installed: {command[0]}") from error
+    windows_job.add(process)
+    return process
 
 
 def _start(command: list[str], given: str | None, env: Environment | None) -> subprocess.Popen[str]:

@@ -7,12 +7,10 @@ waits up to `TERMINATION_WAIT` for the whole group, then sends SIGKILL to what i
 Windows: the standard library has no tree kill (`Popen.kill` ends only the child).
 - The child starts in a new process group, so a Ctrl-C in the console does not reach it
   (`process.kill_children` closes it).
-- `taskkill /T /F`, which ships with Windows, ends it with its descendants. There is no SIGTERM
-  step: a console program has nothing it must answer.
-- Not covered: `taskkill` follows the parent links, so a descendant whose parent has already ended
-  is not found, and when the child itself has ended, its running descendants are not looked for. A
-  job object would close that gap; it is not built, because it needs `ctypes` code that cannot be
-  verified beyond the test runner."""
+- A job object (`windows_job`) ends it with its descendants. There is no SIGTERM step: a console
+  program has nothing it must answer.
+- If the child could not get a job, `taskkill /T /F`, which ships with Windows, does it. It follows
+  the parent links, so it misses a descendant whose parent has already ended."""
 
 import contextlib
 import ctypes
@@ -26,7 +24,10 @@ import time
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from builtalready.infra import windows_job
+
 TERMINATION_WAIT = 2.0  # seconds from SIGTERM to SIGKILL (POSIX)
+TASKKILL_WAIT = 10.0  # seconds; on a busy computer `taskkill` needs more than two
 # The wait in effect. `builtalready mcp` raises it: its children are `builtalready` itself, which
 # needs the wait above to close its own children (other groups; a SIGKILL would leave them behind).
 WAIT = {"seconds": TERMINATION_WAIT}
@@ -123,18 +124,19 @@ def taskkill_path(system_root: str) -> str:
 
 
 def _end_trees(processes: list[subprocess.Popen[str]]) -> None:
-    """Windows: `taskkill /T /F` from the system folder (not from PATH), then `Popen.kill` for a
-    child that is still alive. A running child keeps its handle open, so its pid is not reused."""
+    """Windows: the job of the child; without one `taskkill /T /F` from the system folder (not from
+    PATH), then `Popen.kill` for a child that is still alive. A running child
+    keeps its handle open, so its pid is not reused."""
     taskkill = taskkill_path(os.environ.get("SYSTEMROOT", ""))
     for process in processes:
-        if process.poll() is not None:
+        if windows_job.end(process) or process.poll() is not None:
             continue
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
                 [taskkill, "/T", "/F", "/PID", str(process.pid)],
                 stdin=subprocess.DEVNULL,  # under `builtalready mcp` stdin is the protocol
                 capture_output=True,
-                timeout=TERMINATION_WAIT,
+                timeout=TASKKILL_WAIT,
                 check=False,
                 creationflags=_no_window(),
             )
