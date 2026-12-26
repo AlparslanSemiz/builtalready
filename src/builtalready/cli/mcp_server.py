@@ -6,6 +6,7 @@ server belongs to the protocol, and one contract (docs/json-output.md) is enough
 
 import argparse
 import asyncio
+import importlib.metadata
 import re
 import sys
 import threading
@@ -105,7 +106,11 @@ def build() -> "MCPServer":
         from pydantic import Field  # noqa: PLC0415  # comes with `mcp`
     except ImportError:
         errors.stop(f"this needs the extra `mcp`: {errors.install_command('mcp')}")
-    server = MCPServer("builtalready", instructions=INSTRUCTIONS)
+    server = MCPServer(
+        "builtalready",
+        version=importlib.metadata.version("builtalready"),
+        instructions=INSTRUCTIONS,
+    )
 
     @server.tool(
         structured_output=False,

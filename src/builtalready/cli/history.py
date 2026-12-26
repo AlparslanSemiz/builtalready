@@ -12,7 +12,7 @@ from typing import Any
 
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.result import Result
-from builtalready.core.safe_text import sanitize
+from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.infra import command_line, errors, jsonl, paths
 
 TOP = 5  # names kept per search
@@ -142,7 +142,11 @@ def show(argv: Sequence[str]) -> None:
     records = list(filter(_is_record, jsonl.records(paths.FILES["history"].path())))
     counts = summary(records)
     if args.json:
-        print(json.dumps({"summary": counts, "records": records}, ensure_ascii=False, indent=1))
+        print(
+            json.dumps(
+                sanitize_data({"summary": counts, "records": records}), ensure_ascii=False, indent=1
+            )
+        )
         return
     if _is_off():
         print("builtalready: the history is off (BUILTALREADY_HISTORY)")

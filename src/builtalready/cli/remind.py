@@ -69,7 +69,9 @@ def reply(raw: str, now: datetime) -> str | None:
         return None
     event = reminder.SUBAGENT if hook.get("hook_event_name") == reminder.SUBAGENT else reminder.STOP
     history = paths.FILES["history"].path()
-    state_path = history.with_name(history.name + ".reminded")  # not in the history: old readers
+    # until 0.17 this file held the queries themselves
+    history.with_name(history.name + ".reminded").unlink(missing_ok=True)
+    state_path = history.with_name(history.name + ".asked")  # not in the history: old readers
     reminded = reminder.asked(_state(state_path), session)
     mine = [record for record in jsonl.tail(history, TAIL) if record.get("session") == session]
     searches = _attributed(hook, reminder.due(mine, reminded, now))

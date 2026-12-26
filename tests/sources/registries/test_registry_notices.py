@@ -1,12 +1,17 @@
 """What a registry says about a package is told as what it is."""
 
 import json
+import time
+from datetime import date
 
 import pytest
 
+from builtalready.core import quality
 from builtalready.core.install import brew_search, ownership
+from builtalready.core.texts import given_up
+from builtalready.core.view import render
 from builtalready.search import own_registry_match
-from builtalready.sources import remote_search
+from builtalready.sources import extra_evidence, remote_search
 from builtalready.sources.registries import ecosystems, package_names
 from tests import factories
 
@@ -68,3 +73,48 @@ def test_the_use_is_that_of_the_package_called_like_the_repository(monkeypatch):
     item = ownership.Stated("npm", "@new/picker-react", "readme")
     package_names._renew(row, item, {})  # pyright: ignore[reportPrivateUsage]
     assert (row["monthly_downloads"], row["dependents"]) == (900, 60)
+
+
+@pytest.mark.parametrize("package", [{"confirmed_by": None}, {"outdated": "2023-10-15"}])
+def test_the_license_of_a_strange_or_old_package_is_not_the_tools(package):
+    listed = [{"manager": "go", "name": "a", "confirmed_by": "manifest", **package}]
+    row = factories.candidate(
+        "o/a", license="NOASSERTION", package_license="MPL-2.0", packages=listed
+    )
+    assert not own_registry_match._package_license(row)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_note_of_the_projects_registry_brings_no_live_markdown():
+    row = factories.candidate("o/a", sources=["x"], in_registry="rejected: ![p](https://e.example)")
+    assert "](https://e.example)" not in render._row(row, False, False)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_starred_shell_without_a_release_gets_a_warning():
+    today = date(2026, 12, 26)
+    row = factories.candidate("o/a", stars=100, created="2026-11-10", last_push="2026-12-20")
+    note = "new and starred but without a release or package: look closely"
+    assert note in quality.quality_notes(row, today)
+    assert note not in quality.quality_notes({**row, "last_release": "2026-12-01"}, today)
+    assert note not in quality.quality_notes({**row, "created": "2026-01-10"}, today)
+
+
+def test_downloads_alone_are_no_sign_of_use():
+    row = factories.candidate("o/a", stars=1, monthly_downloads=194_108, dependents=0)
+    note = "many downloads but no dependents and hardly a star"
+    assert note in quality.quality_notes(row, date(2026, 12, 26))
+    assert note not in quality.quality_notes({**row, "dependents": 3}, date(2026, 12, 26))
+
+
+def test_a_rule_in_quotation_marks_is_no_notice():
+    rule = 'A project is dropped if its owner says "this library is not maintained".'
+    assert not given_up.readme_says_so(rule)
+    assert given_up.readme_says_so("This library is not maintained.")
+
+
+def test_links_without_an_end_take_linear_time():
+    def seconds(count):
+        start = time.perf_counter()
+        extra_evidence.docs_link("[](https://" * count)
+        return time.perf_counter() - start
+
+    assert min(seconds(40_000) for _ in range(3)) < 1.5  # 440 KB took two minutes

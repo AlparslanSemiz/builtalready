@@ -201,6 +201,7 @@ def test_marking_matches_the_table_and_a_moved_repo_and_license_come_from_the_pa
     data = {"tools": [record]}
     old: dict = _live("seddonym/import-linter")
     old |= {"catalog_stale": True, "license": "NOASSERTION", "package_license": "BSD-2-Clause"}
+    old["packages"] = [{"manager": "pypi", "name": "import-linter", "confirmed_by": "manifest"}]
     live = _live("import-linter/import-linter")
     read = []
 

@@ -3,7 +3,12 @@
 ## Report a problem
 
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
-Only the latest version gets fixes.
+Only the latest version gets fixes. Known problems of earlier versions:
+
+- **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
+  project.
+- **before 0.18.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
+  send its README to the model provider.
 
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
 `gh attestation verify <file> --repo AlparslanSemiz/builtalready`. An installation from the git address, as in the README,
@@ -32,7 +37,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
   `BUILTALREADY_HISTORY=/dev/null` turns it off. Answers of models and web searches stay in the cache directory and repeat
   the need in part; each is deleted after 30 days, with the next new answer.
 - With the plugin, a hook looks whether a search was followed by a choice. It reads the end of the history and, when a
-  subagent stops, the calls in that subagent's transcript. The history keeps the session id for that. Neither is sent.
+  subagent stops, the calls in that subagent's transcript. Beside the history it notes which searches it asked about, as fingerprints. The history keeps the session id for that. Neither is sent.
 - It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no
   such flag: there a link that exists when the file is opened is refused, but one put in place in the instant between
   that check and the opening would be followed.
@@ -46,7 +51,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 
 | To | What |
 |---|---|
-| GitHub, Hacker News, npm, crates.io | the query or search terms made from it |
+| GitHub, Hacker News, npm, crates.io | the query or search terms made from it; a deep search asks GitHub also for names in your conditions, those of your configuration file included |
 | GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
@@ -75,7 +80,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   your `config.toml` (`--ignore-user-config`), so your MCP servers, plugins and hooks do not exist for it; a few built-in tools
   cannot be switched off, so an answer is dropped if any tool ran. Codex still adds your global `AGENTS.md`
   (`~/.codex/AGENTS.md`), if you have one, to what it sends to OpenAI.
-- Private repositories that your `gh` login can see are never candidates: their names and texts go to no other service or model.
+- Private repositories that your `gh` login can see are treated as if they did not exist: their texts are not read. A name that a public package or link gave may already have
+  been asked for.
   `gh` is always asked about github.com, also if you use a GitHub Enterprise server (`GH_HOST` is ignored).
 - Candidate texts are fenced with a random-looking marker derived from the text itself.
 - A condition counts as met only if the quoted words really occur in that candidate's own text; the verdict is computed

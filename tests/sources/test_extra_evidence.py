@@ -117,7 +117,7 @@ def test_list_descriptions_are_unique_cut_to_a_limit_and_matched_in_lower_case(i
 
 def test_risk_names_a_new_or_unlicensed_repo_but_not_an_old_or_unknown_one():
     today = date(2026, 12, 16)
-    new = {"name": "o/x", "license": "none", "stars": 50, "created": "2026-12-14"}
+    new = {"name": "o/x", "license": "none", "stars": 40, "created": "2026-12-14"}
     assert verdict.risks(new, today) == ["no license detected", "2-day-old repository"]
     # half a year old: not new
     assert verdict.risks({"name": "o/x", "created": "2026-06-19"}, today) == []

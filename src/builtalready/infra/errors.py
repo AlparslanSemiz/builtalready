@@ -1,6 +1,7 @@
 """What counts as a survivable failure of one source, and how it is reported."""
 
 import importlib
+import importlib.metadata
 import json
 import os
 import sqlite3
@@ -49,7 +50,8 @@ def install_command(extra: str) -> str:
     """The command that installs builtalready with an optional extra (it is not on PyPI). It
     names the extras that are installed already too: a reinstall keeps only the named ones."""
     wanted = sorted({extra, *(name for name, module in EXTRAS.items() if find_spec(module))})
-    return f"uv tool install --force 'builtalready[{','.join(wanted)}] @ {REPOSITORY}'"
+    release = importlib.metadata.version("builtalready")  # not the newest, unreleased state
+    return f"uv tool install --force 'builtalready[{','.join(wanted)}] @ {REPOSITORY}@v{release}'"
 
 
 def as_json(message: str, code: str) -> None:

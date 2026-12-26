@@ -29,7 +29,7 @@ RESULT_FIELDS = (
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRIC_COLUMNS, "warnings", "quality_notes", "sources",
-    "in_registry", "recipes",
+    "in_registry", "recipes", "created",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
     "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip

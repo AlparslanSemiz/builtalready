@@ -1,6 +1,7 @@
 """When an agent is reminded to note its choice, and what it is told. Pure: the caller reads the
 history, the reminder state, a transcript and the clock (`cli.remind`)."""
 
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta
@@ -20,8 +21,10 @@ UNQUOTED = str.maketrans("", "", "'\"\\")  # shell and JSON quoting, removed on 
 
 
 def key(search: dict[str, Any]) -> str:
-    """What the reminder state keeps per search: its time and query."""
-    return f"{search.get('time')} {search.get('query')}"
+    """What the reminder state keeps per search: its time and a fingerprint of its query. The words
+    stand in the history only, so whoever deletes that file has deleted them."""
+    fingerprint = hashlib.sha256(str(search.get("query")).encode()).hexdigest()[:16]
+    return f"{search.get('time')} {fingerprint}"
 
 
 def asked(state: list[dict[str, Any]], session: str) -> set[str]:

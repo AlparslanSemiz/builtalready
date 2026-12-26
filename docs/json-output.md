@@ -57,8 +57,9 @@ Changes of `schema_version`:
 | `name`, `url` | `owner/name`, or the package name if there is no repository |
 | `description`, `topics`, `language` | as given by the source |
 | `stars`, `last_push`, `open_issues`, `archived` | activity; `open_issues` counts open issues and open pull requests together, as GitHub does |
+| `created` | day the repository was created; absent if no source gave it |
 | `last_release` | the later of the latest release in the package registries and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the rows whose measures come from the batched live read (the first 40, the web candidates and the judge's pool; a name the judge adds after that read is read by REST and gets GitHub's date from the next run on), never in an exam |
-| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION`, or `none` and the package is confirmed |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
@@ -89,12 +90,14 @@ null. The schema says this per field.
 Warnings (`warnings`, and in `quality_notes`):
 
 - `archived`
-- `given up, says the project`: in its description or at the top of its README
+- `given up by the project`: in its description or at the top of its README
 - `no update for 2 years`
 - `no license detected`, or `no license file (the README says MIT)`
 - `unclear license`
 - `no source repository found`: a Homebrew app that names none; it may be closed source
 - `no sign of use`
+- `new and starred but without a release or package: look closely`: under 90 days old, 50 stars or more
+- `many downloads but no dependents and hardly a star`: scripts can make downloads
 - `the latest version is retired`
 - `the package is discontinued`
 - `deprecated in Homebrew`

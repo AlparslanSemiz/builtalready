@@ -5,6 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+In short: update. Private repositories stay out of a search altogether, small and new tools no longer drop out of it without a
+word, and a license comes only from a package that the project still publishes.
+
+### Security
+- A private repository that your `gh` login can see is now treated as if it did not exist. If a public package or link named
+  one, a deep search could send its README to the model provider (all versions before this one).
+- A README with thousands of broken links could stall a deep search for minutes.
+- A note in a project's registry could put a live link or picture into the result table.
+- The command that a missing extra suggests installs your release, not the unreleased `main`.
+- The plugin's reminder kept your search texts in a second file; it now keeps fingerprints and deletes the old file.
+
+### Fixed
+- A list that quotes "this library is not maintained" as a rule was itself marked as given up, and the warning was cut in two
+  in the JSON.
+- "No sign of use" is not said of a lower row whose use nobody looked up.
+- Small and new tools left the model's check without a word when two of them were gone or GitHub did not answer.
+- When the registry record of the main package could not be read, a side package was offered in its place.
+- The license comes only from a confirmed package that the project still publishes (convoy showed the one of 2023), and
+  the warning "unclear license" stays otherwise.
+- The total downloads of a crate that the project left behind are no longer shown as its use.
+- The MCP server tells its version.
+
+### Added
+- `created`, the day of the repository, in the JSON; a deep search warns of a project that was changed only in its
+  first weeks.
+- A warning for a repository of a few weeks with many stars but no release or package.
+- A warning for a package with many downloads but no dependents and hardly a star.
+
 ## [0.17.0] - 2026-12-26
 
 In short: a deep search with an exclusion needs a third of the GitHub searches, licenses and usage are those of the package you
@@ -826,7 +856,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...v0.15.1

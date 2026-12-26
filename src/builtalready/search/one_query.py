@@ -67,7 +67,7 @@ def search_source(source: dict[str, Any], query: str, unavailable: Failures) -> 
         raise Unavailable(f"unknown scanner: {kind} (`one_query.search_source`)")
     if not (name := github_urls.repo_name(source["url"])):
         raise Unavailable(f"the address of the list is not a GitHub repository: {source['url']}")
-    return search_list(remote_search.read_github(f"repos/{name}/readme", raw=True), query)
+    return search_list(remote_search.read_source_list(name), query)
 
 
 def _merge_sources(

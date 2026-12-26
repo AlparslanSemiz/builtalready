@@ -216,9 +216,11 @@ def _confirmed(
     module path of the repository (Go) needs no other proof; its record is read for the warnings."""
     repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
+    unread: set[str] = set()  # the next name there may be a side package (`tool-eslint-plugin`)
     for item in ownership.stated(manifests, readme, repo):
-        if item.ecosystem in confirmed:
+        if item.ecosystem in confirmed or item.ecosystem in unread:
             continue
+        failed = len(reads.unread)
         record = reads.record(item.ecosystem, item.name)
         if (
             ownership.is_module_of(item, repo)
@@ -228,6 +230,8 @@ def _confirmed(
         elif _moved(item, record, repo, reads):
             confirmed[item.ecosystem] = (item, record)
             candidate["dependents"] = None  # counted for packages that still name GitHub: forks
+        elif len(reads.unread) > failed:
+            unread.add(item.ecosystem)
     return confirmed
 
 

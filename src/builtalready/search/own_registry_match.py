@@ -81,16 +81,16 @@ def mark(data: own_registry.Registry, result: Result) -> None:
 
 
 def _package_license(candidate: Candidate) -> str:
-    """The license of the package record where GitHub names none: always for an unclear license file
-    (NOASSERTION); without such a file only if a package is confirmed (a monorepo states the license
-    in the manifest of each package). Also where the package offers a choice with
-    GitHub's one in it. Else empty."""
-    confirmed = any(package["confirmed_by"] for package in candidate.get("packages") or [])
-    unclear = candidate["license"] == "NOASSERTION" or (
-        candidate["license"] == "none" and confirmed
-    )
+    """The license that a confirmed package states, where GitHub names none or an unclear one (a
+    monorepo states the license in the manifest of each package), or where the package offers a
+    choice with GitHub's one in it. Else empty: neither an unproven package nor one that the
+    project has left (convoy changed its license since) speaks for the tool."""
+    packages = candidate.get("packages") or []
+    if not any(package["confirmed_by"] and "outdated" not in package for package in packages):
+        return ""
+    unclear = candidate["license"] in ("NOASSERTION", "none")
     named = candidate.get("package_license") or ""
-    if confirmed and candidate["license"] in named.split(" OR ")[:9] and " OR " in named:
+    if candidate["license"] in named.split(" OR ")[:9] and " OR " in named:
         return named  # GitHub shows one file of a project that lets you choose (clap)
     # "UNKNOWN" and "Other" say no more than GitHub does, and would hide the warning
     return named if unclear and named.casefold() not in NAMES_NO_LICENSE else ""
@@ -108,10 +108,17 @@ def _note_moves(shown: list[Candidate], state: dict[str, str]) -> None:
         candidate["moved_to"] = new_name
 
 
+def _known_notes(candidate: Candidate, today: date) -> list[str]:
+    """The quality notes without "no sign of use" for a lower row whose use nobody looked up."""
+    unasked = "usage_unread" not in candidate and not candidate.get("packages")
+    notes = quality_notes(candidate, today)
+    return [note for note in notes if not (unasked and note == "no sign of use")]
+
+
 def _add_notes(candidate: Candidate, today: date) -> None:
     """`quality_notes` (and `home`, for a tool that lives on another forge)."""
     notes = (
-        quality_notes(candidate, today)
+        _known_notes(candidate, today)
         + advisory_note(candidate)
         + package_note(candidate)
         + catalog.catalog_note(candidate)
