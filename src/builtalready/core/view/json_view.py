@@ -7,6 +7,7 @@ and the whole result of a deep search had 190,000."""
 
 from typing import Any
 
+from builtalready.core import quality
 from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
 from builtalready.core.result import FIRST_ROWS, Result
@@ -27,8 +28,8 @@ RESULT_FIELDS = (
     "spec", "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
-    "name", "url", "description", *METRIC_COLUMNS, "quality_notes", "sources", "in_registry",
-    "recipes",
+    "name", "url", "description", *METRIC_COLUMNS, "warnings", "quality_notes", "sources",
+    "in_registry", "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
     "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip
@@ -44,12 +45,14 @@ def build(result: Result, everything: bool = False) -> ResultView:
     candidates = [
         {field: by_name(candidate)[field] for field in FIELDS if field in candidate}
         | {"usage": render.usage(candidate), "description": _description(candidate)}
+        | {"warnings": quality.split_notes(candidate)[1]}
         for candidate in result["candidates"]
     ]
+    unverified = render.unverified(result)
     unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
-    view = result | {
-        **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
-        **({"hints": [hint]} if (hint := render.no_catalog_line(result)) else {}),
+    view = {key: value for key, value in result.items() if key != "unverified"} | {
+        **({"unverified": [*unverified, *unresolved]} if unverified or unresolved else {}),
+        **({"hints": hints} if (hints := render.hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "candidates_total": len(candidates),

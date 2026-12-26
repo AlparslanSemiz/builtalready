@@ -85,6 +85,12 @@ def _live(name: str) -> Candidate | None:
         return None
 
 
+PACKAGE_FACTS = {
+    "ecosystem", "package", "top_packages", "package_license", "monthly_downloads",
+    "total_downloads", "dependents",
+}  # fmt: skip
+
+
 def was_read(name: str) -> bool:
     """Is the live row of a repo in the run cache (read by `refresh` or from disk)?"""
     return _live(name) is not None
@@ -117,18 +123,24 @@ def _renewed_rows(
     """The candidates that still exist, with today's measures if `requested`; rows that now have
     the same name merge into the first one."""
     rows: dict[str, Candidate] = {}
+    renamed: set[int] = set()  # ids of rows whose package facts were read for the old name
     for candidate in candidates:
         if candidate["name"].lower() in gone:
             continue
         if candidate["name"].lower() in requested and (live := _live(candidate["name"])):
+            if live["name"].lower() != candidate["name"].lower():
+                renamed.add(id(candidate))
+                candidate.pop("usage_unread", None)  # `last_order.count_use` counts again
             today = {key: value for key, value in live.items() if key not in NOT_RENEWED}
             by_name(candidate).update({key: value for key, value in today.items() if value != "?"})
             releases.from_github(candidate, live.get("github_release"))
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)
         if kept is not candidate:
-            kept["sources"] = list(dict.fromkeys([*kept["sources"], *candidate["sources"]]))
+            if id(kept) in renamed and id(candidate) not in renamed and "package" in candidate:
+                by_name(kept).update({k: v for k, v in candidate.items() if k in PACKAGE_FACTS})
             releases.merge(kept, candidate)
+            candidate_rows.merge_rows(kept, candidate)
     return list(rows.values())
 
 
@@ -150,11 +162,14 @@ def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> Non
 
 
 def current_name(name: str) -> str:
-    """Today's `owner/name` of a repo (GitHub redirects an old name); the same name if unread."""
+    """Today's `owner/name` of a repo (GitHub redirects an old name); the same name if GitHub has
+    no such repo. Raises if it cannot be read."""
     try:
         return str(read_json(remote_search.read_github(f"repos/{name}"))["full_name"])
-    except errors.ERRORS:
-        return name
+    except Unavailable as error:
+        if is_not_found(error):
+            return name
+        raise
 
 
 def is_not_found(error: BaseException) -> bool:

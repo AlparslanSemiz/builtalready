@@ -360,7 +360,7 @@ def test_a_slow_image_step_does_not_delay_the_packages(monkeypatch):
     monkeypatch.setattr(github_batch, "prefetch_readmes", lambda names: None)
     monkeypatch.setattr(remote_search, "read_github", lambda *_, **__: "")
     package = {"manager": "npm", "name": "xtool", "confirmed_by": "readme"}
-    monkeypatch.setattr(package_names, "_registered", lambda *_: [package])
+    monkeypatch.setattr(package_names, "_registered", lambda *_: ([package], []))
     candidate: dict[str, Any] = {"name": "o/xtool"}
     run = threading.Thread(target=package_names.add, args=([candidate], {}))
     run.start()

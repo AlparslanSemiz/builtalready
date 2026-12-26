@@ -153,6 +153,23 @@ def fill(kept: Candidate, other: Candidate) -> None:
             row[field] = value
 
 
+def merge_recipes(kept: Candidate, other: Candidate) -> None:
+    """Add the recipes of the other row, each once."""
+    if recipes := other.get("recipes"):
+        kept["recipes"] = list(dict.fromkeys([*kept.get("recipes", []), *recipes]))
+
+
+def merge_rows(kept: Candidate, other: Candidate) -> None:
+    """Put everything that another row knows about the same tool into the kept one: unknown values,
+    texts, package managers, recipes, sources; of the list counts the larger one."""
+    fill(kept, other)
+    merge_texts(kept, other)
+    merge_recipes(kept, other)
+    kept["sources"] = list(dict.fromkeys([*kept["sources"], *other["sources"]]))
+    kept["awesome"] = max(kept.get("awesome", 0), other.get("awesome", 0))
+    kept["listed_in"] = max(kept.get("listed_in", 0), other.get("listed_in", 0))
+
+
 def _is_another_package(kept: Candidate, other: Candidate) -> bool:
     """Tell whether two rows of one name are packages of two registries, not one repository."""
     registries = {kept.get("ecosystem"), other.get("ecosystem")} - {None}

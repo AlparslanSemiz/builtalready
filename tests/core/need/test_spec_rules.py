@@ -77,6 +77,13 @@ def test_assumptions_line_has_only_what_the_model_assumed_on_one_line():
     assert spec_rules.assumptions_line([]) == ""
 
 
+def test_a_condition_that_comes_twice_stands_once():
+    must = [{"text": "Written in Rust", "origin": "stated"}]
+    spec = dict(MODEL, must=must, language={"value": "Rust", "origin": "stated"})
+    rust = [one for one in spec_rules.conditions(spec) if "rust" in one["text"].lower()]
+    assert len(rust) == 1 and rust[0]["field"] == "language"
+
+
 def test_assumed_language_and_platform_stay_assumed_and_do_not_eliminate():
     from builtalready.core.judgment import judging
 
@@ -116,6 +123,20 @@ def test_excluded_language_does_not_also_become_a_language_condition():
         {"job": "type checker", "language": language | {"value": "Go"}, "must_not": excluded}, None
     )
     assert ("must", "written in Go") in [(k["kind"], k["text"]) for k in spec_rules.conditions(a)]
+
+
+def test_a_must_that_explains_the_language_replaces_written_in():
+    """Real run: "usable from Node.js" also became "written in Node.js" and put engines in Rust
+    with Node packages behind."""
+    spec = spec_rules.empty() | {"language": {"value": "Node.js", "origin": "stated"}}
+
+    def texts(must: str) -> list[str]:
+        wanted = spec | {"must": [{"text": must, "origin": "stated"}]}
+        return [condition["text"] for condition in spec_rules.conditions(wanted)]
+
+    assert texts("usable from Node.js") == ["usable from Node.js"]
+    assert texts("built with Node.js") == ["built with Node.js", "written in Node.js"]
+    assert texts("works offline") == ["works offline", "written in Node.js"]
 
 
 def test_an_assumed_language_that_is_also_excluded_is_dropped():

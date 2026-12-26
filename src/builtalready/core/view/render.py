@@ -16,7 +16,14 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
-from builtalready.core.result import TABLE_ROWS, Result, not_found, reasons_of
+from builtalready.core.result import (
+    FIRST_ROWS,
+    MODEL_UNAVAILABLE,
+    TABLE_ROWS,
+    Result,
+    not_found,
+    reasons_of,
+)
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.texts.package_records import usage_text
@@ -35,7 +42,7 @@ METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?"
 }
 COLUMNS = ("candidate", "what it does", *METRIC_COLUMNS.values())
 COLUMNS += ("quality notes", "sources", "in registry")
-FITS = {"yes": "yes, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
+FITS = {"yes": "likely, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -52,6 +59,15 @@ NO_CATALOG = "no catalog on this machine"  # the start of what a source without 
 MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
     "(about 1 GB): builtalready setup"
+)
+WELL_KNOWN = 5000  # stars
+NO_MODEL = (
+    "No model took part, so this list is much weaker, above all for a whole sentence: try two or "
+    "three keywords."
+)
+NO_WHOLE = (
+    "No candidate does the whole job, going by names and descriptions. Take parts, or ask again "
+    "in other words before you build."
 )
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
@@ -76,6 +92,43 @@ def no_catalog_line(result: Result) -> str:
     """Return the line that says that the search ran without the local catalog, else ""."""
     reasons = result.get("not_applicable", {}).values()
     return MISSING_CATALOG if any(why.startswith(NO_CATALOG) for why in reasons) else ""
+
+
+def no_model_line(result: Result) -> str:
+    """Return the line that says that no model took part in a search that needs one, else ""."""
+    return NO_MODEL if (result.get("model") or "").startswith(MODEL_UNAVAILABLE) else ""
+
+
+def no_whole_line(result: Result) -> str:
+    """Return the line that says that no candidate does the whole job, else "". After the relevance
+    check only: a judge has its verdict."""
+    matches = {candidate["match"] for candidate in result["candidates"] if "match" in candidate}
+    return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
+
+
+def archived_line(result: Result) -> str:
+    """Return the line that names well-known archived tools that stand behind the shown rows, else
+    "": a reader who knows the tool would think it was missed (MinIO)."""
+    hidden = [
+        f"{sanitize(row['name'])} ({row['stars']:,} stars)"
+        for row in result["candidates"][FIRST_ROWS:]
+        if row.get("archived")
+        and row.get("match") in ("yes", "part")
+        and isinstance(row["stars"], int)
+        and row["stars"] >= WELL_KNOWN
+    ]
+    return f"Archived, so not among the first: {', '.join(hidden[:3])}" if hidden else ""
+
+
+def hints(result: Result) -> list[str]:
+    """Return what the reader should know before the list."""
+    lines = (
+        no_catalog_line(result),
+        no_model_line(result),
+        no_whole_line(result),
+        archived_line(result),
+    )
+    return [line for line in lines if line]
 
 
 def models(result: Result) -> Models | None:
@@ -124,12 +177,24 @@ def metric(candidate: Candidate, field: str) -> object:
 
 def usage(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
-    always agrees with them, whichever source gave them."""
-    return usage_text(
+    always agrees with them, whichever source gave them. It names the package that was counted if
+    `packages` does not list it (another module of a large project, or an older name)."""
+    counted_name = str((candidate.get("package") or ("",))[0])
+    listed = candidate.get("packages") or []
+    same = any(
+        ownership.normal(package["manager"], package["name"])
+        == ownership.normal(package["manager"], counted_name)
+        for package in listed
+    )
+    text = usage_text(
         candidate.get("monthly_downloads"),
         candidate.get("dependents"),
         candidate.get("total_downloads"),
     )
+    if same or not listed or not counted_name or candidate.get("dependents") is None:
+        return text
+    part = "dependents counted" if candidate.get("downloads_of") else "counted"
+    return f"{text} ({part} for {sanitize(counted_name)})"
 
 
 def _footer(result: Result, attributions: list[str]) -> list[str]:
@@ -206,7 +271,7 @@ def _above(result: Result) -> list[str]:
     reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
-    rows += filter(None, (unchecked_line(result), no_catalog_line(result)))
+    rows += filter(None, (unchecked_line(result), *hints(result)))
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
@@ -232,14 +297,20 @@ def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
     return header + ([_row(candidate, judged, checked) for candidate in candidates] or [empty])
 
 
+def unverified(result: Result) -> list:
+    """The names that could not be checked, without those that became candidates after all."""
+    names = {candidate["name"] for candidate in result["candidates"]}
+    return [item for item in result.get("unverified", []) if item["name"] not in names]
+
+
 def _after_table(result: Result, shown: int) -> list[str]:
     """How many candidates are hidden, and the names that are not in the table."""
     rows = []
     total = len(result["candidates"])
     if shown < total:
         rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
-    if unverified := result.get("unverified"):  # only verified candidates get a slot
-        rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
+    if names := unverified(result):  # only verified candidates get a slot
+        rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in names))
     if names := result.get("unresolved_names"):  # never candidates: search for them by name
         rows.append(UNRESOLVED + ", ".join(free_text(name) for name in names))
     return rows

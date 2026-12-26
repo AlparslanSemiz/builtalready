@@ -389,3 +389,28 @@ def test_limitation_at_the_end_of_the_readme_reaches_the_prompt(with_model, monk
     assert judging.candidate_data(candidates[0])["readme"].endswith(
         "HTML is not supported here at all."
     )
+
+
+def test_a_failed_judge_leaves_the_order_of_the_relevance_check(judged, monkeypatch):
+    """The check had marked the only tool that does the job; it stayed behind those marked no."""
+    found = result()
+    found["candidates"][0]["match"], found["candidates"][1]["match"] = "no", "yes"
+
+    def broken(checked, deep):
+        checked["judge"] = {"verdict": None, "reason": "judge unavailable: limit"}
+
+    monkeypatch.setattr(pipeline.judge, "evaluate", broken)
+    monkeypatch.setattr(pipeline.enrich, "refresh", lambda *_: None)
+    pipeline._judge(found, deep=True)
+    assert [tool["name"] for tool in found["candidates"]] == ["o/good", "o/node"]
+
+
+def test_a_verdict_stands_when_the_risks_cannot_be_read(monkeypatch):
+    def unread(*_):
+        raise net.Unavailable("no answer")
+
+    monkeypatch.setattr(judge.package_names, "add", unread)
+    found = result() | {"judge": {"verdict": "use", "details": {"candidate": "o/good"}}}
+    judge._risk(found)
+    assert found["judge"]["verdict"] == "use"
+    assert found["unavailable"]["judge/risks"] == "no answer"

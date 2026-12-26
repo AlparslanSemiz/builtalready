@@ -8,7 +8,7 @@ The plugin and the skill call the `builtalready` command. Install it, and build 
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"
 builtalready setup
 ```
 
@@ -75,16 +75,27 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 
-It has two tools. `find_existing_tools` takes the `need` in one line and `deep` (off unless given: also search the web and prove
-the conditions), and returns the same JSON; a failed call is a tool error (`isError`). `note_choice` notes the `tool` that was
+It has two tools. `find_existing_tools` takes the `need` in one line, `deep` (off unless given: also search the web and prove
+the conditions) and the lists `must` and `must_not`, and returns the same JSON; a failed call is a tool error (`isError`). `note_choice` notes the `tool` that was
 taken, for which `part`, and `why`.
 
 An agent with a shell does not need the server. It is a way to search, not a reason to: registered alone, an agent with a shell
 called it in 0 of 9 small tasks.
+
+## Permissions, privacy and cost
+
+- **Permission.** Claude Code asks before a new command. To let it search without asking, add `"Bash(builtalready:*)"` to
+  `permissions.allow` in `.claude/settings.json`. That also allows its other commands, such as `setup`; leave it out if you
+  want to see every call.
+- **Privacy.** The need goes to GitHub, npm, crates.io and Hacker News, and to the model provider whose CLI you are logged in to. Tell your
+  agent to describe the job in general words, without customer names, internal project names or secrets.
+  [What is sent where](../SECURITY.md#what-it-sends).
+- **Cost.** There is no paid service behind it, but a search uses the limits of your Codex or Claude subscription: a quick one asks
+  for a few short answers, a deep one for several long ones. `--no-model` uses none.
 
 ## What it changes
 

@@ -13,9 +13,9 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 
 from builtalready.core.candidate import Candidate, TextRow
-from builtalready.core.candidate_rows import fill
+from builtalready.core.candidate_rows import fill, merge_recipes
 from builtalready.core.need.search_terms import Groups
-from builtalready.core.quality import last_date, quality_notes
+from builtalready.core.quality import is_given_up, last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
 from builtalready.core.texts.github_urls import repo_name
 from builtalready.core.word_match import matched
@@ -92,9 +92,7 @@ def fuse(
 def _take_later_row(kept: Candidate, later: Candidate) -> None:
     """Add what a later list knows about the same tool: known values for "?" cells and recipes."""
     fill(kept, later)
-    if recipes := later.get("recipes"):
-        merged = [*kept.get("recipes", []), *recipes]
-        kept["recipes"] = list(dict.fromkeys(merged))
+    merge_recipes(kept, later)
 
 
 # the terms of `score`, in points; `usage_level.USAGE_WEIGHT` is the one for use
@@ -161,12 +159,14 @@ DEAD_DEMOTION = 10  # live candidates that go before a dead one
 
 
 def is_dead(candidate: Candidate, today: date) -> bool:
-    """Tell whether a candidate is dead: archived, or no push or release for over `DEAD_AGE` and
-    weak usage (`usage` < `DEAD_USAGE`: under about 150 stars or a few thousand monthly
-    downloads). A finished but widely used tool is not dead, nor is one with no known date."""
+    """Tell whether a candidate is dead: archived, given up by its own words, or no push or release
+    for over `DEAD_AGE` and weak usage (`usage` < `DEAD_USAGE`: under about 150 stars or a few
+    thousand monthly downloads). A finished but widely used tool is not dead, nor is one with no
+    known date."""
     last = last_date(candidate)
     old = last is not None and (today - last).days > DEAD_AGE
-    return bool(candidate.get("archived")) or (old and usage(candidate) < DEAD_USAGE)
+    left = candidate.get("archived") or is_given_up(candidate)
+    return bool(left) or (old and usage(candidate) < DEAD_USAGE)
 
 
 def demote_dead(candidates: Sequence[Candidate], today: date) -> list[Candidate]:

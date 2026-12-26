@@ -8,6 +8,7 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note, package_note
+from builtalready.core.judgment import github_facts
 from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
@@ -64,14 +65,25 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     today = datetime.now(UTC).date()
     seen = {row["url"] for row in result["registry_matches"]}
     for rank, candidate in enumerate(result["candidates"]):
-        if candidate["license"] == "NOASSERTION" and (named := candidate.get("package_license")):
-            candidate["license"] = f"{named} (package record)"
+        if named := _package_license(candidate):
+            candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = state[key] if key else ""
         if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])
+
+
+def _package_license(candidate: Candidate) -> str:
+    """The license of the package record where GitHub names none: always for an unclear license file
+    (NOASSERTION); without such a file only if a package is confirmed (a monorepo states the license
+    in the manifest of each package). Else empty."""
+    confirmed = any(package["confirmed_by"] for package in candidate.get("packages") or [])
+    unclear = candidate["license"] == "NOASSERTION" or (
+        candidate["license"] == "none" and confirmed
+    )
+    return candidate.get("package_license") or "" if unclear else ""
 
 
 def _note_moves(shown: list[Candidate], state: dict[str, str]) -> None:

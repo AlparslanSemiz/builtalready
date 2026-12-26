@@ -4,6 +4,21 @@ judge. The input is untrusted."""
 import re
 from collections.abc import Iterator
 
+LICENSE = re.compile(  # "licensed under the MIT License", "The MIT License (MIT)"
+    r"(?:(?:licen[sc]ed|released|distributed|available) under (?:the )?(?:terms of )?(?:the )?|"
+    r"^\W{0,8}(?:the )?(?=MIT Licen[sc]e))"
+    r"(MIT|Apache(?:[ -]License)?(?:,? Version)?[ -]2(?:\.0)?|(?:2|3)-Clause BSD|BSD|"
+    r"(?:GNU )?[AL]?GPL(?:[ -]?v?[23](?:\.0)?)?|MPL(?:[ -]2\.0)?|ISC|Unlicense)\b",
+    re.I | re.M,
+)
+
+
+def stated_license(readme: str) -> str:
+    """Return the license that the README says the project is under, else "". A hint for a
+    repository without a license file, never the project's license itself."""
+    found = LICENSE.search(readme)
+    return " ".join(found[1].split()) if found else ""
+
 
 def without_comments(text: str) -> str:
     """Return the text without its HTML comments. Nobody who reads the page sees them, so they

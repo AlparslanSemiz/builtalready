@@ -1,5 +1,6 @@
 """The last order of a quick search (pure): among the tools that do the job, and among those that
-do a part, a repository that hardly anybody uses stands after the others.
+do a part, a repository that hardly anybody uses stands after the others, and before both groups of
+the little-used ones a tool of another language than the need names.
 
 Registry searches bring in packages with a few stars whose small download counts come from mirrors
 and robots; the relevance check reads only names and descriptions, so they could stand between
@@ -11,6 +12,8 @@ penalty. Only the order changes; the row's own stars and usage show why it stand
 from datetime import date
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.install.registries import OF_LANGUAGE
+from builtalready.core.need import language_filter
 from builtalready.core.quality import is_listed, is_usage_unread
 from builtalready.core.selection.ranking import is_dead
 
@@ -43,9 +46,25 @@ def is_little_used(candidate: Candidate) -> bool:
     return not (is_used or is_listed(candidate) or is_usage_unread(candidate))
 
 
-def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate]:
-    """The leading rows that the relevance check marked as helpful, little-used ones last inside
-    `yes` and inside `part` (stable: otherwise the order stays); the rows after them stay. A dead
+def is_other_language(candidate: Candidate, language: str | None) -> bool:
+    """Tell whether the need names a language and the tool is neither written in it nor published
+    in its registry: for a Python need `polars` (Rust, on PyPI) fits, an npm package does not. An
+    unknown language is no penalty."""
+    names = {name.lower(): system for name, system in OF_LANGUAGE.items()}
+    written = str(candidate.get("language") or "?").lower()
+    if not language or language not in names or written == "?":
+        return False
+    systems = {str(package["manager"]) for package in candidate.get("packages") or []}
+    systems.add(str(candidate.get("ecosystem")))
+    return written not in language_filter.kept(language) and names[language] not in systems
+
+
+def little_used_last(
+    candidates: list[Candidate], today: date, language: str | None = None
+) -> list[Candidate]:
+    """The leading rows that the relevance check marked as helpful, those of another `language`
+    (`is_other_language`) and then little-used ones last inside `yes` and inside `part` (stable:
+    otherwise the order stays); the rows after them stay. A dead
     row (`ranking.is_dead`) keeps its place, so the live rows ahead of it stay as many as
     `ranking.demote_dead` left there."""
     end = next(
@@ -55,7 +74,13 @@ def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate
     head, rest = candidates[:end], candidates[end:]
     dead = [is_dead(row, today) for row in head]
     live = [row for row, gone in zip(head, dead, strict=True) if not gone]
-    live.sort(key=lambda row: (row.get("match") == "part", is_little_used(row)))
+    live.sort(
+        key=lambda row: (
+            row.get("match") == "part",
+            is_little_used(row),
+            is_other_language(row, language),
+        )
+    )
     reordered = iter(live)
     return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
 

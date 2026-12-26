@@ -121,6 +121,32 @@ def test_the_command_of_the_readme_goes_before_the_manifest_of_a_part(world):
     ]
 
 
+def test_a_tool_in_another_language_is_found_on_npm_and_pypi_by_its_name(world):
+    """Pagefind is written in Rust; its npm and PyPI packages have a signed origin."""
+    pages = _registry({"cargo/a": "o/a"}) | _registry({"npm/a": "o/a"}, "SLSA_ATTESTATION")
+    world({}, "", pages | _registry({"pypi/a": "x/other"}))
+    assert _run(_candidate(language="Rust"))[0] == [
+        {"manager": "npm", "name": "a", "confirmed_by": "attestation"},
+        {"manager": "cargo", "name": "a", "confirmed_by": None},
+    ]
+    assert _run(_candidate())[0] is None  # no language: a list, nothing is asked
+
+
+def test_a_package_that_the_project_left_behind_is_marked_and_gives_no_facts(world):
+    """uptime-kuma: a test version of 2023 on npm with a known vulnerability; the releases are
+    container images."""
+    manifest = {"package.json": '{"name": "a"}'}
+    world(manifest, "", _registry({"npm/a": "o/a"}, advisories=["GHSA-1"]))
+    one = _candidate(github_release="2028-01-01", monthly_downloads=464, dependents=0)
+    row = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "outdated": "2026-12-01"}
+    assert _run(one)[0] == [row]
+    assert not one.get("advisories") and one["monthly_downloads"] is one["dependents"] is None
+    assert ownership.names(one) == ["a (npm, its own manifest, OUTDATED: last release 2026-12-01)"]
+    near = _candidate(github_release="2027-06-01", monthly_downloads=464)
+    _run(near)
+    assert near["advisories"] == ["GHSA-1"] and near["monthly_downloads"] == 464
+
+
 def test_a_package_in_the_readme_that_belongs_to_another_repository_is_not_the_tool(world):
     world({}, "npm install react @o/a", _registry({"npm/react": "f/react", "npm/@o/a": "o/a"}))
     assert _run(_candidate())[0] == [{"manager": "npm", "name": "@o/a", "confirmed_by": "readme"}]
@@ -232,7 +258,7 @@ def test_manifests_that_github_did_not_give_are_a_note(world, monkeypatch, tmp_p
     notes: dict[str, str] = {}
     rows = [_candidate(), _candidate(name="o/b")]
     package_names.add(rows, notes)
-    assert notes == {"packages/manifests": "not read, GitHub gave no answer: o/a"}
+    assert notes["packages/manifests"] == "not read, GitHub gave no answer: o/a"
     assert rows[0]["packages"][0]["name"] == "a"  # the README still names it
 
 
@@ -532,7 +558,9 @@ def test_a_malformed_hex_answer_does_not_stop_pub_dev(world, broken):
         "https://pub.dev/api/packages/a": _pub("https://github.com/o/a"),
     }
     world({"mix.exs": MIX.format("a"), "pubspec.yaml": "name: a\n"}, "", pages)
-    assert _run(_candidate()) == ([{"manager": "pub", "name": "a", "confirmed_by": "manifest"}], {})
+    found, notes = _run(_candidate())
+    assert found == [{"manager": "pub", "name": "a", "confirmed_by": "manifest"}]
+    assert notes["packages/o/a"].startswith("hex.pm: unexpected answer")  # not silent
     world({"mix.exs": MIX.format("a")}, "", pages)
     _, notes = _run(_candidate())
     assert notes["packages/o/a"].startswith("hex.pm: unexpected answer")
@@ -609,3 +637,89 @@ def test_downloads_that_could_not_be_read_are_no_sign_that_nobody_uses_it(
     row = factories.candidate("o/tool")
     package_names._renew(row, ownership.Stated("pypi", "tool", "readme"), {})
     assert row.get("usage_unread") is unread
+
+
+def _down(world, monkeypatch, pages, *hosts):
+    """`world` in which the packages of some registries cannot be read (503)."""
+    world(*pages)
+    read = remote_search.read_https
+
+    def broken(url):
+        if any(f"/systems/{host}/" in url for host in hosts):
+            raise Unavailable("503", None, Http(503))
+        return read(url)
+
+    monkeypatch.setattr(remote_search, "read_https", broken)
+
+
+def test_what_was_found_stays_when_another_registry_cannot_be_read(world, monkeypatch):
+    cargo = _registry({"cargo/a": "o/a"}, "SLSA_ATTESTATION")
+    _down(world, monkeypatch, ({}, "", cargo), "npm")
+    found, notes = _run(_candidate(language="Rust"))
+    assert found == [{"manager": "cargo", "name": "a", "confirmed_by": "attestation"}]
+    assert "503" in notes["packages/o/a"]
+    manifests = {"package.json": '{"name": "a"}', "pyproject.toml": '[project]\nname = "a"'}
+    _down(world, monkeypatch, (manifests, "", _registry({"npm/a": "o/a"})), "pypi")
+    found, notes = _run(_candidate())
+    assert [package["manager"] for package in found or []] == ["npm"] and "503" in notes[
+        "packages/o/a"
+    ]
+
+
+def test_known_vulnerabilities_of_a_go_module_are_read(world, monkeypatch):
+    """The path proves the module, but its warnings stand only in the registry's record."""
+    module = {"go.mod": "module github.com/o/a/v2\n"}
+    name = "go/github.com/o/a/v2"
+    pages = _registry({name: "o/a"}, advisories=["GO-1"])
+    row = {"manager": "go", "name": "github.com/o/a/v2", "confirmed_by": "manifest"}
+    world(module, "", pages)
+    one = _candidate(language="Go")
+    assert _run(one)[0] == [row] and one["advisories"] == ["GO-1"]
+    _down(world, monkeypatch, (module, "", pages), "go")
+    found, notes = _run(_candidate(language="Go"))
+    assert found == [row] and "503" in notes["packages/o/a"]  # not checked is said
+
+
+def test_the_signed_package_goes_before_an_unproven_one_with_the_likely_name(world):
+    """hey-api/hey-api: npm `hey-api` is an empty trial, `@hey-api/openapi-ts` the product."""
+    pages = _registry({"npm/a": "o/a"}) | _registry({"npm/@o/real": "o/a"}, "SLSA_ATTESTATION")
+    world({}, "", pages)
+    one = _candidate(language="TypeScript", package=("@o/real", "1.0.0"))
+    assert _run(one)[0] == [{"manager": "npm", "name": "@o/real", "confirmed_by": "attestation"}]
+
+
+def test_an_npm_name_is_proven_by_its_manifest_in_the_workspace(world, monkeypatch):
+    world({}, "", _registry({"npm/a": "o/a"}))
+
+    def read(path, *_, **__):
+        if path == "repos/o/a/contents/packages/a/package.json":
+            return '{"name": "a"}'
+        return ""
+
+    monkeypatch.setattr(remote_search, "read_github", read)
+    found, _ = _run(_candidate(language="TypeScript"))
+    assert found == [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+
+
+def test_an_abandoned_package_without_proof_is_not_shown(world):
+    world({}, "", _registry({"npm/a": "o/a"}))
+    assert _run(_candidate(language="TypeScript", github_release="2028-01-01"))[0] is None
+
+
+def test_a_package_that_moved_to_another_repository_of_the_owner_is_confirmed(world):
+    """inversify: the npm record names inversify/monorepo now, older versions InversifyJS."""
+    pages = _registry({"npm/a": "o/monorepo"})
+    base = f"{DEPS}/npm/packages/a"
+    old = {"versionKey": {"version": "0.9.0"}, "publishedAt": "2020-01-01T00:00:00Z"}
+    pages[base]["versions"][0]["publishedAt"] = "2026-12-01T10:00:00Z"
+    pages[base]["versions"].append(old)
+    pages[f"{base}/versions/0.9.0"] = {
+        "relatedProjects": [{"projectKey": {"id": "github.com/o/a"}, "relationProvenance": "X"}]
+    }
+    manifest = {"package.json": '{"name": "a"}'}
+    world(manifest, "", pages)
+    row = {"manager": "npm", "name": "a", "confirmed_by": "manifest"}
+    assert _run(_candidate())[0] == [row]
+    del pages[f"{base}/versions/0.9.0"]  # no older version names it: no proof
+    world(manifest, "", pages)
+    assert _run(_candidate())[0] is None

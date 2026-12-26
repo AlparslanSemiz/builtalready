@@ -3,12 +3,14 @@ building and license. These fields are exact data, so no quote from the README i
 
 import re
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any, NamedTuple
 
 from builtalready.core.judgment.clauses import words_of
 from builtalready.core.judgment.evidence import MEANINGFUL_MIN, SUSPECT, State
 from builtalready.core.judgment.negation_words import NEGATED
 from builtalready.core.judgment.topic_proof import topic_is_job, topic_satisfies
+from builtalready.core.releases import latest
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip
@@ -81,6 +83,31 @@ def weaker_state(
         return "unknown" if (state, said) == ("violated", "met") else state
     satisfies = topic_is_job if kind == "job" else topic_satisfies
     return "met" if said != "violated" and satisfies(text, topics) else "unknown"
+
+
+# "actively maintained": the dates decide, not a README that calls itself so
+MAINTAINED = re.compile(
+    r"\W*(?:(?:must be|is|still|being|currently|recently|actively|regularly|well)\s+)*"
+    r"(?:maintained|developed|updated|active(?:ly)?(?: (?:development|maintenance|project))?)\W*",
+    re.I,
+)
+ACTIVE, STALE = 365, 2 * 365  # days since the last push or release
+
+
+def maintenance_state(
+    condition: Mapping[str, str], candidate: Mapping[str, Any], today: date | None
+) -> State | None:
+    """Decide "actively maintained" from GitHub's dates and flags; None if the condition is about
+    something else or no date is known."""
+    if condition["kind"] != "must" or not today or not MAINTAINED.fullmatch(condition["text"]):
+        return None
+    last = latest(candidate.get("last_release"), candidate.get("last_push"))
+    if candidate.get("archived"):
+        return "violated"
+    if last is None:
+        return None
+    age = (today - last).days
+    return "met" if age <= ACTIVE else "violated" if age > STALE else "unknown"
 
 
 # License conditions come from GitHub's license field (SPDX identifier) and from nothing else.
@@ -232,9 +259,11 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
 
 
 def by_field(candidate: Mapping[str, Any], condition: Mapping[str, str]) -> bool:
-    """Does an exact field of GitHub (language, license) decide the condition, whatever the README
-    says?"""
+    """Does an exact field of GitHub (language, license, dates) decide the condition, whatever the
+    README says?"""
     kind, text = condition["kind"], condition["text"]
-    return condition.get("field") == "language" or (
-        kind != "job" and license_state(text, kind, candidate.get("license")) is not None
+    return (
+        condition.get("field") == "language"
+        or (kind == "must" and MAINTAINED.fullmatch(text) is not None)
+        or (kind != "job" and license_state(text, kind, candidate.get("license")) is not None)
     )

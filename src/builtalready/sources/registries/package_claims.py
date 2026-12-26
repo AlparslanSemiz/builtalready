@@ -1,0 +1,197 @@
+"""The packages that claim a repository, and what their registry records say (network).
+
+Every read of the package step goes through `Reads`: what cannot be read is noted and hides nothing
+that another read has found. The rules of ownership are in `core.install.ownership`; the packages
+that the repository itself names are in `package_names`."""
+
+import functools
+from collections.abc import Callable
+from typing import Any
+
+from builtalready.core import releases
+from builtalready.core.candidate import Candidate
+from builtalready.core.install import ownership, package_mentions
+from builtalready.core.install.ownership import Package
+from builtalready.core.install.registries import OF_LANGUAGE
+from builtalready.core.output_types import Manager, PackageProof
+from builtalready.infra import errors
+from builtalready.infra.net import Unavailable
+from builtalready.sources import enrich, remote_search
+from builtalready.sources.registries import deps_dev
+
+LEFT_BEHIND = 365  # days
+COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
+
+
+class Reads:
+    """The reads for one candidate. A failed one gives its default and is noted in `unread`: "could
+    not look" is neither "there is none" nor a reason to drop what is proven."""
+
+    def __init__(self) -> None:
+        self.unread: list[BaseException] = []
+
+    def attempt[T](self, read: Callable[[], T], default: T) -> T:
+        """What `read` gives, or the default and a note."""
+        try:
+            return read()
+        except errors.ERRORS as error:
+            self.unread.append(error)
+            return default
+
+    def record(self, system: str, name: str) -> dict[str, Any]:
+        """The registry record of a package (`deps_dev.latest`); empty if there is none."""
+        return self.attempt(functools.partial(deps_dev.latest, system, name), {})
+
+
+def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
+    """The packages that claim the repository: in its own ecosystem one with a likely name
+    (`ownership.likely_names`), else the most downloaded one; in the `COMMON` registries one with
+    the repository's very name (Pagefind is written in Rust and installed from npm). Each counts as
+    confirmed only if its origin is signed; confirmed ones first."""
+    language = candidate.get("language") or ""
+    system: Manager | None = candidate.get("ecosystem") or OF_LANGUAGE.get(language)
+    if not system and not language:  # no code: a list or a document
+        return []
+    repo = candidate["name"]
+    asked: list[tuple[Manager, list[str], list[str]]] = []
+    if system:
+        known = known_name(candidate)
+        used = [*([known] if known else []), *candidate.get("top_packages", [])]
+        asked.append((system, ownership.likely_names(system, repo), used))
+    same = repo.split("/")[1].lower()
+    for common in COMMON:
+        if common != system:
+            asked.append((common, [same], []))  # keeps the type of `common`
+    found: list[Package] = []
+    for registry, likely, used in asked:
+        if package := _claim(candidate, registry, (likely, used), reads):
+            found.append(package)
+    if found and all("outdated" in package for package in found):
+        forget_use(candidate)
+    # neither proven nor current: somebody's old trial, no help to anybody
+    kept = [package for package in found if package["confirmed_by"] or "outdated" not in package]
+    return sorted(kept, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
+
+
+def _claim(
+    candidate: Candidate, system: Manager, names: tuple[list[str], list[str]], reads: Reads
+) -> Package | None:
+    """The best of the packages with these `names` (likely ones, then the most used ones, which
+    need a signed origin) whose record in this registry names the repository: a current one before
+    one that the project left behind, then one with a signed origin, then in the order of the names
+    (npm's `hey-api` is an empty trial of hey-api/hey-api, `@hey-api/openapi-ts` the signed
+    package). An npm package counts as confirmed too if its own
+    manifest in the repository has the name (`_in_workspace`)."""
+    likely, used = names
+    claims: list[tuple[Package, dict[str, Any]]] = []
+    for name in dict.fromkeys([*likely, *used]):
+        record = reads.record(system, name)
+        if (signed := names_repository(record, candidate["name"], reads)) is not None:
+            if not signed and name not in likely:
+                continue  # some package of the repository (`@hasura/dc-api-types`), not the tool
+            proof: PackageProof | None = "attestation" if signed else None
+            claims.append((package_row(candidate, record, system, name, proof), record))
+    if not claims:
+        return None
+    package, record = min(
+        claims, key=lambda claim: ("outdated" in claim[0], claim[0]["confirmed_by"] is None)
+    )
+    if "outdated" in package:
+        return package
+    if not candidate.get("advisories"):
+        take_warnings(candidate, record)
+    if not package["confirmed_by"]:
+        proven = functools.partial(_in_workspace, candidate["name"], package)
+        package["confirmed_by"] = "manifest" if reads.attempt(proven, False) else None
+    return package
+
+
+def _in_workspace(repo: str, package: Package) -> bool:
+    """Does `packages/<name>/package.json` of the repository have this npm name? A repository of
+    several packages often has only a private manifest at its root (orval)."""
+    if package["manager"] != "npm":
+        return False
+    folder = package["name"].rsplit("/", 1)[-1]
+    try:
+        text = remote_search.read_github(
+            f"repos/{repo}/contents/packages/{folder}/package.json", raw=True
+        )
+    except Unavailable as error:
+        if enrich.is_not_found(error):
+            return False
+        raise
+    return package["name"] in package_mentions.manifest_names("package.json", text)
+
+
+def known_name(candidate: Candidate) -> str | None:
+    """The name of the package that the candidate already has facts of, if any."""
+    return (candidate.get("package") or (None,))[0]
+
+
+def readme_of(repo: str) -> str:
+    """The README; empty if the repository has none."""
+    try:
+        return remote_search.read_github(f"repos/{repo}/readme", raw=True)
+    except Unavailable as error:
+        if enrich.is_not_found(error):
+            return ""
+        raise
+
+
+def names_repository(record: dict[str, Any], repo: str, reads: Reads) -> bool | None:
+    """Is the repository the signed origin of the version (None: the record does not name it)? An
+    old name of the repository counts, if GitHub redirects it."""
+    origins = ownership.origins(record)
+    if (signed := origins.get(repo.lower())) is not None:
+        return signed
+    parts = set(repo.lower().split("/"))
+    for other, is_signed in origins.items():
+        if parts & set(other.split("/")):
+            today = reads.attempt(functools.partial(enrich.current_name, other), other)
+            if today.lower() == repo.lower():
+                return is_signed
+    return None
+
+
+def outdated(candidate: Candidate, record: dict[str, Any]) -> str:
+    """The date of the package's last release if GitHub's latest one is more than `LEFT_BEHIND`
+    days newer, else empty (uptime-kuma: a test version of 2023 on npm, releases as images)."""
+    published = releases.as_date(str(record.get("publishedAt") or "")[:10])
+    released = releases.as_date(candidate.get("github_release"))
+    if not published or not released or (released - published).days <= LEFT_BEHIND:
+        return ""
+    return published.isoformat()
+
+
+def package_row(  # noqa: PLR0913, PLR0917
+    candidate: Candidate,
+    record: dict[str, Any],
+    system: Manager,
+    name: str,
+    proof: PackageProof | None,
+) -> Package:
+    """One entry of `packages`, marked `outdated` if the project has left the package behind."""
+    package: Package = {"manager": system, "name": name, "confirmed_by": proof}
+    if day := outdated(candidate, record):
+        package["outdated"] = day
+    return package
+
+
+def forget_use(candidate: Candidate) -> None:
+    """The numbers of a package that the project has left say nothing about the project."""
+    candidate["monthly_downloads"] = candidate["dependents"] = None
+
+
+def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
+    """Ids of the known vulnerabilities in this version (deps.dev, from OSV), whether the registry
+    has retired the version or discontinued the package (`status`), and its license."""
+    if not candidate.get("package_license"):
+        licenses = [name for name in record.get("licenses") or [] if name != "non-standard"]
+        candidate["package_license"] = " OR ".join(licenses)
+    candidate["advisories"] = [entry["id"] for entry in record.get("advisoryKeys") or []]
+    version = record.get("versionKey") or {}
+    system = str(version.get("system") or "").lower()
+    parts = (system, version.get("name"), version.get("version"))
+    candidate["advisories_of"] = " ".join(str(part) for part in parts if part)
+    if status := record.get("status"):
+        candidate["package_status"] = status

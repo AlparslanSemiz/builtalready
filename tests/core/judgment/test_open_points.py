@@ -53,7 +53,8 @@ def test_only_some_established_tools_pass_a_neglected_one_that_fits():
     count = judged_order.ESTABLISHED + 2
     ranked = [factories.candidate("o/unused", stars=1)]
     ranked += [factories.candidate(f"o/used{i}", **used) for i in range(count)]
-    places = [(judged_order.RANK["fit"], 1)] + [(judged_order.RANK["job_proven"], 0)] * count
+    places = [(judged_order.RANK["fit"], 0, True)]
+    places += [(judged_order.RANK["job_proven"], 0, False)] * count
     moved = judged_order._established_first(ranked, places, date(2026, 12, 17))
     assert moved.index(ranked[0]) == judged_order.ESTABLISHED
 

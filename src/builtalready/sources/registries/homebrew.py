@@ -82,7 +82,7 @@ def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
 
 # the index file of this record format: `brew.json` holds the five-field records that earlier
 # versions read, so going back to one of them still works; it is neither read nor removed here
-INDEX = "brew-2"
+INDEX = "brew-3"  # 3: without disabled entries
 BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 
@@ -110,7 +110,7 @@ class _Install(NamedTuple):
 def repo_packages() -> dict[str, Package]:
     """Repository (lower case) → its formula or cask: of each kind the one that has the
     repository's name (`loki`, not its client `logcli`), else the most installed one; of these
-    two the more installed one (the other may be for Linux only or disabled). Empty if the index
+    two the more installed one (the other may be for Linux only). Empty if the index
     cannot be read."""
     try:
         records, _ = brew_index()

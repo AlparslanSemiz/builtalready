@@ -9,7 +9,9 @@ Thank you for helping. Small, focused pull requests are easiest to review.
   useful thing you can do: it becomes a question of the next exam.
 - Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
   the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`. It writes to your real local
-  index; set `BUILTALREADY_HOME` to an empty folder to keep the two apart.
+  index; set `BUILTALREADY_HOME` to an empty folder to keep the two apart. About 1,000 awesome lists are read without an entry
+  of their own; with a built index this says whether yours is one of them (no output: it is not):
+  `uv run python -c "import sqlite3, sys; from builtalready.sources.local import hub_index as h; print(*sqlite3.connect(h.index_path()).execute('SELECT name FROM hub WHERE name LIKE ?', (sys.argv[1],)))" owner/list`
 - Take an open item of the [roadmap](ROADMAP.md).
 
 New to the code? [Where to change what](docs/architecture.md#where-to-change-what) names the place for every kind of change.
@@ -40,6 +42,13 @@ uv run pytest                                         # tests: no network, no mo
 How the tests are laid out, what is faked and how to add one: [docs/testing.md](docs/testing.md).
 
 Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m smoke`.
+
+## Your pull request
+
+- Branch from `main` and keep to one topic. For anything larger than about 200 lines, open an issue first, so that nobody
+  works on the same thing: the maintainer's own work often arrives as one large release pull request.
+- The checks `check` (Linux) and `windows` have to be green. macOS and newer Python versions run with every release.
+- One person maintains this in their free time, so an answer can take a week or two. Ask again if nothing came by then.
 
 ## Why is a tool missing?
 
@@ -74,8 +83,15 @@ What you contribute is published under the [MIT license](LICENSE) of the project
 
 ## Versions
 
-`main` is always releasable. Add a line to `CHANGELOG.md` under "Unreleased" with every change a user can notice. A release
-is a tag `vX.Y.Z` that matches the version in `pyproject.toml` and the two `plugin.json` files; the release workflow builds and publishes it.
+`main` is always releasable. Add a line to `CHANGELOG.md` under "Unreleased" with every change a user can notice.
+
+**To release** (tests fail if one of the first three is forgotten):
+
+1. Set the version in `pyproject.toml`, `plugin.json` and `.claude-plugin/plugin.json`, then run `uv lock`.
+2. Name it in the install commands: `README.md`, `docs/agents.md`, `skills/builtalready/SKILL.md` (`…builtalready@vX.Y.Z`).
+3. In `CHANGELOG.md`, move "Unreleased" under the version with its date and add the compare link at the end.
+4. Merge the pull request, then push the tag `vX.Y.Z` on `main`. `release.yml` tests on all systems, builds, attests and
+   publishes.
 
 **What users may rely on:** commands, flags, exit codes, the JSON fields in [docs/json-output.md](docs/json-output.md), the
 environment variables in [docs/configuration.md](docs/configuration.md) and the place of the local files. Python modules are

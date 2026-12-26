@@ -151,6 +151,12 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
     return found
 
 
+def of_same_owner(record: dict[str, Any], repo: str) -> bool:
+    """Does the version record name another GitHub repository of the same owner?"""
+    owner = repo.lower().split("/", maxsplit=1)[0]
+    return any(other.split("/", maxsplit=1)[0] == owner for other in origins(record))
+
+
 def on_other_forge(record: dict[str, Any], repo: str) -> bool:
     """Does the version record name the same `owner/name` on GitLab or Bitbucket? No proof alone:
     anybody can take that owner's name on GitHub (`package_names._moved` asks for the proof)."""
@@ -166,6 +172,7 @@ def names(candidate: Candidate) -> list[str]:
     return [
         f"{free_text(package['name'])} ({package['manager']}, "
         + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
+        + (f", OUTDATED: last release {package['outdated']}" if "outdated" in package else "")
         + ")"
         for package in candidate.get("packages", [])
     ] + images.labels(candidate)

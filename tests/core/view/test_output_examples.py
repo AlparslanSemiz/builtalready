@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
-from builtalready.core.view import json_view
+from builtalready.core.view import json_view, render
 from builtalready.llm import judge
 from tests.output_schema import PUBLISHED, problems
 
@@ -92,6 +92,16 @@ def test_what_a_reader_must_know_stands_before_the_candidates():
     assert "hints" not in json_view.build(_empty_result())
 
 
+def test_a_weak_list_says_so_before_the_candidates():
+    part = [{"name": "o/a", "url": "https://github.com/o/a", "sources": ["x"], "match": "part"}]
+    result = _empty_result() | {"candidates": part, "model": "model unavailable: off (--no-model)"}
+    del result["judge"]
+    first, second = render.hints(result)
+    assert "No model took part" in first and "No candidate does the whole job" in second
+    part[0]["match"] = "yes"
+    assert render.hints(_empty_result() | {"candidates": part}) == []
+
+
 def test_a_judge_without_a_verdict_passes_in_both_forms():
     data = _read("deep-judged-all.json")
     data.pop("spec")
@@ -117,3 +127,12 @@ def test_a_forge_home_a_mirror_note_and_unresolved_names_pass_both_forms():
     assert short["candidates"][0].get("home") == "https://codeberg.org/dnkl/foot"
     result["candidates"][0]["home"] = "javascript:alert(1)"
     assert problems(json_view.build(result))  # the schema takes a plain https address only
+
+
+def test_a_well_known_archived_tool_behind_the_shown_rows_is_named():
+    rows = [empty_candidate(f"o/t{i}", "") | {"stars": 9} for i in range(12)]
+    rows[11] |= {"name": "minio/minio", "stars": 61000, "archived": True, "match": "yes"}
+    result = _empty_result() | {"candidates": rows}
+    assert render.hints(result) == ["Archived, so not among the first: minio/minio (61,000 stars)"]
+    rows[11]["match"] = "no"
+    assert render.hints(result) == []

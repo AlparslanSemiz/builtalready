@@ -31,6 +31,24 @@ def test_little_used_rows_go_last_inside_yes_and_inside_part_and_yes_stays_befor
     ]
 
 
+def test_a_tool_of_another_language_goes_last_unless_its_registry_has_it():
+    npm = [{"manager": "npm", "name": "backoff", "confirmed_by": "manifest"}]
+    pypi = [{"manager": "pypi", "name": "polars", "confirmed_by": "manifest"}]
+    rows = [
+        _row("audio-editor", "part", 4000, language="C++"),
+        _row("npm", "part", 4000, language="TypeScript", packages=npm),
+        _row("polars", "part", 4000, language="Rust", packages=pypi),
+        _row("unknown", "part", 4000, language=""),
+        _row("own", "part", 4000, language="Python"),
+        _row("other-yes", "yes", 4000, language="C++"),
+    ]
+    ordered = [r["name"] for r in use_order.little_used_last(rows, TODAY, "python")]
+    assert ordered == ["other-yes", "polars", "unknown", "own", "audio-editor", "npm"]
+    typed = [_row("ts", "yes", 4000, language="TypeScript"), _row("js", "yes", 900)]
+    assert use_order.little_used_last(typed, TODAY, "javascript")[0]["name"] == "ts"
+    assert _names(rows)[1:] == [row["name"] for row in rows[:-1]]  # no language in the need
+
+
 @pytest.mark.parametrize("stars", ["?", None, use_order.STARS])
 def test_unknown_or_enough_stars_are_no_penalty(stars):
     rows = [_row("first", "yes", stars), _row("used", "yes", 4000)]

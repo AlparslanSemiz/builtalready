@@ -9,7 +9,7 @@ description: Find existing open-source tools and libraries before writing code. 
 builtalready "<need>" --json
 ```
 
-Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.13.0 builtalready "<need>" --json`
+Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.14.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -35,6 +35,9 @@ command per need, without loops or variables; several commands can run at the sa
 4. **Connect them.** Our own code is glue. Write a part yourself only if nothing fits, and note in one sentence what you
    searched for and why nothing fit.
 
+The need is sent to GitHub, package registries and a model provider. Write it in general words: no customer names, internal
+project names or secrets.
+
 ## Which mode
 
 - **Quick** (usually 20-60 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.
@@ -48,7 +51,7 @@ command per need, without loops or variables; several commands can run at the sa
 ## Reading the result
 
 `candidates` are ranked; look at the first three. Stars alone decide nothing: read `last_push`, `license`, `usage`,
-`listed_in` and `quality_notes` together. A tool that you know and miss in the list deserves its own search by name.
+`language`, `listed_in` and `warnings` together. A tool that you know and miss in the list deserves its own search by name.
 `conditions_checked: false`: nobody checked the conditions in your need. Check them in the README, or repeat with `--deep`,
 before you build on the tool. If `hints` says that there is no local catalog, tell the user to run `builtalready setup` once.
 In a deep result a condition that starts with `not: ` is an exclusion: `met` means that the tool keeps it.

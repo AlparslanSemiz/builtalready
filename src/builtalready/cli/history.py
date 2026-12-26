@@ -23,6 +23,10 @@ def _now() -> str:
     return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
 
 
+def _is_off() -> bool:
+    return paths.is_off(os.environ.get(paths.FILES["history"].variable, ""))
+
+
 def _session() -> dict[str, str]:
     """The Claude Code session that runs this command (set in its tool calls), so that the
     plugin's reminder asks only that session (`cli.remind`)."""
@@ -61,6 +65,9 @@ def chose(argv: Sequence[str]) -> None:
     args = parser.parse_args(argv)
     if args.tool != "none" and not is_tool_name(args.tool):
         errors.stop(f"give owner/name, a package name or none, not: {sanitize(args.tool)}")
+    if _is_off():
+        print("builtalready: the history is off, so nothing was noted")
+        return
     record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why} | _session()
     if error := jsonl.append(paths.FILES["history"].path(), record):
         errors.stop(f"could not write the history ({error})")
@@ -137,6 +144,12 @@ def show(argv: Sequence[str]) -> None:
     if args.json:
         print(json.dumps({"summary": counts, "records": records}, ensure_ascii=False, indent=1))
         return
+    if _is_off():
+        print("builtalready: the history is off (BUILTALREADY_HISTORY)")
+        return
     for record in records[-SHOWN:]:
         print(_line(record))
-    print(", ".join(f"{name.replace('_', ' ')}: {value}" for name, value in counts.items()))
+    verdicts = counts.pop("verdicts")
+    shown = [f"{name.replace('_', ' ')}: {value}" for name, value in counts.items()]
+    shown += [f"verdict {name}: {value}" for name, value in verdicts.items()]
+    print(", ".join(shown))

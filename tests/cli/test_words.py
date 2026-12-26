@@ -133,3 +133,13 @@ def test_help_before_another_word_is_a_need(searched):
 
 def test_the_golden_set_runs_through_the_command_whose_help_names_it():
     assert entry.route(["exam", "--golden"])[2] == ["--golden"]
+
+
+def test_a_mistyped_help_topic_is_no_search(searched, capsys):
+    with stops(capsys, "did you mean `builtalready help status`?"):
+        entry.main(["help", "statsu"])
+    with pytest.raises(SystemExit):
+        entry.main(["statsu", "--help"])
+    assert "searching for" not in capsys.readouterr().err and not searched
+    entry.main(["help", "desk"])
+    assert searched == [["help", "desk"]]

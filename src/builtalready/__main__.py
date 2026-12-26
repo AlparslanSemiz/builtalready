@@ -68,7 +68,7 @@ def warn_mistyped(argv: list[str]) -> None:
     """Say that the first word is nearly a command. It is searched for all the same, because it may
     be the name of a tool; only a person who typed nothing else is asked first, as a search takes
     long. A program that runs the command gets its search."""
-    if not (command := nearest(argv)):
+    if {"-h", "--help"} & set(argv) or not (command := nearest(argv)):
         return
     word = argv[0]
     if not _is_alone(argv):
@@ -93,8 +93,14 @@ def spell_out_help(argv: list[str]) -> list[str]:
     "help desk" is a need."""
     if argv in (["help"], ["help", "help"]):
         return ["--help"]
-    if len(argv) == 2 and argv[0] == "help" and argv[1] in COMMANDS:
+    if len(argv) != 2 or argv[0] != "help":
+        return argv
+    if argv[1] in ("search", "find"):
+        return ["--help"]
+    if argv[1] in COMMANDS:
         return [argv[1], "--help"]
+    if near := "search" if is_one_typo(argv[1], "search") else nearest([argv[1]]):
+        errors.stop(f'"{argv[1]}" is not a command; did you mean `builtalready help {near}`?')
     return argv
 
 

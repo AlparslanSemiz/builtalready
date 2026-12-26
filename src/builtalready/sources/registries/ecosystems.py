@@ -20,14 +20,18 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, disk_cache, errors
-from builtalready.infra.net import Unavailable, read_json
+from builtalready.infra.net import TooLargeError, Unavailable, read_json
 from builtalready.sources import remote_search
 from builtalready.sources.enrich import is_not_found
 
 CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
-# One package of the repository, the most used one (all of them can be 80 MB).
-ORDER = "per_page=1&order=desc&sort="
+# The most used packages of the repository: the facts come from the first one, the names of all are
+# tried as the install name (all packages of a repository can be 80 MB).
+ORDER = "&order=desc&sort="
+NAMES = 3
+# Go gives every major version its own record (`…/v8`), and the newest one has few dependents yet
+NAMES_OF = {"go": 10}
 MEASURE = "downloads"
 # These registries publish no download counts: sorted by them, any subpackage may come first, with
 # 0 dependents (`go.etcd.io/bbolt/internal/common` for bbolt).
@@ -36,6 +40,7 @@ AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
 DAY = 24 * 3600  # seconds
 KEEP = 7 * DAY
 OLD = 60 * DAY
+FORMAT = "2 "  # of the kept facts: a new number when `package_records` reads a record differently
 DISK_MAX = 10 * 1024 * 1024  # bytes
 STORE: dict[str, Path | None] = {"dir": None}  # `enable` sets it when a command starts
 QUOTA: dict[str, float] = {"end": 0.0}  # epoch s; set when the service says the quota is used up
@@ -92,12 +97,22 @@ def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
     repo = urllib.parse.urlencode({"repository_url": f"https://github.com/{candidate['name']}"})
 
     order = ORDER + MEASURE_OF.get(system, MEASURE)
+    address = f"{PACKAGES}{repo}&ecosystem={system}{order}&per_page="
 
     def facts(records: list[dict[str, Any]] | None) -> dict[str, Any]:
-        summary = package_records.package_summary(records or [])
-        return summary | ({"ecosystem": system} if summary else {})
+        summary = package_records.package_summary((records or [])[:1])
+        if not summary:
+            return {}
+        names = [str(record["name"]) for record in records or [] if record.get("name")]
+        if system == "go":
+            dates = [record.get("latest_release_published_at") for record in records or []]
+            summary["last_release"] = releases.later(*dates)
+        return summary | {"ecosystem": system, "top_packages": names[:NAMES]}
 
-    return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{order}", list, facts)
+    try:
+        return _remembered(f"{address}{NAMES_OF.get(system, NAMES)}", list, facts)
+    except TooLargeError:  # hundreds of versions each (Prisma)
+        return _remembered(f"{address}1", list, facts)
 
 
 def _awesome_count(candidate: Candidate) -> int | None:
@@ -115,7 +130,7 @@ def _remembered(address: str, kind: type, facts: Callable[[Any], Any]) -> Any:  
     """`facts` of the answer (None for a 404), from disk if fresh enough; an old record stands in
     for an answer that cannot be read."""
     directory = STORE["dir"]
-    file = directory and directory / hashlib.sha256(address.encode()).hexdigest()
+    file = directory and directory / hashlib.sha256((FORMAT + address).encode()).hexdigest()
     if file and (record := disk_cache.read(file, KEEP)):
         return json.loads(record[0])
     try:

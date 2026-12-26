@@ -199,7 +199,7 @@ def _text(output) -> list[tuple]:
 
 
 def test_builder_takes_awesome_from_the_hub_index_and_tldr_and_debian_from_the_network(
-    files, monkeypatch
+    files, monkeypatch, capsys
 ):
     _, catalog = files
     output = catalog.with_name("new.db")
@@ -215,8 +215,9 @@ def test_builder_takes_awesome_from_the_hub_index_and_tldr_and_debian_from_the_n
                                            "y/awesome-b"]  # fmt: skip
     assert rows[1][2] == "general-purpose fuzzy finder"
     assert rows[2][2] == "Interactive filter program."
-    with pytest.raises(SystemExit, match="build-hubs"):
+    with pytest.raises(SystemExit, match="2"):
         needs_builder.build(output, catalog, catalog.with_name("no-hubs.db"))
+    assert "build-hubs" in capsys.readouterr().err
 
 
 def test_the_archive_limit_and_a_truncated_archive_are_unavailable(monkeypatch):
@@ -399,7 +400,7 @@ def test_a_broken_need_file_does_not_leak_its_text_into_the_note(files, monkeypa
     assert "broken" in notes[needs.NOTE_KEY] and "HIDDEN" not in notes[needs.NOTE_KEY]
 
 
-def test_need_texts_are_not_derived_from_a_partial_hub_index(files, monkeypatch):
+def test_need_texts_are_not_derived_from_a_partial_hub_index(files, monkeypatch, capsys):
     """From a hub index that is not indexed (its build is not finished, e.g. a copy being built)
     no need texts are derived: the build stops with a clear message and leaves no progress file."""
     _, catalog = files
@@ -409,6 +410,7 @@ def test_need_texts_are_not_derived_from_a_partial_hub_index(files, monkeypatch)
         b.commit()
     monkeypatch.setattr(needs_builder, "fetch_bytes", FakeNetwork().payload)
     before = set(catalog.parent.iterdir())
-    with pytest.raises(SystemExit, match="incomplete"):
+    with pytest.raises(SystemExit, match="2"):
         needs_builder.build(catalog.with_name("new.db"), catalog, partial)
+    assert "incomplete" in capsys.readouterr().err
     assert set(catalog.parent.iterdir()) == before

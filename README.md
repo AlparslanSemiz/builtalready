@@ -38,7 +38,7 @@ Then decide with facts:
 **Why not just ask a model?** For most needs a good model already knows a fitting name: of 128 needs drafted for an exam, only 2
 stumped both models that were asked. What a model cannot know is today's state. builtalready checks that the project exists and is
 the one that was meant, whether it is alive and used, which package really installs it, under which license, and in deep mode it
-proves your conditions with quotes. If you only want a famous name, a web search is faster.
+backs each condition with a quote from the tool's own text, for you to check. If you only want a famous name, a web search is faster.
 
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
 the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
@@ -51,7 +51,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.13.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.14.0
 builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -60,7 +60,7 @@ builtalready "csv diff viewer for the terminal"
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.13.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.14.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
@@ -74,7 +74,7 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.13.0"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
@@ -102,7 +102,7 @@ repository itself names this package).
 candidate. `NO_COLOR=1` turns bold and yellow off. `--starred` also looks through your own GitHub stars, `--area game` through
 the curated lists of one area of your [registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md).
 
-A quick search does not check conditions such as "without Docker"; it says so, and `--deep` proves them. A language word
+A quick search does not check conditions such as "without Docker"; it says so, and `--deep` looks for the proof. A language word
 (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
@@ -142,7 +142,7 @@ An agent that writes code quickly rarely looks whether the code exists. In Claud
 
 It brings [a skill](https://github.com/AlparslanSemiz/builtalready/blob/main/skills/builtalready/SKILL.md) that says when to search, how to read the result and how to assemble a
 project from existing parts, and a reminder at the start of every session. In nine small tasks for which a library does most
-of the work, the same model got:
+of the work, the same model (Claude Sonnet, December 2026, plugin 0.7) got:
 
 | | Without the plugin | With the plugin |
 |---|---|---|
@@ -152,7 +152,7 @@ of the work, the same model got:
 | time per task, median | 14 s | 40 s |
 
 In three tasks where a search would be wrong (a bug fix, a rename, a changed text) it did not search. One run each: an
-example, not a proof.
+example, not a proof. It shows what the plugin changes; a prompt that says "look for a library first" was not compared.
 
 For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. For one project, without a plugin:
 `builtalready init`. For agents without a shell: an MCP server. [All ways, and what they change](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md).
@@ -162,13 +162,18 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 Measured with sealed exams: questions by someone who had not seen the tool's output, limits written down before the run, most
 of them about lesser-known tools (everybody finds the famous ones).
 
-| Exam | Right tool in the top 10 |
-|---|---|
-| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
-| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 |
-| Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
-| Deep search, obscure tools (0.2.0) | 29 of 40 |
-| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
+| Exam | Right tool in the top 10 | 95 % interval |
+|---|---|---|
+| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 | 85-99 % |
+| of these, the model itself had named the tool | 35 of 45 | 64-87 % |
+| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 | 20-46 % |
+| Deep search with conditions (0.2.0), second set after a fix; the first set gave 18 of 20 and missed its limit for the top 3 | 20 of 20; no tool in the top 3 that breaks a condition | 84-100 % |
+| Deep search, obscure tools (0.2.0) | 29 of 40 | 57-84 % |
+| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 | 1-17 % |
+
+So a model already knows most names. What the search adds is whether the tool is alive and which package installs it. For 60
+well-known projects the right install name is shown for 55, a wrong or partial one for 3, none for 2 (our own list, not a
+sealed exam; before a fix in 0.14.0 it was 50, 10 and 0).
 
 The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 
@@ -183,14 +188,14 @@ Found with builtalready itself in December 2026; read in their own words, not te
 
 | Tool | What it does differently |
 |---|---|
-| [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install, every run costs more of the agent's time |
+| [github-build-or-reuse](https://github.com/ghspain/github-build-or-reuse) | An agent skill without a program: the agent searches GitHub and vets candidates by a checklist. Nothing to install |
 | [reuse-before-build](https://github.com/Ai-Eastern/reuse-before-build), [network-reuse-protocol](https://github.com/RenatusPang/network-reuse-protocol) | Agent skills without a program too; reuse-before-build also looks for code to reuse inside your own project, which builtalready does not |
 | [fossick](https://github.com/Lipdog/fossick-mcp) | An MCP server that searches GitHub, PyPI and npm live and can also read files and search code in any repository |
 | [RepoRadar](https://github.com/Panther114/RepoRadar) | A web application with its own database and a local re-ranker |
 | [legwork](https://github.com/kumarganduri/legwork) | Finds a tool for a task, scans it for malware and runs it in a sandbox: for using a tool once, not for building on it |
 | [libraries.io](https://github.com/librariesio/libraries.io), [awesome lists](https://github.com/sindresorhus/awesome) | Directories to browse. builtalready reads about 900 such lists |
 
-builtalready is for the decision before you build: it proves your conditions with quotes, says what it could not check, and
+builtalready is for the decision before you build: it backs your conditions with quotes, says what it could not check, and
 publishes how often it is right.
 
 ## What leaves your machine

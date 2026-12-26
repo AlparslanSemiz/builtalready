@@ -90,6 +90,10 @@ class Candidate(TextRow):
     usage_unread: NotRequired[bool]  # internal: the package facts could not be read (`ecosystems`)
     # (name, latest version) of the most downloaded package (`ecosyste.ms`)
     package: NotRequired[Sequence[str | None]]
+    top_packages: NotRequired[list[str]]  # internal: its most used packages, the first is `package`
+    downloads_of: NotRequired[str]  # internal: the package of the downloads, if not `package`
+    given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
+    readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
     package_license: NotRequired[str]  # license of that package, for display only
     awesome: NotRequired[int]  # number of awesome list sections that name it
     listed_in: NotRequired[int]  # number of independent lists in the hub index
@@ -104,6 +108,7 @@ class Candidate(TextRow):
     images: NotRequired[list[Image]]
     images_checked: NotRequired[bool]  # internal: an earlier step finished the image checks
     advisories: NotRequired[list[str]]  # ids of known vulnerabilities of the latest version
+    advisories_of: NotRequired[str]  # internal: that version, "npm name 1.0.0"
     package_status: NotRequired[str]  # "retired" (Hex) or "discontinued" (pub.dev)
 
     # --- the check against the need (relevance check, judge) ---

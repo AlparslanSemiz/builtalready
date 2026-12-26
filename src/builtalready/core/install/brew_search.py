@@ -22,6 +22,7 @@ from builtalready.core import candidate_rows, word_match
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
+from builtalready.core.safe_text import sanitize
 from builtalready.core.selection import ranking
 
 THRESHOLD = 0.5  # least weighted relevance (0-1) of a hit
@@ -100,9 +101,14 @@ def brew_records(
     "cask": analytics}, each with an `items` list; `repo_parse` resolves repository addresses."""
     counts = {kind: _install_counts(installs, kind) for kind in ("formula", "cask")}
     return [
-        *(_formula_record(formula, counts["formula"], repo_parse) for formula in formulas),
-        *(_cask_record(cask, counts["cask"], repo_parse) for cask in casks),
+        *(_formula_record(entry, counts["formula"], repo_parse) for entry in _offered(formulas)),
+        *(_cask_record(entry, counts["cask"], repo_parse) for entry in _offered(casks)),
     ]
+
+
+def _offered(entries: list[dict]) -> list[dict]:
+    """Without the disabled ones: `brew install` refuses them."""
+    return [entry for entry in entries if not entry.get("disabled")]
 
 
 def _install_counts(installs: dict, kind: str) -> dict[str, int]:
@@ -241,16 +247,15 @@ def _take_over(owner: Candidate, row: Candidate) -> None:
         shown = next(p["name"] for p in installs if p["manager"] in ownership.HOMEBREW)
         if row["name"].lower() != str(shown).lower():
             facts = {**row, "brew_installs": None}
-    candidate_rows.fill(owner, facts)
-    candidate_rows.merge_texts(owner, row)
-    owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
+    candidate_rows.merge_rows(owner, facts)
 
 
 def advisory_note(candidate: Candidate) -> list[str]:
     """Return the warning about known vulnerabilities in the latest release, if there are any."""
     count = len(candidate.get("advisories") or [])
     plural = "y" if count == 1 else "ies"
-    return [f"{count} known vulnerabilit{plural} in the latest release"] if count else []
+    place = sanitize(candidate.get("advisories_of") or "the latest release").replace(",", " ")
+    return [f"{count} known vulnerabilit{plural} in {place}"] if count else []
 
 
 def package_note(candidate: Candidate) -> list[str]:

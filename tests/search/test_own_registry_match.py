@@ -6,6 +6,9 @@ import datetime
 import json
 import os
 import time
+from typing import Any
+
+import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
@@ -222,6 +225,21 @@ def test_marking_matches_the_table_and_a_moved_repo_and_license_come_from_the_pa
     )
     assert [m["name"] for m in result["registry_matches"]] == ["import-linter"]  # once
     assert "In your registry:" in find.table(result | {"query": "x", "model": ""})
+
+
+@pytest.mark.parametrize(
+    ("proof", "expected"), [("manifest", "MIT (package record)"), (None, "none")]
+)
+def test_a_missing_license_comes_only_from_a_confirmed_package(proof, expected):
+    row: dict[str, Any] = {**_live("delucis/astro-og-canvas")} | {
+        "license": "none",
+        "package_license": "MIT",
+    }
+    row["packages"] = [{"manager": "npm", "name": "astro-og-canvas", "confirmed_by": proof}]
+    result = {"candidates": [row], "registry_matches": [], "sources_checked": [], "unavailable": {}}
+    own_registry_match.mark({"tools": []}, result)
+    assert row["license"] == expected
+    assert ("no license detected" in row["quality_notes"]) == (proof is None)
 
 
 def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_topics(monkeypatch):

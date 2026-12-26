@@ -17,7 +17,8 @@ from builtalready.sources.enrich import is_not_found
 
 
 def packagist(name: str) -> dict[str, Any]:
-    """The newest version of a PHP package."""
+    """The newest version of a PHP package (Packagist answers with the name in lower case)."""
+    name = name.lower()
     data = _read(f"https://repo.packagist.org/p2/{name}.json")
     newest = next(iter(_dicts(_shape(data.get("packages"), dict).get(name))), {})
     return _record(newest.get("time"), [_shape(newest.get("source"), dict).get("url")])

@@ -24,6 +24,7 @@ from builtalready.infra.net_errors import (
     REJECTED,
     Http,
     NotApplicable,
+    TooLargeError,
     Unavailable,
     is_quota,
 )
@@ -86,7 +87,7 @@ def fetch_bytes(
     except (OSError, ValueError, http.client.HTTPException) as error:  # including IncompleteRead
         raise _request_error(error) from error
     if len(body) > size_max:
-        raise Unavailable(f"the response exceeds {size_max} bytes")
+        raise TooLargeError(f"the response exceeds {size_max} bytes")
     return body
 
 

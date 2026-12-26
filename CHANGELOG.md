@@ -5,6 +5,59 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-26
+
+### Added
+- The MCP tool `find_existing_tools` takes `must` and `must_not`, describes each input and is marked read-only.
+- Each candidate in `--json` has `warnings`: what speaks against it, apart from the neutral notes. The list in the terminal shows
+  the language.
+- A project that gives itself up ("DEPRECATED: …" in the description, "this project is no longer maintained" at the top of the
+  README) carries the warning `given up, says the project` and moves down like an archived one.
+- "Actively maintained" as a condition is decided by the dates of the last push and release, not by what the README claims.
+- In a deep result the row of a tool names the exclusions that no text settles (`fit (open: not: requires PostgreSQL)`).
+- `docs/agents.md` and the skill say what a search sends, what it costs and how to allow it in Claude Code.
+
+### Fixed
+- A package that the project has left behind (a test version of 2023 on npm for uptime-kuma) is marked `outdated`, stands last
+  and lends the project no download counts and no vulnerability warning. The warning names the package and version it is about.
+- Tools in any language are also looked up on npm and PyPI by their name: Pagefind (Rust) shows its signed npm package.
+- "No license detected" for projects that state the license only in their package: the license of a confirmed package is shown.
+- The usage says which package was counted if it is not the one to install. Rows that joined the list late have counts too.
+- A condition that came twice ("written in Python") stands once.
+- The install name: a signed, current package goes before an unproven one that only has the likely name (hey-api, Prisma, tRPC), an
+  abandoned one without proof is not shown, and a project that moved to another repository of its owner keeps its package
+  (inversify). On 60 known projects the right name is shown for 55 instead of 50, a wrong or partial one for 3 instead of 10.
+- Known vulnerabilities of Go modules are read; before, they were neither read nor reported as unread.
+- A registry that cannot be read no longer hides the packages found in another one, and is named in `unavailable`.
+- The license of a package record is shown as stated when ecosyste.ms guesses another one: madmom `BSD, CC BY-NC-SA` (not
+  BSD-3-Clause), Liquibase `FSL-1.1-ALv2` (not CERN-OHL-W-2.0).
+- A Go module with several major versions has the release date of the newest one; disabled Homebrew formulas and casks are not
+  offered.
+- Among tools with equally many open conditions, those without a sign of use come last. A name that became a candidate is no
+  longer listed as unverified too.
+- One failed read (README, a guessed name, an old repository name) no longer hides a package that another read has proven, and a
+  rename that could not be checked is reported instead of counting as "no".
+- "Usable from Node.js" no longer also demands "written in Node.js", which put engines in Rust with Node packages behind.
+- Two contradicting proofs for one condition are a conflict whatever their order; an unticked task ("- [ ] offline mode") proves
+  nothing.
+- Two rows of a renamed repository merge with everything both know (downloads, Homebrew, lists), not only their sources.
+- A deep search whose judge gives no answer orders the list by the relevance check that it already had; an error while reading
+  the risks no longer discards the verdict; nearest parts stand first when nothing fits.
+- "needs Kafka" is no longer read out of a sentence about other tools.
+- Wrong names in `build-hubs` and missing data files end with exit code 2, as documented.
+- `builtalready help <typo>` and `<typo> --help` no longer start or announce a search; `chose` does not say "noted" while the
+  history is off.
+
+### Changed
+- Among tools that fit equally, one in another language than the need names stands last, unless the language's registry has it.
+- Without a model, a candidate of the extra channels needs half of the need's words: in 20 sentences the right tool was in the
+  top 10 for 14 instead of 12, none lost. The result says that it is weaker without a model.
+- One line says so when no candidate does the whole job (`hints` in the JSON).
+- The verdict of a deep search stands in lines at a terminal, and says `USE, 1 exclusion NOT PROVEN` when that is so.
+- `match: yes` reads "likely, by its description". A well-known archived tool that stands further down is named (MinIO), and
+  "no license detected" becomes "no license file (the README says MIT)" where that is so.
+- `status` ends with what there is to do; `setup --dry-run` says which files are there already.
+
 ## [0.13.0] - 2026-12-26
 
 ### Security
@@ -685,7 +738,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.1...v0.11.2

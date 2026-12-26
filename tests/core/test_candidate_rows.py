@@ -4,6 +4,7 @@ summary."""
 import pytest
 
 from builtalready.core import candidate_rows
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.texts import linked_tools, package_records
 from tests import factories
 
@@ -114,3 +115,15 @@ def test_a_repository_of_another_github_server_is_no_candidate():
     link = "https://github.company.example/payments/ledger"
     with pytest.raises(candidate_rows.PrivateRepositoryError):
         candidate_rows.candidate_from_repo({"full_name": "payments/ledger", "html_url": link})
+
+
+def test_merging_two_rows_of_one_tool_keeps_what_each_knows():
+    kept = empty_candidate("o/a", "") | {"sources": ["catalog"], "awesome": 1, "recipes": ["tldr"]}
+    other = empty_candidate("o/a", "") | {
+        "sources": ["npm"], "monthly_downloads": 2_000_000, "packaged_in": ["debian"],
+        "recipes": ["tldr", "debian"], "listed_in": 4, "ecosystem": "npm",
+    }  # fmt: skip
+    candidate_rows.merge_rows(kept, other)
+    assert kept["monthly_downloads"] == 2_000_000 and kept["packaged_in"] == ["debian"]
+    assert kept["recipes"] == ["tldr", "debian"] and kept["sources"] == ["catalog", "npm"]
+    assert (kept["awesome"], kept["listed_in"], kept["ecosystem"]) == (1, 4, "npm")

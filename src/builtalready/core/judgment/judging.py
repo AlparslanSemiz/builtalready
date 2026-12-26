@@ -17,6 +17,7 @@ import itertools
 import json
 import re
 from collections.abc import Collection, Sequence
+from datetime import date
 from typing import Any
 
 from builtalready.core.candidate import Candidate
@@ -175,10 +176,14 @@ def build_prompt(
 
 
 def proven(
-    candidate: Candidate, conditions: list[Condition], checks: list[dict[str, Any]]
+    candidate: Candidate,
+    conditions: list[Condition],
+    checks: list[dict[str, Any]],
+    today: date | None = None,
 ) -> States:
     """Return the proven state per condition. A quote of the judge proves it (`_proven_by_quote`);
-    language, license and build exclusions ("built with Electron") come from GitHub fields; what
+    language, license, maintenance (only if `today` is given) and build exclusions ("built with
+    Electron") come from GitHub fields; what
     the README leaves open can come from GitHub topics, but not against the judge
     (`github_facts.weaker_state`). All else is "unknown"."""
     data = candidate_data(candidate)
@@ -187,6 +192,8 @@ def proven(
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
             states[i] = github_facts.language_state(entry["value"], data["language"])
+        elif from_dates := github_facts.maintenance_state(entry, candidate, today):
+            states[i] = from_dates
         elif entry["kind"] != "job" and (
             from_license := github_facts.license_state(
                 entry["text"], entry["kind"], candidate.get("license")
@@ -205,7 +212,8 @@ def _proven_by_quote(
 ) -> States:
     """A met/violated counts if its quote passes the rules and direction table in the candidate's
     description or README (`evidence.directed`). For the job, "met" counts also if the text names
-    every word of the job. The other conditions stay "unknown"."""
+    every word of the job. Two proven opposite answers for one condition are a conflict. The other
+    conditions stay "unknown"."""
     haystack = evidence.text(*(data.get(entry, "") for entry in evidence.TEXT_FIELDS))
     states: States = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
     for check in checks:
@@ -216,7 +224,11 @@ def _proven_by_quote(
         if evidence.directed(entry, check, haystack, data["name"]) or (
             says_job_met and evidence.text_mentions(entry["text"], haystack)
         ):
-            states[check["c"]] = check["s"]
+            before = states[check["c"]]
+            if before in ("unknown", check["s"]):
+                states[check["c"]] = check["s"]
+            else:  # the text proves both: no order of the checks may decide
+                states[check["c"]] = "unknown" if entry["kind"] == "job" else evidence.CONFLICT
     return states
 
 

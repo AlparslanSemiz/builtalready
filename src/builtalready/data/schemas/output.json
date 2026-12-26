@@ -189,6 +189,7 @@
           "pattern": "^(\\?|none|[0-9]+(\\.[0-9]+)?)$",
           "description": "OpenSSF Scorecard score as text; `none`: deps.dev has none; `?`: not asked"
         },
+        "warnings": {"$ref": "#/$defs/texts", "description": "the bad ones of `quality_notes`; empty (`--all`) or missing when there are none"},
         "quality_notes": {
           "type": "string",
           "description": "notes, good and bad, separated by commas; empty (`--all`) or missing when there are none"
@@ -267,7 +268,8 @@
           ]
         },
         "name": {"type": "string", "minLength": 1},
-        "confirmed_by": {"enum": ["manifest", "readme", "homebrew", "attestation", null]}
+        "confirmed_by": {"enum": ["manifest", "readme", "homebrew", "attestation", null]},
+        "outdated": {"type": "string", "description": "date of its last release; there only if the GitHub release is more than a year newer: do not install this package"}
       }
     },
     "image": {

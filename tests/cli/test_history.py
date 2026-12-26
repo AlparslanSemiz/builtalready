@@ -23,6 +23,12 @@ def _result(query, *names, verdict=None):
     return {"query": query, "candidates": candidates, "sources_checked": ["x"]} | judge
 
 
+def test_a_choice_is_not_called_noted_while_the_history_is_off(monkeypatch, capsys):
+    monkeypatch.setenv("BUILTALREADY_HISTORY", "/dev/null")
+    history.chose(["o/x"])
+    assert "nothing was noted" in capsys.readouterr().out
+
+
 def test_a_search_is_noted_and_a_choice_counts_where_the_tool_stood(file, capsys):
     history.add_search(_result("a", "o/first", "o/second", verdict="use"), True, 61.4)
     history.add_search(_result("b", "o/x"), False, 9)

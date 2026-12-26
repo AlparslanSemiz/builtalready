@@ -93,7 +93,9 @@ def _refuse() -> None:
 def wait(seconds: float) -> None:
     """Sleep for a quota wait, after telling stderr why and how long (no silent waiting)."""
     if seconds > 0:
-        print(f"GitHub quota: {math.ceil(seconds)} s wait", file=sys.stderr)
+        print(
+            f"builtalready: GitHub's search limit, waiting {math.ceil(seconds)} s", file=sys.stderr
+        )
         time.sleep(seconds)
 
 

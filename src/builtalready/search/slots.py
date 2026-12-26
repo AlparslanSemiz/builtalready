@@ -22,17 +22,23 @@ from typing import Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.need import search_terms
 from builtalready.core.output_types import Unverified
 from builtalready.core.result import Result
+from builtalready.core.selection import ranking
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
 from builtalready.search.live_check import Verification
+from builtalready.sources import remote_search
 from builtalready.sources.local import catalog, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table
 NEIGHBORS_OF_TOP = 2  # leading candidates that get neighbors
+# Of the need's words, in a search without a model. 20 sentences: the right tool in the top 10 for
+# 14 instead of 12, none lost; no change for short queries.
+FITTING = 0.5
 NEIGHBORS_PER = 3  # neighbors per candidate
 # pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
 Mode = Literal["", "pool", "deep", "check"]
@@ -185,12 +191,25 @@ def add_channel_candidates(
     the relevance check, then those of the other queries (`prescan.Ahead.others`); `deep` and
     `check` use the embeddings channel too."""
     ahead = ahead or prescan.Ahead(mode in ("deep", "check"))
-    prepared = prepare(ahead.lists(query), list(result["candidates"]), ahead.others())
+    scanned = ahead.lists(query)
+    if not mode:  # no model reads them afterwards
+        scanned = (_fitting(scanned[0], query), scanned[1])
+    prepared = prepare(scanned, list(result["candidates"]), ahead.others())
     _place(result, prepared)
     if mode:
         channels.into_pool(result, prepared.lists, mode in ("check", "deep"), prepared.others)
     if mode in ("pool", "deep"):
         add_neighbors(result)
+
+
+def _fitting(lists: prescan.Lists, query: str) -> prescan.Lists:
+    """Without a model only candidates that have at least `FITTING` of the need's words get a place:
+    one shared word of a long sentence says nothing."""
+    groups = search_terms.term_groups(query, remote_search.dictionary())
+    return {
+        channel: [found for found in rows if ranking.relevance(found, groups) >= FITTING]
+        for channel, rows in lists.items()
+    }
 
 
 def _place(result: Result, prepared: Prepared) -> None:

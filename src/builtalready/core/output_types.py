@@ -45,6 +45,7 @@ class Package(TypedDict):
     manager: Manager
     name: str
     confirmed_by: PackageProof | None
+    outdated: NotRequired[str]  # its last release, if the project has moved on without it
 
 
 class Image(TypedDict):
@@ -140,6 +141,7 @@ class CandidateView(TypedDict):
     open_issues: int | Unknown
     owner: str
     scorecard: str
+    warnings: NotRequired[list[str]]
     quality_notes: NotRequired[str]
     sources: NotRequired[list[str]]
     in_registry: NotRequired[str]

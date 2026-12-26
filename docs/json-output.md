@@ -33,7 +33,7 @@ Changes of `schema_version`:
 | `incomplete` | bool | something important was unavailable (exit code 3) |
 | `incomplete_reasons` | list of strings | why |
 | `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
-| `hints` | list of strings | what would make every later search on this machine better: without a local catalog, to run `builtalready setup` once. Missing when there is nothing to say |
+| `hints` | list of strings | what the reader should know before the list: there is no local catalog (run `builtalready setup` once), no model took part, no candidate does the whole job, or a well-known tool stands further down because it is archived. Missing when there is nothing to say |
 | `candidates_total` | number | how many were found; `--all` shows them |
 | `candidates` | list | ranked candidates, see below |
 | `sources_checked` | list of strings | sources that answered |
@@ -58,7 +58,7 @@ Changes of `schema_version`:
 | `description`, `topics`, `language` | as given by the source |
 | `stars`, `last_push`, `open_issues`, `archived` | activity; `open_issues` counts open issues and open pull requests together, as GitHub does |
 | `last_release` | the later of the latest release in the package registries and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the rows whose measures come from the batched live read (the first 40, the web candidates and the judge's pool; a name the judge adds after that read is read by REST and gets GitHub's date from the next run on), never in an exam |
-| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when GitHub says `NOASSERTION` and the package record names one |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION`, or `none` and the package is confirmed |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
@@ -66,7 +66,8 @@ Changes of `schema_version`:
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `no update for 2 years`, `no license detected`, `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in the latest release`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `warnings` | list: what speaks against the tool, the warnings of `quality_notes` |
+| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `given up, says the project` (its description or the top of its README), `no update for 2 years`, `no license detected` (or `no license file (the README says MIT)`), `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -80,7 +81,7 @@ A value that is not known is `?` or missing. Nothing is made up. `name`, `descri
 `last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
 field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
-even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
+even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `warnings` as `[]`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
 
 ## Names that could not be checked
@@ -108,6 +109,8 @@ is listed here. A judged search checks these names on GitHub itself and lists no
 A package can name any repository as its source, so a similar name is not proof. `confirmed_by` says why the package belongs to
 the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`, `cargo`, `go`, `rubygems`, `packagist`,
 `nuget`, `maven`, `hex` (Elixir and Erlang), `pub` (Dart and Flutter), or `brew` / `brew --cask` (Homebrew).
+
+`outdated` (a date) means that the GitHub release is more than a year newer than this package: the project publishes elsewhere now.
 
 | `confirmed_by` | Meaning |
 |---|---|
@@ -174,7 +177,7 @@ The fields of the objects inside the result (the schema has their types).
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
 | `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
-| `packages` | `manager`, `name`, `confirmed_by` |
+| `packages` | `manager`, `name`, `confirmed_by`, `outdated` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
 | `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |

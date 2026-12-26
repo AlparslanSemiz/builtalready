@@ -4,6 +4,7 @@ from typing import Literal
 
 from builtalready.core.output_types import Coverage, Details, Judge, Label
 from builtalready.core.safe_text import cell
+from builtalready.core.wording import counted
 
 
 def summary_line(judge: Judge) -> str:
@@ -12,6 +13,24 @@ def summary_line(judge: Judge) -> str:
         return f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"
     detail = judge.get("details")
     return cell(f"Verdict: {_head(judge, detail)} · {_coverage_text(judge)}{_details_text(detail)}")
+
+
+def summary_lines(judge: Judge) -> list[str]:
+    """The same for a terminal: the verdict first, what is proven and what is open about the first
+    candidate, then the numbers of the search."""
+    if not judge.get("verdict"):
+        return [summary_line(judge)]
+    lines = [f"Verdict: {_head(judge, detail := judge.get('details'))}"]
+    if detail:
+        lines.append(f"First: {detail['candidate']}")
+        facts = {
+            "proven": detail["proven"],
+            "not proven": detail["unknown"],
+            "broken": detail["violated"],
+            "caution": detail.get("risks") or [],
+        }
+        lines += [f"- {name}: {'; '.join(texts)}" for name, texts in facts.items() if texts]
+    return [*lines, _coverage_text(judge).capitalize()]
 
 
 def _counts(judge: Judge) -> tuple[dict[Label, int], Coverage]:
@@ -26,8 +45,8 @@ def _head(judge: Judge, detail: Details | None) -> str:
     verdict, (count, cover) = judge["verdict"], _counts(judge)
     if verdict == "use":
         return (
-            f"USE ({count.get('fit', 0)} candidate(s) proven for the job and every stated "
-            f"requirement{_open_exclusions_note(detail)})"
+            f"USE{_open_exclusions_count(detail)} ({count.get('fit', 0)} candidate(s) proven for "
+            f"the job and every stated requirement{_open_exclusions_note(detail)})"
         )
     if verdict == "verify":
         return _verify_head(detail)
@@ -40,6 +59,11 @@ def _head(judge: Judge, detail: Details | None) -> str:
             f"{count.get('eliminated', 0)}; not judged {cover['not_judged']})"
         )
     return f"INCONCLUSIVE ({'; '.join(judge['reason'])})"
+
+
+def _open_exclusions_count(detail: Details | None) -> str:
+    count = len(detail["exclusions_unknown"]) if detail else 0
+    return f", {counted(count, 'exclusion')} NOT PROVEN" if count else ""
 
 
 def _open_exclusions_note(detail: Details | None) -> str:

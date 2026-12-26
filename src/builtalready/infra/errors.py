@@ -40,7 +40,9 @@ def reason_of(error: BaseException) -> str:
         return f"unexpected response format: no {error}"
     if isinstance(error, FORMAT_ERRORS):
         return f"unexpected response format ({type(error).__name__}: {str(error)[:80]})"
-    return f"internal error: {type(error).__name__}"
+    # the system's words for it ("No space left on device"), never the path in `str(error)`
+    detail = f" ({error.strerror})" if isinstance(error, OSError) and error.strerror else ""
+    return f"internal error: {type(error).__name__}{detail}"
 
 
 def install_command(extra: str) -> str:
