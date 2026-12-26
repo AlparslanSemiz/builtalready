@@ -1,10 +1,10 @@
 """JSON Schema adapter (`jsonschema`): reads `data/schemas/<name>.json` and builds a validator
-for the pure rules. The rules themselves do not know the library."""
+for the pure rules. The rules themselves do not know the library. It is loaded with the first
+validator, because it takes long and `status` or `schema` need none."""
 
+import importlib
 import json
 from collections.abc import Callable
-
-from jsonschema import Draft202012Validator
 
 from builtalready.infra.files import DATA
 
@@ -18,7 +18,7 @@ def read(name: str) -> dict:
 def validator(name: str) -> Callable[[dict], list[str]]:
     """A function that lists every field breaking the schema as `path: message` (the root path
     is `.`)."""
-    verifier = Draft202012Validator(read(name))
+    verifier = importlib.import_module("jsonschema").Draft202012Validator(read(name))
 
     def problems(data: dict) -> list[str]:
         errors = verifier.iter_errors(data)

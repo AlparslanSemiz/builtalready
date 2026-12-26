@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import threading
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -142,6 +143,41 @@ def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeyp
     monkeypatch.setattr(setup.github_cli, "gh", lambda *args, **_: asked.append(args))
     assert setup._access()["gh"] == "logged in"
     assert asked == [("auth", "status")]
+
+
+def test_status_measures_folders_in_folders_and_asks_gh_meanwhile(tmp_path, monkeypatch, capsys):
+    (tmp_path / "cache" / "github" / "deep").mkdir(parents=True)
+    for place in ("a", "github/b", "github/deep/c"):
+        (tmp_path / "cache" / place).write_bytes(b"x" * 2**20)
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    together = threading.Barrier(2, timeout=5)  # broken if one waits for the other to end
+    size = setup._size
+
+    def sized(path):
+        together.wait()
+        return size(path)
+
+    def access():
+        together.wait()
+        return {"gh": "logged in"}
+
+    monkeypatch.setattr(setup, "_size", sized)
+    monkeypatch.setattr(setup, "_access", access)
+    setup.status(["--json"])
+    report = json.loads(capsys.readouterr().out)
+    sizes = {file["name"]: file.get("megabytes") for file in report["files"]}
+    assert sizes["cache"] == 3.0 and report["access"] == {"gh": "logged in"}
+
+
+def test_a_dry_run_says_what_each_file_is_for_its_size_and_place(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BUILTALREADY_HOME", str(tmp_path))
+    monkeypatch.setenv("BUILTALREADY_NEEDS", str(tmp_path / "elsewhere" / "n.db"))
+    monkeypatch.setattr(setup, "_build", lambda step: pytest.fail(f"{step.file} was built"))
+    setup.setup(["--dry-run"])
+    out = capsys.readouterr().out
+    assert f"hubs: {paths.FILES['hubs'].description}" in out
+    assert "about 345 MB, about 30 minutes" in out and str(tmp_path / "elsewhere" / "n.db") in out
+    assert "embeddings" not in out  # only on request
 
 
 def test_setup_runs_every_step_whose_package_is_installed(monkeypatch, capsys):
