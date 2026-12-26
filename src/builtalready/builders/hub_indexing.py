@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from builtalready.core.texts import hub_text
 
 # `tool_rank` is a narrow copy of the tool row (row id, tool id, log stars x log independent hubs):
-# the candidate order is found without reading the wide row (`hub_index.TOOLS`).
+# the candidate order is found without reading the wide row (`hub_queries.TOOLS`).
 INDEX = """
 DROP TABLE IF EXISTS tool; DROP TABLE IF EXISTS tool_rank;
 CREATE TABLE tool(id INTEGER PRIMARY KEY, key TEXT UNIQUE, hub_count INT);
