@@ -41,8 +41,7 @@ def fake_network(monkeypatch, fetch=None, items=None):
     def absent(url, *_a, **_k):
         raise Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
 
-    for module in (one_query, remote_search):
-        monkeypatch.setattr(module, "github", github)
+    monkeypatch.setattr(remote_search, "github", github)
     monkeypatch.setattr(remote_search, "fetch", fetch or absent)
 
 
@@ -63,7 +62,7 @@ def test_an_exhausted_allowance_gives_one_incomplete_line_and_exit_3(monkeypatch
         raise Unavailable(QUOTA, None, net.Http(403, {}, QUOTA))
 
     monkeypatch.setattr(github_allowance, "STATE", {"remaining": None, "reset": None})
-    for module in (one_query, remote_search, github_allowance):
+    for module in (remote_search, github_allowance):
         monkeypatch.setattr(module, "github", github)
     hn = {"title": "markdown link checker", "url": "https://github.com/o/hn", "points": 3}
     monkeypatch.setattr(remote_search, "fetch", lambda *a, **k: json.dumps({"hits": [hn]}))
@@ -85,8 +84,7 @@ def test_a_github_failure_makes_the_result_incomplete_on_top_in_json_and_exit_co
     def broken(path, param=None, raw=False):
         raise Unavailable("HTTP Error 503: Service Unavailable")
 
-    for module in (one_query, remote_search):
-        monkeypatch.setattr(module, "github", broken)
+    monkeypatch.setattr(remote_search, "github", broken)
     with pytest.raises(SystemExit) as exit_info:
         find.main([QUERY])
     assert exit_info.value.code == find.INCOMPLETE_EXIT == 3

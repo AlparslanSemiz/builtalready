@@ -9,7 +9,7 @@ import pytest
 from builtalready.core import candidate_rows, word_match
 from builtalready.infra import net, progress
 from builtalready.infra.net import Unavailable
-from builtalready.search import one_query, pipeline, scoring
+from builtalready.search import pipeline, scoring
 from builtalready.sources import enrich, remote_search
 from tests.conftest import SOURCES
 
@@ -36,8 +36,7 @@ def fake_network(monkeypatch, fetch=None, items=None):
     def absent(url, *_a, **_k):
         raise Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
 
-    for module in (one_query, remote_search):
-        monkeypatch.setattr(module, "github", github)
+    monkeypatch.setattr(remote_search, "github", github)
     monkeypatch.setattr(remote_search, "fetch", fetch or absent)
 
 

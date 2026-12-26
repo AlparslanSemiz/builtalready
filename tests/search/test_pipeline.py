@@ -55,8 +55,7 @@ def recorded_network(monkeypatch, fixed_sources):
             return sample("depsdev.json")
         raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
 
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", github)
+    monkeypatch.setattr(one_query.remote_search, "github", github)
     monkeypatch.setattr(one_query.remote_search, "fetch", fetch)
     no_brew(monkeypatch)
     return calls
@@ -75,8 +74,7 @@ def test_the_scan_moves_a_dead_candidate_back(empty_network, monkeypatch):
 
     dead = repo("o/disk-usage", "2019-01-01", 140)  # leads by score: fully relevant, many stars
     items = [dead, *(repo(f"o/disk-c{i}", "2026-12-01") for i in range(11))]
-    for module in (one_query, remote_search):
-        monkeypatch.setattr(module, "github", lambda *a, **k: json.dumps({"items": items}))
+    monkeypatch.setattr(remote_search, "github", lambda *a, **k: json.dumps({"items": items}))
     names = [a["name"] for a in pipeline.scan("disk usage", model=False)["candidates"]]
     # it was 7th by score; now it is behind the live ones that follow
     assert names[-1] == "o/disk-usage"
@@ -141,8 +139,7 @@ def test_arm_list_is_scanned_only_when_an_area_is_given(recorded_network):
 
 @pytest.mark.parametrize("answer", ["[]", '{"items": [{}]}', '{"items": 5}', "truncated {"])
 def test_a_malformed_answer_makes_the_source_unavailable(monkeypatch, answer):
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *a, **k: answer)
+    monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: answer)
     monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: answer)
     no_brew(monkeypatch)
     result = pipeline.scan(QUERY)
@@ -230,8 +227,9 @@ def test_ecosystem_data_decides_the_order_again(monkeypatch):
         {"full_name": name, "stargazers_count": stars, "description": "secret scanner"}
         for name, stars in (("o/famous", 1000), ("o/downloaded", 10))
     ]
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": repos}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": repos})
+    )
 
     def ecosystem(candidates, unavailable):
         next(a for a in candidates if a["name"] == "o/downloaded").update(

@@ -13,7 +13,6 @@ from builtalready.core.selection.ranking import rank_all
 from builtalready.core.texts import github_urls
 from builtalready.core.texts.linked_tools import search_list
 from builtalready.infra import concurrency, errors, progress
-from builtalready.infra.disk_cache import github, once
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.search import own_registry_match
 from builtalready.sources import enrich, own_registry, remote_search
@@ -65,8 +64,7 @@ def search_source(
         return candidates
     if not (name := github_urls.repo_name(source["url"])):
         raise Unavailable(f"the address of the list is not a GitHub repository: {source['url']}")
-    path = f"repos/{name}/readme"
-    return search_list(once(repr(("list", path)), lambda: github(path, raw=True)), query)
+    return search_list(remote_search.read_github(f"repos/{name}/readme", raw=True), query)
 
 
 def _merge_sources(

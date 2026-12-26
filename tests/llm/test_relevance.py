@@ -114,8 +114,9 @@ def test_a_quick_search_with_a_model_ends_with_the_check_and_one_without_does_no
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": 50, "description": name}
              for name in ("first", "meetings")]  # fmt: skip
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
     asked = []
     monkeypatch.setattr(
         calls, "asker", lambda *_: lambda prompt: asked.append(prompt) or {"yes": [2], "part": []}
@@ -132,8 +133,9 @@ def test_a_quick_search_puts_a_little_used_tool_after_a_used_one_of_its_group(
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
              for name, stars in (("small", 30), ("used", 4000))]  # fmt: skip
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
 
     def ask(prompt):  # the small one is named first
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
@@ -153,8 +155,9 @@ def test_rows_moved_up_by_the_last_order_get_the_facts_of_the_first_rows_once(
     used = [(f"used{n}", 4000) for n in range(8)]
     items = [{"full_name": f"o/{name}", "stargazers_count": stars, "description": "meetings"}
              for name, stars in small + used]  # fmt: skip
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
 
     def ask(prompt):  # the small ones are named first
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"id"')]
@@ -198,8 +201,9 @@ def test_a_quick_search_lists_the_names_no_candidate_stands_for_and_a_judged_one
 ):
     items = [{"full_name": f"o/{name}", "stargazers_count": 50, "description": name}
              for name in ("first", "meetings")]  # fmt: skip
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: json.dumps({"items": items}))
+    monkeypatch.setattr(
+        one_query.remote_search, "github", lambda *_, **__: json.dumps({"items": items})
+    )
     monkeypatch.setattr(calls, "asker", lambda *_: lambda _prompt: {"yes": [], "part": []})
     suggestion = {"queries": ["meeting scheduler"], "names": ["meetings", "Cactus Comments"]}
     quick = pipeline.scan("book meetings", model=suggestion)

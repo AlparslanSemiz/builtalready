@@ -147,10 +147,6 @@ def _zip() -> bytes:
     return buffer.getvalue()
 
 
-def _offline(*_: object, **__: object) -> str:
-    raise Unavailable("no network in the test")
-
-
 class FakeNetwork:
     """Debian and tldr answers (a fake network)."""
 
@@ -231,7 +227,6 @@ def test_the_catalog_source_merges_need_texts_with_attribution_and_a_note(files,
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog))
     monkeypatch.setenv("BUILTALREADY_NEEDS", str(need))
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(one_query, "github", _offline)
     monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
     monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     result = pipeline.scan("fuzzy finder")
@@ -305,7 +300,6 @@ def test_with_the_model_the_sub_queries_also_use_need_texts_without_recursion(fi
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog))
     monkeypatch.setenv("BUILTALREADY_NEEDS", str(need))
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(one_query, "github", _offline)
     monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
     monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     sentence = "I want an interactive tool to pick files from a long list with fuzzy matching"

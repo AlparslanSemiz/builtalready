@@ -169,7 +169,6 @@ def test_unwritable_cache_still_uses_the_answer_and_notes_it(with_model, monkeyp
 
 
 def test_sub_queries_never_reach_the_model_again(with_model, monkeypatch):
-    monkeypatch.setattr(one_query, "github", lambda *a, **k: pytest.fail("network"))
     monkeypatch.setattr(
         one_query, "select_sources", lambda v, area=None: []
     )  # no network, no sources

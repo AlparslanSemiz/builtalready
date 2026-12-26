@@ -8,7 +8,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
-from builtalready.search import one_query, pipeline
+from builtalready.search import pipeline
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_allowance, github_batch
 
@@ -80,8 +80,7 @@ def test_a_search_allowance_that_is_waited_for_is_not_a_gap_and_a_skipped_one_is
                 raise SEARCH_ALLOWANCE
         return json.dumps({"items": [{"full_name": "o/disk", "stargazers_count": 5}]})
 
-    for module in (one_query, remote_search):
-        monkeypatch.setattr(module, "github", github)
+    monkeypatch.setattr(remote_search, "github", github)
     result = pipeline.scan("disk usage", model=False)
     assert result["incomplete"] is missing
     skipped = [a for a in result["searches"]["skipped"] if a.endswith(" · allowance")]
