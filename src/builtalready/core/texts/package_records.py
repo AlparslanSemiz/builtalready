@@ -9,6 +9,9 @@ from builtalready.core.candidate_rows import REPO_NAME, RepoResolver, empty_cand
 from builtalready.core.texts.readme_text import readme_intro
 from builtalready.core.wording import counted
 
+CUT_LINK = re.compile(
+    r"(?:\s*!?\[)+[^\[\]]*(?:\][^\[\]]*)?$"
+)  # npm cuts the text, maybe inside a link
 LICENSE_MAX = 60  # characters of a license text
 
 
@@ -20,7 +23,7 @@ def package_candidate(
     `record_downloads` is (registry page, monthly downloads)."""
     registry_page, monthly_downloads = record_downloads
     if description and "](" in description:  # npm takes the top of the README, often only badges
-        description = readme_intro(description) if "https" not in readme_intro(description) else ""
+        description = CUT_LINK.sub("", readme_intro(description)).strip()
     row_name, link = name, registry_page
     if repo and REPO_NAME.fullmatch(repo):
         row_name, link = repo, f"https://github.com/{repo}"

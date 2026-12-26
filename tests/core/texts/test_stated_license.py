@@ -23,7 +23,7 @@ def test_the_operator_between_two_licenses_is_kept(raw, shown, state):
 
 def test_a_description_of_badges_only_is_none():
     links = ("https://www.npmjs.com/package/a", None)
-    badge = "[![JSR](https://jsr.io/badges/a)](https://jsr.io/a) ![NPM](https://img.shields.io/a"
+    badge = "[![JSR](https://jsr.io/badges/a)](https://jsr.io/a) [![Socket Bad"
     row = package_records.package_candidate("a", badge, None, links)
     assert row["description"] == "?"
     row = package_records.package_candidate("a", "Reads [TOML](https://toml.io) files", None, links)

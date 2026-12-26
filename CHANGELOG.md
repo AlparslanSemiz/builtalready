@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-26
+
 ### Added
 - A deep search looks in a project's documentation folder for the page that names what a condition asks for ("OIDC",
   "PostgreSQL") if the README does not (at most 6 GitHub code searches).
@@ -21,6 +23,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - The package whose version badge a README shows goes before another one in its install example (t3-env), and badges are no
   description.
 - Code in TypeScript meets "has TypeScript types".
+- When two queries miss a wording for different reasons, both reasons are shown; a registry source with "/" in its name that
+  fails makes the result incomplete.
 - A tool that was found is not listed as "could not be checked" under a slightly different name.
 
 ### Changed
@@ -796,7 +800,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...v0.14.0

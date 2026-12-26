@@ -54,7 +54,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.15.1
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.16.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -63,7 +63,7 @@ builtalready "csv diff viewer for the terminal"
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.15.1 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.16.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
@@ -77,7 +77,7 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.15.1"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.16.0"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
