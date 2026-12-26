@@ -38,7 +38,7 @@ programs contact themselves.
 | `ecosyste.ms`, `packages.ecosyste.ms`, `awesome.ecosyste.ms` | search, `setup` | repository names |
 | `ghcr.io`, `hub.docker.com`, `quay.io` | search | names of container images |
 | `formulae.brew.sh` | search | nothing: the whole index is downloaded |
-| `huggingface.co` | `build-repositories`, never in `setup` | nothing: a public file |
+| `huggingface.co` | `build-repositories`; `setup --embeddings` (the language model, once) | nothing: public files |
 | `raw.githubusercontent.com`, `landscape.cncf.io` | `setup` (`build-hubs`) | nothing: public lists |
 | `play.clickhouse.com` | `setup` (`build-fresh-catalog`) | a fixed query |
 | `api.stackexchange.com` | `setup` (`build-hubs`) | nothing about you: public questions |

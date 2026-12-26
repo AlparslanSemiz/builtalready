@@ -1,5 +1,6 @@
 """How the model CLIs are started and how their failures read (no real CLI)."""
 
+import json
 import threading
 from pathlib import Path
 
@@ -52,8 +53,34 @@ def test_codex_runs_directly_without_tools_and_hides_raw_stderr(
     assert commands[0][0] == "codex"
     assert str(error.value) == "codex: codex 3; claude: claude 1"  # no raw stderr
     assert "secret" not in str(error.value) and len(claude_fails) == 1
-    for flag in ("mcp_servers={}", "features.shell_tool=false", "features.view_image=false"):
+    for flag in ("--ignore-user-config", "web_search=disabled", "features.shell_tool=false"):
         assert flag in commands[0]
+
+
+def _stream(kind):
+    return json.dumps({"type": "item.completed", "item": {"type": kind}})
+
+
+@pytest.mark.parametrize(
+    ("kinds", "flags", "dropped"),
+    [
+        (("reasoning", "agent_message"), (), False),
+        (("agent_message", "mcp_tool_call"), (), True),
+        (("a_kind_of_tomorrow",), (), True),
+        (("web_search",), (), True),
+        (("web_search",), (codex_cli.WEB_SEARCH,), False),
+        (("web_search", "mcp_tool_call"), (codex_cli.WEB_SEARCH,), True),
+    ],
+)
+def test_an_answer_is_dropped_if_codex_used_a_tool(monkeypatch, kinds, flags, dropped):
+    def execute(command, env):
+        Path(command[command.index("-o") + 1]).write_text("{}", encoding="utf-8")
+        return 0, "\n".join(map(_stream, kinds)), ""
+
+    monkeypatch.setattr(codex_cli, "execute", execute)
+    runner = codex_cli.CodexRunner("codex", {}, lambda _: [], {}, [], parent_flags=flags)
+    assert runner.ask("question") == (None if dropped else {})
+    assert ("called a tool" in runner.measurement[0].get("error", "")) is dropped
 
 
 def test_invalid_utf8_output_means_no_model(with_model, claude_fails, monkeypatch):

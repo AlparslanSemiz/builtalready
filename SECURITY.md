@@ -46,7 +46,10 @@ error, so the token is only ever sent to ghcr.io.
 
 Candidate texts are untrusted and may try to instruct the model. Therefore:
 
-- The judge has no tools, runs in an empty temporary directory and answers in a fixed JSON schema.
+- The judge runs in an empty temporary directory and answers in a fixed JSON schema. Claude gets no tools. Codex starts without
+  your configuration (`--ignore-user-config`), so your MCP servers, plugins and hooks do not exist for it; a few built-in tools
+  cannot be switched off, so an answer is dropped if any tool ran.
+- Private repositories that your `gh` login can see are never candidates: their names and texts go to no other service or model.
 - Candidate texts are fenced with a random-looking marker derived from the text itself.
 - A condition counts as met only if the quoted words really occur in that candidate's own text; the verdict is computed
   by code, not taken from the model.
@@ -56,5 +59,5 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   except the login keychain, HTTPS only. Without a working sandbox Claude gets no web tools. Codex runs read-only with its
   shell switched off.
 - Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if robots.txt
-  allows it.
+  allows it. Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
 - Text from outside is stripped of control characters and Markdown syntax before it is printed.

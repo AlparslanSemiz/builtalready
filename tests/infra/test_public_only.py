@@ -32,12 +32,10 @@ def tried(monkeypatch):
     return addresses
 
 
-def _connect(monkeypatch, *found, proxy=False):
+def _connect(monkeypatch, *found):
     records = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443)) for ip in found]
     monkeypatch.setattr(net_opener, "_resolve", lambda *_: records)
     connection = net_opener._TimedConnection("name.example")
-    if proxy:
-        connection.set_tunnel("page.example")
     with pytest.raises(OSError) as error:
         connection.connect()
     return str(error.value)
@@ -49,10 +47,26 @@ def test_a_name_that_resolves_to_the_own_network_is_not_contacted(tried, monkeyp
         assert _connect(monkeypatch, *private) == "not a public address" and tried == []
         _connect(monkeypatch, "10.0.0.1", "93.184.216.34")
         assert tried == ["93.184.216.34"]
-        _connect(monkeypatch, "10.0.0.1", proxy=True)  # the proxy may be in the own network
-        assert tried.pop() == "10.0.0.1"
+        _connect(monkeypatch, "64:ff9b::a00:1")  # 10.0.0.1 written as a NAT64 address
+        assert tried == ["93.184.216.34"]
     _connect(monkeypatch, "10.0.0.1")  # other requests: addresses that we chose ourselves
     assert tried.pop() == "10.0.0.1"
+
+
+def test_behind_a_proxy_only_the_proxy_may_be_in_the_own_network(tried, monkeypatch):
+    names = {"page.example": "93.184.216.34", "wiki.corp.example": "10.0.0.9"}
+
+    def resolve(host, port):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (names.get(host, "10.0.0.1"), port))]
+
+    monkeypatch.setattr(net_opener, "_resolve", resolve)
+    for page, reached in (("page.example", ["10.0.0.1"]), ("wiki.corp.example", [])):
+        connection = net_opener._TimedConnection("proxy.example")
+        connection.set_tunnel(page)
+        with net_opener.public_only(), pytest.raises(OSError, match=r"refused|not a public"):
+            connection.connect()
+        assert tried == reached
+        tried.clear()
 
 
 @pytest.mark.parametrize("host", ["www..example.com", "a" * 64 + ".example"])
