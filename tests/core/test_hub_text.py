@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from builtalready.core.texts import hub_text
+from builtalready.core.texts import hub_text, plain_text
 from builtalready.core.texts.recipe_text import github_name
 
 SEP = hub_text.SECTION_SEPARATOR
@@ -212,11 +212,11 @@ def test_hostile_large_document_takes_linear_time():
     )
     for row in BAD_ROWS:  # pattern by pattern, without the line limit
         hub_text.TITLE.match(row)
-        hub_text.YAML_ITEM.match(row)
+        plain_text.YAML_ITEM.match(row)
         github_name(row)
         hub_text.plain(row, len(row))
         list(hub_text.HTML_LINK.finditer(row))
     assert time.perf_counter() - head < 3
     assert len(rows) > 20
-    late = "- " + "x" * hub_text.ROW_LENGTH + " [Late](https://late.example)"
+    late = "- " + "x" * plain_text.ROW_LENGTH + " [Late](https://late.example)"
     assert list(hub_text.markdown(f"# B\n{late}", "https://k")) == []

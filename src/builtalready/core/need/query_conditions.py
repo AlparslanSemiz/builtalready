@@ -57,7 +57,7 @@ STATED = re.compile(
 WORD = re.compile(r"[\w.+#'\u2019-]+")
 
 
-def _root(word: str) -> str:
+def _base_word(word: str) -> str:
     """Lower-case a word and drop an apostrophe suffix (Docker'siz) and trailing punctuation."""
     return re.split(r"['\u2019]", _fold(word), maxsplit=1)[0].strip(".-")
 
@@ -76,32 +76,35 @@ def is_non_english(text: str) -> bool:
     (also a `WITH_REQUEST` article or preposition);
     `AMBIGUOUS` words count only twice and next to a non-ASCII letter ("Las Vegas and Los
     Angeles" is English)."""
-    words = [_root(word) for word in WORD.findall(text)]
+    words = [_base_word(word) for word in WORD.findall(text)]
     foreign = sum(any(char.isalpha() and not char.isascii() for char in word) for word in words)
     if foreign * 3 >= max(len(words), 1):
         return True
-    markers = _markers(text)
-    if foreign and sum(word in AMBIGUOUS for word in markers) >= 2:
+    candidates = _function_word_candidates(text)
+    if foreign and sum(word in AMBIGUOUS for word in candidates) >= 2:
         return True
-    signs = [word for word in markers if word in TR_WORDS | OTHER_WORDS or _turkish(word)]
-    requests = [word for word in markers if word in REQUEST_WORDS]
-    second = (
+    if any(word in TR_WORDS | OTHER_WORDS or _has_turkish_suffix(word) for word in candidates):
+        return True
+    requests = [word for word in candidates if word in REQUEST_WORDS]
+    if not requests:
+        return False
+    return bool(
         foreign
         or len(set(requests)) >= 2
-        or any(word in AMBIGUOUS | WITH_REQUEST for word in markers)
+        or any(word in AMBIGUOUS | WITH_REQUEST for word in candidates)
+        or not all(word.isascii() for word in requests)
     )
-    return bool(signs) or bool(requests and (second or not all(map(str.isascii, requests))))
 
 
-def _markers(text: str) -> list[str]:
+def _function_word_candidates(text: str) -> list[str]:
     """The words that may be function words: those in capitals are left out, unless the whole
     text is in capitals."""
     raw = WORD.findall(text)
     shouting = sum(word.isupper() for word in raw) * 2 > len(raw)
-    return [_root(word) for word in raw if shouting or not (word.isupper() and len(word) >= 2)]
+    return [_base_word(word) for word in raw if shouting or not (word.isupper() and len(word) >= 2)]
 
 
-def _turkish(word: str) -> bool:
+def _has_turkish_suffix(word: str) -> bool:
     return len(word) >= 6 and word.endswith(TR_SUFFIX)
 
 
@@ -109,11 +112,11 @@ def is_conditional(text: str) -> bool:
     """Tell whether the text has a negative condition: without, no, a Turkish negation word or
     "-siz" suffix, or "x-free"."""
     for raw in WORD.findall(text):
-        base, lower = _root(raw), _fold(raw)
+        base, folded = _base_word(raw), _fold(raw)
         if (
             base in NEGATED
             or base.endswith("-free")
-            or (len(lower) >= 6 and lower.endswith(NEGATING_SUFFIX))
+            or (len(folded) >= 6 and folded.endswith(NEGATING_SUFFIX))
         ):
             return True
     return False
@@ -130,7 +133,7 @@ def excluded_phrases(excluded: Iterable[str]) -> set[str]:
     words: set[str] = set()
     for item in excluded:
         for raw in WORD.findall(item):
-            base = _root(raw)
+            base = _base_word(raw)
             parts = [part for part in re.split(r"[.+#-]", base) if len(part) >= 2]
             words |= {base, "".join(parts), *parts}
     return words - {""}
@@ -141,7 +144,7 @@ def without_exclusions(text: str, excluded: Iterable[str]) -> str:
     forbidden = excluded_phrases(excluded)
     if not forbidden:
         return text
-    remaining = [word for word in WORD.findall(text) if _root(word) not in forbidden | NEGATED]
+    remaining = [word for word in WORD.findall(text) if _base_word(word) not in forbidden | NEGATED]
     return " ".join(remaining)
 
 

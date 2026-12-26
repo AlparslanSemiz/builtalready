@@ -54,17 +54,12 @@ def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate
         (number for number, row in enumerate(candidates) if row.get("match") not in HELPFUL),
         len(candidates),
     )
-    head = candidates[:end]
-    dead = {number for number, row in enumerate(head) if is_dead(row, today)}
-    live = iter(
-        sorted(
-            (row for number, row in enumerate(head) if number not in dead),
-            key=lambda row: (row["match"] == "part", is_little_used(row)),
-        )
-    )
-    return [row if number in dead else next(live) for number, row in enumerate(head)] + [
-        *candidates[end:]
-    ]
+    head, rest = candidates[:end], candidates[end:]
+    dead = [is_dead(row, today) for row in head]
+    live = [row for row, gone in zip(head, dead, strict=True) if not gone]
+    live.sort(key=lambda row: (row["match"] == "part", is_little_used(row)))
+    reordered = iter(live)
+    return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
 
 
 def _number(value: object) -> int | None:

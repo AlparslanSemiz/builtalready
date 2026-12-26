@@ -1,11 +1,11 @@
-"""Pure readers for the hub index: turn downloaded hub text into common rows (`Row`: section
-path, section address, name, address, description).
+"""Turn downloaded hub text into rows of the hub index, each a `Row` (pure).
 
-Formats: awesome.ecosyste.ms list items, Markdown lists (README, fmhy), CNCF landscape
-`full.json` items, plain YAML (GitHub Explore collections and topics, OSS Insight collections;
-only `key: value` and `- item` lines, no YAML loader needed), CSV rows and Stack Exchange
-questions. Input is untrusted: parsed only as text, with size and line limits, http(s) addresses
-only; nothing is run or taken as an instruction. No I/O."""
+Formats: Markdown lists (README, fmhy), CNCF landscape `full.json` items, GitHub Explore
+collections and topics and OSS Insight collections (plain YAML), CSV rows and Stack Exchange
+questions. Also here: which addresses count and what identifies a tool.
+
+Input is untrusted: parsed only as text, with size and line limits (`plain_text`), http(s)
+addresses only; nothing is run or taken as an instruction."""
 
 import html
 import re
@@ -14,20 +14,12 @@ from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from builtalready.core.parsing import REPO_NAME
+from builtalready.core.texts.plain_text import BYTES_MAX, LINK, plain, plain_yaml, rows_of
 from builtalready.core.texts.recipe_text import github_name
 
-TEXT_MAX, ROW_MAX, BYTES_MAX = 400, 50_000, 4 << 20  # one field; one document (lines, bytes)
-ROW_LENGTH = 4096  # characters per line: patterns are linear, this also caps work per line
 SECTION_SEPARATOR = " \u203a "  # a right angle quote between section path parts
-# Patterns are linear (no ReDoS): no repeat can cross its neighbor's limit, or it is bounded and
-# possessive.
 TITLE = re.compile(r"^(#{1,6})\s+(.*)$")  # trailing spaces and # are dropped in code (`_title`)
 ITEM = re.compile(r"^\s*(?:(?:[-*+]|\d+\.|\|)\s|<(?:details|li|tr|td)\b)")  # HTML: best-of
-LINK = re.compile(
-    r"!?\[([^\[\]]{0,300})\]\(\s{0,20}<?(https?://[^()\[\]\s<>]{1,500}+)>?[^()\n]{0,300}+\)"
-)
-MARK = re.compile(r"<[^<>]*>|[*_`|]+|\s/\s*$")
-LABEL = re.compile(r"<[^<>]+>")
 HTML_LINK = re.compile(  # link text cannot run into another link; at most 300 characters
     r'<a\s[^<>]{0,300}?href="(https?://[^"<>\s]{1,500})"[^<>]{0,300}>'
     r"((?:[^<]|<(?!/?a\b)){0,300}+)</a>",
@@ -35,8 +27,6 @@ HTML_LINK = re.compile(  # link text cannot run into another link; at most 300 c
 )
 PRECEDING = re.compile(r"^[^\w(]+")  # decoration before a title (►, ▷, emoji)
 PARENT_FIELD = re.compile(r"\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")  # letters: no IP hosts
-YAML_KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
-YAML_ITEM = re.compile(r"^\s*-\s+(.+)$")
 GENERAL = frozenset({  # link texts that are not tool names (the most common ones in the index)
     "paper", "pub", "github", "gitlab", "pypi", "conda", "npm", "view", "here", "repo", "website",
     "pdf", "twitter", "arxiv", "link", "url", "source", "source code", "code", "demo", "docs",
@@ -59,14 +49,6 @@ class Row(NamedTuple):
     name: str
     address: str
     description: str
-
-
-def plain(text: object, max_: int = TEXT_MAX) -> str:
-    """Return the plain text of Markdown or HTML: links become their text, tags and marks drop."""
-    if not isinstance(text, str):
-        return ""
-    content = MARK.sub(" ", LINK.sub(r"\1", html.unescape(LABEL.sub(" ", text))))
-    return " ".join(content.split()).strip(" -\u2013\u2014:")[:max_]
 
 
 def anchor(title: str) -> str:
@@ -134,32 +116,35 @@ def markdown(text: str, root: str, excluded: re.Pattern[str] | None = None) -> I
     repository on the same line if there is one."""
     path: list[str] = []
     in_code = False
-    for row in _rows(text):
+    for row in rows_of(text):
         if row.lstrip().startswith("```"):
             in_code = not in_code
         elif in_code:
             continue
         elif heading := TITLE.match(row):
-            level = len(heading.group(1))
-            path = [
-                *path[: level - 1],
-                *[""] * (level - 1 - len(path)),
-                PRECEDING.sub("", plain(_title(heading.group(2)), 80)),
-            ]
+            path = _path_below(path, len(heading.group(1)), heading.group(2))
         elif ITEM.match(row) and (link := _first_link(row)):
-            section = SECTION_SEPARATOR.join(title for title in path if title)
-            if excluded is None or not excluded.search(section):
-                address = f"https://github.com/{repo}" if (repo := github_name(row)) else link[1]
-                last = next((title for title in reversed(path) if title), "")
-                after_link = row[row.find(link[1]) + len(link[1]) :].lstrip(')*>"')
-                section_address = f"{root}#{anchor(last)}" if last else root
-                yield Row(section, section_address, plain(link[0], 120), address, plain(after_link))
+            item = _item_row(row, link, path, root)
+            if excluded is None or not excluded.search(item.section):
+                yield item
 
 
-def _rows(text: str) -> list[str]:
-    """Return the document's first `ROW_MAX` lines (from its first `BYTES_MAX` characters), each
-    cut at `ROW_LENGTH`."""
-    return [line[:ROW_LENGTH] for line in text[:BYTES_MAX].splitlines()[:ROW_MAX]]
+def _path_below(path: list[str], level: int, heading: str) -> list[str]:
+    """The section path after a heading of this level; skipped levels stay empty."""
+    title = PRECEDING.sub("", plain(_title(heading), 80))
+    return [*path[: level - 1], *[""] * (level - 1 - len(path)), title]
+
+
+def _item_row(row: str, link: tuple[str, str], path: list[str], root: str) -> Row:
+    """The row of a list item or table line whose first named link is `link`."""
+    content, linked = link
+    titles = [title for title in path if title]
+    repo = github_name(row)
+    address = f"https://github.com/{repo}" if repo else linked
+    after_link = row[row.find(linked) + len(linked) :].lstrip(')*>"')
+    section_address = f"{root}#{anchor(titles[-1])}" if titles else root
+    section = SECTION_SEPARATOR.join(titles)
+    return Row(section, section_address, plain(content, 120), address, plain(after_link))
 
 
 def _title(text: str) -> str:
@@ -221,25 +206,6 @@ def cncf(item: Any) -> Row | None:  # an untrusted JSON object
     )
     name = plain(item.get("name"), 120) or address
     return Row(section, "https://landscape.cncf.io/", name, address, plain(item.get("description")))
-
-
-def plain_yaml(text: str) -> tuple[dict[str, str | list[str]], str]:
-    """Read plain YAML or Markdown with front matter: (`key: value` and `- item` lists, body).
-    Nesting, anchors and tags are not read: text only."""
-    rows = _rows(text)
-    front_matter = rows[:1] == ["---"]
-    end = rows.index("---", 1) if front_matter and "---" in rows[1:] else len(rows)
-    fields: dict[str, str | list[str]] = {}
-    open_key = ""
-    for row in rows[int(front_matter) : end]:
-        if found := YAML_KEY.match(row):
-            open_key, value = found.group(1), found.group(2).strip().strip("'\"")
-            fields[open_key] = value if value else []
-        elif (found := YAML_ITEM.match(row)) and isinstance(fields.get(open_key), list):
-            open_list = fields[open_key]
-            if isinstance(open_list, list):
-                open_list.append(found.group(1).strip().strip("'\""))
-    return fields, "\n".join(rows[end + 1 :]) if front_matter else ""
 
 
 def collection(text: str, address: str, name: str) -> list[Row]:

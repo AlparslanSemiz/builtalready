@@ -45,7 +45,9 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
     notes = [note for note in str(candidate.get("quality_notes") or "").split(", ") if note]
     facts = [note for note in notes if note.startswith(INFORMATIONAL[0])]
     # "need texts: awesome, debian" holds the separator itself: its other parts are in `recipes`
-    warnings = [n for n in notes if not n.startswith(INFORMATIONAL) and n not in recipes]
+    warnings = [
+        note for note in notes if not note.startswith(INFORMATIONAL) and note not in recipes
+    ]
     described = [name for name in recipes if not (listed and name == "awesome")]
     return facts + ([f"described in {', '.join(described)}"] if described else []), warnings
 

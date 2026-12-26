@@ -56,9 +56,10 @@ def _portable(path: str) -> bool:
 
 def license_condition(names: list[str]) -> str:
     """The condition text of a license list: "licensed under MIT, Apache or BSD"."""
-    names = [LICENSES[name.casefold()] for name in names]
-    listed = ", ".join(names[:-1]) + f" or {names[-1]}" if len(names) > 1 else names[0]
-    return f"licensed under {listed}"
+    families = [LICENSES[name.casefold()] for name in names]
+    if len(families) == 1:
+        return f"licensed under {families[0]}"
+    return f"licensed under {', '.join(families[:-1])} or {families[-1]}"
 
 
 def merge(layers: list[Layer]) -> tuple[dict[str, Any], dict[str, Scope]]:

@@ -74,7 +74,8 @@ def merge(*families: list[WebCandidate]) -> list[WebCandidate]:
     appearances: Counter[str] = Counter()
     for family in families:
         for candidate in family:
-            appearances[key := candidate["name"].lower()] += 1
+            key = candidate["name"].lower()
+            appearances[key] += 1
             merged = result.setdefault(key, dict(candidate))
             merged["urls"] = list(dict.fromkeys([*merged["urls"], *candidate["urls"]]))[:URL_MAX]
     order = rrf_order([[candidate["name"].lower() for candidate in family] for family in families])

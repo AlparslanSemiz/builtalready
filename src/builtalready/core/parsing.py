@@ -1,10 +1,12 @@
-"""Candidate rows from source answers (GitHub, awesome lists, npm, crates.io, ecosyste.ms) and
-merging of duplicates (pure). No I/O: the network is in `sources/remote_search.py`, ranking in
-`ranking.py`, scoring in `coverage.py`."""
+"""Candidate rows from source answers and the cleaning of outside text (pure).
+
+In this order: what a candidate is and how a GitHub answer becomes one, README text, `sanitize`
+and escaping of everything that is printed, matching query words, merging rows of one repository.
+No I/O: the network is in `sources/`, ranking in `selection/ranking.py`."""
 
 import re
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, TypeGuard
 
 from builtalready.core import releases
@@ -25,7 +27,8 @@ LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*
 # overrides and isolates, BOM, soft hyphen, Arabic letter mark) never reach output (`sanitize`):
 # no invisible text, no direction tricks; a lone surrogate (Cs) cannot even be written as UTF-8.
 # ZWNJ and ZWJ stay only between `SIDE_CATEGORY` chars.
-DELETED_CATEGORIES, JOINER = frozenset({"Cc", "Cf", "Cs"}), frozenset({"\u200c", "\u200d"})
+DELETED_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
+JOINER = frozenset({"\u200c", "\u200d"})
 SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and skin tone (prefixes)
 # table columns; "?" when unknown
 METRICS = ("stars", "last_push", "last_release", "license", "usage", "open_issues", "owner",
@@ -53,23 +56,22 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     name reaches an API path."""
     if not is_repo(name := repo.get("full_name")):
         raise ValueError("malformed repository name")
-    owner = _typed(repo.get("owner"), dict, {}).get("type")
-    link, topics = repo.get("html_url"), _typed(repo.get("topics"), list, [])
-    topics = [topic for topic in topics if isinstance(topic, str)]
+    topics = [topic for topic in _typed(repo.get("topics"), list, []) if isinstance(topic, str)]
     description = _typed(repo.get("description"), str, "")
     stars = repo.get("stargazers_count")
+    link = repo.get("html_url")
     url = link if str(link).startswith("https://github.com/") else f"https://github.com/{name}"
+    license_info = _typed(repo.get("license"), dict, {})
     return {
         "name": name,
         "url": url,
         "stars": stars if isinstance(stars, int) and not isinstance(stars, bool) else "?",
-        "last_push": (_typed(repo.get("pushed_at"), str, "") or "?")[:10],
-        "created": (_typed(repo.get("created_at"), str, "") or "?")[:10],
+        "last_push": _day_text(repo.get("pushed_at")),
+        "created": _day_text(repo.get("created_at")),
         "homepage": _typed(repo.get("homepage"), str, "") or "?",
-        "license": _typed(_typed(repo.get("license"), dict, {}).get("spdx_id"), str, "") or "none",
+        "license": _typed(license_info.get("spdx_id"), str, "") or "none",
         "open_issues": _typed(repo.get("open_issues_count"), int, "?"),
-        "owner": {"Organization": "organization", "User": "person"}.get(str(owner), "?")
-        + (" · archived" if repo.get("archived") else ""),
+        "owner": _owner_text(repo),
         "scorecard": "?",
         "last_release": releases.later(repo.get("latest_release_at")),
         "github_release": releases.later(repo.get("latest_release_at")),
@@ -86,6 +88,18 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
 def _typed(value: object, kind: type, default: Any) -> Any:
     """Return a JSON field's value, or `default` if it has the wrong type."""
     return value if isinstance(value, kind) else default
+
+
+def _day_text(timestamp: object) -> str:
+    """The day of a GitHub timestamp ("2026-12-17"), or "?"."""
+    return (_typed(timestamp, str, "") or "?")[:10]
+
+
+def _owner_text(repo: dict[str, Any]) -> str:
+    """The owner cell: organization, person or "?", marked if the repository is archived."""
+    kind = _typed(repo.get("owner"), dict, {}).get("type")
+    label = {"Organization": "organization", "User": "person"}.get(str(kind), "?")
+    return label + (" · archived" if repo.get("archived") else "")
 
 
 def repo_list(found: object) -> tuple[list[tuple[int, Candidate]], int]:
@@ -125,18 +139,20 @@ def paragraphs(text: str, longest: int = 800) -> list[str]:
     parts = []
     for block in re.split(r"\n\s*\n", _plain(text, code=True)):
         part = ""
-        lines = [
-            line[i : i + longest]
-            for line in block.splitlines()
-            for i in range(0, len(line), longest)
-        ]
-        for line in lines:
+        for line in _cut_lines(block, longest):
             if part and len(part) + len(line) > longest:
                 parts.append(part)
                 part = ""
             part = f"{part} {' '.join(line.split())}".strip()
         parts.append(part)
     return [part for part in parts if part]
+
+
+def _cut_lines(block: str, longest: int) -> Iterator[str]:
+    """The block's lines, a longer one in pieces of `longest` characters."""
+    for line in block.splitlines():
+        for start in range(0, len(line), longest):
+            yield line[start : start + longest]
 
 
 def empty_candidate(name: str, link: str) -> Candidate:
@@ -153,7 +169,8 @@ def candidate_from_link(title: str, link: str) -> Candidate:
     return empty_candidate(title, link)
 
 
-def _side_ok(text: str, i: int) -> bool:
+def _may_touch_joiner(text: str, i: int) -> bool:
+    """Tell whether `text[i]` exists and may stand next to a ZWNJ or ZWJ."""
     return 0 <= i < len(text) and unicodedata.category(text[i]).startswith(SIDE_CATEGORY)
 
 
@@ -176,7 +193,7 @@ def sanitize(text: object) -> str:
         char
         for i, char in enumerate(plain)
         if unicodedata.category(char) not in DELETED_CATEGORIES
-        or (char in JOINER and _side_ok(plain, i - 1) and _side_ok(plain, i + 1))
+        or (char in JOINER and _may_touch_joiner(plain, i - 1) and _may_touch_joiner(plain, i + 1))
     )
 
 
@@ -252,13 +269,11 @@ def search_list(text: str, query: str) -> list[Candidate]:
         found = LIST_ROW.match(row)
         if not found or found.group(1).startswith("!"):
             continue
-        title, link = found.group(1), found.group(2)
-        in_title, total = (
-            matched(query_words, title),
-            matched(query_words, f"{title} {found.group(3)}"),
-        )
-        if in_title and total >= threshold:
-            scored.append((in_title * 2 + total, title, link, found.group(3)))
+        title, link, description = found.groups()
+        in_title = matched(query_words, title)
+        in_row = matched(query_words, f"{title} {description}")
+        if in_title and in_row >= threshold:
+            scored.append((in_title * 2 + in_row, title, link, description))
     scored.sort(key=lambda entry: -entry[0])
     return [
         candidate_from_link(title, link)

@@ -25,12 +25,12 @@ def refusal(repo: dict[str, Any], today: date) -> str | None:
     pushed = _day(repo.get("pushed_at"))
     if stars < STARS_ACTIVE and (pushed is None or pushed < today - timedelta(ACTIVE_DAYS)):
         return f"under {STARS_ACTIVE} stars and no push in two years"
-    if repo.get("fork") and stars < STARS_FORK and _behind(repo):
+    if repo.get("fork") and stars < STARS_FORK and _is_behind_parent(repo):
         return "a fork not pushed after its live parent"
     return None
 
 
-def _behind(repo: dict[str, Any]) -> bool:
+def _is_behind_parent(repo: dict[str, Any]) -> bool:
     """A fork whose parent is live (known, not archived) and was pushed at the same time or later.
     A fork without a push time is behind; a parent without one is not."""
     parent = repo.get("parent")
@@ -50,6 +50,7 @@ def _instant(value: object) -> datetime | None:
 
 
 def _day(value: object) -> date | None:
+    """The day of an ISO 8601 time, or None."""
     try:
         return date.fromisoformat(str(value)[:10])
     except ValueError:

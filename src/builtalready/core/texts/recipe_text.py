@@ -12,7 +12,7 @@ from collections.abc import Iterator, Sequence
 from builtalready.core.parsing import REPO_NAME
 from builtalready.core.texts import github_urls
 
-LIMIT = re.compile(r"[\s<>()\[\]\"']+")  # splits address parts (linear split; no ReDoS)
+ADDRESS_SPLIT = re.compile(r"[\s<>()\[\]\"']+")  # splits address parts (linear split; no ReDoS)
 FAKE = frozenset({"sponsors", "orgs", "topics", "features", "marketplace", "apps", "about"})
 TLDR_PATH = re.compile(r"pages\.en/[a-z0-9_-]+/([A-Za-z0-9_+.-]+)\.md")
 CHUNK_MAX = 2000  # characters per recipe part; the total per repository is capped by the builder
@@ -22,7 +22,7 @@ def github_name(url: object) -> str | None:
     """Return the first GitHub repository address in the text (real host check:
     `github_urls.github_repo`) as lower-case "owner/name"; None if there is none, it is one of
     GitHub's own pages or it is invalid."""
-    chunks = LIMIT.split(url) if isinstance(url, str) else []
+    chunks = ADDRESS_SPLIT.split(url) if isinstance(url, str) else []
     for chunk in (part for part in chunks if "github.com" in part.lower()):
         name = (github_urls.github_repo(chunk) or "").lower()
         if name and name.split("/")[0] not in FAKE and REPO_NAME.fullmatch(name):
@@ -56,9 +56,8 @@ def pair_repos(sources: str) -> dict[str, str]:
             paragraph.get("Vcs-Browser"),
         )
         repo = next((found for found in map(github_name, addresses) if found), None)
-        for binary in filter(
-            None, (name.strip() for name in paragraph.get("Binary", "").split(","))
-        ):
+        binaries = [name.strip() for name in paragraph.get("Binary", "").split(",")]
+        for binary in filter(None, binaries):
             mapping[binary] = repo if mapping.get(binary, repo) == repo else None
     return {name: found for name, found in mapping.items() if found}
 
@@ -67,10 +66,8 @@ def debian_recipes(translation: str, binary_repos: dict[str, str]) -> Iterator[t
     """Yield (repository, long description) from Debian `Translation-en`, only for binaries mapped
     to a repository."""
     for paragraph in paragraphs(translation):
-        repo, description = (
-            binary_repos.get(paragraph.get("Package", "")),
-            paragraph.get("Description-en", ""),
-        )
+        repo = binary_repos.get(paragraph.get("Package", ""))
+        description = paragraph.get("Description-en", "")
         if repo and description:
             yield repo, description.replace("\n.", "")[:CHUNK_MAX]
 

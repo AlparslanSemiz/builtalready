@@ -38,7 +38,8 @@ def unresolved(guesses: Iterable[object], known: Iterable[str], most: int = MOST
         name = " ".join(str(guess).split())
         if not SHOWN_NAME.fullmatch(name) or _keys(name) & stands_for:
             continue
-        if (whole := re.sub(r"[-._]", "", key(name))) not in listed:
+        whole = re.sub(r"[-._]", "", key(name))
+        if whole not in listed:
             listed.add(whole)
             names.append(name)
     return names[:most]

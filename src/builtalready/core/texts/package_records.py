@@ -12,9 +12,10 @@ def package_candidate(
     """Build a candidate from a package record: named by `repo` (a resolved GitHub `owner/name`)
     if there is one, so it merges with other sources, else by package name and registry page.
     `record_downloads` is (registry page, monthly downloads)."""
-    record, monthly_downloads = record_downloads
-    valid = repo if repo and REPO_NAME.fullmatch(repo) else None
-    row_name, link = (valid, f"https://github.com/{valid}") if valid else (name, record)
+    registry_page, monthly_downloads = record_downloads
+    row_name, link = name, registry_page
+    if repo and REPO_NAME.fullmatch(repo):
+        row_name, link = repo, f"https://github.com/{repo}"
     return empty_candidate(row_name, link) | {
         "text": f"{name} {description or ''}",
         "monthly_downloads": monthly_downloads,
@@ -27,21 +28,23 @@ def npm_candidate(npm_object: dict[str, Any], repo_parse: RepoResolver) -> Candi
     `repo_parse` resolves the repository address; the real host check is in the I/O layer
     (`github_urls.github_repo`)."""
     package = npm_object["package"]
-    record = f"https://www.npmjs.com/package/{package['name']}"
+    registry_page = f"https://www.npmjs.com/package/{package['name']}"
     repo = repo_parse((package.get("links") or {}).get("repository"))
     monthly = (npm_object.get("downloads") or {}).get("monthly")
     candidate = package_candidate(
-        package["name"], package.get("description"), repo, (record, monthly)
+        package["name"], package.get("description"), repo, (registry_page, monthly)
     )
     return candidate | {"ecosystem": "npm"}
 
 
 def crate_candidate(crate: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
     """Build a candidate from a crates.io search object (a third of the last 90 days' downloads)."""
-    record = f"https://crates.io/crates/{crate['name']}"
+    registry_page = f"https://crates.io/crates/{crate['name']}"
     monthly = (crate.get("recent_downloads") or 0) // 3
     repo = repo_parse(crate.get("repository"))
-    candidate = package_candidate(crate["name"], crate.get("description"), repo, (record, monthly))
+    candidate = package_candidate(
+        crate["name"], crate.get("description"), repo, (registry_page, monthly)
+    )
     return candidate | {"ecosystem": "cargo"}
 
 

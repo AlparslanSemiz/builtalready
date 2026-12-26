@@ -45,8 +45,8 @@ def from_input(data: dict[str, Any]) -> Spec:
     if isinstance(data.get("job"), str):
         result["job"] = data["job"]
     for field in ("form", *CHOICES):
-        if (value := data.get(field)) is not None:
-            value = value.get("value") if isinstance(value, dict) else value
+        if (given := data.get(field)) is not None:
+            value = given.get("value") if isinstance(given, dict) else given
             result[field] = {"value": value, "origin": "stated"}
     for field in LISTS:
         result[field] = [
@@ -79,10 +79,15 @@ def merge(model: dict[str, Any] | None, given: Spec | None) -> Spec:
         if is_given(given, field):
             result[field] = given[field]
     for field in (*LISTS, "anchors", "queries", "names"):
-        key = (lambda item: norm(item["text"])) if field in LISTS else norm
-        seen = {key(item) for item in given[field]}
-        result[field] = given[field] + [item for item in result[field] if key(item) not in seen]
+        seen = {_identity(field, item) for item in given[field]}
+        added = [item for item in result[field] if _identity(field, item) not in seen]
+        result[field] = given[field] + added
     return result
+
+
+def _identity(field: str, item: Any) -> str:
+    """What makes two items of a list field the same: the text of a condition, else the string."""
+    return norm(item["text"] if field in LISTS else item)
 
 
 def norm(text: str) -> str:
@@ -106,7 +111,7 @@ def excluded(spec: Spec) -> list[str]:
     return [condition["text"] for condition in spec["must_not"]]
 
 
-def _unwanted(choice: dict[str, str], must_not: list[Condition]) -> bool:
+def _is_also_excluded(choice: dict[str, str], must_not: list[Condition]) -> bool:
     """Tell whether the value is also excluded. For "a Python checker not written in Python" the
     model writes Python as both the wanted language and an exclusion; the explicit exclusion
     wins. A stated value goes only if the exclusion says exactly that: "requires Python 2" does not
@@ -128,20 +133,28 @@ def conditions(spec: Spec) -> list[Condition]:
         required.append(
             {"kind": "must", "text": FORM_TEXT[form["value"]], "origin": form["origin"]}
         )
-    for field, pattern in (("language", "written in {}"), ("platform", "runs on {}")):
-        if (choice := spec[field])["value"] and not _unwanted(choice, spec["must_not"]):
-            text = pattern.format(choice["value"])
-            origin = choice["origin"]
-            required.append(
-                {
-                    "kind": "must",
-                    "text": text,
-                    "origin": origin,
-                    "field": field,
-                    "value": choice["value"],
-                }
-            )
+    required += _choice_conditions(spec)
     return required + [condition | {"kind": "must_not"} for condition in spec["must_not"]]
+
+
+def _choice_conditions(spec: Spec) -> list[Condition]:
+    """Return the musts for the wanted language and platform, unless the value is also excluded.
+    They carry `field` and `value` besides the text."""
+    found = []
+    for field, wording in (("language", "written in {}"), ("platform", "runs on {}")):
+        choice = spec[field]
+        if not choice["value"] or _is_also_excluded(choice, spec["must_not"]):
+            continue
+        found.append(
+            {
+                "kind": "must",
+                "text": wording.format(choice["value"]),
+                "origin": choice["origin"],
+                "field": field,
+                "value": choice["value"],
+            }
+        )
+    return found
 
 
 def assumptions(spec: Spec, job_stated: bool = False) -> list[dict[str, str]]:

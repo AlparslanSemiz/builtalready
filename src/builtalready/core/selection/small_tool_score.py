@@ -64,12 +64,11 @@ def rank_all(
 ) -> list[Candidate]:
     """Sort by score, highest first; the catalog's (stale) stars only break ties."""
     scored = [
-        (score(candidate, i, groups, frozen), candidate)
-        for i, candidate in enumerate(candidates, 1)
+        (score(candidate, rank, groups, frozen), candidate)
+        for rank, candidate in enumerate(candidates, 1)
     ]
-    return [
-        candidate for _, candidate in sorted(scored, key=lambda pair: (-pair[0], -_stars(pair[1])))
-    ]
+    scored.sort(key=lambda pair: (-pair[0], -_stars(pair[1])))
+    return [candidate for _, candidate in scored]
 
 
 def _stars(candidate: Candidate) -> int:

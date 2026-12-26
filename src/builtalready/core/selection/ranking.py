@@ -1,14 +1,14 @@
 """Query expansion and ranking (pure).
 
-Terms, GitHub search variants, relevance (does a query term or synonym appear in the candidate's
-name, description or topics) and the score. The score is more than stars: relevance, each
-source's own ranking (RRF), how many sources found the candidate, usage (downloads, dependents,
-awesome lists), recent maintenance, license and archive state. Weights were chosen by measuring
-on the gold and development queries; both are now tuned sets, so only unseen queries measure
-real accuracy. Weights are few and round to avoid overfitting."""
+In this order: search terms and GitHub search variants, relevance (does a query term or synonym
+appear in the candidate's text), fusion of ranked lists (RRF), the score and the demotion of dead
+tools. The score is more than stars: relevance, each source's own ranking, how many sources found
+the candidate, usage, recent maintenance, license and archive state.
+
+Weights were chosen by measuring on the gold and development queries; both are now tuned sets, so
+only unseen queries measure real accuracy. Weights are few and round to avoid overfitting."""
 
 import itertools
-import math
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
@@ -17,6 +17,7 @@ from typing import Any
 from builtalready.core.need import language_filter
 from builtalready.core.parsing import Candidate, fill, matched, small
 from builtalready.core.quality import last_date, quality_notes
+from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
 
 Dictionary = dict[str, Any]  # `data/dictionary.toml`: filler, languages, synonyms, ...
 Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_groups`)
@@ -70,33 +71,15 @@ def variants(
     """Return up to `max_` (query, sort) variants for GitHub repository search, in order: all
     terms; synonyms (else singular); all terms in READMEs too, by stars (an established tool whose
     description lacks a term); a joined topic for 2-3 terms (`topic:a-b-c`); every pair
-    (neighbors first, original before singular); single topics for 2 terms. Over `LONG` terms the
-    first three go (AND matches nothing) and `strong` catalog pairs lead. Topics and pairs sort
-    by stars. Every variant gets the language filter (`language_filter`); repeats drop."""
+    (`_term_pairs`); single topics for 2 terms. Over `LONG` terms the first three go (AND matches
+    nothing) and `strong` catalog pairs lead. Topics and pairs sort by stars. Every variant gets
+    the language filter (`language_filter`); repeats drop."""
     terms, language = parse_terms(query, dictionary)
     if not terms:
         return []
-    singulars = [singular(term) for term in terms]
-    synonym_terms = [
-        dictionary["synonyms"].get(term, [singular_term])[0]
-        for term, singular_term in zip(terms, singulars, strict=True)
-    ]
-    order = sorted(
-        itertools.combinations(range(len(singulars)), 2), key=lambda couple: couple[1] - couple[0]
-    )
-    # Neighbors first: a noun phrase (container image). The original form first (kubernetes and
-    # postgres are names), then the singular (GitHub does not match plurals). In a short query
-    # both forms of each pair sit together; in a long sentence the originals of all neighbor
-    # pairs come first, so the limit is spent on coverage.
-    original = [(terms[i], terms[j]) for i, j in order]
-    singles = [(singulars[i], singulars[j]) for i, j in order]
-    pairs = (
-        [*strong[: max_ // 2], *original, *singles]  # long sentence: strong catalog pairs first
-        if len(terms) > LONG
-        else [term_pair for couple in zip(original, singles, strict=True) for term_pair in couple]
-    )
-    searches = []
+    searches: list[tuple[str, str | None]] = []
     if len(terms) <= LONG:
+        synonym_terms = [dictionary["synonyms"].get(term, [singular(term)])[0] for term in terms]
         searches += [
             (" ".join(terms), None),
             (" ".join(synonym_terms), None),
@@ -104,11 +87,29 @@ def variants(
         ]
     if len(terms) in (2, 3):
         searches += [(f"topic:{'-'.join(terms)}", "stars")]
-    searches += [(" ".join(i), "stars") for i in pairs]
+    searches += [(" ".join(pair), "stars") for pair in _term_pairs(terms, strong[: max_ // 2])]
     if len(terms) == 2:
         searches += [(f"topic:{term}", "stars") for term in terms]
     qualifier = language_filter.github_qualifier(language)
-    return list(dict.fromkeys((text + qualifier, order) for text, order in searches))[:max_]
+    return list(dict.fromkeys((text + qualifier, sort) for text, sort in searches))[:max_]
+
+
+def _term_pairs(terms: list[str], strong: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Return every pair of terms, as written and in the singular (GitHub does not match plurals).
+
+    Neighbors come first: a noun phrase (container image). The original form comes first
+    (kubernetes and postgres are names). In a short query both forms of each pair sit together. In
+    a long sentence the `strong` pairs lead, then the originals of all neighbor pairs, so the
+    limit of variants is spent on coverage."""
+    singulars = [singular(term) for term in terms]
+    positions = sorted(
+        itertools.combinations(range(len(terms)), 2), key=lambda couple: couple[1] - couple[0]
+    )
+    original = [(terms[i], terms[j]) for i, j in positions]
+    singles = [(singulars[i], singulars[j]) for i, j in positions]
+    if len(terms) > LONG:
+        return [*strong, *original, *singles]
+    return [pair for both_forms in zip(original, singles, strict=True) for pair in both_forms]
 
 
 def fit_within(words: Sequence[str], max_: int) -> str:
@@ -189,36 +190,18 @@ def fuse(
             if label and label not in kept["sources"]:
                 kept["sources"].append(label)
             if kept is not candidate:
-                fill(kept, candidate)  # a "?" cell takes the known value from a later list
-            if kept is not candidate and candidate.get("recipes"):
-                merged = [*kept.get("recipes", []), *candidate["recipes"]]
-                kept["recipes"] = list(dict.fromkeys(merged))
+                _take_later_row(kept, candidate)
     lowered = [[candidate["name"].lower() for candidate in ranked] for _, ranked in labelled]
     order = rrf_order(lowered, [ORIGINAL_WEIGHT, *[1.0] * len(extras), NAMES_WEIGHT])
     return [by_name[name] for name in order]
 
 
-def _log(value: object) -> float:
-    return math.log10(1 + value) if isinstance(value, int) and value > 0 else 0.0
-
-
-# Usage on a log scale per ecosystem: log10(value) / log10(cap), at most 1. A cap is the level of a
-# source's most used items (monthly downloads: npm ≈ 3·10⁹, PyPI ≈ 10⁹, crates ≈ 3·10⁷; stars ≈
-# 3·10⁵; Homebrew 30-day installs ≈ 5·10⁵; dependents ≈ 10⁵). The strongest evidence counts, so
-# missing data is no penalty and inflated npm downloads do not push a Go tool down.
-USAGE = 8  # with 4, 10k vs 100k stars (0.73 vs 0.91) was under 0.7 points, below the noise
-CAP = {"npm": 9.5, "pypi": 9.0, "cargo": 7.5, "stars": 5.5, "brew": 5.7, "dependents": 5.0}
-
-
-def usage(candidate: Candidate) -> float:
-    """Return the strongest usage evidence, 0-1: stars, downloads, dependents, Homebrew installs."""
-    signals = [
-        ("stars", candidate["stars"]),
-        (candidate.get("ecosystem") or "npm", candidate.get("monthly_downloads")),
-        ("dependents", candidate.get("dependents")),
-        ("brew", candidate.get("brew_installs")),
-    ]
-    return min(1.0, max(_log(value) / CAP.get(kind, CAP["npm"]) for kind, value in signals))
+def _take_later_row(kept: Candidate, later: Candidate) -> None:
+    """Add what a later list knows about the same tool: known values for "?" cells and recipes."""
+    fill(kept, later)
+    if later.get("recipes"):
+        merged = [*kept.get("recipes", []), *later["recipes"]]
+        kept["recipes"] = list(dict.fromkeys(merged))
 
 
 def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1.0) -> float:
@@ -232,7 +215,7 @@ def score(candidate: Candidate, term_groups: Groups, today: date, top: float = 1
     last = last_date(candidate)
     return (
         4 * share
-        + share * (USAGE * usage(candidate) + _log(candidate.get("awesome")))
+        + share * (USAGE_WEIGHT * usage(candidate) + log_scale(candidate.get("awesome")))
         + 1.5 * (len(source_names) - 1)
         + 8 * candidate.get("rrf", 0.0)
         + (last is not None and (today - last).days <= 365)
