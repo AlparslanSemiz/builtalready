@@ -145,7 +145,11 @@ def test_expand_records_models_and_the_table_line(askers):
     assert (
         "web (codex: 90 s was not enough" in row and json_view.build(s).get("models") == s["models"]
     )
-    only = {"candidates": [], "models": {"suggestion": "codex"}}  # nothing failed: no line
+    only = {
+        "candidates": [],
+        "unavailable": {},
+        "models": {"suggestion": "codex"},
+    }  # nothing failed: no line
     assert render.models(only) is None and "models" not in json_view.build(only)
 
 

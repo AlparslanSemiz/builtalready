@@ -2,6 +2,7 @@
 
 import functools
 
+from builtalready.core.failures import Side
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.infra import concurrency, errors, progress
 from builtalready.sources import enrich
@@ -27,4 +28,4 @@ def add_scorecard_and_packages(result: Result) -> None:
     try:
         names.result()
     except errors.ERRORS as error:
-        unavailable["packages/names"] = errors.reason_of(error)
+        unavailable[Side("packages", "names")] = errors.reason_of(error)

@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate, by_name
+from builtalready.core.failures import Failures, Side
 from builtalready.core.output_types import WebCandidate
 from builtalready.core.result import Result, drop_not_found, not_found
 from builtalready.core.selection import ranking
@@ -28,7 +29,7 @@ ENRICH_MAX = 15  # candidates whose missing measures are read
 README_MAX = 10  # READMEs read
 
 
-def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) -> list[str]:
+def enrich_all(candidates: dict[str, Candidate], unavailable: Failures) -> list[str]:
     """Fill the measures of GitHub repos that came from a list, HN or a package from the repo
     endpoint. A repo that GitHub does not find (HTTP status 404, not an error text) leaves the
     candidates whatever its source and is returned (`owner/name`, lower case; the note
@@ -51,7 +52,7 @@ def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) ->
         try:
             _take(candidate, candidate_rows.candidate_from_repo(read_json(answer.result())))
         except errors.ERRORS as error:
-            unavailable[f"repos/{candidate['name']}"] = errors.reason_of(error)
+            unavailable[Side("repos", candidate["name"])] = errors.reason_of(error)
             if is_not_found(error):
                 absent.append(candidate["name"].lower())
                 del candidates[candidate_key]
@@ -207,7 +208,7 @@ def moved_repos(
 def read_readmes(
     candidates: dict[str, Candidate],
     groups: Sequence[set[str]],
-    unavailable: dict[str, str],
+    unavailable: Failures,
 ) -> None:
     """Write the README intro to `readme_intro` for candidates that match in the README but lack
     some term in name, description and topics (the most starred `README_MAX`). The text is
@@ -235,7 +236,9 @@ def read_readmes(
         try:
             candidate["readme_intro"] = readme_text.readme_intro(answer.result())
         except errors.ERRORS as error:
-            unavailable[f"repos/{candidate['name']}/readme"] = errors.reason_of(error)[:120]
+            unavailable[Side("repos", f"{candidate['name']}/readme")] = errors.reason_of(error)[
+                :120
+            ]
 
 
 def _stars_descending(candidate: Candidate) -> int:

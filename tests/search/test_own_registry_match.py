@@ -12,6 +12,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Failures, Side
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order, neighbors, own_registry_match
 from builtalready.sources import enrich, remote_search
@@ -71,9 +72,9 @@ def test_a_used_up_quota_is_one_note_and_nothing_more_is_asked_until_its_end(mon
 
     end = time.time() + 900
     monkeypatch.setattr(remote_search, "fetch", fetch)
-    unavailable: dict[str, str] = {}
+    unavailable: Failures = {}
     ecosystems.add_package_facts(_repos(8), unavailable)
-    assert unavailable == {"ecosyste.ms/quota": ecosystems.QUOTA_NOTE}
+    assert unavailable == {Side("ecosyste.ms", "quota"): ecosystems.QUOTA_NOTE}
     count = len(asked)
     ecosystems.add_package_facts(_repos(8), unavailable)
     assert len(asked) == count and ecosystems.QUOTA["end"] == int(end)
@@ -115,7 +116,7 @@ def test_score_errors_are_per_candidate_and_at_least_one_score_counts_as_examine
     candidates, examined, unavailable = _repos(2), [], {}
     deps_dev.score_all(candidates, examined, unavailable)
     assert candidates[1]["scorecard"] == "7.5" and examined == ["deps.dev"]
-    assert list(unavailable) == ["deps.dev/o/r0"]  # a key with "/": the source did not fail
+    assert list(unavailable) == [Side("deps.dev", "o/r0")]  # the source did not fail
     monkeypatch.setattr(
         remote_search, "fetch", lambda *_a, **_k: (_ for _ in ()).throw(Unavailable("503"))
     )
@@ -286,4 +287,7 @@ def test_a_scorecard_that_fails_in_the_last_step_is_a_note_per_row(monkeypatch):
     monkeypatch.setattr(last_order.package_names, "add", lambda *_: None)
     result = {"candidates": _repos(2), "unavailable": {}}
     last_order._facts(result, [])
-    assert result["unavailable"] == {"deps.dev/o/r0": "timed out", "deps.dev/o/r1": "timed out"}
+    assert result["unavailable"] == {
+        Side("deps.dev", "o/r0"): "timed out",
+        Side("deps.dev", "o/r1"): "timed out",
+    }

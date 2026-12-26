@@ -7,6 +7,8 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.failures import Side
+from builtalready.core.result import ModelState
 from builtalready.core.texts import linked_tools, readme_text
 from builtalready.core.view import json_view, render
 from builtalready.infra import net
@@ -78,7 +80,7 @@ def test_scan_merges_and_makes_nothing_up(recorded_network):
     # the repo endpoint gave 404: the candidate leaves the list, the reason is written and the
     # table shows the count
     assert "JeongJaeSoon/agent-guard" not in candidates
-    assert "repos/JeongJaeSoon/agent-guard" in result["unavailable"]
+    assert Side("repos", "JeongJaeSoon/agent-guard") in result["unavailable"]
     assert "Candidates not found on GitHub (404), dropped: 1" in find.table(result)
     row = next(s for s in find.table(result).splitlines() if "| [Dicklesworthstone" in s)
     assert row.count("|") == len(render.COLUMNS) + 1  # the quality notes column holds
@@ -209,7 +211,13 @@ def test_ecosystem_data_decides_the_order_again(monkeypatch):
     ],
 )
 def test_a_search_without_a_judge_says_that_stated_conditions_were_not_checked(need, judge, stated):
-    base = {"query": need, "candidates": [], "unavailable": {}, "sources_checked": ["model"]}
+    base = {
+        "query": need,
+        "candidates": [],
+        "unavailable": {},
+        "sources_checked": ["model"],
+        "model_state": ModelState("answered"),
+    }
     result = pipeline._note_incompleteness(base | judge, need, {"used": [], "skipped": []})
     assert result.get("conditions_checked") is (False if stated else None)
     assert ("conditions_checked" in json_view.build(result)) is stated

@@ -8,6 +8,7 @@ used up, resets at HH:MM". The result is incomplete."""
 
 import time
 
+from builtalready.core.failures import source_of
 from builtalready.core.result import Result
 from builtalready.infra import github_quota
 from builtalready.infra.github_quota import USED_UP
@@ -65,7 +66,7 @@ def collapse_exhausted_notes(result: Result) -> None:
     `collapse_refused_quota_notes`."""
     exhausted = [
         name for name, note in result["unavailable"].items()
-        if not name.startswith("github-search") and is_exhausted(str(note))
+        if source_of(name) != "github-search" and is_exhausted(str(note))
     ]  # fmt: skip
     if not exhausted:
         return

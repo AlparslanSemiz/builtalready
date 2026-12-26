@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
+from builtalready.core.result import ModelState
 from builtalready.core.view import json_view, render
 from builtalready.llm import judge
 from tests.output_schema import PUBLISHED, problems
@@ -94,7 +95,7 @@ def test_what_a_reader_must_know_stands_before_the_candidates():
 
 def test_a_weak_list_says_so_before_the_candidates():
     part = [{"name": "o/a", "url": "https://github.com/o/a", "sources": ["x"], "match": "part"}]
-    result = _empty_result() | {"candidates": part, "model": "model unavailable: off (--no-model)"}
+    result = _empty_result() | {"candidates": part, "model_state": ModelState("off")}
     del result["judge"]
     first, second = render.hints(result)
     assert "No model took part" in first and "No candidate does the whole job" in second

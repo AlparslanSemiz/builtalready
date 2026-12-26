@@ -7,6 +7,7 @@ import time
 import pytest
 
 from builtalready.core import word_match
+from builtalready.core.failures import Side
 from builtalready.infra import net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline, scoring
@@ -83,7 +84,7 @@ def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypa
     s = pipeline.scan(QUERY, model=suggestion)
     assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] is None
     assert s["incomplete"] and "not enough values" in s["incomplete_reasons"][0]
-    note = s["unavailable"]["packages/names"]
+    note = s["unavailable"][Side("packages", "names")]
     assert note == "unexpected response format (ValueError: not enough values to unpack)"
 
 

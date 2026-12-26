@@ -23,8 +23,9 @@ from collections.abc import Callable, Iterator
 from pathlib import PureWindowsPath
 from typing import Any
 
+from builtalready.core.failures import Failures
 from builtalready.core.need import search_terms
-from builtalready.core.result import MODEL_UNAVAILABLE, Findings, drop_not_found, merge_notes
+from builtalready.core.result import Findings, drop_not_found, merge_notes, note_no_model
 from builtalready.core.selection import ranking
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
@@ -116,7 +117,8 @@ class Meter:
             return self._scan(text, False)
         suggestion = self._suggestion(text)
         if isinstance(suggestion, str):
-            empty: Findings = {**_empty({}), "model": suggestion}
+            empty = _empty({})
+            note_no_model(empty, "failed", suggestion)
             if mode not in BASELINE:  # product arm: the model state is counted
                 self.with_model[text] = empty
             return empty
@@ -179,7 +181,7 @@ class Meter:
                 family = self.model_answer["family"]
                 family[answer.family] = family.get(answer.family, 0) + 1
             except expansion.ModelUnavailable as error:
-                self.suggestions[text] = f"{MODEL_UNAVAILABLE}{error}"
+                self.suggestions[text] = str(error)
                 self.model_answer["failed"] += 1
         return self.suggestions[text]
 
@@ -212,7 +214,7 @@ class Meter:
         return result
 
 
-def _empty(unavailable: dict[str, str]) -> Findings:
+def _empty(unavailable: Failures) -> Findings:
     return {
         "candidates": [],
         "unavailable": unavailable,

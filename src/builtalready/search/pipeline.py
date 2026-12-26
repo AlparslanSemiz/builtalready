@@ -21,11 +21,11 @@ from typing import NamedTuple
 from builtalready.core.judgment import judging
 from builtalready.core.need import query_conditions
 from builtalready.core.result import (
-    MODEL_OFF,
-    MODEL_UNAVAILABLE,
     Result,
     incomplete_reasons,
+    model_answered,
     not_found,
+    note_no_model,
 )
 from builtalready.core.selection import name_guesses
 from builtalready.core.selection.ranking import demote_dead
@@ -90,18 +90,13 @@ def scan(
         depsdev = any(source["scanner"] == "depsdev" for source in sources)
         _search_the_web(result, mode.plan)
         _refresh_and_demote(result, datetime.now(UTC).date())
-        modelled = _model_answered(result)
+        modelled = model_answered(result)
         _add_extra_channels(result, mode, ahead)
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, depsdev)
         own_registry_match.mark(data, result)
         _list_made_up_names(result)
     return _note_incompleteness(result, query, budget)
-
-
-def _model_answered(result: Result) -> bool:
-    """Tell whether the model's queries and names went into this result."""
-    return "model" in result["sources_checked"]
 
 
 def _search_with_model_queries(
@@ -120,7 +115,7 @@ def _search_with_model_queries(
             result = expansion.expand(
                 query, search_variant, plan=plan._replace(on_query=ahead.start)
             )
-        if _model_answered(result):  # sub-queries were light: package facts once, on the union
+        if model_answered(result):  # sub-queries were light: package facts once, on the union
             hub_index.count_awesome_lists(result["candidates"])
             ecosystems.add_package_facts(result["candidates"], result["unavailable"])
         return result
@@ -128,7 +123,7 @@ def _search_with_model_queries(
         progress.progress(skipped)
     result = need_spec.without_model(query, search_variant, plan.given)
     if expansion.needs_model(query):
-        result["model"] = f"{MODEL_UNAVAILABLE}{MODEL_OFF} (--no-model)"
+        note_no_model(result, "off", "off (--no-model)")
     elif skipped:
         result["model"] = skipped
     return result
@@ -154,7 +149,7 @@ def _add_extra_channels(result: Result, mode: RunMode, ahead: prescan.Ahead) -> 
     semantic index into the list instead, if there is one."""
     progress.progress("channels: small and new tools")
     query = result["query"]
-    modelled = _model_answered(result)
+    modelled = model_answered(result)
     if not (modelled or mode.judged) and semantic.applies(query):
         semantic.fuse(result, query)
         result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
@@ -248,7 +243,7 @@ def _note_incompleteness(result: Result, query: str, budget: dict[str, list[str]
     github_allowance.collapse_exhausted_notes(result)
     # quota waits used up: one reason, not one per query
     github_allowance.collapse_refused_quota_notes(result)
-    if query_conditions.is_non_english(query) and not _model_answered(result):
+    if query_conditions.is_non_english(query) and not model_answered(result):
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
     if not _has_verdict(result) and _states_condition(result, query):

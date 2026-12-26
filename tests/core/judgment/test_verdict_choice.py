@@ -6,6 +6,7 @@ import pytest
 
 from builtalready.core.judgment import judged_order, judging, summary, verdict
 from builtalready.core.need import spec_rules
+from builtalready.core.result import ModelState
 from tests import factories
 
 SPEC = spec_rules.merge(
@@ -75,10 +76,10 @@ def test_stated_musts_decide_use_assumed_ones_do_not():
     assert [a["name"] for a in in_order] == ["u", "i", "k", "b", "v", "d", "e"]
 
 
-def _result(candidates, name_guess=None, examined=("github-search", "model"), unavailable=None):
+def _result(candidates, name_guess=None, answered=True, unavailable=None):
     return factories.result(
         *candidates,
-        sources_checked=list(examined),
+        model_state=ModelState("answered" if answered else "off"),
         unavailable=unavailable or {},
         name_guesses=name_guess or {"given": [], "found": []},
     )
@@ -157,7 +158,7 @@ def test_inconclusive_only_when_coverage_is_broken_one_gap_does_not_break_it():
     single = [("o/a", [check(1, "violated", "a markdown linter")])]
     cases = (
         (_result([candidate("o/a", TEXT)], unavailable={"npm": "429"}), (0, 0, 0)),
-        (_result([candidate("o/a", TEXT)], examined=("github-search",)), (0, 0, 0)),
+        (_result([candidate("o/a", TEXT)], answered=False), (0, 0, 0)),
         (_result([candidate("o/a", TEXT)]), (1, 0, 0)),
         (_result([candidate("o/a", TEXT), candidate("o/b")]), (0, 0, 0)),
     )
@@ -297,7 +298,12 @@ def test_a_tool_that_nobody_uses_is_never_a_plain_use():
     conditions = [{"kind": "job", "text": "backup", "origin": "stated"}]
     for stars, expected in ((1, "verify"), (40, "use")):
         tools = [_tool("o/a", stars)]
-        result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}
+        result = {
+            "candidates": tools,
+            "sources_checked": ["model"],
+            "model_state": ModelState("answered"),
+            "unavailable": {},
+        }
         judgment = verdict.Judgment({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
         judge = verdict.conclude(
             result, verdict.Context([(1, tools[0])], conditions, TODAY), judgment, []
@@ -316,7 +322,12 @@ def test_a_little_known_tool_whose_use_could_not_be_read_is_never_a_plain_use():
         ({"stars": 3, "awesome": 1}, "use"),
     ):
         tool = _tool("o/a", 0) | {"usage_unread": True} | facts
-        result = {"candidates": [tool], "sources_checked": ["model"], "unavailable": {}}
+        result = {
+            "candidates": [tool],
+            "sources_checked": ["model"],
+            "model_state": ModelState("answered"),
+            "unavailable": {},
+        }
         judgment = verdict.Judgment({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
         judge = verdict.conclude(
             result, verdict.Context([(1, tool)], conditions, TODAY), judgment, []
@@ -328,7 +339,12 @@ def test_a_little_known_tool_whose_use_could_not_be_read_is_never_a_plain_use():
 
 def test_use_becomes_verify_when_only_neglected_tools_fit():
     tools = [_tool("o/unused", 3), _tool("o/famous", 30_000)]
-    result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}
+    result = {
+        "candidates": tools,
+        "sources_checked": ["model"],
+        "model_state": ModelState("answered"),
+        "unavailable": {},
+    }
     states = {"o/unused": {1: "met", 2: "met"}, "o/famous": {1: "met", 2: "unknown"}}
     labels = {"o/unused": ("fit", 2), "o/famous": ("job_proven", 1)}
     pool = list(enumerate(tools, 1))

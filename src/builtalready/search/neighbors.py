@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures
 from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 from builtalready.infra import errors
@@ -29,7 +30,7 @@ class ScanNotes(NamedTuple):
     """What the scan of one query has noted so far; `scan_neighbors` adds to the first two."""
 
     examined: list[str]  # sources that answered
-    unavailable: dict[str, str]  # what failed -> why
+    unavailable: Failures  # what failed -> why
     absent: list[str]  # repositories that GitHub does not have
 
 

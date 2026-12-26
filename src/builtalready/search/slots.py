@@ -22,6 +22,7 @@ from typing import Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.failures import Failures
 from builtalready.core.need import search_terms
 from builtalready.core.output_types import Unverified
 from builtalready.core.result import Result
@@ -53,7 +54,7 @@ class Prepared(NamedTuple):
     lists: dict[str, list[Candidate]]
     selected: list[Candidate]
     unverified: list[Unverified]
-    notes: dict[str, str]
+    notes: Failures
     absent: list[str]
     alias: dict[str, set[str]]
     not_applicable: dict[str, str]

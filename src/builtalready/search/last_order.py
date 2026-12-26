@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.core.install import brew_search
 from builtalready.core.need import search_terms
 from builtalready.core.result import FIRST_ROWS, Result
@@ -55,7 +56,7 @@ def _facts(result: Result, before: list[Candidate]) -> None:
     after = result["candidates"]
     scored = _newcomers(deps_dev.first_repos(after), deps_dev.first_repos(before))
     named = _newcomers(after[: package_names.CHECKED], before[: package_names.CHECKED])
-    notes: dict[str, str] = {}  # a failure here does not make the whole source unavailable
+    notes: Failures = {}  # a failure here does not make the whole source unavailable
     answers = concurrency.run_concurrently(
         [
             functools.partial(deps_dev.score_all, scored, [], notes),
@@ -66,9 +67,9 @@ def _facts(result: Result, before: list[Candidate]) -> None:
         try:
             answer.result()
         except errors.ERRORS as error:
-            result["unavailable"]["packages/names"] = errors.reason_of(error)
+            result["unavailable"][Side("packages", "names")] = errors.reason_of(error)
     if reason := notes.pop("deps.dev", None):  # all of these rows failed, not the whole source
-        notes |= {f"deps.dev/{row['name']}": reason for row in scored}
+        notes |= {Side("deps.dev", row["name"]): reason for row in scored}
     result["unavailable"] |= notes
 
 

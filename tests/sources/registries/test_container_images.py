@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from builtalready.core.failures import Side
 from builtalready.infra import disk_cache, net, net_opener
 from builtalready.infra.net import Http, Unavailable
 from builtalready.sources import remote_search
@@ -149,8 +150,8 @@ def test_a_failing_registry_is_one_note_and_the_others_answer(registries, monkey
     readme = "docker run o/xtool\ndocker run o/xtool-web\ndocker run xtool/server\n"
     found, notes = _run(["o/xtool"], readme=readme + "docker run quay.io/o/xtool")
     assert [entry["name"] for entry in found[0] or []] == ["ghcr.io/o/xtool", "quay.io/o/xtool"]
-    assert list(notes) == ["images/docker hub"]
-    assert "429" in notes["images/docker hub"]
+    assert list(notes) == [Side("images", "docker hub")]
+    assert "429" in notes[Side("images", "docker hub")]
     assert sum("hub.docker.com" in url for url, _ in sent) == 1  # not asked again after a 429
 
 
@@ -186,7 +187,9 @@ def test_the_request_budget_is_per_call_and_says_what_it_skipped(registries, mon
     monkeypatch.setattr(container_images, "REQUESTS", 3)
     registries({})
     names = ["o/a1", "o/a2", "o/a3", "o/a4"]
-    assert _run(names)[1] == {"images/budget": "3 registry requests used: 1 images not checked"}
+    assert _run(names)[1] == {
+        Side("images", "budget"): "3 registry requests used: 1 images not checked"
+    }
     assert _run(["o/b1", "o/b2"])[1] == {}  # a new search has its own budget
 
 
@@ -195,7 +198,9 @@ def test_the_deadline_stops_the_step_and_says_so(registries):
     found, notes = _run(["o/xtool"], started=time.monotonic() - container_images.TIME)
     time.sleep(0.05)  # a check that went on after the deadline would have sent by now
     assert found == [None] and sent == []
-    assert notes == {"images/time": "stopped after 3 s: 1 images not checked, 1 READMEs not read"}
+    assert notes == {
+        Side("images", "time"): "stopped after 3 s: 1 images not checked, 1 READMEs not read"
+    }
 
 
 def test_the_step_is_off_unless_the_command_turns_it_on(registries):
@@ -232,7 +237,7 @@ def test_images_never_hold_up_the_package_names(registries, monkeypatch):
     package_names.add([candidate], notes)
     assert candidate["packages"] == [{"manager": "npm", "name": "xtool", "confirmed_by": "readme"}]
     assert candidate["images"] == [{"name": "ghcr.io/o/xtool", "confirmed_by": "owner"}]
-    assert list(notes) == ["images/docker hub"]
+    assert list(notes) == [Side("images", "docker hub")]
 
 
 class _Answer(urllib.response.addinfourl):
@@ -328,12 +333,14 @@ def test_compose_files_that_fail_or_come_late_are_noted_and_the_candidate_stays_
     failed = _late(Unavailable("GraphQL down"), 0)
     time.sleep(0.01)
     notes = container_images.add([candidate], failed, time.monotonic(), lambda _: "")
-    assert notes == {"images/compose": "compose files not read: GraphQL down"}
+    assert notes == {Side("images", "compose"): "compose files not read: GraphQL down"}
     assert not candidate[container_images.DONE]
     late = _late({"o/xtool": (False, [])}, container_images.TIME + 0.2)
     started = time.monotonic() - container_images.TIME + 0.6  # enough on a busy machine
     notes = container_images.add([candidate], late, started, lambda _: "")
-    assert notes == {"images/time": "stopped after 3 s: compose files and READMEs not read"}
+    assert notes == {
+        Side("images", "time"): "stopped after 3 s: compose files and READMEs not read"
+    }
     assert not candidate[container_images.DONE]  # the next step checks it again
     assert candidate["images"] == [{"name": "ghcr.io/o/xtool", "confirmed_by": "owner"}]
 
@@ -348,7 +355,7 @@ def test_a_readme_that_comes_late_is_noted(registries):
     candidate: dict[str, Any] = {"name": "o/xtool"}
     started = time.monotonic() - container_images.TIME + 0.6  # enough on a busy machine
     notes = container_images.add([candidate], _texts({"o/xtool": (False, [])}), started, readme)
-    assert notes == {"images/time": "stopped after 3 s: 1 READMEs not read"}
+    assert notes == {Side("images", "time"): "stopped after 3 s: 1 READMEs not read"}
     assert not candidate[container_images.DONE]
 
 
@@ -394,7 +401,9 @@ def test_compose_files_that_github_did_not_give_are_noted(registries, monkeypatc
     texts.set_result(container_images.repository_texts(["o/xtool"]))
     candidate: dict[str, Any] = {"name": "o/xtool"}
     notes = container_images.add([candidate], texts, time.monotonic(), lambda _: "")
-    assert notes == {"images/compose": "compose files not read, GitHub gave no answer: o/xtool"}
+    assert notes == {
+        Side("images", "compose"): "compose files not read, GitHub gave no answer: o/xtool"
+    }
     assert not candidate[container_images.DONE]  # the next step reads them again
 
 

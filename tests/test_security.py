@@ -11,6 +11,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Side
 from builtalready.core.texts import github_urls, linked_tools, package_records, recipe_text
 from builtalready.infra import json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
@@ -132,7 +133,7 @@ def test_footer_and_registry_rows_carry_no_escape_sequences():
     and a registry row are filtered too."""
     result = _result(
         [],
-        unavailable={f"repos/o/{OSC52}": f"x{OSC52}"},
+        unavailable={Side("repos", f"o/{OSC52}"): f"x{OSC52}"},
         not_applicable={f"npm{OSC52}": "y"},
         neighbors=[f"lint{OSC52}"],
         registry_matches=[

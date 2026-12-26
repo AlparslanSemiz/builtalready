@@ -6,6 +6,7 @@ import json
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.failures import Side
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.search import pipeline
@@ -61,15 +62,21 @@ def test_a_secondary_limit_or_another_error_does_not_count_as_an_exhausted_allow
     assert github_allowance.is_exhausted(QUOTA) and not github_allowance.is_exhausted(
         "You have exceeded a secondary rate limit"
     )
-    result = {"unavailable": {"repos/o/a": "HTTP 503"}}
+    result = {"unavailable": {Side("repos", "o/a"): "HTTP 503"}}
     github_allowance.collapse_exhausted_notes(result)
-    assert result == {"unavailable": {"repos/o/a": "HTTP 503"}}
+    assert result == {"unavailable": {Side("repos", "o/a"): "HTTP 503"}}
 
 
 def test_the_note_of_the_search_allowance_stays_next_to_the_one_reason(monkeypatch):
     """The search allowance is another one: it is back in a minute, not at the hour named."""
     monkeypatch.setattr(github_allowance, "STATE", {"remaining": 0, "reset": 0})
-    result = {"unavailable": {"github-search": QUOTA, "repos/o/a": QUOTA, "repos/o/b": QUOTA}}
+    result = {
+        "unavailable": {
+            "github-search": QUOTA,
+            Side("repos", "o/a"): QUOTA,
+            Side("repos", "o/b"): QUOTA,
+        }
+    }
     github_allowance.collapse_exhausted_notes(result)
     assert result["unavailable"] == {"github-search": QUOTA}
     assert len(result["extra_incomplete"]) == 1
