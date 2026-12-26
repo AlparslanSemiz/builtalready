@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [0.12.0] - 2026-12-26
 
+### Added
+- builtalready is open source under the MIT license.
+
 ### Changed
 - A repository with fewer than 50 stars and only one or two dependents counts as little used and stands after the used ones of
   its group: those are often the owner's own repositories. In 36 searches, 30 of them from real use, the first ten changed in 6

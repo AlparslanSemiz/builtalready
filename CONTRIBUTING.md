@@ -65,6 +65,10 @@ Repeat the search with `--json --all` and look for the tool:
 - **Claims need numbers.** A change to ranking, prompts or the judge needs a before/after measurement
   ([docs/evaluation.md](docs/evaluation.md)).
 
+## License of contributions
+
+What you contribute is published under the [MIT license](LICENSE) of the project.
+
 ## Versions
 
 `main` is always releasable. Add a line to `CHANGELOG.md` under "Unreleased" with every change a user can notice. A release

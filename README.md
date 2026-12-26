@@ -190,3 +190,8 @@ model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blo
 [Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [Testing](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/testing.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
 [Configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md) · [Data sources and licenses](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/data-sources.md) ·
 [Evaluation](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) · [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md)
+
+## License
+
+[MIT](https://github.com/AlparslanSemiz/builtalready/blob/main/LICENSE): use it, change it, share it; keep the copyright notice. Parts by others are in the
+[third-party notices](https://github.com/AlparslanSemiz/builtalready/blob/main/THIRD_PARTY_NOTICES.md).

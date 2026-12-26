@@ -15,7 +15,8 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Software Development",
 ]
-license-files = ["THIRD_PARTY_NOTICES.md"]
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
     "jsonschema>=4.26,<5",
     "tzdata>=2025.2; sys_platform == 'win32'",  # Windows has no time zone names ("resets 2:10pm (Europe/Istanbul)")
@@ -50,7 +51,7 @@ packages = ["src/builtalready"]
 "hooks/hooks.json" = "builtalready/data/plugin/hooks.json"
 
 [tool.hatch.build.targets.sdist]
-include = ["src/builtalready", "skills/builtalready/SKILL.md", "hooks/hooks.json", "README.md", "THIRD_PARTY_NOTICES.md"]
+include = ["src/builtalready", "skills/builtalready/SKILL.md", "hooks/hooks.json", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [dependency-groups]
 dev = [
