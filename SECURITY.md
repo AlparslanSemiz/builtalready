@@ -15,6 +15,8 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
   `.claude/skills/builtalready/SKILL.md` and `.claude/settings.json` in the project folder.
 - It keeps your searches and what you chose in a local file (`builtalready history`); the file is never sent.
   `BUILTALREADY_HISTORY=/dev/null` turns it off.
+- With the plugin, a hook looks whether a search was followed by a choice. It reads the end of the history and, when a
+  subagent stops, the calls in that subagent's transcript. The history keeps the session id for that. Neither is sent.
 - It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no
   such flag: there a link that exists when the file is opened is refused, but one put in place in the instant between
   that check and the opening would be followed.
@@ -50,9 +52,11 @@ error, so the token is only ever sent to ghcr.io.
 Candidate texts are untrusted and may try to instruct the model. Therefore:
 
 - The judge runs in an empty temporary directory and answers in a fixed JSON schema. Claude gets no tools. Codex starts without
-  your configuration (`--ignore-user-config`), so your MCP servers, plugins and hooks do not exist for it; a few built-in tools
-  cannot be switched off, so an answer is dropped if any tool ran.
+  your `config.toml` (`--ignore-user-config`), so your MCP servers, plugins and hooks do not exist for it; a few built-in tools
+  cannot be switched off, so an answer is dropped if any tool ran. Codex still adds your global `AGENTS.md`
+  (`~/.codex/AGENTS.md`), if you have one, to what it sends to OpenAI.
 - Private repositories that your `gh` login can see are never candidates: their names and texts go to no other service or model.
+  `gh` is always asked about github.com, also if you use a GitHub Enterprise server (`GH_HOST` is ignored).
 - Candidate texts are fenced with a random-looking marker derived from the text itself.
 - A condition counts as met only if the quoted words really occur in that candidate's own text; the verdict is computed
   by code, not taken from the model.
@@ -63,4 +67,5 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   shell switched off.
 - Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if robots.txt
   allows it. Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
-- Text from outside is stripped of control characters and Markdown syntax before it is printed.
+- Text from outside loses its control characters before it is printed; Markdown in it is escaped or removed in the tables and
+  lists, but stays in the JSON.

@@ -10,9 +10,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 ### Security
 - Private repositories that your `gh` login can see are never candidates. Before, GitHub could return one in a search, and its
   name went to ecosyste.ms and, with a model, into the prompt.
+- `gh` is always asked about github.com. Before, with a GitHub Enterprise login or `GH_HOST`, internal repositories of a company
+  could become candidates.
 - Codex starts without your own configuration, so the judge cannot reach your MCP servers, and an answer is dropped if a tool ran.
   A model or provider set in your Codex configuration is no longer used here.
 - Behind a proxy, links from READMEs to names of your own network are not opened either.
+- The documented install commands name a release instead of the newest `main`.
 - The files of a release carry a signed proof of the workflow run that built them (`gh attestation verify`).
 
 ### Fixed

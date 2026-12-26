@@ -208,7 +208,7 @@ def _access() -> dict[str, str]:
 def _gh_login() -> str:
     """Whether the installed `gh` is logged in."""
     try:
-        github_cli.gh("auth", "status", timeout=20, given="")
+        github_cli.gh("auth", "status", "--hostname", github_cli.HOST, timeout=20, given="")
     except ProcessError:
         return "not logged in (60 requests an hour)"
     except ProcessTimeout:

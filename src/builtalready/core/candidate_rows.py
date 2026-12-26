@@ -36,15 +36,16 @@ def is_tool_name(name: object) -> TypeGuard[str]:
 
 
 class PrivateRepositoryError(ValueError):
-    """A repository that only the user's GitHub login can see. It is no candidate: its name and
-    texts must not reach another service or a model."""
+    """A repository that only the user's GitHub login can see, or one of another GitHub server.
+    It is no candidate: its name and texts must not reach another service or a model."""
 
 
 def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     """Build a candidate row from a GitHub repository object; missing fields stay "?" (a REST
     object has no release date, `github_batch.rest_shape` adds `latest_release_at`). A
     malformed `full_name` (with `..`, say) raises `ValueError`: this is the only way a repository
-    name reaches an API path. A private repository raises `PrivateRepositoryError`."""
+    name reaches an API path. A private repository, or one that is not on github.com, raises
+    `PrivateRepositoryError`."""
     if repo.get("private"):
         raise PrivateRepositoryError("private repository")
     if not is_repo(name := repo.get("full_name")):
@@ -53,8 +54,10 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     description = _typed(repo.get("description"), str, "")
     stars = repo.get("stargazers_count")
     link = repo.get("html_url")
-    if not (isinstance(link, str) and link.startswith("https://github.com/")):
+    if not isinstance(link, str) or not link:
         link = f"https://github.com/{name}"
+    if not link.startswith("https://github.com/"):
+        raise PrivateRepositoryError("not on github.com")
     license_info = _typed(repo.get("license"), dict, {})
     return {
         "name": name,

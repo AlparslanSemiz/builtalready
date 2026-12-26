@@ -126,11 +126,12 @@ def test_gh_runs_without_its_telemetry_unless_the_user_set_it(monkeypatch, own, 
         monkeypatch.setenv("GH_TELEMETRY", own)
     monkeypatch.setenv("KEPT", "yes")  # the rest of the environment (login, proxy) passes
     real = github_cli.run
-    code = "import os; print(os.environ['GH_TELEMETRY'], os.environ['KEPT'])"
+    monkeypatch.setenv("GH_HOST", "github.company.example")  # its "public" is internal
+    code = "import os; print(*(os.environ[k] for k in ('GH_TELEMETRY', 'KEPT', 'GH_HOST')))"
     monkeypatch.setattr(
         github_cli, "run", lambda command, *rest: real([sys.executable, "-c", code], *rest)
     )
-    assert github_cli.gh("api", timeout=20).split() == [expected, "yes"]
+    assert github_cli.gh("api", timeout=20).split() == [expected, "yes", "github.com"]
 
 
 def test_shutting_down_closes_a_running_child_and_starts_no_new_one(monkeypatch):

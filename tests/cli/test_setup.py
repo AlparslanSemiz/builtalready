@@ -142,7 +142,7 @@ def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeyp
     monkeypatch.setattr(setup.process_tree, "find", lambda name: name)
     monkeypatch.setattr(setup.github_cli, "gh", lambda *args, **_: asked.append(args))
     assert setup._access()["gh"] == "logged in"
-    assert asked == [("auth", "status")]
+    assert asked == [("auth", "status", "--hostname", "github.com")]
 
 
 def test_status_measures_folders_in_folders_and_asks_gh_meanwhile(tmp_path, monkeypatch, capsys):
