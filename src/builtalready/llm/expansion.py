@@ -56,7 +56,8 @@ def suggest(
     ones (`calls.ask_family`: Codex, then Claude; a given `ask` replaces only the first family).
     If `given` is the caller's spec or True (default: `need_spec.is_enabled()`), the same call
     also returns the spec (schema `spec`, caller's spec in the prompt)."""
-    if given or (given is None and need_spec.is_enabled()):
+    with_spec = need_spec.is_enabled() if given is None else bool(given)
+    if with_spec:
         prompt = need_spec.build_prompt(query, given if isinstance(given, dict) else None)
         question = Question(f"spec{need_spec.VERSION}\n{prompt}", prompt, "spec")
     else:
@@ -210,9 +211,10 @@ def expand(
     else:
         result, suggestion = _original_and_suggestion(query, scan, ask, plan.suggestion)
     try:
-        suggested, note, family, failed = suggestion.result()
+        answer = suggestion.result()
     except ModelUnavailable as error:
         return _failed(result, str(error), plan.given)
+    suggested = answer.data
     if with_spec:
         suggested = need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
@@ -228,7 +230,7 @@ def expand(
     render.drop_not_found(result)  # also repos that only a sub-query found missing
     if with_spec:  # the judge also judges the model's own name guesses
         result["name_guesses"] = _for_judge(suggested["names"], names, checked)
-    _finish(result, extras, suggested, (len(names), note, family, failed))
+    _finish(result, extras, answer._replace(data=suggested), len(names))
     return result
 
 
@@ -257,12 +259,11 @@ def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Resul
     return result
 
 
-def _finish(
-    result: Result, extras: list[Result], suggested: dict, outcome: tuple[int, str, str, list[str]]
-) -> None:
+def _finish(result: Result, extras: list[Result], answer: Answer, found: int) -> None:
     """Neighbours of the sub-queries, the checked source, the model note with the answering
-    family, and `models` (skipped for a suggestion taken earlier: family unknown)."""
-    found, note, family, failed = outcome
+    family, and `models` (skipped for a suggestion taken earlier: family unknown). `answer.data`
+    is the suggestion as it was used; `found` counts the name guesses that resolved."""
+    suggested, note, family, failed = answer
     if family:
         routing.record(result, "suggestion", family, failed)
     family = family or "earlier answer"

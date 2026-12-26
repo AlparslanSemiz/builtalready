@@ -29,10 +29,8 @@ def claude_runner(
     ones (Bash, Edit, Write…) are refused without a sandbox: `SandboxError`, no model call."""
     profile, env = read_toml("sandbox.toml"), minimal_env()
     model = settings["model"]["default"]
-    permission, wrap = (
-        permission_settings(profile["common"]),
-        select_wrapper(profile, env.get("HOME", ""), web=web),
-    )
+    permission = permission_settings(profile["common"])
+    wrap = select_wrapper(profile, env.get("HOME", ""), web=web)
     runner = ClaudeRunner(
         model, Environment(directory, env), permission, measurement, wrap=wrap, **extra
     )

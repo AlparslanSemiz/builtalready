@@ -72,8 +72,12 @@ def deep(enabled: bool) -> str | None:
 def families(requested: str | None = None) -> tuple[str, ...]:
     """Families in order (`choice`): Codex then Claude for auto and both; a named family alone;
     empty if none (web off, or `BUILTALREADY_NO_MODEL`: the web search is a model call)."""
-    selected = "" if os.environ.get("BUILTALREADY_NO_MODEL") else choice(requested)
-    return AUTO if selected in ("auto", BOTH) else (selected,) if selected in ASKERS else ()
+    if os.environ.get("BUILTALREADY_NO_MODEL"):
+        return ()
+    selected = choice(requested)
+    if selected in ("auto", BOTH):
+        return AUTO
+    return (selected,) if selected in ASKERS else ()
 
 
 def build_prompt(need: str, spec: dict[str, Any] | None = None) -> str:
@@ -217,24 +221,28 @@ def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[
     verified, counts = web_verify.verify(
         web_candidates.merge(*(candidates for candidates, _ in in_order))
     )
-    state: dict[str, Any] = {
-        "call": len(in_order),
-        "model_s": 0.0,
-        "cache": 0,
-        "raw": 0,
-        "failed": dict(counts),
-    }
-    for _, info in in_order:
-        state["model_s"] += info["duration_s"]
-        state["cache"] += info["cache"]
-        state["raw"] += info["raw"]
-        for name, count in info["failed"].items():
-            state["failed"][name] = state["failed"].get(name, 0) + count
+    state = _totals([info for _, info in in_order], dict(counts))
     state["family"] = "+".join(sorted(ready))
     note = f"{state['family']}, " + ("concurrent" if len(ready) > 1 else "single call")
     note += f"; failed: {'; '.join(failed_family)}" if failed_family else ""
-    state["duration_s"], state["failed_family"] = round(time.monotonic() - start, 1), failed_family
+    state["duration_s"] = round(time.monotonic() - start, 1)
+    state["failed_family"] = failed_family
     return state | {"candidates": verified, "incomplete": False, "note": note}
+
+
+def _totals(infos: list[dict[str, Any]], dropped: dict[str, int]) -> dict[str, Any]:
+    """The counters of the calls added up; `failed` counts the dropped candidates by reason,
+    starting from those of the verification (`dropped`)."""
+    for info in infos:
+        for reason, count in info["failed"].items():
+            dropped[reason] = dropped.get(reason, 0) + count
+    return {
+        "call": len(infos),
+        "model_s": sum((info["duration_s"] for info in infos), 0.0),
+        "cache": sum(info["cache"] for info in infos),
+        "raw": sum(info["raw"] for info in infos),
+        "failed": dropped,
+    }
 
 
 def add(result: dict[str, Any], need: str, requested: str | None = None, off: bool = False) -> None:
@@ -247,27 +255,9 @@ def add(result: dict[str, Any], need: str, requested: str | None = None, off: bo
     try:
         web = generate(build_prompt(need, result.get("spec")), order, choice(requested) == BOTH)
     except WebUnavailable as error:
-        routing.record(result, "web", "-", [str(error)])
-        result["unavailable"]["web"] = str(error)
-        result["web"] = {
-            "family": None,
-            "candidates": [],
-            "note": f"unavailable ({error})",
-            "incomplete": True,
-        }
+        _note_unavailable(result, str(error))
         return
-    by_name = {candidate["name"].lower(): candidate for candidate in result["candidates"]}
-    for entry in web["candidates"]:
-        row = by_name.setdefault(entry["name"].lower(), entry["candidate"])
-        if "web" not in row["sources"]:
-            row["sources"].append("web")
-    ranked = ranking.rrf_order(
-        [
-            list(by_name)[: len(result["candidates"])],
-            [entry["name"].lower() for entry in web["candidates"]],
-        ]
-    )
-    result["candidates"] = [by_name[key] for key in ranked]
+    _fuse(result, web["candidates"])
     result["sources_checked"].append("web")
     routing.record(result, "web", web["family"], web["failed_family"])
     fields = ("name", "urls", "reason", "flag")
@@ -275,3 +265,31 @@ def add(result: dict[str, Any], need: str, requested: str | None = None, off: bo
     result["web"]["candidates"] = [
         {key: entry.get(key) for key in fields} for entry in web["candidates"]
     ]
+
+
+def _note_unavailable(result: dict[str, Any], reason: str) -> None:
+    """No family answered: say so in the result, which is incomplete then."""
+    routing.record(result, "web", "-", [reason])
+    result["unavailable"]["web"] = reason
+    result["web"] = {
+        "family": None,
+        "candidates": [],
+        "note": f"unavailable ({reason})",
+        "incomplete": True,
+    }
+
+
+def _fuse(result: dict[str, Any], found: list[dict[str, Any]]) -> None:
+    """RRF of the list and the web candidates; a tool in both keeps the row of the list."""
+    by_name = {candidate["name"].lower(): candidate for candidate in result["candidates"]}
+    for entry in found:
+        row = by_name.setdefault(entry["name"].lower(), entry["candidate"])
+        if "web" not in row["sources"]:
+            row["sources"].append("web")
+    ranked = ranking.rrf_order(
+        [
+            list(by_name)[: len(result["candidates"])],
+            [entry["name"].lower() for entry in found],
+        ]
+    )
+    result["candidates"] = [by_name[key] for key in ranked]

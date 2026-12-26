@@ -213,11 +213,8 @@ def cached(
         raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
-    ask = (
-        functools.partial(ask_codex, schema_name=question.schema)
-        if ask in (None, ask_codex)
-        else ask
-    )
+    if ask in (None, ask_codex):  # Codex needs the question's schema
+        ask = functools.partial(ask_codex, schema_name=question.schema)
     data = filter_rows(ask(question.prompt), question.schema)
     if _validator(question.schema)(data):
         raise ModelUnavailable("the answer does not match the schema")

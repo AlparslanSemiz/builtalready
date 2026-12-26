@@ -3,7 +3,7 @@ entries of your registry that match the query (the "In your registry" heading) a
 the ranking, the "in registry" mark, the quality note and the display license of every
 candidate. The order and the set of candidates do not change."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from builtalready.core.install.packages import advisory_note, package_note
@@ -56,37 +56,47 @@ def mark(data: registry.Registry, result: Result) -> None:
     names do not change."""
     state = registry.record_state(data)
     rows = {registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
-    first = [
-        candidate
-        for candidate in result["candidates"][: render.SHOWN]
-        if not _matching(candidate, state)
-    ]
-    for candidate, new_name in enrich.moved_repos(
-        [candidate for candidate in first if candidate.get("catalog_stale")]
-    ):
-        candidate["moved_to"] = new_name
-    today, seen = datetime.now(UTC).date(), {row["url"] for row in result["registry_matches"]}
+    _note_moves(result["candidates"][: render.SHOWN], state)
+    today = datetime.now(UTC).date()
+    seen = {row["url"] for row in result["registry_matches"]}
     for rank, candidate in enumerate(result["candidates"]):
         if candidate["license"] == "NOASSERTION" and candidate.get("package_license"):
             candidate["license"] = f"{candidate['package_license']} (package record)"
-        notes = (
-            quality_notes(candidate, today)
-            + advisory_note(candidate)
-            + package_note(candidate)
-            + catalog.catalog_note(candidate)
-            + needs.recipe_note(candidate)
-            + forge_home.notes(candidate)
-        )
-        if address := forge_home.home(candidate):
-            candidate["home"] = address
-        candidate["quality_notes"] = ", ".join(
-            notes + ([f"moved: {candidate['moved_to']}"] if candidate.get("moved_to") else [])
-        )
+        _add_notes(candidate, today)
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = state[key] if key else ""
         if key and rank < render.SHOWN and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])
+
+
+def _note_moves(shown: list[Candidate], state: dict[str, str]) -> None:
+    """`moved_to` for the shown candidates that have stale catalog data and do not match the
+    registry by their old name."""
+    stale = [
+        candidate
+        for candidate in shown
+        if not _matching(candidate, state) and candidate.get("catalog_stale")
+    ]
+    for candidate, new_name in enrich.moved_repos(stale):
+        candidate["moved_to"] = new_name
+
+
+def _add_notes(candidate: Candidate, today: date) -> None:
+    """`quality_notes` (and `home`, for a tool that lives on another forge)."""
+    notes = (
+        quality_notes(candidate, today)
+        + advisory_note(candidate)
+        + package_note(candidate)
+        + catalog.catalog_note(candidate)
+        + needs.recipe_note(candidate)
+        + forge_home.notes(candidate)
+    )
+    if address := forge_home.home(candidate):
+        candidate["home"] = address
+    if candidate.get("moved_to"):
+        notes = [*notes, f"moved: {candidate['moved_to']}"]
+    candidate["quality_notes"] = ", ".join(notes)
 
 
 def _matching(candidate: Candidate, state: dict[str, str]) -> list[str]:

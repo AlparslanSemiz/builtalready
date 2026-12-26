@@ -25,8 +25,10 @@ WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused
 
 
 def _ask(
-    result: dict[str, Any], conditions: list[spec_rules.Condition],
-    pool: list[tuple[int, dict[str, Any]]], ask: judge_calls.Asker | None,
+    result: dict[str, Any],
+    conditions: list[spec_rules.Condition],
+    pool: list[tuple[int, dict[str, Any]]],
+    ask: judge_calls.Asker | None,
 ) -> tuple[calls.Answer, str, str]:  # fmt: skip
     """The judge's answer, model and note; nobody is asked about an empty pool."""
     if not pool:
@@ -137,15 +139,24 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
         for item in outside
         if (candidate := checked.admitted.get(item.lower())) is not None
     }
-    for candidate in admitted.values():
-        # an old name: the repo is listed under its new one
-        if candidate["name"].lower() not in seen:
-            seen.add(candidate["name"].lower())
-            result["candidates"].append(candidate | {"sources": ["model"]})
-        if candidate["name"].lower() not in {item.lower() for item in found}:
-            found.append(candidate["name"])
+    _add_admitted(result, list(admitted.values()), found, seen)
     unread = sum(item.lower() not in checked.settled() for item in outside)
     return found, unread, len(outside) - len(admitted)
+
+
+def _add_admitted(
+    result: dict[str, Any], admitted: list[dict[str, Any]], found: list[str], seen: set[str]
+) -> None:
+    """Put the guesses that passed the live check into the candidates (`seen`: the lower-case
+    names that are there already) and into `found`."""
+    for candidate in admitted:
+        name = candidate["name"].lower()
+        # an old name: the repo is listed under its new one
+        if name not in seen:
+            seen.add(name)
+            result["candidates"].append(candidate | {"sources": ["model"]})
+        if name not in {item.lower() for item in found}:
+            found.append(candidate["name"])
 
 
 def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:

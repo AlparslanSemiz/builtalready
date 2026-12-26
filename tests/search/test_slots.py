@@ -286,7 +286,7 @@ def test_live_verification_is_at_most_four_per_query_and_the_first_round_is_conc
             blocker.wait()  # a sequential read would raise BrokenBarrierError
         raise Unavailable("gh", None, net.Http(502))
 
-    monkeypatch.setattr(slots.enrich.remote_search, "read_github", read)
+    monkeypatch.setattr(pipeline.remote_search, "read_github", read)
     result = _result(12)
     slots.add(result, "split pdf")
     assert len(call) == slots.TO_VERIFY and result["candidates"] == _result(12)["candidates"]

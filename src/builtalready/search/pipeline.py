@@ -1,13 +1,21 @@
-"""The search pipeline behind `builtalready "<need>"` (the command line is `cli.find`).
+"""One search, step by step (`scan`; the command line is `cli.find`).
 
-`scan` asks the keyless sources of `sources.toml` (`select_sources`, `scan_source`), enriches
-and ranks the candidates and, unless the model is off, expands the query with a model (a query
-of more than one word; `llm.expansion`). `--deep` adds the spec, web search by two model
-families and the judge (`llm.judge`). The ranking is not stars alone. Nothing is written to the
-repository and no shell runs; a source that fails becomes "unavailable" and no value is made
-up. The model gives the verdict."""
+1. Scan: your registry and the sources of `sources.toml`, enriched and ranked (`_scan`). Unless
+   the model is off, a query of more than one word also gets model queries and tool names, each
+   scanned or looked up and fused into the list (`llm.expansion`).
+2. Web search by two model families, when asked for (`llm.web_search`).
+3. Today's names and measures (`enrich.refresh`); dead tools move down.
+4. The extra channels: local files of small and new tools (`slots`, without a model `semantic`).
+5. The check against the need: the judge in a deep search (`llm.judge`), else the short
+   relevance check (`llm.relevance`).
+6. Scorecard and package names (`scoring`), then little-used rows last (`last_order`).
+7. Registry marks, names the model made up, counts and the reasons why it is incomplete.
+
+Nothing is written to the repository and no shell runs; a source that fails becomes
+"unavailable" and no value is made up."""
 
 import functools
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,11 +30,11 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
 from builtalready.llm import expansion, judge, need_spec, relevance, web_search
-from builtalready.search import last_order, prescan, registry_match, semantic, slots
+from builtalready.search import last_order, prescan, registry_match, scoring, semantic, slots
 from builtalready.sources import enrich, registry, remote_search
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import catalog, needs
-from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
+from builtalready.sources.registries import ecosystems, homebrew
 
 __all__ = ["REPO_NAME", "Unavailable"]  # tests and callers import them from here
 NON_ENGLISH_WARNING = (
@@ -34,6 +42,154 @@ NON_ENGLISH_WARNING = (
 )
 # output of `scan`: query, registry_matches, sources_checked, candidates, ... (goes to JSON)
 Result = dict[str, Any]
+
+
+def scan(
+    query: str, area: str | None = None, starred: bool = False, model: expansion.Model = True
+) -> Result:
+    """Registry first, then the external sources; a query of more than one word takes the model
+    path (`model`: on, off, a ready suggestion, or `expansion.ModelPlan` with the caller's spec;
+    the reason is written when it is off). Returns query, registry_matches, sources_checked,
+    unavailable, candidates, model, ... Inside one run the same network request goes out once."""
+    data, plan = registry.load(), expansion.ModelPlan.build(model)
+
+    def scan_one(variant: str) -> Result:
+        return _scan(data, variant, area, starred)
+
+    judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
+    # a quick search with the relevance check: the keyword channels read every query of the run
+    checked = not judged and relevance.is_enabled()
+    ahead = prescan.Ahead(plan.deep or not judged, query if checked else "")
+    with run_scope(), search_budget.record() as budget, ahead:
+        result = _search(query, scan_one, plan, ahead)
+        depsdev = any(source["scanner"] == "depsdev" for source in select_sources(data, area))
+        _verify(result, plan, ahead, depsdev)
+        registry_match.mark(data, result)
+        _unresolved(result)
+    return _finish(result, query, budget)
+
+
+def _search(
+    query: str,
+    scan_one: Callable[[str], Result],
+    plan: expansion.ModelPlan,
+    ahead: prescan.Ahead,
+) -> Result:
+    """Step 1: the list, with the model's queries and names unless the model is off or the query
+    is one word without a spec."""
+    judged = need_spec.is_enabled(plan.deep)
+    if not plan.off and (plan.given is not None or judged or expansion.needs_model(query)):
+        # the original query leaves a share of the search budget to the sub-queries
+        with search_budget.with_model(query):
+            result = expansion.expand(query, scan_one, plan=plan._replace(on_query=ahead.start))
+        if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
+            slots.local_list_counts(result["candidates"])
+            ecosystems.add(result["candidates"], result["unavailable"])
+        return result
+    result = need_spec.without_model(query, scan_one, plan.given)
+    if expansion.needs_model(query):
+        result["model"] = "model unavailable: off (--no-model)"
+    return result
+
+
+def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, depsdev: bool) -> None:
+    """Steps 2 to 6: web search, today's measures, extra channels, the check against the need,
+    Scorecard and package names (`depsdev`: is deps.dev among the sources?), last order."""
+    # `BUILTALREADY_WEB` or `--deep`; `--no-model` keeps the need away from the web models too
+    web_search.add(result, result["query"], None if plan.off else plan.web, plan.off)
+    enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
+    result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
+    judged = not plan.off and need_spec.is_enabled(plan.deep)
+    modelled = "model" in result["sources_checked"]
+    _add_channels(result, plan, ahead, judged)
+    if judged:
+        _judge(result, plan.deep)
+    elif modelled:
+        _check_relevance(result)
+    if depsdev:
+        scoring.add(result)
+    if not judged:  # only now are stars, downloads and package facts final
+        last_order.apply(result, depsdev)
+
+
+def _add_channels(
+    result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, judged: bool
+) -> None:
+    """Step 4: the extra channels take slots; a quick search without a model fuses the semantic
+    index into the list instead, if there is one."""
+    query = result["query"]
+    modelled = "model" in result["sources_checked"]
+    if not (modelled or judged) and semantic.applies(query):
+        semantic.fuse(result, query)
+        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
+        return
+    mode = "deep" if plan.deep else "pool" if judged else "check" if modelled else ""
+    early = ahead if modelled else None  # without a model answer nothing was started
+    slots.add(result, need_spec.channel_query(query, result), mode, early)
+
+
+def _judge(result: Result, deep: bool) -> None:
+    """Step 5 of a judged search. If the judge breaks, the list is kept and the result is
+    incomplete."""
+    enrich.refresh(result, pool_names(result))  # channel candidates added later show once
+    try:
+        judge.evaluate(result, deep=deep)
+    except errors.ERRORS as error:
+        result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
+
+
+def _check_relevance(result: Result) -> None:
+    """Step 5 of a quick search with a model: one short question about which candidates help."""
+    progress.progress("checking: which candidates do the job")
+    today = datetime.now(UTC).date()
+    relevance.sort(result, today)
+    enrich.refresh(result)  # candidates of the channels come with stale measures
+    result["candidates"] = demote_dead(result["candidates"], today)
+
+
+def _unresolved(result: Result) -> None:
+    """Unjudged search: the model's names that no candidate stands for, for the "unverified" line
+    (a judged search checks `owner/name` guesses on GitHub itself: `judge.name_guesses`)."""
+    if "judge" in result or not result.get("model_names"):
+        return
+    known = [*render.not_found(result), *(item["name"] for item in result.get("unverified", []))]
+    for candidate in result["candidates"]:
+        packages = [p["name"] for p in candidate.get("packages") or [] if p["confirmed_by"]]
+        known += [candidate["name"], *packages, *filter(None, [candidate.get("moved_to")])]
+    if names := name_guesses.unresolved(result["model_names"], known):
+        result["unresolved_names"] = names
+
+
+def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
+    """Search counts, GitHub allowance (one reason), the warning for a non-English query without a
+    model, whether stated conditions stayed unchecked, and the reasons why the result is
+    incomplete."""
+    if budget["used"] or budget["skipped"]:
+        result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
+    github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
+    github_allowance.quota_used_up(result)  # quota waits used up: one reason, not one per query
+    if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
+        # the dictionary is English
+        result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
+    spec = result.get("spec") or {}
+    stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
+    if "judge" not in result and stated:
+        result["conditions_checked"] = False
+    result["incomplete_reasons"] = render.incomplete_reasons(result)
+    result["incomplete"] = bool(result["incomplete_reasons"])
+    return result
+
+
+def pool_names(result: Result) -> list[str]:
+    """Names in the judge pool: the first `judging.POOL` candidates and the web, hub, channel and
+    found model names (the exact pool is built in `judge`)."""
+    web = (result.get("web") or {}).get("candidates", [])
+    extras = [web_candidate["name"] for web_candidate in web]
+    extras += [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
+    extras += (result.get("name_guesses") or {}).get("found", [])  # the judge takes them anywhere
+    return [candidate["name"] for candidate in result["candidates"][: judging.POOL]] + [
+        name for name in extras if isinstance(name, str)
+    ]
 
 
 def select_sources(data: registry.Registry, area: str | None = None) -> list[dict[str, Any]]:
@@ -67,151 +223,16 @@ def scan_source(source: dict[str, Any], query: str, unavailable: dict[str, str])
     return search_list(once(repr(("list", path)), lambda: github(path, raw=True)), query)
 
 
-def scan(
-    query: str, area: str | None = None, starred: bool = False, model: expansion.Model = True
-) -> Result:
-    """Registry first, then the external sources; a query of more than one word takes the model
-    path (`model`: on, off, a ready suggestion, or `expansion.ModelPlan` with the caller's spec;
-    the reason is written when it is off). Returns query, registry_matches, sources_checked,
-    unavailable, candidates, model, ... Inside one run the same network request goes out once."""
-    data, plan = registry.load(), expansion.ModelPlan.build(model)
-
-    def single(variant: str) -> Result:
-        return _scan(data, variant, area, starred)
-
-    judged = need_spec.is_enabled(plan.deep)  # the judge needs conditions, also for one word
-    # a quick search with the relevance check: the keyword channels read every query of the run
-    checked = not judged and relevance.is_enabled()
-    ahead = prescan.Ahead(plan.deep or not judged, query if checked else "")
-    with run_scope(), search_budget.record() as budget, ahead:
-        if not plan.off and (plan.given is not None or judged or expansion.needs_model(query)):
-            # the original query leaves a share of the search budget to the sub-queries
-            with search_budget.with_model(query):
-                result = expansion.expand(query, single, plan=plan._replace(on_query=ahead.start))
-            if "model" in result["sources_checked"]:  # sub-queries were light: once on the union
-                slots.local_list_counts(result["candidates"])
-                ecosystems.add(result["candidates"], result["unavailable"])
-        else:
-            result = need_spec.without_model(query, single, plan.given)
-            if expansion.needs_model(query):
-                result["model"] = "model unavailable: off (--no-model)"
-        sources = select_sources(data, area)
-        _verify(result, plan, ahead, any(source["scanner"] == "depsdev" for source in sources))
-        registry_match.mark(data, result)
-        _unresolved(result)
-    return _finish(result, query, budget)
-
-
-def _unresolved(result: Result) -> None:
-    """Unjudged search: the model's names that no candidate stands for, for the "unverified" line
-    (a judged search checks `owner/name` guesses on GitHub itself: `judge.name_guesses`)."""
-    if "judge" in result or not result.get("model_names"):
-        return
-    known = [*render.not_found(result), *(item["name"] for item in result.get("unverified", []))]
-    for candidate in result["candidates"]:
-        packages = [p["name"] for p in candidate.get("packages") or [] if p["confirmed_by"]]
-        known += [candidate["name"], *packages, *filter(None, [candidate.get("moved_to")])]
-    if names := name_guesses.unresolved(result["model_names"], known):
-        result["unresolved_names"] = names
-
-
-def _verify(result: Result, plan: expansion.ModelPlan, ahead: prescan.Ahead, depsdev: bool) -> None:
-    """The steps after the search: web search and judge (if asked for), today's measures, extra
-    channels, Scorecard and package names (`depsdev`: is deps.dev among the sources?)."""
-    query = result["query"]
-    # `BUILTALREADY_WEB` or `--deep`; `--no-model` keeps the need away from the web models too
-    web_search.add(result, query, None if plan.off else plan.web, plan.off)
-    enrich.refresh(result)  # today's name and metrics: a renamed repository shows once
-    result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
-    judged = not plan.off and need_spec.is_enabled(plan.deep)
-    modelled = "model" in result["sources_checked"]
-    if modelled or judged or not semantic.applies(query):
-        mode = "deep" if plan.deep else "pool" if judged else "check" if modelled else ""
-        early = ahead if modelled else None  # without a model answer nothing was started
-        slots.add(result, need_spec.channel_query(query, result), mode, early)
-    else:
-        semantic.fuse(result, query)
-        result["candidates"] = demote_dead(result["candidates"], datetime.now(UTC).date())
-    if judged:
-        enrich.refresh(result, pool_names(result))  # channel candidates added later show once
-        try:
-            judge.evaluate(result, deep=plan.deep)
-        except errors.ERRORS as error:  # the list is kept; the result is incomplete
-            result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
-    elif modelled:
-        progress.progress("checking: which candidates do the job")
-        today = datetime.now(UTC).date()
-        relevance.sort(result, today)
-        enrich.refresh(result)  # candidates of the channels come with stale measures
-        result["candidates"] = demote_dead(result["candidates"], today)
-    if depsdev:
-        _score(result)
-    if not judged:  # only now are stars, downloads and package facts final
-        last_order.apply(result, depsdev)
-
-
-def _score(result: Result) -> None:
-    """deps.dev facts for the final order: Scorecard and package names, at the same time. The
-    names that `registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
-    progress.progress("scoring: deps.dev, packages")
-    candidates, unavailable = result["candidates"], result["unavailable"]
-    stale = [tool for tool in candidates[: render.SHOWN] if tool.get("catalog_stale")]
-    scores, names, _ = concurrency.run_concurrently(
-        [
-            functools.partial(
-                deps_dev.score_all, candidates, result["sources_checked"], unavailable
-            ),
-            functools.partial(package_names.add, candidates, unavailable),
-            functools.partial(enrich.moved_repos, stale),
-        ]
-    )
-    scores.result()
-    try:
-        names.result()
-    except errors.ERRORS as error:
-        unavailable["packages/names"] = errors.reason_of(error)
-
-
-def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
-    """Search counts, GitHub allowance (one reason), the warning for a non-English query without a
-    model, whether stated conditions stayed unchecked, and the reasons why the result is
-    incomplete."""
-    if budget["used"] or budget["skipped"]:
-        result["searches"] = {"summary": search_budget.summary(budget), **budget}  # to JSON
-    github_allowance.process(result)  # allowance used up: one reason, not a note per candidate
-    github_allowance.quota_used_up(result)  # quota waits used up: one reason, not one per query
-    if query_conditions.is_non_english(query) and "model" not in result["sources_checked"]:
-        # the dictionary is English
-        result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
-    spec = result.get("spec") or {}
-    stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
-    if "judge" not in result and stated:
-        result["conditions_checked"] = False
-    result["incomplete_reasons"] = render.incomplete_reasons(result)
-    result["incomplete"] = bool(result["incomplete_reasons"])
-    return result
-
-
-def pool_names(result: Result) -> list[str]:
-    """Names in the judge pool: the first `judging.POOL` candidates and the web, hub, channel and
-    found model names (the exact pool is built in `judge`)."""
-    extras = [
-        web_candidate["name"] for web_candidate in (result.get("web") or {}).get("candidates", [])
-    ]
-    extras += [*result.get("hub_neighbors", []), *result.get("channel_pool", [])]
-    extras += (result.get("name_guesses") or {}).get("found", [])  # the judge takes them anywhere
-    return [candidate["name"] for candidate in result["candidates"][: judging.POOL]] + [
-        name for name in extras if isinstance(name, str)
-    ]
-
-
 def _from_sources(
     scanned: list[dict[str, Any]], query: str
 ) -> tuple[dict[str, Candidate], list[str], dict[str, str], dict[str, str]]:
     """Scan the sources concurrently and merge the results in source order (the output equals a
     sequential run): (candidates, examined, unavailable, not_applicable). The error of one
     source, even an unexpected one, drops only that source."""
-    candidates, examined, unavailable, not_applicable = {}, [], {}, {}
+    candidates: dict[str, Candidate] = {}
+    examined: list[str] = []
+    unavailable: dict[str, str] = {}
+    not_applicable: dict[str, str] = {}
     notes: list[dict[str, str]] = [{} for _ in scanned]
     futures = concurrency.run_concurrently(
         [
@@ -247,19 +268,16 @@ def _scan(data: dict[str, Any], query: str, area: str | None, starred: bool) -> 
     candidates, examined, unavailable, not_applicable = _from_sources(scanned, query)
     progress.progress(f"enriching: {len(candidates)} candidates")
     light = search_budget.is_light(query)  # a model sub-query only collects candidates
-    absent = (
-        []
-        if light and github_allowance.is_throttled()
-        else enrich.enrich_all(candidates, unavailable)
-    )
+    absent: list[str] = []
+    if not (light and github_allowance.is_throttled()):
+        absent = enrich.enrich_all(candidates, unavailable)
     catalog.fill_from_catalog(candidates, absent)
     groups, today = term_groups(query, remote_search.dictionary()), datetime.now(UTC).date()
     enrich.read_readmes({} if light else candidates, groups, unavailable)
-    neighbors = (
-        []
-        if light
-        else catalog.scan_neighbors(query, candidates, groups, (examined, unavailable, absent))
-    )
+    neighbors = []
+    if not light:
+        report = (examined, unavailable, absent)
+        neighbors = catalog.scan_neighbors(query, candidates, groups, report)
     in_order = rank_all(candidates.values(), groups, today)
     if not light and any(source["scanner"] == "ecosystems" for source in selected):
         slots.local_list_counts(in_order)

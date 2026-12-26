@@ -143,7 +143,8 @@ def _json(path: str) -> dict[str, Any]:
             payload = sys.stdin.buffer.read(JSON_MAX + 1)  # counts bytes, not characters
         else:
             file = Path(path)
-            if not stat.S_ISREG((info := file.stat()).st_mode) or info.st_size > JSON_MAX:
+            info = file.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > JSON_MAX:
                 raise ValueError("--spec-json must be a regular file of at most 64 KB")
             with file.open("rb") as f:
                 payload = f.read(JSON_MAX + 1)
@@ -183,10 +184,8 @@ def write(
     spec, failed = spec_rules.fit_within(spec, _limits())
     notes = [f"{failed} of the model's conditions dropped by the limit"] if failed else []
     if json_schema.validator("spec")(spec):
-        spec, notes = (
-            spec_rules.merge(None, given),
-            ["the merged spec did not match the schema; the model's part was dropped"],
-        )
+        spec = spec_rules.merge(None, given)
+        notes = ["the merged spec did not match the schema; the model's part was dropped"]
     job_stated = given is not None and spec_rules.is_given(given, "job")
     assumed = spec_rules.assumptions(spec, job_stated) + [
         {"field": "note", "text": note} for note in notes

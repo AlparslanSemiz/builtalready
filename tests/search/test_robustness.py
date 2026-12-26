@@ -16,7 +16,7 @@ from builtalready.core import parsing
 from builtalready.infra import concurrency, github_quota, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.llm import expansion
-from builtalready.search import pipeline
+from builtalready.search import pipeline, scoring
 from builtalready.sources import enrich, remote_search
 from tests.conftest import SOURCES
 
@@ -123,7 +123,7 @@ def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypa
     monkeypatch.setattr(pipeline.registry, "load", lambda: SOURCES)
     monkeypatch.setattr(pipeline.need_spec, "is_enabled", lambda *_: True)
     monkeypatch.setattr(pipeline.judge, "evaluate", crash)
-    monkeypatch.setattr(pipeline.package_names, "add", crash)
+    monkeypatch.setattr(scoring.package_names, "add", crash)
     suggestion = {"queries": [], "names": []}
     s = pipeline.scan(QUERY, model=suggestion)
     assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] is None

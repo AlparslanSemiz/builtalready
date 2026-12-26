@@ -2,7 +2,7 @@
 
 The single slot rule (`channels.QUOTA`: fresh catalog 1, hub index 2) puts candidates into the
 last places of the first 10 rows and leaves the first 3 alone. Only a candidate that is verified
-live enters a slot (by the rules of the product, `enrich`: a 404 drops it; the archived and stale
+live enters a slot (`live_check`: a 404 drops it; the archived and stale
 notes are made in `registry_match.mark`; a new name that the check returns is deduplicated
 again), or a row that is already further down moves up. At most `TO_VERIFY` live reads per
 query, concurrent within a round. A candidate that was examined but could not be verified
@@ -22,7 +22,7 @@ from builtalready.core.parsing import Candidate, empty_candidate, is_repo
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
-from builtalready.sources import enrich
+from builtalready.search.live_check import Verification
 from builtalready.sources.local import catalog, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
@@ -54,59 +54,6 @@ def identity(candidate: Candidate) -> str:
     return (
         candidate["name"].lower() if is_repo(candidate["name"]) else hub_text.key(candidate["url"])
     )
-
-
-class Verification:
-    """Live verification of one query (at most `max_` reads): old name (lower case) -> verified
-    candidate (name and link as GitHub returns them; `old_name` if it moved) or None (404,
-    unreadable or budget used up)."""
-
-    def __init__(self, limit: int = TO_VERIFY) -> None:
-        self.max_ = limit
-        self.result: dict[str, Candidate | None] = {}
-        self.unreadable: set[str] = set()
-        self.notes: dict[str, str] = {}
-        self.absent: list[str] = []
-        self.alias: dict[str, set[str]] = {}
-
-    def verify(self, candidates: list[Candidate]) -> None:
-        """Read the candidates within the budget concurrently (`enrich.enrich_all`); the rest
-        drops without being examined."""
-        remaining = max(0, self.max_ - len(self.result))
-        examined = {candidate["name"].lower(): candidate for candidate in candidates[:remaining]}
-        live = {old: candidate | {"stars": "?"} for old, candidate in examined.items()}
-        self.result |= dict.fromkeys((candidate["name"].lower() for candidate in candidates), None)
-        self.absent += enrich.enrich_all(live, self.notes)
-        for old, candidate in live.items():
-            if not isinstance(candidate["stars"], int):
-                self.unreadable.add(old)
-                continue
-            # live metrics came: the stale catalog value is not needed
-            candidate.pop("catalog", None)
-            if candidate["name"].lower() != old:
-                candidate["old_name"] = old
-                self.alias.setdefault(candidate["name"].lower(), set()).add(old)
-            self.result[old] = candidate
-
-    def verified_names(self) -> set[str]:
-        """Lower-case (new) names of the verified candidates."""
-        return {candidate["name"].lower() for candidate in self.result.values() if candidate}
-
-    def apply(self, candidates: list[Candidate], slot: bool, listed: set[str]) -> list[Candidate]:
-        """A channel list after verification: an examined candidate in its verified form or
-        dropped, the same name once. With `slot`, a non-GitHub candidate that is not in the
-        list drops too, because it cannot be verified."""
-        output, names = [], set()
-        for candidate in candidates:
-            examined = candidate["name"].lower() in self.result
-            verified = self.result[candidate["name"].lower()] if examined else candidate
-            unverifiable = (
-                slot and not is_repo(candidate["name"]) and candidate["name"].lower() not in listed
-            )
-            if verified and not unverifiable and verified["name"].lower() not in names:
-                names.add(verified["name"].lower())
-                output.append(verified)
-        return output
 
 
 def _select(
@@ -147,7 +94,8 @@ def prepare(
     product (only read). The lists of the other queries (`others`) only go to the pool."""
     found, not_applicable = scanned
     lists = _tagged(found)
-    listed, verification = {candidate["name"].lower() for candidate in candidates}, Verification()
+    listed = {candidate["name"].lower() for candidate in candidates}
+    verification = Verification(TO_VERIFY)
     top = {candidate["name"].lower() for candidate in candidates[: channels.FIRST]}
     selected = _select(top, listed, lists, verification)
     visible = _visible(lists, verification, {identity(candidate) for candidate in candidates})
@@ -196,8 +144,8 @@ def _visible(
     visible: dict[str, dict[str, str]] = {}
     for candidates in lists.values():
         examined = [
-            i
-            for i, candidate in enumerate(candidates)
+            position
+            for position, candidate in enumerate(candidates)
             if candidate["name"].lower() in verification.result
         ]
         for candidate in candidates[: examined[-1] + 1] if examined else []:
@@ -277,7 +225,8 @@ def add_neighbors(result: dict[str, Any]) -> None:
     (`hub_neighbors`). Nothing happens when the index is off or broken."""
     if not hub_index.is_enabled():
         return
-    listed, added = {candidate["name"].lower() for candidate in result["candidates"]}, []
+    listed = {candidate["name"].lower() for candidate in result["candidates"]}
+    added = []
     try:
         for leading in result["candidates"][:NEIGHBORS_OF_TOP]:
             tool = leading["name"] if is_repo(leading["name"]) else leading["url"]

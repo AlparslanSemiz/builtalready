@@ -16,7 +16,6 @@ from builtalready.llm import calls, routing
 VERSION, TIMEOUT = "2", 90
 ADAPTER, MODEL = "BUILTALREADY_JUDGE_FAMILY", "BUILTALREADY_JUDGE_MODEL"
 Asker = Callable[[str], dict]
-OPPOSITE = routing.OPPOSITE
 SEARCHER = "codex"  # first family of the suggestion step (the searcher if unknown)
 
 
@@ -26,7 +25,9 @@ def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     then the other. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or sonnet."""
     choice = os.environ.get(ADAPTER)
     families = (
-        (choice,) if choice in OPPOSITE else routing.in_order("judge", set(searcher) or {SEARCHER})
+        (choice,)
+        if choice in routing.OPPOSITE
+        else routing.in_order("judge", set(searcher) or {SEARCHER})
     )
     return families, os.environ.get(MODEL) or "sonnet"
 
@@ -37,7 +38,7 @@ def searchers(result: dict[str, Any]) -> set[str]:
     if web := (result.get("web") or {}).get("family"):
         return set(web.split("+"))
     suggestion = (result.get("models") or {}).get("suggestion")
-    return {suggestion if suggestion in OPPOSITE else SEARCHER}
+    return {suggestion if suggestion in routing.OPPOSITE else SEARCHER}
 
 
 def _model(family: str, model: str) -> str:
@@ -83,21 +84,29 @@ def _ask_twice(
     """The answers and the failure notes of all chunks, asked together. If some answered and some
     failed, the failure usually passes (an overloaded server): those are asked once more, except
     after a used-up time box."""
+    answers, failed, again = _ask_together(prompts, chunk)
+    if answers and again:
+        more, more_failed, _ = _ask_together(again, chunk)
+        answers, failed = answers + more, failed + more_failed
+    return answers, failed
+
+
+def _ask_together(
+    prompts: list[str], chunk: Callable[[str], calls.Answer]
+) -> tuple[list[calls.Answer], list[str], list[str]]:
+    """One round: (answers, failure notes, prompts worth asking again)."""
     answers: list[calls.Answer] = []
     failed: list[str] = []
-    for _ in range(2):
-        futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
-        again = []
-        for text, future in zip(prompts, futures, strict=True):
-            try:
-                answers.append(future.result())
-            except calls.ModelUnavailable as error:
-                failed.append(str(error))
-                again += [text] * ("time box" not in str(error))
-        prompts = again
-        if not answers or not prompts:
-            break
-    return answers, failed
+    again: list[str] = []
+    futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
+    for text, future in zip(prompts, futures, strict=True):
+        try:
+            answers.append(future.result())
+        except calls.ModelUnavailable as error:
+            failed.append(str(error))
+            if "time box" not in str(error):
+                again.append(text)
+    return answers, failed, again
 
 
 def _question(prompt: str, family: str, model: str) -> calls.Question:

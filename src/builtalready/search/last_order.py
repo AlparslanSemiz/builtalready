@@ -20,7 +20,7 @@ TOP = 10  # the rows a reader sees first
 
 def apply(result: Result, depsdev: bool) -> None:
     """Little-used rows last inside their group (`use_order`). A row that this moves up into the
-    first rows gets the facts that `pipeline._score` gave the rows there (Scorecard, packages,
+    first rows gets the facts that `scoring.add` gave the rows there (Scorecard, packages,
     images); rows that were there already are not asked again. Then a formula's own row leaves
     when a repository row installs with it (`packages.one_row`, which needs the final packages);
     a row that this moves up gets the facts too, and the join looks again. Only rows that are

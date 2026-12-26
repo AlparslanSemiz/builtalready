@@ -51,10 +51,8 @@ def _list(query: str, path: pathlib.Path | None) -> list[Candidate]:
     (`small_tool_score`; recency counts from the day the file froze or its last snapshot).
     A missing or broken file gives an empty list."""
     dictionary = remote_search.dictionary()
-    language, groups = (
-        ranking.parse_terms(query, dictionary)[1],
-        ranking.term_groups(query, dictionary),
-    )
+    language = ranking.parse_terms(query, dictionary)[1]
+    groups = ranking.term_groups(query, dictionary)
     try:
         candidates = catalog.search_catalog(groups, language, path, catalog.STARLESS)
     except NotApplicable:
@@ -163,14 +161,9 @@ def into_pool(
     `not_found` may come back here; `enrich.refresh`, which follows, takes it out again."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
-    listed, in_pool = {candidate["name"].lower() for candidate in result["candidates"]}, set(main)
-    extras: list[Candidate] = []
-    for channel, candidates in lists.items():
-        new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
-        new = new[: share.get(channel, POOL_PER_CHANNEL)]
-        in_pool |= {candidate["name"].lower() for candidate in new}
-        extras += new
-    extras = extras[:most]
+    listed = {candidate["name"].lower() for candidate in result["candidates"]}
+    in_pool = set(main)
+    extras = _new_to_pool(lists, share, in_pool)[:most]
     more = _from_others(others, main, in_pool)[: most - len(extras)]
     result["candidates"] += [
         candidate | {"sources": [*candidate["sources"], LABEL]}
@@ -181,6 +174,20 @@ def into_pool(
         result["channel_pool"] = [candidate["name"] for candidate in extras]
     if more:
         result["channel_others"] = [candidate["name"] for candidate in more]
+
+
+def _new_to_pool(
+    lists: dict[str, list[Candidate]], share: dict[str, int], in_pool: set[str]
+) -> list[Candidate]:
+    """Channel by channel, the first candidates that are not in the pool yet (`share`, else
+    `POOL_PER_CHANNEL` of a channel); their names are added to `in_pool`."""
+    extras: list[Candidate] = []
+    for channel, candidates in lists.items():
+        new = [candidate for candidate in candidates if candidate["name"].lower() not in in_pool]
+        new = new[: share.get(channel, POOL_PER_CHANNEL)]
+        in_pool |= {candidate["name"].lower() for candidate in new}
+        extras += new
+    return extras
 
 
 def _from_others(

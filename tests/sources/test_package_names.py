@@ -325,7 +325,7 @@ def test_a_copy_does_not_get_the_package_of_the_project_on_gitlab(world, owner, 
 
 
 def test_the_package_step_of_a_judged_search_adds_no_formula_from_a_source_package(world):
-    """A judged search reads packages (`pipeline._score`, `judge._risk`) but has no last order:
+    """A judged search reads packages (`scoring.add`, `judge._risk`) but has no last order:
     there the repository row must not show the formula whose own row stays."""
     world({"package.json": '{"name": "likec4"}'}, "", _registry({"npm/likec4": "o/a"}),
           [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip

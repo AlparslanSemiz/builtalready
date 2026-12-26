@@ -96,25 +96,45 @@ def paired[T](
     provided: Callable[[T], bool] | None = None,
 ) -> tuple[dict[str, T], list[str]]:
     """Run the families at once (full ones skipped, probes and `provided` as in `attempt`): the
-    answers and the failure notes, in family order. All are awaited, but after `LATENESS` s
-    with an answer ready, the process groups of the unfinished ones are stopped (`cancel`) and
-    noted as dropped."""
-    turns = {family: limits.claim(family) for family in families}
-    failed = {family: note for family, (note, _) in turns.items() if note is not None}
-    working = [family for family in families if family not in failed]
-    tokens = {family: threading.Event() for family in working}
+    answers and the failure notes, in family order."""
+    failed: dict[str, str] = {}
+    probes: dict[str, limits.Marker | None] = {}
+    working: list[str] = []
+    for family in families:
+        note, probes[family] = limits.claim(family)
+        if note is None:
+            working.append(family)
+        else:
+            failed[family] = note
+    ready = _race(working, invoke, error_type, failed)
+    for family, answer in ready.items():
+        if (probe := probes[family]) and (provided is None or provided(answer)):
+            limits.lift(family, probe)  # the probe answered
+    return ready, [f"{family}: {failed[family]}" for family in families if family in failed]
+
+
+def _race[T](
+    families: list[str],
+    invoke: Callable[[str], T],
+    error_type: type[Exception],
+    failed: dict[str, str],
+) -> dict[str, T]:  # fmt: skip
+    """The answers of the families, asked at once; failure notes go into `failed`. All are
+    awaited, but after `LATENESS` s with an answer ready, the process groups of the unfinished
+    ones are stopped (`cancel`) and noted as dropped."""
+    tokens = {family: threading.Event() for family in families}
     ready: dict[str, T] = {}
-    with concurrency.pool(len(working)) as pool:
+    with concurrency.pool(len(families)) as pool:
         futures = {
-            pool.submit(_with_token, tokens[family], invoke, family): family for family in working
+            pool.submit(_with_token, tokens[family], invoke, family): family for family in families
         }
         for call in _wait(set(futures), ready, time.monotonic() + LATENESS):
             try:
                 ready[futures[call]] = call.result()
-            except (error_type, *errors.INTERNAL_ERRORS) as error:
-                failed[futures[call]] = (
-                    str(error) if isinstance(error, error_type) else errors.reason_of(error)
-                )
+            except error_type as error:
+                failed[futures[call]] = str(error)
+            except errors.INTERNAL_ERRORS as error:
+                failed[futures[call]] = errors.reason_of(error)
         for call, family in futures.items():
             if family in ready or family in failed:
                 continue
@@ -123,10 +143,7 @@ def paired[T](
                 continue
             cancel(tokens[family])
             failed[family] = f"{LATENESS} s was not enough, dropped"
-    for family, answer in ready.items():
-        if (probe := turns[family][1]) and (provided is None or provided(answer)):
-            limits.lift(family, probe)  # the probe answered
-    return ready, [f"{family}: {failed[family]}" for family in families if family in failed]
+    return ready
 
 
 def _wait[T](pending: set[Future[T]], ready: dict[str, T], deadline: float) -> Iterator[Future[T]]:

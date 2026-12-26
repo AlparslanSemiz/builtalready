@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from builtalready.llm import calls, need_spec, relevance
-from builtalready.search import pipeline
+from builtalready.search import pipeline, scoring
 
 TODAY = date(2026, 12, 17)
 
@@ -164,13 +164,13 @@ def test_rows_moved_up_by_the_last_order_get_the_facts_of_the_first_rows_once(
     scored: list[str] = []
 
     def names(candidates, _unavailable):
-        for candidate in candidates[: pipeline.package_names.CHECKED]:
+        for candidate in candidates[: scoring.package_names.CHECKED]:
             named.append(candidate["name"])
             candidate["packages"] = []
 
     monkeypatch.setattr(calls, "asker", lambda *_: ask)
-    monkeypatch.setattr(pipeline.package_names, "add", names)
-    monkeypatch.setattr(pipeline.deps_dev, "scorecard", lambda name: scored.append(name) or "7.0")
+    monkeypatch.setattr(scoring.package_names, "add", names)
+    monkeypatch.setattr(scoring.deps_dev, "scorecard", lambda name: scored.append(name) or "7.0")
     suggestion = {"queries": ["meeting scheduler"], "names": []}
     found = pipeline.scan("book meetings", model=suggestion)["candidates"]
     assert [c["name"] for c in found[:8]] == [f"o/{name}" for name, _ in used]
