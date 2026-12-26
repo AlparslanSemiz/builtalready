@@ -56,3 +56,10 @@ def test_only_some_established_tools_pass_a_neglected_one_that_fits():
     places = [(judged_order.RANK["fit"], 1)] + [(judged_order.RANK["job_proven"], 0)] * count
     moved = judged_order._established_first(ranked, places, date(2026, 12, 17))
     assert moved.index(ranked[0]) == judged_order.ESTABLISHED
+
+
+def test_an_eliminated_tool_is_last_even_behind_those_that_nobody_judged():
+    """A renamed tool may no longer be found in the pool by its name."""
+    tools = [factories.candidate("o/out"), factories.candidate("o/unasked")]
+    ranked = judged_order.rank_all(tools, {"o/out": ("eliminated", 0)}, set(), date(2026, 12, 16))
+    assert [tool["name"] for tool in ranked] == ["o/unasked", "o/out"]

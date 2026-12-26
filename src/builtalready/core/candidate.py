@@ -83,7 +83,9 @@ class Candidate(TextRow):
     ecosystem: NotRequired[Manager]
     # of a month; None: the registry gives none
     monthly_downloads: NotRequired[int | None]
-    total_downloads: NotRequired[int | None]  # crates.io counts in total, not per month
+    # crates.io counts in total, not per month: a sign of use, but never compared with a monthly
+    # count (`use_order`, `usage_level`)
+    total_downloads: NotRequired[int | None]
     dependents: NotRequired[int | None]  # repositories that depend on the package
     usage_unread: NotRequired[bool]  # internal: the package facts could not be read (`ecosystems`)
     # (name, latest version) of the most downloaded package (`ecosyste.ms`)

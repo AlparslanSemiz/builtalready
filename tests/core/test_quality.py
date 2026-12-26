@@ -39,10 +39,12 @@ def test_each_sign_gives_its_own_warning(fields, note, neglected):
         {"stars": 20},
         {"stars": "?"},
         {"stars": 3, "dependents": 1},
+        {"stars": 3, "total_downloads": 5_000_000},
         {"license": "?"},
     ],
     ids=["good", "not yet two years", "a release counts", "20 stars", "stars unknown",
-         "few stars but used", "license unknown"],
+         "few stars but used", "a crate",
+         "license unknown"],
 )  # fmt: skip
 def test_unknown_or_sufficient_measures_give_no_warning(fields):
     assert quality.quality_notes(candidate(**GOOD | fields), TODAY) == []
@@ -91,3 +93,13 @@ def test_use_that_could_not_be_read_is_not_called_no_use():
     assert quality.quality_notes(unread, TODAY) == [] and not is_little_used(unread)
     known = unread | {"dependents": 0}  # another source gave the count
     assert quality.quality_notes(known, TODAY) == ["no sign of use"] and is_little_used(known)
+
+
+@pytest.mark.parametrize(
+    ("measure", "least"),
+    [("stars", 1000), ("monthly_downloads", 20_000), ("dependents", 100), ("awesome", 3)],
+)
+def test_a_tool_is_established_from_its_limit_on(measure, least):
+    tool = GOOD | {"stars": 50}
+    assert quality.is_established(candidate(**tool | {measure: least}), TODAY)
+    assert not quality.is_established(candidate(**tool | {measure: least - 1}), TODAY)

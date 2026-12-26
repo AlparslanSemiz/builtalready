@@ -164,8 +164,8 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
     "search",
     [
         remote_search.search_hn,
-        functools.partial(remote_search.search_packages, record="npm"),
-        functools.partial(remote_search.search_packages, record="crates"),
+        functools.partial(remote_search.search_packages, scanner="npm"),
+        functools.partial(remote_search.search_packages, scanner="crates"),
         functools.partial(remote_search.search_neighbors, topic="markdown"),
         remote_search.search_github,
     ],

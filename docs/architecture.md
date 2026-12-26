@@ -57,8 +57,10 @@ Take `--starred` as the example:
 An option that **hides tools** by a measure (at most so many stars, say) cannot filter once: measures are renewed on the way, and
 some rows come late. Filter `result["candidates"]` in `search/pipeline.py`
 
-- before a model is asked: in `_judge` after `enrich.refresh`, and in `_check_relevance` before `relevance.sort`;
-- at the end, after `_score_and_order`: it reads rows that moved up live, so their measures may have changed.
+- before a model is asked, and only with today's measures (a row from a catalog can have old ones): in `_judge` after
+  `enrich.refresh`; in `_check_relevance` before `relevance.sort`, after an `enrich.refresh` of the names in `relevance.pool`;
+- before `_score_and_order`: only the first rows get a Scorecard and package names, and hidden rows would use up those places;
+- after `_score_and_order`: it reads rows that moved up live, so their measures may have changed.
 
 Two other places name tools: `_list_made_up_names` would list a hidden one as unverified (add its name to `known`), and the web
 finds in `result["web"]["candidates"]` have no measures, so filter them by the names of the hidden rows.
@@ -86,6 +88,21 @@ Finding tools on GitLab, for example, is not one more source: a name `owner/name
 decides it), and such a row is read there. The row needs its forge first, then a reader of its measures next to `sources/enrich.py`.
 Please open an issue before you start; [ROADMAP.md](../ROADMAP.md) says when it is worth it.
 
+### Adding a source that is searched
+
+1. Its entry in `data/sources.toml`. An awesome list needs nothing else: `scanner = "awesome"`.
+2. A package registry: a record in `PACKAGE_SEARCHES` of `sources/remote_search.py`, by the name of its `scanner`, and the
+   function that turns one item into a row in `core/texts/package_records.py`. Anything else: a function in
+   `sources/remote_search.py` and its line in `search/one_query.py search_source`. A failure raises `Unavailable`; an answer in
+   another shape is a failure too (`net.read_list`).
+3. The tests: the source in `SOURCES` of `tests/conftest.py` and one tool that it finds in `tests/fake_web.py` (`FOUND`, `_answer`,
+   `NOTHING`), and a piece of its address in `FAILING` of `tests/search/test_source_failures.py`, which lets it fail alone.
+4. The documents, as the query goes to a new place: the first row in "What it sends" of `SECURITY.md`, "What leaves your machine"
+   in the README, "Addresses" in `docs/data-sources.md`, the diagram below, and a changelog line.
+
+`tests/search/test_source_places.py` fails until these lists and both privacy texts name the source. Then measure whether it
+finds what the others miss: [evaluation.md](evaluation.md).
+
 ### Adding a package registry
 
 1. Its name: `Manager` in `core/output_types.py` and `data/schemas/output.json`. Take the name that ecosyste.ms and deps.dev use
@@ -96,7 +113,7 @@ Please open an issue before you start; [ROADMAP.md](../ROADMAP.md) says when it 
    take a place from another registry.
 3. Only if deps.dev does not know it: a reader in `sources/registries/registry_records.py`, which says whether the package points
    back to the repository.
-4. Only if it finds tools that GitHub does not: searching in it, in `data/sources.toml` and `sources/remote_search.py`.
+4. Only if it finds tools that GitHub does not: searching in it, see "Adding a source that is searched".
 5. The documents: "Packages" in `docs/json-output.md`, "Addresses" in `docs/data-sources.md`, and `SECURITY.md` for what is sent
    to it.
 

@@ -19,6 +19,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Web finds that could not be checked (GitHub refused, say) are named, and too many of them make the result incomplete. Before,
   they vanished and the result could say that there is no such tool.
 - A small tool whose downloads could not be read is no longer marked `no sign of use` and moved down: unknown is not unused.
+- A crate with few stars but many downloads in total is no longer marked `no sign of use`.
 - `slugify` on PyPI and `slugify` on npm are two web finds; the second one was lost. Two packages of one name in npm and
   crates.io no longer mix their descriptions.
 - `full_readme` is true only if the full README was really read.

@@ -246,7 +246,7 @@ def test_a_topic_that_the_first_candidates_share_is_searched_too(web):
 
 
 def test_a_list_whose_address_is_no_repository_is_named_and_not_read(monkeypatch, recorded_network):
-    source = {"name": "my-list", "url": "https://example.com/list", "scanner": "list"}
+    source = {"name": "my-list", "url": "https://example.com/list", "scanner": "awesome"}
     monkeypatch.setattr(one_query, "select_sources", lambda *_: [source])
     result = pipeline.scan(QUERY, model=False)
     assert "not a GitHub repository" in result["unavailable"]["my-list"]

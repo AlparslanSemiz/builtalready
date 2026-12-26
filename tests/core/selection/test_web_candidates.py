@@ -72,3 +72,10 @@ def test_one_name_in_two_registries_is_two_tools():
     found, _ = web_candidates.parse(data)
     assert [tool["record"] for tool in found] == ["pypi", "npm"]
     assert len(web_candidates.merge(found[:1], found[1:])) == 2
+
+
+def test_a_tool_named_twice_in_one_answer_keeps_every_address():
+    first, second = "https://a.example", "https://b.example"
+    named = [_candidate("o/a", urls=(first,)), _candidate("O/A", urls=(second, first))]
+    (tool,), _ = web_candidates.parse({"candidates": named})
+    assert tool["urls"] == [first, second]

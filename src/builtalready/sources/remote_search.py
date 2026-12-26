@@ -11,7 +11,7 @@ import functools
 import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
@@ -193,26 +193,42 @@ def search_hn(query: str) -> list[Candidate]:
     return candidates
 
 
-def search_packages(query: str, record: str) -> list[Candidate]:
-    """npm or crates.io search (for another language filter nothing is searched: empty)."""
+class PackageSearch(NamedTuple):
+    """How one package registry is searched."""
+
+    address: str  # with `{text}` (search words, quoted) and `{most}` (rows)
+    field: str  # the list in the answer
+    languages: frozenset[str]  # languages of its packages; a need for another one does not ask it
+    row: Callable[[dict[str, Any], package_records.RepoResolver], Candidate]
+
+
+PACKAGE_SEARCHES = {  # by `scanner` in `data/sources.toml`
+    "npm": PackageSearch(
+        "https://registry.npmjs.org/-/v1/search?text={text}&size={most}",
+        "objects",
+        frozenset({"javascript", "typescript"}),
+        package_records.npm_candidate,
+    ),
+    "crates": PackageSearch(
+        "https://crates.io/api/v1/crates?q={text}&per_page={most}",
+        "crates",
+        frozenset({"rust"}),
+        package_records.crate_candidate,
+    ),
+}
+
+
+def search_packages(query: str, scanner: str) -> list[Candidate]:
+    """Search one package registry (`PACKAGE_SEARCHES`); empty if the need names a language that it
+    does not serve."""
+    registry = PACKAGE_SEARCHES[scanner]
     terms, language = search_terms.parse_terms(query, dictionary())
-    text = urllib.parse.quote(search_terms.fit_within(terms or [query], PACKAGE_TEXT))
-    if record == "npm":
-        if language not in (None, "javascript", "typescript"):
-            return []
-        address = f"https://registry.npmjs.org/-/v1/search?text={text}&size={PACKAGE_MAX}"
-        found = read_list(read_https(address), "objects")
-        candidates = [
-            package_records.npm_candidate(package, github_urls.github_repo) for package in found
-        ]
-    elif language not in (None, "rust"):
+    if language is not None and language not in registry.languages:
         return []
-    else:
-        address = f"https://crates.io/api/v1/crates?q={text}&per_page={PACKAGE_MAX}"
-        found = read_list(read_https(address), "crates")
-        candidates = [
-            package_records.crate_candidate(crate, github_urls.github_repo) for crate in found
-        ]
+    text = urllib.parse.quote(search_terms.fit_within(terms or [query], PACKAGE_TEXT))
+    address = registry.address.format(text=text, most=PACKAGE_MAX)
+    found = read_list(read_https(address), registry.field)
+    candidates = [registry.row(package, github_urls.github_repo) for package in found]
     return [{**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in enumerate(candidates, 1)]
 
 

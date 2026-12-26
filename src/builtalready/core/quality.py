@@ -18,11 +18,18 @@ def last_date(candidate: Candidate) -> date | None:
     return latest(candidate.get("last_release"), candidate.get("last_push"))
 
 
+def _use_counts(candidate: Candidate) -> tuple[object, ...]:
+    """Downloads of a month, dependents, and downloads in total: crates.io gives only those."""
+    fields = ("monthly_downloads", "dependents", "total_downloads")
+    return tuple(candidate.get(field) for field in fields)
+
+
 def is_usage_unread(candidate: Candidate) -> bool:
     """Tell whether the package facts could not be read and no other source gave a count: then
     nobody knows whether the tool is used, which is not the same as "not used"."""
-    counts = (candidate.get("monthly_downloads"), candidate.get("dependents"))
-    return bool(candidate.get("usage_unread")) and not any(isinstance(n, int) for n in counts)
+    return bool(candidate.get("usage_unread")) and not any(
+        isinstance(count, int) for count in _use_counts(candidate)
+    )
 
 
 def is_listed(candidate: Candidate) -> bool:
@@ -50,8 +57,8 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     `NEGLECTED` only if it means that nobody uses or maintains the tool."""
     last = last_date(candidate)
     stars = candidate.get("stars")
-    counts = (candidate.get("monthly_downloads"), candidate.get("dependents"))
-    is_used = any(isinstance(count, int) and count > 0 for count in counts) or is_listed(candidate)
+    counted = any(isinstance(count, int) and count > 0 for count in _use_counts(candidate))
+    is_used = counted or is_listed(candidate)
     is_unused = (
         isinstance(stars, int) and stars < 20 and not (is_used or is_usage_unread(candidate))
     )

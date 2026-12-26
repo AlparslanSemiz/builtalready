@@ -11,7 +11,7 @@ from builtalready.infra import net
 from builtalready.search import one_query, pipeline
 from tests import factories, output_schema
 from tests.conftest import stops
-from tests.fake_web import NOTHING
+from tests.fake_web import FOUND, NOTHING
 
 QUERY = "claude code hook guard"
 
@@ -29,9 +29,7 @@ def test_without_a_network_sources_are_unavailable_and_the_exit_code_says_so(mon
         find.main([QUERY])
     assert exit_info.value.code and "no source could be scanned" in str(exit_info.value.code)
     output = capsys.readouterr().out
-    # github-search, npm, crates.io, hn, homebrew, awesome; deps.dev and ecosyste.ms have no
-    # candidate
-    assert "(no candidates)" in output and output.count("Unavailable:") == 6
+    assert "(no candidates)" in output and output.count("Unavailable:") == len(FOUND)
 
 
 def test_json_output_carries_the_public_fields_only(recorded_network, capsys):

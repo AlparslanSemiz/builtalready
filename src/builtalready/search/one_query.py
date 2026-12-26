@@ -43,7 +43,10 @@ def search_source(
 ) -> list[Candidate]:
     """Candidates of one source, by its `scanner` kind; query variants that failed are noted in
     `unavailable`."""
-    if source["scanner"] == "github-search":
+    kind = source["scanner"]
+    if kind in remote_search.PACKAGE_SEARCHES:
+        return remote_search.search_packages(query, kind)
+    if kind == "github-search":
         candidates, failures = remote_search.search_github(query, catalog.strong_pairs(query))
         if failures:
             unavailable[f"{source['name']} ({len(failures)} variants)"] = "; ".join(failures)[:300]
@@ -52,16 +55,16 @@ def search_source(
         "hn": remote_search.search_hn,
         "catalog": lambda text: needs.scan_catalog(text, unavailable),  # + need texts (RRF)
         "starred": remote_search.search_starred,
-        "npm": lambda text: remote_search.search_packages(text, "npm"),
-        "crates": lambda text: remote_search.search_packages(text, "crates"),
-    }.get(source["scanner"])
+    }.get(kind)
     if scanner:
         return scanner(query)
-    if source["scanner"] == "brew":
+    if kind == "brew":
         candidates, note = homebrew.search_brew(term_groups(query, remote_search.dictionary()))
         if note:  # key with "/": a note, not "unavailable" in the measurement (stale cache)
             unavailable[f"{source['name']}/cache"] = note
         return candidates
+    if kind != "awesome":
+        raise Unavailable(f"unknown scanner: {kind} (`one_query.search_source`)")
     if not (name := github_urls.repo_name(source["url"])):
         raise Unavailable(f"the address of the list is not a GitHub repository: {source['url']}")
     return search_list(remote_search.read_github(f"repos/{name}/readme", raw=True), query)

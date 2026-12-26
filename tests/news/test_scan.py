@@ -3,7 +3,7 @@ the feeds and GraphQL are fakes)."""
 
 import json
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -332,3 +332,19 @@ def test_a_source_that_does_not_apply_is_no_failure(fake, monkeypatch, capsys):
     scan.main(["--json"])  # exit code 0
     source = json.loads(capsys.readouterr().out)["sources"]["fresh"]
     assert not source["failed"] and source["note"] == "not applicable: no fresh catalog"
+
+
+@pytest.mark.parametrize(
+    ("days", "factor"), [(30, 1.0), (31, 0.75), (180, 0.75), (181, 0.5)], ids=str
+)
+def test_the_last_push_lowers_the_score_in_steps(days, factor):
+    def score(days_before):
+        pushed = f"{TODAY - timedelta(days=days_before)}T00:00:00Z"
+        return rules.score(_candidate(pushedAt=pushed), 1, TODAY)
+
+    assert score(days) == pytest.approx(score(0) * factor)
+
+
+def test_stars_break_a_tie():
+    few, many = (_candidate(f"o/{n}", stargazerCount=n) for n in (100, 101))
+    assert rules.rank_all([few, many], TODAY) == [many, few]
