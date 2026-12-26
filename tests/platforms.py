@@ -5,7 +5,9 @@ import sys
 import pytest
 
 WINDOWS = sys.platform == "win32"
-POSIX_ENV = {"PATH", "HOME", "LANG", "USER"}
+POSIX_ENV = {"PATH", "HOME", "LANG", "USER", "CLAUDE_CONFIG_DIR", "CODEX_HOME"} | {
+    name for proxy in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY") for name in (proxy, proxy.lower())
+}
 WINDOWS_ENV = {
     "SYSTEMROOT",
     "COMSPEC",

@@ -49,7 +49,7 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     name of the repository goes first within its ecosystem (`_main_first`), also before another
     name in a manifest (`_before_parts`). Each package once, and
     not too many (`_capped`)."""
-    readme = without_comments(readme[:README_MAX])
+    readme = without_comments(readme[:README_MAX]).replace("%40", "@").replace("%2F", "/")
     commands = (arguments for _, arguments in package_mentions.install_commands(readme))
     parts = npm_scopes.listed_parts(package_mentions.npm_links(readme), commands, repo)
     names = [
@@ -62,6 +62,7 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
         for ecosystem, name in package_mentions.readme_names(readme)
         if name not in parts
     ]
+    in_readme = _badge_first(in_readme, set(package_mentions.npm_links(readme)))
     names = _before_parts(names, in_readme, repo) + _main_first(in_readme, repo)
     first: dict[tuple[str, str], Stated] = {}
     for item in names:
@@ -94,6 +95,18 @@ def _capped(found: list[Stated]) -> list[Stated]:
     others = [item for item in found if not REGISTRIES[item.ecosystem].own_share][:STATED]
     kept = set(own + others)
     return [item for item in found if item in kept]
+
+
+def _badge_first(names: list[Stated], linked: set[str]) -> list[Stated]:
+    """The one npm package that the README links to or shows the version of goes before the other
+    ones of its scope: t3-env has the badge of `env-core` and shows how to install `env-nuxt`."""
+    main = next(iter(linked)) if len(linked) == 1 else ""
+    if not main.startswith("@"):
+        return names
+    scope = main.split("/")[0]
+    if not all(item.name.startswith(f"{scope}/") for item in names if item.ecosystem == "npm"):
+        return names
+    return sorted(names, key=lambda item: (item.ecosystem == "npm", item.name != main))
 
 
 def _main_first(names: list[Stated], repo: str) -> list[Stated]:

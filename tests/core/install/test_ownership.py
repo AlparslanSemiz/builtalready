@@ -363,3 +363,11 @@ def test_a_long_option_is_not_read_as_joined_short_options():
 def test_the_same_name_on_another_forge_is_seen(project, expected):
     record = {"relatedProjects": [{"projectKey": {"id": project}}]}
     assert ownership.on_other_forge(record, "o/X") is expected
+
+
+def test_the_one_badge_of_a_scope_names_the_package_not_the_example():
+    """t3-oss/t3-env shows the version of its core and how to install its Nuxt part."""
+    badge = "![NPM Version](https://img.shields.io/npm/v/%40t3-oss%2Fenv-core)"
+    readme = f"{badge}\n```\nnpm i @t3-oss/env-nuxt\n```"
+    found = ownership.stated({}, readme, "t3-oss/t3-env")
+    assert [item.name for item in found] == ["@t3-oss/env-core", "@t3-oss/env-nuxt"]

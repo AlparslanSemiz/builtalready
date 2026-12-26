@@ -163,7 +163,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     if warnings:
         marked = _wrap(sanitize(", ".join(warnings)), width, INDENT, "! ")
         rows += [_paint(row, YELLOW, screen) for row in marked]
-    for label, field in (("judge", "judge"), ("in your registry", "in_registry")):
+    for label, field in (("judge", "judge"), ("in the registry", "in_registry")):
         if value := candidate.get(field):
             rows += _wrap(f"{label}: {sanitize(value)}", width, INDENT)
     return rows + ([INDENT + address] if (address := _address(candidate)) else [])

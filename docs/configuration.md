@@ -35,8 +35,8 @@ shows the files that take part.
 
 **Order.** An option of the call beats an environment variable, which beats the project file, which beats the user file, which
 beats the built-in default. The two files are merged key by key: a key in the project file replaces the same key of the user
-file (a list too: `refuse_licenses = []` drops a license rule of the user), the other keys of the user file stay. Conditions are
-added: `--must` and `--must-not` of a call come first, then those of the files; a language or platform of the call
+file (a list too), the other keys of the user file stay. Conditions and
+`refuse_licenses` are added: `--must` and `--must-not` of a call come first, then those of the files; a language or platform of the call
 (`--spec-json`) replaces the file's. A call that should run without the files sets `BUILTALREADY_CONFIG=/dev/null`.
 
 **Keys.** Conditions are checked by the judge, which runs in a deep search (`--deep`, or `BUILTALREADY_JUDGE=1`).

@@ -9,6 +9,20 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - A deep search looks in a project's documentation folder for the page that names what a condition asks for ("OIDC",
   "PostgreSQL") if the README does not (at most 6 GitHub code searches).
 
+### Security
+- Model programs keep your profile folder and proxy; a model that a variable routes to a gateway, Bedrock or Vertex is not asked.
+- Notes in a project's registry are cut to 200 characters and marked as the project's in every view; its file cannot drop a
+  license that you refuse. Hidden variation selectors are removed from outside text.
+- The plugin installs the last release, not the newest state of the main branch.
+
+### Fixed
+- Downloads and dependents are those of the package to install, also if a part of the project has more (remix, jest).
+- "MIT AND OFL-1.1" is shown and judged as stated, not as a choice between the two.
+- The package whose version badge a README shows goes before another one in its install example (t3-env), and badges are no
+  description.
+- Code in TypeScript meets "has TypeScript types".
+- A tool that was found is not listed as "could not be checked" under a slightly different name.
+
 ### Changed
 - Cached answers of models are deleted after 30 days; before, they were only not used any more.
 

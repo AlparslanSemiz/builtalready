@@ -15,8 +15,8 @@ gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
 uv tool install ./builtalready-*.whl
 ```
 
-The Claude Code plugin and `npx skills add` follow the main branch, not a release. To hold one reviewed version, clone the
-tag and add that folder: `/plugin marketplace add ./builtalready`.
+The Claude Code plugin installs the files of the last release tag. `npx skills add` follows the main branch, not a release.
+To hold one reviewed version of both, clone its tag and add that folder: `/plugin marketplace add ./builtalready`.
 
 ## What a result does not say
 
@@ -56,14 +56,18 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 Every address that the code requests is in the table "Addresses" of [docs/data-sources.md](docs/data-sources.md#addresses).
 
 There is no telemetry, and `gh` is called with its own telemetry off (`GH_TELEMETRY=false`, unless you set it). The user agent
-is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG` and `USER` are
-passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and
+is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG`, `USER`, the
+folders `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and the proxy variables are passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and
 `TMP`. Logins stay in the official CLIs; builtalready never reads or stores a login token. The only token it handles is ghcr.io's
 anonymous pull token for a public image: it is kept in memory for the one request that lists the image's tags, and never
 stored, logged or cached. Registry requests connect to public addresses only and treat a redirect to another host as an
 error, so the token is only ever sent to ghcr.io.
 
 ## How model calls are contained
+
+A model is asked with the login of its own CLI, at the provider's default address. If a variable sends your model traffic
+elsewhere (`ANTHROPIC_BASE_URL`, Bedrock, Vertex, `OPENAI_BASE_URL`), that model is not asked and the result says so. A gateway
+that only your Claude or Codex settings file names is **not** seen, because those files are not read: use `--no-model` then.
 
 Candidate texts are untrusted and may try to instruct the model. Therefore:
 

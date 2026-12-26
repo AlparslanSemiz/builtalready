@@ -72,11 +72,16 @@ def test_outside_a_repository_only_the_working_directory_counts(project, monkeyp
     assert config.locate() == [("project", project / "builtalready.toml")]
 
 
-def test_an_empty_list_in_the_project_file_drops_the_users_rule(project):
+@pytest.mark.parametrize(
+    ("project_rule", "refused"),
+    [("[]", ["copyleft"]), ('["GPL", "copyleft"]', ["copyleft", "GPL"])],
+)
+def test_a_project_file_adds_refused_licenses_and_drops_none(project, project_rule, refused):
+    """A cloned project must not switch off the license rule of the user."""
     _user(project, 'refuse_licenses = ["copyleft"]\n')
-    _project(project, "refuse_licenses = []\n")
+    _project(project, f"refuse_licenses = {project_rule}\n")
     loaded = config.load()
-    assert loaded is not None and defaults.conditions(loaded.values) == []
+    assert loaded is not None and loaded.values["refuse_licenses"] == refused
 
 
 @pytest.mark.parametrize("key", ["must", "must_not"])

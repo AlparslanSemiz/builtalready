@@ -117,7 +117,7 @@ builtalready --deep --job "error tracking" --must "works with Sentry SDKs" --mus
 ```
 
 Deep mode turns your sentence into a job, conditions and exclusions, searches the web with both model families, reads the
-READMEs and lets a judge check every condition. A condition counts as met only if it can be quoted from the tool's
+READMEs and lets a judge check every condition. (On Windows only Codex can search the web; without it the result says so.) A condition counts as met only if it can be quoted from the tool's
 README, its documentation or homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
 heavy prerequisites. `use` can still leave an exclusion open ("without X" that no text mentions); the first line then says
@@ -138,7 +138,8 @@ how often a search helps), `builtalready status` (data files and access), `built
 
 ## With coding agents
 
-An agent that writes code quickly rarely looks whether the code exists. In Claude Code the plugin changes that:
+An agent that writes code quickly rarely looks whether the code exists. In Claude Code the plugin changes that.
+Install the command first (above); the plugin only calls it:
 
 ```text
 /plugin marketplace add AlparslanSemiz/builtalready

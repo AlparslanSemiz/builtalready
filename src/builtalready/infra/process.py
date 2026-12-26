@@ -15,7 +15,12 @@ from builtalready.infra import process_tree, windows_job
 
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
-ENV_NAMES = ("PATH", "HOME", "LANG", "USER")  # the only variables a model CLI gets (no identity)
+# The only variables a model CLI gets: no token. The folders of its own login and the proxy decide
+# which account and which way it uses; without them it would silently take another one.
+ENV_NAMES = (
+    "PATH", "HOME", "LANG", "USER", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
+    "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy",
+)  # fmt: skip
 # Windows also needs these to start a program at all (system folder, `cmd.exe` for npm shims,
 # PATHEXT) and to find the CLI's own login and temporary folder in the user profile.
 WINDOWS_ENV_NAMES = (
@@ -248,8 +253,8 @@ def run(
 
 
 def minimal_env() -> dict[str, str]:
-    """Only the variables in `ENV_NAMES` (on Windows also `WINDOWS_ENV_NAMES`): no token or
-    identity variable passes."""
+    """Only the variables in `ENV_NAMES` (on Windows also `WINDOWS_ENV_NAMES`): no token
+    variable passes."""
     names = (*ENV_NAMES, *WINDOWS_ENV_NAMES) if sys.platform == "win32" else ENV_NAMES
     return {name: os.environ[name] for name in names if name in os.environ}
 

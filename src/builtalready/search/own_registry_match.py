@@ -14,6 +14,7 @@ from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.texts import forge_home
+from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.local import catalog, needs
@@ -67,12 +68,13 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     _note_moves(result["candidates"][:TABLE_ROWS], state)
     today = datetime.now(UTC).date()
     seen = {row["url"] for row in result["registry_matches"]}
+    whose = " (in the project's registry)" if render.registry_scope(result) == "project" else ""
     for rank, candidate in enumerate(result["candidates"]):
         if named := _package_license(candidate):
             candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
         key = next(iter(_matching(candidate, state)), None)
-        candidate["in_registry"] = state[key] if key else ""
+        candidate["in_registry"] = f"{state[key]}{whose}" if key else ""
         if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])

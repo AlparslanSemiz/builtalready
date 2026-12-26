@@ -17,7 +17,7 @@ from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order
 from builtalready.sources import remote_search
 from builtalready.sources.github import github_batch, github_files
-from builtalready.sources.registries import deps_dev, homebrew, package_names
+from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
 from tests import factories
 
 DEPS = "https://api.deps.dev/v3/systems"
@@ -582,6 +582,19 @@ def test_a_malformed_packagist_answer_is_a_note(world, broken):
     )
     _, notes = _run(_candidate())
     assert notes["packages/o/a"].startswith("packagist.org: unexpected answer")
+
+
+def test_the_counts_are_those_of_the_package_to_install_also_if_they_are_smaller(
+    world, monkeypatch
+):
+    """remix showed the 45 million downloads of its part `@remix-run/route-pattern`."""
+    own = {"monthly_downloads": 300, "dependents": 7, "package": ("a", "1.0.0")}
+    monkeypatch.setattr(ecosystems, "facts_of", lambda *_: own)
+    world({"package.json": '{"name": "a"}'}, "", _registry({"npm/a": "o/a"}))
+    known = {"package": ("a-core", "1.0.0"), "monthly_downloads": 5000, "dependents": 900}
+    one = _candidate(ecosystem="npm", **known)
+    _run(one)
+    assert (one["monthly_downloads"], one["dependents"]) == (300, 7)
 
 
 def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(world):

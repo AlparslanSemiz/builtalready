@@ -9,6 +9,8 @@ uses the structured HTTP status: the verified-missing set `result["not_found"]` 
 the free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
 not change here."""
 
+import re
+
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
@@ -324,8 +326,17 @@ def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
 
 def unverified(result: Result) -> list:
     """The names that could not be checked, without those that became candidates after all."""
-    names = {candidate["name"] for candidate in result["candidates"]}
-    return [item for item in result.get("unverified", []) if item["name"] not in names]
+    names = {_bare(part) for row in result["candidates"] for part in _names_of(row["name"])}
+    return [item for item in result.get("unverified", []) if _bare(item["name"]) not in names]
+
+
+def _names_of(name: str) -> tuple[str, ...]:
+    """`TandoorRecipes/recipes` is also known as "Tandoor Recipes"."""
+    return (name, *name.split("/")) if "/" in name else (name,)
+
+
+def _bare(name: str) -> str:
+    return re.sub(r"[^\w/]|_", "", name).casefold()
 
 
 def _after_table(result: Result, shown: int) -> list[str]:

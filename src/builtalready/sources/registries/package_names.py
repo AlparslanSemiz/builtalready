@@ -263,8 +263,9 @@ def _base(system: str, name: str) -> str:
 
 
 def _count_by_name(candidate: Candidate, item: Stated) -> None:
-    """Downloads and dependents that ecosyste.ms has for the package itself, if they are larger;
-    without an answer the known counts stay."""
+    """Downloads and dependents that ecosyste.ms has for the package itself, also if they are
+    smaller: remix is not used as often as one of its parts. Without an answer the known counts
+    stay, and the output names their package."""
     try:
         facts = ecosystems.facts_of(item.ecosystem, item.name)
     except errors.ERRORS:
@@ -272,12 +273,13 @@ def _count_by_name(candidate: Candidate, item: Stated) -> None:
         return
     if not candidate.get("package_license"):
         candidate["package_license"] = facts.get("package_license", "")
-    if (facts.get("monthly_downloads") or 0) > (candidate.get("monthly_downloads") or 0):
-        candidate["monthly_downloads"] = facts["monthly_downloads"]
-        candidate["downloads_of"] = item.name
-    if (facts.get("dependents") or 0) >= (candidate.get("dependents") or 0) and facts:
-        candidate["dependents"] = facts["dependents"]
-        candidate["package"] = facts["package"]
+    if not facts:
+        return
+    candidate["monthly_downloads"] = facts.get("monthly_downloads")
+    candidate["total_downloads"] = facts.get("total_downloads")
+    candidate["downloads_of"] = item.name
+    candidate["dependents"] = facts.get("dependents")
+    candidate["package"] = facts["package"]
 
 
 def _downloads(item: Stated) -> int | None:

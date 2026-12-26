@@ -71,6 +71,12 @@ def build_state(text: str, language: object, topics: Sequence[str]) -> State:
     return SUSPECT if same_language else "unknown"
 
 
+# "has TypeScript types": code written in TypeScript brings them, and its README rarely says so
+TYPED = re.compile(
+    r"(?i)\btypescript (?:types?|typings?|definitions?|support)\b|\btyped\b.*\btypescript\b"
+)
+
+
 def weaker_state(
     condition: Mapping[str, str], language: object, topics: Sequence[str], said: State | None
 ) -> State:
@@ -81,6 +87,8 @@ def weaker_state(
     if kind == "must_not":
         state = build_state(text, language, topics)
         return "unknown" if (state, said) == ("violated", "met") else state
+    if TYPED.search(text) and str(language).casefold() == "typescript":
+        return "met" if said != "violated" else "unknown"
     satisfies = topic_is_job if kind == "job" else topic_satisfies
     return "met" if said != "violated" and satisfies(text, topics) else "unknown"
 
@@ -252,7 +260,12 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
     requested = _requested(text, refusing)
     if not requested:
         return None
-    if name.casefold() in UNKNOWN_LICENSE or COMPOUND.search(name) or COMPOUND.search(text):
+    if (
+        name.casefold() in UNKNOWN_LICENSE
+        or COMPOUND.search(name)
+        or ", " in name
+        or COMPOUND.search(text)
+    ):
         return "unknown"
     # BSL-1.0, CC-BY-4.0: another license
     return _decided([part[0] if part else None for part in given], requested, refusing)

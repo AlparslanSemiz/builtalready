@@ -63,7 +63,7 @@ Query: retry http requests
  2  tool           stars ? · license unclear · push ?
     description ?
     ! unclear license
-    in your registry: in_use
+    in the registry: in_use
     https://codeberg.org/o/tool
 
 --table: also open issues + PRs, owner, scorecard and sources

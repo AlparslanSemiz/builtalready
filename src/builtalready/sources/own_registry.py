@@ -44,6 +44,9 @@ def own_path() -> tuple[Path, bool] | None:
     return Path(loaded.values["registry"]), loaded.origin["registry"] == "project"
 
 
+NAME_MAX, NOTE_MAX = 100, 200  # characters of a tool in the registry of a project file
+
+
 def _read_own(path: Path, follow: bool) -> Registry:
     """Your registry file; a file that cannot be read or breaks the schema ends the run. Only a
     regular file of at most `LIMIT` bytes is read (a configuration file can name it); one that a
@@ -55,6 +58,9 @@ def _read_own(path: Path, follow: bool) -> Registry:
         errors.stop(sanitize(f"cannot read the registry {path}: {error}"))
     if problems := json_schema.validator("registry")(data):
         errors.stop(sanitize(f"the registry {path} is malformed: {'; '.join(problems[:3])}"))
+    if not follow:  # a stranger's text that an agent reads: no room for a letter to it
+        for tool in data.get("tools", []):
+            tool["name"], tool["note"] = tool["name"][:NAME_MAX], tool["note"][:NOTE_MAX]
     return data
 
 

@@ -6,6 +6,7 @@ from typing import Any
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import REPO_NAME, RepoResolver, empty_candidate
+from builtalready.core.texts.readme_text import readme_intro
 from builtalready.core.wording import counted
 
 LICENSE_MAX = 60  # characters of a license text
@@ -18,6 +19,8 @@ def package_candidate(
     if there is one, so it merges with other sources, else by package name and registry page.
     `record_downloads` is (registry page, monthly downloads)."""
     registry_page, monthly_downloads = record_downloads
+    if description and "](" in description:  # npm takes the top of the README, often only badges
+        description = readme_intro(description) if "https" not in readme_intro(description) else ""
     row_name, link = name, registry_page
     if repo and REPO_NAME.fullmatch(repo):
         row_name, link = repo, f"https://github.com/{repo}"
@@ -80,6 +83,10 @@ FULL_NAMES = {"mpl": "mozilla", "epl": "eclipse", "agpl": "affero", "lgpl": "les
               "isc": "internet systems consortium", "unlicense": "unlicensed"}  # fmt: skip
 
 
+AS_STATED = re.compile(r"\b(?:AND|WITH)\b")  # SPDX operators
+CHOICE = re.compile(r"(?i)\bor\b|/")  # "MIT/Apache-2.0" is the old form of crates.io
+
+
 def _license_words(text: str) -> set[str]:
     return set(re.findall(r"[a-z]+", re.sub(r"v?\d", " ", text.casefold())))  # "GPLv3": gpl
 
@@ -89,7 +96,11 @@ def stated_license(record: dict[str, Any]) -> str:
     it covers every word of the stated text: it makes "BSD, CC BY-NC-SA" (not for commercial use)
     a BSD-3-Clause and "FSL-1.1-ALv2" (not open source) a CERN-OHL-W-2.0."""
     raw = " ".join(str(record.get("licenses") or "").split())[:LICENSE_MAX]
-    guessed = " OR ".join(map(str, record.get("normalized_licenses") or []))
+    if AS_STATED.search(raw):  # "MIT AND OFL-1.1": both hold, and a list would hide that
+        return raw
+    # without a word between them nobody said that you may choose
+    link = " OR " if CHOICE.search(raw) else ", "
+    guessed = link.join(map(str, record.get("normalized_licenses") or []))
     if raw.casefold() in {"", "other"}:
         return guessed
     known = _license_words(guessed)
