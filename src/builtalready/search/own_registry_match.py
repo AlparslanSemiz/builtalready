@@ -9,6 +9,7 @@ from typing import Any
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note, package_note
 from builtalready.core.judgment import github_facts
+from builtalready.core.need import query_conditions
 from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
@@ -36,12 +37,13 @@ def find_in_registry(data: own_registry.Registry, query: str) -> list[RegistryMa
     if not terms:
         return []
     threshold = (len(terms) + 1) // 2
-    return [
+    found = [
         _row(entry)
         for entry in data["tools"]
         if matched(terms, f"{entry['name']} {entry['url']} {entry['note']}".replace("-", " "))
         >= threshold
     ]
+    return found[: own_registry.matches_max()]
 
 
 def _row(tool: dict[str, Any]) -> RegistryMatch:
@@ -67,17 +69,42 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     rows = {own_registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
     _note_moves(result["candidates"][:TABLE_ROWS], state)
     today = datetime.now(UTC).date()
+    excluded = _excluded(result)
     seen = {row["url"] for row in result["registry_matches"]}
     whose = " (in the project's registry)" if render.registry_scope(result) == "project" else ""
     for rank, candidate in enumerate(result["candidates"]):
         if named := _package_license(candidate):
             candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
+        _warn_of_topics(candidate, excluded)
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = f"{state[key]}{whose}" if key else ""
         if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])
+
+
+def _excluded(result: Result) -> set[str]:
+    """The things that the need excludes, for a search whose judge did not look at them."""
+    if (result.get("judge") or {}).get("verdict"):
+        return set()
+    stated = [
+        condition["text"]
+        for condition in (result.get("spec") or {}).get("must_not", [])
+        if condition.get("origin") != "assumed"
+    ]
+    return query_conditions.excluded_names(
+        [*stated, *query_conditions.refused_words(result.get("query", ""))]
+    )
+
+
+def _warn_of_topics(candidate: Candidate, excluded: set[str]) -> None:
+    """A tool can be tagged with what the need excludes (asynq: `redis`): a reason to look."""
+    tagged = excluded & {str(topic).lower() for topic in candidate.get("topics") or []}
+    notes = [f"its topics name what you exclude: {topic}" for topic in sorted(tagged)]
+    candidate["quality_notes"] = ", ".join(
+        note for note in (candidate.get("quality_notes"), *notes) if note
+    )
 
 
 def _package_license(candidate: Candidate) -> str:

@@ -148,3 +148,8 @@ def test_a_condition_word_counts_only_as_a_whole_word(need, stated):
 def test_a_word_of_six_letters_with_a_turkish_suffix_is_not_english():
     assert query_conditions.is_non_english("find evleri on a map")
     assert not query_conditions.is_non_english("find homes on a map")
+
+
+def test_only_an_exclusion_of_one_thing_names_it():
+    texts = ["requires Redis", "Docker", "needs a GPU", "macOS only", "requires a paid account"]
+    assert query_conditions.excluded_names(texts) == {"redis", "docker", "gpu"}

@@ -315,6 +315,5 @@ def _finish(result: Result, extras: list[Result], answer: Answer, found: int) ->
     result["model_state"] = ModelState("answered")
     result["model"] = (
         f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; tools it named: "
-        f"{len(suggested['names'])}, of which {found} exist in the catalog or on GitHub"
-        + (f"; {note}" if note else "")
+        f"{len(suggested['names'])}, found by name: {found}" + (f"; {note}" if note else "")
     )

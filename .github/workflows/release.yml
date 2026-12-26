@@ -58,6 +58,8 @@ jobs:
       - name: The tag must match the version of the package
         run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv build --out-dir dist --build-constraints .github/build-constraints.txt --require-hashes
+      - name: The dependency versions that the checks ran with
+        run: uv export --locked --no-dev --no-emit-project --extra mcp --no-hashes -q -o constraints.txt
       - name: The changelog section of this version
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
@@ -70,7 +72,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes
-          path: notes.md
+          path: |
+            notes.md
+            constraints.txt
           if-no-files-found: error
   release:
     needs: [test, checked, build]
@@ -90,12 +94,14 @@ jobs:
           name: notes
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*
+          subject-path: |
+            dist/*
+            constraints.txt
       - name: Publish a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --latest --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* constraints.txt --title "$GITHUB_REF_NAME" --notes-file notes.md --latest --verify-tag
   pypi:
     # A job of its own: it can be run again alone, and only it may ask PyPI for a token. Off until
     # the publisher (this workflow, environment `pypi`) is registered on PyPI: ROADMAP.md.

@@ -24,11 +24,12 @@ def package_candidate(
     registry_page, monthly_downloads = record_downloads
     if description and "](" in description:  # npm takes the top of the README, often only badges
         description = CUT_LINK.sub("", readme_intro(description)).strip()
-    row_name, link = name, registry_page
+    row = empty_candidate(name, registry_page)
     if repo and REPO_NAME.fullmatch(repo):
-        row_name, link = repo, f"https://github.com/{repo}"
+        row = empty_candidate(repo, f"https://github.com/{repo}")
+        row["package"] = (name, None)  # whose downloads these are: anybody can name a repository
     return {
-        **empty_candidate(row_name, link),
+        **row,
         "text": f"{name} {description or ''}",
         "monthly_downloads": monthly_downloads,
         "description": description or "?",

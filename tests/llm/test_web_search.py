@@ -132,7 +132,9 @@ def test_verification_drops_made_up_marks_archived_resolves_packages():
     correct, counter = web_verify.verify(candidates)
     assert [a["name"] for a in correct] == ["o/a", "o/b", "p/q"]
     assert correct[1]["flag"] == ["archived"]
-    assert counter == {"fabricated": 1, "package_missing": 1, "unreadable": 1, "extra": 0}
+    assert counter == {
+        "fabricated": 1, "package_missing": 1, "unreadable": 1, "extra": 0, "same_name": 0,
+    }  # fmt: skip
 
 
 @pytest.mark.usefixtures("web_network")
@@ -387,7 +389,8 @@ def test_a_made_up_find_or_one_unread_among_many_leaves_the_web_search_complete(
     made_up = _web_result(monkeypatch, ["made-up"])
     assert not made_up["web"]["incomplete"] and "checked" not in made_up["web"]["note"]
     many = [CANDIDATE | {"name": f"o/{i}"} for i in range(5)]
-    counts = {"fabricated": 0, "package_missing": 0, "unreadable": 1, "extra": 0}
+    counts = dict.fromkeys(("fabricated", "package_missing", "extra", "same_name"), 0)
+    counts["unreadable"] = 1
     info = {"duration_s": 1.0, "cache": False, "raw": 0, "failed": {}}
     monkeypatch.setattr(web_search, "_call", lambda *_: ({"codex": ([], info)}, []))
     monkeypatch.setattr(web_search.web_verify, "verify", lambda _: (many, dict(counts)))
@@ -397,9 +400,38 @@ def test_a_made_up_find_or_one_unread_among_many_leaves_the_web_search_complete(
 
 def test_two_finds_that_lead_to_one_repository_keep_the_first_one(monkeypatch):
     def verify_one(find):
-        return {"name": "o/new", "flag": [find["name"]]}, "repo"
+        return {"name": "o/new", "flag": [find["name"]], "candidate": {"name": "o/new"}}, "repo"
 
     monkeypatch.setattr(web_verify, "_verify_one", verify_one)
     monkeypatch.setattr(web_verify, "VERIFICATION_MAX", 2)
     found, counts = web_verify.verify([{"name": name} for name in ("o/new", "o/old", "o/more")])
-    assert found == [{"name": "o/new", "flag": ["o/new"]}] and counts["extra"] == 1
+    assert [find["flag"] for find in found] == [["o/new"]]
+    assert (counts["extra"], counts["same_name"]) == (1, 0)
+
+
+def test_a_package_of_the_same_name_in_another_registry_is_counted_not_mixed_in(monkeypatch):
+    def record(address):
+        return json.dumps({"repository_url": "https://gitlab.com/a/b", "registry_url": address})
+
+    monkeypatch.setattr(web_verify.remote_search, "read_https", record)
+    finds = [
+        {"name": "slugify", "record": name, "urls": [], "reason": ""} for name in ("npm", "pypi")
+    ]
+    found, counts = web_verify.verify(finds)
+    assert [find["candidate"]["ecosystem"] for find in found] == ["npm"]
+    assert counts["same_name"] == 1
+    row = factories.candidate("slugify", ecosystem="pypi", sources=["hub"])
+    result = factories.result(row)
+    web_search._fuse(result, found)
+    assert row["sources"] == ["hub"]  # npm's find says nothing about PyPI's package
+
+
+def test_a_mistyped_family_leaves_a_deep_search_incomplete(monkeypatch):
+    monkeypatch.setenv(web_search.KEY, "cluade")
+    result = factories.result(factories.candidate("o/a"))
+    web_search.add_web_candidates(result, "x", web_search.BOTH)
+    assert "cluade" in result["unavailable"]["web"] and result["web"]["incomplete"]
+    monkeypatch.setenv(web_search.KEY, "0")
+    off = factories.result(factories.candidate("o/a"))
+    web_search.add_web_candidates(off, "x", web_search.BOTH)
+    assert "web" not in off

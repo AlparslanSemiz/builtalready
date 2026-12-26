@@ -91,7 +91,8 @@ class Candidate(TextRow):
     # (name, latest version) of the most downloaded package (`ecosyste.ms`)
     package: NotRequired[Sequence[str | None]]
     top_packages: NotRequired[list[str]]  # internal: its most used packages, the first is `package`
-    downloads_of: NotRequired[str]  # internal: the package of the downloads, if not `package`
+    # internal: the package of the downloads, if not `package`; with its registry if that differs
+    downloads_of: NotRequired[str]
     given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
     package_license: NotRequired[str]  # license of that package, for display only

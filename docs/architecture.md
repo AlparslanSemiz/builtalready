@@ -93,7 +93,8 @@ An **output format** is a function in `core/view` that turns a finished `Result`
 
 1. An adapter like `llm/gemini_cli.py` (the shortest one): it starts the provider's own CLI in an empty directory with a minimal
    environment and gives the answer or a reason. `llm/failures.py` holds the words of a reason that decide what happens next.
-2. Its question function in `calls.asker`; its CLI in `routing.BINARIES`.
+2. Its question function in `calls.asker`; its CLI in `routing.BINARIES`; in `routes.ROUTES` the variables with which a company
+   sends it through a route of its own, so that no need goes past that route (empty if it has none).
 3. Where it stands: `routing.FAMILIES` (suggestions, quick web search) and `routing.JUDGE`. The judge prefers a family that did
    not search. Only if it can search the web safely: `web_search.ASKERS`.
 4. How it says that a usage limit is reached: a message in `tests/llm/test_limits.py`, and `llm/limits.py` if it is not read.

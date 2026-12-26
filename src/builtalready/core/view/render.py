@@ -210,6 +210,9 @@ def usage(candidate: Candidate) -> str:
         candidate.get("dependents"),
         candidate.get("total_downloads"),
     )
+    owner = candidate.get("downloads_of") or ""
+    if " " in owner and candidate.get("monthly_downloads") is not None:
+        return f"{text} (downloads counted for {sanitize(owner)})"  # `ecosystems`: "npm esbuild"
     if same or not counted_name or text == "?":
         return text
     if not listed and _is_main(counted_name, candidate["name"]):

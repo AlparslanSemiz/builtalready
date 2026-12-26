@@ -136,7 +136,8 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
         judge_calls.asker("claude", "sonnet")("prompt")
     assert "secret" not in str(error.value)
     monkeypatch.setenv(judge_calls.ADAPTER, "other")
-    assert judge_calls.adapter()[0] == ("claude", "codex")  # unknown: opposite of the searcher
+    with pytest.raises(expansion.ModelUnavailable, match="other is none of"):
+        judge_calls.adapter()
 
 
 def test_the_default_model_of_the_judge_is_set_in_one_place(monkeypatch):

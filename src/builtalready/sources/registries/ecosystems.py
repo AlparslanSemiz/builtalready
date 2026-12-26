@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core import releases
-from builtalready.core.candidate import Candidate
+from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.failures import Failures, Side
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.texts import package_records
@@ -71,15 +71,29 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: Failures) ->
     answers = concurrency.run_concurrently(reads, "enriching")  # two per candidate, in this order
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
         if summary := _answer(package, candidate, unavailable):
-            # a source without a count does not take away the count of another one
-            candidate.update({k: v for k, v in summary.items() if v is not None})
-            if summary.get("total_downloads") and summary.get("monthly_downloads") is None:
-                # crates.io: the search may have found a small part of the project (clap: 943)
-                candidate["monthly_downloads"] = None
+            _take_facts(candidate, summary)
             releases.from_package(candidate, summary.get("last_release"))
         candidate["usage_unread"] = package.exception() is not None
         if (count := _answer(lists, candidate, unavailable)) is not None:
             candidate["awesome"] = count
+
+
+def _take_facts(candidate: Candidate, summary: dict[str, Any]) -> None:
+    """Write the facts of the most used package. The search may have counted another package that
+    names the repository. If the registry of this one gives no monthly count, that count stays only
+    if its package is called like the repository (esbuild: Go, installed from npm), and the row says
+    whose it is. The count of a small part (clap: 943) or of a stranger's package goes."""
+    name = str((candidate.get("package") or ("",))[0])
+    counted = (candidate.get("ecosystem"), name)
+    now = (summary.get("ecosystem"), str((summary.get("package") or ("",))[0]))
+    by_name(candidate).update({key: value for key, value in summary.items() if value is not None})
+    if summary.get("monthly_downloads") is not None or (name and counted == now):
+        return
+    is_main = name.lower() == candidate["name"].rsplit("/", 1)[-1].lower()
+    if is_main and not summary.get("total_downloads"):
+        candidate["downloads_of"] = f"{counted[0]} {name}"
+    elif name or summary.get("total_downloads"):
+        candidate["monthly_downloads"] = None
 
 
 def _answer(read: Future[Any], candidate: Candidate, unavailable: Failures) -> Any:

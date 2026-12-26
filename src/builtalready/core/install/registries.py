@@ -76,6 +76,7 @@ class Registry(NamedTuple):
     # its own statistics: address of the downloads of the last month, and the path (keys and
     # positions) to the number. Only if ecosyste.ms does not have them
     downloads: tuple[str, tuple[str | int, ...]] | None = None
+    downloads_months: int = 1  # the number covers so many months
 
 
 PYTHON = r"(?:python3?\s+-m\s+)?pip3?|pipx|uv(?:\s+(?:pip|tool))?|poetry|pdm"
@@ -137,6 +138,8 @@ _ALL = (
         ),
         declared=(re.compile(r"(?m)^([\w-]+)\s*=\s*(?:\"\d|\{[^}\n]*\bversion\s*=)"),),
         page=re.compile(r"(?:crates\.io/crates|shields\.io/crates/v)/([\w-]+)"),
+        downloads=("https://crates.io/api/v1/crates/{}", ("crate", "recent_downloads")),
+        downloads_months=3,
         manifests=(("Cargo.toml", project_files.toml_names),),
         languages=("Rust",),
     ),

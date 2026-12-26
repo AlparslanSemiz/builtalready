@@ -16,13 +16,14 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download --repo AlparslanSemiz/builtalready --pattern "*.whl"
+gh release download --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
 gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
-uv tool install ./builtalready-*.whl
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
+uv tool install --constraints constraints.txt ./builtalready-*.whl
 ```
 
-Either way the dependencies are the newest versions that `pyproject.toml` allows; the lock file with hashes serves the checks
-and the release build only.
+`constraints.txt` (from 0.20.0 on) names the dependency versions that the checks of the release ran with. It fixes versions, not
+hashes. Without it you get the newest versions that `pyproject.toml` allows.
 
 The Claude Code plugin installs the files of the last release tag. `npx skills add` follows the main branch, not a release.
 To hold one reviewed version of both, clone its tag and add that folder: `/plugin marketplace add ./builtalready`.
@@ -36,7 +37,8 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 
 - It writes to its cache directory (`builtalready status` shows it), and elsewhere only when you name a file
   (`news --output`, the `--output` of the build commands) or run `builtalready init`, which writes
-  `.claude/skills/builtalready/SKILL.md` and `.claude/settings.json` in the project folder.
+  `.claude/skills/builtalready/SKILL.md` and `.claude/settings.json` in the project folder. During a model call it also uses
+  a temporary folder, which is deleted afterwards.
 - It keeps your searches and what you chose in a local file (`builtalready history`); the file is never sent.
   `BUILTALREADY_HISTORY=/dev/null` turns it off. Answers of models and web searches stay in the cache directory and repeat
   the need in part; each is deleted after 30 days, with the next new answer.
@@ -56,7 +58,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 | To | What |
 |---|---|
 | GitHub, Hacker News, npm, crates.io | the query or search terms made from it; a deep search asks GitHub also for names in your conditions, those of your configuration file included |
-| GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
+| GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, crates.io, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
 | OpenAI or Anthropic, through their CLI, if you use a model | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |

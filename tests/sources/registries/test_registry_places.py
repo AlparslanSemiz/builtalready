@@ -31,7 +31,7 @@ WITHOUT = {
     },
     "languages": {},
     "downloads": dict.fromkeys(
-        ("cargo", "go", "rubygems", "packagist", "nuget", "maven", "hex"),
+        ("go", "rubygems", "packagist", "nuget", "maven", "hex"),
         "ecosyste.ms has them, or nobody counts by month",
     ),
 }
@@ -48,6 +48,7 @@ README = {  # an install command: the name that is read from it
 ASKED = {
     "npm": "npm",
     "pypi": "pypistats.org",
+    "cargo": "crates.io",
     "packagist": "Packagist",
     "hex": "hex.pm",
     "pub": "pub.dev",

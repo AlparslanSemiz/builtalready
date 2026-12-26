@@ -92,7 +92,7 @@ def test_queries_go_through_search_and_names_only_through_the_catalog(with_model
     assert "model-query" in s["candidates"][1]["sources"] and list(s["unavailable"].values()) == [
         "429"
     ]
-    assert "model" in s["sources_checked"] and "3, of which 1 exist" in s["model"]
+    assert "model" in s["sources_checked"] and "3, found by name: 1" in s["model"]
 
 
 def test_a_name_no_candidate_stands_for_is_listed_only_when_no_judge_checks_names(with_model):

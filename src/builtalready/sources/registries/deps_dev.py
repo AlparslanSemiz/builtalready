@@ -45,7 +45,8 @@ def is_preview(system: str, version: str) -> bool:
 
 def latest(system: str, name: str) -> dict[str, Any]:
     """The deps.dev record of the version an installer takes: the default one, or the newest
-    stable one if the default is a preview. Empty if there is no such package. Packagist, Hex and
+    stable one if the default is a preview (not for npm, which installs its tag `latest` whatever it
+    names: react-data-grid 7.0.0-beta). Empty if there is no such package. Packagist, Hex and
     pub.dev, which deps.dev does not know, give their own record in the same form."""
     if system in registry_records.READERS:
         return registry_records.READERS[system](name)
@@ -53,7 +54,7 @@ def latest(system: str, name: str) -> dict[str, Any]:
     default = next((entry for entry in versions if entry.get("isDefault")), None)
     if default is None:
         return {}
-    if is_preview(system, default["versionKey"]["version"]):
+    if system != "npm" and is_preview(system, default["versionKey"]["version"]):
         stable = [
             entry for entry in versions if not is_preview(system, entry["versionKey"]["version"])
         ]

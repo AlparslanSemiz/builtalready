@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-27
+
+In short: downloads and Homebrew installs are now those of the package that is named, an odd address in one README no longer
+costs a deep search its verdict, and "no internet needed" proves "works offline".
+
+### Security
+- An odd address in one README (`https://[your-domain]/docs`) removed the verdict of a whole deep search. It now costs only
+  that page.
+- The registry file of a cloned project can show at most five matches, and none with a very long address.
+
+### Fixed
+- Downloads belong to a package: those of a stranger's npm package that names the repository are no longer shown as the use of
+  the tool, and the output says whose downloads it shows if they are another package's.
+- Homebrew installs are those of the formula that is named, and its deprecation is no longer lost.
+- An npm package whose current version is a preview (`react-data-grid`) was marked as outdated.
+- "No internet access needed" now proves "works offline", so such a tool is no longer placed behind others. Among equally
+  proven tools the well-used one comes first.
+- Crates have the downloads of the last months from crates.io, not only an old total.
+- Two web finds of one name in different registries: the second is counted and named as left out, not dropped silently.
+- A mistyped `BUILTALREADY_WEB` or `BUILTALREADY_JUDGE_FAMILY` makes the result incomplete instead of being ignored.
+- A failed download of the Homebrew index is not repeated by every step of a search.
+
+### Added
+- Each release has a `constraints.txt` with the tested dependency versions; SECURITY.md shows how to install with it.
+- A quick search warns if the topics of a tool name what the need excludes, and it says that conditions were not checked for
+  more wordings ("honouring …", "supports …", "in node").
+
 ## [0.19.0] - 2026-12-27
 
 In short: update. A repository that was closed since the last search stays out at once, the install name is the project's own
@@ -879,7 +906,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...v0.17.0

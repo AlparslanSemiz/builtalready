@@ -97,3 +97,17 @@ def test_the_source_package_is_read_only_from_a_registry_release_file():
     assert read("https://static.crates.io/crates/ripgrep/ripgrep-14.0.0.crate") == "cargo:ripgrep"
     assert read("https://example.com/registry.npmjs.org/a/-/a-1.tgz") is None
     assert read("https://files.pythonhosted.org/packages/8e/25/foo-1.0.0-1.tar.gz") is None
+
+
+def test_a_failed_download_is_not_repeated_by_every_caller(web, monkeypatch):
+    tries = []
+
+    def broken(*_):
+        tries.append(1)
+        raise Unavailable("timeout")
+
+    monkeypatch.setattr(homebrew, "cached", broken)
+    for _ in range(3):
+        with pytest.raises(Unavailable, match="timeout"):
+            homebrew.brew_index()
+    assert len(tries) == 1
