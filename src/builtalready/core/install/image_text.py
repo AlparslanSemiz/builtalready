@@ -14,6 +14,8 @@ takes linear time."""
 import re
 from typing import NamedTuple
 
+from builtalready.core.texts.readme_text import without_comments
+
 HOSTS = {  # host in a reference: the registry it names
     "docker.io": "docker.io",
     "index.docker.io": "docker.io",
@@ -141,7 +143,7 @@ def _command_image(rest: str) -> str | None:
 def readme_references(readme: str) -> list[str]:
     """References in a README: `docker run` and `docker pull` commands, `image:` lines, then
     links to a registry page and badges, in this order."""
-    text = readme.replace("\\\n", " ")
+    text = without_comments(readme).replace("\\\n", " ")
     found: list[str] = []
     for command in COMMAND.finditer(text):
         rest = COMMAND_END.match(text, command.end())

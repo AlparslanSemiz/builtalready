@@ -51,8 +51,9 @@ Take `--starred` as the example:
 
 1. the option, and a check of its value: `cli/options.py`;
 2. a field of `SearchOptions` in `search/one_query.py`, filled in `cli/find.py`; every query of the search then has it;
-3. what it does: in `one_query.py` if it changes what is read. If it removes rows, filter in `pipeline.scan` before
-   `_note_incompleteness`, so the counts and the reasons describe what is shown;
+3. what it does: in `one_query.py` if it changes what is read. If it removes rows, do it in `pipeline.scan` before
+   `_check_against_the_need`, so the judge never names a hidden tool, and again before `_score_and_order`, which reads the
+   packages of the first rows. The web search keeps its finds apart, in `result["web"]["candidates"]`;
 4. the option in the README, a changelog line, and `cli/mcp_server.py` if agents need it.
 
 ### Adding a package registry
@@ -65,7 +66,11 @@ A registry is known in several places. Search for `"hex"` to see an example of e
    deps.dev knows the registry;
 4. downloads and dependents by language: `SYSTEMS` in `sources/registries/ecosystems.py`; a registry with its own download
    counts also in `DOWNLOADS` of `sources/registries/package_names.py`;
-5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`.
+5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`;
+6. the documentation: "Packages" in `docs/json-output.md`, `docs/data-sources.md`, and `SECURITY.md` for what is sent to it.
+
+In step 2 these are `package_mentions.COMMANDS` (the install command; a call such as `install.packages("x")` needs a pattern
+in `DECLARED`), `install_options.VALUED` (options that take a value) and `ownership.MANIFESTS` (the project file).
 
 ## A quick search
 

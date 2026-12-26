@@ -21,7 +21,10 @@ def last_date(candidate: Candidate) -> date | None:
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
     """Return notes that push a candidate down without eliminating it: archived, no update for 2
     years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents), a
-    retired latest version (Hex) or a discontinued package (pub.dev)."""
+    retired latest version (Hex) or a discontinued package (pub.dev).
+
+    A new note changes the order too: each one costs `ranking.NOTE_PENALTY` points. Add it to
+    `NEGLECTED` only if it means that nobody uses or maintains the tool."""
     last = last_date(candidate)
     stars = candidate.get("stars")
     uses = ("monthly_downloads", "dependents", "awesome", "brew_installs")

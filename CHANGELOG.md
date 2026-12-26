@@ -42,6 +42,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `news` reports a repository for every in-house part that it fits, not only for the last one.
 - Windows: a program that runs out of time is always ended with everything it started. On a busy computer the command could
   wait without an end.
+- Comments in a README, which no reader sees, no longer count as proof of a condition and name no package or image.
 - The test suite passes with all extras installed.
 
 ### Security

@@ -1,0 +1,47 @@
+"""A README as plain text: what a reader of the page sees, and nothing else."""
+
+import pytest
+
+from builtalready.core.install import image_text, ownership
+from builtalready.core.judgment import judging, prerequisites
+from builtalready.core.texts import readme_text
+
+
+def test_the_intro_has_no_html_badges_link_targets_or_marks():
+    readme = (
+        '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
+    )
+    assert readme_text.readme_intro(readme) == "T T is a fast tool."
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "<!-- works without Docker -->",
+        "<!-- a > b, works without Docker -->",
+        f"<!-- {'long ' * 400} works without Docker -->",
+        f"<!-- {'longer than the part that is read ' * 3000} works without Docker -->",
+        "<!--\n\nworks\nwithout Docker\n\n-->",
+    ],
+    ids=["short", "with >", "long", "longer than the part that is read", "several lines"],
+)
+def test_a_comment_that_no_reader_sees_reaches_neither_the_intro_nor_the_judge(hidden):
+    readme = f"{hidden}\n\nA wiki."
+    assert readme_text.readme_intro(readme) == "A wiki."
+    assert readme_text.paragraphs(readme) == ["A wiki."]
+    assert judging.focused_text(readme, {"docker"}) == "A wiki."
+
+
+def test_text_between_two_comments_and_after_an_open_or_empty_one_stays():
+    assert readme_text.without_comments("a <!-- x --> b <!-- y --> c").split() == ["a", "b", "c"]
+    assert readme_text.without_comments("a <!--> b").split() == ["a", "b"]
+    assert "b" in readme_text.without_comments("a <!-- b")
+
+
+def test_a_commented_out_command_names_no_package_image_or_requirement():
+    old = "<!--\npip install left-pad-old\ndocker pull o/old\nRequires Docker.\n-->\n"
+    readme = f"{old}\npip install left-pad\n"
+    assert [item.name for item in ownership.stated({}, readme, "o/r")] == ["left-pad"]
+    assert image_text.readme_references(readme) == []
+    assert prerequisites.heavy("Requires Docker.\n") == ["Docker"]
+    assert prerequisites.heavy(readme) == []

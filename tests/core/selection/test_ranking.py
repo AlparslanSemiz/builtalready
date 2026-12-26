@@ -10,7 +10,7 @@ import pytest
 from builtalready.core import candidate_rows, quality
 from builtalready.core.need import language_filter, search_terms
 from builtalready.core.selection import ranking
-from builtalready.core.texts import package_records, readme_text
+from builtalready.core.texts import package_records
 from builtalready.infra.files import read_toml
 from tests import factories
 
@@ -133,10 +133,6 @@ def test_relevance_tolerates_plurals_and_suffixes():
     groups = search_terms.term_groups("dependency vulnerability scanner", DICTIONARY)
     audit = repo("p/audit", 10, "audits dependency trees for known vulnerabilities")
     assert ranking.relevance(audit, groups) == 2 / 3  # vulnerability ~ vulnerabilities
-    readme = (
-        '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
-    )
-    assert readme_text.readme_intro(readme) == "T T is a fast tool."
 
 
 def test_usage_scales_within_its_ecosystem_and_missing_data_is_no_penalty():

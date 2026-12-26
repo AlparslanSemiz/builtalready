@@ -8,6 +8,8 @@ Only clear statements count: a sentence that says something is required, or a li
 import re
 from collections.abc import Iterator
 
+from builtalready.core.texts.readme_text import without_comments
+
 COMPONENTS = {  # shown name: how a README writes it
     "PostgreSQL": r"postgres(?:ql)?",
     "MySQL": r"mysql|mariadb",
@@ -51,7 +53,7 @@ def heavy(readme: str) -> list[str]:
     stands under a heading about the component itself ("Docker" > "Requirements") belongs to that
     way of running the tool and does not count."""
     found: set[str] = set()
-    for headings, line in _lines(readme[:README_MAX]):
+    for headings, line in _lines(without_comments(readme)[:README_MAX]):
         listed = bool(headings and REQUIREMENTS.match(headings[-1][1]) and ITEM.match(line))
         for sentence in SENTENCE.split(line[:LINE_MAX]):
             if (listed or REQUIRED.search(sentence)) and not WEAK.search(sentence):

@@ -5,27 +5,42 @@ import re
 from collections.abc import Iterator
 
 
+def without_comments(text: str) -> str:
+    """Return the text without its HTML comments. Nobody who reads the page sees them, so they
+    prove nothing and name no package. A comment that is never closed stays as text. Plain
+    searches instead of a pattern: a comment has no limit, and the time grows only with the text."""
+    kept, end = [], 0
+    while (start := text.find("<!--", end)) >= 0:
+        close = text.find("-->", start + 2)  # `<!-->` is a whole comment
+        if close < 0:
+            break
+        kept.append(text[end:start])
+        end = close + 3
+    return " ".join([*kept, text[end:]])
+
+
 def _plain(text: str, code: bool) -> str:
-    """Return Markdown without HTML, images, badges, link targets and marks (and without code
-    blocks unless `code`); line breaks stay. The patterns use bounded quantifiers, so an unclosed
-    sequence in untrusted input cannot take quadratic time."""
+    """Return Markdown, whose comments are already gone, without HTML, images, badges, link
+    targets and marks (and without code blocks unless `code`); line breaks stay. The patterns use
+    bounded quantifiers, so an unclosed sequence in untrusted input cannot take quadratic time."""
     image = r"!\[[^\[\]\n]{0,300}\]\([^()\s]{0,500}\)"
     fence = "" if code else r"```[^`]{0,2000}```|"
-    text = re.sub(rf"{fence}<!--[^>]{{0,500}}-->|<[^<>]{{0,500}}>|{image}", " ", text)
+    text = re.sub(rf"{fence}<[^<>]{{0,500}}>|{image}", " ", text)
     text = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", text)
     return re.sub(r"[#*_`>|!]", " ", text)
 
 
 def readme_intro(text: str, max_: int = 400) -> str:
-    """Return the README's first plain text without code blocks (the input is cut first)."""
-    return " ".join(_plain(text[: max_ * 20], code=False).split())[:max_]
+    """Return the README's first plain text without comments and code blocks (the rest is cut)."""
+    text = without_comments(text)[: max_ * 20]
+    return " ".join(_plain(text, code=False).split())[:max_]
 
 
 def paragraphs(text: str, longest: int = 800) -> list[str]:
     """Return the README as plain paragraphs, code included (option lists stand there); a longer
     one is cut, at line ends if possible, into parts of about `longest` characters."""
     parts = []
-    for block in re.split(r"\n\s*\n", _plain(text, code=True)):
+    for block in re.split(r"\n\s*\n", _plain(without_comments(text), code=True)):
         part = ""
         for line in _cut_lines(block, longest):
             if part and len(part) + len(line) > longest:

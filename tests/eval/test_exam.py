@@ -263,7 +263,11 @@ def test_a_linked_history_is_not_read_and_the_default_path_is_under_xdg(env, mon
     assert exam.history_path() == env / "xdg" / "builtalready" / "exam-history.jsonl"
 
 
-def test_version_of_a_checkout_names_the_commit_and_local_changes(monkeypatch):
+def test_version_of_a_checkout_names_the_commit_and_local_changes(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "pyproject.toml").touch()
+    monkeypatch.setattr(exam, "DATA", tmp_path / "src" / "builtalready" / "data")
+
     def run(state):
         return lambda command, *_: "abc1234\n" if "rev-parse" in command else state
 

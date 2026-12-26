@@ -25,7 +25,7 @@ from builtalready.core.judgment.evidence import States
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import Label, Spec
 from builtalready.core.safe_text import well_formed
-from builtalready.core.texts.readme_text import paragraphs
+from builtalready.core.texts.readme_text import paragraphs, without_comments
 
 POOL = 25  # first candidates of the list that are judged
 # characters of plain text of a README that the judge reads
@@ -103,7 +103,7 @@ def limitations(text: str) -> str:
     most `LIMIT_MAX` characters). Such a note at the end of a README misses the intro the judge
     sees, and a tool that breaks a condition stayed "fit" (a real run: "laws are out of scope")."""
     selected, length = [], 0
-    for line in text[:SCAN_MAX].splitlines():
+    for line in without_comments(text)[:SCAN_MAX].splitlines():
         plain = " ".join(re.sub(r"[#*_`>|]", "", line[:400]).split())
         if LIMITATION.search(plain) and len(plain) >= QUOTE_ROW and plain not in selected:
             selected.append(plain[: LIMIT_MAX // 2])
@@ -119,7 +119,7 @@ def focused_text(
     """Return at most `most` characters of plain text: a short README (or page) as it is; a long
     one as its `start` plus the paragraphs with condition words, in order. Rare words count most:
     in the README of a link checker "offline" says more than "link"."""
-    parts = paragraphs(text[:SCAN_MAX])
+    parts = paragraphs(without_comments(text)[:SCAN_MAX])
     lengths = list(itertools.accumulate(len(part) + 2 for part in parts))
     if not parts or lengths[-1] <= most:
         return PARAGRAPH.join(parts)

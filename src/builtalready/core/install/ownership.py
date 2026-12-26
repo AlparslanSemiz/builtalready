@@ -16,6 +16,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import images, npm_scopes, package_mentions
 from builtalready.core.output_types import Manager, Package, PackageProof
 from builtalready.core.safe_text import cell, free_text
+from builtalready.core.texts.readme_text import without_comments
 
 # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
 MANIFESTS: dict[str, Manager] = {
@@ -58,6 +59,7 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     """The packages the repository itself names: its manifests first, then its README, where the
     name of the repository goes first within its ecosystem (`_main_first`). Each package once, and
     not too many (`_capped`)."""
+    readme = without_comments(readme)
     commands = (arguments for _, arguments in package_mentions.install_commands(readme))
     parts = npm_scopes.listed_parts(package_mentions.npm_links(readme), commands, repo)
     names = [
