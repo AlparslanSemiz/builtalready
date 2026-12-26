@@ -164,14 +164,20 @@ def decide(repo: str, named: list[Found], found: Mapping[str, bool]) -> list[Ent
     entries: list[tuple[bool, Entry]] = []
     for image, source in _main_only(present, repo):
         mine = is_owners(image, repo)
-        entry: Entry = {"name": image.name, "tag": image.tag or "", "confirmed_by": None}
-        if not image.tag:  # the key order stays: name, tag, confirmed_by, stated_in
-            del entry["tag"]
-        entry["confirmed_by"] = "owner" if mine else None
-        if source:
-            entry["stated_in"] = source
-        entries.append((not mine, entry))
+        entries.append((not mine, _entry(image, source, mine)))
     return [entry for _, entry in sorted(entries, key=lambda pair: pair[0])][:SHOWN]
+
+
+def _entry(image: Image, source: StatedIn | Literal[""], mine: bool) -> Entry:
+    """The output form of an image. The keys keep the order of the JSON output: name, tag,
+    confirmed_by, stated_in; `tag` and `stated_in` only if known."""
+    entry: Entry = {"name": image.name, "tag": image.tag or "", "confirmed_by": None}
+    if not image.tag:
+        del entry["tag"]
+    entry["confirmed_by"] = "owner" if mine else None
+    if source:
+        entry["stated_in"] = source
+    return entry
 
 
 def labels(candidate: Candidate) -> list[str]:

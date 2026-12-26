@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from builtalready.core.install import ownership
+from builtalready.core.install import ownership, package_mentions
 from builtalready.core.install.ownership import Stated
 from builtalready.core.texts import repo_files
 
@@ -51,7 +51,7 @@ PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, na
     ],
 )
 def test_names_in_manifests(file, text, names):
-    assert ownership.manifest_names(file, text) == names
+    assert package_mentions.manifest_names(file, text) == names
 
 
 README_CASES = [  # every ecosystem before Hex and pub.dev
@@ -137,7 +137,7 @@ NO_PACKAGE_CASES = [  # the next line is another command; a file, folder or vers
 
 @pytest.mark.parametrize(("readme", "names"), README_CASES + HEX_PUB_CASES + NO_PACKAGE_CASES)
 def test_names_in_install_commands(readme, names):
-    assert list(ownership.readme_names(readme)) == names
+    assert list(package_mentions.readme_names(readme)) == names
 
 
 def test_manifest_names_come_first_and_count_once():
@@ -269,9 +269,9 @@ HOSTILE = {  # input of size n, from the shapes that break a careless pattern
     "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
 }
 READS = {
-    "mix.exs": lambda text: ownership.manifest_names("mix.exs", text),
-    "pubspec.yaml": lambda text: ownership.manifest_names("pubspec.yaml", text),
-    "readme": lambda text: list(ownership.readme_names(text)),
+    "mix.exs": lambda text: package_mentions.manifest_names("mix.exs", text),
+    "pubspec.yaml": lambda text: package_mentions.manifest_names("pubspec.yaml", text),
+    "readme": lambda text: list(package_mentions.readme_names(text)),
     "stated": lambda text: ownership.stated({}, text, "o/a"),
     "link": repo_files.looks_like_link,
 }

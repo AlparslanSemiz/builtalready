@@ -17,10 +17,8 @@ import itertools
 import json
 import re
 from collections.abc import Collection, Sequence
-from datetime import date
 from typing import Any
 
-from builtalready.core import quality
 from builtalready.core.judgment import disputes, evidence, github_facts
 from builtalready.core.need.spec_rules import Condition, Spec
 from builtalready.core.parsing import Candidate, paragraphs, well_formed
@@ -35,10 +33,6 @@ LIMITATION = re.compile(
     r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
     r"(?:is|are) not supported|(?:does|do)(?: not|n['\u2019]t) support|kapsam d\u0131ş\w*|"
     r"desteklenm(?:ez|iyor))\b", re.I)  # fmt: skip
-RANK = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3, "": 3, "assumption_violated": 4,
-        "eliminated": 6}  # fmt: skip
-OUTSIDE = 5  # rank of candidates that the judge was not asked about
-ESTABLISHED = 3  # well-used tools with one open condition that go before neglected ones that fit
 PROMPT = """You review whether existing open-source tools satisfy a software need.
 Conditions are numbered C1..Cn. For EVERY candidate return one check per condition:
 - type "job" (the job itself): s="met" if the candidate's text states it does this job; "violated"
@@ -173,23 +167,12 @@ def build_prompt(
 def proven(
     candidate: Candidate, conditions: list[Condition], checks: list[dict[str, Any]]
 ) -> dict[int, str]:
-    """Return the proven state per condition. A met/violated counts if its quote passes the rules
-    and direction table in the candidate's description or README (`evidence.directed`). Language,
-    license and build exclusions ("built with Electron") come from GitHub fields; what the README
-    leaves open can come from GitHub topics, but not against the judge
+    """Return the proven state per condition. A quote of the judge proves it (`_proven_by_quote`);
+    language, license and build exclusions ("built with Electron") come from GitHub fields; what
+    the README leaves open can come from GitHub topics, but not against the judge
     (`github_facts.weaker_state`). All else is "unknown"."""
     data = candidate_data(candidate)
-    haystack = evidence.text(*(data.get(entry, "") for entry in evidence.TEXT_FIELDS))
-    states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
-    for check in checks:
-        if check["c"] not in states:
-            continue
-        entry = conditions[check["c"] - 1]
-        if evidence.directed(entry, check, haystack, data["name"]) or (
-            (entry["kind"], check["s"]) == ("job", "met")
-            and evidence.text_mentions(entry["text"], haystack)
-        ):
-            states[check["c"]] = check["s"]
+    states = _proven_by_quote(conditions, checks, data)
     said = disputes.claims(conditions, checks, data)
     for i, entry in enumerate(conditions, 1):
         if entry.get("field") == "language":
@@ -204,6 +187,26 @@ def proven(
             states[i] = github_facts.weaker_state(
                 entry, data["language"], data["topics"], said.get(i)
             )
+    return states
+
+
+def _proven_by_quote(
+    conditions: list[Condition], checks: list[dict[str, Any]], data: dict[str, Any]
+) -> dict[int, str]:
+    """A met/violated counts if its quote passes the rules and direction table in the candidate's
+    description or README (`evidence.directed`). For the job, "met" counts also if the text names
+    every word of the job. The other conditions stay "unknown"."""
+    haystack = evidence.text(*(data.get(entry, "") for entry in evidence.TEXT_FIELDS))
+    states = dict.fromkeys(range(1, len(conditions) + 1), "unknown")
+    for check in checks:
+        if check["c"] not in states:
+            continue
+        entry = conditions[check["c"] - 1]
+        says_job_met = (entry["kind"], check["s"]) == ("job", "met")
+        if evidence.directed(entry, check, haystack, data["name"]) or (
+            says_job_met and evidence.text_mentions(entry["text"], haystack)
+        ):
+            states[check["c"]] = check["s"]
     return states
 
 
@@ -230,70 +233,34 @@ def label(
 ) -> tuple[str, int]:
     """Return (label, number of musts proven, job included). Labels: `eliminated` (a stated
     condition is proven violated; a job violation never eliminates, `evidence.eliminates`), `fit`
-    (job and every stated must proven, no suspect or conflicting exclusion, nothing `disputed`),
-    `job_proven` (job proven, others missing), `assumption_violated` (job not proven; an assumption
-    or the job is violated: demotes), `partial` (job not proven, a must proven), `unknown` (no
-    proof). A violated assumption does not demote a candidate with a proven job; an assumed must
-    does not block "use"."""
+    (job proven and nothing in the way, `_is_fit`), `job_proven` (job proven, others missing),
+    `assumption_violated` (job not proven; an assumption or the job is violated: demotes),
+    `partial` (job not proven, a must proven), `unknown` (no proof). A violated assumption does
+    not demote a candidate with a proven job."""
     violated = [conditions[i - 1] for i, state in states.items() if state == "violated"]
-    eliminating = [
-        condition
+    is_eliminated = any(
+        condition["origin"] == "stated" and evidence.eliminates(condition["kind"])
         for condition in violated
-        if condition["origin"] == "stated" and evidence.eliminates(condition["kind"])
-    ]
+    )
     required = [
         i for i, condition in enumerate(conditions, 1) if condition["kind"] in ("job", "must")
     ]
     satisfied = sum(states[i] == "met" for i in required)
     job_met = any(states[i] == "met" for i in required if conditions[i - 1]["kind"] == "job")
-    if eliminating:
+    if is_eliminated:
         return "eliminated", satisfied
     if job_met:
-        complete = all(states[i] == "met" for i in stated_requirements(conditions)) and not any(
-            states[i] in (evidence.SUSPECT, evidence.CONFLICT)
-            for i in stated_exclusions(conditions)
-        )
-        complete = complete and not disputed
-        return ("fit" if complete else "job_proven"), satisfied
+        return ("fit" if _is_fit(conditions, states, disputed) else "job_proven"), satisfied
     if violated:
         return "assumption_violated", satisfied
     return ("partial" if satisfied else "unknown"), satisfied
 
 
-def rank_all(
-    candidates: list[Candidate],
-    standing: dict[str, tuple[str, int]],
-    in_pool: set[str],
-    today: date,
-) -> list[Candidate]:
-    """Order by `standing` (name -> label, number of stated musts without proof): fit, job proven,
-    partial, unknown (and pool candidates the judge skipped), assumption violated; then
-    candidates outside the pool; eliminated last. Among those that do the job, fewer open musts
-    come first; among those that fit, neglected tools (`quality.is_neglected`) come last. Among
-    equals a tool that does the whole job (`match` of the relevance check) comes before one that
-    does a part; else the old order stays. Up to `ESTABLISHED` well-used tools with at most one
-    open must stand before neglected ones that fit: a complete README and nine stars do not beat
-    a tool that thousands rely on."""
-
-    def place(candidate: Candidate) -> tuple[int, int]:
-        label_, open_musts = standing.get(candidate["name"], ("", 0))
-        if label_ != "eliminated" and candidate["name"] not in in_pool:
-            return (OUTSIDE, 0)
-        if label_ == "fit":
-            return (RANK[label_], quality.is_neglected(candidate, today))
-        return (RANK[label_], open_musts if label_ == "job_proven" else 0)
-
-    ranked = sorted(candidates, key=lambda tool: (*place(tool), tool.get("match") == "part"))
-    places = [place(candidate) for candidate in ranked]
-    if (RANK["fit"], 1) not in places:
-        return ranked
-    first_neglected = places.index((RANK["fit"], 1))
-    established = [
-        candidate
-        for candidate, at in zip(ranked, places, strict=True)
-        if (RANK["job_proven"], 0) <= at <= (RANK["job_proven"], 1)
-        and quality.is_established(candidate, today)
-    ][:ESTABLISHED]
-    names = {candidate["name"] for candidate in established}
-    rest = [c for c in ranked[first_neglected:] if c["name"] not in names]
-    return ranked[:first_neglected] + established + rest
+def _is_fit(conditions: list[Condition], states: dict[int, str], disputed: Collection[int]) -> bool:
+    """Every stated must is proven, no stated exclusion is suspect or conflicting, and the judge
+    disputes nothing. An assumed must does not block "use"."""
+    musts_met = all(states[i] == "met" for i in stated_requirements(conditions))
+    doubtful = any(
+        states[i] in (evidence.SUSPECT, evidence.CONFLICT) for i in stated_exclusions(conditions)
+    )
+    return musts_met and not doubtful and not disputed

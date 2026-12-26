@@ -6,28 +6,25 @@ words or `CHARS_MIN` letters unless it names the condition. The tool's name alon
 Parts cut with "..." need `CHUNK_MIN` words each, in text order. A denial around the quote in the
 text voids it ("Docker required" inside "No Docker required", "Windows support" inside "Windows
 support is not ready"; `negation`). Direction follows the condition's own words (`mention`). What
-GitHub's own fields decide is in `github_facts`."""
+GitHub's own fields decide is in `github_facts`, what its topics prove in `topic_proof`."""
 
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
+from builtalready.core.judgment.clauses import Tokens, tokens, words_of
 from builtalready.core.judgment.negation import (
-    NEGATED,
     NONE,
     PLAIN,
-    TRAILING_NEGATED,
-    Tokens,
     View,
     against,
     careful,
     denied_after,
     negated_before,
     says_absent,
-    tokens,
     view,
-    words_of,
 )
+from builtalready.core.judgment.negation_words import NEGATED, TRAILING_NEGATED
 
 TEXT_FIELDS = ("description", "readme", "homepage_and_lists", "docs")  # quotes: only from these
 SUSPECT = "suspect"  # may be a violation: blocks "use", does not eliminate
@@ -42,7 +39,6 @@ SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to
                          "as", "is", "it", "be", "can", "has", "run", "use", "any", "all", "own",
                          "new", "via", "per", "my", "our", "its", "are", "must",
                          "over", "a", "i", "s"})  # fmt: skip
-ENDING = re.compile(rf"(?<=\w{{{MEANINGFUL_MIN}}})(?:s|ed|ing|able)$")  # not in "ios" or "speed"
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
 ELLIPSIS = re.compile(r"\.\.\.|…")
@@ -110,55 +106,6 @@ def is_valid(quote: str, haystack: Tokens, name: str = "", conditional: bool = F
     )
 
 
-def topic_satisfies(condition_text: str, topics: Sequence[str]) -> bool:
-    """Tell whether every word of a must condition that is no filler, short ones too ("PDF export"),
-    is in the GitHub topics, up to an ending ("runs on Linux" → linux). The repository owner sets
-    topics, so they are proof for a tool with a short README; a topic never proves an absence ("no
-    Docker"). Not used for the job."""
-    ignored = FILLER | {word for word in SHORT_FILLER if len(word) < MEANINGFUL_MIN}
-    wanted = set(words_of(condition_text)) - ignored
-    if not positive_condition(condition_text):
-        return False
-    topic_words = {word for tag in topics for word in words_of(tag)}
-    return any(len(word) >= MEANINGFUL_MIN for word in wanted) and all(
-        any(_same_word(word, tag) for tag in topic_words) for word in wanted
-    )
-
-
-def _same_word(left: str, right: str) -> bool:
-    """Tell whether two words differ at most in an ending ("self-hosting", "self-hosted"): stricter
-    than `_same_stem`, which lets "Java" pass for "javascript". Windows is not a window."""
-    if left == right or "windows" in (left, right):
-        return left == right
-    return _same_stem(left, right) and ENDING.sub("", left) == ENDING.sub("", right)
-
-
-def topic_is_job(job_text: str, topics: Sequence[str]) -> bool:
-    """Tell whether all meaningful words of the job (at least two) are in ONE GitHub topic:
-    "static site generation" → `static-site-generator`. Words spread over topics are no proof."""
-    wanted = meaningful(job_text)
-    return len(wanted) >= 2 and any(
-        all(any(_same_stem(word, tag) for tag in words_of(topic)) for word in wanted)
-        for topic in topics
-    )
-
-
-def _same_stem(left: str, right: str) -> bool:
-    """Tell whether two words share a prefix of `MEANINGFUL_MIN`+ letters, shorter word minus 2.
-    Shorter words must be equal."""
-    if left == right:
-        return True
-    shared = next(
-        (
-            i
-            for i, (left_char, right_char) in enumerate(zip(left, right, strict=False))
-            if left_char != right_char
-        ),
-        min(len(left), len(right)),
-    )
-    return shared >= max(MEANINGFUL_MIN, min(len(left), len(right)) - 2)
-
-
 def _stem(word: str) -> str:
     """Strip a negating "-less": "cookieless" → "cookie" (not in short words)."""
     return word[:-4] if word.endswith("less") and len(word) >= MEANINGFUL_MIN + 4 else word
@@ -179,6 +126,18 @@ def _is_negated(seen: View, i: int) -> bool:
         or negated_before(seen, i)
         or denied_after(seen, i + 1) is not None
     )
+
+
+def same_stem(left: str, right: str) -> bool:
+    """Tell whether two words share a prefix of `MEANINGFUL_MIN`+ letters, shorter word minus 2.
+    Shorter words must be equal."""
+    if left == right:
+        return True
+    shorter = min(len(left), len(right))
+    shared = 0
+    while shared < shorter and left[shared] == right[shared]:
+        shared += 1
+    return shared >= max(MEANINGFUL_MIN, shorter - 2)
 
 
 def meaningful(condition_text: str) -> list[str]:
@@ -204,7 +163,7 @@ def text_mentions(job_text: str, haystack: Tokens) -> bool:
     wanted, seen = meaningful(job_text), view(haystack, careful(job_text))
     return len(wanted) >= 2 and all(
         any(
-            _same_stem(wanted_word, _stem(word)) and not _is_negated(seen, i)
+            same_stem(wanted_word, _stem(word)) and not _is_negated(seen, i)
             for i, word in enumerate(haystack.phrases)
         )
         for wanted_word in wanted
@@ -217,6 +176,10 @@ class Mention(NamedTuple):
 
     existing: bool
     absent: bool
+
+    def says(self, absence: bool) -> bool:
+        """Tell whether the thing is said to be absent (`absence`), or else to be there."""
+        return self.absent if absence else self.existing
 
 
 def _is_absent(seen: View, i: int, helps: bool) -> bool:
@@ -239,7 +202,7 @@ def _mention(
     """Return how the words at `places` mention the condition (stem-tolerant), None if they do
     not. `helps`: it would speak for the tool, so every doubt counts against it (`careful`)."""
     wanted = meaningful(condition_text)
-    found = [i for i in places if any(_same_stem(w, _stem(said.phrases[i])) for w in wanted)]
+    found = [i for i in places if any(same_stem(w, _stem(said.phrases[i])) for w in wanted)]
     if not found:
         return None
     there = view(said, careful(condition_text) if helps else PLAIN)
@@ -284,9 +247,10 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
     helps = state == "met"
     denials = careful(wanted) if helps else PLAIN
     positive, mentioned = positive_condition(wanted), mention(wanted, quote, helps)
-    side = int(positive != ((kind != "must_not") == helps))  # 0: existing, 1: absent
+    # must the quote say that the thing named by the condition is absent, or that it is there?
+    needs_absence = positive != ((kind != "must_not") == helps)
     # a denial that is to break a condition may stand under another one ("Not supported: ...")
-    is_denial = side == 1 and not helps
+    is_denial = needs_absence and not helps
     places = _places(quote, view(haystack, NONE if is_denial else denials))
     if places is None or not _says_enough(quote, name, conditional=mentioned is not None):
         return False
@@ -294,4 +258,4 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         simple = positive and not (denials.before | denials.after) & set(tokens(quote).read)
         return kind != "must_not" and helps and simple
     in_text = _mention(wanted, haystack, places, helps) if places else mentioned
-    return mentioned[side] and in_text is not None and in_text[side]
+    return mentioned.says(needs_absence) and in_text is not None and in_text.says(needs_absence)

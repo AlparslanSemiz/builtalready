@@ -3,7 +3,7 @@
 
 import pytest
 
-from builtalready.core.judgment import evidence, github_facts, judging, verdict
+from builtalready.core.judgment import evidence, github_facts, judging, topic_proof, verdict
 from builtalready.core.need import spec_rules
 
 README = (
@@ -330,7 +330,7 @@ def test_open_source_condition_is_met_by_a_known_license(text, kind, license_, s
     ],
 )
 def test_must_condition_is_met_by_github_topics(text, topics, satisfies):
-    assert evidence.topic_satisfies(text, topics) is satisfies
+    assert topic_proof.topic_satisfies(text, topics) is satisfies
 
 
 def test_topic_proof_does_not_count_for_the_job_or_override_a_violation():
@@ -374,9 +374,10 @@ def test_negation_applies_to_the_word_it_belongs_to(k, state, quote, is_evidence
 
 
 def test_job_is_proven_by_one_topic_not_by_words_spread_over_topics():
-    assert evidence.topic_is_job("static site generation", ["go", "static-site-generator"])  # hugo
-    assert not evidence.topic_is_job("static site generation", ["static", "site", "generator"])
-    assert not evidence.topic_is_job("monitoring", ["monitoring"])  # one word is too general
+    hugo = ["go", "static-site-generator"]
+    assert topic_proof.topic_is_job("static site generation", hugo)
+    assert not topic_proof.topic_is_job("static site generation", ["static", "site", "generator"])
+    assert not topic_proof.topic_is_job("monitoring", ["monitoring"])  # one word is too general
 
 
 def test_job_is_proven_when_its_words_are_in_the_text_even_if_the_quote_was_copied_badly():

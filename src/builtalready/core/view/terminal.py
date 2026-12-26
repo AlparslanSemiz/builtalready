@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core import quality
 from builtalready.core.install import ownership
-from builtalready.core.judgment.verdict import summary_line
+from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.parsing import Candidate, is_tool_name, sanitize
@@ -38,14 +38,18 @@ class Screen(NamedTuple):
 
 
 def cells(text: str) -> int:
-    """Return the columns a text takes: wide characters 2, marks and joiners 0. The mark U+FE0F
-    turns the character before it into an emoji, which is wide."""
-    return sum(
-        0
-        if unicodedata.category(char) in {"Mn", "Me", "Cf"}
-        else 1 + (after == "\ufe0f" or unicodedata.east_asian_width(char) in {"W", "F"})
-        for char, after in zip(text, f"{text[1:]} ", strict=False)
-    )
+    """Return the columns a text takes: wide characters 2, marks and joiners 0."""
+    following = f"{text[1:]} "
+    return sum(_char_cells(char, after) for char, after in zip(text, following, strict=False))
+
+
+def _char_cells(char: str, after: str) -> int:
+    """The columns of one character. The mark U+FE0F after it turns it into an emoji, which is
+    wide."""
+    if unicodedata.category(char) in {"Mn", "Me", "Cf"}:
+        return 0
+    is_wide = after == "\ufe0f" or unicodedata.east_asian_width(char) in {"W", "F"}
+    return 2 if is_wide else 1
 
 
 def _cut(text: str, width: int) -> str:

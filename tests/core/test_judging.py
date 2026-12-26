@@ -6,7 +6,7 @@ proven; a proven job with an unknown stated must gives "verify"; no proof with s
 
 from datetime import date
 
-from builtalready.core.judgment import judging, verdict
+from builtalready.core.judgment import judged_order, judging, summary, verdict
 from builtalready.core.need import spec_rules
 
 SPEC = spec_rules.merge(
@@ -118,7 +118,9 @@ def test_stated_musts_decide_use_assumed_ones_do_not():
         "i": "job_proven",
     }
     standing = {name: (label, 0) for name, label in labels.items()}
-    in_order = judging.rank_all([candidate(a) for a in names], standing, set(names) - {"d"}, TODAY)
+    in_order = judged_order.rank_all(
+        [candidate(a) for a in names], standing, set(names) - {"d"}, TODAY
+    )
     # d is outside the pool
     assert [a["name"] for a in in_order] == ["u", "i", "k", "b", "v", "d", "e"]
 
@@ -150,7 +152,7 @@ def test_use_needs_the_job_and_every_stated_must_proven():
     h = _apply(s, [("o/a", [IS, LINT]), ("o/b", [])])
     assert h["verdict"] == "use" and s["candidates"][0]["name"] == "o/a"
     assert h["details"]["verify"] == [] and h["labels"] == {"o/a": "fit", "o/b": "unknown"}
-    assert verdict.summary_line(h).startswith("Verdict: USE (1 candidate(s) proven")
+    assert summary.summary_line(h).startswith("Verdict: USE (1 candidate(s) proven")
 
 
 def test_verify_names_the_candidate_and_unknown_stated_musts():
@@ -168,7 +170,7 @@ def test_verify_names_the_candidate_and_unknown_stated_musts():
         "exclusions_unknown": ["Node.js"],
         "full_readme": False,
     }
-    assert "CANDIDATE FOUND, VERIFY: o/a: lint markdown" in verdict.summary_line(h)
+    assert "CANDIDATE FOUND, VERIFY: o/a: lint markdown" in summary.summary_line(h)
     violation = [IS, LINT, check(4, "violated", "linter cli for Node.js")]  # stated violated
     node = candidate("o/a", TEXT + " for Node.js")
     assert _apply(_result([node]), [("o/a", violation)])["verdict"] != "use"
@@ -183,7 +185,7 @@ def test_no_strong_candidate_with_sound_coverage_gives_useful_counts():
     k = h["coverage"]
     counts = (k["judged"], k["unproven"], len(k["unproven_names"]), k["not_judged"])
     assert counts == (25, 25, 5, 12)
-    assert "NO STRONG CANDIDATE (judged 25, unproven 25: " in verdict.summary_line(h)
+    assert "NO STRONG CANDIDATE (judged 25, unproven 25: " in summary.summary_line(h)
 
 
 def test_no_strong_candidate_counts_unproven_and_eliminated_apart():
@@ -195,7 +197,7 @@ def test_no_strong_candidate_counts_unproven_and_eliminated_apart():
     h = _apply(s, [("o/e1", violation), ("o/e2", violation), ("o/b", [])])
     assert h["verdict"] == "no-strong-candidate"
     assert (h["coverage"]["unproven"], h["coverage"]["unproven_names"]) == (1, ["o/b"])
-    line = verdict.summary_line(h)
+    line = summary.summary_line(h)
     assert "(judged 3, unproven 1: o/b; eliminated 2; not judged 0)" in line
 
 
@@ -244,11 +246,11 @@ def test_eliminated_go_last_with_counts_and_over_budget_searches():
     assert [a["name"] for a in s["candidates"]] == ["o/b", "o/node"]
     assert h["counts"] == {"partial": 1, "eliminated": 1}
     assert s["candidates"][1]["judge"] == "eliminated: w"
-    row = verdict.summary_line(h | {"over_budget": 4})
+    row = summary.summary_line(h | {"over_budget": 4})
     assert row.startswith("Verdict: TAKE A PART OR FORK") and "\n" not in row
     assert "eliminated 1" in row
-    assert "searches over budget 4" in row and "over budget" not in verdict.summary_line(h)
-    assert verdict.summary_line({"verdict": None, "reason": "x"}) == "Verdict: none (x)"
+    assert "searches over budget 4" in row and "over budget" not in summary.summary_line(h)
+    assert summary.summary_line({"verdict": None, "reason": "x"}) == "Verdict: none (x)"
 
 
 def test_quote_tolerates_formatting_and_a_repeated_id_counts_once():
@@ -300,9 +302,9 @@ def test_verify_line_says_when_the_full_readme_has_no_proof_either():
             "full_readme": False,
         },
     }
-    assert "full README" not in verdict.summary_line(h)
+    assert "full README" not in summary.summary_line(h)
     h["details"]["full_readme"] = True
-    assert "o/x: Matrix (no proof in the full README)" in verdict.summary_line(h)
+    assert "o/x: Matrix (no proof in the full README)" in summary.summary_line(h)
 
 
 def test_use_line_says_when_nothing_is_known_about_an_exclusion():
@@ -310,17 +312,17 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     s = _result([candidate("o/a", TEXT)])
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
-    line = verdict.summary_line(h)
+    line = summary.summary_line(h)
     assert "every stated requirement; exclusion that the first one's text does not mention" in line
     assert line.count("check yourself: Node.js)") == 1 and "every stated condition" not in line
     h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
     assert (
         "exclusions that the first one's text does not mention, check yourself: requires Java, "
-        in (verdict.summary_line(h))
+        in (summary.summary_line(h))
     )
     # a later fitting candidate may have an open exclusion too: the line never claims them all
     h["details"]["exclusions_unknown"] = []
-    assert "proven for the job and every stated requirement)" in verdict.summary_line(h)
+    assert "proven for the job and every stated requirement)" in summary.summary_line(h)
 
 
 def test_limitation_at_the_end_of_the_readme_reaches_the_judge():
@@ -362,7 +364,7 @@ def test_order_inside_the_labels():
     standing = {"o/unused": ("fit", 0), "o/stale": ("fit", 0), "o/fits": ("fit", 0)}
     standing |= dict.fromkeys(("o/famous", "o/small"), ("job_proven", 1))
     standing |= {"o/vague": ("job_proven", 2)}
-    ranked = judging.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
+    ranked = judged_order.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
     assert [tool["name"] for tool in ranked] == [
         "o/fits", "o/famous", "o/unused", "o/stale", "o/small", "o/vague",
     ]  # fmt: skip
@@ -375,7 +377,7 @@ def test_among_equals_a_tool_for_the_whole_job_comes_before_one_for_a_part():
     tools = [_tool(name, 900) | {"match": match} for name, match in matches.items()]
     standing: dict[str, tuple[str, int]] = dict.fromkeys(matches, ("fit", 0))
     standing["o/open"] = ("job_proven", 1)
-    ranked = judging.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
+    ranked = judged_order.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
     assert [tool["name"] for tool in ranked] == ["o/desktop", "o/old", "o/server", "o/open"]
 
 
@@ -402,5 +404,5 @@ def test_use_becomes_verify_when_only_neglected_tools_fit():
     judge = verdict.conclude(result, (pool, conditions, TODAY), (labels, states), [])
     assert judge["verdict"] == "verify" and judge["details"]["candidate"] == "o/famous"
     assert judge["details"]["fit_but_neglected"] == ["o/unused"]
-    line = verdict.summary_line(judge)
+    line = summary.summary_line(judge)
     assert "VERIFY: o/famous: S3; proven for everything but neglected or unused: o/unused" in line

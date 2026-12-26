@@ -5,7 +5,15 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.judgment import disputes, evidence, github_facts, judging, proof, verdict
+from builtalready.core.judgment import (
+    disputes,
+    evidence,
+    github_facts,
+    judging,
+    proof,
+    topic_proof,
+    verdict,
+)
 from builtalready.core.need import spec_rules
 
 ABOUT = "A link checker for docs."
@@ -115,7 +123,7 @@ def test_an_excluded_license_requirement_is_decided_by_the_license():
     ],
 )
 def test_a_topic_proves_only_the_same_words_and_never_an_absence(condition, topics, satisfies):
-    assert evidence.topic_satisfies(condition, topics) is satisfies
+    assert topic_proof.topic_satisfies(condition, topics) is satisfies
 
 
 def test_a_topic_does_not_prove_a_negated_must():

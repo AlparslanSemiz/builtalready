@@ -14,7 +14,7 @@ from typing import Any
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.coverage import source_note
-from builtalready.core.judgment.verdict import summary_line
+from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.parsing import METRICS, Candidate, cell, counted, free_text, sanitize
@@ -214,6 +214,17 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     """Return the Markdown table (first `SHOWN` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
     result starts with "INCOMPLETE RESULT: …"."""
+    candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
+    rows = _above(result)
+    rows += ownership.lines(candidates)
+    rows += _candidate_rows(candidates, "judge" in result)
+    rows += _after_table(result, len(candidates))
+    web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
+    return "\n".join(rows + _footer(result, attributions) + web)
+
+
+def _above(result: dict[str, Any]) -> list[str]:
+    """What stands above the table: warning, query, your registry, conditions, verdict, quotes."""
     reasons = incomplete_reasons(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
@@ -225,26 +236,30 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
             f"{cell(entry['note'])}"
             for entry in matches
         ]
-    candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
     if "defaults" in result:  # standing conditions of a configuration file took part
         rows += ["", cell(defaults.line(result["defaults"]))]
     if assumed := assumptions_line(result.get("assumptions") or []):  # write it, do not ask
         rows += ["", cell(assumed)]
-    judged = "judge" in result  # verdict line and judge column
-    rows += ["", summary_line(result["judge"])] if judged else []
-    rows += evidence_lines(result)
-    rows += ownership.lines(candidates)
+    rows += ["", summary_line(result["judge"])] if "judge" in result else []
+    return rows + evidence_lines(result)
+
+
+def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
+    """The table itself; a judged result has the judge's column."""
     columns = (*COLUMNS, "judge") if judged else COLUMNS
-    rows += ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
-    rows += [_row(candidate, judged) for candidate in candidates] or [
-        "| (no candidates) |" + " |" * (len(columns) - 1)
-    ]
-    if len(candidates) < len(result["candidates"]):
-        shown, total = len(candidates), len(result["candidates"])
+    header = ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    empty = "| (no candidates) |" + " |" * (len(columns) - 1)
+    return header + ([_row(candidate, judged) for candidate in candidates] or [empty])
+
+
+def _after_table(result: dict[str, Any], shown: int) -> list[str]:
+    """How many candidates are hidden, and the names that are not in the table."""
+    rows = []
+    total = len(result["candidates"])
+    if shown < total:
         rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
     if unverified := result.get("unverified"):  # only verified candidates get a slot
         rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in unverified))
     if names := result.get("unresolved_names"):  # never candidates: search for them by name
         rows.append(UNRESOLVED + ", ".join(free_text(name) for name in names))
-    web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
-    return "\n".join(rows + _footer(result, attributions) + web)
+    return rows

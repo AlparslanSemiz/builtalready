@@ -5,14 +5,10 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from builtalready.core.judgment.evidence import (
-    MEANINGFUL_MIN,
-    NEGATED,
-    SUSPECT,
-    topic_is_job,
-    topic_satisfies,
-    words_of,
-)
+from builtalready.core.judgment.clauses import words_of
+from builtalready.core.judgment.evidence import MEANINGFUL_MIN, SUSPECT
+from builtalready.core.judgment.negation_words import NEGATED
+from builtalready.core.judgment.topic_proof import topic_is_job, topic_satisfies
 
 LANGUAGE_FAMILY = ({"go", "golang"}, {"javascript", "typescript", "node.js", "nodejs", "node"},
               {"python", "jupyter notebook"}, {"shell", "bash"})  # fmt: skip

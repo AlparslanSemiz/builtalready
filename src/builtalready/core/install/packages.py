@@ -27,6 +27,7 @@ THRESHOLD, LONG_THRESHOLD, MAX = 0.5, 0.3, 10
 BREW = "https://formulae.brew.sh"
 NPM = "https://www.npmjs.com/package"
 FIELDS = 6  # name, description, repository, installs, kind, source package
+INSTALLS = 3  # place of the installs in such a record
 SDIST = re.compile(r"(.+)-\d[^-/]*\.(?:tar\.gz|tar\.bz2|zip)")  # name-version, version last
 VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: no clear name
 BUILT_FROM = ("npm", "pypi", "cargo")
@@ -80,30 +81,35 @@ def brew_records(
     """Build plain records from formula.json and cask.json: (name, description, repository,
     installs in 30 days, kind, source package of a formula). `installs` is {"formula": analytics,
     "cask": analytics}, each with an `items` list; `repo_parse` resolves repository addresses."""
-    counts = {
-        kind: {
-            item.get(kind): _number(item.get("count"))
-            for item in (installs.get(kind) or {}).get("items", [])
-        }
-        for kind in ("formula", "cask")
-    }
-    records = []
-    for formula in formulas:
-        urls = formula.get("urls") or {}
-        addresses = ((urls.get("head") or {}).get("url"), formula.get("homepage"))
-        stable = (urls.get("stable") or {}).get("url")
-        repo = _repo(repo_parse, *addresses, stable)
-        formula_installs = counts["formula"].get(formula["name"], 0)
-        source = source_package(stable)
-        records.append(
-            [formula["name"], formula.get("desc") or "", repo, formula_installs, "formula", source]
-        )
-    for cask in casks:
-        repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
-        cask_name = " ".join([cask["token"], *(cask.get("name") or [])])
-        cask_installs = counts["cask"].get(cask["token"], 0)
-        records.append([cask_name, cask.get("desc") or "", repo, cask_installs, "cask", None])
-    return records
+    counts = {kind: _install_counts(installs, kind) for kind in ("formula", "cask")}
+    return [
+        *(_formula_record(formula, counts["formula"], repo_parse) for formula in formulas),
+        *(_cask_record(cask, counts["cask"], repo_parse) for cask in casks),
+    ]
+
+
+def _install_counts(installs: dict, kind: str) -> dict[str, int]:
+    """Formula or cask name -> installs, from the analytics of one kind."""
+    items = (installs.get(kind) or {}).get("items", [])
+    return {item.get(kind): _number(item.get("count")) for item in items}
+
+
+def _formula_record(
+    formula: dict, counts: dict[str, int], repo_parse: parsing.RepoResolver
+) -> list:
+    urls = formula.get("urls") or {}
+    head = (urls.get("head") or {}).get("url")
+    stable = (urls.get("stable") or {}).get("url")
+    repo = _repo(repo_parse, head, formula.get("homepage"), stable)
+    name, description = formula["name"], formula.get("desc") or ""
+    return [name, description, repo, counts.get(name, 0), "formula", source_package(stable)]
+
+
+def _cask_record(cask: dict, counts: dict[str, int], repo_parse: parsing.RepoResolver) -> list:
+    repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
+    token, description = cask["token"], cask.get("desc") or ""
+    name = " ".join([token, *(cask.get("name") or [])])
+    return [name, description, repo, counts.get(token, 0), "cask", None]
 
 
 def _text(record: list) -> str:
@@ -132,7 +138,7 @@ def search_local(
         relevance = sum(weight for weight, hit in zip(weights, row, strict=True) if hit) / total
         if relevance >= threshold and sum(row) >= minimum:
             found.append((relevance, record))
-    found.sort(key=lambda pair: (-pair[0], -pair[1][3]))
+    found.sort(key=lambda pair: (-pair[0], -pair[1][INSTALLS]))
     return found[:max_]
 
 
@@ -192,25 +198,31 @@ def _npm_pages(candidates: list[dict]) -> dict[str, dict]:
 def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
     """One row per tool: the row of a formula that a repository row installs with
     (`_formulas_of`) and the row of its confirmed npm package leave, and that row takes their
-    facts (installs, sources) and keeps its own place, also when the other row stood before it.
+    facts (`_take_over`) and keeps its own place, also when the other row stood before it.
     Nothing else moves."""
     owners, pages, kept = _formulas_of(candidates, built), _npm_pages(candidates), []
     for row in candidates:
-        url, facts = row.get("url", ""), row
+        url = row.get("url", "")
         owner = pages.get(url)
         if url == f"{BREW}/formula/{row['name']}":
             owner = owners.get(row["name"].lower())
         if owner is None:
             kept.append(row)
-            continue
-        if url.startswith(BREW):  # the installs of the formula that is shown
-            shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
-            if row["name"].lower() != str(shown).lower():
-                facts = row | {"brew_installs": None}
-        parsing.fill(owner, facts)
-        parsing.merge_texts(owner, row)
-        owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
+        else:
+            _take_over(owner, row)
     return kept
+
+
+def _take_over(owner: dict, row: dict) -> None:
+    """Give the repository row the facts, texts and sources of the row that leaves."""
+    facts = row
+    if row.get("url", "").startswith(BREW):  # the installs of the formula that is shown
+        shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
+        if row["name"].lower() != str(shown).lower():
+            facts = row | {"brew_installs": None}
+    parsing.fill(owner, facts)
+    parsing.merge_texts(owner, row)
+    owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
 
 
 def advisory_note(candidate: dict) -> list[str]:

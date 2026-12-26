@@ -10,8 +10,8 @@ import pytest
 
 from builtalready.__main__ import main
 from builtalready.core import output_types as types
-from builtalready.core.install import images, ownership
-from builtalready.core.judgment import evidence, judging, proof
+from builtalready.core.install import images, ownership, package_mentions
+from builtalready.core.judgment import evidence, judged_order, proof
 from builtalready.core.need import spec_rules
 from builtalready.core.view import json_view
 from builtalready.infra import json_schema
@@ -80,7 +80,7 @@ def test_typed_dicts_have_the_fields_kinds_and_required_fields_of_the_schema(typ
 
 def test_every_enumeration_is_the_set_of_the_code():
     candidate, package, image = DEFS["candidate"]["properties"], DEFS["package"], DEFS["image"]
-    labels = {label for label in judging.RANK if label}
+    labels = {label for label in judged_order.RANK if label}
     assert set(get_args(types.Verdict)) | {None} == set(
         DEFS["judge"]["properties"]["verdict"]["enum"]
     )
@@ -114,7 +114,7 @@ def _managers() -> set[str]:
     """Every ecosystem a package can come from: manifests, README commands, dependency lines and
     registry pages, the language of the repository, Homebrew."""
     found = {*ownership.MANIFESTS.values(), *ownership.HOMEBREW, *ecosystems.SYSTEMS.values()}
-    stated = (*ownership.COMMANDS, *ownership.DECLARED, *ownership.PAGES)
+    stated = (*package_mentions.COMMANDS, *package_mentions.DECLARED, *package_mentions.PAGES)
     return found | {ecosystem for ecosystem, _ in stated}
 
 

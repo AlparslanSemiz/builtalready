@@ -5,9 +5,21 @@ unmeasured), which sources found it and which missed it. The run's decision look
 queries."""
 
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.core.parsing import Candidate, cell, sanitize
+
+STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
+TITLE = "| query | top 10 | best answer | found by | missed by | unavailable |"
+FAILED = "model unavailable: "  # how a result's `model` line starts if the model failed
+
+
+class Outcome(NamedTuple):
+    """How one gold query went."""
+
+    state: str  # a key of `STATE`
+    best_in_top3: bool
+    row: list[str]  # its line in the report's table
 
 
 def hit(
@@ -40,7 +52,7 @@ def _source_name(label: str) -> str:
     return label.split(" (", 1)[0]
 
 
-def evaluate(query: dict[str, Any], result: dict[str, Any]) -> tuple[str, bool, list[str]]:
+def evaluate(query: dict[str, Any], result: dict[str, Any]) -> Outcome:
     """Return a gold query's state, whether its best answer is in the top 3, and its table row.
 
     The state is `passed` if an accepted answer is in the top 10, even when a source was
@@ -59,18 +71,15 @@ def evaluate(query: dict[str, Any], result: dict[str, Any]) -> tuple[str, bool, 
     names = [candidate["name"].lower() for candidate in result["candidates"]]
     best = query["accepted"][0].lower()
     rank = names.index(best) + 1 if best in names else None
-    return (
-        state,
-        bool(rank and rank <= 3),
-        [
-            query["text"],
-            f"✓ {first_hit[0]}. {first_hit[1]['name']}" if first_hit else STATE[state],
-            f"{rank}." if rank else "-",
-            ", ".join(sorted(found_by)) or "-",
-            ", ".join(name for name in result["sources_checked"] if name not in found_by) or "-",
-            ", ".join(result["unavailable"]) or "-",
-        ],
-    )
+    row = [
+        query["text"],
+        f"✓ {first_hit[0]}. {first_hit[1]['name']}" if first_hit else STATE[state],
+        f"{rank}." if rank else "-",
+        ", ".join(sorted(found_by)) or "-",
+        ", ".join(name for name in result["sources_checked"] if name not in found_by) or "-",
+        ", ".join(result["unavailable"]) or "-",
+    ]
+    return Outcome(state, bool(rank and rank <= 3), row)
 
 
 def measurement_report(results: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> tuple[str, int]:
@@ -82,36 +91,36 @@ def measurement_report(results: Iterable[tuple[dict[str, Any], dict[str, Any]]])
     lines, decision = [], ("PASSED", 0)
     for title, core in (("Core", True), ("Outside the core (does not decide)", False)):
         group = [evaluate(query, result) for query, result in results if query["core"] is core]
-        count = {state: sum(outcome[0] == state for outcome in group) for state in STATE}
-        summary = ", ".join(
-            f"{n} {STATE[state]}" for state, n in count.items() if n and state != "passed"
-        )
-        top3 = sum(outcome[1] for outcome in group)
-        lines += [
-            f"### {title}: top 10: {count['passed']}/{len(group)} · top 3 (best answer): "
-            f"{top3}/{len(group)}" + (f" ({summary})" if summary else "")
-        ]
-        lines += ["", TITLE, "|---|---|---|---|---|---|"]
-        lines += [
-            "| " + " | ".join(cell(value) for value in outcome[2]) + " |" for outcome in group
-        ]
-        lines.append("")
+        lines += _section(title, group)
         if core:
-            missed = [outcome[2][0] for outcome in group if outcome[0] != "passed"]
-            if count["missed"] or not group:
-                decision = ("FAILED", 1)
-            elif count["unmeasured"]:
-                decision = ("UNMEASURED", 2)
-            extra = f" (not passed: {sanitize('; '.join(missed))})" if missed else ""
+            decision = _decision(group)
+            not_passed = [outcome.row[0] for outcome in group if outcome.state != "passed"]
+            extra = f" (not passed: {sanitize('; '.join(not_passed))})" if not_passed else ""
             lines.insert(0, f"Decision: {decision[0]}{extra}\n")
     return "\n".join(lines).rstrip(), decision[1]
 
 
-STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
-TITLE = "| query | top 10 | best answer | found by | missed by | unavailable |"
+def _section(title: str, group: list[Outcome]) -> list[str]:
+    """The report's heading with its counts and the table of one group of queries."""
+    count = {state: sum(outcome.state == state for outcome in group) for state in STATE}
+    summary = ", ".join(
+        f"{n} {STATE[state]}" for state, n in count.items() if n and state != "passed"
+    )
+    top3 = sum(outcome.best_in_top3 for outcome in group)
+    heading = (
+        f"### {title}: top 10: {count['passed']}/{len(group)} · top 3 (best answer): "
+        f"{top3}/{len(group)}" + (f" ({summary})" if summary else "")
+    )
+    rows = ["| " + " | ".join(cell(value) for value in outcome.row) + " |" for outcome in group]
+    return [heading, "", TITLE, "|---|---|---|---|---|---|", *rows, ""]
 
 
-FAILED = "model unavailable: "
+def _decision(core: list[Outcome]) -> tuple[str, int]:
+    """The run's decision and exit code from the core queries."""
+    states = {outcome.state for outcome in core}
+    if "missed" in states or not core:
+        return "FAILED", 1
+    return ("UNMEASURED", 2) if "unmeasured" in states else ("PASSED", 0)
 
 
 def model_state(results: Iterable[dict[str, Any]]) -> tuple[int, list[str]]:

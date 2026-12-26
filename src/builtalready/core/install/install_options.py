@@ -1,5 +1,5 @@
-"""The words after an install command that can be packages (pure; used by
-`ownership.readme_names`): not the value of an option, and not the sentence around the command
+"""The words after an install command that can be packages (pure; used by `package_mentions`):
+not the value of an option, and not the sentence around the command
 ("pip install foo to get started").
 
 The options are kept per ecosystem: `-f` is `--find-links <url>` for pip and
