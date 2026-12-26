@@ -37,6 +37,10 @@ WITH_MODEL: set[str] = set()  # by `with_model`: original queries that share wit
 SUB: dict[str, int] = {}  # by `sub_queries`: model sub-query → its share of variants
 RECORD: dict[str, list[str] | None] = {"used": None, "skipped": None}  # by `record`
 LOCK = threading.Lock()
+REASONS = {  # why a wording was not searched, as the result says it
+    "budget": "left out to save your GitHub allowance",
+    "allowance": "not possible (GitHub allowance used up)",
+}
 
 
 def with_model_budget() -> int:
@@ -129,15 +133,13 @@ def write(field: str, query: str) -> None:
 
 
 def summary(collected: dict[str, list[str]]) -> str:
-    """Table line: the number of searches that ran and that were skipped (with the reasons)."""
+    """Table line: the number of searches that ran and of the wordings that were not searched."""
     reasons: dict[str, int] = {}
     for entry in collected["skipped"]:
-        reason = entry.rsplit(" · ", 1)[-1]
+        reason = REASONS[entry.rsplit(" · ", 1)[-1]]
         reasons[reason] = reasons.get(reason, 0) + 1
-    extra = ", ".join(f"{count} {reason}" for reason, count in reasons.items())
-    return f"GitHub searches: {len(collected['used'])} run" + (
-        f", {len(collected['skipped'])} skipped ({extra})" if extra else ""
-    )
+    extra = "".join(f", {count} more wordings {reason}" for reason, count in reasons.items())
+    return f"GitHub searches: {len(collected['used'])} run{extra}"
 
 
 def plan_searches(

@@ -300,7 +300,7 @@ def _finish(result: Result, extras: list[Result], answer: Answer, found: int) ->
     result["sources_checked"].append("model")
     result["queries"] = suggested["queries"]
     result["model"] = (
-        f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; name guesses "
-        f"{found}/{len(suggested['names'])} found in the catalog or on GitHub"
+        f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; tools it named: "
+        f"{len(suggested['names'])}, of which {found} exist in the catalog or on GitHub"
         + (f"; {note}" if note else "")
     )

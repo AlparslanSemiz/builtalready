@@ -1,5 +1,8 @@
 # builtalready
 
+[![ci](https://github.com/AlparslanSemiz/builtalready/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlparslanSemiz/builtalready/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/AlparslanSemiz/builtalready/blob/main/LICENSE)
+
 **Do not build what already exists. Find it, take it, make it better.**
 
 Most of what a new project needs has been built, tested and maintained by somebody. The hard part is finding it, and telling
@@ -49,7 +52,7 @@ builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
 
-Only the first line is needed. To try it without installing:
+Only the first line is needed. It installs the newest state of `main`; for a fixed version add `@v0.12.1` to the address. To try it without installing:
 `uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
@@ -73,7 +76,7 @@ models run only through the official CLIs you are already logged in to.
 
 ## Use
 
-**Quick search** (about 22 seconds), before any new file, module or script:
+**Quick search** (usually 20-60 seconds), before any new file, module or script:
 
 ```sh
 builtalready "csv diff viewer for the terminal"
@@ -154,9 +157,12 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Exam | Right tool in the top 10 |
 |---|---|
 | Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
+| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 |
 | Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
 | Deep search, obscure tools (0.2.0) | 29 of 40 |
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
+
+The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 
 It does not find everything: new tools that nobody has written about yet are the common misses. It never claims that a tool
 does not exist; the strongest negative answer is "no strong candidate".

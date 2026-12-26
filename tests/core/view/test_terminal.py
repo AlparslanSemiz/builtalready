@@ -70,7 +70,7 @@ Query: retry http requests
 Named by the model, not among the candidates (not checked; search by name): other
 
 Unavailable: npm (HTTP 502)
-Sources checked: 2 · neighbor topics: 0 · not applicable: 0 (names: --table)
+Sources checked: 2 · related topics: 0 · sources not used: 0 (which and why: --table)
 Candidates not found on GitHub (404), dropped: 1
 ?: not checked, or the source does not say
 Data: X"""
@@ -207,3 +207,17 @@ def test_unchecked_conditions_are_named_under_the_query_in_list_and_table():
         assert text.splitlines()[1] == render.UNCHECKED
     data = result(candidate())
     assert "not checked (a quick" not in terminal.view(data, [], PLAIN) + render.table(data, [])
+
+
+def test_unchecked_conditions_take_the_promise_out_of_the_heading():
+    row = candidate("o/a", match="yes")
+    shown = terminal.view(result(row, conditions_checked=False), [], PLAIN)
+    assert "May do the job, but your conditions are not checked:" in shown
+    assert "Does the job" not in shown
+
+
+def test_a_search_without_the_local_catalog_says_how_to_get_it():
+    found = result(not_applicable={"catalog": "no catalog on this machine (x)"})
+    for text in (terminal.view(found, [], PLAIN), render.table(found, [])):
+        assert "builtalready setup" in text
+    assert "builtalready setup" not in terminal.view(result(), [], PLAIN)

@@ -11,8 +11,9 @@ import time
 from builtalready.core.result import Result
 from builtalready.infra import github_quota
 from builtalready.infra.github_quota import USED_UP
-from builtalready.infra.net import FORMAT_ERRORS, Unavailable, github, read_json
+from builtalready.infra.net import FORMAT_ERRORS, Unavailable, github, read_json, time_limit
 
+READ_MAX = 5  # seconds: the search waits for this answer before it starts
 ALLOWANCE_CAP = 500  # below this remaining core allowance the throttled mode is on
 STATE: dict[str, float | None] = {"remaining": None, "reset": None}  # None if unknown
 
@@ -20,7 +21,8 @@ STATE: dict[str, float | None] = {"remaining": None, "reset": None}  # None if u
 def read() -> None:
     """Read the core allowance (remaining, reset epoch); unreadable means unknown: no throttling."""
     try:
-        core = read_json(github("rate_limit"))["resources"]["core"]
+        with time_limit(READ_MAX):
+            core = read_json(github("rate_limit"))["resources"]["core"]
         STATE.update(remaining=float(core["remaining"]), reset=float(core["reset"]))
     except (Unavailable, *FORMAT_ERRORS):
         STATE.update(remaining=None, reset=None)
