@@ -68,7 +68,10 @@ def find(name: str) -> str | None:
     folders = os.environ.get("PATH", "").split(os.pathsep)
     candidates = [path] if path.name != name else [Path(f) / path for f in folders if f]
     # A path with a folder is looked up there only (no current directory; PATHEXT applies).
-    return next((hit for c in candidates if c.is_absolute() and (hit := shutil.which(c))), None)
+    for candidate in candidates:
+        if candidate.is_absolute() and (hit := shutil.which(candidate)):
+            return hit
+    return None
 
 
 def text_options() -> dict[str, Any]:
@@ -160,10 +163,10 @@ def _close_groups(processes: list[subprocess.Popen[str]]) -> None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGTERM)
     deadline = time.monotonic() + WAIT["seconds"]
-    while (
-        remaining := [child for child in processes if _group_alive(child)]
-    ) and time.monotonic() < deadline:
+    remaining = [child for child in processes if _group_alive(child)]
+    while remaining and time.monotonic() < deadline:
         time.sleep(0.02)
+        remaining = [child for child in processes if _group_alive(child)]
     for process in remaining:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)

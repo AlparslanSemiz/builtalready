@@ -69,7 +69,8 @@ def build() -> "MCPServer":
         need: one line with the job and its conditions, e.g. "self-hosted uptime monitor with
         alerts to Matrix, must not need Docker". deep: also search the web and let a judge prove
         every condition with quotes (1-4 minutes instead of 10-30 seconds)."""
-        with cancellable(token := threading.Event()):  # the task copies the context
+        token = threading.Event()
+        with cancellable(token):  # the task copies the context
             search = asyncio.create_task(asyncio.to_thread(call, arguments(need, deep)))
         seconds = 0
         try:

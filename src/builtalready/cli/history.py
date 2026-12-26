@@ -65,28 +65,50 @@ def chose(argv: Sequence[str]) -> None:
     print(f"builtalready: noted {sanitize(args.tool)}")
 
 
+def _found_ranks(records: list[dict[str, Any]]) -> list[int]:
+    """For each chosen tool that an earlier search had found: its position (0 is first) in the
+    latest such search."""
+    ranks = []
+    for position, record in enumerate(records):
+        if record.get("chose", "none") == "none":
+            continue
+        for earlier in reversed(records[:position]):
+            names = [name.lower() for name in earlier.get("top") or []]
+            if record["chose"].lower() in names:
+                ranks.append(names.index(record["chose"].lower()))
+                break
+    return ranks
+
+
 def summary(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Counts over all records: searches, verdicts, choices, and where a chosen tool stood in the
     latest search that had found it (`found_first`, `found_top`)."""
     searches = [record for record in records if "query" in record]
     chosen = [record for record in records if "chose" in record]
-    ranks = []
-    for i, record in enumerate(records):
-        if record.get("chose", "none") != "none":
-            tops = [earlier.get("top") or [] for earlier in records[:i]][::-1]
-            names = [[name.lower() for name in top] for top in tops]
-            ranks += [top.index(record["chose"].lower()) for top in names
-                      if record["chose"].lower() in top][:1]  # fmt: skip
+    ranks = _found_ranks(records)
     return {
         "searches": len(searches),
         "deep": sum(record.get("mode") == "deep" for record in searches),
         "incomplete": sum(bool(record.get("incomplete")) for record in searches),
-        "verdicts": dict(Counter(str(r["verdict"]) for r in searches if r.get("verdict"))),
+        "verdicts": dict(
+            Counter(str(search["verdict"]) for search in searches if search.get("verdict"))
+        ),
         "chosen": sum(record["chose"] != "none" for record in chosen),
         "built_own": sum(record["chose"] == "none" for record in chosen),
         "found_first": ranks.count(0),
         "found_top": len(ranks),
     }
+
+
+def _line(record: dict[str, Any]) -> str:
+    """One choice or search as a terminal line."""
+    if "chose" in record:
+        reason = " · ".join(part for part in (record.get("for"), record.get("why")) if part)
+        text = f"  chose {record['chose']}" + (f" ({reason})" if reason else "")
+    else:
+        first = next(iter(record.get("top") or []), "nothing")
+        text = f"{record['query']} → {first} ({record.get('verdict') or record.get('mode')})"
+    return sanitize(f"{record['time'][:16].replace('T', ' ')} {text}")
 
 
 def show(argv: Sequence[str]) -> None:
@@ -102,11 +124,5 @@ def show(argv: Sequence[str]) -> None:
         print(json.dumps({"summary": counts, "records": records}, ensure_ascii=False, indent=1))
         return
     for record in records[-SHOWN:]:
-        if "chose" in record:
-            reason = " · ".join(part for part in (record.get("for"), record.get("why")) if part)
-            line = f"  chose {record['chose']}" + (f" ({reason})" if reason else "")
-        else:
-            first = next(iter(record.get("top") or []), "nothing")
-            line = f"{record['query']} → {first} ({record.get('verdict') or record.get('mode')})"
-        print(sanitize(f"{record['time'][:16].replace('T', ' ')} {line}"))
+        print(_line(record))
     print(", ".join(f"{name.replace('_', ' ')}: {value}" for name, value in counts.items()))

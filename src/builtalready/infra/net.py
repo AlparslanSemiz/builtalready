@@ -3,7 +3,6 @@ Every failure becomes `Unavailable`; no value is made up. No shell is opened: `g
 through `builtalready.infra.github_cli`, with a list of arguments."""
 
 import contextlib
-import dataclasses
 import functools
 import http.client
 import json
@@ -20,6 +19,14 @@ from typing import Any
 from builtalready.core.parsing import well_formed
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
+from builtalready.infra.net_errors import (
+    FORMAT_ERRORS,
+    REJECTED,
+    Http,
+    NotApplicable,
+    Unavailable,
+    is_quota,
+)
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
 DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
@@ -29,42 +36,12 @@ REQUEST_TIMEOUT, CHUNK = 30, 64 * 1024
 CONCURRENCY_MAX = 8  # most requests at once (GitHub's secondary limit punishes bursts)
 CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name
-HOLDER = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
-LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
+SLOT_HELD = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
+TIME_LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
 
 
-@dataclasses.dataclass(frozen=True)
-class Http:
-    """The core of an HTTP error response: status code, quota headers (lower case) and a bounded
-    body message (stderr on the `gh` path). Quota and rejection decisions read this, not text."""
-
-    state: int | None = None
-    headers: dict[str, str] = dataclasses.field(default_factory=dict)
-    message: str = ""
-
-
-class Unavailable(Exception):
-    """The source could not be reached or its answer could not be parsed. `wait` is the server's
-    Retry-After in seconds; `http` is the core of the HTTP error, if there was one (`Http`)."""
-
-    def __init__(
-        self, message: str, retry_after: float | None = None, core: Http | None = None
-    ) -> None:
-        super().__init__(message)
-        self.wait, self.http = retry_after, core or Http()
-
-
-class NotApplicable(Unavailable):
-    """The source did not accept this query (HTTP 400 or 422, for example npm search text over 64
-    characters): it counts as not applicable for this query; the question stays measurable."""
-
-
-REJECTED = (400, 422)  # HTTP statuses: the source did not accept the query (`NotApplicable`)
 QUOTA_HEADERS = ("retry-after", "x-ratelimit-remaining", "x-ratelimit-reset")
 ERROR_BODY = 300  # bytes read from an HTTP error body (for the quota message)
-
-# The JSON is valid but not in the expected shape.
-FORMAT_ERRORS = (KeyError, TypeError, AttributeError, ValueError)
 
 
 def fetch(
@@ -97,7 +74,7 @@ def fetch_bytes(
         with in_turn():  # the permission and the time limit start after the wait for a slot
             if permission:
                 permission()
-            seconds = getattr(LIMIT, "value", None) or REQUEST_TIMEOUT + max_ / (1 << 20)
+            seconds = getattr(TIME_LIMIT, "value", None) or REQUEST_TIMEOUT + max_ / (1 << 20)
             deadline = time.monotonic() + seconds
             DEADLINE.value = deadline
             with OPENER.open(request, timeout=min(DEFAULT_TIMEOUT, seconds)) as answer:
@@ -115,11 +92,11 @@ def fetch_bytes(
 def time_limit(seconds: float) -> Iterator[None]:
     """The requests of this thread in the block take at most `seconds` each (a caller with a
     deadline), counted from the moment the request has its slot."""
-    LIMIT.value = seconds
+    TIME_LIMIT.value = seconds
     try:
         yield
     finally:
-        LIMIT.value = None
+        TIME_LIMIT.value = None
 
 
 def _request_error(error: BaseException) -> Unavailable:
@@ -145,18 +122,6 @@ def _retry_after(error: BaseException) -> float | None:
     """The Retry-After header of an HTTP error in seconds; None if missing or not a number."""
     value = error.headers.get("Retry-After") if isinstance(error, urllib.error.HTTPError) else None
     return float(value) if value and str(value).strip().isdigit() else None
-
-
-def _is_quota(path: str, error: Unavailable) -> bool:
-    """Whether the error is a quota error (from the HTTP status and message, `Http`). On every
-    path: 429 and the secondary limit (403 with Retry-After or "secondary rate limit"). On
-    search: 403 "rate limit" (the primary quota too)."""
-    info, message = error.http, error.http.message.lower()
-    if info.state == 429:
-        return True
-    secondary = "secondary rate limit" in message or "retry-after" in info.headers
-    search = path.startswith("search/") and "rate limit" in message
-    return info.state == 403 and (secondary or search)
 
 
 def _timed_read(answer: Any, max_: int, deadline: float) -> bytes:  # a readable HTTP response
@@ -193,7 +158,7 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
     try:
         return _github(path, param, raw)
     except Unavailable as error:
-        if not _is_quota(path, error):
+        if not is_quota(path, error):
             raise
         if (answer := _after_reset(path, param, raw, error)) is not None:
             return answer
@@ -215,7 +180,7 @@ def _after_reset(
     try:
         return _github(path, param, raw)
     except Unavailable as again:  # refused although calls seemed to be left
-        if not _is_quota(path, again):
+        if not is_quota(path, again):
             raise
         return None
 
@@ -256,15 +221,15 @@ def _read_quota() -> None:
 def in_turn() -> Iterator[None]:
     """Take a slot of `CONCURRENCY`. A thread that already holds one does not take another, so
     the quota read inside `permission` cannot deadlock."""
-    if getattr(HOLDER, "held", False):
+    if getattr(SLOT_HELD, "value", False):
         yield
         return
     with CONCURRENCY:
-        HOLDER.held = True
+        SLOT_HELD.value = True
         try:
             yield
         finally:
-            HOLDER.held = False
+            SLOT_HELD.value = False
 
 
 def _github(path: str, param: dict[str, str | int], raw: bool) -> str:

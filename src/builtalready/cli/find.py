@@ -40,11 +40,8 @@ def _attributions(result: Result) -> list[str]:
     """The credit lines of the data sources that took part."""
     from_catalog = any("catalog" in source for source in result["sources_checked"])
     attributions = ["Catalog data: " + catalog.ATTRIBUTION] if from_catalog else []
-    attributions += (
-        ["Need texts: " + needs.ATTRIBUTION]
-        if any(candidate.get("recipes") for candidate in result["candidates"])
-        else []
-    )
+    if any(candidate.get("recipes") for candidate in result["candidates"]):
+        attributions.append("Need texts: " + needs.ATTRIBUTION)
     return attributions + channels.fresh_note()
 
 
@@ -118,26 +115,45 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if sys.stderr.isatty():  # stage lines for a person; `2>&1` in a script stays clean
         progress.PROGRESS["head"] = time.monotonic()
     progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
-    if args.deep and not args.no_model and not (free := routing.who("judge"))[0]:
-        print(f"builtalready: no verdict possible now, {free[1]}", file=sys.stderr)
+    if args.deep and not args.no_model:
+        _warn_without_judge()
     _enable_speedups()
-    extra: dict[str, Any] = {"starred": True} if args.starred else {}
-    if given or args.deep:  # `--deep` turns the web search on
-        extra["model"] = expansion.ModelPlan(
-            None, given, args.no_model, web_search.deep(args.deep), args.deep
-        )
-    elif args.no_model:
-        extra["model"] = False
+    scan_options = _scan_options(args, given)
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
-    results = [pipeline.scan(item, args.area, **extra) for item in queries]
-    for item in results:  # the conditions were checked only if the judge gave a verdict
-        if defaults_view is not None:
-            judged = (item.get("judge") or {}).get("verdict") is not None
-            item["defaults"] = defaults_view | {"judged": judged}
+    results = [pipeline.scan(query, args.area, **scan_options) for query in queries]
+    if defaults_view is not None:
+        _attach_defaults(results, defaults_view)
     if not args.in_house:
         history.add_search(results[0], args.deep, time.monotonic() - start)
     _print(results, args)
+
+
+def _warn_without_judge() -> None:
+    """Say at the start of a deep search that no model can judge now."""
+    family, reason = routing.who("judge")
+    if not family:
+        print(f"builtalready: no verdict possible now, {reason}", file=sys.stderr)
+
+
+def _scan_options(args: argparse.Namespace, given: Spec | None) -> dict[str, Any]:
+    """The keyword arguments of `pipeline.scan` that the command line asks for."""
+    scan_options: dict[str, Any] = {"starred": True} if args.starred else {}
+    if given or args.deep:  # `--deep` turns the web search on
+        scan_options["model"] = expansion.ModelPlan(
+            None, given, args.no_model, web_search.deep(args.deep), args.deep
+        )
+    elif args.no_model:
+        scan_options["model"] = False
+    return scan_options
+
+
+def _attach_defaults(results: list[Result], view: Defaults) -> None:
+    """Add the `defaults` view to each result; its conditions were checked only if the judge
+    gave a verdict."""
+    for result in results:
+        judged = (result.get("judge") or {}).get("verdict") is not None
+        result["defaults"] = view | {"judged": judged}
 
 
 def _measure(args: argparse.Namespace) -> None:

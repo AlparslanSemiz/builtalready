@@ -77,9 +77,10 @@ def once(key: str, fetch: Callable[[], str]) -> str:
     if memory is None:
         return fetch()
     with LOCK:
-        future, owner = memory.get(key), False
+        future = memory.get(key)
+        owner = future is None
         if future is None:
-            future, owner = memory.setdefault(key, Future()), True
+            future = memory[key] = Future()
     if not owner:
         return future.result()
     try:
@@ -100,8 +101,9 @@ def put(key: str, text: str, replace: bool = False) -> None:
         return
     with LOCK:
         if key not in memory or (replace and memory[key].done()):
-            memory[key] = future = Future()
+            future = Future()
             future.set_result(text)
+            memory[key] = future
 
 
 def peek(key: str) -> str | None:
@@ -121,9 +123,8 @@ def _count(name: str) -> None:
 def ensure_dir(directory: Path) -> None:
     """Create the cache directory and its missing parents with mode 0700. An existing directory
     is not touched."""
-    for folder in reversed(
-        [folder for folder in (directory, *directory.parents) if not folder.exists()]
-    ):
+    missing = [folder for folder in (directory, *directory.parents) if not folder.exists()]
+    for folder in reversed(missing):
         folder.mkdir(mode=0o700, exist_ok=True)
 
 

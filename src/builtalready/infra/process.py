@@ -36,6 +36,17 @@ HANGUP: tuple[signal.Signals, ...] = (
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, *HANGUP)
 
 
+@dataclass(frozen=True)
+class Environment:
+    """The environment of a model CLI run: working directory, the variables that are set
+    explicitly (nothing is inherited from the parent), stdin (closed if empty) and the time box."""
+
+    directory: Path
+    variables: dict[str, str]
+    given: str = ""
+    timeout: float = 600
+
+
 class ShuttingDown(OSError):
     """The command is shutting down (Ctrl-C): no new child process was started."""
 
@@ -138,7 +149,8 @@ def _forget(process: subprocess.Popen[str]) -> None:
 
 def _stopping() -> bool:
     """Whether shutdown began or this thread's token was set (call with the lock held)."""
-    return SHUTDOWN["active"] or bool((token := CANCEL_TOKEN.get()) and token.is_set())
+    token = CANCEL_TOKEN.get()
+    return SHUTDOWN["active"] or (token is not None and token.is_set())
 
 
 @contextlib.contextmanager
@@ -159,9 +171,7 @@ def _defer_sigint() -> Iterator[None]:
             signal.raise_signal(signal.SIGINT)
 
 
-def _popen(
-    command: list[str], given: str | None, env: "Environment | None"
-) -> subprocess.Popen[str]:
+def _popen(command: list[str], given: str | None, env: Environment | None) -> subprocess.Popen[str]:
     """`Popen` without a shell, in a group of its own; a program that is not found raises
     `NotInstalled`."""
     try:
@@ -179,9 +189,7 @@ def _popen(
         raise NotInstalled(f"not installed: {command[0]}") from error
 
 
-def _start(
-    command: list[str], given: str | None, env: "Environment | None"
-) -> subprocess.Popen[str]:
+def _start(command: list[str], given: str | None, env: Environment | None) -> subprocess.Popen[str]:
     """Start the process and register it in `LIVE`. `Popen` can block, so it runs outside the
     lock (shutdown does not wait for it). If shutdown began before the registration, the process
     that started late is closed (`ShuttingDown`)."""
@@ -199,7 +207,7 @@ def _start(
 
 
 def _run_in_group(
-    command: list[str], given: str | None, timeout: float | None, env: "Environment | None" = None
+    command: list[str], given: str | None, timeout: float | None, env: Environment | None = None
 ) -> tuple[int, str, str]:
     """Run without a shell, in its own process group (a new session): (code, stdout, stderr).
     On timeout or interrupt the whole group is closed, then TimeoutExpired (or the interrupt) is
@@ -235,17 +243,6 @@ def run(
     if code:
         raise subprocess.CalledProcessError(code, command, output=output, stderr=error)
     return output
-
-
-@dataclass(frozen=True)
-class Environment:
-    """The environment of a model CLI run: working directory, the variables that are set
-    explicitly (nothing is inherited from the parent), stdin (closed if empty) and the time box."""
-
-    directory: Path
-    variables: dict[str, str]
-    given: str = ""
-    timeout: float = 600
 
 
 def minimal_env() -> dict[str, str]:

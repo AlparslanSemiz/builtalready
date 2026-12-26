@@ -74,9 +74,16 @@ def project_config(start: Path) -> Path | None:
     up to the repository root (a directory with `.git`); outside any repository only `start`
     itself counts, so no file in `/tmp` or `/` speaks for every directory below it. A link or a
     directory with that name is returned too: the reader refuses it."""
+    for directory in _project_directories(start):
+        if os.path.lexists(directory / PROJECT_CONFIG):
+            return directory / PROJECT_CONFIG
+    return None
+
+
+def _project_directories(start: Path) -> list[Path]:
+    """Where a project file may lie: `start` up to the repository root, else `start` alone."""
     chain = [start, *start.parents]
-    root = next((i for i, directory in enumerate(chain) if (directory / ".git").exists()), None)
-    directories = chain[: root + 1] if root is not None else [start]
-    return next(
-        (d / PROJECT_CONFIG for d in directories if os.path.lexists(d / PROJECT_CONFIG)), None
-    )
+    for depth, directory in enumerate(chain):
+        if (directory / ".git").exists():
+            return chain[: depth + 1]
+    return [start]

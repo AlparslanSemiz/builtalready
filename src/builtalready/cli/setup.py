@@ -82,16 +82,19 @@ def setup(argv: Sequence[str]) -> None:
         return
     print("builtalready setup: you can search while it runs; every finished step helps", flush=True)
     for step in steps:
-        if step.package and importlib.util.find_spec(step.package) is None:
-            errors.stop(
-                f"{step.file} needs {step.package}; install it with: "
-                f"{errors.install_command(step.extra)}"
-            )
-        start = time.monotonic()
-        getattr(importlib.import_module(step.module), step.function)([])
-        print(
-            f"builtalready setup: {step.file} done ({time.monotonic() - start:.0f} s)", flush=True
+        _build(step)
+
+
+def _build(step: Step) -> None:
+    """Run one builder and report its time; stop first if its extra is not installed."""
+    if step.package and importlib.util.find_spec(step.package) is None:
+        errors.stop(
+            f"{step.file} needs {step.package}; install it with: "
+            f"{errors.install_command(step.extra)}"
         )
+    start = time.monotonic()
+    getattr(importlib.import_module(step.module), step.function)([])
+    print(f"builtalready setup: {step.file} done ({time.monotonic() - start:.0f} s)", flush=True)
 
 
 def _size(path: Path) -> int:
@@ -124,19 +127,25 @@ def _access() -> dict[str, str]:
     if gemini_cli.is_installed():
         access[routing.RESERVE] = "installed (reserve)"
     for family in [name for name in access if name != "gh"]:
-        if access[family].startswith("installed") and (note := limits.limit_note(family)):
+        installed = access[family].startswith("installed")
+        if installed and (note := limits.limit_note(family)):
             access[family] += f", {note}"
     if access["gh"] == "installed":
-        try:
-            github_cli.gh("auth", "status", timeout=20, given="")
-            access["gh"] = "logged in"
-        except ProcessError:
-            access["gh"] = "not logged in (60 requests an hour)"
-        except ProcessTimeout:
-            access["gh"] = "unknown (no answer in 20 s)"
-        except OSError:
-            access["gh"] = "missing"
+        access["gh"] = _gh_login()
     return access
+
+
+def _gh_login() -> str:
+    """Whether the installed `gh` is logged in."""
+    try:
+        github_cli.gh("auth", "status", timeout=20, given="")
+    except ProcessError:
+        return "not logged in (60 requests an hour)"
+    except ProcessTimeout:
+        return "unknown (no answer in 20 s)"
+    except OSError:
+        return "missing"
+    return "logged in"
 
 
 def status(argv: Sequence[str]) -> None:
@@ -146,17 +155,37 @@ def status(argv: Sequence[str]) -> None:
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
-    files, access = [_file_state(file) for file in paths.FILES.values()], _access()
+    files = [_file_state(file) for file in paths.FILES.values()]
+    access = _access()
     settings = [{"scope": scope, "path": str(path)} for scope, path in config.locate()]
-    notes = [note for note in (embeddings.missing_package(),) if note]
+    missing_package = embeddings.missing_package()
+    notes = [missing_package] if missing_package else []
     if args.json:
         output = {"files": files, "configuration": settings, "access": access, "notes": notes}
         print(json.dumps(output, ensure_ascii=False, indent=2))
-        return
+    else:
+        _print_status(files, settings, access, notes)
+
+
+def _print_file(file: dict[str, object]) -> None:
+    """One line for a data file; for the fresh catalog the age is that of its data."""
+    detail = "missing"
+    if file["exists"]:
+        has_data_age = "data_age_days" in file
+        age = f"data {file['data_age_days']}" if has_data_age else file.get("age_days")
+        detail = f"{file['megabytes']} MB, {age} days old"
+    print(f"{file['name']:<14} {detail:<26} {file['path']}")
+
+
+def _print_status(
+    files: list[dict[str, object]],
+    settings: list[dict[str, str]],
+    access: dict[str, str],
+    notes: list[str],
+) -> None:
+    """The text form of `status`."""
     for file in files:
-        age = f"data {file['data_age_days']}" if "data_age_days" in file else file.get("age_days")
-        detail = f"{file['megabytes']} MB, {age} days old" if file["exists"] else "missing"
-        print(f"{file['name']:<14} {detail:<26} {file['path']}")
+        _print_file(file)
     for entry in settings or [{"scope": "none", "path": f"(see {paths.CONFIG_VARIABLE})"}]:
         print(f"{'configuration':<14} {entry['scope']:<26} {entry['path']}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))

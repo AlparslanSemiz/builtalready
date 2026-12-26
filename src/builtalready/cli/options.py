@@ -106,8 +106,10 @@ def join_words(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Non
     stands beside a quoted text."""
     words = args.query
     if len(words) > 1:
-        free = (args.job, args.must, args.must_not, args.in_house, args.exam, args.golden)
-        if any(free) or any(word.startswith("-") or " " in word for word in words):
+        options_with_text = (
+            args.job, args.must, args.must_not, args.in_house, args.exam, args.golden
+        )  # fmt: skip
+        if any(options_with_text) or any(word.startswith("-") or " " in word for word in words):
             parser.error(f"put a text of several words in quotes: {sanitize(' '.join(words))[:60]}")
     args.query = " ".join(words) if words else None
 
@@ -125,8 +127,12 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     terms, language = ranking.parse_terms(query, remote_search.dictionary())
     if query and not terms and language is None:
         parser.error("the query has no search term (only punctuation or filler words)")
-    areas = {area for source in registry.load()["sources"] for area in registry.areas(source)} - {
-        "general"
-    }
+    areas = _known_areas()
     if args.area is not None and args.area not in areas:
         parser.error(f"unknown area: {sanitize(args.area)} (known: {', '.join(sorted(areas))})")
+
+
+def _known_areas() -> set[str]:
+    """The areas of the registry that `--area` accepts."""
+    sources = registry.load()["sources"]
+    return {area for source in sources for area in registry.areas(source)} - {"general"}
