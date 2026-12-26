@@ -13,7 +13,7 @@ from builtalready.core.selection.ranking import rank_all
 from builtalready.core.texts import github_urls
 from builtalready.core.texts.linked_tools import search_list
 from builtalready.infra import concurrency, errors, progress
-from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
+from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import own_registry_match
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.github import github_allowance, search_budget
@@ -94,11 +94,7 @@ def _merge_sources(
             examined.append(source["name"])
         except NotApplicable as error:  # the source rejected this query: not a failure
             not_applicable[source["name"]] = str(error)[:120]
-        except Unavailable as error:
-            unavailable[source["name"]] = str(error)
-        except FORMAT_ERRORS as error:
-            unavailable[source["name"]] = f"unexpected response format ({type(error).__name__})"
-        except errors.INTERNAL_ERRORS as error:
+        except errors.ERRORS as error:
             unavailable[source["name"]] = errors.reason_of(error)
     return candidates, examined, unavailable, not_applicable
 

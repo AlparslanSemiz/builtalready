@@ -1,6 +1,7 @@
 """Command routing, file locations, the setup plan and the status report."""
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -11,6 +12,7 @@ from builtalready.__main__ import route
 from builtalready.builders import catalog_builder
 from builtalready.cli import setup
 from builtalready.infra import paths
+from builtalready.infra.net import Unavailable
 from builtalready.sources.local import embedding_worker
 from tests.conftest import stops
 
@@ -150,3 +152,47 @@ def test_setup_runs_every_step_whose_package_is_installed(monkeypatch, capsys):
     setup.setup([])
     out = capsys.readouterr().out
     assert out.count(" done (") == len(setup.STEPS), out
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (Unavailable("HTTP Error 503"), "HTTP Error 503"),
+        (sqlite3.OperationalError("disk is full"), "internal error: OperationalError"),
+        (SystemExit("no catalog"), "no catalog"),
+        (SystemExit(2), "see above"),
+    ],
+    ids=["service down", "disk full", "file missing", "builder said it"],
+)
+def test_a_failing_step_is_named_and_the_others_still_run(monkeypatch, capsys, failure, reason):
+    built = []
+
+    def module(name):
+        def main(_argv):
+            if name.endswith("fresh_builder"):
+                raise failure
+            built.append(name.rpartition(".")[2])
+
+        return MagicMock(main=main)
+
+    monkeypatch.setattr(setup.importlib, "import_module", module)
+    steps = [step for step in setup.STEPS if step.file != "embeddings"]
+    monkeypatch.setattr(setup, "plan", lambda *_: steps)
+    with pytest.raises(SystemExit) as exit_info:
+        setup.setup([])
+    err = capsys.readouterr().err
+    assert exit_info.value.code == 2 and built == [
+        "catalog_builder",
+        "hub_builder",
+        "needs_builder",
+    ]
+    assert f"fresh-catalog failed: {reason}" in err and "not built: fresh-catalog" in err
+
+
+def test_a_full_disk_is_one_line_and_not_a_traceback(monkeypatch, capsys):
+    def full(_argv):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(__main__.importlib, "import_module", lambda _: MagicMock(main=full))
+    with stops(capsys, "database or disk is full"):
+        __main__.main(["build-catalog"])

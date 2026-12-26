@@ -80,7 +80,8 @@ def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub,
     the download never moves past questions that it did not store. A single question that
     cannot be read does not stop it: the same page would come again with every run."""
     questions = data.get("items")
-    questions = questions if isinstance(questions, list) else []
+    if not isinstance(questions, list):
+        raise Unavailable("unexpected response format: no list `items`")
     parts = [
         (question["question_id"], question[field], hub_text.question(question))
         for question in questions
@@ -89,8 +90,8 @@ def write_page(db: sqlite3.Connection, data: dict[str, Any], hub: hub_index.Hub,
         and isinstance(question.get(field), int)
     ]
     readable = [(identity, rows) for identity, _, rows in parts if rows]
-    if len(parts) > 1 and not readable:
-        raise Unavailable(f"none of the {len(parts)} questions of a page could be read")
+    if len(questions) > 1 and not readable:
+        raise Unavailable(f"none of the {len(questions)} questions of a page could be read")
     for identity, rows in readable:
         hub_index.write(db, f"stack:{identity}", hub, rows)
     return max((day for _, day, _ in parts), default=0)

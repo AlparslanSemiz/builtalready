@@ -83,7 +83,8 @@ def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypa
     s = pipeline.scan(QUERY, model=suggestion)
     assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] is None
     assert s["incomplete"] and "not enough values" in s["incomplete_reasons"][0]
-    assert s["unavailable"]["packages/names"] == "not enough values to unpack"
+    note = s["unavailable"]["packages/names"]
+    assert note == "unexpected response format (ValueError: not enough values to unpack)"
 
 
 def test_a_broken_item_drops_only_itself(monkeypatch):

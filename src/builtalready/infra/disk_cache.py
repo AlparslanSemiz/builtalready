@@ -140,7 +140,8 @@ def read(
     """The record text and its age in seconds, or None for a miss. A symlink, an unusual file,
     a record dated in the future and one older than `ttl` are misses. A record that cannot be
     read, is not UTF-8 or fails `valid` is deleted (the next read downloads it again), unless it
-    was being replaced meanwhile (`_replaced_meanwhile`)."""
+    was being replaced meanwhile (`_replaced_meanwhile`). Line ends stay as they came (`newline`, in
+    `write` too): a text from the cache must equal the one from the network."""
     delete_partials(path.parent)
     try:
         info = path.lstat()
@@ -150,7 +151,7 @@ def read(
     if not stat.S_ISREG(info.st_mode) or age < 0 or (ttl is not None and age >= ttl):
         return None
     try:
-        with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8") as f:
+        with os.fdopen(open_no_link(path, os.O_RDONLY), encoding="utf-8", newline="") as f:
             text = f.read()
     except OSError as error:
         if _replaced_meanwhile(error):  # a miss; keep what is there
@@ -183,7 +184,7 @@ def write(path: Path, text: str) -> str:
         delete_partials(path.parent)
         descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".write-", suffix=".tmp")
         temp = Path(name)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         temp.replace(path)
     except OSError as error:

@@ -349,3 +349,12 @@ def test_a_record_deleted_or_replaced_while_opening_is_a_miss_and_stays(
 
     monkeypatch.setattr(disk_cache.os, "open", deleted_while_opening)
     assert disk_cache.read(path, None) is None and path.exists() == stays
+
+
+def test_a_text_comes_back_from_the_cache_as_it_was_written(tmp_path):
+    """A README with Windows line ends: on Windows every line became a paragraph of its own, and
+    the judge read other evidence in the second run than in the first."""
+    text = "# tool\r\nline one\r\nline two\n\nend\r"
+    assert disk_cache.write(tmp_path / "x", text) == ""
+    record = disk_cache.read(tmp_path / "x", None)
+    assert record and record[0] == text

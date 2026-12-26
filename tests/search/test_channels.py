@@ -24,6 +24,7 @@ from builtalready.infra.net import Unavailable
 from builtalready.llm import judge
 from builtalready.search import channels, one_query, pipeline, slots
 from builtalready.sources.local import catalog
+from tests import factories
 from tests.conftest import fake_github
 
 CATALOG = [  # id, name, description, topics, stars, license, language, push, archived
@@ -342,3 +343,24 @@ def test_the_latest_snapshot_is_noted_whatever_the_order_of_the_rows():
     metadata = {}
     assert len(list(fresh_builder.fresh_rows("\n".join(lines) + "\n", set(), metadata))) == 2
     assert metadata["last_snapshot"] == "2026-11-19 09:00:00"
+
+
+def test_a_row_that_moves_up_is_not_listed_twice_when_its_name_has_capitals():
+    rows = [factories.candidate(f"o/{i}", sources=["hn"]) for i in range(channels.FIRST)]
+    below = factories.candidate("Owner/Tool", sources=["hn"], stars=7)
+    slot = [factories.candidate("Owner/Tool", sources=["fresh"])]
+    placed = channels.place([*rows, below], slot)
+    (moved,) = [row for row in placed if row["name"] == "Owner/Tool"]
+    assert moved["stars"] == 7 and moved["sources"] == ["hn", "fresh"]
+
+
+def test_rows_of_the_dump_keep_the_capitals_of_their_names(monkeypatch, tmp_path):
+    dump = tmp_path / "dump"
+    dump.touch()
+    monkeypatch.setenv("BUILTALREADY_REPOSITORIES", str(dump))
+    monkeypatch.setattr(fresh_builder, "_fresh_part", lambda *_: "")
+    monkeypatch.setattr(fresh_builder, "fresh_rows", lambda *_: [])
+    monkeypatch.setattr(fresh_builder.catalog, "names", lambda: {"o/known"})
+    rows = [(1, "Owner/Tool", "text"), (2, "O/Known", "text")]
+    monkeypatch.setattr(fresh_builder.repositories, "rows", lambda *_, **__: rows)
+    assert list(fresh_builder._rows(10, {})) == [("Owner/Tool", "text")]

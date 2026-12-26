@@ -4,6 +4,7 @@ find`); every other command is listed in `COMMANDS` and loaded only when it is c
 import difflib
 import importlib
 import io
+import sqlite3
 import sys
 
 from builtalready.core.safe_text import sanitize
@@ -87,6 +88,8 @@ def main(argv: list[str] | None = None) -> None:
         getattr(importlib.import_module(module), function)(rest)
     except (NotApplicable, Unavailable) as error:  # a missing file or extra, or no network
         errors.stop(sanitize(error))
+    except (OSError, sqlite3.Error) as error:  # a full disk, no permission, a damaged file
+        errors.stop(sanitize(f"{errors.reason_of(error)}: {error}"))
 
 
 if __name__ == "__main__":

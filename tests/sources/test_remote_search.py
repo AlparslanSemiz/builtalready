@@ -14,6 +14,7 @@ from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import one_query
 from builtalready.sources import remote_search
 from builtalready.sources.registries import deps_dev, ecosystems
+from tests import factories
 
 QUERY = "markdown link checker"
 
@@ -176,3 +177,18 @@ def test_an_answer_of_another_shape_is_a_failed_source_and_not_an_empty_one(monk
     monkeypatch.setattr(remote_search, "github", lambda *_, **__: text)
     with pytest.raises(Unavailable, match="unexpected response format"):
         search(QUERY)
+
+
+def test_your_stars_are_read_to_the_last_page_and_the_best_matches_kept(monkeypatch):
+    """The best match is on the second page and behind weaker ones."""
+    weak = [factories.repo_answer(f"o/w{i}", description="markdown link") for i in range(100)]
+    pages = [weak, [factories.repo_answer("o/best", description=QUERY)]]
+    monkeypatch.setattr(
+        remote_search, "github", lambda _path, param: json.dumps(pages[param["page"] - 1])
+    )
+    remote_search.stars_of.cache_clear()
+    try:
+        found = remote_search.search_starred(QUERY)
+    finally:
+        remote_search.stars_of.cache_clear()
+    assert found[0]["name"] == "o/best" and len(found) == remote_search.STARS_MAX

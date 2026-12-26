@@ -114,6 +114,9 @@ Single files can live elsewhere; `builtalready status` shows where each one is.
 | `BUILTALREADY_CACHE` | cache |
 | `BUILTALREADY_WEB_CACHE` | cached web answers (default: inside the cache) |
 
+`BUILTALREADY_DEBUG=1` prints where an unexpected error happened, for a bug report: a search goes on without the source that
+failed, so the result has only a short note about it.
+
 For experiments: `BUILTALREADY_WEB_MAP=1` gives the web search the addresses of matching lists, `BUILTALREADY_EXAM_WEB=1`
 adds a web arm to exams.
 

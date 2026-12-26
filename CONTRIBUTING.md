@@ -38,6 +38,18 @@ How the tests are laid out, what is faked and how to add one: [docs/testing.md](
 
 Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m smoke`.
 
+## Why is a tool missing?
+
+Repeat the search with `--json --all` and look for the tool:
+
+| Where it is | What it means | Where to look |
+|---|---|---|
+| in `candidates`, far down | found, but ranked low. `match` is the answer of the relevance check (`no`: it does not do the job, says the model), `quality_notes` cost places, `sources` says who found it | `core/selection`, `llm/relevance.py` |
+| in `not_found` | GitHub answered 404 for this name: renamed without a redirect, private or deleted | `sources/enrich.py` |
+| in `unverified` | the model named it, but it could not be checked | [json-output.md](docs/json-output.md#names-that-could-not-be-checked) |
+| nowhere, and `unavailable` names a source | the source failed. Search again later; `BUILTALREADY_DEBUG=1` prints the place of an unexpected error | `sources` |
+| nowhere, and every source answered | no source has the words of your need for it. Try `--no-model` and other words, and `builtalready status`: without the catalogs many tools cannot be found | `data/dictionary.toml`, `data/hubs.toml` |
+
 ## Rules of the code base
 
 - **Reuse first.** Before you add code, search for an existing tool or library (builtalready is made for that). Before you

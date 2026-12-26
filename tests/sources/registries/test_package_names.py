@@ -565,3 +565,12 @@ def test_the_newest_stable_version_goes_by_its_date_not_by_its_text(monkeypatch)
         deps_dev, "_package", lambda _s, _n, version=None: {"got": version, "versions": versions}
     )
     assert deps_dev.latest("pypi", "a")["got"] == "0.10.0"
+
+
+def test_older_versions_are_chosen_by_date_whatever_their_order(monkeypatch):
+    days = {"0.3": "2024-03-01", "0.1": "2024-01-01", "0.4": "2024-04-01", "0.2": "2024-02-01"}
+    versions = [{"versionKey": {"version": v}, "publishedAt": day} for v, day in days.items()]
+    monkeypatch.setattr(
+        deps_dev, "_package", lambda _s, _n, version=None: version or {"versions": versions}
+    )
+    assert list(deps_dev.earlier("pypi", "a")) == ["0.3", "0.2", "0.1"]

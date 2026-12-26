@@ -19,6 +19,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Web finds that could not be checked (GitHub refused, say) are named, and too many of them make the result incomplete. Before,
   they vanished and the result could say that there is no such tool.
 - A small tool whose downloads could not be read is no longer marked `no sign of use` and moved down: unknown is not unused.
+- `builtalready setup` goes on when one step fails (a service that is down, a full disk), names it and ends with exit code 2.
+  Before, one outage kept the later files from being built.
+- On Windows a README with Windows line ends came back from the cache with an empty line after every line, so the judge could read
+  other parts of it in a second search.
+- A Stack Exchange answer in another form stops the download at once instead of using up the requests of the day.
+- `BUILTALREADY_DEBUG=1` shows where an unexpected error happened; the note names the field that an answer lacks.
 - A crate with few stars but many downloads in total is no longer marked `no sign of use`.
 - `slugify` on PyPI and `slugify` on npm are two web finds; the second one was lost. Two packages of one name in npm and
   crates.io no longer mix their descriptions.

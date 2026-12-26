@@ -172,3 +172,19 @@ def test_the_activity_scan_is_small_per_run(env, monkeypatch):
     monkeypatch.setattr(stack_exchange, "ACTIVE_MAX", 1)
     stack_exchange.download(b, 3, HUB, now=4000 + stack_exchange.ACTIVE_INTERVAL)
     assert state["request"] == [("activity", 4000), 0, 1004]  # the rest goes to new questions
+
+
+@pytest.mark.parametrize("name", ["items", "question_id"])
+def test_a_renamed_field_does_not_use_up_the_requests_of_the_day(env, monkeypatch, name):
+    """Without an error the same page was asked 280 times and "0 questions" reported."""
+    b, _ = env
+    page = json.dumps({"items": [_question(1), _question(2)], "has_more": True})
+    asked = []
+    monkeypatch.setattr(
+        stack_exchange,
+        "fetch",
+        lambda *_: asked.append(1) or page.replace(f'"{name}"', f'"{name}_2"'),
+    )
+    with pytest.raises(Unavailable):
+        stack_exchange.download(b, 50, HUB)
+    assert len(asked) == 1

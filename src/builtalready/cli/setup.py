@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import config, errors, github_cli, paths, process_tree
 from builtalready.infra.process import ProcessError, ProcessTimeout
 from builtalready.llm import gemini_cli, limits, routing
@@ -64,7 +65,8 @@ def plan(renew: bool, embeddings: bool, exists: Callable[[str], bool]) -> list[S
 
 
 def setup(argv: Sequence[str]) -> None:
-    """Run the plan; stop at the first failing step, later ones depend on it."""
+    """Run the plan. A step that fails is named and the others still run (one that needs its file
+    says so itself); the exit code is 2 then."""
     parser = argparse.ArgumentParser(
         prog="builtalready setup", description="Build or update the local data files."
     )
@@ -83,8 +85,8 @@ def setup(argv: Sequence[str]) -> None:
     for step in steps:  # before the first one: a build takes minutes
         _check_extra(step)
     print("builtalready setup: you can search while it runs; every finished step helps", flush=True)
-    for step in steps:
-        _build(step)
+    if failed := [step.file for step in steps if not _build(step)]:
+        errors.stop(f"not built: {', '.join(failed)}; run `builtalready setup` again later")
 
 
 def _check_extra(step: Step) -> None:
@@ -96,11 +98,19 @@ def _check_extra(step: Step) -> None:
         )
 
 
-def _build(step: Step) -> None:
-    """Run one builder and report its time."""
+def _build(step: Step) -> bool:
+    """Run one builder and report its time, or why it failed (no network, a full disk, a service
+    that is down). Tell whether it worked."""
     start = time.monotonic()
-    getattr(importlib.import_module(step.module), step.function)([])
+    try:
+        getattr(importlib.import_module(step.module), step.function)([])
+    except (*errors.ERRORS, SystemExit) as error:
+        reason = error.code if isinstance(error, SystemExit) else errors.reason_of(error)
+        reason = "see above" if isinstance(reason, int) else reason  # the builder has said it
+        print(f"builtalready setup: {step.file} failed: {sanitize(reason)}", file=sys.stderr)
+        return False
     print(f"builtalready setup: {step.file} done ({time.monotonic() - start:.0f} s)", flush=True)
+    return True
 
 
 def _size(path: Path) -> int:
