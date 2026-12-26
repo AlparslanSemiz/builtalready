@@ -7,7 +7,7 @@ with a `spec`; the spec is checked against the schema and goes through the calle
 import pytest
 
 from builtalready.core import parsing
-from builtalready.eval import exam, rules
+from builtalready.eval import exam, exam_file, rules
 from builtalready.llm import expansion
 from tests.conftest import stops
 
@@ -169,7 +169,7 @@ def test_one_malformed_spec_leaves_only_that_question_unmeasured_on_the_oracle_a
 
 
 def test_golden_layout_carries_the_extra_fields():
-    s = rules.questions(
+    s = exam_file.questions(
         {
             "query": [
                 {

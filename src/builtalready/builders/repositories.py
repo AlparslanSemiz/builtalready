@@ -79,14 +79,20 @@ def write(output: pathlib.Path, found: Iterable[tuple]) -> int:
     """Write the rows as gzip TSV, the same bytes for the same rows; return their count."""
     temp, count = output.with_suffix(".part"), 0
     with temp.open("wb") as raw, gzip.GzipFile("", "wb", 9, raw, 0) as file:
-        for number, name, description, topics, stars, *labels, pushed, archived in found:
-            texts = [" ".join(str(text or "").split()) for text in (description, topics)]
-            facts = [*(label or "" for label in labels), (pushed or "")[:10], int(bool(archived))]
-            cells = map(str, (number, name, *texts, stars, *facts))
-            file.write(("\t".join(cells) + "\n").encode())
+        for row in found:
+            file.write(_line(row))
             count += 1
     temp.replace(output)
     return count
+
+
+def _line(row: tuple) -> bytes:
+    """One TSV line: whitespace runs of the free text become a space, so no cell breaks a line."""
+    number, name, description, topics, stars, *labels, pushed, archived = row
+    texts = [" ".join(str(text or "").split()) for text in (description, topics)]
+    labels = [label or "" for label in labels]
+    cells = (number, name, *texts, stars, *labels, (pushed or "")[:10], int(bool(archived)))
+    return ("\t".join(map(str, cells)) + "\n").encode()
 
 
 def connect() -> tuple[Any, type[Exception]]:

@@ -104,9 +104,9 @@ def list_paths(answer: list) -> dict[str, str]:
     The date is empty if missing. A malformed entry is dropped."""
     paths = {}
     for entry in answer:
-        url, repo = (
-            (entry.get("url"), entry.get("repository")) if isinstance(entry, dict) else (None, None)
-        )
+        if not isinstance(entry, dict):
+            continue
+        url, repo = entry.get("url"), entry.get("repository")
         path = urllib.parse.urlsplit(url).path.strip("/") if isinstance(url, str) else ""
         pushed_at = repo.get("pushed_at") if isinstance(repo, dict) else None
         if REPO_NAME.fullmatch(path):
@@ -197,16 +197,16 @@ def _days_ago(days: int) -> str:
     return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
 
 
-def _list(path: str, pushed_at: str) -> Part:
+def _list_part(path: str, pushed_at: str) -> Part:
     address = f"https://github.com/{path}"
     return Part(f"list:{path}", path, address, functools.partial(list_, path), pushed_at)
 
 
-def _with_file(hub: dict[str, Any]) -> list[Part]:
+def _file_parts(hub: dict[str, Any]) -> list[Part]:
     """Return the parts of hubs that are read from repository files.
 
-    These are Markdown pages, a CSV file, or collection or topic files in the tree. The first group
-    of `pattern` is the name of the file; `page` is the pattern of the section address."""
+    These are Markdown pages, a CSV file, or collection or topic files in the tree. All parts
+    share the push date of the repository."""
     name, repo, address, last = hub["name"], hub["repo"], hub["url"], push(hub["repo"])
     if hub["form"] == "markdown":
         excluded = hub.get("excluded", "")
@@ -223,36 +223,35 @@ def _with_file(hub: dict[str, Any]) -> list[Part]:
     if hub["form"] == "csv":
         read = functools.partial(csv_file, repo, hub["file"], address)
         return [Part(name, name, address, read, last)]
+    return _tree_parts(hub, last)
+
+
+def _tree_parts(hub: dict[str, Any], last: str) -> list[Part]:
+    """Return one part per tree file that matches the hub's `pattern`.
+
+    The first group of `pattern` is the name of the file; `page` is the pattern of the section
+    address (collections only)."""
+    name, repo, address = hub["name"], hub["repo"], hub["url"]
     page = hub.get("page", address) if hub["form"] == "collection" else ""
-    matching = map(re.compile(hub["pattern"]).fullmatch, tree(repo, hub["pattern"]))
-    return [
-        Part(
-            f"{name}:{found.group(1)}",
-            name,
-            address,
-            functools.partial(tree_file, repo, found.group(0), found.group(1), page),
-            last,
-        )
-        for found in matching
-        if found
-    ]
+    pattern = re.compile(hub["pattern"])
+    parts = []
+    for path in tree(repo, hub["pattern"]):
+        if found := pattern.fullmatch(path):
+            read = functools.partial(tree_file, repo, found.group(0), found.group(1), page)
+            parts.append(Part(f"{name}:{found.group(1)}", name, address, read, last))
+    return parts
 
 
 def chunks(hub: dict[str, Any], budget: Budget) -> list[Part]:
     """Return the parts of a hub record to download; a listing request, if needed, goes out here."""
     form = hub["form"]
     if form == "awesome-selection":
-        return [
-            _list(path, pushed_at)
-            for path, pushed_at in ecosystems_selection(
-                budget, hub["by_stars"], hub["by_size"]
-            ).items()
-        ]
+        selected = ecosystems_selection(budget, hub["by_stars"], hub["by_size"])
+        return [_list_part(path, pushed_at) for path, pushed_at in selected.items()]
     if form in ("awesome", "awesome-family"):
         paths = family(hub["name"], hub["pattern"]) if form == "awesome-family" else [hub["name"]]
-        return [_list(path, push(path)) for path in paths]
-    if (
-        form == "cncf"
-    ):  # the data is rebuilt every day and has no push date: fetch again every `FRESH_DAYS`
+        return [_list_part(path, push(path)) for path in paths]
+    if form == "cncf":
+        # the data is rebuilt every day and has no push date: fetch again every `FRESH_DAYS`
         return [Part(hub["name"], hub["name"], hub["url"], cncf, _days_ago(FRESH_DAYS))]
-    return _with_file(hub)
+    return _file_parts(hub)

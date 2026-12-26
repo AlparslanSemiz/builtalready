@@ -90,11 +90,11 @@ def mark_junk(connection: sqlite3.Connection) -> int:
 
     They stay out of the independent hub count. Return their number."""
     roots: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    for hub, path, n in connection.execute(
+    for hub, path, rows in connection.execute(
         "SELECT b.hub, b.path, count(*) FROM entry s JOIN section b ON b.id = s.section "
         "WHERE s.url != b.url GROUP BY b.id"
     ):
-        roots[hub][(path or "").split(SECTION_SEPARATOR)[0]] += n
+        roots[hub][(path or "").split(SECTION_SEPARATOR)[0]] += rows
     junk = [(name,) for name, counts in roots.items() if hub_text.is_star_dump(name, counts)]
     connection.executescript(
         "DROP TABLE IF EXISTS junk_hub; CREATE TABLE junk_hub(hub TEXT PRIMARY KEY);"

@@ -104,7 +104,7 @@ def repos_from_text(text: str) -> list[str]:
     return list(dict.fromkeys(found))[:REPO_MAX]
 
 
-def _new(moment: datetime | None, now: datetime, days: int) -> bool:
+def _is_recent(moment: datetime | None, now: datetime, days: int) -> bool:
     """Is the entry inside the window? Compared by day, so a weekly issue does not slip out
     because of its time of day."""
     return moment is not None and moment.date() >= (now - timedelta(days=days)).date()
@@ -140,14 +140,15 @@ def hn(days: int, now: datetime) -> FeedResult:
         match = FORGES.match(str(hit.get("url") or ""))
         if not match:
             continue
-        name = f"{match.group(2)}/{match.group(3).removesuffix('.git')}"
-        if match.group(1) == "github.com" and is_repo(name):
-            repos.append(name)
-        elif match.group(1) != "github.com":
+        forge, owner, repository = match.groups()
+        name = f"{owner}/{repository.removesuffix('.git')}"
+        if forge != "github.com":
             # the address is built only from the matched safe parts
             title = str(hit.get("title") or "").removeprefix("Show HN:").strip()
-            root = f"https://{match.group(1)}/{name}"
-            outside.append({"name": f"{match.group(1)}/{name}", "url": root, "description": title})
+            root = f"https://{forge}/{name}"
+            outside.append({"name": f"{forge}/{name}", "url": root, "description": title})
+        elif is_repo(name):
+            repos.append(name)
     return FeedResult(len(hits), list(dict.fromkeys(repos)), outside)
 
 
@@ -158,7 +159,7 @@ def console(days: int, now: datetime) -> FeedResult:
     for chunk in items(fetch(CONSOLE, max_=MAX)):
         title = field(chunk, "title").strip()
         if (
-            not _new(iso_date(chunk), now, days)
+            not _is_recent(iso_date(chunk), now, days)
             or "Sponsor" in f"{title} {field(chunk, 'category')}"
         ):
             continue
@@ -174,7 +175,9 @@ def selfhst(days: int, now: datetime) -> FeedResult:
     """selfh.st: repositories on the pages of the weekly issues in the window (at most two
     issues)."""
     chunks = items(fetch(SELFHST, max_=MAX))
-    issues = [item_link(chunk).strip() for chunk in chunks if _new(iso_date(chunk), now, days)]
+    issues = [
+        item_link(chunk).strip() for chunk in chunks if _is_recent(iso_date(chunk), now, days)
+    ]
     issues = [link for link in issues if SELFHST_COUNT.fullmatch(link)]
     repos = [repo for link in issues[:2] for repo in repos_from_text(fetch(link, max_=MAX))]
     return FeedResult(len(issues), list(dict.fromkeys(repos)), [])
@@ -195,7 +198,7 @@ def twir(days: int, now: datetime) -> FeedResult:
     selected = [
         issue
         for chunk, issue in zip(chunks, per_issue, strict=True)
-        if _new(iso_date(chunk), now, days)
+        if _is_recent(iso_date(chunk), now, days)
     ]
     return FeedResult(len(selected), sorted(set().union(*selected) - template), [])
 

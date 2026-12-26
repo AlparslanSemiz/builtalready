@@ -24,6 +24,7 @@ import pathlib
 import sqlite3
 import sys
 import tempfile
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from builtalready.builders import hub_indexing, needs_archive
@@ -85,13 +86,16 @@ def collect_from_index(raw: sqlite3.Connection, index: pathlib.Path) -> None:
                 f"the hub index is incomplete: not indexed ({index}); first run: "
                 "builtalready build-hubs (and give the index that it puts in place)"
             )
-        parts = (
-            (repo, part.strip()[: recipe_text.CHUNK_MAX])
-            for repo, name, description, path in hubs.execute(INDEX_ROWS)
-            for part in (name, description, *(path or "").split(hub_indexing.SECTION_SEPARATOR))
-            if part and part.strip()
-        )
-        raw.executemany("INSERT OR IGNORE INTO raw VALUES (?, 'awesome', ?)", parts)
+        raw.executemany("INSERT OR IGNORE INTO raw VALUES (?, 'awesome', ?)", _index_parts(hubs))
+
+
+def _index_parts(hubs: sqlite3.Connection) -> Iterator[tuple[str, str]]:
+    """Return (repository, part) for every non-empty part of the hub index rows."""
+    for repo, name, description, path in hubs.execute(INDEX_ROWS):
+        steps = (path or "").split(hub_indexing.SECTION_SEPARATOR)
+        for part in (name, description, *steps):
+            if part and part.strip():
+                yield repo, part.strip()[: recipe_text.CHUNK_MAX]
 
 
 def collect_debian(raw: sqlite3.Connection) -> dict[str, str]:

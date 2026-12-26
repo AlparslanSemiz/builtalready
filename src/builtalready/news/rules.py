@@ -30,12 +30,12 @@ LIST_TOPICS = frozenset(
 )
 
 
-def _int(value: object) -> int:
+def _count(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _number(node: dict, name: str) -> int:
-    return _int((node.get(name) or {}).get("totalCount"))
+def _total_count(node: dict, name: str) -> int:
+    return _count((node.get(name) or {}).get("totalCount"))
 
 
 def candidate(node: dict) -> Candidate:
@@ -54,15 +54,15 @@ def candidate(node: dict) -> Candidate:
         "description": description,
         "topics": topics,
         "text": " ".join([name, description, *topics]),
-        "stars": _int(node.get("stargazerCount")),
+        "stars": _count(node.get("stargazerCount")),
         "last_push": str(node.get("pushedAt") or "")[:10],
         "created": str(node.get("createdAt") or "")[:10],
         "license": ((node.get("licenseInfo") or {}).get("spdxId")) or "none",
         "language": (node.get("primaryLanguage") or {}).get("name") or "",
         "archived": bool(node.get("isArchived")),
         "fork": bool(node.get("isFork")),
-        "version": _number(node, "releases"),
-        "fork_count": _int(node.get("forkCount")),
+        "version": _total_count(node, "releases"),
+        "fork_count": _count(node.get("forkCount")),
     }
 
 
@@ -99,7 +99,7 @@ def is_list(candidate: Candidate) -> bool:
 
 def reason_of(candidate: Candidate, today: date) -> str | None:
     """Reason for rejection (the first rule that holds) or None (the repository stays)."""
-    rules = (
+    checks = (
         ("fork", candidate["fork"]),
         ("archived", candidate["archived"]),
         ("no description", not candidate["description"]),
@@ -107,7 +107,7 @@ def reason_of(candidate: Candidate, today: date) -> str | None:
         ("list or course repository", is_list(candidate)),
         ("possibly inflated stars", is_inflated(candidate, today)),
     )
-    return next((name for name, holds in rules if holds), None)
+    return next((name for name, holds in checks if holds), None)
 
 
 def score(candidate: Candidate, source_count: int, today: date) -> float:
@@ -144,7 +144,7 @@ def rank_all(candidates: Iterable[Candidate], today: date) -> list[Candidate]:
     return sorted(candidates, key=lambda candidate: (-candidate["score"], -candidate["stars"]))
 
 
-def _full(candidate: Candidate, groups: list[set[str]]) -> bool:
+def _matches_all_terms(candidate: Candidate, groups: list[set[str]]) -> bool:
     in_name = len(groups) > 1 or any(
         term in candidate["name"].lower() for group in groups for term in group
     )
@@ -171,6 +171,6 @@ def relevant_to(
                     "url": candidate["url"],
                 }
                 for candidate in candidates
-                if groups and _full(candidate, groups)
+                if groups and _matches_all_terms(candidate, groups)
             ]
     return list({hit["name"]: hit for hit in found}.values())

@@ -26,7 +26,7 @@ def fields(number: int, question: dict[str, Any]) -> dict[str, Any]:
     """Return the optional fields of a question, checked.
 
     A malformed field raises `ValueError`; the message holds no query text. The lists become
-    sorted sets of repository names in lower case. `spec` passes as it is (`exam._specs` checks
+    sorted sets of repository names in lower case. `spec` passes as it is (`exam_file._specs` checks
     it against the schema; if it is malformed, only that question is unmeasured on the oracle
     arm). Only the given fields are returned."""
     result: dict[str, Any] = {}
@@ -62,7 +62,9 @@ def measurement_extras(
     top3 = {str(candidate["name"]).lower() for candidate in result["candidates"][:3]}
 
     def in_top3(field: str) -> bool | None:
-        return None if unmeasured or not question.get(field) else bool(top3 & set(question[field]))
+        if unmeasured or not question.get(field):
+            return None
+        return bool(top3 & set(question[field]))
 
     judge = result.get("judge") or {}
     labels = {str(name).lower(): label for name, label in (judge.get("labels") or {}).items()}
@@ -84,32 +86,33 @@ def counts(group: list[dict[str, Any]]) -> dict[str, Any]:
     """Return the condition counts of an arm. An unmeasured measurement is in no denominator."""
     measured = [measurement for measurement in group if measurement["status"] != "unmeasured"]
     conclusive = [measurement for measurement in measured if not measurement.get("inconclusive")]
-
-    def ratio(field: str) -> dict[str, int]:
-        given = [
-            measurement[field] for measurement in conclusive if measurement.get(field) is not None
-        ]
-        return {"n": len(given), "top3": sum(given)}
-
-    def spread(selected: list[dict[str, Any]], field: str = "verdict") -> dict[str, int]:
-        return dict(
-            Counter(str(measurement[field]) for measurement in selected if measurement.get(field))
-        )
-
     with_tool = [measurement for measurement in conclusive if not measurement["none"]]
+    without_tool = [measurement for measurement in conclusive if measurement["none"]]
+    unclear = [measurement for measurement in measured if measurement.get("inconclusive")]
     return {
-        "violating": ratio("violating_top3"),
-        "near": ratio("near_top3"),
-        "verdict_tool": spread(with_tool),
-        "accepted_label": spread(with_tool, "accepted_label"),
-        "verdict_missing": spread(
-            [measurement for measurement in conclusive if measurement["none"]]
-        ),
-        "verdict_unclear": spread(
-            [measurement for measurement in measured if measurement.get("inconclusive")]
-        ),
+        "violating": _top3_ratio(conclusive, "violating_top3"),
+        "near": _top3_ratio(conclusive, "near_top3"),
+        "verdict_tool": _spread(with_tool),
+        "accepted_label": _spread(with_tool, "accepted_label"),
+        "verdict_missing": _spread(without_tool),
+        "verdict_unclear": _spread(unclear),
         "judge_failed": sum(bool(measurement.get("judge_failed")) for measurement in measured),
     }
+
+
+def _top3_ratio(measurements: list[dict[str, Any]], field: str) -> dict[str, int]:
+    """Return in how many of the measurements that have the field it is true."""
+    given = [
+        measurement[field] for measurement in measurements if measurement.get(field) is not None
+    ]
+    return {"n": len(given), "top3": sum(given)}
+
+
+def _spread(measurements: list[dict[str, Any]], field: str = "verdict") -> dict[str, int]:
+    """Count the values of the field (verdict or label); empty values do not count."""
+    return dict(
+        Counter(str(measurement[field]) for measurement in measurements if measurement.get(field))
+    )
 
 
 FIELDS = ("verdict_tool", "verdict_missing", "verdict_unclear", "judge_failed")
@@ -126,31 +129,37 @@ def table(now: dict[str, dict[str, Any]]) -> str:
     rows = []
     for mode, counted in now.items():
         condition = counted.get("conditions") or {}
-        if not any(
-            condition.get(field, {}).get("n") for field in ("violating", "near")
-        ) and not any(condition.get(field) for field in FIELDS):
-            continue
-        tool, absent = condition["verdict_tool"], condition["verdict_missing"]
-        verdicts = ("use", "verify", "no-strong-candidate", "inconclusive")
-        cells = [
-            f"{condition['violating']['top3']}/{condition['violating']['n']}",
-            f"{condition['near']['top3']}/{condition['near']['n']}",
-            " / ".join(str(tool.get(verdict, 0)) for verdict in verdicts)
-            + f" / {sum(tool.values())}",
-            _spread(condition["accepted_label"]),
-            " / ".join(
-                str(absent.get(verdict, 0)) for verdict in ("no-strong-candidate", "verify", "use")
-            )
-            + f" / {sum(absent.values())}",
-            f"{tool.get('partial', 0)} / {absent.get('partial', 0)}",
-            str(condition["judge_failed"]),
-            _spread(condition["verdict_unclear"]),
-        ]
-        rows.append(f"| {cell(mode)} | " + " | ".join(cells) + " |")
+        if _has_data(condition):
+            rows.append(f"| {cell(mode)} | " + " | ".join(_cells(condition)) + " |")
     if not rows:
         return ""
     return "Conditions and verdicts:\n\n" + "\n".join([TITLE, "|---" * 9 + "|", *rows])
 
 
-def _spread(tally: dict[str, int]) -> str:
+def _has_data(condition: dict[str, Any]) -> bool:
+    listed = any(condition.get(field, {}).get("n") for field in ("violating", "near"))
+    return listed or any(condition.get(field) for field in FIELDS)
+
+
+def _cells(condition: dict[str, Any]) -> list[str]:
+    """Return the cells of an arm's row, in the order of `TITLE`."""
+    tool, absent = condition["verdict_tool"], condition["verdict_missing"]
+    verdicts = ("use", "verify", "no-strong-candidate", "inconclusive")
+    tool_counts = " / ".join(str(tool.get(verdict, 0)) for verdict in verdicts)
+    absent_counts = " / ".join(
+        str(absent.get(verdict, 0)) for verdict in ("no-strong-candidate", "verify", "use")
+    )
+    return [
+        f"{condition['violating']['top3']}/{condition['violating']['n']}",
+        f"{condition['near']['top3']}/{condition['near']['n']}",
+        f"{tool_counts} / {sum(tool.values())}",
+        _tally_cell(condition["accepted_label"]),
+        f"{absent_counts} / {sum(absent.values())}",
+        f"{tool.get('partial', 0)} / {absent.get('partial', 0)}",
+        str(condition["judge_failed"]),
+        _tally_cell(condition["verdict_unclear"]),
+    ]
+
+
+def _tally_cell(tally: dict[str, int]) -> str:
     return ", ".join(f"{label} {n}" for label, n in sorted(tally.items())) or "-"

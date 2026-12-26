@@ -17,7 +17,7 @@ import shutil
 import tarfile
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.builders import release
 from builtalready.infra import build_lock
@@ -32,6 +32,17 @@ DOCUMENTS = (
 )
 
 
+class CatalogRow(NamedTuple):
+    """A row of `DOCUMENTS`."""
+
+    id: int
+    name: str
+    description: str | None
+    topics: str | None
+    brew: str | None
+    stars: int
+
+
 def document(name: str, description: str | None, topics: str | None, brew: str | None) -> str:
     """Return the text to embed: the name (separators as spaces), description, topics and Homebrew
     description."""
@@ -39,10 +50,11 @@ def document(name: str, description: str | None, topics: str | None, brew: str |
     return " ".join(piece for piece in pieces if piece)[:CHARS]
 
 
-def missing(threshold: int, indexed: set[int]) -> list[tuple]:
+def missing(threshold: int, indexed: set[int]) -> list[CatalogRow]:
     """Return the catalog rows with at least `threshold` stars that are not in the index, by id."""
     with contextlib.closing(embeddings.catalog()) as catalog:
-        return [row for row in catalog.execute(DOCUMENTS, (threshold,)) if row[0] not in indexed]
+        rows = (CatalogRow(*row) for row in catalog.execute(DOCUMENTS, (threshold,)))
+        return [row for row in rows if row.id not in indexed]
 
 
 def download(index: pathlib.Path) -> None:
@@ -108,9 +120,10 @@ def build(index: pathlib.Path, threshold: int, encode: Callable[[list[str]], Any
     number = len(parts)
     for start in range(0, len(rows), CHUNK):
         chunk = rows[start : start + CHUNK]
-        ids = np.array([row[0] for row in chunk], np.int32)
-        stars = np.array([row[5] for row in chunk], np.int32)
-        vectors = encode([document(*row[1:5]) for row in chunk])
+        ids = np.array([row.id for row in chunk], np.int32)
+        stars = np.array([row.stars for row in chunk], np.int32)
+        texts = [document(row.name, row.description, row.topics, row.brew) for row in chunk]
+        vectors = encode(texts)
         save(index / f"p-{number:04d}.npz", vectors, ids, stars)
         number += 1
         print(

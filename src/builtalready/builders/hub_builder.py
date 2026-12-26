@@ -17,13 +17,12 @@ put in place. Everything downloaded is untrusted data: it is only parsed (`core.
 
 import argparse
 import contextlib
-import json
 import pathlib
 import shutil
 import sqlite3
 import sys
 
-from builtalready.builders import hub_fetch, hub_indexing, stack_exchange
+from builtalready.builders import hub_cleanup, hub_fetch, hub_indexing, stack_exchange
 from builtalready.infra import build_lock
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.net import Unavailable
@@ -33,9 +32,6 @@ from builtalready.sources.local.catalog import catalog_path
 RECORD = DATA / "hubs.toml"
 REQUEST, SIZE_MAX = 1500, 450 << 20  # awesome.ecosyste.ms requests per run; bytes of the last file
 COPY_SHARE = 64 << 20  # free bytes on top of the copy, for its growth and the FTS rebuild
-DELETION_SHARE = (
-    0.5  # if a hub loses more than this share of its parts at once, the selection is broken
-)
 GUESS = (
     1.5  # last file / rows without the index tables (FTS, `tool` and `tool_rank` add about 50 %)
 )
@@ -143,71 +139,32 @@ def collect(
 
     Return the notes of the skipped parts: a part that cannot be fetched is skipped, and one that
     had rows and now has none (a changed format, an error page) keeps them. When the part
-    list arrives, old parts that are not in it are deleted (`delete_stale`: a list that dropped
-    from the selection, left its family or was deleted). Raise `hub_fetch.Stopped` on the budget,
-    a 429 or the size limit."""
-    skipped, done = [], dict(connection.execute("SELECT part, date FROM done").fetchall())
+    list arrives, old parts that are not in it are deleted (`hub_cleanup`). Raise
+    `hub_fetch.Stopped` on the budget, a 429 or the size limit."""
+    done = dict(connection.execute("SELECT part, date FROM done").fetchall())
     parts = hub_fetch.chunks(hub, budget)
-    if (deleted := delete_stale(connection, [hub["name"]], {item.key for item in parts})) < 0:
-        skipped.append(
-            f"{hub['name']}: the selection is empty or shrank too much; old parts were not deleted"
-        )
-    elif deleted:
-        skipped.append(
-            f"{hub['name']}: stale parts deleted: {deleted} "
-            "(dropped from the selection or the source)"
-        )
+    notes = hub_cleanup.delete_unlisted(connection, hub["name"], {part.key for part in parts})
     for part in parts:
         if not refresh and is_current(part, done.get(part.key)):
             continue
         check_size(connection)
-        try:
-            rows = part.read()
-        except Unavailable as error:
-            skipped.append(f"{part.key}: {str(error)[:60]}")
-            continue
-        if not rows and hub_index.has_rows(connection, part.key):
-            skipped.append(f"{part.key}: the answer has no entries; the old ones stay")
-            continue
-        hub_index.write(
-            connection,
-            part.key,
-            hub_index.Hub(part.hub, part.address, hub["name"], hub["license"]),
-            rows,
-        )
-        connection.commit()
-    return skipped
+        if note := _download_part(connection, hub, part):
+            notes.append(note)
+    return notes
 
 
-def delete_stale(
-    connection: sqlite3.Connection, records: list[str], remaining: set[str] | None = None
-) -> int:
-    """Delete the parts of the hubs of `records` (names in the hub record) that are not in
-    `remaining`, and return how many were deleted.
-
-    Without `remaining` all their parts go (a hub that left the record or was dropped). The
-    change is committed. If the share to delete is above `DELETION_SHARE`, the selection counts
-    as broken (an empty or cut answer): nothing is deleted and -1 is returned."""
-    parts = {
-        key
-        for (key,) in connection.execute(
-            "SELECT DISTINCT b.part FROM section b JOIN hub h ON h.name = b.hub "
-            "WHERE h.record IN (SELECT value FROM json_each(?))",
-            (json.dumps(records),),
-        )
-    }
-    deleted = sorted(parts - (remaining or set()))
-    if remaining is not None and len(deleted) > len(parts) * DELETION_SHARE:
-        return -1
-    for part in deleted:
-        hub_index.delete_part(connection, part)
-    connection.execute(
-        "DELETE FROM hub WHERE record IN (SELECT value FROM json_each(?)) "
-        "AND name NOT IN (SELECT hub FROM section)",
-        (json.dumps(records),),
-    )
+def _download_part(connection: sqlite3.Connection, hub: dict, part: hub_fetch.Part) -> str:
+    """Read one part and commit its rows; return why it was skipped, or ""."""
+    try:
+        rows = part.read()
+    except Unavailable as error:
+        return f"{part.key}: {str(error)[:60]}"
+    if not rows and hub_index.has_rows(connection, part.key):
+        return f"{part.key}: the answer has no entries; the old ones stay"
+    target = hub_index.Hub(part.hub, part.address, hub["name"], hub["license"])
+    hub_index.write(connection, part.key, target, rows)
     connection.commit()
-    return len(deleted)
+    return ""
 
 
 def _collect_hub(
@@ -245,14 +202,8 @@ def _build(args: argparse.Namespace) -> str:
         budget, notes = hub_fetch.Budget(args.requests), []
         for hub in selected:
             notes += _collect_hub(connection, hub, budget, args)
-        recorded = {entry["name"] for entry in hubs()}  # a hub that left the record keeps no rows
-        unrecorded = [
-            record
-            for (record,) in connection.execute("SELECT DISTINCT record FROM hub")
-            if record not in recorded
-        ]
-        if deleted := delete_stale(connection, unrecorded):
-            notes.append(f"hub not in the registry: stale parts deleted: {deleted}")
+        recorded = {entry["name"] for entry in hubs()}
+        notes += hub_cleanup.delete_unrecorded(connection, recorded)
         summary = hub_indexing.index_hubs(connection, args.catalog)
     if not_placed := replace_file(copy, args.output):
         notes.append(not_placed)

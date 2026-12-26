@@ -1,7 +1,7 @@
 """The permanent exam: `builtalready --exam <file> [--details] [--cache] [--no-model]
 [--fresh-model]`.
 
-The exam file lives outside the repository (layout: `eval.rules.questions`; a relative path is
+The exam file lives outside the repository (layout: `eval.exam_file.questions`; a relative path is
 resolved against the working directory). Each short and sentence query runs as its own arm, with
 the model off and on; with the model on, the sentence also runs against both baselines
 (`eval.arms`). A measurement that stays unmeasured is retried once; what remains unmeasured
@@ -16,7 +16,6 @@ conditions (`eval.report`). The default output prints no query text and no repos
 with a note."""
 
 import argparse
-import hashlib
 import importlib.metadata
 import os
 import sys
@@ -26,19 +25,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from builtalready.core.judgment.coverage import (
-    TITLE,
-    measurement_report,
-    model_state,
-    model_summary,
-)
-from builtalready.core.parsing import cell, sanitize
-from builtalready.eval import arms, conditions, history, report, rules
+from builtalready.core.judgment.coverage import measurement_report, model_state, model_summary
+from builtalready.eval import arms, exam_file, history, report, rules
 from builtalready.eval.arms import Meter, Scan
 from builtalready.infra import disk_cache, errors, json_schema, jsonl, paths
-from builtalready.infra.files import DATA, parse_toml, read_toml
+from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.process import ProcessError, run
-from builtalready.llm import need_spec
 from builtalready.sources.local import catalog, hub_index, needs
 
 GOLDEN = "golden_queries.toml"
@@ -112,27 +104,19 @@ def execute(path: Path, scan: Scan, options: Settings | None = None) -> None:
     If measurements stay unmeasured, exit with code 2."""
     options, started = options or Settings(), time.monotonic()
     scan = arms.index_scan if options.index_only else scan
-    digest, questions = _read(path)
+    digest, questions = exam_file.read(path)
     directory = paths.cache_dir() / "github" if options.cache else None
     arm_names = _modes(questions, options)
     with disk_cache.enabled(directory) as github, arms.call_counter() as counter:
         meter = Meter(scan, counter, options.fresh_model)
         measurements, retried = measure(questions, meter, arm_names)
     call = counter | ({"github_cache": dict(github)} if options.cache else {})
-    used, failed = model_state(meter.model_results())
     record = {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "version": _version(),
         "exam_digest": digest,
         "conditions": _conditions(options) | rules.family_condition(meter.model_answer["family"]),
-        "model": {
-            "on": options.model,
-            "used": used,
-            "failed": len(failed),
-            "failed_questions": sorted(
-                {measurement["no"] for measurement in measurements if measurement["model_failed"]}
-            ),
-        },
+        "model": _model_use(options, meter, measurements),
         "model_answer": meter.model_answer,
         "question": len(questions),
         "duration_s": round(time.monotonic() - started, 1),
@@ -141,11 +125,31 @@ def execute(path: Path, scan: Scan, options: Settings | None = None) -> None:
         "counts": rules.counts(measurements, arm_names),
         "hit": rules.hit_counts(measurements),
     }
-    _report(record, (questions, measurements), meter.model_results(), options.details)
+    results = report.Results(questions, measurements)
+    _report(record, results, meter.model_results(), options.details)
+
+
+def _model_use(
+    options: Settings, meter: Meter, measurements: list[rules.Measurement]
+) -> dict[str, Any]:
+    """Return how the model was used: on, how many sentences used it, and where it failed."""
+    used, failed = model_state(meter.model_results())
+    failed_questions = {
+        measurement["no"] for measurement in measurements if measurement["model_failed"]
+    }
+    return {
+        "on": options.model,
+        "used": used,
+        "failed": len(failed),
+        "failed_questions": sorted(failed_questions),
+    }
 
 
 def _report(
-    record: dict[str, Any], results: tuple[list, list], model_results: list, details: bool
+    record: dict[str, Any],
+    results: report.Results,
+    model_results: list,
+    details: bool,
 ) -> None:
     """Print the report, append the run to the history and exit with 2 if anything is unmeasured."""
     print(
@@ -153,10 +157,13 @@ def _report(
         f"{record['duration_s']} s"
     )
     print(model_summary(model_results, record["model"]["on"]))
-    _head(record, results, history.last_run(history_path(), record["exam_digest"]), details)
+    previous = history.last_run(history_path(), record["exam_digest"])
+    print(report.body(record, results, previous, details))
     if error := jsonl.append(history_path(), record):
         print(f"\nNote: could not write the history ({error}); the result is above")
-    if remaining := sum(measurement["status"] == "unmeasured" for measurement in results[1]):
+    if remaining := sum(
+        measurement["status"] == "unmeasured" for measurement in results.measurements
+    ):
         print(
             f"builtalready --exam: {remaining} unmeasured after a retry, left out of the totals",
             file=sys.stderr,
@@ -164,84 +171,19 @@ def _report(
         raise SystemExit(2)
 
 
-def _head(
-    record: dict[str, Any], results: tuple[list, list], previous: dict | None, details: bool
-) -> None:
-    """Print the call and model answer lines, the diff note, the summary, and the paired,
-    no-tool, condition, tier and question tables."""
-    questions, measurements = results
-    before, note = rules.comparison(record, previous)
-    before = before or {}
-    if record["model"]["on"]:
-        answer = record["model_answer"]
-        tally = f"{answer['fresh']} fresh, {answer['cache']} from cache, {answer['failed']} failed"
-        print(f"Model answer: {tally}{rules.family_breakdown(answer)}")
-    print(_call_note(record["call"], record["retried"]))
-    print(f"{note}\n\n{report.summary_table(record['counts'], before.get('counts'))}")
-    extras = (
-        report.paired_table(record["hit"], before.get("hit")),
-        report.none_line(record["counts"]),
-        conditions.table(record["counts"]),
-        report.tier_table(questions, measurements),
-        report.question_table(questions, measurements),
-    )
-    print("\n" + "\n\n".join(extra for extra in extras if extra))  # a blank line between tables
-    if details:
-        print(f"\n{TITLE}\n|---|---|---|---|---|---|")
-        print(
-            "\n".join(
-                f"| {measurement['no']} {measurement['mode']}: "
-                + " | ".join(map(cell, measurement["row"]))
-                + " |"
-                for measurement in measurements
-            )
-        )
-
-
-def _read(path: Path) -> tuple[str, list[rules.Question]]:
-    """Return (content digest, questions) of the exam file.
-
-    A relative path is resolved once against the working directory, and the file is read once, so
-    digest and content come from the same bytes. An unreadable, malformed or empty file exits
-    with a message that holds no text of the file."""
-    path = (Path.cwd() / path.expanduser()).resolve()
-    try:
-        payload = path.read_bytes()
-    except OSError:
-        errors.stop("cannot read the exam file")
-    try:  # a TOML or UTF-8 error is a ValueError too; its message holds no text
-        return hashlib.sha256(payload).hexdigest()[:16], _specs(
-            rules.questions(parse_toml(payload))
-        )
-    except ValueError as error:
-        errors.stop(f"malformed file: {sanitize(error)}")
-
-
-def _specs(questions: list[rules.Question]) -> list[rules.Question]:
-    """Check the human-written `spec` of the oracle arm against the schema, like a caller's spec.
-
-    A malformed one is replaced by a short reason: that question is unmeasured on the oracle arm
-    and the exam goes on."""
-    for question in questions:
-        if question.get("spec") is not None:
-            try:
-                question["spec"] = need_spec.parse_input(question["spec"])
-            except (TypeError, ValueError) as error:
-                question["spec"] = f"malformed spec ({type(error).__name__})"
-    return questions
-
-
-def _modes(questions: list[rules.Question], options: Settings) -> list[str]:
+def _modes(questions: list[exam_file.Question], options: Settings) -> list[str]:
     oracle = any(question.get("spec") is not None for question in questions)
     return rules.modes(options.model, oracle, os.environ.get("BUILTALREADY_EXAM_WEB") == "1")
 
 
-def measure(questions: list[rules.Question], meter: Meter, modes: list[str]) -> tuple[list, int]:
+def measure(
+    questions: list[exam_file.Question], meter: Meter, modes: list[str]
+) -> tuple[list, int]:
     """Measure every question on every arm; return the measurements and the number retried.
 
     An unmeasured measurement is forgotten (`Meter.forget`) and measured once more."""
 
-    def measure_one(question: rules.Question, mode: str) -> rules.Measurement:
+    def measure_one(question: exam_file.Question, mode: str) -> rules.Measurement:
         return rules.measurement(
             question, mode, meter.result(mode, question[rules.kind(mode)], question.get("spec"))
         )
@@ -254,12 +196,16 @@ def measure(questions: list[rules.Question], meter: Meter, modes: list[str]) -> 
     ]
     by_number = {question["no"]: question for question in questions}
     unmeasured = [
-        i for i, measurement in enumerate(measurements) if measurement["status"] == "unmeasured"
+        index
+        for index, measurement in enumerate(measurements)
+        if measurement["status"] == "unmeasured"
     ]
-    for i in unmeasured:
-        meter.forget(by_number[measurements[i]["no"]][rules.kind(measurements[i]["mode"])])
-    for i in unmeasured:
-        measurements[i] = measure_one(by_number[measurements[i]["no"]], measurements[i]["mode"])
+    for index in unmeasured:  # forget all first: arms share the scans of a text
+        question = by_number[measurements[index]["no"]]
+        meter.forget(question[rules.kind(measurements[index]["mode"])])
+    for index in unmeasured:
+        question = by_number[measurements[index]["no"]]
+        measurements[index] = measure_one(question, measurements[index]["mode"])
     return measurements, len(unmeasured)
 
 
@@ -282,21 +228,6 @@ def _conditions(options: Settings) -> dict[str, Any]:
         }
         or None,
     }
-
-
-def _call_note(call: dict[str, Any], retried: int) -> str:
-    row = f"Calls: {call['https']} HTTPS, {call['process']} GitHub CLI, {call['model']} model"
-    if (github := call.get("github_cache")) is not None:
-        unwritable = (
-            f", {github['unwritable']} could not be written to disk" if github["unwritable"] else ""
-        )
-        row += (
-            f" · GitHub cache: on ({github['disk']} from disk, "
-            f"{github['network']} from the network{unwritable})"
-        )
-    else:
-        row += " · GitHub cache: off"
-    return row + f" · unmeasured and retried: {retried}"
 
 
 def _version() -> str:

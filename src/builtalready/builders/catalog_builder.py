@@ -13,10 +13,11 @@ their own copy (`search_content`) and are read by the same queries."""
 
 import argparse
 import contextlib
+import itertools
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from builtalready.builders import repositories
@@ -75,12 +76,12 @@ def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], met
     try:
         with contextlib.closing(sqlite3.connect(temp)) as connection:
             connection.executescript(SCHEMA)
-            for chunk in _parts(rows):
-                repo = [
-                    (repo_id, name, text, topics, brew.get(name.lower()), *rest, name_split(name))
-                    for repo_id, name, text, topics, *rest in chunk
+            for chunk in itertools.batched(rows, CHUNK):
+                repos = [
+                    (repo_id, name, about, topics, brew.get(name.lower()), *facts, name_split(name))
+                    for repo_id, name, about, topics, *facts in chunk
                 ]
-                connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repo)
+                connection.executemany("INSERT INTO repo VALUES (?,?,?,?,?,?,?,?,?,?,?)", repos)
                 count += len(chunk)
             connection.executemany("INSERT INTO meta VALUES (?, ?)", sorted(metadata.items()))
             connection.commit()
@@ -90,17 +91,6 @@ def write(output: pathlib.Path, rows: Iterable[tuple], brew: dict[str, str], met
     finally:
         temp.unlink(missing_ok=True)
     return count
-
-
-def _parts(rows: Iterable[tuple]) -> Iterator[list[tuple]]:
-    chunk: list[tuple] = []
-    for row in rows:
-        chunk.append(row)
-        if len(chunk) == CHUNK:
-            yield chunk
-            chunk = []
-    if chunk:
-        yield chunk
 
 
 def main(argv: list[str] | None = None) -> None:

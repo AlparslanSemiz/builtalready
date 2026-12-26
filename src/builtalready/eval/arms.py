@@ -78,11 +78,11 @@ class Meter:
 
     def __init__(self, scan: Scan, counter: dict[str, int], fresh: bool = False) -> None:
         self.scan, self.counter, self.fresh = scan, counter, fresh
-        self.memory: dict[tuple[str, bool | str], dict[str, Any]] = {}
+        self.scans: dict[tuple[str, bool | str], dict[str, Any]] = {}  # by text and model or web
         self.with_model: dict[str, dict[str, Any]] = {}  # last result with the model (kept)
         self.suggestions: dict[str, dict[str, Any] | str] = {}  # a suggestion or the failure reason
         self.model_answer: dict[str, Any] = {"fresh": 0, "cache": 0, "failed": 0, "family": {}}
-        self.oracle: dict[tuple[str, str], dict[str, Any]] = {}  # oracle arm (kept)
+        self.oracle_scans: dict[tuple[str, str], dict[str, Any]] = {}  # oracle arm (kept)
 
     def result(self, mode: str, text: str, spec: dict[str, Any] | str | None = None) -> dict:
         """Return the result of an arm (the format of `pipeline.scan`).
@@ -101,12 +101,8 @@ class Meter:
             if mode not in BASELINE:  # product arm: the model state is counted
                 self.with_model[text] = empty
             return empty
-        if mode == WEB:  # full product plus web, same suggestion; family `BUILTALREADY_WEB` or auto
-            if (text, WEB) not in self.memory:
-                self.memory[(text, WEB)] = self.scan(
-                    text, expansion.ModelPlan(suggestion, None, False, "auto")
-                )
-            return self.memory[(text, WEB)]
+        if mode == WEB:
+            return self._web(text, suggestion)
         if mode not in BASELINE:
             return self._scan(text, True, suggestion)
         only = self._only_name if mode == "sentence-names" else self._only_query
@@ -123,29 +119,35 @@ class Meter:
         queries = suggestion["queries"] if isinstance(suggestion, dict) else []
         if isinstance(suggestion, str):
             del self.suggestions[text]
-        for key in [pair for pair in self.memory if pair[0] in (text, *queries)]:
-            del self.memory[key]
-        for key in [pair for pair in self.oracle if pair[0] == text]:
-            del self.oracle[key]
+        for key in [pair for pair in self.scans if pair[0] in (text, *queries)]:
+            del self.scans[key]
+        for key in [pair for pair in self.oracle_scans if pair[0] == text]:
+            del self.oracle_scans[key]
 
     def _scan(
         self, text: str, model_on: bool, suggestion: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        if (text, model_on) not in self.memory:
-            self.memory[(text, model_on)] = self.scan(
-                text, suggestion if model_on and suggestion else model_on
-            )
+        if (text, model_on) not in self.scans:
+            model = suggestion if model_on and suggestion else model_on
+            self.scans[(text, model_on)] = self.scan(text, model)
             if model_on:
-                self.with_model[text] = self.memory[(text, model_on)]
-        return self.memory[(text, model_on)]
+                self.with_model[text] = self.scans[(text, model_on)]
+        return self.scans[(text, model_on)]
+
+    def _web(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
+        """Full product plus web, same suggestion; family `BUILTALREADY_WEB` or auto."""
+        if (text, WEB) not in self.scans:
+            plan = expansion.ModelPlan(suggestion, None, False, "auto")
+            self.scans[(text, WEB)] = self.scan(text, plan)
+        return self.scans[(text, WEB)]
 
     def _oracle(self, text: str, spec: dict[str, Any] | str) -> dict[str, Any]:
-        if isinstance(spec, str):  # malformed spec (`exam._specs`): unmeasured
+        if isinstance(spec, str):  # malformed spec (`exam_file._specs`): unmeasured
             return _empty({"spec": spec})
         key = (text, repr(sorted(spec.items())))
-        if key not in self.oracle:
-            self.oracle[key] = self.scan(text, expansion.ModelPlan(None, spec, False))
-        return self.oracle[key]
+        if key not in self.oracle_scans:
+            self.oracle_scans[key] = self.scan(text, expansion.ModelPlan(None, spec, False))
+        return self.oracle_scans[key]
 
     def _suggestion(self, text: str) -> dict[str, Any] | str:
         if text not in self.suggestions:
@@ -204,8 +206,7 @@ def index_scan(query: str, _model: object = None) -> dict[str, Any]:
     """The `--index-only` channel of the exam: only the candidate list of the index (no network, no
     model) in the result shape the exam expects. A missing or broken file makes the channel
     unavailable (unmeasurable)."""
-    result: dict[str, Any] = {"candidates": [], "unavailable": {}, "sources_checked": [],
-                             "not_applicable": {}, "model": ""}  # fmt: skip
+    result = _empty({})
     try:
         result["candidates"] = hub_index.candidate_list(query)
         result["sources_checked"].append("hub-index")

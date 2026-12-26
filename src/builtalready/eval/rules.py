@@ -1,11 +1,11 @@
 """Pure rules of the exam (`builtalready --exam`).
 
-Turns the exam file into questions, counts top 10, top 3 and MRR@10 per arm (a hit and its state
+Counts top 10, top 3 and MRR@10 per arm (a hit and its state
 come from `coverage.evaluate`; an unmeasured question stays out of the denominator), counts
 apart the candidates shown in the top 3 for "no tool exists" questions, and says whether the
 previous run can be compared (experiment conditions, unmeasured questions). The tables are in
-`eval.report`. The default output holds no query text and no repository name, only numbers and
-question numbers."""
+`eval.report`; the exam file is read by `eval.exam_file`. The default output holds no query text
+and no repository name, only numbers and question numbers."""
 
 from collections.abc import Iterable
 from typing import Any
@@ -13,11 +13,10 @@ from typing import Any
 from builtalready.core.judgment.coverage import FAILED, evaluate, hit, missing_sources
 from builtalready.core.parsing import sanitize
 from builtalready.eval import conditions
+from builtalready.eval.exam_file import Question
 from builtalready.eval.stats import mrr
 
-Question = dict[str, Any]  # no, accepted, difficulty, tier, none, short, sentence
 Measurement = dict[str, Any]  # no, mode, status, top3, rank, none, shown, row
-KINDS = ("short", "sentence")
 BASELINE = (
     "sentence-names",
     "sentence-query",
@@ -38,7 +37,6 @@ CONDITION = (  # two runs that differ in any of these are not compared
     "experiment",
     "suggestion_family",
 )
-EXTRA_FIELDS = ("violating", "near", "note", "spec")  # optional question fields (`eval.conditions`)
 
 
 def kind(mode: str) -> str:
@@ -62,71 +60,6 @@ def is_fit(question: Question, mode: str) -> bool:
 
     The question needs a text of the arm's kind; on the oracle arm it also needs a `spec`."""
     return bool(question[kind(mode)]) and (mode != ORACLE or question.get("spec") is not None)
-
-
-def questions(data: dict[str, Any]) -> list[Question]:
-    """Turn the parsed exam file into questions.
-
-    Two layouts. One table per need (`short`, `sentence`, `accepted`, optional `difficulty`,
-    `tier`, `expected`; the table name is free). Or the golden layout (`[[query]]` with `text`,
-    `kind`, `accepted`): a short and a sentence row in a row with the same `accepted` make one
-    question. A "no tool exists" question has `accepted = []` and `expected = "none"`. A
-    malformed or empty file raises `ValueError`; the message holds no query text."""
-    if isinstance(data.get("query"), list) and all("kind" in row for row in data["query"]):
-        result = _golden_layout(data["query"])
-    else:
-        tables = [
-            value
-            for value in data.values()
-            if isinstance(value, list) and value and isinstance(value[0], dict)
-        ]
-        if len(tables) != 1:
-            raise ValueError("the exam file must have exactly one question table")
-        result = [_verify(i, row) for i, row in enumerate(tables[0], 1)]
-    if not result:
-        raise ValueError("the exam file has no questions")
-    return result
-
-
-def _golden_layout(rows: list[dict[str, Any]]) -> list[Question]:
-    merged: list[Question] = []
-    for i, row in enumerate(rows, 1):
-        if (row_kind := row.get("kind")) not in KINDS:
-            raise ValueError(f"row {i}: kind is neither short nor sentence")
-        last = merged[-1] if merged else None
-        if not last or last["accepted"] != row.get("accepted") or row_kind in last:
-            last = {
-                field: row.get(field)
-                for field in ("accepted", "difficulty", "tier", "expected", *EXTRA_FIELDS)
-            }
-            merged.append(last)
-        last[str(row_kind)] = row.get("text")
-        last |= {
-            field: row[field] for field in EXTRA_FIELDS if row.get(field) is not None
-        }  # on either row
-    return [_verify(i, question) for i, question in enumerate(merged, 1)]
-
-
-def _verify(number: int, question: dict[str, Any]) -> Question:
-    accepted, absent = question.get("accepted"), question.get("expected") == "none"
-    texts = {text_kind: question.get(text_kind) for text_kind in KINDS}
-    if question.get("expected") not in (None, "none"):
-        raise ValueError(f'question {number}: expected can only be "none"')
-    if not (isinstance(accepted, list) and all(isinstance(name, str) for name in accepted)):
-        raise ValueError(f"question {number}: accepted is not a list of strings")
-    if bool(accepted) == absent:
-        raise ValueError(f'question {number}: accepted is empty if and only if expected is "none"')
-    if not any(texts.values()) or not all(
-        text is None or isinstance(text, str) for text in texts.values()
-    ):
-        raise ValueError(f"question {number}: no short or sentence string")
-    for field in ("difficulty", "tier"):
-        if (value := question.get(field)) is not None and not isinstance(value, str | int):
-            raise ValueError(f"question {number}: {field} is neither a string nor a number")
-    extra = {key: question.get(key) for key in ("difficulty", "tier")} | conditions.fields(
-        number, question
-    )
-    return {"no": number, "accepted": accepted, **extra, "none": absent, **texts}
 
 
 def model_enabled(mode: str) -> bool:
@@ -187,10 +120,8 @@ def counts(measurements: Iterable[Measurement], arms: Iterable[str]) -> dict[str
 
 
 def _mode_counts(group: list[Measurement]) -> dict[str, Any]:
-    ordinary, no_tool = (
-        [measurement for measurement in group if not measurement["none"]],
-        [measurement for measurement in group if measurement["none"]],
-    )
+    ordinary = [measurement for measurement in group if not measurement["none"]]
+    no_tool = [measurement for measurement in group if measurement["none"]]
     measured = [measurement for measurement in ordinary if measurement["status"] != "unmeasured"]
     return {
         "n": len(ordinary),
