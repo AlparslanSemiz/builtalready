@@ -61,6 +61,9 @@ def chose(argv: Sequence[str]) -> None:
     args = parser.parse_args(argv)
     if args.tool != "none" and not is_tool_name(args.tool):
         errors.stop(f"give owner/name, a package name or none, not: {sanitize(args.tool)}")
+    if paths.is_off(os.environ.get(paths.FILES["history"].variable, "")):
+        print("builtalready: the history is off, so nothing was noted")
+        return
     record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why} | _session()
     if error := jsonl.append(paths.FILES["history"].path(), record):
         errors.stop(f"could not write the history ({error})")

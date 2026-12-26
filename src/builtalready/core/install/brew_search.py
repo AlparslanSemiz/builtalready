@@ -22,6 +22,7 @@ from builtalready.core import candidate_rows, word_match
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
+from builtalready.core.safe_text import sanitize
 from builtalready.core.selection import ranking
 
 THRESHOLD = 0.5  # least weighted relevance (0-1) of a hit
@@ -250,7 +251,8 @@ def advisory_note(candidate: Candidate) -> list[str]:
     """Return the warning about known vulnerabilities in the latest release, if there are any."""
     count = len(candidate.get("advisories") or [])
     plural = "y" if count == 1 else "ies"
-    return [f"{count} known vulnerabilit{plural} in the latest release"] if count else []
+    place = sanitize(candidate.get("advisories_of") or "the latest release").replace(",", " ")
+    return [f"{count} known vulnerabilit{plural} in {place}"] if count else []
 
 
 def package_note(candidate: Candidate) -> list[str]:

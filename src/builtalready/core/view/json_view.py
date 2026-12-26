@@ -49,7 +49,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
     unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
     view = result | {
         **({"unverified": [*result.get("unverified", []), *unresolved]} if unresolved else {}),
-        **({"hints": [hint]} if (hint := render.no_catalog_line(result)) else {}),
+        **({"hints": hints} if (hints := render.hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "candidates_total": len(candidates),

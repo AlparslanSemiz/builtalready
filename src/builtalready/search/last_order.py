@@ -8,11 +8,12 @@ from datetime import UTC, date, datetime
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import brew_search
+from builtalready.core.need import search_terms
 from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
-from builtalready.sources import enrich
-from builtalready.sources.registries import deps_dev, package_names
+from builtalready.sources import enrich, remote_search
+from builtalready.sources.registries import deps_dev, ecosystems, package_names
 
 
 def apply(result: Result, depsdev: bool) -> None:
@@ -24,16 +25,29 @@ def apply(result: Result, depsdev: bool) -> None:
     again. Only rows that are not little used move up in the order, and new facts can only add signs
     of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
-    result["candidates"] = use_order.little_used_last(before, today)
+    _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
+    result["candidates"] = use_order.little_used_last(before, today, language)
     built = package_names.built_from()
     while True:
-        _read_live(result, before, today)
+        _read_live(result, before, today, language)
         if depsdev:
             _facts(result, before)
         joined = brew_search.one_row(result["candidates"], built)
         if len(joined) == len(result["candidates"]):
             return
         before, result["candidates"] = result["candidates"], joined
+
+
+def count_use(result: Result) -> None:
+    """Downloads and dependents for the first rows that joined the list after the others were
+    counted (from the web, a registry or an extra channel)."""
+    late = [
+        row
+        for row in result["candidates"][:FIRST_ROWS]
+        if candidate_rows.is_repo(row["name"]) and "usage_unread" not in row
+    ]
+    if late:
+        ecosystems.add_package_facts(late, result["unavailable"])
 
 
 def _facts(result: Result, before: list[Candidate]) -> None:
@@ -58,7 +72,7 @@ def _facts(result: Result, before: list[Candidate]) -> None:
     result["unavailable"] |= notes
 
 
-def _read_live(result: Result, before: list[Candidate], today: date) -> None:
+def _read_live(result: Result, before: list[Candidate], today: date, language: str | None) -> None:
     """A repo row that the order moved into the `FIRST_ROWS` without a live read (it stood after the
     rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
     has not leaves and the order is made again, as the next row moves up."""
@@ -72,7 +86,7 @@ def _read_live(result: Result, before: list[Candidate], today: date) -> None:
     ]:
         seen |= {id(row) for row in result["candidates"][:FIRST_ROWS]}
         enrich.refresh(result, names, first=0)
-        result["candidates"] = use_order.little_used_last(result["candidates"], today)
+        result["candidates"] = use_order.little_used_last(result["candidates"], today, language)
 
 
 def _newcomers(rows: list[Candidate], earlier: list[Candidate]) -> list[Candidate]:

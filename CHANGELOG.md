@@ -5,6 +5,28 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- The MCP tool `find_existing_tools` takes `must` and `must_not`, describes each input and is marked read-only.
+- `docs/agents.md` and the skill say what a search sends, what it costs and how to allow it in Claude Code.
+
+### Fixed
+- A package that the project has left behind (a test version of 2023 on npm for uptime-kuma) is marked `outdated`, stands last
+  and lends the project no download counts and no vulnerability warning. The warning names the package and version it is about.
+- Tools in any language are also looked up on npm and PyPI by their name: Pagefind (Rust) shows its signed npm package.
+- "No license detected" for projects that state the license only in their package: the license of a confirmed package is shown.
+- The usage says which package was counted if it is not the one to install. Rows that joined the list late have counts too.
+- A condition that came twice ("written in Python") stands once.
+- `builtalready help <typo>` and `<typo> --help` no longer start or announce a search; `chose` does not say "noted" while the
+  history is off.
+
+### Changed
+- Among tools that fit equally, one in another language than the need names stands last, unless the language's registry has it.
+- Without a model, a candidate of the extra channels needs half of the need's words: in 20 sentences the right tool was in the
+  top 10 for 14 instead of 12, none lost. The result says that it is weaker without a model.
+- One line says so when no candidate does the whole job (`hints` in the JSON).
+- The verdict of a deep search stands in lines at a terminal, and says `USE, 1 exclusion NOT PROVEN` when that is so.
+- `status` ends with what there is to do; `setup --dry-run` says which files are there already.
+
 ## [0.13.0] - 2026-12-26
 
 ### Security

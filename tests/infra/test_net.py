@@ -87,7 +87,7 @@ def test_429_waits_the_retry_after_time_and_warns_on_stderr_before_waiting(monke
         monkeypatch, Unavailable("HTTP Error 429: Too Many Requests", 7, net.Http(429))
     )
     assert net.github("repos/o/r") == "{}" and len(call) == 2 and sleep == [7]
-    assert "GitHub quota: 7 s wait" in capsys.readouterr().err
+    assert "search limit, waiting 7 s" in capsys.readouterr().err
 
 
 def test_secondary_quota_is_retried_and_retry_after_is_capped(monkeypatch):

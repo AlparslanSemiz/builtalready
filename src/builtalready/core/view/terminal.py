@@ -14,7 +14,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.install import ownership
-from builtalready.core.judgment.summary import summary_line
+from builtalready.core.judgment.summary import summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
@@ -186,16 +186,18 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
 def _above(result: Result, width: int) -> list[str]:
     """What stands above the list: the query, your registry, conditions, verdict and quotes."""
     rows = _wrap(f"Query: {sanitize(result['query'])}", width)
-    for notice in (render.unchecked_line(result), render.no_catalog_line(result)):
+    for notice in (render.unchecked_line(result), *render.hints(result)):
         rows += _wrap(notice, width) if notice else []
     for entry in result["registry_matches"]:
         text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
         rows += _wrap(sanitize(text), width)
     lines = [defaults.line(result["defaults"])] if "defaults" in result else []
     lines.append(assumptions_line(result.get("assumptions") or []))
-    lines.append(_plain(summary_line(result["judge"])) if "judge" in result else "")
     for line in filter(None, lines):
         rows += _wrap(sanitize(line), width)
+    for line in summary_lines(result["judge"]) if "judge" in result else []:
+        mark = "- " if line.startswith("- ") else ""
+        rows += _wrap(sanitize(_plain(line.removeprefix(mark))), width, mark=mark)
     for line in filter(None, render.evidence_lines(result)):
         mark = "- " if line.startswith("- ") else ""
         rows += _wrap(_plain(line.removeprefix(mark)), width, mark=mark)

@@ -77,6 +77,13 @@ def test_assumptions_line_has_only_what_the_model_assumed_on_one_line():
     assert spec_rules.assumptions_line([]) == ""
 
 
+def test_a_condition_that_comes_twice_stands_once():
+    must = [{"text": "Written in Rust", "origin": "stated"}]
+    spec = dict(MODEL, must=must, language={"value": "Rust", "origin": "stated"})
+    rust = [one for one in spec_rules.conditions(spec) if "rust" in one["text"].lower()]
+    assert len(rust) == 1 and rust[0]["field"] == "language"
+
+
 def test_assumed_language_and_platform_stay_assumed_and_do_not_eliminate():
     from builtalready.core.judgment import judging
 

@@ -118,6 +118,8 @@ def _print_plan(steps: list[Step]) -> None:
     for step in steps:
         file = paths.FILES[step.file]
         cost = f"about {step.megabytes} MB" + (f", {step.note}" if step.note else "")
+        if file.path().exists():
+            cost = "is there; only what is new is fetched"
         print(f"\n{step.file}: {file.description}\n  {cost}\n  {file.path()}")
     print(f"\nin all about {sum(step.megabytes for step in steps)} MB; nothing was built")
 
@@ -253,6 +255,15 @@ def _print_file(file: dict[str, object]) -> None:
     print(f"{file['name']:<14} {detail:<26} {file['path']}")
 
 
+def _advice() -> str:
+    """The last line of `status`: is there anything to do?"""
+    needed = [step.file for step in STEPS if step.file != "embeddings"]
+    if any(not paths.FILES[name].path().exists() for name in needed):
+        return "to do: build the missing files with `builtalready setup`"
+    more = "" if embeddings.is_enabled() else "; optional: `setup --embeddings` (search by meaning)"
+    return f"nothing to do: every file that a search needs is there{more}"
+
+
 def _print_status(
     files: list[dict[str, object]],
     settings: list[dict[str, str]],
@@ -269,6 +280,4 @@ def _print_status(
         print(f"note: {note}")
     if sys.platform == "win32":
         print(WINDOWS_NOTE)
-    needed = [step.file for step in STEPS if step.file != "embeddings"]
-    if any(not paths.FILES[name].path().exists() for name in needed):
-        print("build the missing files with: builtalready setup")
+    print(_advice())

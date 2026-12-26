@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from builtalready import __main__
-from builtalready.cli import mcp_server
+from builtalready.cli import mcp_server, options
 
 
 def _ask(tool, arguments):
@@ -32,6 +32,30 @@ def test_a_search_runs_the_command_line_and_returns_its_json(monkeypatch):
     _ask("note_choice", {"tool": "o/a", "part": "login"})
     assert commands[1][3:] == ["chose", "--for=login", "--why=", "--", "o/a"]
     assert "note_choice" in mcp_server.INSTRUCTIONS  # an agent records only what it is told of
+
+
+def test_conditions_become_options_that_the_command_line_accepts():
+    command = mcp_server.arguments("queue", True, ["works offline"], ["--needs Redis"])
+    args = options.build_parser().parse_args(command)
+    assert (args.query, args.must, args.must_not) == (
+        ["queue"],
+        ["works offline"],
+        ["--needs Redis"],
+    )
+
+
+def test_the_search_tool_describes_its_inputs_and_is_read_only():
+    from mcp import Client
+
+    async def tools():
+        async with Client(mcp_server.build()) as client:
+            return {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    search = asyncio.run(tools())["find_existing_tools"]
+    inputs = search.input_schema["properties"]
+    assert set(inputs) == {"need", "deep", "must", "must_not"}
+    assert all(field.get("description") for field in inputs.values())
+    assert search.annotations is not None and search.annotations.read_only_hint
 
 
 def test_a_package_name_is_noted_through_the_server(tmp_path, monkeypatch):

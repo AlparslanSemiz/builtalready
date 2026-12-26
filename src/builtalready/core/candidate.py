@@ -104,6 +104,7 @@ class Candidate(TextRow):
     images: NotRequired[list[Image]]
     images_checked: NotRequired[bool]  # internal: an earlier step finished the image checks
     advisories: NotRequired[list[str]]  # ids of known vulnerabilities of the latest version
+    advisories_of: NotRequired[str]  # internal: that version, "npm name 1.0.0"
     package_status: NotRequired[str]  # "retired" (Hex) or "discontinued" (pub.dev)
 
     # --- the check against the need (relevance check, judge) ---

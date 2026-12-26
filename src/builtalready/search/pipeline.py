@@ -206,6 +206,7 @@ def _check_relevance(result: Result) -> None:
 def _score_and_order(result: Result, mode: RunMode, depsdev: bool) -> None:
     """Step 6, Scorecard and package names (`depsdev`: is deps.dev among the sources?), then
     little-used rows last."""
+    last_order.count_use(result)
     if depsdev:
         scoring.add_scorecard_and_packages(result)
     if not mode.judged:  # only now are stars, downloads and package facts final

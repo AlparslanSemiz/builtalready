@@ -35,6 +35,9 @@ command per need, without loops or variables; several commands can run at the sa
 4. **Connect them.** Our own code is glue. Write a part yourself only if nothing fits, and note in one sentence what you
    searched for and why nothing fit.
 
+The need is sent to GitHub, package registries and a model provider. Write it in general words: no customer names, internal
+project names or secrets.
+
 ## Which mode
 
 - **Quick** (usually 20-60 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.

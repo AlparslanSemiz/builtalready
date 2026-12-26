@@ -166,6 +166,7 @@ def names(candidate: Candidate) -> list[str]:
     return [
         f"{free_text(package['name'])} ({package['manager']}, "
         + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
+        + (f", OUTDATED: last release {package['outdated']}" if "outdated" in package else "")
         + ")"
         for package in candidate.get("packages", [])
     ] + images.labels(candidate)

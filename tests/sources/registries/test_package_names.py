@@ -121,6 +121,32 @@ def test_the_command_of_the_readme_goes_before_the_manifest_of_a_part(world):
     ]
 
 
+def test_a_tool_in_another_language_is_found_on_npm_and_pypi_by_its_name(world):
+    """Pagefind is written in Rust; its npm and PyPI packages have a signed origin."""
+    pages = _registry({"cargo/a": "o/a"}) | _registry({"npm/a": "o/a"}, "SLSA_ATTESTATION")
+    world({}, "", pages | _registry({"pypi/a": "x/other"}))
+    assert _run(_candidate(language="Rust"))[0] == [
+        {"manager": "npm", "name": "a", "confirmed_by": "attestation"},
+        {"manager": "cargo", "name": "a", "confirmed_by": None},
+    ]
+    assert _run(_candidate())[0] is None  # no language: a list, nothing is asked
+
+
+def test_a_package_that_the_project_left_behind_is_marked_and_gives_no_facts(world):
+    """uptime-kuma: a test version of 2023 on npm with a known vulnerability; the releases are
+    container images."""
+    manifest = {"package.json": '{"name": "a"}'}
+    world(manifest, "", _registry({"npm/a": "o/a"}, advisories=["GHSA-1"]))
+    one = _candidate(github_release="2028-01-01", monthly_downloads=464, dependents=0)
+    row = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "outdated": "2026-12-01"}
+    assert _run(one)[0] == [row]
+    assert not one.get("advisories") and one["monthly_downloads"] is one["dependents"] is None
+    assert ownership.names(one) == ["a (npm, its own manifest, OUTDATED: last release 2026-12-01)"]
+    near = _candidate(github_release="2027-06-01", monthly_downloads=464)
+    _run(near)
+    assert near["advisories"] == ["GHSA-1"] and near["monthly_downloads"] == 464
+
+
 def test_a_package_in_the_readme_that_belongs_to_another_repository_is_not_the_tool(world):
     world({}, "npm install react @o/a", _registry({"npm/react": "f/react", "npm/@o/a": "o/a"}))
     assert _run(_candidate())[0] == [{"manager": "npm", "name": "@o/a", "confirmed_by": "readme"}]

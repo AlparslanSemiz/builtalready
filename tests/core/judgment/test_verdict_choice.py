@@ -102,7 +102,9 @@ def test_use_needs_the_job_and_every_stated_must_proven():
     h = _apply(s, [("o/a", [IS, LINT]), ("o/b", [])])
     assert h["verdict"] == "use" and s["candidates"][0]["name"] == "o/a"
     assert h["details"]["verify"] == [] and h["labels"] == {"o/a": "fit", "o/b": "unknown"}
-    assert summary.summary_line(h).startswith("Verdict: USE (1 candidate(s) proven")
+    assert summary.summary_line(h).startswith(
+        "Verdict: USE, 1 exclusion NOT PROVEN (1 candidate(s) proven"
+    )
 
 
 def test_verify_names_the_candidate_and_unknown_stated_musts():

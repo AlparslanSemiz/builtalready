@@ -16,6 +16,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership, package_mentions
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import OF_LANGUAGE, REGISTRIES
+from builtalready.core.output_types import Manager, PackageProof
 from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -24,6 +25,8 @@ from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import container_images, deps_dev, homebrew
 
 CHECKED = FIRST_ROWS  # first candidates
+LEFT_BEHIND = 365  # days
+COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
 
 
 def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
@@ -115,11 +118,44 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> list[Package
     confirmed = _confirmed(candidate, manifests)
     if not confirmed:
         return _claimed(candidate)
-    _renew(candidate, *next(iter(confirmed.values())))
-    return [
-        {"manager": item.ecosystem, "name": item.name, "confirmed_by": item.source}
-        for item, _ in confirmed.values()
+    current = [pair for pair in confirmed.values() if not _outdated(candidate, pair[1])]
+    if current:
+        _renew(candidate, *current[0])
+    else:
+        _forget_use(candidate)
+    packages = [
+        _package(candidate, record, item.ecosystem, item.name, item.source)
+        for item, record in confirmed.values()
     ]
+    return sorted(packages, key=lambda package: "outdated" in package)
+
+
+def _forget_use(candidate: Candidate) -> None:
+    """The numbers of a package that the project has left say nothing about the project."""
+    candidate["monthly_downloads"] = candidate["dependents"] = None
+
+
+def _outdated(candidate: Candidate, record: dict[str, Any]) -> str:
+    """The date of the package's last release if GitHub's latest one is more than `LEFT_BEHIND`
+    days newer, else empty (uptime-kuma: a test version of 2023 on npm, releases as images)."""
+    published = releases.as_date(str(record.get("publishedAt") or "")[:10])
+    released = releases.as_date(candidate.get("github_release"))
+    if not published or not released or (released - published).days <= LEFT_BEHIND:
+        return ""
+    return published.isoformat()
+
+
+def _package(  # noqa: PLR0913, PLR0917
+    candidate: Candidate,
+    record: dict[str, Any],
+    system: Manager,
+    name: str,
+    proof: PackageProof | None,
+) -> Package:
+    package: Package = {"manager": system, "name": name, "confirmed_by": proof}
+    if day := _outdated(candidate, record):
+        package["outdated"] = day
+    return package
 
 
 def _confirmed(
@@ -166,25 +202,38 @@ def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
 
 
 def _claimed(candidate: Candidate) -> list[Package]:
-    """The package that claims the repository: one with a likely name (`ownership.likely_names`),
-    else the most downloaded one. It counts as confirmed only if its origin is signed."""
-    system = candidate.get("ecosystem") or OF_LANGUAGE.get(candidate.get("language") or "")
-    if not system:
+    """The packages that claim the repository: in its own ecosystem one with a likely name
+    (`ownership.likely_names`), else the most downloaded one; in the `COMMON` registries one with
+    the repository's very name (Pagefind is written in Rust and installed from npm). Each counts as
+    confirmed only if its origin is signed; confirmed ones first."""
+    language = candidate.get("language") or ""
+    system: Manager | None = candidate.get("ecosystem") or OF_LANGUAGE.get(language)
+    if not system and not language:  # no code: a list or a document
         return []
-    known = _known_name(candidate)
-    for name in dict.fromkeys([*ownership.likely_names(system, candidate["name"]), known]):
-        if not name:  # no known package
-            continue
+    asked: list[tuple[Manager, list[str]]] = []
+    if system:
+        known = _known_name(candidate)
+        likely = ownership.likely_names(system, candidate["name"])
+        asked.append((system, [*likely, *([known] if known else [])]))
+    same = candidate["name"].split("/")[1].lower()
+    for common in COMMON:
+        if common != system:
+            asked.append((common, [same]))  # keeps the type of `common`
+    found = [package for asked_for in asked if (package := _claim(candidate, *asked_for))]
+    if found and all("outdated" in package for package in found):
+        _forget_use(candidate)
+    return sorted(found, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
+
+
+def _claim(candidate: Candidate, system: Manager, names: list[str]) -> Package | None:
+    """The first of the names whose record in this registry names the repository."""
+    for name in dict.fromkeys(names):
         record = deps_dev.latest(system, name)
         if (signed := _origin(record, candidate["name"])) is not None:
-            _warnings(candidate, record)
-            package: Package = {
-                "manager": system,
-                "name": name,
-                "confirmed_by": "attestation" if signed else None,
-            }
-            return [package]
-    return []
+            if not _outdated(candidate, record) and not candidate.get("advisories"):
+                _warnings(candidate, record)
+            return _package(candidate, record, system, name, "attestation" if signed else None)
+    return None
 
 
 def _known_name(candidate: Candidate) -> str | None:
@@ -215,9 +264,16 @@ def _origin(record: dict[str, Any], repo: str) -> bool | None:
 
 
 def _warnings(candidate: Candidate, record: dict[str, Any]) -> None:
-    """Ids of the known vulnerabilities in this version (deps.dev, from OSV), and whether the
-    registry has retired the version or discontinued the package (`status`)."""
+    """Ids of the known vulnerabilities in this version (deps.dev, from OSV), whether the registry
+    has retired the version or discontinued the package (`status`), and its license."""
+    if not candidate.get("package_license"):
+        licenses = [name for name in record.get("licenses") or [] if name != "non-standard"]
+        candidate["package_license"] = " OR ".join(licenses)
     candidate["advisories"] = [entry["id"] for entry in record.get("advisoryKeys") or []]
+    version = record.get("versionKey") or {}
+    system = str(version.get("system") or "").lower()
+    parts = (system, version.get("name"), version.get("version"))
+    candidate["advisories_of"] = " ".join(str(part) for part in parts if part)
     if status := record.get("status"):
         candidate["package_status"] = status
 

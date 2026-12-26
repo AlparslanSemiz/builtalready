@@ -45,6 +45,7 @@ class Package(TypedDict):
     manager: Manager
     name: str
     confirmed_by: PackageProof | None
+    outdated: NotRequired[str]  # its last release, if the project has moved on without it
 
 
 class Image(TypedDict):

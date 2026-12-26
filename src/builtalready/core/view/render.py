@@ -16,7 +16,7 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
-from builtalready.core.result import TABLE_ROWS, Result, not_found, reasons_of
+from builtalready.core.result import MODEL_UNAVAILABLE, TABLE_ROWS, Result, not_found, reasons_of
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.texts.package_records import usage_text
@@ -53,6 +53,14 @@ MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
     "(about 1 GB): builtalready setup"
 )
+NO_MODEL = (
+    "No model took part, so this list is much weaker, above all for a whole sentence: try two or "
+    "three keywords."
+)
+NO_WHOLE = (
+    "No candidate does the whole job, going by names and descriptions. Take parts, or ask again "
+    "in other words before you build."
+)
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -76,6 +84,24 @@ def no_catalog_line(result: Result) -> str:
     """Return the line that says that the search ran without the local catalog, else ""."""
     reasons = result.get("not_applicable", {}).values()
     return MISSING_CATALOG if any(why.startswith(NO_CATALOG) for why in reasons) else ""
+
+
+def no_model_line(result: Result) -> str:
+    """Return the line that says that no model took part in a search that needs one, else ""."""
+    return NO_MODEL if (result.get("model") or "").startswith(MODEL_UNAVAILABLE) else ""
+
+
+def no_whole_line(result: Result) -> str:
+    """Return the line that says that no candidate does the whole job, else "". After the relevance
+    check only: a judge has its verdict."""
+    matches = {candidate["match"] for candidate in result["candidates"] if "match" in candidate}
+    return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
+
+
+def hints(result: Result) -> list[str]:
+    """Return what the reader should know before the list."""
+    lines = (no_catalog_line(result), no_model_line(result), no_whole_line(result))
+    return [line for line in lines if line]
 
 
 def models(result: Result) -> Models | None:
@@ -124,12 +150,19 @@ def metric(candidate: Candidate, field: str) -> object:
 
 def usage(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
-    always agrees with them, whichever source gave them."""
-    return usage_text(
+    always agrees with them, whichever source gave them. It names the package that was counted if
+    `packages` does not list it (another module of a large project, or an older name)."""
+    counted_name = (candidate.get("package") or (None,))[0]
+    listed = [package["name"].lower() for package in candidate.get("packages") or []]
+    differs = listed and counted_name and candidate.get("dependents") is not None
+    text = usage_text(
         candidate.get("monthly_downloads"),
         candidate.get("dependents"),
         candidate.get("total_downloads"),
     )
+    if not differs or str(counted_name).lower() in listed:
+        return text
+    return f"{text} (counted for {sanitize(counted_name)})"
 
 
 def _footer(result: Result, attributions: list[str]) -> list[str]:
@@ -206,7 +239,7 @@ def _above(result: Result) -> list[str]:
     reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
-    rows += filter(None, (unchecked_line(result), no_catalog_line(result)))
+    rows += filter(None, (unchecked_line(result), *hints(result)))
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [

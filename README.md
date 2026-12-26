@@ -162,13 +162,13 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 Measured with sealed exams: questions by someone who had not seen the tool's output, limits written down before the run, most
 of them about lesser-known tools (everybody finds the famous ones).
 
-| Exam | Right tool in the top 10 |
-|---|---|
-| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
-| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 |
-| Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
-| Deep search, obscure tools (0.2.0) | 29 of 40 |
-| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
+| Exam | Right tool in the top 10 | 95 % interval |
+|---|---|---|
+| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 | 85-99 % |
+| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 | 20-46 % |
+| Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition | 84-100 % |
+| Deep search, obscure tools (0.2.0) | 29 of 40 | 57-84 % |
+| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 | 1-17 % |
 
 The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 

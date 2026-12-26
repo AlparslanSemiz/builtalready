@@ -141,15 +141,18 @@ def _is_also_excluded(choice: Choice, must_not: list[SpecCondition]) -> bool:
 
 def conditions(spec: FinishedSpec) -> list[Condition]:
     """Return the judge's conditions with their origins: musts, form (unless "any"), language,
-    platform, exclusions. Nothing is cut; no spec means no conditions (the sentence does not become
-    one condition)."""
+    platform, exclusions. A condition that comes twice ("written in Python" as a must and as the
+    language) stands once, with the later one's facts. Nothing is cut; no spec means no conditions
+    (the sentence does not become one condition)."""
     required = [_condition("must", stated) for stated in spec["must"]]
     if (form := spec["form"])["value"] in FORM_TEXT:
         required.append(
             {"kind": "must", "text": FORM_TEXT[form["value"]], "origin": form["origin"]}
         )
     required += _choice_conditions(spec)
-    return required + [_condition("must_not", stated) for stated in spec["must_not"]]
+    found = required + [_condition("must_not", stated) for stated in spec["must_not"]]
+    by_meaning = {(condition["kind"], norm(condition["text"])): condition for condition in found}
+    return list(by_meaning.values())
 
 
 def _condition(kind: ConditionKind, stated: SpecCondition) -> Condition:
