@@ -152,15 +152,19 @@ def usage(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
     always agrees with them, whichever source gave them. It names the package that was counted if
     `packages` does not list it (another module of a large project, or an older name)."""
-    counted_name = (candidate.get("package") or (None,))[0]
-    listed = [package["name"].lower() for package in candidate.get("packages") or []]
-    differs = listed and counted_name and candidate.get("dependents") is not None
+    counted_name = str((candidate.get("package") or ("",))[0])
+    listed = candidate.get("packages") or []
+    same = any(
+        ownership.normal(package["manager"], package["name"])
+        == ownership.normal(package["manager"], counted_name)
+        for package in listed
+    )
     text = usage_text(
         candidate.get("monthly_downloads"),
         candidate.get("dependents"),
         candidate.get("total_downloads"),
     )
-    if not differs or str(counted_name).lower() in listed:
+    if same or not listed or not counted_name or candidate.get("dependents") is None:
         return text
     return f"{text} (counted for {sanitize(counted_name)})"
 

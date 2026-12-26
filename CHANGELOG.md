@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-26
+
 ### Added
 - The MCP tool `find_existing_tools` takes `must` and `must_not`, describes each input and is marked read-only.
 - `docs/agents.md` and the skill say what a search sends, what it costs and how to allow it in Claude Code.
@@ -707,7 +709,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.1...v0.11.2

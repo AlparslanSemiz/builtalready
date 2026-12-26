@@ -214,3 +214,16 @@ def test_free_text_cannot_become_a_link_or_markup_other_output_is_unchanged():
 def test_a_repository_that_does_not_exist_is_counted_once_whatever_its_spelling():
     made = result(1, {"repos/O/Gone": "HTTP 404", "hn": "HTTP 503"}) | {"not_found": ["o/gone"]}
     assert render.unavailable(cast("Any", made)) == {"hn": "HTTP 503"}
+
+
+@pytest.mark.parametrize(
+    ("counted", "text"),
+    [
+        ("aiohttp-retry", "5/month · 3 dependents"),
+        ("other", "5/month · 3 dependents (counted for other)"),
+    ],
+)
+def test_the_usage_names_the_counted_package_only_if_it_is_another_one(counted, text):
+    listed = [{"manager": "pypi", "name": "aiohttp_retry", "confirmed_by": "manifest"}]
+    row: Any = {"package": (counted, "pypi"), "packages": listed}
+    assert render.usage(row | {"monthly_downloads": 5, "dependents": 3}) == text
