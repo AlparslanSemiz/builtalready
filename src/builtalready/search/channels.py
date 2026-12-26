@@ -1,17 +1,18 @@
-"""Extra channels and the single-slot rule (pure selection, no network).
+"""Extra channels for small and new tools, and their places in the list (no network).
 
 The main list (GitHub, catalog bm25 x log stars, model) buries small and new tools. Three extra
 channels only add candidates: the main catalog without stars (`catalog`), the fresh catalog
-(`fresh`: repositories with 10+ stars that the frozen catalog lacks, `catalog.fresh_path`) and
-the hub index (`dir`). One quota table (`QUOTA`) puts them into the last places of the first
-`FIRST` rows (`select`, `place`): the first 3 rows and the top of the list do not change; a
-candidate that several channels bring takes one place and goes first; the place of a channel
-without candidates stays with the main list. In a judged or deep run, the first
-`POOL_PER_CHANNEL` new candidates of every channel also enter the judge pool (`into_pool`; at
-most `POOL_MAX`, the tail of the extra channels is cut); the relevance check of a quick search
-takes more, also from the other queries (`prescan`). Live verification, incompleteness and
-the product gate are in `slots`. A channel without its file is empty and never makes a query
-unmeasurable."""
+(`fresh`: repositories with 10+ stars that the frozen catalog lacks) and the hub index (`dir`).
+
+- Places in the list (`QUOTA`, `select`, `place`): the last ones of the first `FIRST` rows; the
+  first 3 rows do not change. A candidate that several channels bring takes one place and goes
+  first. The place of a channel without candidates stays with the main list.
+- Judge pool, in a judged or deep run (`into_pool`): the first `POOL_PER_CHANNEL` new candidates of
+  every channel, at most `POOL_MAX`.
+- Relevance check of a quick search: more, also from the other queries (`prescan`).
+
+Live verification, incompleteness and the product gate are in `slots`. A channel without its file is
+empty and never makes a query unmeasurable."""
 
 import functools
 import pathlib

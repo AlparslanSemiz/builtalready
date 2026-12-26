@@ -1,13 +1,15 @@
-"""Extra evidence for a tool with a short README (for the judge; network and the local hub index).
-Some well-known tools only link to their documentation site in the README (measured: 13 of 148
-correct tools; DokuWiki, Zotero, Pagefind, mdBook) and fell back when the README could not prove
-the conditions. If the README intro is shorter than `SHORT`, two sources are added
-(`extra_evidence`; `judging.candidate_data`): the list descriptions of the hub index (local, no
-request) and, in a deep search, the tool's own home page (the `homepage` on GitHub; https only,
-one page, obeys robots.txt). Others have a long README that says little about features (measured:
-paperless-ngx); the second look also reads the first page of the documentation in the repository
-(`documentation`). An unreadable source stays empty and is not an error. The text is untrusted
-data: it passes the same fence and quote rules as the README."""
+"""Extra evidence for the judge about a tool whose README says little (network and local hub index).
+
+- Short README: some well-known tools only link to their documentation site (measured: 13 of 148
+  correct tools; DokuWiki, Zotero, Pagefind, mdBook) and fell back when the README could not prove
+  the conditions. If the README intro is shorter than `SHORT`, `extra_evidence` adds the list
+  descriptions of the hub index (no request) and, in a deep search, the tool's home page (the
+  `homepage` on GitHub; https only, one page, obeys robots.txt).
+- Long README that says little about features (measured: paperless-ngx): the second look also reads
+  the first page of the documentation in the repository (`documentation`).
+
+An unreadable source stays empty and is not an error. The text is untrusted data: it passes the same
+fence and quote rules as the README (`judging.candidate_data`)."""
 
 import functools
 import ipaddress
@@ -25,7 +27,8 @@ from builtalready.sources.github import github_files
 from builtalready.sources.local import hub_index
 
 SHORT = 1000  # characters: extra evidence is looked up if the README intro is shorter
-PAGE_MAX, PAGE_COUNT = 3000, 8  # characters per page; home pages per run
+PAGE_MAX = 3000  # characters per page
+PAGE_COUNT = 8  # home pages per run
 DOCS_PAGE_MAX = 30_000  # characters of a page whose paragraphs are chosen by the conditions
 DOCS_LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
 DOCS_TEXT = re.compile(r"(?i)\b(?:docs?|documentation|manual|user guide|handbook)\b")
@@ -45,17 +48,19 @@ class _PlainText(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.chunks: list[str] = []
-        self.depth = 0
+        self.depth = 0  # open `SKIPPED` elements
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         if tag == "meta" and attributes.get("name") == "description":
             self.chunks.append(f"{attributes.get('content') or ''}\n")
-        self.depth += tag in SKIPPED
+        if tag in SKIPPED:
+            self.depth += 1
         self.chunks.append("" if tag in INLINE_TAGS else "\n")
 
     def handle_endtag(self, tag: str) -> None:
-        self.depth = max(0, self.depth - (tag in SKIPPED))
+        if tag in SKIPPED:
+            self.depth = max(0, self.depth - 1)
         self.chunks.append("" if tag in INLINE_TAGS else "\n")
 
     def handle_data(self, data: str) -> None:

@@ -1,15 +1,18 @@
 """The model path: ask a model for search queries and tool names for a need.
 
-A need with at least two terms, or in Turkish (`needs_model`), goes in one call to the official
-Codex CLI; if Codex fails (e.g. usage limit), the same prompt goes once to Claude without tools
-(`routing`; the cache key carries the family, and a fresh answer from one family means the other
-is not asked). The model gives at most 3 short queries and 8 tool names. Its output is untrusted:
-it is checked against the schema, the queries run through our own search, and a name only becomes
-a candidate if it resolves to a repo in the local catalogs or, as `owner/name`, is confirmed live
-on GitHub and passes the gate (`named`). Lists are fused with RRF
-(`ranking.fuse`). Only the need text goes into the prompt. If the model path cannot be used (no
-CLI, error, time box, `--no-model`, `BUILTALREADY_NO_MODEL`), search goes on and says why.
-"""
+A need with at least two terms, or in Turkish (`needs_model`), goes in one call to the first family;
+if that fails (e.g. usage limit), the same prompt goes to the next one (`routing`). The cache key
+carries the family, and a fresh answer from one family means the other is not asked. Only the need
+text goes into the prompt.
+
+The model gives at most 3 short queries and 8 tool names. Its output is untrusted:
+- it is checked against the schema;
+- the queries run through our own search, and the lists are fused with RRF (`ranking.fuse`);
+- a name only becomes a candidate if it resolves to a repository in the local catalogs or, as
+  `owner/name`, is confirmed live on GitHub and passes the gate (`named`).
+
+If the model path cannot be used (no CLI, error, time box, `--no-model`, `BUILTALREADY_NO_MODEL`),
+the search goes on and says why."""
 
 import functools
 from collections.abc import Callable

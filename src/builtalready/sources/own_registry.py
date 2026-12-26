@@ -14,7 +14,8 @@ from builtalready.core.texts.github_urls import repo_name
 from builtalready.infra import config, errors, json_schema
 from builtalready.infra.files import parse_toml, read_regular, read_toml
 
-VARIABLE, BUNDLED = "BUILTALREADY_REGISTRY", "sources.toml"
+VARIABLE = "BUILTALREADY_REGISTRY"
+BUNDLED = "sources.toml"  # in the package data
 LIMIT = 4 * 2**20  # bytes of your registry file
 Registry = dict[str, list[dict[str, Any]]]  # "sources", "tools", "in_house"
 

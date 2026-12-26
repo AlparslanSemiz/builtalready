@@ -1,13 +1,15 @@
-"""Hub index: what people list in collections of tools (awesome lists, CNCF landscape, GitHub
-Explore, fmhy, Stack Exchange softwarerecs; registry `hubs.toml`), in a local SQLite FTS5 file.
+"""Hub index: what people list in collections of tools, in a local SQLite FTS5 file.
 
-A row has hub, section path and address, name, address, description, `repo` if the address is a
-GitHub repo and `stars` if it is in the catalog. The `tool` table counts the independent hubs per
-tool ("in N lists": a quality signal that does not go to the judge). A row whose address is its
-section address (a topic page, a question) is no tool but a mine address.
+The hubs are awesome lists, the CNCF landscape, GitHub Explore, fmhy and Stack Exchange
+softwarerecs (`hubs.toml`). A row has hub, section path and address, name, address, description,
+`repo` if the address is a GitHub repository and `stars` if it is in the catalog. A row whose
+address is its section address (a topic page, a question) is no tool but a mine address.
 
-The index is on by default and off with `BUILTALREADY_HUBS=0` or without the file (`is_enabled`).
-It is read here (queries in `hub_queries`) and built by `builtalready.builders.hub_builder`; search
+The `tool` table counts the independent hubs per tool ("in N lists": a quality signal that does not
+go to the judge).
+
+The index is on by default and off with `BUILTALREADY_HUBS=0` or without the file (`is_enabled`). It
+is read here (queries in `hub_queries`) and built by `builtalready.builders.hub_builder`; search
 terms are quoted FTS5 strings."""
 
 import contextlib
@@ -31,8 +33,12 @@ from builtalready.sources import remote_search
 from builtalready.sources.local import hub_queries
 from builtalready.sources.local.catalog import fts_expression
 
-DEEP, MAP_FIRST, NEIGHBOR_FIRST = 50, 5, 10
-LIST_PHRASES, LIST_CHARS = 2, 300  # list descriptions per tool (extra evidence for the judge)
+DEEP = 50  # candidates of a query
+MAP_FIRST = 5  # section addresses of a query
+NEIGHBOR_FIRST = 10  # neighbors of a tool
+# extra evidence for the judge
+LIST_PHRASES = 2  # list descriptions per tool
+LIST_CHARS = 300  # characters of each
 # A term in more than this share of the rows does not discriminate (bm25 weight < 1.7; badges in
 # section paths put https, github, awesome into most rows) but makes the match 3-5 times bigger
 FREQUENT_RATIO = 0.15

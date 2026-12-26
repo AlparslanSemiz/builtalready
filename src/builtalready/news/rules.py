@@ -19,7 +19,9 @@ BODY = (  # GraphQL repository fields (the body for `github_batch.query`)
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 10) { nodes { topic "
     "{ name } } } releases { totalCount } forkCount"
 )
-INFLATED_DAILY, INFLATED_AGE, FORK_RATIO = 100, 180, 50  # stars/day; days; stars per fork
+INFLATED_DAILY = 100  # stars per day
+INFLATED_AGE = 180  # days
+FORK_RATIO = 50  # stars per fork
 LIST = re.compile(
     r"\b(awesome|curated list|list of|tutorials?|course|homework|assignments?|lecture|"
     r"cheat ?sheets?|roadmap|interview questions|study notes|exercises)\b",
@@ -125,8 +127,14 @@ def score(candidate: NewsRepository, source_count: int, today: date) -> float:
         candidate["version"] > 0,
         fork_trace(candidate),
     )
-    push, age = days_ago(candidate["last_push"], today), days_ago(candidate["created"], today)
-    current = 0.5 if push is None or push > 180 else 0.75 if push > 30 else 1.0
+    push = days_ago(candidate["last_push"], today)
+    if push is None or push > 180:
+        current = 0.5
+    elif push > 30:
+        current = 0.75
+    else:
+        current = 1.0
+    age = days_ago(candidate["created"], today)
     new = 0.5 if age is None else max(0.5, 1 - 0.5 * max(0, age - 30) / 335)
     sources_factor = 1 + 0.5 * (source_count - 1)
     return (

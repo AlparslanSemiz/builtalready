@@ -1,15 +1,15 @@
-"""Builds the local catalog (`sources.local.catalog` reads it): `builtalready build-catalog`.
+"""Builds the local catalog: `builtalready build-catalog` (`sources.local.catalog` reads it).
 
-The rows come from the file of `builders.repositories` (the frozen OSSInsight dump); those with at
-least `repositories.MAIN_STARS` stars go into an SQLite FTS5 file (porter), joined with the Homebrew
-description by repository name. It is written to a temporary file and moved into place. The smaller
-ones go into the fresh catalog (`fresh_builder`).
+The rows come from the file of `builders.repositories` (the frozen OSSInsight dump). Those with at
+least `repositories.MAIN_STARS` stars go into an SQLite FTS5 file (porter), joined with the
+Homebrew description by repository name; the smaller ones go into the fresh catalog
+(`fresh_builder`). The file is written to a temporary place and moved when it is done.
 
 The index keeps no copy of the text: it is an FTS5 external-content table over the view
-`search_text` of `repo`, built once with `rebuild` after the rows. The file is written once and then
-only read, so index and rows cannot get out of step; whoever changes `repo` later must run
-`rebuild` (a plain UPDATE or DELETE leaves the index stale). Files built before this layout keep
-their own copy (`search_content`) and are read by the same queries."""
+`search_text` of `repo`, built once with `rebuild` after the rows. The file is only read after
+that, so index and rows cannot get out of step. Whoever changes `repo` later must run `rebuild`:
+a plain UPDATE or DELETE leaves the index stale. Files built before this layout keep their own
+copy (`search_content`) and are read by the same queries."""
 
 import argparse
 import contextlib

@@ -78,7 +78,7 @@ def test_it_obeys_the_daily_limit_the_quota_and_backoff_and_stops_at_the_end(env
     stack_exchange.download(b, 50, HUB)
     assert len(state["request"]) == 1  # the daily limit
     stack_exchange._write(b, day="2000-01-01")  # a new day: the counter starts again
-    state["remaining"], state["backoff"] = stack_exchange.QUOTA_SHARE - 1, 7
+    state["remaining"], state["backoff"] = stack_exchange.QUOTA_LEFT_MIN - 1, 7
     stack_exchange.download(b, 50, HUB)
     assert len(state["request"]) == 2  # it stopped below the quota share
     state["remaining"] = 100

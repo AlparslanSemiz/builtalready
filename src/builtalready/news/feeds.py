@@ -1,12 +1,14 @@
-"""Feeds of the weekly scan for new tools (used by `news.scan`): the GitHub Trending RSS
-mirror, Show HN (Algolia), the Console.dev tools feed, the weekly issue of selfh.st, This Week
-in Rust and the last week of the fresh catalog (a local file). Only official feeds or APIs
-(robots allow them), with a neutral client name (`infra.net.fetch`). Feed text is untrusted
-data: there is no XML parser (a feed with a DTD or entity definition is rejected and entities
-are not expanded; only the fixed HTML escapes are opened). Bounded regular expressions read
-title, link, date and repository address; a body has at most `MAX` bytes, a feed `ITEM_MAX`
-items, a page `REPO_MAX` repositories. A source that fails raises `Unavailable` (the caller
-writes the note)."""
+"""Feeds of the weekly scan for new tools (`news.scan` uses them).
+
+They are the GitHub Trending RSS mirror, Show HN (Algolia), the Console.dev tools feed, the weekly
+issue of selfh.st, This Week in Rust, and the last week of the fresh catalog (a local file). Only
+official feeds or APIs (robots allow them), with a neutral client name (`infra.net.fetch`).
+
+Feed text is untrusted data. There is no XML parser: a feed with a DTD or entity definition is
+rejected and entities are not expanded; only the fixed HTML escapes are opened. Bounded regular
+expressions read title, link, date and repository address, within the limits below.
+
+A source that fails raises `Unavailable` (the caller writes the note)."""
 
 import contextlib
 import html
@@ -22,15 +24,21 @@ from builtalready.core.texts.hub_text import safe_address
 from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
 from builtalready.sources.local import catalog
 
-MAX, ITEM_MAX, CHUNK_MAX, REPO_MAX = 4 << 20, 100, 200_000, 150  # bytes, items, characters, repos
+MAX = 4 << 20  # bytes of a body
+ITEM_MAX = 100  # items of a feed
+CHUNK_MAX = 200_000  # characters of an item
+REPO_MAX = 150  # repositories of a page
 TREND = "https://mshibanami.github.io/GitHubTrendingRSS/{period}/{language}.xml"
 TREND_LANGUAGES = ("all", "python", "typescript", "go", "rust")
 HN = "https://hn.algolia.com/api/v1/search?"
-HN_SCORE, HN_MAX = 20, 200
+HN_SCORE = 20  # points, at least
+HN_MAX = 200  # posts
 CONSOLE = "https://console.dev/tools/rss.xml"
-SELFHST, SELFHST_COUNT = "https://selfh.st/rss/", re.compile(r"https://selfh\.st/weekly/[\d-]{10}/")
+SELFHST = "https://selfh.st/rss/"
+SELFHST_ISSUE = re.compile(r"https://selfh\.st/weekly/[\d-]{10}/")  # address of a weekly issue
 TWIR = "https://this-week-in-rust.org/atom.xml"
-FRESH_MAX, FRESH_STALE = 25, 14  # repositories; days: an older last snapshot is "stale"
+FRESH_MAX = 25  # repositories
+FRESH_STALE = 14  # days: an older last snapshot is "stale"
 REPO_ADDRESS = re.compile(  # root address: no pull request, commit or file path after it
     r"https?://github\.com/([A-Za-z\d-]{1,39})/([\w.-]{1,100})/?(?=[\"'<>\s)#?&]|$)"
 )
@@ -113,7 +121,12 @@ def _is_recent(moment: datetime | None, now: datetime, days: int) -> bool:
 def trending(days: int, _now: datetime) -> FeedResult:
     """Trending mirror (the period follows `days`); a language that fails goes to the note, and
     `Unavailable` is raised if all fail."""
-    period = "daily" if days <= 1 else "weekly" if days <= 7 else "monthly"
+    if days <= 1:
+        period = "daily"
+    elif days <= 7:
+        period = "weekly"
+    else:
+        period = "monthly"
     given, repos, notes = 0, [], []
     for language in TREND_LANGUAGES:
         try:
@@ -178,7 +191,7 @@ def selfhst(days: int, now: datetime) -> FeedResult:
     issues = [
         item_link(chunk).strip() for chunk in chunks if _is_recent(iso_date(chunk), now, days)
     ]
-    issues = [link for link in issues if SELFHST_COUNT.fullmatch(link)]
+    issues = [link for link in issues if SELFHST_ISSUE.fullmatch(link)]
     repos = [repo for link in issues[:2] for repo in repos_from_text(fetch(link, max_=MAX))]
     return FeedResult(len(issues), list(dict.fromkeys(repos)), [])
 

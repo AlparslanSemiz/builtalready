@@ -1,14 +1,16 @@
-"""`builtalready news [--days 7] [--json] [--output <file>]`: the weekly scan for what is new.
+"""The weekly scan for what is new: `builtalready news [--days 7] [--json] [--output <file>]`.
 
-The feeds (`SOURCES`) are read concurrently and the repositories are merged (counted by
-independent source). Live metrics come in batches through GraphQL (`github_batch.query`,
-`CHUNK` repositories per request, so the REST core allowance is not used). Junk is rejected
-(the reasons are counted, `rules.reason_of`) and what was shown before is skipped (a record in
-the user cache; a broken record is ignored). Two outputs: new repositories that match a stored
-`[[in_house]]` query of the registry ("an existing tool may be out now") and the best `FIRST`
-overall (`news.report`). It does not ask a model; `--json` is for agents. Exit code: 0 complete,
-3 incomplete (a source or a metric failed), 1 no source could be read, 2 the output file cannot
-be written."""
+1. The feeds (`SOURCES`) are read concurrently and the repositories merged, counted by independent
+   source.
+2. Live metrics come in batches through GraphQL (`github_batch.query`), so the REST core allowance
+   is not used.
+3. Junk is rejected (`rules.reason_of`; the reasons are counted), and what was shown before is
+   skipped (a record in the user cache; a broken one is ignored).
+4. Two outputs: new repositories that match a stored `[[in_house]]` query of the registry ("an
+   existing tool may be out now"), and the best `FIRST` overall (`news.report`).
+
+It asks no model; `--json` is for agents. Exit code: 0 complete, 3 incomplete (a source or a metric
+failed), 1 no source could be read, 2 the output file cannot be written."""
 
 import argparse
 import functools
@@ -71,7 +73,9 @@ def measure(names: list[str]) -> dict[str, dict | None]:
     """GraphQL nodes (`github_batch.query`, `rules.BODY`): requested name (lower case) -> node, or
     None (not on GitHub). If a request fails, its names are missing (not measured)."""
     metric: dict[str, dict | None] = {}
-    for i in range(0, len(names), CHUNK) if net.is_installed() else ():
+    if not net.is_installed():
+        return metric
+    for i in range(0, len(names), CHUNK):
         chunk = names[i : i + CHUNK]
         data = github_batch.graphql(github_batch.query(chunk, rules.BODY))
         metric |= {name.lower(): data[f"r{j}"] for j, name in enumerate(chunk) if f"r{j}" in data}

@@ -6,7 +6,8 @@ from builtalready.core.candidate import NewsCandidate
 from builtalready.core.safe_text import free_text
 from builtalready.core.view.render import address_cell
 
-FIRST, OUTSIDE_MAX = 15, 6  # repositories in the list; tools outside GitHub in the last line
+FIRST = 15  # repositories in the list
+OUTSIDE_MAX = 6  # tools outside GitHub in the last line
 
 
 def _link(name: str, link: str) -> str:

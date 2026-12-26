@@ -198,7 +198,7 @@ def search_catalog(
     query: str = QUERY,
 ) -> list[Candidate]:
     """The first `CATALOG_MAX` candidates by bm25 * log(stars) with the language filter (`query`:
-    `STARLESS` for plain bm25). A missing or broken file raises `NotApplicable` (`_read`)."""
+    `STARLESS` for plain bm25). A missing or broken file raises `NotApplicable` (`read_rows`)."""
     expression = fts_expression(groups)
     languages = sql_languages(language)
     rows = read_rows(path, query, (expression or '""', languages, languages, CATALOG_MAX))

@@ -26,7 +26,8 @@ from builtalready.infra.process import (
 if TYPE_CHECKING:
     from mcp.server import MCPServer
 
-TIMEOUT, PULSE = 900, 10  # seconds: one search at most; between progress messages
+TIMEOUT = 900  # seconds: one search at most
+PULSE = 10  # seconds between progress messages
 COMPLETE = (0, 3)  # exit codes that come with a result; 3: incomplete, the reasons are in it
 INSTRUCTIONS = """Find existing open-source tools before you write code. Search for the whole first,
 then for every part; use quick searches for small helpers and deep ones for what you will build on.

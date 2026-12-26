@@ -1,16 +1,18 @@
 """Arms and counters of the exam (`builtalready --exam`).
 
 With the model on, a sentence question is also measured against two baselines, so the gain of the
-model path can be told from what the model already knows. `sentence-names` has no search pipeline:
-it takes the model's name guesses in the order the local catalog resolves them. `sentence-query`
-has the name guesses off: it fuses the original list with the lists of the model's queries by RRF,
-the same way as `llm.expansion.expand`. The model suggestion is asked once per question
-(`--fresh-model` skips the cache) and counted as fresh or from the cache, with its family
-(`model_answer["family"]`).
+model path can be told from what the model already knows:
+- `sentence-names` has no search pipeline: it takes the model's name guesses in the order the local
+  catalog resolves them.
+- `sentence-query` has the name guesses off: it fuses the original list with the lists of the
+  model's queries by RRF, the same way as `llm.expansion.expand`.
 
-Network and model calls are counted with a Python audit hook (`sys.addaudithook`: `urllib.Request`
-for HTTPS, the model CLIs Codex and Claude, other processes such as the GitHub CLI). The tool
-itself does not change."""
+The model suggestion is asked once per question (`--fresh-model` skips the cache) and counted as
+fresh or from the cache, with its family (`model_answer["family"]`).
+
+Network and model calls are counted with a Python audit hook (`sys.addaudithook`), so the tool
+itself does not change: `urllib.Request` for HTTPS, the CLIs of the model families, and other
+processes such as the GitHub CLI."""
 
 import contextlib
 import copy
@@ -18,7 +20,7 @@ import functools
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from pathlib import PurePath
+from pathlib import PureWindowsPath
 from typing import Any
 
 from builtalready.core.result import Findings, drop_not_found, merge_notes
@@ -26,15 +28,19 @@ from builtalready.core.selection import ranking
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
-from builtalready.llm import expansion, need_spec
+from builtalready.llm import expansion, need_spec, routing
 from builtalready.sources import remote_search
 from builtalready.sources.local import hub_index
 
 # (query, model on or off, a prepared suggestion or the caller's spec) → `pipeline.scan` result
 Scan = Callable[[str, expansion.Model], Findings]
 LOCK = threading.Lock()
-MODEL_CLI, WRAPPER = {"codex", "claude"}, {"sandbox-exec", "bwrap"}  # WRAPPER: sandbox launchers
-STATE: dict[str, Any] = {"counter": None, "hook": False}  # the open counter; the hook is set once
+MODEL_CLI = frozenset(routing.BINARIES.values())
+# What `infra.sandbox` puts in front of a model CLI (macOS: `env` sets the home, then
+# `sandbox-exec` starts); nothing else in this package runs inside them.
+WRAPPER = {"bwrap", "env", "sandbox-exec"}
+# `call_counter` opens the counter for its block and sets the audit hook on first use
+STATE: dict[str, Any] = {"counter": None, "hook": False}
 
 
 def _hook(event: str, args: tuple[Any, ...]) -> None:
@@ -47,12 +53,24 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
 
 
 def _process_kind(argv: object) -> str:
-    """Tell a model CLI ("model": Codex or Claude, also inside a sandbox launcher) from any other
-    process ("process": on the scan path only the GitHub CLI)."""
-    command = [str(arg) for arg in argv] if isinstance(argv, list | tuple) else [str(argv)]
-    names = [PurePath(arg).name for arg in command] or [""]
-    wrapped = names[0] in WRAPPER and MODEL_CLI & set(names)  # a model CLI inside the launcher
-    return "model" if names[0] in MODEL_CLI or wrapped else "process"
+    """Tell a model CLI ("model", also inside a sandbox launcher) from any other process
+    ("process": on the scan path only the GitHub CLI)."""
+    command = [str(arg) for arg in argv] if isinstance(argv, list | tuple) else [_program(argv)]
+    # A Windows path reads "/" too; the stem drops ".exe" and ".CMD".
+    program = PureWindowsPath(command[0]).stem.lower() if command else ""
+    if program in MODEL_CLI:
+        return "model"
+    # Inside a launcher the CLI can be a resolved link ("…/claude/versions/2.1.346"): any part of
+    # the path counts.
+    parts = {part for argument in command[1:] for part in PureWindowsPath(argument).parts}
+    return "model" if program in WRAPPER and MODEL_CLI & parts else "process"
+
+
+def _program(command_line: object) -> str:
+    """The program of a Windows command line, where the audit event carries one string: a path
+    with a space stands in quotes, and a path holds no quote."""
+    text = str(command_line)
+    return text[1:].partition('"')[0] if text.startswith('"') else text.partition(" ")[0]
 
 
 @contextlib.contextmanager
@@ -155,7 +173,8 @@ class Meter:
             try:
                 answer = expansion.suggest(text, fresh=self.fresh)
                 self.suggestions[text] = answer.data
-                self.model_answer["fresh" if self.counter["model"] > before else "cache"] += 1
+                source = "fresh" if self.counter["model"] > before else "cache"
+                self.model_answer[source] += 1
                 family = self.model_answer["family"]
                 family[answer.family] = family.get(answer.family, 0) + 1
             except expansion.ModelUnavailable as error:

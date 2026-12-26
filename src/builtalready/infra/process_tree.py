@@ -1,18 +1,18 @@
-"""A child process together with its descendants: how it starts in a group of its own, how that
-group is closed and how the program is found. This is the only place where POSIX and Windows
-differ; `process` builds on it.
+"""A child process with its descendants: how it starts in a group of its own, how that group is
+closed, and how the program is found. Only here do POSIX and Windows differ; `process` builds on it.
 
-POSIX: the child starts a new session (its own process group). Closing sends SIGTERM to the
-group, waits up to `TERMINATION_WAIT` for the whole group, then sends SIGKILL to what is left.
+POSIX: the child starts a new session (its own process group). Closing sends SIGTERM to the group,
+waits up to `TERMINATION_WAIT` for the whole group, then sends SIGKILL to what is left.
 
-Windows: the standard library has no tree kill (`Popen.kill` ends only the child). The child
-starts in a new process group, so a Ctrl-C in the console does not reach it (`kill_children`
-closes it), and `taskkill /T /F`, which ships with Windows, ends it with its descendants. There is
-no SIGTERM step: a console program has nothing it must answer, so it is ended at once.
-Not covered on Windows: `taskkill` follows the parent links, so a descendant whose parent has
-already ended is not found, and when the child itself has ended, its descendants that still run
-are not looked for. A job object would close that gap; it is not built, because it needs
-`ctypes` code that cannot be verified beyond the test runner."""
+Windows: the standard library has no tree kill (`Popen.kill` ends only the child).
+- The child starts in a new process group, so a Ctrl-C in the console does not reach it
+  (`kill_children` closes it).
+- `taskkill /T /F`, which ships with Windows, ends it with its descendants. There is no SIGTERM
+  step: a console program has nothing it must answer.
+- Not covered: `taskkill` follows the parent links, so a descendant whose parent has already ended
+  is not found, and when the child itself has ended, its running descendants are not looked for. A
+  job object would close that gap; it is not built, because it needs `ctypes` code that cannot be
+  verified beyond the test runner."""
 
 import contextlib
 import ctypes

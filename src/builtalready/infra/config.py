@@ -23,8 +23,8 @@ from builtalready.infra.files import parse_toml, read_regular
 
 LIMIT = 64 * 1024  # bytes of one file
 READ_ERRORS = (OSError, ValueError, RecursionError)  # invalid UTF-8 and TOML are ValueErrors
-_STATE = {"ignored": False}  # measurements (exams, the golden run) read no file
-_NOTED: set[Path] = set()  # project files already named on standard error
+_STATE = {"ignored": False}  # `ignored` sets it for its block (exams and the golden run)
+_NOTED: set[Path] = set()  # project files that `_note` already named on standard error
 
 
 class Loaded(NamedTuple):

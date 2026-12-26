@@ -1,16 +1,20 @@
 """Conditions and verdicts of the exam (pure).
 
-A question may carry optional fields: `violating` and `near` (lists of "owner/name: reason"
-strings), `note = "inconclusive"` and `spec` (a human-written spec for the oracle arm). They are
-checked and only the given ones are kept.
+A question may carry optional fields, which are checked here: `violating` and `near` (lists of
+"owner/name: reason" strings), `note = "inconclusive"` and `spec` (a human-written spec for the
+oracle arm).
 
-Per arm the module counts: whether a repository that breaks a condition is in the top 3
-(`violating_top3`); whether a near but unfit repository is in the top 3 (`near_top3`); the spread
-of the judge's verdicts (with a tool: `use`, `verify`, wrong `no-strong-candidate`,
-`inconclusive`, and the label of the accepted tool; without a tool: right `no-strong-candidate`,
-`verify`, wrong `use`; `partial` has its own column in both); and the questions where the judge
-failed. Questions with `note = "inconclusive"` get their own row and stay out of the other
-denominators. No query text and no repository name is written."""
+Counted per arm:
+- is a repository that breaks a condition (`violating_top3`), or one that is near but unfit
+  (`near_top3`), in the top 3?
+- the judge's verdicts for questions with a tool: `use`, `verify`, a wrong `no-strong-candidate`,
+  `inconclusive`, and the label of the accepted tool;
+- the verdicts for questions without a tool: a right `no-strong-candidate`, `verify`, a wrong `use`
+  (`partial` has its own column in both);
+- the questions where the judge failed.
+
+Questions with `note = "inconclusive"` get their own row and stay out of the other denominators. No
+query text and no repository name is written."""
 
 import re
 from collections import Counter

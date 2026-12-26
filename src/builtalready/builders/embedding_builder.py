@@ -1,13 +1,14 @@
-"""Builds the embedding index (`builtalready build-embeddings`).
+"""Builds the embedding index: `builtalready build-embeddings`.
 
 An empty index is downloaded (`builders.release`, 228 MB) instead of computed (about 80 minutes on
-an M1). Then the catalog rows with at least the threshold in stars that the index lacks are
-embedded (`embeddings`), in parts of `CHUNK` rows. Each part is written to a temporary file and
-moved into place, so an interrupted run resumes where it stopped. A document is the name,
-description, topics and Homebrew description (at most `CHARS` characters). On an M1 a part takes
-about 50 s and 500 MB of memory. The model downloads from Hugging Face on first use with
-fastembed's own client, outside `infra.net`; this happens only in this hand command, on the
-machine where the index is built."""
+an M1). Then the catalog rows with enough stars that the index lacks are embedded, in parts of
+`CHUNK` rows (on an M1 about 50 s and 500 MB of memory each). Each part is written to a temporary
+file and moved into place, so an interrupted run resumes where it stopped.
+
+A document is the name, description, topics and Homebrew description, at most `CHARS` characters.
+
+The model downloads from Hugging Face on first use with fastembed's own client, outside
+`infra.net`. This happens only in this command, on the machine where the index is built."""
 
 import argparse
 import contextlib
@@ -25,7 +26,8 @@ from builtalready.infra.net import Unavailable
 from builtalready.sources.local import embedding_worker, embeddings
 from builtalready.sources.local.embedding_worker import np
 
-CHUNK, CHARS = 8192, 256
+CHUNK = 8192  # rows per part
+CHARS = 256  # of a document
 ARCHIVE = "download.tar.gz"  # in the index; there only until its parts are in place
 DOCUMENTS = (
     "SELECT id, name, description, topics, brew, stars FROM repo WHERE stars >= ? ORDER BY id"

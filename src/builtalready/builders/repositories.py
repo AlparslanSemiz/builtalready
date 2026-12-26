@@ -1,16 +1,18 @@
 """The repositories of the frozen OSSInsight dump in one file (`repositories.tsv.gz`, 1.3 million
 rows, 98 MB): the source of the main catalog and, for the small ones, of the fresh catalog.
 
-Source: the OSSInsight (PingCAP) GitHub repository dump on Hugging Face, `ossinsight/github-repos`
-(ODC-BY, credit "OSSInsight (PingCAP)"). The dump is frozen, so the file never changes. `ensure`
-downloads it (`builders.release`). Anyone can make the
-same file from the dump with `builtalready build-repositories` (about 30 minutes): DuckDB (extra
-`build`) filters the 29 Parquet files remotely with its own client, outside `infra.net`, one result
-file each in a work directory, so that an interrupted run resumes (`WAIT` seconds per file,
-`BACKOFF` seconds after a 429 of Hugging Face), and joins the topics.
+Source: the GitHub repository dump of OSSInsight (PingCAP) on Hugging Face,
+`ossinsight/github-repos` (ODC-BY, credit "OSSInsight (PingCAP)"). It is frozen, so the file never
+changes, and `ensure` downloads the finished one (`builders.release`).
 
 Kept (`KEPT`): no forks, not deleted, and at least `MAIN_STARS` stars, or at least `SMALL_STARS`
-stars with a description and a push since `SMALL_SINCE`."""
+stars with a description and a push since `SMALL_SINCE`.
+
+Anyone can make the same file from the dump with `builtalready build-repositories` (about 30
+minutes). DuckDB (extra `build`) filters the Parquet files remotely with its own client, outside
+`infra.net`, and joins the topics. Each file has its own result in a work directory, so an
+interrupted run resumes. It waits `WAIT` after each file and `BACKOFF` after a 429 of Hugging
+Face."""
 
 import argparse
 import gzip
@@ -23,10 +25,14 @@ from builtalready.builders import release
 from builtalready.infra import errors, paths
 from builtalready.infra.net import Unavailable
 
-MAIN_STARS, SMALL_STARS = 50, 10
+MAIN_STARS = 50  # at least: main catalog
+SMALL_STARS = 10  # at least: fresh catalog
 SMALL_SINCE = "2024-10-22"  # two years before the dump froze
 DUMP = "hf://datasets/ossinsight/github-repos"
-FILE_COUNT, WAIT, BACKOFF, TRIAL = 29, 45, 120, 4
+FILE_COUNT = 29  # Parquet files of the dump
+WAIT = 45  # seconds after each file
+BACKOFF = 120  # seconds after a 429
+TRIAL = 4  # tries per query
 sleep = time.sleep  # tests replace it with a fake
 CHUNK = 50_000
 # Limits and address come from code (no user text); DuckDB table functions take no parameters.

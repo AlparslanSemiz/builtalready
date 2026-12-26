@@ -15,7 +15,7 @@ import pytest
 from builtalready.core.view import json_view, render
 from builtalready.infra import paths
 from builtalready.infra.process import run
-from builtalready.llm import claude_cli, codex_cli, expansion, limits, routing, web_search
+from builtalready.llm import calls, claude_cli, codex_cli, expansion, limits, routing, web_search
 
 LOCAL = timezone(timedelta(hours=3))
 NOW = datetime(2026, 12, 16, 15, 0, tzinfo=LOCAL)
@@ -212,3 +212,11 @@ def test_after_all_fail_only_a_passing_error_gets_one_more_try(message, call):
         with pytest.raises(expansion.ModelUnavailable):
             routing.attempt(("codex", "claude"), invoke, expansion.ModelUnavailable)
     assert len(called) == call
+
+
+def test_an_unknown_family_is_an_error_and_never_another_family():
+    """A family that is only half added got the answers of Claude under its own name."""
+    for family in (*routing.FAMILIES, routing.RESERVE):
+        assert callable(calls.asker(family, "suggestion"))
+    with pytest.raises(ValueError, match="unknown model family: mistral"):
+        calls.asker("mistral", "suggestion")

@@ -1,15 +1,20 @@
 """Network reads of the hub index (`hub_builder` calls them).
 
-Each indexed hub of the hub record (`hubs.toml`) is split into parts (`Part`: an awesome list, an
-fmhy page, a collection file). Each part is downloaded on its own and turned into rows
-(`hub_text`). Only official APIs and raw repository files are used: the awesome.ecosyste.ms
-API (anonymous 5,000 per hour; a `Budget` per run, `Stopped` on a 429), raw.githubusercontent.com,
-the GitHub content and tree endpoints (core quota; the search quota is not used) and the CNCF
-landscape data file. Each part carries the last push date of its repository (`Part.push`; for
-awesome lists it comes free from the list index, for the others it costs one core request per
-repository), so an incremental run fetches again only parts pushed after the download. The client
-name is neutral and no raw answer is written to disk. CNCF data has no push date and is fetched
-again once a week (`FRESH_DAYS`). Stack Exchange has its own module (`stack_exchange`)."""
+Each indexed hub of `hubs.toml` is split into parts (`Part`: an awesome list, an fmhy page, a
+collection file). Each part is downloaded on its own and turned into rows (`hub_text`). Stack
+Exchange has its own module (`stack_exchange`).
+
+Only official APIs and raw repository files are read, with a neutral client name, and no raw
+answer is written to disk:
+- awesome.ecosyste.ms (anonymous 5,000 requests an hour; a `Budget` per run, `Stopped` on a 429);
+- raw.githubusercontent.com, and the content and tree endpoints of GitHub (core quota; the search
+  quota is not used);
+- the data file of the CNCF landscape.
+
+Each part carries the last push date of its repository (`Part.push`), so an incremental run fetches
+only parts pushed after the download. For awesome lists the date comes free from the list index;
+for the others it costs one core request per repository. CNCF data has none and is fetched again
+once a week (`FRESH_DAYS`)."""
 
 import csv
 import dataclasses
@@ -29,12 +34,13 @@ from builtalready.infra.net import Unavailable, fetch, github, read_json
 ECO = "https://awesome.ecosyste.ms/api/v1"
 RAW = "https://raw.githubusercontent.com"
 CNCF = "https://landscape.cncf.io/data/full.json"
-HEADERS = {
-    "User-Agent": "need-index/1",
-    "Accept": "application/json",
-}  # a browser user agent gets 402
-PAGE_MAX, FILE_MAX = 64 << 20, 16 << 20  # a page of the list index can be over 10 MB
-WAIT, RAW_WAIT, CSV_MAX = 0.4, 0.15, 20_000  # seconds, seconds, rows
+# a browser user agent gets 402
+HEADERS = {"User-Agent": "need-index/1", "Accept": "application/json"}
+PAGE_MAX = 64 << 20  # bytes; a page of the list index can be over 10 MB
+FILE_MAX = 16 << 20  # bytes of a repository file
+WAIT = 0.4  # seconds after each request to awesome.ecosyste.ms
+RAW_WAIT = 0.15  # seconds after each README or file
+CSV_MAX = 20_000  # rows of a CSV collection
 FRESH_DAYS = 7  # a part without a push date (CNCF) older than this many days is fetched again
 sleep = time.sleep  # tests replace it with a fake
 

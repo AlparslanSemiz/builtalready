@@ -9,7 +9,6 @@ repo; the key carries the family, Codex keeps the old key format). Entries older
 asked again; `fresh` skips the cache. `BUILTALREADY_NO_MODEL` turns the model off.
 """
 
-import dataclasses
 import functools
 import hashlib
 import json
@@ -21,16 +20,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.infra import disk_cache, json_schema, paths
-from builtalready.infra.files import read_toml
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
 from builtalready.llm import gemini_cli, launcher, limits, routing
-from builtalready.llm.claude_cli import ClaudeRunner
 from builtalready.llm.codex_cli import CodexRunner
 
 DEFAULT_TIMEOUT = 60  # time box (s): a sentence query should finish within 60 s
 TTL = 30 * 24 * 3600  # seconds: an older cache entry is a miss (the model is asked again)
-CLAUDE_MODEL, CLAUDE_TIMEOUT = "sonnet", 45  # defaults for Claude without tools (suggest, judge)
+CLAUDE_MODEL = "sonnet"  # Claude without tools (suggestion, relevance check, judge)
+CLAUDE_TIMEOUT = 45  # seconds, for the same calls
 Asker = Callable[[str], dict]
 
 
@@ -79,16 +77,6 @@ def codex_runner(
     )  # fmt: skip
 
 
-def claude_runner(directory: Path, tools: str, model: str, seconds: float) -> ClaudeRunner:
-    """The one Claude setup (judge and web), built by `launcher.claude_runner`: settings, minimal
-    environment, denied secret paths and sandbox. Without a sandbox only reading tools are
-    allowed (`SandboxError` otherwise). Only the web run has tools; on macOS it runs in Seatbelt."""
-    settings = read_toml("settings.toml")
-    runner = launcher.claude_runner(settings, directory, [], web=bool(tools), tools=tools)
-    env = dataclasses.replace(runner.env, timeout=seconds)
-    return dataclasses.replace(runner, model=model, env=env)
-
-
 def ask_codex(
     prompt: str, schema_name: str = "suggestion", seconds: float = DEFAULT_TIMEOUT
 ) -> dict:
@@ -113,7 +101,7 @@ def ask_claude(
     is called, so no sandbox is needed); without an answer raise `ModelUnavailable` (only the
     error class, or the usage limit and its end)."""
     with tempfile.TemporaryDirectory(prefix="builtalready-claude-") as directory:
-        runner = claude_runner(Path(directory), "", model, seconds)
+        runner = launcher.claude_runner(Path(directory), "", model, seconds)
         output, measurement = runner.reviewer(prompt, json_schema.read(schema_name))
     if output is None:
         raise ModelUnavailable(
@@ -149,9 +137,12 @@ def asker(
         return functools.partial(
             ask_gemini, schema_name=schema_name, seconds=seconds or DEFAULT_TIMEOUT
         )
-    return functools.partial(
-        ask_claude, schema_name=schema_name, model=model, seconds=seconds or CLAUDE_TIMEOUT
-    )
+    if family == "claude":
+        return functools.partial(
+            ask_claude, schema_name=schema_name, model=model, seconds=seconds or CLAUDE_TIMEOUT
+        )
+    # another family's answer would get this name and be cached under it
+    raise ValueError(f"unknown model family: {family}")
 
 
 def _read_cache(path: Path, validate: Callable[[dict], list[str]]) -> dict | None:
@@ -231,7 +222,8 @@ def ask_family(
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if os.environ.get("BUILTALREADY_NO_MODEL"):
         raise ModelUnavailable("off (BUILTALREADY_NO_MODEL)")
-    for family in () if fresh else families:
+    cached_families = [] if fresh else families
+    for family in cached_families:
         if (data := from_cache(question(family))) is not None:
             return Answer(data, "", family, [])
 

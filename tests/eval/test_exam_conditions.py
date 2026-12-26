@@ -199,3 +199,14 @@ def test_web_arm_runs_only_with_the_switch_and_asks_for_web_with_the_same_sugges
     with_web = [m for _, m in calls if isinstance(m, expansion.ModelPlan) and m.web]
     assert len(with_web) == 3 and {m.web for m in with_web} == {"auto"}
     assert all(m.suggestion == {"queries": [], "names": []} and not m.off for m in with_web)
+
+
+@pytest.mark.parametrize("name", ["BUILTALREADY_RELEVANCE", "BUILTALREADY_RESERVE"])
+def test_runs_with_and_without_a_model_step_are_not_compared(env, monkeypatch, capsys, name):
+    """`=0` leaves out the relevance check or the reserve family, so the ranking can differ."""
+    monkeypatch.delenv(name, raising=False)
+    exam.execute(env / "s.toml", fake_scan([]))
+    monkeypatch.setenv(name, "0")
+    capsys.readouterr()
+    exam.execute(env / "s.toml", fake_scan([]))
+    assert "ran under other conditions (experiment): not comparable" in capsys.readouterr().out

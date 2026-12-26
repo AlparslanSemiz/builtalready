@@ -1,14 +1,16 @@
 """Channel scans that start while the model's sub-queries run (`Ahead`).
 
-The extra channels are local files, the model's sub-queries wait for the network, so the scans
+The extra channels are local files and the model's sub-queries wait for the network, so the scans
 begin as soon as the model answers. The first model query gets every channel
-(`slots.add_channel_candidates` reads it). In a quick search with the relevance check (`original`
-set) the keyword channels also read the user's text and the other model queries (`others`): measured
-offline on 124 recorded quick searches, the first 2 candidates of each of their lists that are not
-among the first 25 rows (those already in the pool are skipped, not replaced) bring 2 more missed
-tools into the check, 14 candidates per search, and no tool that was in the check leaves it. All
-scans share one executor: at most `AT_ONCE` channel scans run at the same time, the first query's
-first."""
+(`slots.add_channel_candidates` reads it).
+
+In a quick search with the relevance check (`original` set) the keyword channels also read the
+user's text and the other model queries (`others`). The first 2 candidates of each of these lists
+that are not among the first 25 rows go to the check; those already in the pool are skipped, not
+replaced. Measured offline on 124 recorded quick searches: 2 more missed tools come into the check,
+for 14 candidates per search, and no tool that was in the check leaves it.
+
+All scans share one executor: at most `AT_ONCE` run at the same time, the first query's first."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
 

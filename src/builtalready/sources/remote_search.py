@@ -27,9 +27,13 @@ from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
 from builtalready.sources.github import github_batch, search_budget
 
 DICTIONARY = "dictionary.toml"
-GITHUB_MAX, HN_MAX, PACKAGE_MAX = 10, 10, 10
+# results per request
+GITHUB_MAX = 10
+HN_MAX = 10
+PACKAGE_MAX = 10
 PACKAGE_TEXT = 64  # npm search text is limited to 64 characters (400 ERR_TEXT_LENGTH)
-STARS_PAGES, STARS_MAX = 30, 5
+STARS_PAGES = 30  # pages of 100 of your own stars
+STARS_MAX = 5  # matching ones that become candidates
 
 
 def read_github(path: str, param: dict[str, str | int] | None = None, raw: bool = False) -> str:

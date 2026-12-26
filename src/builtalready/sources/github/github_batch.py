@@ -21,8 +21,10 @@ from builtalready.core.texts import repo_files
 from builtalready.infra import concurrency, disk_cache, github_cli, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, read_json
 
-DAY = 24 * 3600
-METRIC_TTL, README_TTL, MISSING_TTL = 7 * DAY, 30 * DAY, DAY  # seconds
+DAY = 24 * 3600  # seconds
+METRIC_TTL = 7 * DAY
+README_TTL = 30 * DAY
+MISSING_TTL = DAY
 # Repos per GraphQL request (1 point of 5,000 an hour). GitHub answers small requests at the same
 # time much faster: 40 repos took 5.5 to 7.1 s in one request and 1.3 to 1.6 s in eight.
 BATCH = 5
@@ -36,8 +38,7 @@ FIELDS = (
     "latestRelease { publishedAt }"
 )
 RELEASE = "latest_release_at"  # only in records of the batched read: one without it is read again
-PERSISTENT: dict[str, Path | None] = {"dir": None}
-COUNTER = {"graphql": 0, "disk": 0}
+PERSISTENT: dict[str, Path | None] = {"dir": None}  # `enable` sets it when a command starts
 
 
 def enable(directory: Path) -> None:
@@ -75,10 +76,8 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL
     record = disk_cache.read(file.with_suffix(".txt"), ttl)
     if record is not None and not repo_files.looks_like_link(record[0]):
-        COUNTER["disk"] += 1
         return record[0]
     if disk_cache.read(file.with_suffix(".missing"), MISSING_TTL) is not None:
-        COUNTER["disk"] += 1
         raise Unavailable("not on GitHub (cached for 1 day)", None, net.Http(404))
     try:
         text = fetch()
@@ -166,7 +165,6 @@ def answer(text_query: str) -> dict:
             )
         except (OSError, subprocess.SubprocessError) as error:  # a partial error still has `data`
             text = str(getattr(error, "output", "") or "")
-    COUNTER["graphql"] += 1
     try:
         whole = read_json(text)
     except (Unavailable, *FORMAT_ERRORS):

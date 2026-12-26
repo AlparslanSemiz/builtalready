@@ -21,9 +21,10 @@ from builtalready.llm import gemini_cli, limits
 
 FAMILIES = ("codex", "claude")  # order for the suggestion and the quick web search
 RESERVE = "gemini"  # suggestions only, when both families fail (why: `gemini_cli`)
+BINARIES = {"codex": "codex", "claude": "claude", RESERVE: gemini_cli.BINARY}  # the CLI of each
 OPPOSITE = {"codex": "claude", "claude": "codex"}
 JUDGE = ("claude", "codex")  # judge order when both families searched
-LATENESS = 150
+LATENESS = 150  # seconds; in a paired run the late family is dropped then
 TEMP = "called a tool"  # a passing error: the same prompt usually works the second time
 
 

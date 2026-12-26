@@ -21,7 +21,8 @@ from builtalready.sources.github import github_allowance, github_batch
 REFRESHED = 40  # first candidates: live name and measures (one GraphQL request)
 FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "owner", "archived",
                 "description", "created", "homepage")  # fmt: skip
-ENRICH_MAX, README_MAX = 15, 10
+ENRICH_MAX = 15  # candidates whose missing measures are read
+README_MAX = 10  # READMEs read
 
 
 def enrich_all(candidates: dict[str, Candidate], unavailable: dict[str, str]) -> list[str]:

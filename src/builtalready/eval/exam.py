@@ -4,16 +4,15 @@
 The exam file lives outside the repository (layout: `eval.exam_file.questions`; a relative path is
 resolved against the working directory). Each short and sentence query runs as its own arm, with
 the model off and on; with the model on, the sentence also runs against both baselines
-(`eval.arms`). A measurement that stays unmeasured is retried once; what remains unmeasured
-leaves the denominator (exit code 2).
+(`eval.arms`). What is unmeasured is measured once more; what then remains leaves the denominator
+(exit code 2).
 
-Each run is appended to the history file (`history_path`) with date, version, exam digest,
-experiment conditions (`rules.CONDITION`), duration, call counts, counts and the numbers of the
-questions that hit; it holds no query text and no repository name. The report shows the
-difference and the paired comparison with the previous run of the same exam under the same
-conditions (`eval.report`). The default output prints no query text and no repository name
-(`--details` does). If the history or the cache cannot be written, the result is still printed,
-with a note."""
+Each run is appended to the history file (`history_path`): date, version, exam digest, conditions
+(`rules.CONDITION`), duration, calls, counts and the numbers of the questions that hit. The report
+compares it with the previous run of the same exam under the same conditions (`eval.report`).
+
+Neither the history nor the default output holds query text or repository names (`--details` prints
+them). If the history or the cache cannot be written, the result is still printed, with a note."""
 
 import argparse
 import importlib.metadata
@@ -34,11 +33,14 @@ from builtalready.infra.process import ProcessError, run
 from builtalready.sources.local import catalog, hub_index, needs
 
 GOLDEN = "golden_queries.toml"
-# experiment keys: part of the run conditions, so runs stay comparable
+# Variables that change what a search does: part of the run conditions, so that only like runs
+# are compared.
 EXPERIMENT = (
     "BUILTALREADY_JUDGE",
     "BUILTALREADY_JUDGE_FAMILY",
     "BUILTALREADY_JUDGE_MODEL",
+    "BUILTALREADY_RELEVANCE",
+    "BUILTALREADY_RESERVE",
     "BUILTALREADY_WEB",
     "BUILTALREADY_WEB_MAP",
 )

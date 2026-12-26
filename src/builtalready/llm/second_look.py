@@ -19,7 +19,8 @@ from builtalready.sources import extra_evidence, remote_search
 
 TIMEOUT = 120  # time box (s)
 OPEN = {"unknown", evidence.SUSPECT}  # states asked again
-CANDIDATES, CHUNK = 10, 5  # most candidates; candidates per call
+CANDIDATES = 10  # at most
+CHUNK = 5  # candidates per call
 FIT_AUDIT = 3  # this many "fit" candidates are checked again with the full README
 LABELS = ("fit", "job_proven", "partial", "unknown")  # eliminated ones are not asked
 
@@ -140,17 +141,17 @@ def _selection(
     candidates with all conditions (no "use" without reading the whole README), then candidates
     with an open condition, well-used ones first; at most `CANDIDATES`."""
     labels, states = judgment
+    job = 1
     to_ask = [
-        1,
+        job,
         *judging.stated_requirements(conditions),
         *judging.stated_exclusions(conditions),
-    ]  # 1: the job itself
+    ]
     in_order = [
         candidate for candidate in candidates if labels.get(candidate["name"], ("",))[0] in LABELS
     ]
-    fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"][
-        :FIT_AUDIT
-    ]
+    fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"]
+    fits = fits[:FIT_AUDIT]
     open_by_name = {
         candidate["name"]: {i for i in to_ask if states[candidate["name"]][i] in OPEN}
         for candidate in in_order
@@ -164,9 +165,8 @@ def _selection(
     ]
     others.sort(key=lambda candidate: not quality.is_established(candidate, today))
     selected = [*fits, *others][:CANDIDATES]
-    return selected, sorted(
-        set().union(*(open_by_name[candidate["name"]] for candidate in selected))
-    )
+    numbers = set().union(*(open_by_name[candidate["name"]] for candidate in selected))
+    return selected, sorted(numbers)
 
 
 def _merge(
@@ -185,7 +185,8 @@ def _merge(
     for i, new in fresh.items():
         first = states[numbers[i - 1]]
         merged = _merged_state("unknown" if i in weak else first, new, numbers[i - 1])
-        proven += merged == new != first
+        if merged == new and new != first:
+            proven += 1
         states[numbers[i - 1]] = merged
     return fresh, proven
 

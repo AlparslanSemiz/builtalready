@@ -1,13 +1,18 @@
-"""Embedding channel (optional). It adds candidates to the pool that the model checks in a quick
-search, takes the model's place when none is free, and adds candidates for the judge in a deep
-search. `bge-small-en` embeddings of the catalog (50+ stars)
-sit in chunk files under `embeddings_path()` (`p-NNNN.npz`: 8-bit `vectors` with their `scale`, `id`
-catalog row, `stars`). `builtalready.builders.embedding_builder` builds them; the search runs in a
-separate process (`embedding_worker`). Without an index the channel stays closed (`is_enabled`; same
-result as without embeddings). With an index but without the package, or if the search fails,
-`NotApplicable` is raised and the caller writes the reason. Measured: on the less-known set the
-judge pool held 11 instead of 7 correct answers (of 40 rows), on one layer of the validation set 13
-instead of 11; the other sets did not change."""
+"""Embedding channel (optional): finds catalog repositories by meaning instead of words.
+
+It adds candidates to the pool that the model checks in a quick search, takes the model's place when
+none is free, and adds candidates for the judge in a deep search. Measured: on the less-known set
+the judge pool held 11 instead of 7 correct answers (of 40 rows), on one layer of the validation set
+13 instead of 11; the other sets did not change.
+
+The index is a directory of chunk files (`embeddings_path()`, `p-NNNN.npz`) with `bge-small-en`
+embeddings of the catalog (50+ stars): 8-bit `vectors` with their `scale`, `id` (catalog row) and
+`stars`. `builtalready.builders.embedding_builder` builds it; the search runs in a separate process
+(`embedding_worker`).
+
+Without an index the channel stays closed (`is_enabled`) and the result is the same as without
+embeddings. With an index but without the package, or if the search fails, `NotApplicable` is raised
+and the caller writes the reason."""
 
 import importlib.util
 import pathlib

@@ -54,7 +54,12 @@ def evaluate(query: dict[str, Any], result: Findings) -> Outcome:
         for source in candidate["sources"]
     }
     first_hit = hit(result["candidates"], query["accepted"])
-    state = "passed" if first_hit else ("unmeasured" if missing_sources(result) else "missed")
+    if first_hit:
+        state = "passed"
+    elif missing_sources(result):
+        state = "unmeasured"
+    else:
+        state = "missed"
     names = [candidate["name"].lower() for candidate in result["candidates"]]
     best = query["accepted"][0].lower()
     rank = names.index(best) + 1 if best in names else None

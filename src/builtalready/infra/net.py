@@ -29,10 +29,12 @@ from builtalready.infra.net_errors import (
 )
 from builtalready.infra.net_opener import DEADLINE, OPENER
 
-DEFAULT_TIMEOUT, BODY_MAX = 20, 2 * 1024 * 1024  # seconds; bytes (a larger response fails)
+DEFAULT_TIMEOUT = 20  # seconds
+BODY_MAX = 2 * 1024 * 1024  # bytes (a larger response fails)
 # Seconds per request in total (connect, headers and body; +1 s for each MB of the body limit).
 # Every socket read is limited by the time left, so a server that drips bytes cannot hold the run.
-REQUEST_TIMEOUT, CHUNK = 30, 64 * 1024
+REQUEST_TIMEOUT = 30
+CHUNK = 64 * 1024  # bytes per read
 CONCURRENCY_MAX = 8  # most requests at once (GitHub's secondary limit punishes bursts)
 CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name

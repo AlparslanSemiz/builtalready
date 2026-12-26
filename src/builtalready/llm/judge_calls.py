@@ -13,8 +13,11 @@ from builtalready.core.result import Result
 from builtalready.infra import concurrency
 from builtalready.llm import calls, routing
 
-VERSION, TIMEOUT = "2", 90
-ADAPTER, MODEL = "BUILTALREADY_JUDGE_FAMILY", "BUILTALREADY_JUDGE_MODEL"
+VERSION = "2"  # part of the cache key; bump when the prompt changes
+TIMEOUT = 90  # seconds per call
+# environment variables
+ADAPTER = "BUILTALREADY_JUDGE_FAMILY"
+MODEL = "BUILTALREADY_JUDGE_MODEL"
 Asker = Callable[[str], dict]
 SEARCHER = "codex"  # first family of the suggestion step (the searcher if unknown)
 
@@ -22,14 +25,15 @@ SEARCHER = "codex"  # first family of the suggestion step (the searcher if unkno
 def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     """(families in order, Claude model). `BUILTALREADY_JUDGE_FAMILY` (codex | claude) means only
     that one; otherwise `routing.in_order("judge", searcher)`: the searcher's opposite first,
-    then the other. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or sonnet."""
+    then the other. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or the
+    default of the other calls."""
     choice = os.environ.get(ADAPTER)
     families = (
         (choice,)
         if choice in routing.OPPOSITE
         else routing.in_order("judge", set(searcher) or {SEARCHER})
     )
-    return families, os.environ.get(MODEL) or "sonnet"
+    return families, os.environ.get(MODEL) or calls.CLAUDE_MODEL
 
 
 def searchers(result: Result) -> set[str]:
@@ -115,5 +119,5 @@ def _question(prompt: str, family: str, model: str) -> calls.Question:
 
 def asker(family: str, model: str, seconds: float | None = None) -> Asker:
     """The family's one-question function for the `judge` schema (`calls.asker`); time box
-    `seconds`, else `TIMEOUT` (the second look uses `SECOND_TIMEOUT`)."""
+    `seconds`, else `TIMEOUT` (the second look passes its own)."""
     return calls.asker(family, "judge", seconds or TIMEOUT, model)

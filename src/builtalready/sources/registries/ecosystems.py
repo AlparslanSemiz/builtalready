@@ -46,10 +46,12 @@ CHECKED = 20  # first GitHub candidates
 PACKAGES = "https://packages.ecosyste.ms/api/v1/packages/lookup?"
 ORDER = "per_page=1&sort=downloads&order=desc"  # the most downloaded one (all can be 80 MB)
 AWESOME = "https://awesome.ecosyste.ms/api/v1/projects/lookup?"
-DAY = 24 * 3600
-KEEP, OLD, DISK_MAX = 7 * DAY, 60 * DAY, 10 * 1024 * 1024  # seconds, seconds, bytes
-STORE: dict[str, Path | None] = {"dir": None}
-QUOTA: dict[str, float] = {"end": 0.0}
+DAY = 24 * 3600  # seconds
+KEEP = 7 * DAY
+OLD = 60 * DAY
+DISK_MAX = 10 * 1024 * 1024  # bytes
+STORE: dict[str, Path | None] = {"dir": None}  # `enable` sets it when a command starts
+QUOTA: dict[str, float] = {"end": 0.0}  # epoch s; set when the service says the quota is used up
 QUOTA_NOTE = "hourly quota for anonymous users reached; usage and release dates can be missing"
 QUOTA_WAIT = 600  # seconds, if the server does not name the time
 

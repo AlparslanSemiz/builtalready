@@ -21,7 +21,8 @@ from builtalready.infra.process import (
     not_started,
 )
 
-BINARY, MODEL = "agy", "gemini-4-carbon-low"
+BINARY = "agy"
+MODEL = "gemini-4-carbon-low"
 DENIED = (
     "command", "read_file", "write_file", "read_url", "execute_url", "mcp", "unsandboxed",
     "list_dir", "grep_search", "find_by_name", "search_web", "browser_subagent",

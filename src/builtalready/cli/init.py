@@ -1,14 +1,17 @@
-"""`builtalready init [DIR]`: put the skill and the plugin's hooks into one project, so that Claude
-Code uses the tool there without a plugin in an agent profile (docs/evaluation.md: 8 of 9 small
-tasks searched with these two files, 9 of 9 with the plugin, 2 to 3 with a line in `CLAUDE.md`).
+"""`builtalready init [DIR]`: put the skill and the plugin's hooks into one project.
 
-It writes `.claude/skills/builtalready/SKILL.md` and adds our hooks to `.claude/settings.json`.
-A hook is ours only when its command is exactly a text we ship or shipped; every other key and
-hook stays as it is. A second run changes nothing; an older text of ours is replaced by the
-packaged one. It refuses an agent profile (the home folder's `.claude` or `CLAUDE_CONFIG_DIR`),
-a link that leads out of the project folder, and settings that are not valid JSON, before it
-writes anything. A file that could not be written means a non-zero exit. The files come from
-the installed package, which carries the plugin's own files."""
+Claude Code then uses the tool there without a plugin in an agent profile (docs/evaluation.md: 8 of
+9 small tasks searched with these two files, 9 of 9 with the plugin, 2 to 3 with a line in
+`CLAUDE.md`). The files come from the installed package, which carries the plugin's own files.
+
+- It writes `.claude/skills/builtalready/SKILL.md` and adds our hooks to `.claude/settings.json`.
+- A hook is ours only when its command is exactly a text we ship or shipped; an older one is
+  replaced by the packaged one. Every other key and hook stays as it is. A second run changes
+  nothing.
+- Before it writes anything, it refuses an agent profile (the home folder's `.claude` or
+  `CLAUDE_CONFIG_DIR`), a link that leads out of the project folder, and settings that are not
+  valid JSON.
+- A file that could not be written means a non-zero exit."""
 
 import argparse
 import importlib.metadata

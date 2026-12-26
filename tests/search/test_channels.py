@@ -321,16 +321,16 @@ def test_fresh_query_keeps_small_repositories_only_with_a_recent_push(monkeypatc
 
 
 def test_fresh_part_unzips_gzip_within_the_limit(monkeypatch):
-    """A gzip body is unpacked; if the unpacked size passes `FRESH_ENABLED` (a zip bomb) it does
+    """A gzip body is unpacked; if the unpacked size passes `UNPACKED_MAX` (a zip bomb) it does
     not count as read."""
     body = gzip.compress(b"a/b\tshort\n" * 100)
     monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body)
     assert fresh_builder._fresh_part(0, 10).startswith("a/b\tshort")
     monkeypatch.setattr(fresh_builder, "fetch_bytes", lambda *_: body + body)
     assert fresh_builder._fresh_part(0, 10) == "a/b\tshort\n" * 200  # every gzip member counts
-    monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 1500)  # the limit holds for their sum
+    monkeypatch.setattr(fresh_builder, "UNPACKED_MAX", 1500)  # the limit holds for their sum
     with pytest.raises(Unavailable, match="exceeds"):
         fresh_builder._fresh_part(0, 10)
-    monkeypatch.setattr(fresh_builder, "FRESH_ENABLED", 50)
+    monkeypatch.setattr(fresh_builder, "UNPACKED_MAX", 50)
     with pytest.raises(Unavailable, match="exceeds"):
         fresh_builder._fresh_part(0, 10)

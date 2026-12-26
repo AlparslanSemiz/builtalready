@@ -3,18 +3,18 @@
 The rules are in `images`, the registry requests in `image_registries`; this module reads the
 compose files and keeps the step within its budget. Only the command turns it on (`enable`).
 
-- Compose files and the fork flag are read by GraphQL in their own batch (`repository_texts`), so a
-  large compose file can never cost the manifests of `package_names`. These reads are not kept on
-  disk, and they are skipped under the exam cache and without `gh` (`github_files.read_nodes`);
-  then only the owner's ghcr.io namespace is asked. Only the files of `COMPOSE_FILES` are read
-  (fixed names, no walk through the folders).
-- Budget: `REQUESTS` registry requests and `TIME` seconds per step (from the start of
-  `package_names.add`). A judged search has two steps: the judge's look at the leading candidate,
-  then the first candidates; the second skips a candidate whose checks the first finished. What is
-  left is not checked, and `unavailable` says so (`images/time`, `images/budget`); compose files
-  that cannot be read are `images/compose`.
-- A failing registry is one note (`images/<registry>`); the other registries and the package names
-  go on. The notes are side data and do not make the result incomplete."""
+- Compose files: only the fixed names of `COMPOSE_FILES`, no walk through the folders. They and the
+  fork flag are read by GraphQL in their own batch (`repository_texts`), so a large compose file can
+  never cost the manifests of `package_names`. They are not kept on disk. Under the exam cache and
+  without `gh` they are skipped (`github_files.read_nodes`), and only the owner's ghcr.io namespace
+  is asked.
+- Budget: `REQUESTS` registry requests and `TIME` seconds per step, from the start of
+  `package_names.add`. A judged search has two steps: the judge's look at the leading candidate,
+  then the first candidates; the second skips a candidate whose checks the first finished.
+- Notes in `unavailable`: what the budget left unchecked (`images/time`, `images/budget`), compose
+  files that cannot be read (`images/compose`), and a failing registry (`images/<registry>`), which
+  stops neither the others nor the package names. They are side data and do not make the result
+  incomplete."""
 
 import concurrent.futures
 from collections.abc import Callable, Sequence
@@ -41,7 +41,9 @@ COMPOSE_FILES = (
     "compose.latest.yaml",  # a pull-only file next to a `build:` one
     "docker-compose.prod.yml",
 )
-TIME, REQUESTS, WORKERS = 3.0, 40, 8  # seconds per step; registry requests per step; at once
+TIME = 3.0  # seconds per step
+REQUESTS = 40  # registry requests per step
+WORKERS = 8  # checks at once
 DONE = "images_checked"  # internal mark: an earlier step finished the checks of this candidate
 LATE = "compose files and READMEs not read"
 Texts = dict[str, tuple[bool | None, list[str]]]  # repo → (is a fork, compose file texts)

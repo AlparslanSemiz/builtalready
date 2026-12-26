@@ -11,8 +11,10 @@ from builtalready.infra import errors, github_cli
 from builtalready.infra.net import fetch_bytes
 from builtalready.infra.process import ProcessError, ProcessTimeout
 
-REPOSITORY, RELEASE = "AlparslanSemiz/builtalready", "data-2026-10-22"
-SIZE_MAX, TIMEOUT = 400 << 20, 3600  # bytes; seconds
+REPOSITORY = "AlparslanSemiz/builtalready"
+RELEASE = "data-2026-10-22"
+SIZE_MAX = 400 << 20  # bytes of a download
+TIMEOUT = 3600  # seconds for a download with `gh`
 
 
 class File(NamedTuple):

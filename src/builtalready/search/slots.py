@@ -1,17 +1,19 @@
-"""Add the extra channels to the product (single gate `add`, called by `pipeline.scan`).
+"""Adds the extra channels to the result (one gate, `add`, called by `pipeline.scan`).
 
-The single slot rule (`channels.QUOTA`: fresh catalog 1, hub index 2) puts candidates into the
-last places of the first 10 rows and leaves the first 3 alone. Only a candidate that is verified
-live enters a slot (`live_check`: a 404 drops it; the archived and stale
-notes are made in `own_registry_match.mark`; a new name that the check returns is deduplicated
-again), or a row that is already further down moves up. At most `TO_VERIFY` live reads per
-query, concurrent within a round. A candidate that was examined but could not be verified
-(network, quota) and a non-GitHub candidate get a separate line under the table. Channel
-candidates carry `extra_channel`: the incompleteness of the result is judged on the list before
-the extra channels (`incomplete_reasons`). In a judged or deep run the channel candidates
-(`channels.into_pool`) and the hub neighbors (`add_neighbors`) also go to the judge pool, and in
-a deep run the embeddings channel too. With the hub index off (`hub_index.is_enabled`), without
-the channel files or without the embeddings package, the result equals one without extra
+- Places (`channels.QUOTA`: fresh catalog 1, hub index 2): the last ones of the first 10 rows; the
+  first 3 rows do not change. A slot goes only to a candidate that is verified live, or to a row
+  that is already further down and moves up.
+- Verification (`live_check`): at most `TO_VERIFY` live reads per query, concurrent within a round.
+  A 404 drops the candidate, and a new name that the check returns is deduplicated again. The
+  archived and stale notes are made in `own_registry_match.mark`.
+- A candidate that could not be verified (network, quota) and one outside GitHub get a separate line
+  under the table.
+- In a judged or deep run the channel candidates (`channels.into_pool`) and the hub neighbors
+  (`add_neighbors`) also go to the judge pool, in a deep run those of the embeddings channel too.
+
+Channel candidates carry `extra_channel`: whether the result is incomplete is judged on the list
+before the extra channels (`incomplete_reasons`). With the hub index off (`hub_index.is_enabled`),
+without the channel files or without the embeddings package, the result equals one without extra
 channels."""
 
 from collections.abc import Sequence
@@ -28,7 +30,8 @@ from builtalready.sources.local import catalog, hub_index
 
 TO_VERIFY = 4  # live reads per query for slot candidates (neighbors are separate: judge pool only)
 UNSEEN = 3  # at most in the "unverified" line under the table
-NEIGHBORS_OF_TOP, NEIGHBORS_PER = 2, 3  # leading candidates with neighbors; neighbors per candidate
+NEIGHBORS_OF_TOP = 2  # leading candidates that get neighbors
+NEIGHBORS_PER = 3  # neighbors per candidate
 # pool: judged run; deep: pool and the embeddings channel; check: pool of the relevance check
 Mode = Literal["", "pool", "deep", "check"]
 
@@ -149,7 +152,9 @@ def _visible(
             for position, candidate in enumerate(candidates)
             if candidate["name"].lower() in verification.result
         ]
-        for candidate in candidates[: examined[-1] + 1] if examined else []:
+        if not examined:
+            continue
+        for candidate in candidates[: examined[-1] + 1]:
             if candidate["name"].lower() in verification.unreadable:
                 visible.setdefault(
                     candidate["name"].lower(), {"name": candidate["name"], "url": ""}

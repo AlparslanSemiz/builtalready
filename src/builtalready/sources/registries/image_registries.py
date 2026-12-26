@@ -1,13 +1,15 @@
-"""Does a registry have a container image (network)? ghcr.io, Docker Hub and quay.io, within the
-budget of one image step (`Step`); the rules are in `images`, the step in `container_images`.
+"""Does a registry have a container image (network)? ghcr.io, Docker Hub and quay.io.
 
-- ghcr.io (and lscr.io, its alias for linuxserver) by an anonymous pull token and one tag list;
-  Docker Hub and quay.io by their repository records. The ghcr.io token is used in memory for the
-  one tag request and is never stored, logged, cached or put into a note.
-- Every request connects to public addresses only and never follows a redirect to another host
-  (`net_opener.public_only(same_host=True)`), so the token cannot travel beyond ghcr.io.
-- Every image is checked once per run (run memory); the facts (exists or not) are kept on disk.
-  A check that another step started and that ran out of that step's time is asked again."""
+It works within the budget of one image step (`Step`); the rules are in `images`, the step in
+`container_images`.
+
+- ghcr.io (and lscr.io, its alias for linuxserver): an anonymous pull token, then one tag list.
+  Docker Hub and quay.io: their repository records.
+- The token is used in memory for the one tag request and is never stored, logged, cached or put
+  into a note. Every request connects to public addresses only and never follows a redirect to
+  another host (`net_opener.public_only(same_host=True)`), so it cannot travel beyond ghcr.io.
+- Every image is checked once per run; the facts (exists or not) are kept on disk. A check that
+  another step started and that ran out of that step's time is asked again."""
 
 import dataclasses
 import hashlib
@@ -24,9 +26,11 @@ from builtalready.core.install.image_text import Image
 from builtalready.infra import disk_cache, errors, net, net_opener
 from builtalready.infra.net import Unavailable, read_json
 
-DAY = 24 * 3600
-KEEP, MISSING_KEEP, DISK_MAX = 7 * DAY, DAY, 1024 * 1024  # seconds, seconds, bytes
-STORE: dict[str, Path | None] = {"dir": None}  # the facts on disk; None: the image step is off
+DAY = 24 * 3600  # seconds
+KEEP = 7 * DAY  # a found image
+MISSING_KEEP = DAY  # an image that is not there
+DISK_MAX = 1024 * 1024  # bytes
+STORE: dict[str, Path | None] = {"dir": None}  # `container_images.enable` sets it; None: step off
 REGISTRY = {
     "ghcr.io": "ghcr.io",
     "lscr.io": "ghcr.io",

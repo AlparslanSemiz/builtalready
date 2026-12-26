@@ -1,14 +1,24 @@
-"""Search budget: the most GitHub searches one need may run. GitHub allows 30 a minute, and agents
-search several needs at once. With a model and a local catalog `LOCAL_BUDGET` is enough: on 97
-recorded needs the candidates that only the live search had held no right tool, on 23 queries of
-real agents 7 % of them. It stays for repositories that are too new for the local files. Else
-`BUDGET`. With a sentence, each model sub-query gets `shares` variants and the original sentence
-the rest (at most `SUB_MAX` sub-queries count, since the original scan starts before the model
-answers); a short query alone stays within the budget. A sub-query only collects candidates
-(`is_light`: README, neighbor and ecosyste.ms run once in the merge). The end of the variant list
-drops (`ranking.variants` sets the priority; dropping by kind gave no gain and lost a README
-variant's only hit). The original sentence's own variants hardly add a hit; the sub-queries'
-first variants carry it, so the share is equal. `RECORD` keeps run/skipped searches."""
+"""Search budget: the most GitHub searches that one need may run.
+
+GitHub allows 30 searches a minute, and agents search several needs at once.
+
+How many:
+- With a model and a local catalog: `LOCAL_BUDGET`. The live search is then kept only for
+  repositories that are too new for the local files. Measured: on 97 recorded needs the candidates
+  that only the live search had held no right tool, on 23 queries of real agents 7 % of them.
+- Otherwise: `BUDGET`.
+
+Who gets them (`shares`, `variant_share`):
+- The original query and the model's sub-queries get equal shares; the original also gets the
+  remainder. Its own variants hardly add a hit, the first variants of the sub-queries do.
+- The share always assumes `SUB_MAX` sub-queries, because the original scan starts before the model
+  answers. A long sentence gets only its share even without a model.
+- A short query without the model may use the whole budget.
+- What does not fit is cut from the end of the variant list, which `ranking.variants` sorts by
+  priority. Cutting by kind of variant gave no gain and lost the only hit of a README variant.
+
+A sub-query only collects candidates (`is_light`): READMEs, neighbor topics and ecosyste.ms run
+once, in the merge. `RECORD` keeps the searches that ran and those that were skipped."""
 
 import contextlib
 import threading
@@ -17,12 +27,15 @@ from collections.abc import Iterator, Sequence
 from builtalready.core.selection import ranking
 from builtalready.infra import paths
 
-DEFAULT, SUB_MAX = 8, 3  # ceiling of original variants; the model gives at most 3 queries (schema)
-BUDGET, LOCAL_BUDGET = 8, 4  # GitHub searches per need; with a model and a local catalog
+DEFAULT = 8  # variants of the original query, at most
+SUB_MAX = 3  # queries of the model, at most (schema)
+BUDGET = 8  # GitHub searches per need
+LOCAL_BUDGET = 4  # the same with a model and a local catalog
 Variant = tuple[str, str | None]
-WITH_MODEL: set[str] = set()  # original queries that run together with the model (sentence share)
-SUB: dict[str, int] = {}  # model sub-query text -> variant share (while it is being expanded)
-RECORD: dict[str, list[str] | None] = {"used": None, "skipped": None}
+# Set for the length of a `with` block, one search at a time:
+WITH_MODEL: set[str] = set()  # by `with_model`: original queries that share with sub-queries
+SUB: dict[str, int] = {}  # by `sub_queries`: model sub-query → its share of variants
+RECORD: dict[str, list[str] | None] = {"used": None, "skipped": None}  # by `record`
 LOCK = threading.Lock()
 
 

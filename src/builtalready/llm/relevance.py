@@ -1,14 +1,18 @@
 """The relevance check: one short model question about the names and descriptions of candidates.
 
-Words and stars cannot tell a meeting scheduler from a job scheduler or from a famous project
-whose description shares two words with the need. One question about the first `CHECKED`
-candidates and the best of the extra channels (name and description, no stars, no README; about 4
-seconds) can. Measured offline on recorded lists: for 45 lesser-known tools the right one is first
-38 times instead of 25; for queries of real agents the first five hold 78 % of the fitting tools
-they could hold instead of 37 %. Descriptions are untrusted, so they stand inside a fence, and the
-answer can only change the order. Without an answer the order stays as it is; the result is not
-incomplete. In a deep search it chooses the candidates whose READMEs the judge reads (`screen`):
-about 13 of 90, and none of 43 right tools was lost."""
+Words and stars cannot tell a meeting scheduler from a job scheduler, or from a famous project
+whose description shares two words with the need. One question about the first `CHECKED` candidates
+and the best of the extra channels can: name and description, no stars, no README, about 4 seconds.
+
+Measured offline on recorded lists: for 45 lesser-known tools the right one is first 38 times
+instead of 25; for queries of real agents the first five hold 78 % of the fitting tools they could
+hold instead of 37 %.
+
+Descriptions are untrusted, so they stand inside a fence, and the answer can only change the order.
+Without an answer the order stays as it is, and the result is not incomplete.
+
+In a deep search the check chooses the candidates whose READMEs the judge reads (`screen`): about 13
+of 90, and none of 43 right tools was lost."""
 
 import functools
 import hashlib
@@ -23,11 +27,15 @@ from builtalready.core.result import Result
 from builtalready.core.selection.use_order import HELPFUL
 from builtalready.llm import calls, routing
 
-CHECKED, DESCRIPTION = 25, 160  # candidates; characters of a description
+CHECKED = 25  # first candidates of the list
+DESCRIPTION = 160  # characters of a description
 # rows of the extra channels after the first `CHECKED` (today's pool, then the other queries')
 EXTRA = 60
 TIMEOUT = 25  # seconds per family
-JUDGED_MIN, JUDGED_MAX, UNSCREENED_MAX = 8, 30, 60  # candidates for the judge of a deep search
+# candidates for the judge of a deep search
+JUDGED_MIN = 8
+JUDGED_MAX = 30
+UNSCREENED_MAX = 60  # without an answer of the check
 VERSION = "1"  # bump when the prompt changes
 PROMPT = """A developer needs: {need}
 

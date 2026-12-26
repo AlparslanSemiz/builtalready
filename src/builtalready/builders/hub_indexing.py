@@ -30,7 +30,8 @@ INSERT INTO search(search) VALUES('optimize');
 INSERT OR REPLACE INTO progress SELECT 'row_count', count(*) FROM entry;
 """
 SECTION_SEPARATOR = " \u203a "  # joins section titles in `hub_text`; an escape avoids RUF001
-COPY_MIN, COPY_RATIO = 30, 0.6  # least tool rows in a list; share of the smaller list in the other
+COPY_MIN = 30  # tool rows; a shorter list is not compared
+COPY_RATIO = 0.6  # a copy: this share of the smaller list is in the other
 MEMBERSHIP = """
 DROP TABLE IF EXISTS temp.hub_keys; DROP TABLE IF EXISTS temp.hub_sizes;
 CREATE TEMP TABLE hub_keys AS SELECT DISTINCT hub, key FROM entry_view WHERE url != section_url;

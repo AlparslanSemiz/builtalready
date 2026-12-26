@@ -1,11 +1,15 @@
-"""Need-text source: descriptions written by other people (entries and sections of the hub index,
-definition and example sentences of tldr-pages, long Debian package descriptions) in a local SQLite
-FTS5 file, fused with the catalog candidates. No model, no network at query time. Each source has
-its own list (bm25 * log10(stars + 10), first `DEEP`); these and the catalog list merge by RRF (k =
-10) and the first `CATALOG_MAX` candidates return (measured: one table for all texts leans on the
-long documents, separate lists work well). The file lives outside the repository
-(`paths.FILES["needs"]`; `builtalready.builders.needs_builder` builds it); if it is missing or
-broken, the catalog runs alone and a note says so. Read-only; terms are quoted FTS5 strings."""
+"""Need texts: search the catalog by what other people wrote about the tools.
+
+The texts are entries and sections of the hub index, definitions and examples of tldr-pages, and
+long Debian package descriptions, in a local SQLite FTS5 file (`paths.FILES["needs"]`, built by
+`builtalready.builders.needs_builder`). No model, no network at query time; read-only, and terms are
+quoted FTS5 strings.
+
+Each source has its own list (bm25 * log10(stars + 10), first `DEEP`). These and the catalog list
+merge by RRF (k = 10), and the first `CATALOG_MAX` candidates return. Measured: one table for all
+texts leans on the long documents, separate lists work well.
+
+If the file is missing or broken, the catalog runs alone and a note says so."""
 
 import contextlib
 import pathlib

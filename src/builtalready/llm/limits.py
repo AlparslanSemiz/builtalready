@@ -1,20 +1,21 @@
-"""Usage limits of the model families: a family that hit its limit is marked full.
+"""Usage limits of the model families: a family that hit its limit is marked full and skipped.
 
-The marker (`{"end": <epoch>, "checked": <epoch>}`) is on disk (`cache_dir()/family/<family>.json`)
-and is read again on every check, so all runs share it; only a marker that could not be written
-stays in the process (`FULL`), under the same rules. It holds until the end time in the message,
-or for `DEFAULT_S` if that cannot be parsed (`reason_of`, `reset_time`). Providers
-sometimes lift a limit early, so a marker is trusted only for `RECHECK_S` after it was last
-checked: then the next call that would skip the family claims the probe (`claim`; the check time is
-set first, so the other threads of the run wait for the next hour, and so do runs that read the
-marker later) and goes through. Its answer from the provider removes the marker it claimed
-(`lift`; a cached answer does not, but uses up the probe); the limit again marks it again; another
-failure keeps it until the next probe. A marker without a check time (older versions) or with one
-in the future is due at once; a broken marker file is ignored. There is no lock between processes,
-on purpose: two runs that check at the same instant can both probe, which costs one extra failing
-call. `now` is
-the clock.
-"""
+The marker is `{"end": <epoch>, "checked": <epoch>}` in `cache_dir()/family/<family>.json`. It is
+read again on every check, so all runs share it. A marker that cannot be written stays in this
+process (`FULL`), under the same rules.
+
+1. Set (`reason_of`): a limit error marks the family until the end time in the message, or for
+   `DEFAULT_S` if that time cannot be read (`reset_time`).
+2. Probe (`claim`): providers sometimes lift a limit early. When the last check is `RECHECK_S` old,
+   one call goes through. The check time is written before that call, so other threads and later
+   runs do not probe too.
+3. Result: an answer from the provider removes the marker (`lift`). A cached answer does not, but
+   it uses up the probe. Another limit error sets a new marker. Any other failure keeps the old one
+   until the next probe.
+
+A marker without a check time (older versions) or with one in the future is probed at once. A broken
+file is ignored. There is no lock between processes, on purpose: two runs can probe at the same
+instant, which costs one extra failing call."""
 
 import contextlib
 import json

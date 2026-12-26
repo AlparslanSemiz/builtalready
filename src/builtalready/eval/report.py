@@ -159,9 +159,9 @@ def _rank_cell(measurement: rules.Measurement) -> str:
         return "?"
     if measurement["none"]:
         return f"none:{measurement['shown']}"
-    return (
-        f"{measurement['rank']}{'*' if measurement['top3'] else ''}" if measurement["rank"] else "-"
-    )
+    if not measurement["rank"]:
+        return "-"
+    return f"{measurement['rank']}{'*' if measurement['top3'] else ''}"
 
 
 def body(

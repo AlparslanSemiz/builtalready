@@ -1,18 +1,18 @@
 """One search, step by step (`scan`; the command line is `cli.find`).
 
-1. Scan: your registry and the sources of `sources.toml`, enriched and ranked
-   (`one_query`). Unless the model is off, a query of more than one word also gets model
-   queries and tool names, each scanned or looked up and fused into the list (`llm.expansion`).
+1. Scan: your registry and the sources of `sources.toml`, enriched and ranked (`one_query`). Unless
+   the model is off, a query of more than one word also gets model queries and tool names, each
+   scanned or looked up and fused into the list (`llm.expansion`).
 2. Web search by two model families, when asked for (`llm.web_search`).
 3. Today's names and measures (`enrich.refresh`); dead tools move down.
 4. The extra channels: local files of small and new tools (`slots`, without a model `semantic`).
-5. The check against the need: the judge in a deep search (`llm.judge`), else the short
-   relevance check (`llm.relevance`).
+5. The check against the need: the judge in a deep search (`llm.judge`), else the short relevance
+   check (`llm.relevance`).
 6. Scorecard and package names (`scoring`), then little-used rows last (`last_order`).
 7. Registry marks, names the model made up, counts and the reasons why it is incomplete.
 
-Nothing is written to the repository and no shell runs; a source that fails becomes
-"unavailable" and no value is made up."""
+Nothing is written to the repository and no shell runs; a source that fails becomes "unavailable"
+and no value is made up."""
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime

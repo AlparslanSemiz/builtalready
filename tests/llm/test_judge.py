@@ -16,7 +16,7 @@ from builtalready.core.need import spec_rules
 from builtalready.core.result import incomplete_reasons
 from builtalready.core.view import render
 from builtalready.infra import json_schema, net
-from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
+from builtalready.llm import calls, claude_cli, expansion, judge, judge_calls, need_spec
 from builtalready.search import channels, one_query, pipeline, slots
 from builtalready.sources.github import search_budget
 from tests.platforms import CHILD_ENV
@@ -142,6 +142,13 @@ def test_claude_judge_runs_without_tools_or_settings_in_a_time_box(monkeypatch):
     assert "secret" not in str(error.value)
     monkeypatch.setenv(judge_calls.ADAPTER, "other")
     assert judge_calls.adapter()[0] == ("claude", "codex")  # unknown: opposite of the searcher
+
+
+def test_the_default_model_of_the_judge_is_set_in_one_place(monkeypatch):
+    """The bundled settings file named a default model that no call used."""
+    monkeypatch.delenv(judge_calls.MODEL, raising=False)
+    monkeypatch.setattr(calls, "CLAUDE_MODEL", "haiku")
+    assert judge_calls.adapter()[1] == "haiku"
 
 
 def test_scan_calls_the_judge_only_with_the_key_and_the_model_on(empty_network, monkeypatch):

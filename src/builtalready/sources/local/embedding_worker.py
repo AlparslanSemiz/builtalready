@@ -29,7 +29,8 @@ np: Any = numpy
 
 MODEL = "BAAI/bge-small-en-v1.5"
 PREFIX = "Represent this sentence for searching relevant passages: "
-BETA, CHUNK = 0.03, 50_000
+BETA = 0.03  # weight of log10(stars + 10) next to the cosine
+CHUNK = 50_000  # vectors scored at once
 Encode = Callable[[list[str]], Any]  # texts -> (n, dimensions) unit vectors
 
 

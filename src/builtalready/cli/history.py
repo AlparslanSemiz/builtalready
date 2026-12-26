@@ -16,7 +16,8 @@ from builtalready.core.result import Result
 from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors, jsonl, paths
 
-TOP, SHOWN = 5, 20  # names kept per search; searches printed
+TOP = 5  # names kept per search
+SHOWN = 20  # searches printed
 
 
 def _now() -> str:

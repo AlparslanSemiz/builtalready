@@ -26,7 +26,8 @@ from builtalready.sources.github import github_allowance, github_batch
 from builtalready.sources.local import catalog, needs
 from builtalready.sources.registries import container_images, ecosystems
 
-INTERRUPT_EXIT, TERMINATED_EXIT = 130, 143  # Ctrl-C (128 + SIGINT); SIGTERM (128 + SIGTERM)
+INTERRUPT_EXIT = 130  # Ctrl-C (128 + SIGINT)
+TERMINATED_EXIT = 143  # 128 + SIGTERM
 INTERRUPTED = (
     "builtalready: INTERRUPTED, no result "
     "(the scan did not finish; this does not mean that no tool exists)"
@@ -213,9 +214,9 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
 
 
 def _enable_speedups() -> None:
-    """At the start of a command run: turn on the persistent cache of repository size and
-    README, with GraphQL batch reads (`github_batch`), and read the core GitHub allowance. If it
-    is low, throttled mode and a single line (`github_allowance`)."""
+    """At the start of a command run: turn on the persistent caches (repository measures and READMEs
+    with their batched reads, ecosyste.ms, container images) and read the core GitHub allowance. If
+    it is low, throttled mode and a single line (`github_allowance`)."""
     github_batch.enable(paths.cache_dir() / "github-repos")
     ecosystems.enable(paths.cache_dir() / "ecosystems")
     container_images.enable(paths.cache_dir() / "images")
