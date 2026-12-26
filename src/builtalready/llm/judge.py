@@ -16,7 +16,7 @@ from builtalready.core.judgment import judging, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
-from builtalready.infra import concurrency, errors
+from builtalready.infra import concurrency, errors, progress
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import enrich, extra_evidence, remote_search
 from builtalready.sources.github import github_batch, live_names, search_budget
@@ -54,7 +54,9 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
     candidates, names_unreadable, names_tried = _pool(result)
     screened = relevance.screen(result, candidates) if deep else candidates
     pool = judging.numbered(screened)
+    progress.progress(f"reading: READMEs of {len(screened)} candidates")
     unreadable = read_readmes(screened, deep)
+    progress.progress(f"judging: {len(pool)} candidates")
     try:
         judge, model, family_note = _ask(result, conditions, pool, ask)
     except calls.ModelUnavailable as error:
@@ -69,6 +71,7 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
     if len(screened) < len(candidates):
         notes.append(f"judged {len(screened)} of {len(candidates)} after the relevance check")
     if deep:
+        progress.progress("second look: open conditions, with the full READMEs")
         judgment, note = second_look.run(result, conditions, judgment, ask)
         notes.append(note)
     today = datetime.now(UTC).date()
@@ -177,7 +180,8 @@ def read_readmes(candidates: list[Candidate], deep: bool = False) -> int:
         for candidate in missing
     ]
     unreadable = 0
-    for candidate, future in zip(missing, concurrency.run_concurrently(reads), strict=True):
+    futures = concurrency.run_concurrently(reads, "reading")
+    for candidate, future in zip(missing, futures, strict=True):
         try:
             text = future.result()
             intro, limit = readme_intro(text, judging.README_MAX), judging.limitations(text)

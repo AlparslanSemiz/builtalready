@@ -47,7 +47,7 @@ PROMPT = (  # bump VERSION when this changes
 )
 VERSION = "1"
 MODEL_MIN_TERMS = 2  # search terms; one word is a name search and skips the model
-WAIT_INTERVAL = 10  # seconds between progress lines while waiting for the model
+WAIT_INTERVAL = 10  # seconds of one wait for the model (Ctrl-C acts between two on Windows)
 
 
 def needs_model(query: str) -> bool:
@@ -56,6 +56,20 @@ def needs_model(query: str) -> bool:
     but "find duplicate files" put `fzf` first, while the model found the right tools."""
     terms = search_terms.parse_terms(query, remote_search.dictionary())[0]
     return len(terms) >= MODEL_MIN_TERMS or query_conditions.is_non_english(query)
+
+
+def not_asked(query: str) -> str:
+    """The note of a search that asked no model because the need has too few terms; empty if it
+    has enough or models are off anyway. A reader takes a sentence for a question to the model,
+    but general words and the language ("retry library for python") do not count."""
+    if needs_model(query) or calls.is_off():
+        return ""
+    terms, _ = search_terms.parse_terms(query, remote_search.dictionary())
+    counted = f'one search term ("{terms[0]}")' if terms else "no search term"
+    return (
+        f"model not asked: the need counts as {counted}; "
+        "describe the job in more words to ask a model too"
+    )
 
 
 def suggest(
@@ -104,7 +118,7 @@ def _original_and_suggestion(
     provided: dict | None,
 ) -> tuple[Result, Future[Answer]]:
     """Run the original scan and the model suggestion concurrently (a `provided` suggestion
-    skips the model); print a progress line every `WAIT_INTERVAL` s while waiting."""
+    skips the model)."""
     if provided is None:
         progress.progress(f"model: asking for suggestions ({routing.who('suggestion')[1]})")
     with concurrency.pool(2) as pool:
@@ -116,8 +130,10 @@ def _original_and_suggestion(
 
 
 def _wait(suggestion: Future[Answer]) -> None:
+    if not suggestion.done():
+        progress.progress(f"waiting for the model (time box per family {DEFAULT_TIMEOUT} s)")
     while not wait([suggestion], timeout=WAIT_INTERVAL).done:
-        progress.progress(f"waiting for the model (time box per family {DEFAULT_TIMEOUT} s)", True)
+        pass  # the pulse of `progress` goes on
 
 
 class ModelPlan(NamedTuple):

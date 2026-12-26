@@ -104,7 +104,7 @@ def score_all(
     if not repos:
         return  # nothing to look at: deps.dev does not count as examined
     answers = concurrency.run_concurrently(
-        [functools.partial(scorecard, candidate["name"]) for candidate in repos]
+        [functools.partial(scorecard, candidate["name"]) for candidate in repos], "scoring"
     )
     failures = {}
     for candidate, score in zip(repos, answers, strict=True):

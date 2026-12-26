@@ -57,7 +57,7 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
         for candidate in selected
         for read in (_package_facts, _awesome_count)
     ]
-    answers = concurrency.run_concurrently(reads)  # two per candidate, in this order
+    answers = concurrency.run_concurrently(reads, "enriching")  # two per candidate, in this order
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
         if summary := _answer(package, candidate, unavailable):
             # a source without a count does not take away the count of another one

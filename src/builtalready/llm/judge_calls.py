@@ -102,7 +102,9 @@ def _ask_together(
     answers: list[calls.Answer] = []
     failed: list[str] = []
     again: list[str] = []
-    futures = concurrency.run_concurrently([functools.partial(chunk, text) for text in prompts])
+    futures = concurrency.run_concurrently(
+        [functools.partial(chunk, text) for text in prompts], "judging"
+    )
     for text, future in zip(prompts, futures, strict=True):
         try:
             answers.append(future.result())

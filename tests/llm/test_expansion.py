@@ -105,7 +105,11 @@ def test_a_name_no_candidate_stands_for_is_listed_only_when_no_judge_checks_name
 @pytest.mark.usefixtures("empty_network")
 def test_single_word_skips_the_model_and_no_model_reason_is_in_the_table(with_model, monkeypatch):
     monkeypatch.setattr(expansion, "suggest", lambda *a: pytest.fail("model for a single word"))
-    assert pipeline.scan("traefik")["model"] == ""
+    note = 'model not asked: the need counts as one search term ("{}")'
+    assert pipeline.scan("traefik")["model"].startswith(note.format("traefik"))
+    searched = pipeline.scan("retry library for python")  # a sentence, but one term
+    assert searched["model"].startswith(note.format("retry")) and not searched["incomplete"]
+    assert pipeline.scan("traefik", model=False)["model"] == ""  # turned off: nothing to explain
     asked = []
 
     def suggest(query, *_, **__):

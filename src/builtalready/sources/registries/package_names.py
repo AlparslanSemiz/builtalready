@@ -52,7 +52,8 @@ def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
             [
                 functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
                 for candidate in chosen
-            ]
+            ],
+            "scoring",
         )
         _write(chosen, answers, brewed, unavailable)
         try:
