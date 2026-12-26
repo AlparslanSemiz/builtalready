@@ -77,36 +77,48 @@ def search_github(
     variant adds to its `rrf`. Returns (candidates, variants that failed or came back incomplete);
     `Unavailable` if none can be searched. A variant that hit the search allowance is retried once
     (`_retry_with_quota`); if it fails again it is skipped ("· allowance") and counts as missing."""
-    candidates, failures = {}, []
     variants = search_budget.plan_searches(
         query, dictionary(), ranking.variants(query, dictionary(), strong=strong)
     )
-    search = [
-        functools.partial(
-            read_github, "search/repositories", {"q": variant_query, "per_page": GITHUB_MAX} | order
-        )
-        for variant_query, order in (
-            (variant_query, {"sort": sort} if sort else {}) for variant_query, sort in variants
-        )
-    ]
-    answers = _retry_with_quota(search, run_concurrently(search))
+    searches = [_variant_search(variant_query, sort) for variant_query, sort in variants]
+    answers = _retry_with_quota(searches, run_concurrently(searches))
+    candidates: dict[str, parsing.Candidate] = {}
+    failures: list[str] = []
     for (variant_query, _), answer in zip(variants, answers, strict=True):
-        try:
-            if quota_exhausted(answer.exception()):
-                search_budget.write("skipped", f"{variant_query} · allowance")
-            page = read_json(answer.result())
-            search_budget.write("used", variant_query)
-            _add_page(variant_query, page, candidates, failures)
-        except NotApplicable:
-            continue  # GitHub did not accept this variant (422): not applicable, not missing
-        except ERRORS as error:
-            reason = reason_of(error)
-            failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
+        _take_answer(variant_query, answer, candidates, failures)
     # the run's quota waits used up: one note for all variants, first (the joined text is cut)
     failures = sorted(dict.fromkeys(failures), key=lambda failure: USED_UP not in failure)
     if failures and not candidates:
         raise Unavailable("; ".join(failures)[:300])
     return list(candidates.values()), failures
+
+
+def _variant_search(variant_query: str, sort: str | None) -> Callable[[], str]:
+    """The request of one variant, not yet sent."""
+    param: dict[str, str | int] = {"q": variant_query, "per_page": GITHUB_MAX}
+    if sort:
+        param["sort"] = sort
+    return functools.partial(read_github, "search/repositories", param)
+
+
+def _take_answer(
+    variant_query: str,
+    answer: Future[str],
+    candidates: dict[str, parsing.Candidate],
+    failures: list[str],
+) -> None:
+    """Record the search in the budget, add its repos, or note why the variant is missing."""
+    try:
+        if quota_exhausted(answer.exception()):
+            search_budget.write("skipped", f"{variant_query} · allowance")
+        page = read_json(answer.result())
+        search_budget.write("used", variant_query)
+        _add_page(variant_query, page, candidates, failures)
+    except NotApplicable:
+        return  # GitHub did not accept this variant (422): not applicable, not missing
+    except ERRORS as error:
+        reason = reason_of(error)
+        failures.append(reason if USED_UP in reason else f"{variant_query}: {reason}")
 
 
 def _add_page(

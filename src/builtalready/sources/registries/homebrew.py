@@ -9,8 +9,10 @@ import functools
 import json
 import threading
 from collections.abc import Callable
+from typing import NamedTuple
 
 from builtalready.core.install import packages
+from builtalready.core.install.ownership import Package
 from builtalready.core.texts import github_urls
 from builtalready.infra import disk_cache
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable, fetch, read_json
@@ -91,6 +93,41 @@ def brew_index() -> tuple[list, str | None]:
     """The Homebrew records, read once per process, and the staleness note."""
     with BREW_LOCK:
         return _brew_index()
+
+
+class _Install(NamedTuple):
+    """One formula or cask of a repository."""
+
+    repo: str  # lower case
+    kind: str  # "formula" or "cask"
+    name: str
+    installs: int
+
+
+def repo_packages() -> dict[str, Package]:
+    """Repository (lower case) → its formula or cask: of each kind the one that has the
+    repository's name (`loki`, not its client `logcli`), else the most installed one; of these
+    two the more installed one (the other may be for Linux only or disabled). Empty if the index
+    cannot be read."""
+    try:
+        records, _ = brew_index()
+    except Unavailable:
+        return {}
+    rows = [  # a cask record's name also holds its display names
+        _Install(repo.lower(), kind, name.split()[0], installs)
+        for name, _, repo, installs, kind, *_ in records
+        if repo
+    ]
+    rows.sort(key=lambda row: (row.name.lower() == row.repo.split("/")[1], row.installs))
+    best_of_kind = {(row.repo, row.kind): row for row in rows}  # sorted: the best one comes last
+    return {
+        row.repo: {
+            "manager": "brew" if row.kind == "formula" else "brew --cask",
+            "name": row.name,
+            "confirmed_by": "homebrew",
+        }
+        for row in sorted(best_of_kind.values(), key=lambda row: row.installs)
+    }
 
 
 def search_brew(groups: list[set[str]]) -> tuple[list[dict], str | None]:

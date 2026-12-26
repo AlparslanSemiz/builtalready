@@ -65,11 +65,14 @@ def add(candidates: Iterable[parsing.Candidate], unavailable: dict[str, str]) ->
     the most downloaded package of their language, and the number of awesome list sections (not
     asked if `awesome` came from the local index: `slots.local_list_counts`). An error becomes a
     note per candidate; the facts of the other candidates are kept."""
-    selected = [c for c in candidates if isinstance(c["stars"], int)][:CHECKED]
+    selected = [candidate for candidate in candidates if isinstance(candidate["stars"], int)]
+    selected = selected[:CHECKED]
     reads: list[Callable[[], Any]] = [
-        functools.partial(read, c) for c in selected for read in (_package, _lists)
+        functools.partial(read, candidate)
+        for candidate in selected
+        for read in (_package_facts, _awesome_count)
     ]
-    answers = concurrency.run_concurrently(reads)
+    answers = concurrency.run_concurrently(reads)  # two per candidate, in this order
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
         try:
             if summary := package.result():
@@ -85,7 +88,8 @@ def add(candidates: Iterable[parsing.Candidate], unavailable: dict[str, str]) ->
             unavailable[f"ecosyste.ms/{place}"] = note
 
 
-def _package(candidate: parsing.Candidate) -> dict[str, Any] | None:
+def _package_facts(candidate: parsing.Candidate) -> dict[str, Any] | None:
+    """The facts of the most downloaded package in the repository's language."""
     system = SYSTEMS.get(candidate.get("language") or "")
     if not system:
         return None
@@ -98,7 +102,8 @@ def _package(candidate: parsing.Candidate) -> dict[str, Any] | None:
     return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{ORDER}", list, facts)
 
 
-def _lists(candidate: parsing.Candidate) -> int | None:
+def _awesome_count(candidate: parsing.Candidate) -> int | None:
+    """The number of awesome list sections that name the repository; None if already known."""
     if "awesome" in candidate:
         return None
 

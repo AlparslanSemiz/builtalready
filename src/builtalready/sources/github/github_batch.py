@@ -47,6 +47,12 @@ def enable(directory: Path) -> None:
     PERSISTENT["dir"] = directory
 
 
+def is_on() -> bool:
+    """Are the persistent cache and the batched read in use? Not before `enable`, and not under
+    the exam cache."""
+    return PERSISTENT["dir"] is not None and disk_cache.STATE["dir"] is None
+
+
 def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
     """Run cache key (`remote_search.read_github` and the batch read use the same key)."""
     return repr(("github", path, sorted((param or {}).items()), raw))
@@ -55,7 +61,7 @@ def key(path: str, param: dict[str, str | int] | None, raw: bool) -> str:
 def disk_file(path: str, raw: bool) -> Path | None:
     """The disk record of a repo read (without suffix), or None when the cache is off."""
     directory = PERSISTENT["dir"]
-    if directory is None or disk_cache.STATE["dir"] is not None or not REPO.fullmatch(path):
+    if directory is None or not is_on() or not REPO.fullmatch(path):
         return None
     return directory / hashlib.sha256(f"{path}|{raw}".encode()).hexdigest()
 
@@ -91,7 +97,7 @@ def rest_shape(repo: dict) -> dict:
     topics = [
         node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
     ]
-    license_, parent = repo.get("licenseInfo"), repo.get("parent")
+    license_ = repo.get("licenseInfo")
     return {
         "full_name": repo.get("nameWithOwner"),
         "html_url": repo.get("url"),
@@ -102,19 +108,24 @@ def rest_shape(repo: dict) -> dict:
         "homepage": repo.get("homepageUrl"),
         "archived": repo.get("isArchived"),
         "fork": repo.get("isFork"),
-        "parent": {
-            "full_name": parent.get("nameWithOwner"),
-            "pushed_at": parent.get("pushedAt"),
-            "archived": parent.get("isArchived"),
-        }
-        if isinstance(parent, dict)
-        else None,
+        "parent": _rest_parent(repo.get("parent")),
         "owner": {"type": (repo.get("owner") or {}).get("__typename")},
         "license": {"spdx_id": license_.get("spdxId")} if isinstance(license_, dict) else None,
         "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
         "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
         RELEASE: (repo.get("latestRelease") or {}).get("publishedAt"),  # always there, maybe None
+    }
+
+
+def _rest_parent(parent: object) -> dict | None:
+    """The repository a fork comes from, in REST shape."""
+    if not isinstance(parent, dict):
+        return None
+    return {
+        "full_name": parent.get("nameWithOwner"),
+        "pushed_at": parent.get("pushedAt"),
+        "archived": parent.get("isArchived"),
     }
 
 
@@ -194,7 +205,8 @@ def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     (lower case) those "missing" (404) on disk: the REST path raises that 404 again. A measures
     record without `RELEASE` (written by REST or an earlier version) counts as not read."""
     missing, gone = [], set()
-    for name in dict.fromkeys(raw_name for raw_name in names if parsing.is_repo(raw_name)):
+    repos = [name for name in names if parsing.is_repo(name)]
+    for name in dict.fromkeys(repos):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:
             text = persistent(path, raw, _not_on_disk)
@@ -230,13 +242,13 @@ def prefetch(names: Sequence[str]) -> set[str]:
     it is off, `gh` is missing or GraphQL fails, nothing happens (the caller reads one by one by
     REST). Returns the names (lower case) GitHub clearly has not: NOT_FOUND now or before (kept
     as "missing" like a REST 404: a repo that comes back shows after `MISSING_TTL`)."""
-    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
+    if not is_on():
         return set()
     missing, gone = _missing(names, False)
     if not net.is_installed():
         return gone
-    for texts_, absent in in_batches(missing, _batch_read):
-        for name, text in texts_.items():
+    for records, absent in in_batches(missing, _batch_read):
+        for name, text in records.items():
             _put(f"repos/{name}", False, text)
         for name in absent:
             _mark_missing(name)
@@ -257,7 +269,7 @@ def prefetch_readmes(names: Sequence[str]) -> None:
     with the name variants of `README_NAMES`. A repo where none is found
     (docs/README, README.markdown, no repo) is left to the single REST `/readme` path, where the
     404 gets its meaning."""
-    if PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
+    if not is_on():
         return
     missing, _ = _missing(names, True)
     if not net.is_installed():

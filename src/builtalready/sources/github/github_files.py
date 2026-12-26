@@ -6,7 +6,7 @@ from collections.abc import Container, Sequence
 from builtalready.core import parsing
 from builtalready.core.selection import repo_gate
 from builtalready.core.texts import repo_files
-from builtalready.infra import disk_cache, net
+from builtalready.infra import net
 from builtalready.sources.github import github_batch
 
 
@@ -24,8 +24,7 @@ def texts(node: dict, files: Sequence[str]) -> dict[str, str]:
 
 
 def _is_off() -> bool:
-    off = github_batch.PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None
-    return off or not net.is_installed()
+    return not github_batch.is_on() or not net.is_installed()
 
 
 def read_nodes(names: Sequence[str], body: str) -> dict[str, dict]:

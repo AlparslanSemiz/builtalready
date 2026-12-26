@@ -18,9 +18,9 @@ compose files and keeps the step within its budget. Only the command turns it on
 
 import concurrent.futures
 from collections.abc import Callable, Sequence
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import NamedTuple
 
 from builtalready.core import parsing
 from builtalready.core.install import images
@@ -46,6 +46,15 @@ DONE = "images_checked"  # internal mark: an earlier step finished the checks of
 LATE = "compose files and READMEs not read"
 Texts = dict[str, tuple[bool | None, list[str]]]  # repo → (is a fork, compose file texts)
 Checks = dict[str, Future[bool]]  # image name → its check
+
+
+class _Outcome(NamedTuple):
+    """What one step asked and read."""
+
+    checks: Checks
+    named: dict[str, list[images.Found]]  # repo → the images its own text names
+    problem: str  # why the compose files are missing, else ""
+    unread: set[str]  # repos whose README did not arrive in time
 
 
 def enable(directory: Path) -> None:
@@ -84,33 +93,53 @@ def add(
     if STORE["dir"] is None or not chosen:
         return {}
     step = Step(started + TIME, REQUESTS)
+    outcome = _check(chosen, texts, readme, step)
+    _write(chosen, outcome)
+    return _notes(step, outcome.checks, outcome.problem, len(outcome.unread))
+
+
+def _check(
+    chosen: list[parsing.Candidate],
+    texts: Future[Texts],
+    readme: Callable[[str], str],
+    step: Step,
+) -> _Outcome:
+    """Ask the registries: first the owner's own images, then the images that the compose files
+    and READMEs name."""
     with concurrency.pool(WORKERS) as pool:
         checks: Checks = {}
         for candidate in chosen:
             _submit(pool, checks, images.owner_images(candidate["name"]), step)
-        known, problem = _read_texts(texts, step, [c["name"] for c in chosen])
-        own = [
-            (c["name"], known[c["name"]][1])
-            for c in chosen
-            if known.get(c["name"], (0,))[0] is False
-        ]
-        named, unread = _named(pool, own, readme, step)
+        known, problem = _read_texts(texts, step, [candidate["name"] for candidate in chosen])
+        own = []  # (repo, compose file texts) of the repositories known to be no fork
+        for candidate in chosen:
+            name = candidate["name"]
+            fork, compose = known.get(name, (None, []))
+            if fork is False:
+                own.append((name, compose))
+        named, unread = _stated_images(pool, own, readme, step)
         for found in named.values():
             _submit(pool, checks, [image for image, _ in found], step)
         concurrent.futures.wait(checks.values(), timeout=step.remaining())
-    found = {name: bool(_result(future)) for name, future in checks.items()}
+    return _Outcome(checks, named, problem, unread)
+
+
+def _write(chosen: list[parsing.Candidate], outcome: _Outcome) -> None:
+    """Write `images` to each candidate and mark those whose checks are finished."""
+    exists = {name: bool(_result(check)) for name, check in outcome.checks.items()}
     for candidate in chosen:
         name = candidate["name"]
-        if entries := images.decide(name, named.get(name, []), found):
+        named = outcome.named.get(name, [])
+        if entries := images.decide(name, named, exists):
             candidate["images"] = entries
-        mine = [*images.owner_images(name), *(image for image, _ in named.get(name, []))]
-        finished = all(_finished(checks[image.name]) for image in mine)
-        candidate[DONE] = not problem and name not in unread and finished
-    return _notes(step, checks, problem, len(unread))
+        mine = [*images.owner_images(name), *(image for image, _ in named)]
+        finished = all(_finished(outcome.checks[image.name]) for image in mine)
+        candidate[DONE] = not outcome.problem and name not in outcome.unread and finished
 
 
-def _submit(pool: Any, checks: Checks, found: list[Image], step: Step) -> None:
-    for image in found:  # one check per image in this call (and once per run: `exists`)
+def _submit(pool: ThreadPoolExecutor, checks: Checks, found: list[Image], step: Step) -> None:
+    """Start a check for each image that has none in this step (`exists` asks once per run)."""
+    for image in found:
         if image.name not in checks:
             checks[image.name] = pool.submit(image_registries.exists, image, step)
 
@@ -128,11 +157,14 @@ def _read_texts(texts: Future[Texts], step: Step, names: list[str]) -> tuple[Tex
     return texts.result(), ""
 
 
-def _named(
-    pool: Any, own: list[tuple[str, list[str]]], readme: Callable[[str], str], step: Step
+def _stated_images(
+    pool: ThreadPoolExecutor,
+    own: list[tuple[str, list[str]]],
+    readme: Callable[[str], str],
+    step: Step,
 ) -> tuple[dict[str, list[images.Found]], set[str]]:
     """(repo → the images its own text names (`images.stated`), the repos whose README did not
-    arrive in time), for the repositories that are no fork, with their compose files. A README
+    arrive in time), for `own`: repositories that are no fork, with their compose files. A README
     that did not arrive counts as empty."""
     if step.remaining() <= 0:
         return {}, {name for name, _ in own}
@@ -166,18 +198,17 @@ def _finished(check: Future[bool]) -> bool:
 
 
 def _notes(step: Step, checks: Checks, problem: str, unread: int) -> dict[str, str]:
+    """The notes for `unavailable`: failing registries, what the budget left out, unread files."""
     with step.lock:  # a late check may still be running
         notes = {f"images/{registry}": reason for registry, reason in step.failed.items()}
-    reasons = [
-        "time"
-        if not future.done() or future.cancelled()
-        else getattr(future.exception(), "reason", "")
-        for future in checks.values()
-        if not _finished(future)
-    ]
-    late = [f"{count} images not checked"] if (count := reasons.count("time")) else []
-    late += [LATE] if problem == LATE else []
-    late += [f"{unread} READMEs not read"] if unread else []
+    reasons = [_stop_reason(check) for check in checks.values() if not _finished(check)]
+    late = []
+    if count := reasons.count("time"):
+        late.append(f"{count} images not checked")
+    if problem == LATE:
+        late.append(LATE)
+    if unread:
+        late.append(f"{unread} READMEs not read")
     if late:
         notes["images/time"] = f"stopped after {TIME:g} s: {', '.join(late)}"
     if problem and problem != LATE:
@@ -185,3 +216,10 @@ def _notes(step: Step, checks: Checks, problem: str, unread: int) -> dict[str, s
     if count := reasons.count("budget"):
         notes["images/budget"] = f"{REQUESTS} registry requests used: {count} images not checked"
     return notes
+
+
+def _stop_reason(check: Future[bool]) -> str:
+    """Why an unfinished check did not end: "time" or "budget"."""
+    if not check.done() or check.cancelled():
+        return "time"
+    return getattr(check.exception(), "reason", "")

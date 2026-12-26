@@ -68,7 +68,7 @@ def sort(repos: dict[str, Repo], today: date) -> Checked:
 
 def batched(names: Sequence[str]) -> dict[str, Repo]:
     """Records of the names by the batched read (fresh ones from disk); empty when it is off."""
-    if github_batch.PERSISTENT["dir"] is None or disk_cache.STATE["dir"] is not None:
+    if not github_batch.is_on():
         return {}
     found: dict[str, Repo] = {}
     ask = []
@@ -84,10 +84,8 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
         else:
             ask.append(name)
     if ask and net.is_installed():
-        size = github_batch.BATCH
-        parts = [ask[i : i + size] for i in range(0, len(ask), size)]
-        for future in concurrency.run_concurrently([functools.partial(_read, p) for p in parts]):
-            found |= future.result()
+        for part in github_batch.in_batches(ask, _read):
+            found |= part
     return found
 
 

@@ -46,7 +46,8 @@ def add(candidates: Sequence[parsing.Candidate], unavailable: dict[str, str]) ->
         files = pool.submit(github_files.read_files, names, tuple(ownership.MANIFESTS))
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
-        brewed, manifests = _homebrew_names(), files.result()
+        brewed = homebrew.repo_packages()
+        manifests = files.result()
         if unread := github_files.unread(names, manifests):
             unavailable["packages/manifests"] = github_files.unread_note(unread)
         readmes.result()
@@ -96,31 +97,6 @@ def _images(
     return pool.submit(container_images.add, chosen, texts, started, readme)
 
 
-def _homebrew_names() -> dict[str, Package]:
-    """Repository (lower case) → its formula or cask: of each kind the one that has the
-    repository's name (`loki`, not its client `logcli`), else the most installed one; of these
-    two the more installed one (the other may be for Linux only or disabled)."""
-    try:
-        records, _ = homebrew.brew_index()
-    except Unavailable:
-        return {}
-    rows = [  # a cask record's name also holds its display names
-        (repo.lower(), kind, name.split()[0], installs)
-        for name, _, repo, installs, kind, *_ in records
-        if repo
-    ]
-    rows.sort(key=lambda row: (row[2].lower() == row[0].split("/")[1], row[3]))  # best last
-    best = {(repo, kind): (installs, name) for repo, kind, name, installs in rows}
-    return {
-        repo: {
-            "manager": "brew" if kind == "formula" else "brew --cask",
-            "name": name,
-            "confirmed_by": "homebrew",
-        }
-        for (repo, kind), (_, name) in sorted(best.items(), key=lambda item: item[1][0])
-    }
-
-
 def built_from() -> dict[str, list[str]]:
     """A registry package (`npm:likec4`, `packages.source_package`) → the formulas built from
     it, most installed first (for `packages.one_row`)."""
@@ -137,14 +113,29 @@ def built_from() -> dict[str, list[str]]:
 
 def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list[Package]:
     """One package per ecosystem that the repository states and its registry confirms; without
-    any, the best package that claims the repository (`_claimed`). A read error counts only if
-    nothing is confirmed."""
+    any, the best package that claims the repository (`_claimed`)."""
+    confirmed = _confirmed(candidate, manifests)
+    if not confirmed:
+        return _claimed(candidate)
+    _renew(candidate, *next(iter(confirmed.values())))
+    return [
+        {"manager": item.ecosystem, "name": item.name, "confirmed_by": item.source}
+        for item, _ in confirmed.values()
+    ]
+
+
+def _confirmed(
+    candidate: parsing.Candidate, manifests: dict[str, str]
+) -> dict[str, tuple[Stated, dict[str, Any]]]:
+    """Ecosystem → the first stated package that its registry confirms, with its record (empty
+    for a module path of the repository). A read error counts only if nothing is confirmed."""
+    repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
     failure: Unavailable | None = None
-    for item in ownership.stated(manifests, _readme(candidate["name"]), candidate["name"]):
+    for item in ownership.stated(manifests, _readme(repo), repo):
         if item.ecosystem in confirmed:
             continue
-        if ownership.is_module_of(item, candidate["name"]):
+        if ownership.is_module_of(item, repo):
             confirmed[item.ecosystem] = (item, {})
             continue
         try:
@@ -152,20 +143,14 @@ def _registered(candidate: parsing.Candidate, manifests: dict[str, str]) -> list
         except Unavailable as error:
             failure = error
             continue
-        if _origin(record, candidate["name"]) is not None:
+        if _origin(record, repo) is not None:
             confirmed[item.ecosystem] = (item, record)
-        elif _moved(item, record, candidate["name"]):
+        elif _moved(item, record, repo):
             confirmed[item.ecosystem] = (item, record)
             candidate["dependents"] = None  # counted for packages that still name GitHub: forks
     if failure and not confirmed:
         raise failure
-    if confirmed:
-        _renew(candidate, *next(iter(confirmed.values())))
-        return [
-            {"manager": item.ecosystem, "name": item.name, "confirmed_by": item.source}
-            for item, _ in confirmed.values()
-        ]
-    return _claimed(candidate)
+    return confirmed
 
 
 def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
@@ -188,7 +173,7 @@ def _claimed(candidate: parsing.Candidate) -> list[Package]:
     system = candidate.get("ecosystem") or ecosystems.SYSTEMS.get(candidate.get("language") or "")
     if not system:
         return []
-    known = (candidate.get("package") or (None,))[0]
+    known = _known_name(candidate)
     for name in dict.fromkeys([*ownership.likely_names(system, candidate["name"]), known]):
         if not name:  # no known package
             continue
@@ -202,6 +187,11 @@ def _claimed(candidate: parsing.Candidate) -> list[Package]:
             }
             return [package]
     return []
+
+
+def _known_name(candidate: parsing.Candidate) -> str | None:
+    """The name of the package that the candidate already has facts of, if any."""
+    return (candidate.get("package") or (None,))[0]
 
 
 def _readme(repo: str) -> str:
@@ -241,8 +231,10 @@ def _renew(candidate: parsing.Candidate, item: Stated, record: dict[str, Any]) -
         _warnings(candidate, record)
         if published := record.get("publishedAt"):  # the confirmed package's date replaces
             releases.from_package(candidate, published)
-    known = (candidate.get("package") or (None,))[0]
-    same = known and ownership.normal(item.ecosystem, known) == ownership.normal(*item[:2])
+    known = _known_name(candidate)
+    same = known and (
+        ownership.normal(item.ecosystem, known) == ownership.normal(item.ecosystem, item.name)
+    )
     if same and candidate.get("monthly_downloads") is not None:
         return
     count = _downloads(item)

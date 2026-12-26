@@ -132,14 +132,12 @@ def documentation(candidates: list[Candidate], readmes: dict[str, str]) -> dict[
     files = github_files.read_files([candidate["name"] for candidate in candidates], DOCS)
     texts = {name: "\n\n".join(pages.values()) for name, pages in files.items() if pages}
     others = [candidate for candidate in candidates if candidate["name"] not in texts]
-    wanted = [
-        (candidate["name"], page)
-        for candidate in others[:PAGE_COUNT]
-        for page in dict.fromkeys(
-            (docs_link(readmes.get(candidate["name"], "")), candidate.get("homepage"))
-        )
-        if page
-    ]
+    wanted = []  # (repo, address of a page)
+    for candidate in others[:PAGE_COUNT]:
+        linked = docs_link(readmes.get(candidate["name"], ""))
+        for page in dict.fromkeys((linked, candidate.get("homepage"))):
+            if page:
+                wanted.append((candidate["name"], page))
     reads = [functools.partial(homepage, page, DOCS_PAGE_MAX) for _, page in wanted]
     for (name, _), page in zip(wanted, concurrency.run_concurrently(reads), strict=True):
         if text := page.result():
@@ -155,23 +153,26 @@ def add(candidates: list[Candidate], page: bool) -> int:
         for candidate in candidates
         if is_repo(candidate["name"]) and len(candidate.get("judge_readme") or "") < SHORT
     ]
-    try:
-        listed = (
-            hub_index.descriptions([candidate["name"] for candidate in short])
-            if short and hub_index.is_enabled()
-            else {}
-        )
-    except NotApplicable:
-        listed = {}
-    reads = (
-        [functools.partial(homepage, tool.get("homepage")) for tool in short[:PAGE_COUNT]]
-        if page
-        else []
-    )
-    pages = [future.result() for future in concurrency.run_concurrently(reads)]
+    listed = _list_descriptions(short)
+    pages = _homepages(short[:PAGE_COUNT]) if page else []
     pages += [""] * (len(short) - len(pages))
     for candidate, text in zip(short, pages, strict=True):
-        candidate["extra_evidence"] = "\n".join(
-            part for part in (listed.get(candidate["name"].lower()), text) if part
-        )
+        parts = (listed.get(candidate["name"].lower()), text)
+        candidate["extra_evidence"] = "\n".join(part for part in parts if part)
     return sum(bool(candidate["extra_evidence"]) for candidate in short)
+
+
+def _list_descriptions(candidates: list[Candidate]) -> dict[str, str]:
+    """What the lists of the hub index say; empty without candidates or a usable index."""
+    if not candidates or not hub_index.is_enabled():
+        return {}
+    try:
+        return hub_index.descriptions([candidate["name"] for candidate in candidates])
+    except NotApplicable:
+        return {}
+
+
+def _homepages(candidates: list[Candidate]) -> list[str]:
+    """The text of each tool's home page, read at the same time."""
+    reads = [functools.partial(homepage, tool.get("homepage")) for tool in candidates]
+    return [future.result() for future in concurrency.run_concurrently(reads)]

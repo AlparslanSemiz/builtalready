@@ -150,10 +150,8 @@ def scan_catalog(query: str, notes: dict[str, str]) -> list:
     it is broken, the catalog alone; the reason goes to `notes` (`NOTE_KEY`). Without the catalog,
     `NotApplicable`."""
     dictionary = remote_search.dictionary()
-    groups, language = (
-        ranking.term_groups(query, dictionary),
-        ranking.parse_terms(query, dictionary)[1],
-    )
+    groups = ranking.term_groups(query, dictionary)
+    language = ranking.parse_terms(query, dictionary)[1]
     try:
         return search_needs(groups, language)
     except NotApplicable as error:

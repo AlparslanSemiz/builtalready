@@ -158,9 +158,9 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
         with _connect(path) as connection:
             # one index entry per row; counting the rows does not read the indexed text
             total = connection.execute("SELECT count(*) FROM repo").fetchone()[0]
-            single = {term: _number(connection, term) for term in terms}
+            single = {term: _count_with(connection, term) for term in terms}
             pairs = [
-                (left, right, _number(connection, left, right))
+                (left, right, _count_with(connection, left, right))
                 for left, right in itertools.combinations(terms, 2)
             ]
     except NotApplicable:
@@ -173,7 +173,8 @@ def sentence_pairs(terms: list[str], path: pathlib.Path | None = None) -> list[t
     return [(left, right) for _, left, right in sorted(strength, key=lambda item: -item[0])]
 
 
-def _number(connection: sqlite3.Connection, *terms: str) -> int:
+def _count_with(connection: sqlite3.Connection, *terms: str) -> int:
+    """How many repositories have all the terms."""
     expression = " AND ".join(quoted(term) for term in terms)
     return connection.execute(
         "SELECT count(*) FROM search WHERE search MATCH ?", (expression,)

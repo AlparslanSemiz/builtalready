@@ -35,8 +35,8 @@ def shares(total: int) -> tuple[int, int]:
     """(share of the original sentence, share of each model sub-query) in variants: the budget is
     split equally between the sentence and at most `SUB_MAX` sub-queries; the remainder goes to the
     sentence (at least 1, at most `DEFAULT`)."""
-    lower = max(1, total // (SUB_MAX + 1))
-    return max(1, min(DEFAULT, total - SUB_MAX * lower)), lower
+    per_sub_query = max(1, total // (SUB_MAX + 1))
+    return max(1, min(DEFAULT, total - SUB_MAX * per_sub_query)), per_sub_query
 
 
 def variant_share(query: str, term_count: int) -> int:

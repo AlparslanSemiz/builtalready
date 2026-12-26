@@ -27,8 +27,8 @@ def load() -> Registry:
     if own := own_path():
         path, from_project = own
         parts = _read_own(path, follow=not from_project)
-        parts = {part: [] if from_project and part == "sources" else entries
-                 for part, entries in parts.items()}  # fmt: skip
+        if from_project:
+            parts["sources"] = []
         data = {part: [*entries, *parts.get(part, [])] for part, entries in data.items()}
     return data
 
