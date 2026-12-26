@@ -154,12 +154,6 @@ def query(names: Sequence[str], body: str | None = None) -> str:
     return f"query {{ {nodes} }} fragment d on Repository {{ {FIELDS} }}"
 
 
-def graphql(text_query: str) -> dict:
-    """One GraphQL request: `data` (also on a partial error) or {} if the request failed."""
-    data = answer(text_query).get("data")
-    return data if isinstance(data, dict) else {}
-
-
 def answer(text_query: str) -> dict:
     """One GraphQL request: the whole answer, with `errors` (each names its alias in `path` and
     its `type`, such as NOT_FOUND); {} if the request failed."""
@@ -177,6 +171,22 @@ def answer(text_query: str) -> dict:
     return whole if isinstance(whole, dict) else {}
 
 
+def nodes(whole: dict, names: Sequence[str]) -> dict[str, dict | None]:
+    """The repositories of an `answer` to `query(names)`: name -> its node, or None if GitHub says
+    that there is none (a NOT_FOUND error of its alias). A name whose node is null for another
+    reason (FORBIDDEN, a rate limit) or missing is left out: it was not read."""
+    data, gone = whole.get("data"), repo_gate.not_found(whole.get("errors"))
+    data = data if isinstance(data, dict) else {}
+    found: dict[str, dict | None] = {}
+    for i, name in enumerate(names):
+        node = data.get(f"r{i}", False)  # False: absent, not null
+        if isinstance(node, dict):
+            found[name] = node
+        elif node is None and f"r{i}" in gone:
+            found[name] = None
+    return found
+
+
 def in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> list[T]:
     """`read` for every `BATCH` names, at the same time (`net.in_turn` limits how many)."""
     parts = [names[i : i + BATCH] for i in range(0, len(names), BATCH)]
@@ -187,14 +197,13 @@ def in_batches[T](names: Sequence[str], read: Callable[[Sequence[str]], T]) -> l
 def _batch_read(names: Sequence[str]) -> tuple[dict[str, str], set[str]]:
     """Repo measures: name to JSON text in REST shape (no or broken node: name is absent; the REST
     path reads it), and the names GitHub has not (a null node with its NOT_FOUND error)."""
-    whole, output, absent = answer(query(names)), {}, set()
-    data, gone = whole.get("data"), repo_gate.not_found(whole.get("errors"))
-    data = data if isinstance(data, dict) else {}
-    for i, name in enumerate(names):
-        if f"r{i}" in gone and data.get(f"r{i}", False) is None:
+    output, absent = {}, set()
+    for name, node in nodes(answer(query(names)), names).items():
+        if node is None:
             absent.add(name)
+            continue
         with contextlib.suppress(*FORMAT_ERRORS, TypeError):
-            output[name] = json.dumps(rest_shape(data[f"r{i}"]), ensure_ascii=False)
+            output[name] = json.dumps(rest_shape(node), ensure_ascii=False)
     return output, absent
 
 
@@ -280,9 +289,8 @@ def prefetch_readmes(names: Sequence[str]) -> None:
         return
 
     def read(chunk: Sequence[str]) -> None:
-        data = graphql(query(chunk, README_FRAGMENT))
-        for i, name in enumerate(chunk):
-            if (text := readme_text(data.get(f"r{i}"))) is not None:
+        for name, node in nodes(answer(query(chunk, README_FRAGMENT)), chunk).items():
+            if (text := readme_text(node)) is not None:
                 _put(f"repos/{name}/readme", True, text)
 
     in_batches(missing, read)

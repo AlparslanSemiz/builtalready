@@ -237,7 +237,7 @@ class Assumption(TypedDict):
 
 
 class WebCandidate(TypedDict):
-    """A tool that the web search named."""
+    """A tool that the web search named. Its measures are in its row of `candidates`, not here."""
 
     name: str
     urls: list[str]

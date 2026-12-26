@@ -37,6 +37,11 @@ LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 4:17 PM."
          datetime(2026, 12, 16, 13, 0, tzinfo=UTC)),
         ("try again at Dec 17th, 2026 4:17 PM.", datetime(2026, 12, 17, 16, 17, tzinfo=LOCAL)),
         ("try again in 2 hours 5 minutes", NOW + timedelta(hours=2, minutes=5)),
+        ("try again in 245ms", NOW + timedelta(seconds=1)),
+        ("Please try again in 11.054s. Visit", NOW + timedelta(seconds=12)),
+        ("try again in 1.5 hours", NOW + timedelta(minutes=90)),
+        ("resets in 1h 30m", NOW + timedelta(minutes=90)),
+        ("try again in 2 moons", None),
         ("limit reached|1797440400", datetime.fromtimestamp(1797440400, UTC)),
         ("usage limit; resets 2", None),  # bare number
         ("usage limit; try again at 13:75", None),
@@ -241,3 +246,15 @@ def test_a_passing_error_is_retried_on_the_last_family_that_was_really_called():
 
     answer, family, _ = routing.attempt(("codex", "claude"), invoke, expansion.ModelUnavailable)
     assert (answer, family, called) == ("answer", "codex", ["codex", "codex"])
+
+
+def test_a_date_without_a_year_after_new_year_is_in_the_next_year():
+    now = datetime(2026, 12, 30, 12, tzinfo=LOCAL)
+    end = datetime(2027, 1, 2, 9, 30, tzinfo=LOCAL)
+    assert limits.parse_reset("try again at Jan 2nd 9:30 AM", now) == end
+
+
+def test_a_time_just_before_midnight_has_passed_just_after_it():
+    now = datetime(2026, 12, 17, 0, 1, tzinfo=LOCAL)
+    assert limits.parse_reset("resets 11:58pm", now) == now + timedelta(minutes=1)
+    assert limits.parse_reset("resets 11:50pm", now) == now.replace(hour=23, minute=50)

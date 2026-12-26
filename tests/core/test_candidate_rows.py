@@ -78,3 +78,8 @@ def test_the_texts_of_two_sources_are_joined_once():
     candidate_rows.merge_texts(kept, other)
     candidate_rows.merge_texts(kept, other)
     assert kept.get("text") == "tmux source code multiplexer"
+
+
+def test_a_measure_that_github_leaves_out_is_unknown_and_not_zero():
+    row = candidate_rows.candidate_from_repo({"full_name": "o/r"})
+    assert (row["stars"], row["open_issues"], row["last_push"]) == ("?", "?", "?")

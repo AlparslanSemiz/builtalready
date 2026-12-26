@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.judgment import evidence, verdict
+from builtalready.core.judgment import evidence, judged_order, verdict
 from tests import factories
 
 CONDITIONS = [
@@ -45,3 +45,14 @@ def test_each_kind_of_open_point_puts_a_tool_behind_one_with_fewer(states, dispu
 
 def test_an_unknown_must_that_the_judge_disputes_is_one_open_point_not_two():
     assert _order(ONE_OPEN, [3]) == ["o/first", "o/second"]
+
+
+def test_only_some_established_tools_pass_a_neglected_one_that_fits():
+    """Three with one open condition; the others stay below the tool that does everything."""
+    used = {"stars": 5000, "license": "MIT", "last_push": "2026-12-01"}
+    count = judged_order.ESTABLISHED + 2
+    ranked = [factories.candidate("o/unused", stars=1)]
+    ranked += [factories.candidate(f"o/used{i}", **used) for i in range(count)]
+    places = [(judged_order.RANK["fit"], 1)] + [(judged_order.RANK["job_proven"], 0)] * count
+    moved = judged_order._established_first(ranked, places, date(2026, 12, 17))
+    assert moved.index(ranked[0]) == judged_order.ESTABLISHED

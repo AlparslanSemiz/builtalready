@@ -144,6 +144,7 @@ def test_a_continued_docker_run_skips_options_with_values():
     ("command", "expected"),
     [
         ("docker run --quiet o/xtool server", ["o/xtool"]),
+        ("Start it with docker run o/xtool.", ["o/xtool"]),
         ("docker run -dit --rm o/xtool", ["o/xtool"]),
         ("docker run -d --name x -p 80:80 --net=host o/xtool serve", ["o/xtool"]),
         ("docker run --unknown-option o/xtool server", []),  # its value or the image? none

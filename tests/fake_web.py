@@ -12,6 +12,9 @@ from collections.abc import Callable
 from email.message import Message
 
 NEED = "split pdf pages"
+# GitHub, Hacker News, npm and crates.io that find nothing: each reads its own list. An answer
+# without the list is a failure (`net.read_list`)
+NOTHING: dict[str, list] = {"items": [], "hits": [], "objects": [], "crates": []}
 
 
 def repo(name: str, description: str, stars: int) -> dict:
@@ -98,7 +101,7 @@ def empty(url: str) -> object:
     it the searches are spaced out and the test waits)."""
     if url.endswith("/rate_limit"):
         return _answer(url)
-    return {"items": []} if "//api.github.com/" in url else {}
+    return NOTHING
 
 
 class FakeWeb:

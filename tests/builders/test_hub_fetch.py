@@ -66,6 +66,8 @@ def test_a_part_that_suddenly_has_no_rows_keeps_the_old_ones(monkeypatch, tmp_pa
         assert collect() == ([], 1)
         connection.execute("UPDATE done SET date = '2026-12-01'")
         answer = {"entries": items}
+        assert "no list `items`" in collect()[0][0]
+        answer = {"items": []}
         assert collect() == (["cncf/landscape: the answer has no entries; the old ones stay"], 1)
         assert connection.execute("SELECT date FROM done").fetchone() == ("2026-12-01",)
 

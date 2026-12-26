@@ -143,3 +143,11 @@ def test_a_record_of_another_shape_is_skipped(file, capsys):
     assert "searches: 1" in capsys.readouterr().out
     history.show(["--json"])
     assert len(json.loads(capsys.readouterr().out)["records"]) == 1
+
+
+def test_the_newest_records_are_shown(file, capsys):
+    for number in range(history.SHOWN + 1):
+        history.add_search(_result(f"need {number:02}"), False, 1)
+    history.show([])
+    shown = capsys.readouterr().out
+    assert "need 00" not in shown and f"need {history.SHOWN:02}" in shown

@@ -234,6 +234,19 @@ def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
     )
 
 
+def test_no_readme_is_read_for_a_candidate_that_already_matches(monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        remote_search, "read_github", lambda path, **_: asked.append(path) or "# intro"
+    )
+    rows = {
+        name: candidate_rows.empty_candidate(name, "") | {"readme": True, "text": text}
+        for name, text in (("o/full", "link checker"), ("o/part", "link"))
+    }
+    enrich.read_readmes(rows, [{"link"}, {"checker"}], {})
+    assert asked == ["repos/o/part/readme"]
+
+
 def test_no_readme_is_read_while_the_allowance_is_low(monkeypatch):
     monkeypatch.setattr(github_allowance, "STATE", {"remaining": 10.0, "reset": None})
     monkeypatch.setattr(

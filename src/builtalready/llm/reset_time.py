@@ -3,6 +3,7 @@
 Pure: no clock and no files, `now_` is given and has a time zone. Only a plausible end counts:
 in the future and at most `MAX_S` away. `limits` keeps the markers."""
 
+import math
 import re
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
@@ -19,11 +20,18 @@ CLOCK = re.compile(
     r"\s*(?P<meridiem>[ap]\.?m\b\.?)?(?:\s*\((?P<zone>[\w/+-]+)\))?",
     re.I,
 )
-# "try again in 2 hours 5 minutes"
+# "try again in 2 hours 5 minutes", "try again in 11.054s"
 DURATION = re.compile(
-    r"(?:try again|resets) in\s+(?P<duration>(?:\d+\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I
+    r"(?:try again|resets) in\s+(?P<duration>(?:\d+(?:\.\d+)?\s*[a-z]+[\s,]*(?:and\s+)?)+)", re.I
 )
-UNIT_SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}  # by the first letter of the unit
+UNITS = {  # seconds: how the unit is written
+    86400: "d day days",
+    3600: "h hr hrs hour hours",
+    60: "m min mins minute minutes",
+    1: "s sec secs second seconds",
+    0.001: "ms millisecond milliseconds",
+}
+UNIT_SECONDS = {name: seconds for seconds, names in UNITS.items() for name in names.split()}
 MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTHS = {name: number for number, name in enumerate(MONTH_NAMES, 1)}
 EPOCH = re.compile(r"limit reached\|(\d{10})")  # old Claude message: "…|<epoch>"
@@ -59,10 +67,13 @@ def _plausible(end: datetime | None, now_: datetime) -> datetime | None:
 
 
 def _after(duration: str, now_: datetime) -> datetime | None:
-    """`now_` plus a duration such as "2 hours 5 minutes"; None if it adds up to nothing."""
-    parts = re.findall(r"(\d+)\s*([a-z])", duration, re.I)
-    seconds = sum(int(amount) * UNIT_SECONDS.get(unit.lower(), 0) for amount, unit in parts)
-    return _plausible(now_ + timedelta(seconds=seconds), now_) if seconds else None
+    """`now_` plus a duration such as "2 hours 5 minutes", in whole seconds; None if it adds up to
+    nothing, is longer than `MAX_S` or has an unknown unit."""
+    parts = re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", duration.lower())
+    if any(unit not in UNIT_SECONDS for _, unit in parts):
+        return None
+    seconds = math.ceil(sum(float(amount) * UNIT_SECONDS[unit] for amount, unit in parts))
+    return now_ + timedelta(seconds=seconds) if 0 < seconds <= MAX_S else None
 
 
 def _from_clock(clock: re.Match[str], now_: datetime) -> datetime | None:
@@ -97,7 +108,8 @@ def _next_at(local: datetime, hour: int, minute: int) -> datetime:
     the provider named, read after it passed (the message names the minute, and the answer takes
     a while): the limit holds for one more minute. An older one means the next day."""
     today = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if timedelta(0) <= local - today < JUST_PAST:
+    yesterday = today - timedelta(days=1)  # "resets 11:58pm", read at 00:01
+    if any(timedelta(0) <= local - moment < JUST_PAST for moment in (yesterday, today)):
         return local + timedelta(minutes=1)
     return today if today > local else today + timedelta(days=1)
 

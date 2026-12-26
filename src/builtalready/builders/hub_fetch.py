@@ -29,7 +29,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core.candidate_rows import REPO_NAME
 from builtalready.core.texts import hub_text
-from builtalready.infra.net import Unavailable, fetch, github, read_json
+from builtalready.infra.net import Unavailable, fetch, github, read_json, read_list
 
 ECO = "https://awesome.ecosyste.ms/api/v1"
 RAW = "https://raw.githubusercontent.com"
@@ -183,8 +183,7 @@ def family(repo: str, pattern: str) -> list[str]:
 
 def cncf() -> list[hub_text.Row]:
     """Return the items of the CNCF landscape."""
-    data = read_json(fetch(CNCF, HEADERS, FILE_MAX))
-    items = data.get("items") if isinstance(data.get("items"), list) else []
+    items = read_list(fetch(CNCF, HEADERS, FILE_MAX), "items")
     return [row for item in items if (row := hub_text.cncf(item))]
 
 

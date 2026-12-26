@@ -291,3 +291,12 @@ def read_json(text: str, kind: type = dict) -> Any:  # the caller checks the sha
     if not isinstance(data, kind):
         raise Unavailable("unexpected response format")
     return data
+
+
+def read_list(text: str, field: str) -> list[Any]:
+    """The list under `field` of a JSON answer. Without it the service said something else (an
+    error in a 200 answer, a new format): `Unavailable`, for "could not look" is not "none"."""
+    found = read_json(text).get(field)
+    if not isinstance(found, list):
+        raise Unavailable(f"unexpected response format: no list `{field}`")
+    return found

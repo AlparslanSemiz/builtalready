@@ -57,6 +57,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `build-hubs` no longer takes a list of files that GitHub cut short for the whole list; the files it lacks were deleted.
 - `builtalready history` skips a record that somebody edited into another shape, instead of ending with a traceback.
 - The terminal shows a new name (`moved:`), a mirror and `lives at` as facts, no longer behind `!`, which marks warnings.
+- An answer of a search service in an unexpected shape is named as a failed source. It counted as "nothing found".
+- A usage limit of milliseconds ("try again in 245ms") no longer blocks a model for hours, "11.054s" and "1.5 hours" are read, and "resets 11:58pm" just after midnight no longer means the next evening.
+- `news` counts a repository that GitHub did not let it read as not measured, not as "not on GitHub", and a missing fresh catalog no longer makes every run incomplete.
+- The number of curated lists stays when the package facts of the same tool cannot be read.
 - The configuration page says how to remove the tool and its data.
 - The test suite passes with all extras installed.
 

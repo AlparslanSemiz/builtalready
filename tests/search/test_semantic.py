@@ -3,8 +3,10 @@
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
+from builtalready.llm import expansion
 from builtalready.search import pipeline, semantic
 from builtalready.sources.local import embeddings
+from tests.factories import result
 
 
 def _rows(*names):
@@ -40,6 +42,8 @@ def test_it_is_used_only_without_a_model_and_for_english(lists, empty_network, m
     pipeline.scan("back up photos", model=False)
     pipeline.scan("foto\u011fraflar\u0131 yedekle", model=False)
     pipeline.scan("back up photos", model={"queries": ["photo backup"], "names": []})
+    judged = pipeline.RunMode.of(expansion.ModelPlan())._replace(judged=True)
+    pipeline._add_extra_channels(result(query="back up files"), judged, ahead=None)  # the judge
     monkeypatch.setattr(embeddings, "is_enabled", lambda: False)
     pipeline.scan("back up videos", model=False)
     assert used == ["back up photos"]

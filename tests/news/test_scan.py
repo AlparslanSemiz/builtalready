@@ -178,10 +178,12 @@ def fake(monkeypatch):
     def answer(query: str) -> dict:
         asked = re.findall(r'(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"', query)
         names = {alias: f"{owner}/{name}".lower() for alias, owner, name in asked}
-        return {alias: nodes[name] for alias, name in names.items() if name in nodes}
+        data = {alias: nodes[name] for alias, name in names.items() if name in nodes}
+        gone = [alias for alias, node in data.items() if node is None]
+        return {"data": data, "errors": [{"type": "NOT_FOUND", "path": [alias]} for alias in gone]}
 
     monkeypatch.setattr(scan.net, "is_installed", lambda: True)
-    monkeypatch.setattr(scan.github_batch, "graphql", answer)
+    monkeypatch.setattr(scan.github_batch, "answer", answer)
     monkeypatch.setattr(
         scan.own_registry,
         "load",
@@ -289,11 +291,15 @@ def test_command_json_and_exit_code_1_when_all_sources_fail(monkeypatch, capsys)
 def test_measure_works_in_chunks_a_failed_request_leaves_its_names_unmeasured(monkeypatch):
     requests = []
 
-    def graphql(query: str) -> dict:
+    def answer(query: str) -> dict:
         requests.append(query)
-        return {} if len(requests) == 2 else {"r0": {"nameWithOwner": "a/0"}, "r1": None}
+        if len(requests) == 2:
+            return {}
+        errors = [{"type": "NOT_FOUND", "path": ["r1"]}, {"type": "FORBIDDEN", "path": ["r2"]}]
+        data = {"r0": {"nameWithOwner": "a/0"}, "r1": None, "r2": None}
+        return {"data": data, "errors": errors}
 
-    monkeypatch.setattr(scan.github_batch, "graphql", graphql)
+    monkeypatch.setattr(scan.github_batch, "answer", answer)
     monkeypatch.setattr(scan.net, "is_installed", lambda: True)
     names = [f"A/{i}" for i in range(scan.CHUNK + 1)]
     metric = scan.measure(names)
@@ -304,6 +310,7 @@ def test_measure_works_in_chunks_a_failed_request_leaves_its_names_unmeasured(mo
         None,
         False,
     )
+    assert "a/2" not in metric  # it is on GitHub, but we may not read it
     monkeypatch.setattr(scan.net, "is_installed", lambda: False)
     assert scan.measure(names) == {}
 
@@ -313,3 +320,15 @@ def test_a_repository_created_today_can_be_inflated():
     born = {"createdAt": f"{TODAY}T00:00:00Z", "forkCount": 0, "releases": {"totalCount": 0}}
     assert rules.is_inflated(_candidate(stargazerCount=100_000, **born), TODAY)
     assert not rules.is_inflated(_candidate(stargazerCount=1, **born), TODAY)
+
+
+def test_a_source_that_does_not_apply_is_no_failure(fake, monkeypatch, capsys):
+    """Without a fresh catalog every run would else end as incomplete."""
+
+    def no_catalog(*_):
+        raise scan.net.NotApplicable("no fresh catalog")
+
+    monkeypatch.setattr(scan, "SOURCES", {"fresh": no_catalog})
+    scan.main(["--json"])  # exit code 0
+    source = json.loads(capsys.readouterr().out)["sources"]["fresh"]
+    assert not source["failed"] and source["note"] == "not applicable: no fresh catalog"

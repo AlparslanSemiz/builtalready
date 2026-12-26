@@ -24,6 +24,22 @@ builtalready exam my-questions.toml --details   # per question
 Reported per arm (short query or sentence, with and without a model): hits in the top 3 and top 10 with a 95 % interval,
 mean reciprocal rank, unmeasured questions, and an exact McNemar test against the previous run on the same questions.
 
+### Running one
+
+`builtalready --exam FILE` asks every question of an exam file, with the model off and on, and prints how often a right answer is in
+the top 3 and the top 10. It takes these options:
+
+| Option | What it does |
+|---|---|
+| `--details` | also prints the queries and the names that were found; not for a sealed set |
+| `--cache` | GitHub's answers come from disk, so that a second run compares the code and not the day |
+| `--no-model` | only the arm without a model |
+| `--fresh-model` | asks the model again instead of taking its stored answers |
+| `--index-only` | measures the index of curated lists alone: no network, no model |
+| `--area` | adds the sources of one area of the registry, as in a search |
+
+`builtalready --golden` runs the small set in the repository.
+
 ## Rules that keep the numbers honest
 
 1. The author of the questions must not see the output of builtalready.

@@ -148,3 +148,20 @@ def test_fresh_catalog_gives_the_non_archived_repos_of_the_last_week(monkeypatch
     monkeypatch.setenv("BUILTALREADY_FRESH_CATALOG", str(tmp_path / "missing.db"))
     with pytest.raises(NotApplicable):
         feeds.fresh(7, NOW)
+
+
+@pytest.mark.parametrize(
+    "feed", [feeds.trending, feeds.hn, feeds.console, feeds.selfhst, feeds.twir]
+)
+def test_an_answer_that_is_no_feed_is_a_failure_and_not_an_empty_week(monkeypatch, feed):
+    _fake(monkeypatch, {"": '{"message": "moved"}'})
+    with pytest.raises(Unavailable):
+        feed(7, NOW)
+
+
+def test_two_issues_are_too_few_to_tell_a_template(monkeypatch):
+    """A tool that both name stays; "in more than half" says something from three issues on."""
+    body = '<content>&lt;a href="https://github.com/o/r"&gt;</content>'
+    entry = f"<entry><published>2026-12-15T00:00:00Z</published>{body}</entry>"
+    _fake(monkeypatch, {"this-week": f"<feed>{entry * 2}</feed>"})
+    assert feeds.twir(7, NOW).repos == ["o/r"]

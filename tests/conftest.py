@@ -31,7 +31,7 @@ from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems, homebrew
 from tests import recorded
-from tests.fake_web import FakeWeb, empty
+from tests.fake_web import NOTHING, FakeWeb, empty
 
 _BREW_INDEX = homebrew.brew_index  # `offline` replaces it; `web` puts it back
 
@@ -249,6 +249,8 @@ def fake_github(
     def read(path: str, *_: object, **__: object) -> str:
         repo = path.removeprefix("repos/")
         call.append(repo)
+        if path == "search/repositories":
+            return json.dumps(NOTHING)
         if repo in state.get("absent", ()) or repo in state.get("error", ()):
             raise Unavailable(
                 "github", None, net.Http(404 if repo in state.get("absent", ()) else 502)

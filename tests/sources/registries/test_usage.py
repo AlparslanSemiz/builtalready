@@ -4,6 +4,7 @@ import json
 
 from builtalready.core.texts import package_records
 from builtalready.core.view import json_view, render
+from builtalready.infra.net import Unavailable
 from builtalready.sources import remote_search
 from builtalready.sources.registries import ecosystems
 from tests.factories import result
@@ -34,3 +35,15 @@ def test_a_record_without_downloads_does_not_take_away_known_ones(monkeypatch):
     ecosystems.add_package_facts([row], unavailable := {})
     assert not unavailable
     assert render.metric(row, "usage") == "20,000/month · 7 dependents"
+
+
+def test_the_list_count_stays_when_the_package_cannot_be_read(monkeypatch):
+    def fetch(address):
+        if "packages.ecosyste.ms" in address:
+            raise Unavailable("HTTP Error 500")
+        return json.dumps({"categories": ["a", "b"]})
+
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    row = _npm_row()
+    ecosystems.add_package_facts([row], unavailable := {})
+    assert row["awesome"] == 2 and list(unavailable) == [f"ecosyste.ms/{row['name']}"]

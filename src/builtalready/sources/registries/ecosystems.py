@@ -11,6 +11,7 @@ import json
 import time
 import urllib.parse
 from collections.abc import Callable, Iterable
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
@@ -58,17 +59,23 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
     ]
     answers = concurrency.run_concurrently(reads)  # two per candidate, in this order
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
-        try:
-            if summary := package.result():
-                # a source without a count does not take away the count of another one
-                candidate.update({k: v for k, v in summary.items() if v is not None})
-                releases.from_package(candidate, summary.get("last_release"))
-            if (count := lists.result()) is not None:
-                candidate["awesome"] = count
-        except errors.ERRORS as error:
-            note = errors.reason_of(error)[:120]
-            place = "quota" if note == QUOTA_NOTE else candidate["name"]  # one line, not twenty
-            unavailable[f"ecosyste.ms/{place}"] = note
+        if summary := _answer(package, candidate, unavailable):
+            # a source without a count does not take away the count of another one
+            candidate.update({k: v for k, v in summary.items() if v is not None})
+            releases.from_package(candidate, summary.get("last_release"))
+        if (count := _answer(lists, candidate, unavailable)) is not None:
+            candidate["awesome"] = count
+
+
+def _answer(read: Future[Any], candidate: Candidate, unavailable: dict[str, str]) -> Any:
+    """What one read gave; None and a note if it failed (the other read still counts)."""
+    try:
+        return read.result()
+    except errors.ERRORS as error:
+        note = errors.reason_of(error)[:120]
+        place = "quota" if note == QUOTA_NOTE else candidate["name"]  # one line, not twenty
+        unavailable[f"ecosyste.ms/{place}"] = note
+        return None
 
 
 def _package_facts(candidate: Candidate) -> dict[str, Any] | None:

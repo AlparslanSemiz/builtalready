@@ -139,3 +139,13 @@ def test_a_long_query_needs_two_matching_terms(terms, hits):
     records += [BrewRecord(f"n{i}", "a b c", None, 1, "formula", None) for i in range(30)]
     found = brew_search.search_local(records, [{term} for term in terms], limit=50)
     assert sum(record.name == "pdfx" for _, record in found) == hits
+
+
+def test_the_homepage_of_an_app_goes_before_its_download_address():
+    """The files of an app may lie in another repository (a mirror, a release helper)."""
+    cask = {
+        "token": "app",
+        "homepage": "https://github.com/o/app",
+        "url": "https://github.com/o/app-releases/releases/download/1/app.dmg",
+    }
+    assert brew_search._cask_record(cask, {}, _parse).repo == "o/app"

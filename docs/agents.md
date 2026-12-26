@@ -65,8 +65,11 @@ uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSem
 claude mcp add builtalready -- builtalready mcp
 ```
 
-It has two tools, `find_existing_tools` and `note_choice`, and returns the same JSON. An agent with a shell does not need it,
-and the server is a way to search, not a reason to: registered alone, an agent with a shell called it in 0 of 9 small tasks.
+It has two tools. `find_existing_tools` takes the `need` in one line and `deep` (off unless given: also search the web and prove
+the conditions), and returns the same JSON. `note_choice` notes the `tool` that was taken, for which `part`, and `why`.
+
+An agent with a shell does not need the server. It is a way to search, not a reason to: registered alone, an agent with a shell
+called it in 0 of 9 small tasks.
 
 ## What it changes
 

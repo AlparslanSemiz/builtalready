@@ -11,6 +11,7 @@ from builtalready.infra import net
 from builtalready.search import one_query, pipeline
 from tests import factories, output_schema
 from tests.conftest import stops
+from tests.fake_web import NOTHING
 
 QUERY = "claude code hook guard"
 
@@ -96,7 +97,7 @@ def test_readme_intro_counts_for_relevance_within_a_budget_and_stays_out_of_the_
         raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
 
     monkeypatch.setattr(one_query.remote_search, "github", github)
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: json.dumps(NOTHING))
     find.main(["terminal multiplexer", "--json"])
     assert len(read) == pipeline.enrich.README_MAX == 10  # request budget
     output = capsys.readouterr().out
@@ -120,6 +121,19 @@ def test_no_model_flag_of_the_normal_command_reaches_the_scan(monkeypatch):
     find.main([QUERY, "--no-model"])
     find.main([QUERY])
     assert taken == [False, True]
+
+
+def test_a_search_without_any_source_among_several_ends_with_1(monkeypatch):
+    data = {"sources": [], "tools": [], "in_house": [{"name": "x", "queries": ["a b", "c d"]}]}
+    monkeypatch.setattr(pipeline.own_registry, "load", lambda: data)
+    checked = {"a b": [], "c d": ["hn"]}
+    monkeypatch.setattr(
+        pipeline,
+        "scan",
+        lambda query, *_, **__: factories.result(query=query, sources_checked=checked[query]),
+    )
+    with pytest.raises(SystemExit, match="no source could be scanned"):  # text: exit code 1
+        find.main(["--in-house", "x", "--json"])
 
 
 def test_one_incomplete_search_of_several_makes_the_command_incomplete(monkeypatch, capsys):

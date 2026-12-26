@@ -64,6 +64,8 @@ def _read(days: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
     for name, future in zip(SOURCES, concurrency.run_concurrently(jobs), strict=True):
         try:
             result[name] = future.result()
+        except net.NotApplicable as error:  # nothing failed: there is nothing to read here
+            result[name] = feeds.FeedResult(0, [], [], f"not applicable: {sanitize(str(error))}")
         except errors.ERRORS as error:
             result[name] = sanitize(errors.reason_of(error))[:120]
     return result
@@ -71,14 +73,15 @@ def _read(days: int, now: datetime) -> dict[str, feeds.FeedResult | str]:
 
 def measure(names: list[str]) -> dict[str, dict | None]:
     """GraphQL nodes (`github_batch.query`, `rules.BODY`): requested name (lower case) -> node, or
-    None (not on GitHub). If a request fails, its names are missing (not measured)."""
+    None (not on GitHub). A name that could not be read is missing (not measured)."""
     metric: dict[str, dict | None] = {}
     if not net.is_installed():
         return metric
     for i in range(0, len(names), CHUNK):
         chunk = names[i : i + CHUNK]
-        data = github_batch.graphql(github_batch.query(chunk, rules.BODY))
-        metric |= {name.lower(): data[f"r{j}"] for j, name in enumerate(chunk) if f"r{j}" in data}
+        answer = github_batch.answer(github_batch.query(chunk, rules.BODY))
+        nodes = github_batch.nodes(answer, chunk)
+        metric |= {name.lower(): node for name, node in nodes.items()}
     return metric
 
 

@@ -91,26 +91,23 @@ def batched(names: Sequence[str]) -> dict[str, Repo]:
 
 
 def _read(names: Sequence[str]) -> dict[str, Repo]:
-    """One GraphQL request; a failed request gives nothing (the names stay unread). Only a
-    NOT_FOUND error of its alias makes a name missing; a null node for another reason (FORBIDDEN,
-    a rate limit) leaves it unread. What arrives replaces the record on disk."""
-    whole, found = github_batch.answer(github_batch.query(names)), {}
-    data = whole.get("data")
-    data = data if isinstance(data, dict) else {}
-    gone = repo_gate.not_found(whole.get("errors"))
-    for i, name in enumerate(names):
-        path, node = f"repos/{name}", data.get(f"r{i}", False)  # False: absent, not null
-        if node is None and f"r{i}" in gone:
+    """One batched request; a failed request gives nothing (the names stay unread). What arrives
+    replaces the record on disk."""
+    found: dict[str, Repo] = {}
+    whole = github_batch.answer(github_batch.query(names))
+    for name, node in github_batch.nodes(whole, names).items():
+        path = f"repos/{name}"
+        if node is None:
             store(path, None)
             found[name] = None
-        elif isinstance(node, dict):
-            try:
-                text = json.dumps(github_batch.rest_shape(node), ensure_ascii=False)
-            except FORMAT_ERRORS:
-                continue
-            store(path, text)
-            disk_cache.put(github_batch.key(path, None, False), text, replace=True)  # this run
-            found[name] = json.loads(text)
+            continue
+        try:
+            text = json.dumps(github_batch.rest_shape(node), ensure_ascii=False)
+        except FORMAT_ERRORS:
+            continue
+        store(path, text)
+        disk_cache.put(github_batch.key(path, None, False), text, replace=True)  # this run
+        found[name] = json.loads(text)
     return found
 
 

@@ -209,3 +209,8 @@ def test_free_text_cannot_become_a_link_or_markup_other_output_is_unchanged():
     assert f"hub index: hub \\> {clean}" in row and "](javascript" not in row.replace("\\]", "")
     plain = next(x for x in render.table(result(2), []).splitlines() if "[o/a1]" in x)
     assert plain.startswith("| [o/a1](https://github.com/o/a1) | ? | ? |")
+
+
+def test_a_repository_that_does_not_exist_is_counted_once_whatever_its_spelling():
+    made = result(1, {"repos/O/Gone": "HTTP 404", "hn": "HTTP 503"}) | {"not_found": ["o/gone"]}
+    assert render.unavailable(cast("Any", made)) == {"hn": "HTTP 503"}

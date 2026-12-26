@@ -1,5 +1,6 @@
 """The documentation keeps up with the code: variables, commands and links."""
 
+import inspect
 import json
 import re
 import tomllib
@@ -9,6 +10,7 @@ import pytest
 
 from builtalready.__main__ import COMMANDS
 from builtalready.cli import options
+from builtalready.core import quality
 
 ROOT = Path(__file__).parents[1]
 PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
@@ -83,3 +85,21 @@ def test_every_command_for_users_is_listed_in_the_help():
     listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))
     wanted = {name for name in COMMANDS if not name.startswith("build-")} - internal
     assert wanted <= listed
+
+
+def test_every_option_of_a_search_is_documented():
+    """The README names those for everybody, evaluation.md those that measure."""
+    pages = [page.read_text(encoding="utf-8") for page in PAGES if page.name != "CHANGELOG.md"]
+    named = set(re.findall(r"--[a-z][a-z-]*", " ".join(pages))) | {"--version"}
+    given = [a.option_strings for a in options.build_parser()._actions if a.option_strings]
+    assert not [names for names in given if not named & set(names)]
+
+
+def test_every_warning_about_a_tool_is_documented():
+    notes = re.findall(
+        r'^\s+\("([a-z][^"]+)", ', inspect.getsource(quality.quality_notes), re.MULTILINE
+    )
+    assert len(notes) >= 7
+    page = (ROOT / "docs" / "json-output.md").read_text(encoding="utf-8")
+    row = next(line for line in page.splitlines() if line.startswith("| `quality_notes` |"))
+    assert not [note for note in notes if f"`{note}`" not in row]

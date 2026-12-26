@@ -158,3 +158,21 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
     ]
     result = {"unavailable": unavailable, "candidates": candidates, "model": ""}
     assert incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
+
+
+@pytest.mark.parametrize(
+    "search",
+    [
+        remote_search.search_hn,
+        functools.partial(remote_search.search_packages, record="npm"),
+        functools.partial(remote_search.search_packages, record="crates"),
+        functools.partial(remote_search.search_neighbors, topic="markdown"),
+        remote_search.search_github,
+    ],
+)
+def test_an_answer_of_another_shape_is_a_failed_source_and_not_an_empty_one(monkeypatch, search):
+    text = '{"message": "moved"}'
+    monkeypatch.setattr(remote_search, "fetch", lambda *_: text)
+    monkeypatch.setattr(remote_search, "github", lambda *_, **__: text)
+    with pytest.raises(Unavailable, match="unexpected response format"):
+        search(QUERY)

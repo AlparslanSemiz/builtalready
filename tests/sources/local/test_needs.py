@@ -5,6 +5,7 @@ catalog and separate lists; without the file only the catalog runs, with a note.
 import bz2
 import contextlib
 import io
+import json
 import lzma
 import sqlite3
 import zipfile
@@ -23,6 +24,7 @@ from builtalready.core.texts.hub_text import Row
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import one_query, pipeline
 from builtalready.sources.local import hub_index, needs
+from tests.fake_web import NOTHING
 
 CATALOG = [  # id, name, description, topics, stars, license, language, push date, archived
     (1, "junegunn/fzf", "A command-line tool", None, 70000, "mit", "Go", "2026-10-01", False),
@@ -235,7 +237,7 @@ def test_the_catalog_source_merges_need_texts_with_attribution_and_a_note(files,
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog))
     monkeypatch.setenv("BUILTALREADY_NEEDS", str(need))
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: json.dumps(NOTHING))
     monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     result = pipeline.scan("fuzzy finder")
     fzf = next(a for a in result["candidates"] if a["name"] == "junegunn/fzf")
@@ -308,7 +310,7 @@ def test_with_the_model_the_sub_queries_also_use_need_texts_without_recursion(fi
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(catalog))
     monkeypatch.setenv("BUILTALREADY_NEEDS", str(need))
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: json.dumps(NOTHING))
     monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     sentence = "I want an interactive tool to pick files from a long list with fuzzy matching"
     asked: list[str] = []

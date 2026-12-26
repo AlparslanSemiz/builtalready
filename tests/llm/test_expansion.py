@@ -3,6 +3,7 @@ model again, an off-schema answer is rejected, without a model the list stays an
 written; queries go through the search, names only through the catalog (a made-up name is no
 candidate); a short query never reaches the model."""
 
+import json
 import os
 import time
 
@@ -12,6 +13,7 @@ from builtalready.cli import find
 from builtalready.infra import paths
 from builtalready.llm import calls, expansion
 from builtalready.search import one_query, pipeline
+from tests.fake_web import NOTHING
 from tests.llm.helpers import SENTENCE, SUGGESTION, candidate, counting, result
 from tests.platforms import POSIX_MODES
 
@@ -173,7 +175,7 @@ def test_sub_queries_never_reach_the_model_again(with_model, monkeypatch):
         one_query, "select_sources", lambda v, area=None: []
     )  # no network, no sources
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: '{"items": []}')
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: json.dumps(NOTHING))
     monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
     asked = []
 

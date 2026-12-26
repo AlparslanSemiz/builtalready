@@ -21,7 +21,7 @@ from typing import NamedTuple
 
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.texts.hub_text import safe_address
-from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
+from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_list
 from builtalready.sources.local import catalog
 
 MAX = 4 << 20  # bytes of a body
@@ -66,6 +66,8 @@ def items(text: str) -> list[str]:
     """RSS `item` or Atom `entry` chunks (at most `ITEM_MAX`, each at most `CHUNK_MAX`)."""
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", text, re.IGNORECASE):
         raise Unavailable("the feed carries a DTD or entity definition: not read")
+    if not re.search(r"<(?:rss|feed|rdf:RDF)[\s>]", text):
+        raise Unavailable("the answer is no feed")
     chunks = re.split(r"<(?:item|entry)[\s>]", text)[1:]
     return [chunk[:CHUNK_MAX] for chunk in chunks[:ITEM_MAX]]
 
@@ -146,8 +148,7 @@ def hn(days: int, now: datetime) -> FeedResult:
     last `days` days."""
     filter_expr = f"created_at_i>{int(now.timestamp()) - days * 86400},points>={HN_SCORE}"
     query = {"tags": "show_hn", "numericFilters": filter_expr, "hitsPerPage": HN_MAX}
-    hits = read_json(fetch(HN + urllib.parse.urlencode(query))).get("hits")
-    hits = hits[:HN_MAX] if isinstance(hits, list) else []
+    hits = read_list(fetch(HN + urllib.parse.urlencode(query)), "hits")[:HN_MAX]
     repos, outside = [], []
     for hit in (hit for hit in hits if isinstance(hit, dict)):
         match = FORGES.match(str(hit.get("url") or ""))

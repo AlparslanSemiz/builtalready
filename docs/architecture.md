@@ -51,10 +51,24 @@ Take `--starred` as the example:
 
 1. the option, and a check of its value: `cli/options.py`;
 2. a field of `SearchOptions` in `search/one_query.py`, filled in `cli/find.py`; every query of the search then has it;
-3. what it does: in `one_query.py` if it changes what is read. If it removes rows, do it in `pipeline.scan` before
-   `_check_against_the_need`, so the judge never names a hidden tool, and again before `_score_and_order`, which reads the
-   packages of the first rows. The web search keeps its finds apart, in `result["web"]["candidates"]`;
+3. what it does: in `one_query.py` if it changes what is read. If it hides tools, see below;
 4. the option in the README, a changelog line, and `cli/mcp_server.py` if agents need it.
+
+An option that **hides tools** by a measure (at most so many stars, say) cannot filter once: measures are renewed on the way, and
+some rows come late. Filter `result["candidates"]` in `search/pipeline.py`
+
+- before a model is asked: in `_judge` after `enrich.refresh`, and in `_check_relevance` before `relevance.sort`;
+- at the end, after `_score_and_order`: it reads rows that moved up live, so their measures may have changed.
+
+Two other places name tools: `_list_made_up_names` would list a hidden one as unverified (add its name to `known`), and the web
+finds in `result["web"]["candidates"]` have no measures, so filter them by the names of the hidden rows.
+
+### Adding a warning about a tool
+
+1. The rule: a line of `checks` in `core/quality.py quality_notes`. The terminal, the table and the JSON then show it. If it needs
+   a new fact from GitHub, take [these steps](json-output.md#adding-a-field-to-the-output) first.
+2. Its text in the row `quality_notes` of `docs/json-output.md`, and a changelog line.
+3. Each warning costs points, so it changes the order: measure before and after, see [evaluation.md](evaluation.md).
 
 ### Adding a package registry
 
@@ -152,9 +166,21 @@ tests set them with `monkeypatch` (see [testing.md](testing.md)).
 | `progress.PROGRESS` | `cli.find`, at a terminal | the process | progress lines are printed |
 | `homebrew._brew_index`, `remote_search.stars_of` and `dictionary` | the first call | the process | the index, your stars and the dictionary are read once |
 
+## The way of one GitHub read
+
+`remote_search.read_github` is the entry for the rest of the code. Each step answers itself or asks the next one:
+
+1. `disk_cache.once`: the same request goes out once per run (`github_batch.prefetch` puts many answers there with one request);
+2. `github_batch.persistent`: measures and READMEs of the last days, on disk;
+3. `disk_cache.github`: every answer on disk, only while an exam is replayed;
+4. `net.github`: the search quota, and a second try after a refusal;
+5. `net._github`: `gh`, or a keyless HTTPS request without it.
+
 ## Principles
 
-- **Nothing is made up.** Unknown values stay `?`. A failed source is named in the result and changes the exit code.
+- **Nothing is made up.** Unknown values stay `?`. A failed source is named in the result, and so is an answer in
+  another shape: "could not look" is never "none". If GitHub's search or a model query failed, the result is incomplete
+  (exit code 3); if no source answered, the exit code is 1.
 - **The model proposes, code decides.** Names are verified, quotes are checked, verdicts are computed.
 - **Budgets everywhere.** GitHub searches per need, time per model call, size per download, rows per file, and waits
   for GitHub's search quota (30 calls a minute per login, shared with every other process on it): a search waits at

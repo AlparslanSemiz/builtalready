@@ -11,6 +11,7 @@ import functools
 import urllib.parse
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
+from typing import Any
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
@@ -23,7 +24,7 @@ from builtalready.infra.disk_cache import github
 from builtalready.infra.errors import ERRORS, reason_of
 from builtalready.infra.files import read_toml
 from builtalready.infra.github_quota import USED_UP
-from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json
+from builtalready.infra.net import NotApplicable, Unavailable, fetch, read_json, read_list
 from builtalready.sources.github import github_batch, search_budget
 
 DICTIONARY = "dictionary.toml"
@@ -116,9 +117,14 @@ def _take_answer(
     try:
         if quota_exhausted(answer.exception()):
             search_budget.write("skipped", f"{variant_query} · allowance")
-        page = read_json(answer.result())
+        text = answer.result()
+        page, found = read_json(text), read_list(text, "items")
         search_budget.write("used", variant_query)
-        _add_page(variant_query, page, candidates, failures)
+        _add_page(variant_query, found, candidates, failures)
+        if page.get("incomplete_results") is True:  # GitHub could not finish the search
+            failures.append(
+                f"{variant_query}: GitHub reported an incomplete result (incomplete_results)"
+            )
     except NotApplicable:
         return  # GitHub did not accept this variant (422): not applicable, not missing
     except ERRORS as error:
@@ -128,18 +134,14 @@ def _take_answer(
 
 def _add_page(
     variant_query: str,
-    page: dict,
+    items: list[Any],
     candidates: dict[str, Candidate],
     failures: list[str],
 ) -> None:
-    """Add the repos of one search page to `candidates` and note what is missing in `failures`."""
-    good, broken = candidate_rows.repo_list(page.get("items", []))
+    """Add the repos of one search page to `candidates` and note malformed ones in `failures`."""
+    good, broken = candidate_rows.repo_list(items)
     if broken:  # the good items stay; the page is incomplete
         failures.append(f"{variant_query}: {broken} malformed items")
-    if page.get("incomplete_results") is True:  # GitHub could not finish the search
-        failures.append(
-            f"{variant_query}: GitHub reported an incomplete result (incomplete_results)"
-        )
     for rank, repo in good:
         candidate = candidates.setdefault(repo["name"].lower(), {**repo, "rrf": 0.0})
         candidate["rrf"] = candidate.get("rrf", 0.0) + ranking.rrf(rank)
@@ -169,12 +171,10 @@ def search_neighbors(query: str, topic: str) -> list[Candidate]:
     """Second round for a neighbor topic (`topic:<topic>`, by stars, with the language filter)."""
     _, language = search_terms.parse_terms(query, dictionary())
     github_query = f"topic:{topic}" + language_filter.github_qualifier(language)
-    found = read_json(
-        read_github(
-            "search/repositories", {"q": github_query, "per_page": GITHUB_MAX, "sort": "stars"}
-        )
+    text = read_github(
+        "search/repositories", {"q": github_query, "per_page": GITHUB_MAX, "sort": "stars"}
     )
-    good, _ = candidate_rows.repo_list(found.get("items", []))
+    good, _ = candidate_rows.repo_list(read_list(text, "items"))
     return [{**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in good]
 
 
@@ -185,7 +185,7 @@ def search_hn(query: str) -> list[Candidate]:
         {"query": " ".join(terms) or query, "tags": "story", "hitsPerPage": HN_MAX}
     )
     groups, candidates = search_terms.term_groups(query, dictionary()), []
-    for hit in read_json(read_https(address)).get("hits", []):
+    for hit in read_list(read_https(address), "hits"):
         if ranking.hn_fits(hit.get("title") or "", hit.get("url"), groups):
             candidate = linked_tools.candidate_from_link(hit["title"], hit["url"])
             candidate["hn"] = f"{hit.get('points', '?')} points"
@@ -201,7 +201,7 @@ def search_packages(query: str, record: str) -> list[Candidate]:
         if language not in (None, "javascript", "typescript"):
             return []
         address = f"https://registry.npmjs.org/-/v1/search?text={text}&size={PACKAGE_MAX}"
-        found = read_json(read_https(address)).get("objects", [])
+        found = read_list(read_https(address), "objects")
         candidates = [
             package_records.npm_candidate(package, github_urls.github_repo) for package in found
         ]
@@ -209,7 +209,7 @@ def search_packages(query: str, record: str) -> list[Candidate]:
         return []
     else:
         address = f"https://crates.io/api/v1/crates?q={text}&per_page={PACKAGE_MAX}"
-        found = read_json(read_https(address)).get("crates", [])
+        found = read_list(read_https(address), "crates")
         candidates = [
             package_records.crate_candidate(crate, github_urls.github_repo) for crate in found
         ]

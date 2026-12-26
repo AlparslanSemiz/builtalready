@@ -123,7 +123,7 @@ def test_neighbor_topics_come_from_relevant_candidates_and_skip_query_and_genera
     groups = search_terms.term_groups("secret scanner", DICTIONARY)
     candidates = [
         repo("o/a", 1, "secret scanner", topics=["secret-scanner", "leak-detection", "python"]),
-        repo("o/b", 1, "secret scanning", topics=["leak-detection", "python", "dlp"]),
+        repo("o/b", 1, "secret scanning", topics=["secret-scanner", "leak-detection", "dlp"]),
         repo("o/c", 1, "a game", topics=["dlp", "dlp"]),  # an unrelated candidate does not count
     ]
     assert ranking.neighbor_topics(candidates, groups, {"python"}) == ["leak-detection"]

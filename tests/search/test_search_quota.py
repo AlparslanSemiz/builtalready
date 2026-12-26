@@ -8,6 +8,7 @@ import pytest
 from builtalready.infra import net
 from builtalready.llm import expansion
 from builtalready.search import one_query, pipeline
+from tests.fake_web import NOTHING
 
 QUOTA_SENTENCE = (
     "I need a tool that checks markdown documents for broken tables and prose style problems "
@@ -35,7 +36,7 @@ def no_catalog(monkeypatch, tmp_path):
         return "# readme" if raw else json.dumps({"full_name": path[6:], "stargazers_count": 5})
 
     monkeypatch.setattr(net, "github", gh)
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *_a, **_k: "{}")
+    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *_a, **_k: json.dumps(NOTHING))
     return counter
 
 
