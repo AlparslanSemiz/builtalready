@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from builtalready.core import candidate_rows, quality
-from builtalready.core.need import language_filter
+from builtalready.core.need import language_filter, search_terms
 from builtalready.core.selection import ranking
 from builtalready.core.texts import package_records, readme_text
 from builtalready.infra.files import read_toml
@@ -57,7 +57,7 @@ def test_package_resolves_to_its_repository_and_merges_with_the_github_candidate
 
 
 def test_ranking_uses_relevance_and_maintenance_not_only_stars():
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     famous = repo("h/vault", 30000, "manage secrets", pushed_at="2026-12-01")
     correct = repo("g/leaks", 3000, "secret scanning for git", pushed_at="2026-12-01")
     archive = repo("e/old", 3000, "secret scanner", pushed_at="2019-01-01", archived=True)
@@ -69,14 +69,14 @@ def test_ranking_uses_relevance_and_maintenance_not_only_stars():
 
 
 def test_hn_needs_a_repository_link_and_a_term_in_the_title():
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     assert ranking.hn_fits("Show HN: a secret scanner", "https://github.com/a/b", groups)
     assert not ranking.hn_fits("Show HN: a secret scanner", "https://a.dev/blog", groups)
     assert not ranking.hn_fits("Show HN: my editor", "https://github.com/a/b", groups)
 
 
 def test_quality_notes_are_a_clear_penalty_not_elimination():
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     good = repo("o/a", 500, "secret scanner", pushed_at="2026-11-01")
     weak = repo("o/b", 5, "secret scanner", pushed_at="2023-01-01")
     good["license"], weak["license"] = "MIT", "NOASSERTION"
@@ -96,7 +96,7 @@ def test_relevance_is_relative_to_the_pool_so_a_common_tool_beats_an_extra_sourc
     """In a long sentence nobody has every term (relevance 0.5): between two equally relevant
     candidates, an established tool with 100k stars beats one with 5k stars seen in one more
     source."""
-    groups = ranking.term_groups("bundle frontend modules", DICTIONARY)
+    groups = search_terms.term_groups("bundle frontend modules", DICTIONARY)
     famous = repo("o/famous", 100_000, "frontend tooling", pushed_at="2026-11-01")
     few = repo("o/few", 5_000, "frontend kit", pushed_at="2026-11-01")
     famous["sources"], few["sources"] = ["github-search"], ["github-search", "npm"]
@@ -112,15 +112,15 @@ def test_relevance_is_relative_to_the_pool_so_a_common_tool_beats_an_extra_sourc
 def test_long_sentence_puts_strong_pairs_first_short_query_ignores_them():
     long = "web server that sits in front of apps and gets tls certificates"
     strong = [("tls", "certificates"), ("web", "front"), ("a", "b"), ("c", "d"), ("e", "f")]
-    queries = [q for q, _ in ranking.variants(long, DICTIONARY, strong=strong)]
+    queries = [q for q, _ in search_terms.variants(long, DICTIONARY, strong=strong)]
     assert queries[:4] == ["tls certificates", "web front", "a b", "c d"]  # at most half
     assert "e f" not in queries and "web server" in queries  # neighbor pairs stay too
-    short = [q for q, _ in ranking.variants("secret scanner", DICTIONARY, strong=strong)]
+    short = [q for q, _ in search_terms.variants("secret scanner", DICTIONARY, strong=strong)]
     assert "tls certificates" not in short
 
 
 def test_neighbor_topics_come_from_relevant_candidates_and_skip_query_and_general():
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     candidates = [
         repo("o/a", 1, "secret scanner", topics=["secret-scanner", "leak-detection", "python"]),
         repo("o/b", 1, "secret scanning", topics=["leak-detection", "python", "dlp"]),
@@ -130,7 +130,7 @@ def test_neighbor_topics_come_from_relevant_candidates_and_skip_query_and_genera
 
 
 def test_relevance_tolerates_plurals_and_suffixes():
-    groups = ranking.term_groups("dependency vulnerability scanner", DICTIONARY)
+    groups = search_terms.term_groups("dependency vulnerability scanner", DICTIONARY)
     audit = repo("p/audit", 10, "audits dependency trees for known vulnerabilities")
     assert ranking.relevance(audit, groups) == 2 / 3  # vulnerability ~ vulnerabilities
     readme = (
@@ -164,7 +164,7 @@ def _bare(**extra):
 
 def test_each_score_part_relevance_rrf_maintenance_archive_neighbor():
     """One case per score part: the score gap between two candidates that differ only in it."""
-    k = ranking.term_groups("secret scanner", DICTIONARY)
+    k = search_terms.term_groups("secret scanner", DICTIONARY)
 
     def score(**extra):
         return ranking.score(_bare(**extra), k, TODAY)
@@ -179,7 +179,7 @@ def test_each_score_part_relevance_rrf_maintenance_archive_neighbor():
 
 
 def test_equal_score_puts_more_stars_first():
-    k = ranking.term_groups("secret scanner", DICTIONARY)
+    k = search_terms.term_groups("secret scanner", DICTIONARY)
     few, many = (
         _bare(name=name, stars=y, monthly_downloads=10**12)
         for name, y in (("o/few", 10), ("o/many", 900))
@@ -194,7 +194,7 @@ def test_usage_cap_depends_on_ecosystem_and_relevance_treats_separators_as_space
     )
     assert ranking.usage(cargo) == pytest.approx(math.log10(1 + 10**6) / 7.5)
     assert ranking.usage(npm) == pytest.approx(math.log10(1 + 10**6) / 9.5)
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     assert ranking.relevance({"name": "o/secret_scanner"}, groups) == 1.0  # _ - / count as spaces
 
 
@@ -208,7 +208,7 @@ def test_usage_cap_depends_on_ecosystem_and_relevance_treats_separators_as_space
     ],
 )
 def test_github_link_that_is_not_a_repository_is_no_hn_candidate(link):
-    groups = ranking.term_groups("secret scanner", DICTIONARY)
+    groups = search_terms.term_groups("secret scanner", DICTIONARY)
     assert not ranking.hn_fits("Show HN: a secret scanner", link, groups)
     assert ranking.hn_fits("Show HN: a secret scanner", "https://github.com/a/b/", groups)
 
@@ -249,13 +249,15 @@ def test_dead_candidate_moves_behind_ten_live_ones_without_elimination():
 def test_javascript_filter_keeps_typescript_but_not_the_other_way_round():
     """A JavaScript library is often written in TypeScript; a TypeScript one is not JavaScript."""
     dictionary = read_toml("dictionary.toml")
-    language = ranking.parse_terms("scroll snap javascript", dictionary)[1]
+    language = search_terms.parse_terms("scroll snap javascript", dictionary)[1]
     assert language == "javascript"
     assert language_filter.kept(language) == ["javascript", "typescript"]
     assert language_filter.kept("typescript") == ["typescript"]
     both = " language:javascript language:typescript"
-    assert all(q.endswith(both) for q, _ in ranking.variants("scroll snap javascript", dictionary))
-    for query, _ in ranking.variants("scroll snap typescript", dictionary):
+    assert all(
+        q.endswith(both) for q, _ in search_terms.variants("scroll snap javascript", dictionary)
+    )
+    for query, _ in search_terms.variants("scroll snap typescript", dictionary):
         assert query.endswith(" language:typescript") and "javascript" not in query
 
 

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from builtalready.cli import find
-from builtalready.core.selection import ranking
+from builtalready.core.need import search_terms
 from builtalready.search import one_query, pipeline
 from builtalready.sources import remote_search
 from builtalready.sources.github import search_budget
@@ -32,7 +32,12 @@ def test_shares(monkeypatch):
 
 
 def test_select_drops_the_end_of_the_list():
-    v = [("a b", None), ("a b" + ranking.README, "stars"), ("topic:a-b", "stars"), ("a", "stars")]
+    v = [
+        ("a b", None),
+        ("a b" + search_terms.README, "stars"),
+        ("topic:a-b", "stars"),
+        ("a", "stars"),
+    ]
     assert search_budget.select(v, 2) == (v[:2], v[2:]) and search_budget.select(v, 9) == (v, [])
 
 
@@ -46,7 +51,7 @@ def test_github_search_stays_within_the_budget_and_records_the_skipped(monkeypat
     monkeypatch.setattr(remote_search, "github", fake)
     with search_budget.record() as record:
         remote_search.search_github(SENTENCE)
-    full = ranking.variants(SENTENCE, remote_search.dictionary())
+    full = search_terms.variants(SENTENCE, remote_search.dictionary())
     assert len(wanted) == search_budget.shares(8)[0] < len(full)
     assert sorted(record["used"]) == sorted(wanted)  # concurrent: the order is free
     assert len(record["skipped"]) == len(full) - len(wanted)

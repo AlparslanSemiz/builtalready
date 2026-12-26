@@ -289,3 +289,11 @@ def test_a_topic_that_the_first_candidates_share_is_searched_too(web):
     web.answer = lambda url: {"items": repos} if "/search/" in url else None
     result = pipeline.scan(NEED, model=False)
     assert result["neighbors"] == ["pdf-splitting"] and "neighbor" in result["sources_checked"]
+
+
+def test_a_list_whose_address_is_no_repository_is_named_and_not_read(monkeypatch, recorded_network):
+    source = {"name": "my-list", "url": "https://example.com/list", "scanner": "list"}
+    monkeypatch.setattr(one_query, "select_sources", lambda *_: [source])
+    result = pipeline.scan(QUERY, model=False)
+    assert "not a GitHub repository" in result["unavailable"]["my-list"]
+    assert not any("None" in path for path in recorded_network)

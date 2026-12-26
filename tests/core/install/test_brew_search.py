@@ -7,6 +7,7 @@ import pytest
 from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search
 from builtalready.core.install.brew_search import BrewRecord
+from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 
 DICTIONARY = {"filler": ["a", "for"], "languages": {}, "synonyms": {}}
@@ -48,7 +49,7 @@ def test_brew_record_resolves_its_repository_and_reads_the_install_count():
 def test_selective_term_outweighs_a_general_term():
     """In a long sentence a rare term (container) weighs more than a common one (application):
     records with only the general term do not pass the threshold."""
-    groups = ranking.term_groups("application vulnerabilities container image", DICTIONARY)
+    groups = search_terms.term_groups("application vulnerabilities container image", DICTIONARY)
     found = [k.name for _, k in brew_search.search_local(records(), groups)]
     assert found == ["scan"]
 
@@ -56,7 +57,7 @@ def test_selective_term_outweighs_a_general_term():
 def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_description():
     """An established tool with a weak description ("source code") gains relevance from the
     Homebrew description."""
-    groups = ranking.term_groups("terminal multiplexer", DICTIONARY)
+    groups = search_terms.term_groups("terminal multiplexer", DICTIONARY)
     (_, record), *_ = brew_search.search_local(records(), groups)
     github = {"full_name": "tmux/tmux", "description": "tmux source code", "topics": []}
     candidates = {}
@@ -75,7 +76,8 @@ def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_descript
 
 def _search(records, query):
     return [
-        k.name for _, k in brew_search.search_local(records, ranking.term_groups(query, DICTIONARY))
+        k.name
+        for _, k in brew_search.search_local(records, search_terms.term_groups(query, DICTIONARY))
     ]
 
 

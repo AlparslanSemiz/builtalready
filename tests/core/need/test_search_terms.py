@@ -3,6 +3,7 @@
 import pytest
 
 from builtalready.core import word_match
+from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 from builtalready.infra.files import read_toml
 
@@ -14,7 +15,7 @@ DICTIONARY = {
 
 
 def test_variants_have_language_filter_synonyms_topics_and_a_limit():
-    assert ranking.variants("secret scanner", DICTIONARY) == [
+    assert search_terms.variants("secret scanner", DICTIONARY) == [
         ("secret scanner", None),
         ("secret scanning", None),
         ("secret scanner in:name,description,readme", "stars"),  # README too, for two terms
@@ -23,18 +24,18 @@ def test_variants_have_language_filter_synonyms_topics_and_a_limit():
         ("topic:secret", "stars"),
         ("topic:scanner", "stars"),
     ]
-    endpoint = ranking.variants("issue to pr agent python", DICTIONARY)
+    endpoint = search_terms.variants("issue to pr agent python", DICTIONARY)
     assert endpoint[:2] == [
         ("issue pr agent language:python", None),
         ("issue pull request agent language:python", None),
     ]
     assert ("issue agent language:python", "stars") in endpoint  # every pair for three terms
-    assert len(ranking.variants("a b c d e f g h", DICTIONARY, max_=4)) == 4
-    long = ranking.variants("record terminal sessions share", DICTIONARY)
+    assert len(search_terms.variants("a b c d e f g h", DICTIONARY, max_=4)) == 4
+    long = search_terms.variants("record terminal sessions share", DICTIONARY)
     assert ("record terminal sessions share", None) in long  # all terms as they are
     assert ("record terminal session share", None) in long  # singular when there is no synonym
     assert ("terminal session", "stars") in long  # the singular form in pairs too
-    assert ranking.variants("a tool to", DICTIONARY) == []
+    assert search_terms.variants("a tool to", DICTIONARY) == []
 
 
 def test_long_sentence_drops_filler_and_puts_neighbor_pairs_first():
@@ -45,13 +46,13 @@ def test_long_sentence_drops_filler_and_puts_neighbor_pairs_first():
         "filler": ["is", "there", "an", "existing", "tool", "that", "check", "in", "a", "my"]
     }
     sentence = "Is there an existing tool that checks known vulnerabilities in a container image?"
-    assert ranking.parse_terms(sentence, dictionary)[0] == [
+    assert search_terms.parse_terms(sentence, dictionary)[0] == [
         "known",
         "vulnerabilities",
         "container",
         "image",
     ]
-    long = ranking.variants(sentence.replace("image", "image layers my searches"), dictionary)
+    long = search_terms.variants(sentence.replace("image", "image layers my searches"), dictionary)
     assert [q for q, _ in long[:4]] == [  # long sentence: originals of all neighbor pairs first
         "known vulnerabilities",
         "vulnerabilities container",
@@ -69,8 +70,11 @@ def test_pairs_search_the_original_form_of_names():
         ("postgres backup", "postgres backup"),
         ("jenkins pipeline linter", "jenkins pipeline"),
     ]:
-        assert (pair, "stars") in ranking.variants(query, DICTIONARY), query
-    assert ranking.singular("searches") == "search" and ranking.singular("process") == "process"
+        assert (pair, "stars") in search_terms.variants(query, DICTIONARY), query
+    assert (
+        search_terms.singular("searches") == "search"
+        and search_terms.singular("process") == "process"
+    )
 
 
 def test_rough_root_does_not_get_too_short():
@@ -100,11 +104,11 @@ def test_names_are_no_adverbs_and_phrases_are_one_term(query, terms):
     """Queries of real agents: "Calendly" was dropped as an adverb, and "open source" as two words
     brought the most starred repositories of GitHub."""
     dictionary = read_toml("dictionary.toml")
-    assert ranking.parse_terms(query, dictionary)[0] == terms
+    assert search_terms.parse_terms(query, dictionary)[0] == terms
 
 
 def test_a_hyphen_in_the_query_matches_text_with_and_without_it():
-    groups = ranking.term_groups("self-hosted wiki", read_toml("dictionary.toml"))
+    groups = search_terms.term_groups("self-hosted wiki", read_toml("dictionary.toml"))
     for text in ("a self-hosted wiki", "Self hosted wiki", "wiki selfhosted"):
         assert ranking.relevance({"name": "o/a", "text": text}, groups) == 1
 
@@ -113,7 +117,7 @@ def test_turkish_capital_dotted_i_does_not_break_search_terms():
     """'\u0130zmir' does not become 'zmir' (the U+0307 that lower() adds is dropped); I does not
     become dotless (API, CLI stay)."""
     dictionary = {"filler": [], "languages": {}, "synonyms": {}}
-    assert ranking.parse_terms("İzmir hava DURUMU CLI API", dictionary)[0] == [
+    assert search_terms.parse_terms("İzmir hava DURUMU CLI API", dictionary)[0] == [
         "izmir",
         "hava",
         "durumu",
@@ -126,4 +130,4 @@ def test_turkish_capital_dotted_i_does_not_break_search_terms():
 
 def test_singular_leaves_words_of_four_letters_or_less():
     words = ("apis", "logs", "bus", "tools")
-    assert [ranking.singular(s) for s in words] == ["apis", "logs", "bus", "tool"]
+    assert [search_terms.singular(s) for s in words] == ["apis", "logs", "bus", "tool"]

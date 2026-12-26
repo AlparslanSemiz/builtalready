@@ -210,3 +210,12 @@ def test_runs_with_and_without_a_model_step_are_not_compared(env, monkeypatch, c
     capsys.readouterr()
     exam.execute(env / "s.toml", fake_scan([]))
     assert "ran under other conditions (experiment): not comparable" in capsys.readouterr().out
+
+
+def test_runs_with_different_embedding_indexes_have_different_conditions(tmp_path, monkeypatch):
+    monkeypatch.setenv("BUILTALREADY_EMBEDDINGS", str(tmp_path))
+    assert exam._conditions(exam.Settings())["embeddings"] == "off"
+    (tmp_path / "p-0000.npz").write_bytes(b"one")
+    first = exam._conditions(exam.Settings())["embeddings"]
+    (tmp_path / "p-0000.npz").write_bytes(b"two")
+    assert first["parts"] == 1 and exam._conditions(exam.Settings())["embeddings"] != first

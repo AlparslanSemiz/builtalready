@@ -14,16 +14,11 @@ from datetime import date
 
 from builtalready.core.candidate import Candidate, TextRow
 from builtalready.core.candidate_rows import fill
-from builtalready.core.need import search_terms
 from builtalready.core.need.search_terms import Groups
 from builtalready.core.quality import last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
+from builtalready.core.texts.github_urls import repo_name
 from builtalready.core.word_match import matched
-
-# the tests still take these names from here; everything else uses `search_terms`
-README = search_terms.README
-parse_terms, singular = search_terms.parse_terms, search_terms.singular
-term_groups, variants = search_terms.term_groups, search_terms.variants
 
 
 def relevance(candidate: TextRow, term_groups: Groups) -> float:
@@ -192,7 +187,6 @@ def demote_dead(candidates: Sequence[Candidate], today: date) -> list[Candidate]
 
 def hn_fits(title: str, link: str | None, term_groups: Groups) -> bool:
     """Tell whether an HN result is a candidate: a GitHub repository link, a query term in title."""
-    repo_link = re.fullmatch(r"https?://github\.com/[\w.-]+/[\w.-]+/?", link or "")
-    return bool(repo_link) and any(
+    return bool(repo_name(link or "")) and any(
         matched([term], title) for group in term_groups for term in group
     )

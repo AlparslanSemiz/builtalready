@@ -30,7 +30,7 @@ from builtalready.eval.gold_queries import measurement_report, model_state, mode
 from builtalready.infra import disk_cache, errors, json_schema, jsonl, paths
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.process import ProcessError, run
-from builtalready.sources.local import catalog, hub_index, needs
+from builtalready.sources.local import catalog, embeddings, hub_index, needs
 
 GOLDEN = "golden_queries.toml"
 # Variables that change what a search does: part of the run conditions, so that only like runs
@@ -211,6 +211,14 @@ def measure(
     return measurements, len(unmeasured)
 
 
+def _embeddings_signature() -> dict[str, Any] | str:
+    """Return the number of index parts and the signature of the last one: enough to tell two
+    indexes apart without reading gigabytes."""
+    if not (parts := embeddings.parts(embeddings.embeddings_path())):
+        return "off"
+    return {"parts": len(parts), "last": history.file_signature(parts[-1])}
+
+
 def _conditions(options: Settings) -> dict[str, Any]:
     """Return the experiment conditions; two runs that do not match are not compared."""
     return {
@@ -224,6 +232,7 @@ def _conditions(options: Settings) -> dict[str, Any]:
         ),  # fresh catalog of the small-tool channel
         "need": history.file_signature(needs.needs_path()),
         "hubs": history.file_signature(hub_index.index_path()) if hub_index.is_enabled() else "off",
+        "embeddings": _embeddings_signature(),
         "channel": "index only" if options.index_only else "product",
         "experiment": {
             name: value for name, value in sorted(os.environ.items()) if name in EXPERIMENT

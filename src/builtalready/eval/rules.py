@@ -34,6 +34,7 @@ CONDITION = (  # two runs that differ in any of these are not compared
     "fresh",
     "need",
     "hubs",
+    "embeddings",
     "channel",
     "experiment",
     "suggestion_family",

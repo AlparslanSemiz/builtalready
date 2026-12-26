@@ -63,7 +63,9 @@ def search_source(
         if note:  # key with "/": a note, not "unavailable" in the measurement (stale cache)
             unavailable[f"{source['name']}/cache"] = note
         return candidates
-    path = f"repos/{github_urls.repo_name(source['url'])}/readme"
+    if not (name := github_urls.repo_name(source["url"])):
+        raise Unavailable(f"the address of the list is not a GitHub repository: {source['url']}")
+    path = f"repos/{name}/readme"
     return search_list(once(repr(("list", path)), lambda: github(path, raw=True)), query)
 
 
