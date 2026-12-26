@@ -17,7 +17,7 @@ flowchart TD
     llm["<b>llm</b><br>model families, query expansion, spec, web search, judge"]
     sources["<b>sources</b><br>GitHub, registries, catalog, hub index, enrichment"]
     infra["<b>infra</b><br>network, processes, sandbox, cache, paths, schemas"]
-    core["<b>core</b><br>pure rules: parsing, ranking, spec, evidence, verdict, rendering"]
+    core["<b>core</b><br>pure rules: rows, ranking, conditions, evidence, verdict, output"]
     cli --> eval & builders & news
     eval & builders & news --> search --> llm --> sources --> infra --> core
 ```
@@ -27,7 +27,8 @@ network, files, processes or clock. That makes the rules fast to test and easy t
 
 ## Where to change what
 
-Start with `search/pipeline.py`: it is the list of steps of a search. From there:
+Start with `search/pipeline.py`: it is the list of steps of a search. The two structures that every step reads and fills are
+`core/candidate.py` (one tool) and `core/result.py` (the whole answer); both explain every field. From there:
 
 | You want to change | Look in |
 |---|---|
