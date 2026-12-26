@@ -158,39 +158,59 @@ def test_at_start_old_partial_and_over_cap_records_are_deleted(tmp_path, monkeyp
     assert sorted(p.name for p in directory.iterdir()) == [".write-running.tmp", "b.txt", "c.txt"]
 
 
-def test_github_cache_does_not_follow_links_and_does_not_store_errors(tmp_path, monkeypatch):
-    call = []
+@pytest.fixture
+def requests(monkeypatch):
+    """A fake `net.github` under the disk cache: the paths it was asked; "broken" fails."""
+    asked = []
 
     def github(path, param=None, raw=False):
-        call.append(path)
+        asked.append(path)
         if path == "broken":
             raise Unavailable("no network")
         return json.dumps([path, param, raw])
 
     monkeypatch.setattr(net, "github", github)
+    return asked
+
+
+def test_a_cached_github_answer_comes_from_disk_the_second_time(tmp_path, requests):
     with disk_cache.enabled(tmp_path / "gh") as counter:
-        assert (
-            disk_cache.github("a", {"q": 1})
-            == disk_cache.github("a", {"q": 1})
-            == json.dumps(["a", {"q": 1}, False])
-        )
+        first, second = (disk_cache.github("a", {"q": 1}) for _ in range(2))
+    assert first == second == json.dumps(["a", {"q": 1}, False])
+    assert requests == ["a"] and counter["disk"] == 1
+
+
+def test_a_github_error_is_not_stored(tmp_path, requests):
+    with disk_cache.enabled(tmp_path / "gh"):
         for _ in range(2):
             with pytest.raises(Unavailable):
                 disk_cache.github("broken")
+    assert requests == ["broken", "broken"] and not list(tmp_path.glob("gh/*"))
+
+
+def test_a_link_in_place_of_a_github_record_is_not_followed(tmp_path, requests):
+    with disk_cache.enabled(tmp_path / "gh"):
+        disk_cache.github("a")
         (record,) = (tmp_path / "gh").iterdir()
-        (fake := tmp_path / "fake").write_text('"FAKE"', encoding="utf-8")
+        (other := tmp_path / "other").write_text('"FAKE"', encoding="utf-8")
         record.unlink()
-        record.symlink_to(fake)
-        assert disk_cache.github("a", {"q": 1}) != '"FAKE"'
-    assert call == ["a", "broken", "broken", "a"] and counter["disk"] == 1
+        record.symlink_to(other)
+        assert disk_cache.github("a") == json.dumps(["a", None, False])
+    assert requests == ["a", "a"]
+
+
+def test_a_github_cache_directory_that_cannot_be_made_is_counted_and_not_fatal(tmp_path, requests):
     (tmp_path / "file").write_text("", encoding="utf-8")
-    with disk_cache.enabled(
-        tmp_path / "file" / "sub"
-    ) as counter:  # the directory cannot be created: not fatal
+    with disk_cache.enabled(tmp_path / "file" / "sub") as counter:
         assert disk_cache.github("b") == json.dumps(["b", None, False])
-        assert counter["unwritable"] == 1
-    disk_cache.github("a", {"q": 1})  # outside the block the cache is off: to the network again
-    assert call[-1] == "a" and len(call) == 6
+    assert counter["unwritable"] == 1
+
+
+def test_outside_its_block_the_github_disk_cache_is_off(tmp_path, requests):
+    with disk_cache.enabled(tmp_path / "gh"):
+        disk_cache.github("a")
+    disk_cache.github("a")
+    assert requests == ["a", "a"]
 
 
 def test_github_cache_keeps_a_record_per_parameters_and_refreshes_a_stale_one(

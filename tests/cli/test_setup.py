@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 from builtalready import __main__
 from builtalready.__main__ import route
@@ -127,6 +128,7 @@ def test_status_reports_missing_and_existing_files(tmp_path, monkeypatch, capsys
     setup.status([])
     out = capsys.readouterr().out
     assert "builtalready setup" in out and "missing" in out
+    assert "access: gh: logged in" in out
 
 
 def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeypatch):
@@ -135,3 +137,13 @@ def test_status_asks_gh_through_the_adapter_that_turns_its_telemetry_off(monkeyp
     monkeypatch.setattr(setup.github_cli, "gh", lambda *args, **_: asked.append(args))
     assert setup._access()["gh"] == "logged in"
     assert asked == [("auth", "status")]
+
+
+def test_setup_runs_every_step_whose_package_is_installed(monkeypatch, capsys):
+    monkeypatch.setattr(setup.importlib.util, "find_spec", str)
+    builder = MagicMock()
+    monkeypatch.setattr(setup.importlib, "import_module", lambda _name: builder)
+    monkeypatch.setattr(setup, "plan", lambda *_: list(setup.STEPS))
+    setup.setup([])
+    out = capsys.readouterr().out
+    assert out.count(" done (") == len(setup.STEPS), out

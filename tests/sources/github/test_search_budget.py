@@ -107,3 +107,11 @@ def test_a_short_query_with_the_model_shares_the_budget_with_the_sub_queries(
                       search_budget.shares(search_budget.BUDGET)[0]]  # fmt: skip
     # back to the full budget after the block
     assert search_budget.variant_share("find duplicate files", 3) == search_budget.BUDGET
+
+
+def test_the_skipped_searches_of_the_open_record_are_counted():
+    assert search_budget.skipped_count() == 0
+    with search_budget.record():
+        search_budget.write("skipped", "a · budget")
+        search_budget.write("used", "b")
+        assert search_budget.skipped_count() == 1

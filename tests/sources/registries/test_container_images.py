@@ -25,7 +25,7 @@ from builtalready.sources.registries import (
     package_names,
 )
 
-RECORDED = Path(__file__).parents[1] / "data" / "images" / "registries.json"
+RECORDED = Path(__file__).parents[2] / "data" / "images" / "registries.json"
 ANSWERS = json.loads(RECORDED.read_text(encoding="utf-8"))
 TOKEN = ANSWERS["ghcr_token"]["token"]
 HUB = "https://hub.docker.com/v2/repositories"

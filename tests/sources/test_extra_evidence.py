@@ -13,8 +13,8 @@ from builtalready.llm import judge
 from builtalready.sources import enrich, extra_evidence
 from builtalready.sources.github import github_batch
 from builtalready.sources.local import hub_index
+from tests.fake_gh import node
 from tests.llm.test_judge import result
-from tests.sources.test_speed import node
 
 PAGE = """<html><head><title>Wiki</title><style>.x{}</style>
 <meta name="description" content="A simple wiki engine."></head><body><nav>Pricing</nav>

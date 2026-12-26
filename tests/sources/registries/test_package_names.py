@@ -18,7 +18,7 @@ from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import deps_dev, homebrew, package_names
 
 DEPS = "https://api.deps.dev/v3/systems"
-RECORDED = Path(__file__).parents[1] / "data" / "registries" / "hex_pub.json"
+RECORDED = Path(__file__).parents[2] / "data" / "registries" / "hex_pub.json"
 HEX_PUB = json.loads(RECORDED.read_text(encoding="utf-8"))  # trimmed answers of hex.pm and pub.dev
 TODAY = date(2026, 12, 18)
 MIX = "def project do\n  [\n    app: :{},\n    version: @version,"  # as `mix new` writes it

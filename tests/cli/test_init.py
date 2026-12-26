@@ -6,10 +6,17 @@ import pytest
 
 from builtalready.cli import init
 from builtalready.core.agent import project_hooks
+from tests.conftest import stops
 from tests.platforms import WINDOWS
 
-OURS = json.loads(init.packaged("hooks.json"))["hooks"]
-SESSION = OURS["SessionStart"][0]["hooks"][0]["command"]
+
+def _ours() -> dict:
+    """Our hooks, read when a test asks: a missing packaged file fails tests, not collection."""
+    return json.loads(init.packaged("hooks.json"))["hooks"]
+
+
+def _session() -> str:
+    return _ours()["SessionStart"][0]["hooks"][0]["command"]
 
 
 def _commands(settings, event):
@@ -24,7 +31,7 @@ def _run(folder, capsys):
 def test_a_fresh_folder_gets_the_skill_and_every_hook(tmp_path, capsys):
     out = _run(tmp_path, capsys)
     assert (tmp_path / init.SKILL).read_bytes() == init.packaged("SKILL.md")
-    assert json.loads((tmp_path / init.SETTINGS).read_text()) == {"hooks": OURS}
+    assert json.loads((tmp_path / init.SETTINGS).read_text()) == {"hooks": _ours()}
     assert out.count(": created") == 2
 
 
@@ -43,8 +50,8 @@ def test_other_keys_and_hooks_stay_and_ours_are_added_once(tmp_path, capsys):
     assert list(result) == ["permissions", "hooks", "model"]
     assert result["permissions"] == settings["permissions"]
     assert result["hooks"]["PreToolUse"] == settings["hooks"]["PreToolUse"]
-    assert _commands(result, "Stop") == ["make lint", *_commands({"hooks": OURS}, "Stop")]
-    assert _commands(result, "SessionStart") == [SESSION]
+    assert _commands(result, "Stop") == ["make lint", *_commands({"hooks": _ours()}, "Stop")]
+    assert _commands(result, "SessionStart") == [_session()]
 
 
 def test_a_second_run_changes_nothing_and_says_so(tmp_path, capsys):
@@ -69,7 +76,7 @@ def test_an_older_text_of_ours_is_replaced_in_its_place(tmp_path, capsys, monkey
     (tmp_path / init.SETTINGS).write_text(json.dumps(settings))
     out = _run(tmp_path, capsys)
     assert (tmp_path / init.SKILL).read_bytes() == init.packaged("SKILL.md")
-    assert json.loads((tmp_path / init.SETTINGS).read_text()) == {"hooks": OURS}
+    assert json.loads((tmp_path / init.SETTINGS).read_text()) == {"hooks": _ours()}
     assert "updated the SessionStart hook, updated the Stop hook" in out
 
 
@@ -98,8 +105,8 @@ def test_a_hook_of_the_user_that_names_builtalready_stays_and_ours_is_added(tmp_
     (tmp_path / init.SETTINGS).write_text(json.dumps(settings))
     _run(tmp_path, capsys)
     result = json.loads((tmp_path / init.SETTINGS).read_text())
-    assert _commands(result, "SessionStart") == [mine[0], SESSION]
-    assert _commands(result, "Stop") == [mine[1], *_commands({"hooks": OURS}, "Stop")]
+    assert _commands(result, "SessionStart") == [mine[0], _session()]
+    assert _commands(result, "Stop") == [mine[1], *_commands({"hooks": _ours()}, "Stop")]
 
 
 @pytest.mark.parametrize("variable", ["HOME", "CLAUDE_CONFIG_DIR"])
@@ -156,7 +163,7 @@ def test_a_missing_packaged_file_is_named(tmp_path, capsys, monkeypatch):
 
 
 def test_further_copies_of_ours_go_but_a_group_with_a_matcher_stays(tmp_path, capsys):
-    stop = OURS["Stop"][0]["hooks"][0]
+    stop = _ours()["Stop"][0]["hooks"][0]
     make = {"type": "command", "command": "make"}
     stops = [
         {"hooks": [dict(stop)]},
@@ -178,4 +185,10 @@ def test_a_hook_whose_command_is_not_text_stays(tmp_path, capsys):
     _run(tmp_path, capsys)
     result = json.loads((tmp_path / init.SETTINGS).read_text())
     assert result["hooks"]["Stop"][0] == {"hooks": [odd]}
-    assert _commands(result, "SessionStart") == [SESSION]
+    assert _commands(result, "SessionStart") == [_session()]
+
+
+def test_a_folder_where_the_settings_belong_is_named_with_the_reason(tmp_path, capsys):
+    (tmp_path / init.SETTINGS).mkdir(parents=True)
+    with stops(capsys, "settings.json cannot be read (not a regular file)"):
+        _run(tmp_path, capsys)

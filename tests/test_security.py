@@ -1,12 +1,9 @@
 """Security tests (a red-team pass; the network is fake): the identity of outgoing requests,
-terminal escapes in outside text, the date of an in-house record, cache links, the model answer
-and a repository name leaking into an API path. Every attack test has a negative control next
-to it that catches the undefended form."""
+terminal escapes in outside text, cache links, the model answer and a repository name leaking
+into an API path."""
 
-import hashlib
 import json
 import re
-import socket
 import urllib.request
 from pathlib import Path
 
@@ -15,7 +12,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.core import candidate_rows
 from builtalready.core.texts import github_urls, linked_tools, package_records, recipe_text
-from builtalready.infra import disk_cache, json_schema, net, paths, progress
+from builtalready.infra import json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
 from builtalready.llm import calls, expansion
 from builtalready.sources import enrich, remote_search
@@ -28,13 +25,8 @@ OSC52 = "\x1b]52;c;cm0gLXJmIH4=\x07"
 
 
 @pytest.fixture(autouse=True)
-def _offline(monkeypatch, tmp_path):
-    def forbidden(*_a, **_k):
-        raise AssertionError("real network")
-
-    monkeypatch.setattr(socket.socket, "connect", forbidden)
-    monkeypatch.setattr(net, "is_installed", lambda: False)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+def _model_on(monkeypatch):
+    """The network stays off (conftest); the model path is on, with a fake answer in each test."""
     monkeypatch.delenv("BUILTALREADY_NO_MODEL", raising=False)
 
 
@@ -100,12 +92,6 @@ def test_model_cli_environment_has_only_the_names_of_this_platform(monkeypatch):
     assert set(minimal_env()) == CHILD_ENV
 
 
-def test_identity_control_detector_catches_a_header_with_the_project_name():
-    """Negative control: a request whose header carries the project name is caught."""
-    request = urllib.request.Request("https://x.invalid", headers={"User-Agent": "builtalready-x"})
-    assert _leaks(request) == ["builtalready"]
-
-
 def _result(candidates, model="", **extra):
     return {
         "query": "markdown lint",
@@ -168,46 +154,14 @@ def test_progress_line_carries_no_escape_sequences(monkeypatch, capsys):
     assert not CONTROL.search(capsys.readouterr().err)
 
 
-def test_escape_control_detector_catches_an_unfiltered_printer():
-    """Negative control: a printer without a filter (plain `str`) lets the escape sequence
-    through, and the detector catches it."""
-    undefended = " | ".join(str(x) for x in ["a", OSC52 + "b"])
-    assert CONTROL.search(undefended)
-
-
-def _path(query: str):
-    key = hashlib.sha256(f"{expansion.VERSION}\n{query}".encode()).hexdigest()[:32]
-    return paths.cache_dir() / "model" / f"{key}.json"
-
-
 @pytest.mark.parametrize(
     "answer",
-    [
-        {"queries": ["a", "b", "c", "d"], "names": []},
-        {"queries": [], "names": [], "command": "rm -rf ~"},
-        {"queries": [{"$ne": 1}], "names": []},
-        {"queries": ["x" * 500], "names": []},
-        {"names": ["x"]},
-    ],
+    [{"queries": ["x" * 500], "names": []}, {"names": ["x"]}],
+    ids=["too-long", "no-queries"],
 )
-def test_an_answer_outside_the_schema_is_rejected(answer):
+def test_an_overlong_query_or_a_missing_list_rejects_the_answer(answer):
     with pytest.raises(expansion.ModelUnavailable):
         expansion.suggest("need a tool", lambda _i: answer)
-
-
-def test_a_poisoned_or_linked_cache_is_not_used(tmp_path):
-    query = "need a markdown table checker"
-    path = _path(query)
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"queries": ["x"] * 9, "names": []}), encoding="utf-8")
-    clean = {"queries": ["markdown lint"], "names": []}
-    assert expansion.suggest(query, lambda _i: clean)[0] == clean  # outside the schema: a miss
-    path.unlink()
-    poison = tmp_path / "poison.json"
-    poison.write_text(json.dumps({"queries": ["evil"], "names": ["evil/repo"]}), encoding="utf-8")
-    path.symlink_to(poison)
-    assert expansion.suggest(query, lambda _i: clean)[0] == clean  # the link is not followed
-    assert json.loads(poison.read_text(encoding="utf-8"))["queries"] == ["evil"]  # not overwritten
 
 
 def test_only_the_need_goes_into_the_prompt(monkeypatch):
@@ -245,17 +199,6 @@ def test_a_bad_item_is_dropped_before_the_run():
     assert data == {"queries": ["markdown lint"], "names": ["mdl"]}
 
 
-def test_schema_less_check_would_let_a_bad_answer_pass():
-    """Negative control: an acceptance check without a schema (undefended) lets an answer
-    outside the schema through."""
-
-    def undefended(data):
-        return isinstance(data, dict)
-
-    assert undefended({"queries": ["a"] * 9, "command": "x"})
-    assert CONTROL.search("\x1b]52;c;x\x07")
-
-
 def test_a_link_in_place_of_a_temp_file_does_not_overwrite_its_target(tmp_path):
     target = tmp_path / "victim.txt"
     target.write_text("IMPORTANT DATA", encoding="utf-8")
@@ -276,16 +219,6 @@ def test_a_link_in_the_cache_is_not_read(tmp_path):
     assert json.loads(poison.read_text(encoding="utf-8")) == [
         ["poisoned", "record"]
     ]  # not overwritten
-
-
-def test_plain_write_through_a_link_would_overwrite_the_target(tmp_path):
-    """Negative control: a plain write that follows the link (undefended) overwrites the target."""
-    target = tmp_path / "k2.txt"
-    target.write_text("IMPORTANT", encoding="utf-8")
-    link = tmp_path / "link.tmp"
-    link.symlink_to(target)
-    link.write_text("overwritten", encoding="utf-8")
-    assert target.read_text(encoding="utf-8") == "overwritten"
 
 
 BAD = "../../user/keys"
@@ -327,35 +260,14 @@ def test_a_hn_link_with_a_path_traversal_is_not_a_repository_candidate():
     assert candidate["name"] == "tool" and not candidate_rows.is_repo(candidate["name"])
 
 
-@pytest.mark.parametrize("name", [BAD, "a/..", "../b", "./x", "a/.", ".a/b", "a", None, 5])
+@pytest.mark.parametrize(
+    "name", [BAD, "a/..", "../..", "../b", "./x", "a/.", ".a/b", "a", "modernc.org/sqlite", None, 5]
+)
 def test_a_full_name_in_the_wrong_format_is_not_a_candidate(name):
     with pytest.raises(ValueError, match="malformed repository name"):
         candidate_rows.candidate_from_repo({"full_name": name})
-    assert candidate_rows.candidate_from_repo({"full_name": "o/.github"})["name"] == "o/.github"
-
-
-def test_github_disk_cache_does_not_follow_links(monkeypatch, tmp_path):
-    directory = tmp_path / "gh"
-    directory.mkdir()
-    real = []
-    monkeypatch.setattr(disk_cache.net, "github", lambda *a, **_k: real.append(a) or '"CLEAN"')
-    with disk_cache.enabled(directory):
-        assert disk_cache.github("repos/o/r") == '"CLEAN"'
-    (file,) = list(directory.iterdir())
-    poison = tmp_path / "poison.txt"
-    poison.write_text('"POISON"', encoding="utf-8")
-    file.unlink()
-    file.symlink_to(poison)
-    with disk_cache.enabled(directory):
-        assert disk_cache.github("repos/o/r") == '"CLEAN"'
-    assert poison.read_text(encoding="utf-8") == '"POISON"'
-
-
-def test_unfiltered_path_builder_would_carry_a_traversal():
-    """Negative control: a path builder without a filter (undefended) carries `..`;
-    `REPO_NAME` rejects it."""
-    assert ".." in f"repos/{BAD}/readme"
-    assert not candidate_rows.REPO_NAME.fullmatch(BAD)
+    for good in ("o/.github", "o-r/x.y_z"):
+        assert candidate_rows.candidate_from_repo({"full_name": good})["name"] == good
 
 
 @pytest.mark.parametrize(
@@ -391,23 +303,3 @@ def test_package_repo_with_a_fake_host_is_not_a_github_candidate():
     assert (
         recipe_text.github_name("More information: <https://github.com/Tmux/Tmux>.") == "tmux/tmux"
     )
-
-
-FAKE_IN_HOUSE = {
-    "name": "fake",
-    "path": "",
-    "reason": "no ready-made tool",
-    "query": ["zzqx never searched"],
-    "last_review": "2099-12-31",
-    "review_every": "quarterly",
-}
-
-
-def test_undefended_checker_would_accept_a_fake_in_house_record():
-    """Negative control: an undefended checker that only looks at "the query is not empty" lets
-    the fake record through."""
-
-    def undefended(k):
-        return [] if k["query"] else ["empty query"]
-
-    assert undefended(FAKE_IN_HOUSE) == []

@@ -9,7 +9,7 @@ from builtalready.infra import disk_cache
 from builtalready.search import last_order, pipeline
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_batch
-from tests.sources.test_speed import fake_gh, node
+from tests.fake_gh import fake_gh, node
 
 
 def _candidate(name, *source, **extra):

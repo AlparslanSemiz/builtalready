@@ -22,14 +22,17 @@ import pytest
 from builtalready.builders import catalog_builder, hub_builder, hub_indexing
 from builtalready.cli import find
 from builtalready.core.texts.hub_text import Row
-from builtalready.infra import errors, net
+from builtalready.infra import errors, github_quota, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
-from builtalready.search import channels, one_query
+from builtalready.search import channels
 from builtalready.sources import own_registry, remote_search
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems, homebrew
+from tests.fake_web import FakeWeb, empty
+
+_BREW_INDEX = homebrew.brew_index  # `offline` replaces it; `web` puts it back
 
 
 def _source(name: str, scan: str, area: str = "general") -> dict[str, Any]:
@@ -107,6 +110,8 @@ def offline(
     if request.node.get_closest_marker("live"):
         return
     monkeypatch.setattr(limits, "FULL", {})
+    # the search allowance is counted per process: each test starts with an unread one
+    monkeypatch.setattr(github_quota, "SEARCH", github_quota.Quota())
     monkeypatch.setitem(ecosystems.QUOTA, "end", 0.0)
     monkeypatch.setitem(ecosystems.STORE, "dir", None)  # a test that starts the command sets it
     monkeypatch.setattr(urllib.request, "urlopen", _forbidden("https"))
@@ -136,6 +141,18 @@ def offline(
 
 
 @pytest.fixture
+def web(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeWeb]:
+    """The public services answer through one fake at the HTTPS opener (`tests.fake_web`), the
+    Homebrew index too; set `web.down` to make addresses fail, read `web.requests`."""
+    fake = FakeWeb()
+    monkeypatch.setattr(net.OPENER, "open", fake.open)
+    monkeypatch.setattr(homebrew, "brew_index", _BREW_INDEX)
+    homebrew._brew_index.cache_clear()  # read once per process: not one of an earlier test
+    yield fake
+    homebrew._brew_index.cache_clear()
+
+
+@pytest.fixture
 def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """`own_registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
     data = copy.deepcopy(SOURCES)
@@ -144,13 +161,13 @@ def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 @pytest.fixture
-def empty_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]) -> dict[str, Any]:
+def empty_network(
+    web: FakeWeb, monkeypatch: pytest.MonkeyPatch, fixed_sources: dict[str, Any]
+) -> dict[str, Any]:
     """A scan with the fixed sources (returned); GitHub and HTTPS answer empty, the Homebrew
     index is empty."""
-    for module in (one_query, one_query.remote_search):
-        monkeypatch.setattr(module, "github", lambda *_, **__: '{"items": []}')
-    monkeypatch.setattr(one_query.remote_search, "fetch", lambda *_, **__: "{}")
-    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
+    web.answer = empty
+    monkeypatch.setattr(homebrew, "brew_index", lambda: ([], None))
     return fixed_sources
 
 

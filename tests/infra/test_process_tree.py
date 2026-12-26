@@ -3,14 +3,16 @@ the program is found in PATH (not in the current directory) and a batch file get
 that `cmd.exe` could read as a command."""
 
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
 import pytest
 
-from builtalready.infra import github_cli, process_tree
+from builtalready.infra import github_cli, process, process_tree
 from builtalready.infra.process import ProcessTimeout, run
 from builtalready.infra.process_tree import (
     UnsafeArgument,
@@ -116,3 +118,51 @@ def test_gh_runs_without_its_telemetry_unless_the_user_set_it(monkeypatch, own, 
         github_cli, "run", lambda command, *rest: real([sys.executable, "-c", code], *rest)
     )
     assert github_cli.gh("api", timeout=20).split() == [expected, "yes"]
+
+
+def test_shutting_down_closes_a_running_child_and_starts_no_new_one(monkeypatch):
+    """What Ctrl-C does: `kill_children` ends every child that was started."""
+    monkeypatch.setitem(process.SHUTDOWN, "active", False)
+    monkeypatch.setattr(process, "LIVE", set())
+    ended: list[BaseException] = []
+    command = [sys.executable, "-c", "import time; time.sleep(20)"]
+
+    def work() -> None:
+        try:
+            run(command, timeout=15)
+        except subprocess.CalledProcessError as error:  # killed: a non-zero exit
+            ended.append(error)
+
+    worker = threading.Thread(target=work)
+    started = time.monotonic()
+    worker.start()
+    while not process.LIVE and time.monotonic() - started < 5:
+        time.sleep(0.01)
+    process.kill_children()
+    worker.join(timeout=10)
+    assert ended and time.monotonic() - started < 10  # not after its 20 s
+    with pytest.raises(process.ShuttingDown):
+        run(command)
+
+
+def test_starting_a_child_leaves_the_ctrl_c_handler_as_it_was():
+    before = signal.getsignal(signal.SIGINT)
+    run([sys.executable, "-c", "pass"])
+    assert signal.getsignal(signal.SIGINT) == before
+
+
+def test_a_signal_that_the_parent_ignores_stays_ignored():
+    """`nohup` and background jobs: the command must not take the signal back."""
+    previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        with process.close_children_on(signal.SIGTERM):
+            assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def test_a_signal_that_is_not_ignored_closes_the_children_inside_the_block_only():
+    before = signal.getsignal(signal.SIGTERM)
+    with process.close_children_on(signal.SIGTERM):
+        assert signal.getsignal(signal.SIGTERM) not in (before, signal.SIG_IGN)
+    assert signal.getsignal(signal.SIGTERM) == before
