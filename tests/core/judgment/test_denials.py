@@ -10,6 +10,7 @@ from builtalready.core.judgment import (
     verdict,
 )
 from builtalready.core.need import spec_rules
+from builtalready.core.result import ModelState
 
 ABOUT = "A link checker for docs."
 JOB = {"c": 1, "s": "met", "q": "A link checker for docs"}
@@ -28,7 +29,12 @@ def _verdict(spec, text="", *, state="unknown", quote="", **fields):
     judgment = verdict.judge_all(
         [(1, tool)], conditions, {"items": [{"id": 1, "checks": checks, "why": ""}]}
     )
-    result = {"candidates": [tool], "sources_checked": ["model"], "unavailable": {}}
+    result = {
+        "candidates": [tool],
+        "sources_checked": ["model"],
+        "model_state": ModelState("answered"),
+        "unavailable": {},
+    }
     context = verdict.Context([(1, tool)], conditions, date(2026, 12, 24))
     return verdict.conclude(result, context, judgment, [])["verdict"], judgment.states["o/tool"][2]
 

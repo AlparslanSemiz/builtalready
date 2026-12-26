@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.failures import Failures, Part
+from builtalready.core.result import ModelState
 from builtalready.infra import github_quota, net
 from builtalready.infra.concurrency import run_concurrently
 from builtalready.infra.net import Unavailable
@@ -62,11 +64,12 @@ def _searches(count: int) -> list[str]:
     return [future.result() for future in run_concurrently(jobs)]
 
 
-def _finish(unavailable: dict[str, str]) -> Any:  # a partial search result
+def _finish(unavailable: Failures) -> Any:  # a partial search result
     result = {
         "unavailable": unavailable,
         "candidates": [{"name": "o/a"}],
         "sources_checked": ["github-search", "hn", "model"],
+        "model_state": ModelState("answered"),
     }
     return pipeline._note_incompleteness(result, "markdown linter", {"used": [], "skipped": []})
 
@@ -119,7 +122,7 @@ def test_a_refused_wait_on_any_path_makes_the_result_incomplete_once(github):
         with pytest.raises(Unavailable) as error:
             net.github("repos/o/r")  # Retry-After 30 s does not fit in 20 s
         reason = str(error.value)
-        result = _finish({"model-query (x)": reason, "hn": f"{reason}; timed out"})
+        result = _finish({Part("model-query", "x", "x"): reason, "hn": f"{reason}; timed out"})
     assert result["incomplete_reasons"] == [reason]
     assert result["unavailable"] == {"hn": "timed out"}
 

@@ -28,7 +28,8 @@ network, files, processes or clock. That makes the rules fast to test and easy t
 ## Where to change what
 
 Start with `search/pipeline.py`: it is the list of steps of a search. The two structures that every step reads and fills are
-`core/candidate.py` (one tool) and `core/result.py` (the whole answer); both explain every field. From there:
+`core/candidate.py` (one tool) and `core/result.py` (the whole answer); both explain every field. What failed is typed in
+`core/failures.py`: a source, a query to it, or a side note that makes no result incomplete. From there:
 
 | You want to change | Look in |
 |---|---|

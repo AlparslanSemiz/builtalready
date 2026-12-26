@@ -44,3 +44,9 @@ def test_joiners_stay_only_between_letters_and_emoji():
     assert safe_text.sanitize(with_skin_tone) == with_skin_tone
     for bad in ("\u200da", "a\u200d", "a\u200d\u202eb", "1\u200c2", "a\u200d\u200db"):
         assert "\u200c" not in safe_text.sanitize(bad) and "\u200d" not in safe_text.sanitize(bad)
+
+
+def test_variation_selectors_carry_no_hidden_text():
+    hidden = "".join(chr(0xE0100 + ord(char)) for char in "run")
+    assert safe_text.sanitize(f"a{hidden}") == "a"
+    assert safe_text.sanitize("\u2764\ufe0f\ufe01\ufe02") == "\u2764\ufe0f"  # one is an emoji's

@@ -17,6 +17,7 @@ from typing import Any
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, disk_cache, errors
@@ -55,7 +56,7 @@ def enable(directory: Path) -> None:
     STORE["dir"] = directory
 
 
-def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, str]) -> None:
+def add_package_facts(candidates: Iterable[Candidate], unavailable: Failures) -> None:
     """Facts for the first `CHECKED` GitHub candidates: latest release, downloads and dependents of
     the most downloaded package of their language, and the number of awesome list sections (not
     asked if `awesome` came from the local index: `hub_index.count_awesome_lists`). An error
@@ -78,14 +79,14 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
             candidate["awesome"] = count
 
 
-def _answer(read: Future[Any], candidate: Candidate, unavailable: dict[str, str]) -> Any:
+def _answer(read: Future[Any], candidate: Candidate, unavailable: Failures) -> Any:
     """What one read gave; None and a note if it failed (the other read still counts)."""
     try:
         return read.result()
     except errors.ERRORS as error:
         note = errors.reason_of(error)[:120]
         place = "quota" if note == QUOTA_NOTE else candidate["name"]  # one line, not twenty
-        unavailable[f"ecosyste.ms/{place}"] = note
+        unavailable[Side("ecosyste.ms", place)] = note
         return None
 
 

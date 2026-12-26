@@ -1,6 +1,8 @@
 """Scoring rules for gold queries (no network)."""
 
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Side
+from builtalready.core.result import ModelState
 from builtalready.eval import gold_queries
 from tests import factories
 
@@ -35,9 +37,9 @@ def test_report_decision_comes_from_core_queries_only():
 
 def test_model_summary_tells_the_real_state():
     summary = gold_queries.model_summary
-    failed = {"model": "model unavailable: codex did not run"}
+    failed = {"model_state": ModelState("failed", "codex did not run")}
     assert summary([failed, failed, {"model": ""}], True).startswith("Model: on BUT NEVER")
-    mixed = summary([failed, {"model": "model (codex): queries a"}, {"model": ""}], True)
+    mixed = summary([failed, {"model_state": ModelState("answered")}, {"model": ""}], True)
     assert mixed == "Model: on; 1 sentences used it, 1 sentences failed (codex did not run)"
     assert summary([failed], False) == "Model: off"
 
@@ -61,10 +63,11 @@ def test_top_10_and_top_3_limits():
 
 def test_best_answer_ignores_case_and_a_candidate_note_is_not_unmeasured():
     state, top3, row = gold_queries.evaluate(
-        {"text": "q", "accepted": ["X/A2"]}, _result(["x/a1", "x/a2"], {"repos/x/a1": "404"})
+        {"text": "q", "accepted": ["X/A2"]},
+        _result(["x/a1", "x/a2"], {Side("repos", "x/a1"): "404"}),
     )
     assert (state, top3, row[2], row[3]) == ("passed", True, "2.", "hn")
-    absent = _result(["x/a1"], {"repos/x/a1": "404"})
+    absent = _result(["x/a1"], {Side("repos", "x/a1"): "404"})
     assert gold_queries.evaluate({"text": "q", "accepted": ["o/b"]}, absent)[0] == "missed"
     assert (
         gold_queries.evaluate(

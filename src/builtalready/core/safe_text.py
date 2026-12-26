@@ -12,12 +12,23 @@ from typing import Any
 DELETED_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
 JOINER = frozenset({"\u200c", "\u200d"})
 SIDE_CATEGORY = ("L", "M", "So", "Sk")  # letter, mark (incl. VS16), emoji and skin tone (prefixes)
+SELECTORS = frozenset(map(chr, range(0xFE00, 0xFE10)))  # they choose the look of a character
+SUPPLEMENT = ("\U000e0100", "\U000e01ef")
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 
 
 def _may_touch_joiner(text: str, i: int) -> bool:
     """Tell whether `text[i]` exists and may stand next to a ZWNJ or ZWJ."""
     return 0 <= i < len(text) and unicodedata.category(text[i]).startswith(SIDE_CATEGORY)
+
+
+def _is_hidden(text: str, i: int) -> bool:
+    """A variation selector that no reader sees: one of the supplement (U+E0100 and up), or one
+    after another. Rows of them can carry a hidden text."""
+    char = text[i]
+    if SUPPLEMENT[0] <= char <= SUPPLEMENT[1]:
+        return True
+    return char in SELECTORS and i > 0 and text[i - 1] in SELECTORS
 
 
 def well_formed(text: str) -> str:
@@ -38,7 +49,7 @@ def sanitize(text: object) -> str:
     return "".join(
         char
         for i, char in enumerate(plain)
-        if unicodedata.category(char) not in DELETED_CATEGORIES
+        if (unicodedata.category(char) not in DELETED_CATEGORIES and not _is_hidden(plain, i))
         or (char in JOINER and _may_touch_joiner(plain, i - 1) and _may_touch_joiner(plain, i + 1))
     )
 

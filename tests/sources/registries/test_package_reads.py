@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from builtalready.core.failures import Failures, Side
 from builtalready.infra.net import Http, Unavailable
 from builtalready.sources import remote_search
 from builtalready.sources.github import github_batch, github_files
@@ -46,10 +47,10 @@ def packages(monkeypatch):
 
         monkeypatch.setattr(deps_dev, "latest", latest)
         row = {"name": "o/a", "stars": 900, "license": "MIT", "language": "TypeScript"}
-        notes: dict[str, str] = {}
+        notes: Failures = {}
         package_names.add([row], notes)
         names = [package["name"] for package in row.get("packages", [])]
-        return names, notes.get("packages/o/a", "")
+        return names, notes.get(Side("packages", "o/a"), "")
 
     return run
 

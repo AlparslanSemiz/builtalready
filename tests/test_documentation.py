@@ -112,3 +112,10 @@ def test_every_warning_about_a_tool_is_documented():
     page = (ROOT / "docs" / "json-output.md").read_text(encoding="utf-8")
     section = page.split("## Notes about a tool")[1].split("Neutral notes")[0]
     assert not [note for note in notes if f"`{note}`" not in section]
+
+
+def test_the_marketplace_installs_the_tag_of_this_version():
+    """`./` would give everybody the newest `main`, hooks included."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    assert marketplace["plugins"][0]["source"]["ref"] == f"v{version['version']}"

@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 
 from builtalready.infra import disk_cache, paths
 from builtalready.infra.net import Unavailable, read_json
+from builtalready.llm import routes
 from builtalready.llm.failures import OFF_SCHEMA
 from builtalready.llm.reset_time import MAX_S, parse_reset, quota_reset
 
@@ -91,7 +92,10 @@ def limit_note(family: str) -> str | None:
 def claim(family: str) -> tuple[str | None, Marker | None]:
     """Before a call: (note, None) if the call must skip the family; (None, None) if it is
     free; (None, marker) if this call takes the family's probe (the check time is set now, so
-    others skip it for another `RECHECK_S`); give that marker to `lift` after an answer."""
+    others skip it for another `RECHECK_S`); give that marker to `lift` after an answer. A family
+    whose traffic the user routes elsewhere is skipped too (`routes`)."""
+    if note := routes.own_route(family):
+        return note, None
     with LOCK:
         if (marker := current(family)) is None:
             return None, None

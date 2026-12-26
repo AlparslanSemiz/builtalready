@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from builtalready.core.failures import Side
 from builtalready.infra import disk_cache, net
 from builtalready.infra.net import Unavailable
 from builtalready.sources import enrich, remote_search
@@ -156,7 +157,7 @@ def test_the_batch_read_is_one_request_and_what_does_not_come_falls_back_to_rest
     # only what GraphQL did not give goes to REST
     assert len(call) == 1 and rest == ["repos/o/gone"]
     # the meaning of 404 is the same: the candidate leaves
-    assert absent == ["o/gone"] and "repos/o/gone" in notes
+    assert absent == ["o/gone"] and Side("repos", "o/gone") in notes
     # `o/moved` moved to a new name
     assert candidates["o/found"]["stars"] == 722 and candidates["o/moved"]["name"] == "new/name"
     call.clear()

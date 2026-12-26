@@ -19,7 +19,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.core.result import MODEL_OFF
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
@@ -28,6 +27,7 @@ from builtalready.llm.codex_cli import CodexRunner
 
 DEFAULT_TIMEOUT = 60  # time box (s): a sentence query should finish within 60 s
 TTL = 30 * 24 * 3600  # seconds: an older cache entry is a miss (the model is asked again)
+DISK_MAX = 200_000_000  # bytes of all answers
 CLAUDE_MODEL = "sonnet"  # Claude without tools (suggestion, relevance check, judge)
 CLAUDE_TIMEOUT = 45  # seconds, for the same calls
 Asker = Callable[[str], dict]
@@ -36,6 +36,13 @@ Asker = Callable[[str], dict]
 class ModelUnavailable(Exception):
     """The model path could not be used in this run (reason in the message); search goes on
     without it."""
+
+
+class ModelOff(ModelUnavailable):
+    """The user turned the model off: a choice, not a failure."""
+
+    def __init__(self) -> None:
+        super().__init__("off (BUILTALREADY_NO_MODEL)")
 
 
 def filter_rows(data: dict, schema_name: str = "suggestion") -> dict:
@@ -210,7 +217,7 @@ def cached(
     written). The cache comes first (`fresh` skips it; the answer is still written), else one
     call to `ask` (Codex with the question's schema if none is given)."""
     if is_off():
-        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
+        raise ModelOff
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
     if ask in (None, ask_codex):  # Codex needs the question's schema
@@ -218,7 +225,10 @@ def cached(
     data = filter_rows(ask(question.prompt), question.schema)
     if _validator(question.schema)(data):
         raise ModelUnavailable("the answer does not match the schema")
-    return data, disk_cache.write(_path(question), json.dumps(data, ensure_ascii=False))
+    path = _path(question)
+    note = disk_cache.write(path, json.dumps(data, ensure_ascii=False))
+    disk_cache.prune(path.parent, TTL, DISK_MAX)  # an answer repeats the need: none stays for good
+    return data, note
 
 
 def ask_family(
@@ -230,7 +240,7 @@ def ask_family(
     cache is read first, so a fresh answer from one calls no family (`fresh` skips this). Then
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if is_off():
-        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
+        raise ModelOff
     cached_families = [] if fresh else families
     for family in cached_families:
         if (data := from_cache(question(family))) is not None:

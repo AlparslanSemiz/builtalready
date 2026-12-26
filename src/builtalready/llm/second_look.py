@@ -16,7 +16,7 @@ from builtalready.core.output_types import Label
 from builtalready.core.result import Result, spec_of
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
-from builtalready.sources import extra_evidence, remote_search
+from builtalready.sources import documentation_search, extra_evidence, remote_search
 
 TIMEOUT = 120  # time box (s)
 OPEN: set[evidence.State] = {"unknown", evidence.SUSPECT}  # states asked again
@@ -87,6 +87,8 @@ def _with_full_text(
     read = {candidate["name"]: _read_readme(candidate) for candidate in selected}
     readmes = {row["name"]: read[row["name"]] or _intro(row) for row in selected}
     docs = extra_evidence.documentation(selected, readmes)
+    musts = [condition["text"] for condition in asked if condition["kind"] == "must"]
+    documentation_search.add(docs, readmes, musts)
     return [
         {
             **candidate,

@@ -9,7 +9,9 @@ import pytest
 
 from builtalready.builders import catalog_builder
 from builtalready.cli import find
+from builtalready.core.failures import source_of
 from builtalready.core.install.brew_search import BrewRecord
+from builtalready.core.result import missing_sources
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
 from builtalready.search import neighbors, one_query, pipeline
@@ -125,7 +127,7 @@ def test_the_scan_counts_the_catalog_as_a_source_and_a_missing_one_is_harmless(
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "missing.db"))
     result = pipeline.scan("terminal multiplexer")
     assert "ossinsight-catalog" in result["not_applicable"]
-    assert not [k for k in result["unavailable"] if "/" not in k and "catalog" in k]
+    assert not [k for k in missing_sources(result) if "catalog" in source_of(k)]
 
 
 def test_brew_mapping():

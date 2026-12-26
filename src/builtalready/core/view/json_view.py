@@ -7,7 +7,7 @@ and the whole result of a deep search had 190,000."""
 
 from typing import Any
 
-from builtalready.core import quality
+from builtalready.core import failures, quality
 from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
 from builtalready.core.result import FIRST_ROWS, Result
@@ -59,6 +59,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
         **({"hints": hints} if (hints := render.hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
+        "unavailable": failures.shown(result["unavailable"]),
         **({"registry_matches": matches} if "registry_matches" in result else {}),
         "candidates_total": len(candidates),
     }

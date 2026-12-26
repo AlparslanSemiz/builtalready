@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
+from builtalready.core.failures import Side
 from builtalready.core.judgment import judging, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
@@ -117,7 +118,7 @@ def _risk(result: Result) -> None:
             readme = second_look.full_readme(leading)
             details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
         except errors.ERRORS as error:  # the verdict stands without them
-            result["unavailable"]["judge/risks"] = errors.reason_of(error)[:120]
+            result["unavailable"][Side("judge", "risks")] = errors.reason_of(error)[:120]
 
 
 def name_guesses(result: Result) -> tuple[list[str], int, int]:

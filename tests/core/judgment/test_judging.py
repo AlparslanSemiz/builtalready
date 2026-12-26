@@ -8,6 +8,7 @@ from datetime import date
 
 from builtalready.core.judgment import evidence, judging, verdict
 from builtalready.core.need import spec_rules
+from builtalready.core.result import ModelState
 from tests import factories
 
 SPEC = spec_rules.merge(
@@ -87,10 +88,10 @@ def test_readme_instruction_cannot_change_another_candidates_label():
     assert judging.proven(bad, CONDITION, matching)[1] == "met"
 
 
-def _result(candidates, name_guess=None, examined=("github-search", "model"), unavailable=None):
+def _result(candidates, name_guess=None, unavailable=None):
     return factories.result(
         *candidates,
-        sources_checked=list(examined),
+        model_state=ModelState("answered"),
         unavailable=unavailable or {},
         name_guesses=name_guess or {"given": [], "found": []},
     )

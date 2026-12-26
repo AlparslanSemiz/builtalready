@@ -8,6 +8,7 @@ import time
 import pytest
 
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Failures, Side, labels
 from builtalready.core.result import incomplete_reasons
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
@@ -57,7 +58,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
     monkeypatch.setattr(remote_search, "fetch", broken)
     ecosystems.add_package_facts([candidate_rows.candidate_from_repo(r)], unavailable)
     # a note per candidate; the source does not count as dropped in the measurement
-    assert "ecosyste.ms/o/a" in unavailable
+    assert Side("ecosyste.ms", "o/a") in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record
     with pytest.raises(Unavailable):
         deps_dev.scorecard("o/a")
@@ -150,11 +151,11 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
         return json.dumps({"items": [{"full_name": "o/r"}]})
 
     monkeypatch.setattr(remote_search, "read_github", read_github)
-    unavailable: dict[str, str] = {}
+    unavailable: Failures = {}
     candidates = one_query.search_source(
         {"name": "github-search", "scanner": "github-search"}, QUERY, unavailable
     )
-    assert [a["name"] for a in candidates] == ["o/r"] and list(unavailable) == [
+    assert [a["name"] for a in candidates] == ["o/r"] and labels(unavailable) == [
         "github-search (1 variants)"
     ]
     result = {"unavailable": unavailable, "candidates": candidates, "model": ""}

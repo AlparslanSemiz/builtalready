@@ -7,6 +7,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import add_candidates
+from builtalready.core.failures import Failures, Part, Side
 from builtalready.core.need.search_terms import term_groups
 from builtalready.core.result import Result
 from builtalready.core.selection.ranking import rank_all
@@ -38,9 +39,7 @@ def select_sources(data: own_registry.Registry, area: str | None = None) -> list
     return [source for source in data["sources"] if wanted & set(own_registry.areas(source))]
 
 
-def search_source(
-    source: dict[str, Any], query: str, unavailable: dict[str, str]
-) -> list[Candidate]:
+def search_source(source: dict[str, Any], query: str, unavailable: Failures) -> list[Candidate]:
     """Candidates of one source, by its `scanner` kind; query variants that failed are noted in
     `unavailable`."""
     kind = source["scanner"]
@@ -49,7 +48,8 @@ def search_source(
     if kind == "github-search":
         candidates, failures = remote_search.search_github(query, catalog.strong_pairs(query))
         if failures:
-            unavailable[f"{source['name']} ({len(failures)} variants)"] = "; ".join(failures)[:300]
+            missed = Part(source["name"], f"{len(failures)} variants", query)
+            unavailable[missed] = "; ".join(failures)[:300]
         return candidates
     scanner = {
         "hn": remote_search.search_hn,
@@ -60,8 +60,8 @@ def search_source(
         return scanner(query)
     if kind == "brew":
         candidates, note = homebrew.search_brew(term_groups(query, remote_search.dictionary()))
-        if note:  # key with "/": a note, not "unavailable" in the measurement (stale cache)
-            unavailable[f"{source['name']}/cache"] = note
+        if note:  # a stale cache still answers, so the source is not missing
+            unavailable[Side(source["name"], "cache")] = note
         return candidates
     if kind != "awesome":
         raise Unavailable(f"unknown scanner: {kind} (`one_query.search_source`)")
@@ -72,15 +72,15 @@ def search_source(
 
 def _merge_sources(
     scanned: list[dict[str, Any]], query: str
-) -> tuple[dict[str, Candidate], list[str], dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, Candidate], list[str], Failures, dict[str, str]]:
     """Search the sources concurrently and merge the results in source order (the output equals a
     sequential run): (candidates, examined, unavailable, not_applicable). The error of one
     source, even an unexpected one, drops only that source."""
     candidates: dict[str, Candidate] = {}
     examined: list[str] = []
-    unavailable: dict[str, str] = {}
+    unavailable: Failures = {}
     not_applicable: dict[str, str] = {}
-    notes: list[dict[str, str]] = [{} for _ in scanned]
+    notes: list[Failures] = [{} for _ in scanned]
     futures = concurrency.run_concurrently(
         [
             functools.partial(search_source, source, query, source_notes)

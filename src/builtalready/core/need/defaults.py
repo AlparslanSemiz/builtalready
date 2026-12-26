@@ -64,11 +64,15 @@ def license_condition(names: list[str]) -> str:
 
 def merge(layers: list[Layer]) -> tuple[dict[str, Any], dict[str, Scope]]:
     """Merge the files key by key, later layers first: a key of the project file replaces the
-    same key of the user file (also a list), other keys stay. Return (values, key → scope)."""
+    same key of the user file (also a list), other keys stay;
+    refused licenses add up. Return (values, key → scope)."""
     values: dict[str, Any] = {}
     origin: dict[str, Scope] = {}
     for scope, data in layers:
+        refused = [*values.get("refuse_licenses", []), *data.get("refuse_licenses", [])]
         values |= data
+        if refused:  # a rule of the user that a cloned project must not drop
+            values["refuse_licenses"] = list(dict.fromkeys(refused))
         origin |= dict.fromkeys(data, scope)
     return values, origin
 

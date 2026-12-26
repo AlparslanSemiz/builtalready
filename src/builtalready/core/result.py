@@ -6,9 +6,10 @@ A field that is not `NotRequired` is there from the first scan; any other one on
 named at it has set it."""
 
 from collections.abc import Sequence
-from typing import NotRequired, TypedDict
+from typing import Literal, NamedTuple, NotRequired, TypedDict
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failure, Failures, Side, labels, source_of
 from builtalready.core.output_types import (
     Assumption,
     Defaults,
@@ -26,9 +27,13 @@ from builtalready.core.output_types import (
 FIRST_ROWS = 10
 TABLE_ROWS = 15  # rows of the Markdown table; renames and your registry are looked up for these
 REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
-# how the `model` line starts if the model did not answer; after it comes the reason
-MODEL_UNAVAILABLE = "model unavailable: "
-MODEL_OFF = "off"  # how the reason starts if it was turned off, which is no failure
+
+
+class ModelState(NamedTuple):
+    """What became of the question to the model; `Findings.model` is only its text."""
+
+    outcome: Literal["answered", "failed", "off"]  # turned off is a choice, no failure
+    reason: str = ""  # why it did not answer
 
 
 class Findings(TypedDict):
@@ -37,9 +42,10 @@ class Findings(TypedDict):
 
     candidates: list[Candidate]  # the tools found, in the order they are shown
     sources_checked: list[str]  # sources that answered
-    unavailable: dict[str, str]  # what failed -> why
+    unavailable: Failures  # what failed -> why (the kind of the key: `failures`)
     not_applicable: dict[str, str]  # source -> why it does not apply here or rejected the query
     model: str  # one line on what the model did, or why it did not; empty for a plain scan
+    model_state: NotRequired[ModelState]  # missing: no model was asked
     # repositories that GitHub does not have (404), `owner/name` in lower case
     not_found: NotRequired[list[str]]
     neighbors: NotRequired[list[str]]  # GitHub topics that were searched too
@@ -88,25 +94,31 @@ def spec_of(result: Findings) -> Spec:
     return result["spec"]
 
 
-def source_note(name: str) -> bool:
-    """Tell whether an `unavailable` key names a whole source, which can make a result incomplete.
-
-    The table and the exam share this rule: a source name has no "/" before any detail in
-    parentheses. Notes about one candidate or side data do (`repos/…`, `ecosyste.ms/…`,
-    `deps.dev/…`). Free text in parentheses, such as a model query, does not count."""
-    return "/" not in name.split(" (", 1)[0]
+def missing_sources(result: Findings) -> list[Failure]:
+    """Return the sources that could not be searched, wholly or for one query; any makes a query
+    unmeasured. The table and the exam share this rule: a `Side` note does not count."""
+    return [failure for failure in result["unavailable"] if not isinstance(failure, Side)]
 
 
-def missing_sources(result: Findings) -> list[str]:
-    """Return the sources that could not be searched (see `source_note`); any makes a query
-    unmeasured."""
-    return [name for name in result["unavailable"] if source_note(name)]
+def note_no_model(result: Findings, outcome: Literal["failed", "off"], reason: str) -> None:
+    """Note that the model did not answer: the state, and the line for the reader."""
+    result["model_state"] = ModelState(outcome, reason)
+    result["model"] = f"model unavailable: {reason}"
+
+
+def model_answered(result: Findings) -> bool:
+    """Tell whether the model's queries and names went into this result."""
+    return (state := result.get("model_state")) is not None and state.outcome == "answered"
 
 
 def model_failed(result: Findings) -> bool:
     """Tell whether the model was wanted but did not answer (turned off is no failure)."""
-    line = result.get("model") or ""
-    return line.startswith(MODEL_UNAVAILABLE) and not line.startswith(MODEL_UNAVAILABLE + MODEL_OFF)
+    return (state := result.get("model_state")) is not None and state.outcome == "failed"
+
+
+def without_model(result: Findings) -> bool:
+    """Tell whether a model had a part in this search but gave no answer: it failed or is off."""
+    return "model_state" in result and not model_answered(result)
 
 
 def judge_gap(judged: int, pool_length: int) -> list[str]:
@@ -133,13 +145,13 @@ def incomplete_reasons(result: Result) -> list[str]:
     - the web search was incomplete;
     - the judge did not see every candidate of its pool, or gave no verdict (only if there is no
       reason before it);
-    - there are no candidates and a source was unavailable (`source_note`, the exam's rule;
+    - there are no candidates and a source was unavailable (`missing_sources`, the exam's rule;
       candidates from extra channels, `extra_channel`, do not count)."""
-    unavailable = result["unavailable"]
-    required_missing = [name for name in unavailable if name.split(" (")[0] in REQUIRED]
+    missing = missing_sources(result)
+    required = [failure for failure in missing if source_of(failure) in REQUIRED]
     reasons = [
         *result.get("extra_incomplete", []),
-        *(f"{name} unavailable" for name in required_missing),
+        *(f"{name} unavailable" for name in labels(required)),
     ]
     if model_failed(result):
         reasons.append(result["model"])
@@ -154,8 +166,8 @@ def incomplete_reasons(result: Result) -> list[str]:
     if not [candidate for candidate in result["candidates"] if not candidate.get("extra_channel")]:
         reasons += [
             f"{name} unavailable"
-            for name in unavailable
-            if source_note(name) and name not in [*required_missing, "web"]  # web is handled above
+            for name in labels(failure for failure in missing if failure not in required)
+            if name != "web"  # handled above
         ]
     return reasons
 
@@ -167,11 +179,11 @@ def not_found(result: Findings) -> list[str]:
 
 
 def merge_notes(result: Findings, extras: Sequence[Findings]) -> None:
-    """Merge sub-query notes (the first one wins) and verified-missing sets into `result` (the
-    product and the exam baseline share this)."""
+    """Merge sub-query notes (for the same failure the first reason wins) and verified-missing sets
+    into `result` (the product and the exam baseline share this)."""
     for extra in extras:
-        for name, reason in extra["unavailable"].items():
-            result["unavailable"].setdefault(name, reason)
+        for failure, reason in extra["unavailable"].items():
+            result["unavailable"].setdefault(failure, reason)
     absent = {
         *not_found(result),
         *(repo for sub_result in extras for repo in not_found(sub_result)),

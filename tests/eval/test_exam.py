@@ -15,6 +15,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Side
 from builtalready.eval import exam
 from builtalready.infra import files
 from builtalready.llm import expansion
@@ -309,13 +310,13 @@ def test_command_flags_reach_the_settings_and_the_arm_model_state_reaches_scan(m
         (True, {}, 0),
         (False, {}, 1),
         (False, {"github-search": "HTTP 502"}, 2),
-        (False, {"repos/a/b": "HTTP 404"}, 1),
+        (False, {Side("repos", "a/b"): "HTTP 404"}, 1),
     ],
 )
 def test_golden_exit_code_is_0_if_passed_1_if_missed_2_if_unmeasured(capsys, state):
     """`--golden` (`exam.golden`, the real golden set, fake `scan`): all core queries passed gives
     0, a miss gives 1, no miss but an unmeasured query gives 2. The failure of a candidate
-    enrichment (a key with "/") does not make a query unmeasured."""
+    enrichment (a side note) does not make a query unmeasured."""
     found, unavailable, code = state
     accepted = {s["text"]: s["accepted"][0] for s in files.read_toml(exam.GOLDEN)["query"]}
 

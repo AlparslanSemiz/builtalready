@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from builtalready.core.failures import Side
 from builtalready.core.install import brew_search
 from builtalready.core.view import render, terminal
 from builtalready.sources.local import needs
@@ -48,7 +49,7 @@ def test_the_whole_view_of_a_result():
     data = result(
         stamina,
         mirror,
-        unavailable={"npm": "HTTP 502", "repos/o/gone": "HTTP 404"},
+        unavailable={"npm": "HTTP 502", Side("repos", "o/gone"): "HTTP 404"},
         not_found=["o/gone"],
         unresolved_names=["other"],
     )
@@ -63,7 +64,7 @@ Query: retry http requests
  2  tool           stars ? · license unclear · push ?
     description ?
     ! unclear license
-    in your registry: in_use
+    in the registry: in_use
     https://codeberg.org/o/tool
 
 --table: also open issues + PRs, owner, scorecard and sources

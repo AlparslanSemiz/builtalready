@@ -149,6 +149,7 @@ def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]
         raise WebUnavailable(f"the answer does not match the schema: {problems[:1]}"[:80])
     duration_s = round(time.monotonic() - start, 1)
     disk_cache.write(path, json.dumps({"data": data, "duration_s": duration_s}, ensure_ascii=False))
+    disk_cache.prune(path.parent, TTL, calls.DISK_MAX)
     return data, {"duration_s": duration_s, "cache": False}
 
 
