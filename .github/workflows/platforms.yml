@@ -1,6 +1,6 @@
 name: platforms
-# Run by hand: the full test suite and the commands on Windows; does the Linux sandbox isolate on a
-# real kernel? Windows is also tested before every release (release.yml).
+# Run by hand: the full test suite and the commands on Windows and macOS; does the Linux sandbox isolate
+# on a real kernel? Windows and macOS are also tested before every release (release.yml).
 on:
   workflow_dispatch:
 permissions:
@@ -28,6 +28,20 @@ jobs:
           $history = uv run builtalready history
           $history
           if (-not ($history -match "searches: [1-9]")) { exit 1 }
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run pytest -q -p no:cacheprovider -rfE
+      - run: uv run builtalready status
+      - run: uv run builtalready setup --dry-run
+      - name: A search without a model and without local data (3 = incomplete, without a GitHub token)
+        run: uv run builtalready --no-model "markdown link checker" || test $? -eq 3
   linux-sandbox:
     strategy:
       fail-fast: false
