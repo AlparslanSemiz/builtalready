@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from builtalready.core.texts import package_records
 from builtalready.core.view import json_view, render
 from builtalready.infra.net import Unavailable
@@ -51,3 +53,18 @@ def test_the_list_count_stays_when_the_package_cannot_be_read(monkeypatch):
     monkeypatch.setattr(remote_search, "fetch", lambda _address: "[]")
     ecosystems.add_package_facts([row], {})  # asked again: there is no package
     assert not row["usage_unread"]
+
+
+@pytest.mark.parametrize(
+    ("language", "measure"),
+    [("Go", "dependent_repos_count"), ("Java", "dependent_repos_count"), ("Python", "downloads")],
+)
+def test_the_most_used_package_is_asked_for_by_a_count_that_the_registry_has(
+    monkeypatch, language, measure
+):
+    """Go and Maven publish no downloads: sorted by them, bbolt showed `…/internal/common` with 0
+    dependents instead of 124,846."""
+    asked = []
+    monkeypatch.setattr(remote_search, "fetch", lambda address: asked.append(address) or "[]")
+    ecosystems.add_package_facts([_npm_row() | {"language": language, "awesome": 1}], {})
+    assert [address.endswith(f"&sort={measure}") for address in asked] == [True]

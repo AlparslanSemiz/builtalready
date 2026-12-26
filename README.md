@@ -73,7 +73,7 @@ models run only through the official CLIs you are already logged in to.
 
 ## Use
 
-**Quick search** (about 22 seconds), before any new file, module or script:
+**Quick search** (usually 20-60 seconds), before any new file, module or script:
 
 ```sh
 builtalready "csv diff viewer for the terminal"
@@ -152,6 +152,7 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Exam | Right tool in the top 10 |
 |---|---|
 | Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 |
+| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 |
 | Deep search with conditions (0.2.0) | 20 of 20; no tool in the top 3 that breaks a condition |
 | Deep search, obscure tools (0.2.0) | 29 of 40 |
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |

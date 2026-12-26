@@ -33,6 +33,10 @@ GROUPS = {  # `match` of the relevance check; it does not look at every candidat
     "yes": "Does the job, by its name and description:",
     "part": "Does a part of it:",
 }
+WITH_CONDITIONS = {  # the need states conditions that nobody checked
+    "yes": "May do the job, but your conditions are not checked:",
+    "part": "May do a part of it, conditions not checked:",
+}
 OTHERS = "Does not fit, or not checked:"
 UNKNOWN = "?: not checked, or the source does not say"
 LICENSES = {"?": "license ?", "none": "license none", "NOASSERTION": "license unclear"}
@@ -168,9 +172,10 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
     judge's order and labels instead."""
     column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
     grouped = "judge" not in result and any("match" in item for item in result["candidates"])
+    groups = WITH_CONDITIONS if render.unchecked_line(result) else GROUPS
     rows, group = [], ""
     for rank, candidate in enumerate(candidates, 1):
-        heading = GROUPS.get(candidate.get("match", ""), OTHERS)
+        heading = groups.get(candidate.get("match", ""), OTHERS)
         if grouped and heading != group:
             rows.append(_paint(heading, BOLD, screen))
             group = heading
@@ -181,7 +186,8 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
 def _above(result: Result, width: int) -> list[str]:
     """What stands above the list: the query, your registry, conditions, verdict and quotes."""
     rows = _wrap(f"Query: {sanitize(result['query'])}", width)
-    rows += _wrap(unchecked, width) if (unchecked := render.unchecked_line(result)) else []
+    for notice in (render.unchecked_line(result), render.no_catalog_line(result)):
+        rows += _wrap(notice, width) if notice else []
     for entry in result["registry_matches"]:
         text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
         rows += _wrap(sanitize(text), width)
@@ -228,9 +234,9 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     families, searches = render.models(result), result.get("searches") or {}
     lines = [
         *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
-        f"Sources checked: {len(result['sources_checked'])} · neighbor topics: "
-        f"{len(result.get('neighbors', []))} · not applicable: "
-        f"{len(result.get('not_applicable', {}))} (names: --table)",
+        f"Sources checked: {len(result['sources_checked'])} · related topics: "
+        f"{len(result.get('neighbors', []))} · sources not used: "
+        f"{len(result.get('not_applicable', {}))} (which and why: --table)",
         result.get("model"),
         _plain(render.models_line(families)) if families else "",
         searches.get("summary"),

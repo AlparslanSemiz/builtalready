@@ -12,6 +12,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   A model or provider set in your Codex configuration is no longer used here.
 - Behind a proxy, links from READMEs to names of your own network are not opened either.
 
+### Fixed
+- Go and Java tools showed the use of any of their packages, often 0 dependents: bbolt has 124,846. The most used one is read now.
+
+### Changed
+- When a need states conditions, a quick search no longer says "Does the job": the heading says that they are not checked.
+- A search without the local catalog says so, and how to build it. The lines below the list avoid internal words.
+
 ## [0.12.0] - 2026-12-26
 
 ### Added

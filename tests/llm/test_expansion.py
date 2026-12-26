@@ -89,7 +89,7 @@ def test_queries_go_through_search_and_names_only_through_the_catalog(with_model
         caddy["sources"] == ["model-name"] and caddy["stars"] == 60000
     )  # stale count from the catalog
     assert "model-query" in s["candidates"][1]["sources"] and s["unavailable"] == {"npm": "429"}
-    assert "model" in s["sources_checked"] and "1/3 found in the catalog or on GitHub" in s["model"]
+    assert "model" in s["sources_checked"] and "3, of which 1 exist" in s["model"]
 
 
 def test_a_name_no_candidate_stands_for_is_listed_only_when_no_judge_checks_names(with_model):

@@ -47,6 +47,11 @@ UNCHECKED = (
     "--deep proves them."
 )
 UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
+NO_CATALOG = "no catalog on this machine"  # the start of what a source without its file says
+MISSING_CATALOG = (
+    "There is no local catalog on this machine, so good tools can be missing here. Build it once "
+    "(about 1 GB): builtalready setup"
+)
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -64,6 +69,12 @@ def unchecked_line(result: Result) -> str:
     if "conditions_checked" not in result:
         return ""
     return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED
+
+
+def no_catalog_line(result: Result) -> str:
+    """Return the line that says that the search ran without the local catalog, else ""."""
+    reasons = result.get("not_applicable", {}).values()
+    return MISSING_CATALOG if any(why.startswith(NO_CATALOG) for why in reasons) else ""
 
 
 def models(result: Result) -> Models | None:
@@ -126,7 +137,7 @@ def _footer(result: Result, attributions: list[str]) -> list[str]:
         "`?`: not checked or not given by the source; `none`: the source returned nothing.",
         "Sources checked: " + cell(", ".join(result["sources_checked"]) or "none"),
         *attributions,
-        "Also checked (neighbor topics): "
+        "Also checked (related topics): "
         + cell(", ".join(f"topic:{topic}" for topic in result.get("neighbors", [])) or "none"),
     ]
     rows += [cell(result["model"])] if result.get("model") else []
@@ -193,7 +204,7 @@ def _above(result: Result) -> list[str]:
     reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
-    rows += [unchecked] if (unchecked := unchecked_line(result)) else []
+    rows += filter(None, (unchecked_line(result), no_catalog_line(result)))
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [
