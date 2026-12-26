@@ -23,6 +23,8 @@ from builtalready.core.result import (
     FIRST_ROWS,
     TABLE_ROWS,
     Result,
+    count_line,
+    listed,
     not_found,
     reasons_of,
     without_model,
@@ -284,7 +286,11 @@ def table(result: Result, attributions: list[str], everything: bool = False) -> 
     """Return the Markdown table (first `TABLE_ROWS` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
     result starts with "INCOMPLETE RESULT: …"."""
-    candidates = result["candidates"] if everything else result["candidates"][:TABLE_ROWS]
+    candidates = (
+        result["candidates"]
+        if everything
+        else listed(result["candidates"], TABLE_ROWS, "judge" in result)
+    )
     rows = _above(result)
     rows += ownership.lines(candidates)
     rows += _candidate_rows(candidates, "judge" in result)
@@ -357,8 +363,8 @@ def _after_table(result: Result, shown: int) -> list[str]:
     """How many candidates are hidden, and the names that are not in the table."""
     rows = []
     total = len(result["candidates"])
-    if shown < total:
-        rows.append(f"\nTop {shown} / {total} candidates; for all of them: --all")
+    if line := count_line(shown, total, TABLE_ROWS):
+        rows.append(f"\n{line}")
     if names := unverified(result):  # only verified candidates get a slot
         rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in names))
     if names := result.get("unresolved_names"):  # never candidates: search for them by name

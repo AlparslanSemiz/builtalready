@@ -246,6 +246,20 @@ def test_a_file_that_cannot_be_removed_does_not_lose_the_batch(graphql, monkeypa
     assert list(check(["o/a", "o/gone"]).admitted) == ["o/a"]
 
 
+def test_a_scoped_npm_name_stands_for_the_repository_in_its_record(graphql, monkeypatch):
+    """`@t3-oss/env-core` was only listed as "not among the candidates"."""
+    nodes, _ = graphql
+    nodes["o/env"] = {**node("o/env"), "description": None}
+    record = {"repository": {"url": "git+https://github.com/o/env.git"}, "description": "typed env"}
+    asked = []
+    monkeypatch.setattr(
+        named.remote_search, "read_https", lambda url: asked.append(url) or json.dumps(record)
+    )
+    row = check(["@o/env-core", "env-core"]).admitted["@o/env-core"]
+    assert (row["name"], row["description"]) == ("o/env", "typed env")
+    assert asked == ["https://registry.npmjs.org/@o%2Fenv-core/latest"]
+
+
 @pytest.mark.parametrize(
     "answer",
     [

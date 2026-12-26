@@ -118,4 +118,6 @@ def test_the_marketplace_installs_the_tag_of_this_version():
     """`./` would give everybody the newest `main`, hooks included."""
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
-    assert marketplace["plugins"][0]["source"]["ref"] == f"v{version['version']}"
+    assert marketplace["plugins"][0]["source"]["ref"] == f"v{version['version']}", (
+        "set `ref` in .claude-plugin/marketplace.json to the new tag"
+    )

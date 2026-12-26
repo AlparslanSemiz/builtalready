@@ -19,24 +19,32 @@ from code, not from what the model says:
   One unreadable README or one unproven candidate does not break coverage.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failure, Part, labels, source_of
 from builtalready.core.install.brew_search import advisory_note
-from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
+from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof, services
 from builtalready.core.judgment.evidence import State, States
 from builtalready.core.judgment.prerequisites import heavy, unfinished
 from builtalready.core.need.spec_rules import Condition, shown
-from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
+from builtalready.core.output_types import (
+    Coverage,
+    Evidence,
+    Judge,
+    Label,
+    LeadingConditions,
+    Verdict,
+)
 from builtalready.core.quality import is_established, is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
 from builtalready.core.result import REQUIRED, Result, judge_gap, missing_sources, model_answered
 from builtalready.core.wording import counted
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
+LANGUAGE_FIELD = "GitHub's language field names it"
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
 NEW = 180  # days: a younger repository is shown with a warning
@@ -118,11 +126,13 @@ def _open_exclusions(conditions: list[Condition], states: States) -> str:
     return f" (open: {'; '.join(texts)})" if texts and states.get(1) == "met" else ""
 
 
-def details(
+def details(  # noqa: PLR0913
     name: str,
     conditions: list[Condition],
     states: States,
     disputed: Collection[int] = (),
+    *,
+    entries: Sequence[Evidence] = (),
 ) -> LeadingConditions:
     """Split the first candidate's conditions into proven, unknown and violated, plus what to
     verify (`_to_verify`) and the stated exclusions that stay open."""
@@ -132,7 +142,7 @@ def details(
         "proven": [],
         "unknown": [],
         "violated": [],
-        "verify": _to_verify(conditions, states, disputed),
+        "verify": _to_verify(conditions, states, disputed, entries),
         "exclusions_unknown": [
             texts[i - 1]
             for i in judging.stated_exclusions(conditions)
@@ -144,7 +154,12 @@ def details(
     return result
 
 
-def _to_verify(conditions: list[Condition], states: States, disputed: Collection[int]) -> list[str]:
+def _to_verify(
+    conditions: list[Condition],
+    states: States,
+    disputed: Collection[int],
+    entries: Sequence[Evidence],
+) -> list[str]:
     """What the user has to check: unknown stated musts, what the judge disputes, suspect and
     conflicting states."""
     texts = [shown(condition) for condition in conditions]
@@ -153,9 +168,14 @@ def _to_verify(conditions: list[Condition], states: States, disputed: Collection
         for i in judging.stated_requirements(conditions)
         if states[i] == "unknown" and i not in disputed
     ]
+    started = {
+        entry["condition"]: f"its compose file starts it, {entry['quote']}"
+        for entry in entries
+        if entry["source"] == services.COMPOSE
+    }
     contested = [f"{texts[i - 1]} ({disputes.NOTE})" for i in sorted(disputed)]
     suspects = [
-        f"{texts[i - 1]} (GitHub's language field names it)"
+        f"{texts[i - 1]} ({started.get(texts[i - 1], LANGUAGE_FIELD)})"
         for i in judging.stated_exclusions(conditions)
         if states[i] == evidence.SUSPECT
     ]
@@ -219,9 +239,19 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
     if leading is None:
         return summary
     name = leading["name"]
-    first = details(name, conditions, states[name], leading.get("disputed", ()))
+    first = details(
+        name,
+        conditions,
+        states[name],
+        leading.get("disputed", ()),
+        entries=leading.get("evidence", ()),
+    )
     if summary["verdict"] == "use" and _is_only_to_verify(leading, labels, first, today):
         summary["verdict"] = "verify"
+    summary["fit_with_open_exclusion"] = sum(
+        label == "fit" and bool(services.open_exclusions(conditions, states[tool]))
+        for tool, (label, _) in labels.items()
+    )
     summary["details"] = {**first, "full_readme": bool(leading.get("full_readme"))}
     return summary
 

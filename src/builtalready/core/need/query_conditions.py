@@ -54,6 +54,11 @@ STATED = re.compile(
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
     re.IGNORECASE,
 )
+REFUSED = re.compile(
+    r"(?<![\w-])(?:without|except|excluding)\s+"
+    r"(?:(?:using|requiring|needing|running|installing|a|an|any|the)\s+){0,3}([\w.+#-]+)",
+    re.IGNORECASE,
+)
 WORD = re.compile(r"[\w.+#'\u2019-]+")
 
 
@@ -137,6 +142,12 @@ def excluded_phrases(excluded: Iterable[str]) -> set[str]:
             parts = [part for part in re.split(r"[.+#-]", base) if len(part) >= 2]
             words |= {base, "".join(parts), *parts}
     return words - {""}
+
+
+def refused_words(text: str) -> list[str]:
+    """The word after "without", "except" or "excluding" ("env validation without using zod" →
+    zod). It can be a tool or anything else ("without downtime"): the caller looks it up."""
+    return [_base_word(word) for word in REFUSED.findall(text)]
 
 
 def without_exclusions(text: str, excluded: Iterable[str]) -> str:

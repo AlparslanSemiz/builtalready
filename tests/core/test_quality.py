@@ -121,3 +121,21 @@ def test_a_license_that_only_the_readme_names_is_said(readme, expected):
     row: Any = {"license": "none", "stars": 900, "readme_license": said}
     note = f"no license file (the README says {expected})" if expected else "no license detected"
     assert said == expected and quality.quality_notes(row, date(2026, 12, 26)) == [note]
+
+
+def test_a_starred_shell_without_a_release_gets_a_warning():
+    today = date(2026, 12, 26)
+    row = candidate("o/a", stars=100, created="2026-11-10", last_push="2026-12-20")
+    note = "new and starred but without a release or package: look closely"
+    assert note in quality.quality_notes(row, today)
+    assert note not in quality.quality_notes({**row, "last_release": "2026-12-01"}, today)
+    assert note not in quality.quality_notes({**row, "created": "2026-01-10"}, today)
+    # an outage of the registry is no missing package
+    assert note not in quality.quality_notes({**row, "usage_unread": True}, today)
+
+
+def test_downloads_alone_are_no_sign_of_use():
+    row = candidate("o/a", stars=1, monthly_downloads=194_108, dependents=0)
+    note = "many downloads but no dependents and hardly a star"
+    assert note in quality.quality_notes(row, date(2026, 12, 26))
+    assert note not in quality.quality_notes({**row, "dependents": 3}, date(2026, 12, 26))

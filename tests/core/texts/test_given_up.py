@@ -52,3 +52,9 @@ def test_the_readme_counts_only_at_its_top_and_about_the_project():
     assert given_up.readme_says_so("# x\n\n**This project is no longer\nmaintained.**")
     assert not given_up.readme_says_so("The option `--old` is deprecated.")
     assert not given_up.readme_says_so("x " * 600 + "This project is deprecated.")
+
+
+def test_a_rule_in_quotation_marks_is_no_notice():
+    rule = 'A project is dropped if its owner says "this library is not maintained".'
+    assert not given_up.readme_says_so(rule)
+    assert given_up.readme_says_so("This library is not maintained.")

@@ -13,7 +13,7 @@ from builtalready.__main__ import main
 from builtalready.core import output_types as types
 from builtalready.core.install import images, ownership
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.judgment import evidence, judged_order, proof
+from builtalready.core.judgment import evidence, judged_order, proof, services
 from builtalready.core.need import defaults, spec_rules
 from builtalready.core.view import json_view
 from builtalready.infra import json_schema
@@ -102,7 +102,11 @@ def test_every_enumeration_is_the_set_of_the_code():
     assert judged and set(judged.group(1).split("|")) == labels
     states = {"met", "violated", evidence.SUSPECT, evidence.CONFLICT}
     assert set(types.EVIDENCE_STATES) == set(get_args(types.EvidenceState)) == states
-    assert set(get_args(types.EvidenceSource)) == {*proof.SOURCES.values(), "github"}
+    assert set(get_args(types.EvidenceSource)) == {
+        *proof.SOURCES.values(),
+        services.COMPOSE,
+        "github",
+    }
     assert set(get_args(types.PackageProof)) == set(ownership.PROOF)
     assert set(get_args(types.Manager)) == _managers() == _enum(package["properties"]["manager"])
     assert set(get_args(types.ImageProof)) == set(images.WORDING)

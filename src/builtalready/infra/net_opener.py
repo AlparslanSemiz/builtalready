@@ -55,7 +55,8 @@ def _is_public(target: tuple[Any, ...]) -> bool:
     address = ipaddress.ip_address(str(target[0]).split("%", 1)[0])
     if address in NAT64:
         address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
-    return address.is_global
+    old_private = isinstance(address, ipaddress.IPv6Address) and address.is_site_local
+    return address.is_global and not address.is_multicast and not old_private
 
 
 def _refuse_own_network(host: str, port: int) -> None:

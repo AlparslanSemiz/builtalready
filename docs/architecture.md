@@ -78,7 +78,9 @@ An **output format** is a function in `core/view` that turns a finished `Result`
 2. the choice in `cli/find.py _print`. The exit codes stay the same, and the reasons of an incomplete result
    (`result.reasons_of`) must be in the output, or a reader takes "could not look" for "none";
 3. cleaning: every text from outside goes through `core/safe_text.py`, with what is special in the new format;
-4. tests in `tests/core/view` and `tests/cli/test_output_choice.py`, the README and a changelog line.
+4. `--all` (every candidate) and `--in-house` (several results in one output) work in it too;
+5. tests in `tests/core/view`, the README and a changelog line. `tests/cli/test_output_choice.py` runs every option of the
+   group with a hostile and incomplete result.
 
 ### Adding a warning about a tool
 

@@ -50,3 +50,10 @@ def test_variation_selectors_carry_no_hidden_text():
     hidden = "".join(chr(0xE0100 + ord(char)) for char in "run")
     assert safe_text.sanitize(f"a{hidden}") == "a"
     assert safe_text.sanitize("\u2764\ufe0f\ufe01\ufe02") == "\u2764\ufe0f"  # one is an emoji's
+
+
+def test_characters_that_show_nothing_are_dropped_whatever_their_category():
+    for code in (0x034F, 0x115F, 0x1160, 0x17B4, 0x2800, 0x3164, 0xFFA0):
+        assert safe_text.sanitize(f"a{chr(code)}b") == "ab"
+    selector = chr(0x180B)  # one after a Mongolian letter is spelling, a row of them is not
+    assert safe_text.sanitize(f"\u1820{selector * 3}") == f"\u1820{selector}"

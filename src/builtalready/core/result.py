@@ -5,8 +5,8 @@ several queries are put together. `json_view` makes the printed JSON from it.
 A field that is not `NotRequired` is there from the first scan; any other one only after the step
 named at it has set it."""
 
-from collections.abc import Sequence
-from typing import Literal, NamedTuple, NotRequired, TypedDict
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failure, Failures, Side, labels, source_of
@@ -200,3 +200,22 @@ def drop_not_found(result: Findings) -> None:
         for candidate in result["candidates"]
         if str(candidate["name"]).lower() not in absent
     ]
+
+
+def listed[T: Mapping[str, Any]](rows: list[T], limit: int, judged: bool) -> list[T]:
+    """The rows of the short output: the first `limit`, without those that the relevance check
+    found no help for the need (`match: no`). If none helps, all of them: a list that says "no" in
+    every row tells more than an empty one. A judge's order and labels stand as they are."""
+    first = rows[:limit]
+    if judged:
+        return first
+    return [row for row in first if row.get("match") != "no"] or first
+
+
+def count_line(shown: int, total: int, limit: int) -> str:
+    """How many candidates the short output leaves out, and why; empty if none."""
+    if shown >= total:
+        return ""
+    first = min(limit, total)
+    why = f"; {first - shown} of the first {first} left out, no help for the need"
+    return f"Top {shown} of {total} candidates{why if first > shown else ''} (--all: every one)"

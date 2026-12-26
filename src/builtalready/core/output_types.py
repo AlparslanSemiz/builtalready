@@ -19,7 +19,9 @@ Origin = Literal["stated", "assumed"]
 AssumptionField = Literal["job", "form", "language", "platform", "must", "must_not", "note"]
 EvidenceKind = Literal["job", "must", "must_not"]
 EvidenceState = Literal["met", "violated", "suspect", "conflict"]
-EvidenceSource = Literal["readme", "description", "documentation", "homepage or list", "github"]
+EvidenceSource = Literal[
+    "readme", "description", "documentation", "homepage or list", "github", "compose file"
+]
 PackageProof = Literal["manifest", "readme", "homebrew", "attestation"]
 ImageProof = Literal["owner"]
 StatedIn = Literal["readme", "compose"]
@@ -126,6 +128,7 @@ class Judge(TypedDict):
     notes: NotRequired[list[str]]
     adapter: NotRequired[str]
     over_budget: NotRequired[int]
+    fit_with_open_exclusion: NotRequired[int]
 
 
 class CandidateView(TypedDict):

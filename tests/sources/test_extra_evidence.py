@@ -1,6 +1,7 @@
 """Extra evidence of a tool with a short README: list description, home page, robots.txt and the
 address filter."""
 
+import time
 from datetime import UTC, date, datetime
 
 import pytest
@@ -181,3 +182,12 @@ def test_documentation_site_and_home_page_count_when_the_repository_has_no_page(
     texts = extra_evidence.documentation(candidates, readmes)
     assert texts["o/own"] == "own page"
     assert "Runs on a Pi." in texts["o/wiki"] and "A simple wiki engine." in texts["o/wiki"]
+
+
+def test_links_without_an_end_take_linear_time():
+    def seconds(count):
+        start = time.perf_counter()
+        extra_evidence.docs_link("[](https://" * count)
+        return time.perf_counter() - start
+
+    assert min(seconds(40_000) for _ in range(3)) < 1.5  # 440 KB took two minutes

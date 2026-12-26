@@ -7,8 +7,9 @@ Only the latest version gets fixes. Known problems of earlier versions:
 
 - **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
   project.
-- **before 0.18.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
-  send its README to the model provider.
+- **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
+  send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
+  it, at most a week earlier, and was made private since.
 
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
 `gh attestation verify <file> --repo AlparslanSemiz/builtalready`. An installation from the git address, as in the README,
@@ -19,6 +20,9 @@ gh release download --repo AlparslanSemiz/builtalready --pattern "*.whl"
 gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
 uv tool install ./builtalready-*.whl
 ```
+
+Either way the dependencies are the newest versions that `pyproject.toml` allows; the lock file with hashes serves the checks
+and the release build only.
 
 The Claude Code plugin installs the files of the last release tag. `npx skills add` follows the main branch, not a release.
 To hold one reviewed version of both, clone its tag and add that folder: `/plugin marketplace add ./builtalready`.
@@ -41,7 +45,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 - It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no
   such flag: there a link that exists when the file is opened is refused, but one put in place in the instant between
   that check and the opening would be followed.
-- It starts `gh`, `codex`, `claude`, `agy` (Antigravity), for the sandbox `sandbox-exec` or `bwrap`, on Windows `taskkill`,
+- It starts `gh`, `codex`, `claude`, `agy` (Antigravity), for the sandbox `sandbox-exec` (macOS), on Windows `taskkill`,
   and itself in a second process (the semantic index, a search over MCP); always with an argument list,
   never through a shell (on Windows a `.cmd` file runs in `cmd.exe` and only gets arguments that it cannot read as commands).
 - It downloads data and parses it. It runs no downloaded code, with one exception: `build-repositories`, which `setup` never

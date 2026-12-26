@@ -46,7 +46,8 @@ def _head(judge: Judge, detail: Details | None) -> str:
     if verdict == "use":
         return (
             f"USE{_open_exclusions_count(detail)} ({count.get('fit', 0)} candidate(s) proven for "
-            f"the job and every stated requirement{_open_exclusions_note(detail)})"
+            f"the job and every stated requirement{_open_fits(judge)}"
+            f"{_open_exclusions_note(detail)})"
         )
     if verdict == "verify":
         return _verify_head(detail)
@@ -64,6 +65,12 @@ def _head(judge: Judge, detail: Details | None) -> str:
 def _open_exclusions_count(detail: Details | None) -> str:
     count = len(detail["exclusions_unknown"]) if detail else 0
     return f", {counted(count, 'exclusion')} NOT PROVEN" if count else ""
+
+
+def _open_fits(judge: Judge) -> str:
+    """How many of the proven ones say nothing about an exclusion: they may well break it."""
+    count = judge.get("fit_with_open_exclusion", 0)
+    return f", {count} of them with an exclusion open" if count else ""
 
 
 def _open_exclusions_note(detail: Details | None) -> str:

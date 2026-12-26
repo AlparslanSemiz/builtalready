@@ -246,7 +246,7 @@
         "kind": {"enum": ["job", "must", "must_not"]},
         "state": {"enum": ["met", "violated", "suspect", "conflict"]},
         "quote": {"type": "string", "maxLength": 240, "description": "empty when `source` is `github`"},
-        "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github"]}
+        "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github", "compose file"]}
       }
     },
     "package": {
@@ -374,7 +374,8 @@
         "details": {"$ref": "#/$defs/details"},
         "notes": {"$ref": "#/$defs/texts"},
         "adapter": {"type": "string"},
-        "over_budget": {"$ref": "#/$defs/count"}
+        "over_budget": {"$ref": "#/$defs/count"},
+        "fit_with_open_exclusion": {"$ref": "#/$defs/count"}
       },
       "if": {"properties": {"verdict": {"type": "string"}}},
       "then": {

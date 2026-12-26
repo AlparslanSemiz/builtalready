@@ -88,7 +88,8 @@ What you contribute is published under the [MIT license](LICENSE) of the project
 
 **To release** (tests fail if one of the first three is forgotten):
 
-1. Set the version in `pyproject.toml`, `plugin.json` and `.claude-plugin/plugin.json`, then run `uv lock`.
+1. Set the version in `pyproject.toml`, `plugin.json` and `.claude-plugin/plugin.json`, then run `uv lock`. Set `ref` in
+   `.claude-plugin/marketplace.json` to the new tag.
 2. Name it in the install commands: `README.md`, `docs/agents.md`, `skills/builtalready/SKILL.md` (`…builtalready@vX.Y.Z`).
 3. In `CHANGELOG.md`, move "Unreleased" under the version with its date and add the compare link at the end.
 4. Merge the pull request, then push the tag `vX.Y.Z` on `main`. `release.yml` tests on all systems, builds, attests and

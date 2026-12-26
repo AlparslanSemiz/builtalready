@@ -151,11 +151,11 @@ def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through(
     kept = [
         line if line.endswith(":") else line.split()[0]
         for line in text
-        if line.endswith(":") or "o/a" in line
+        if (line.endswith(":") and not line.startswith("Top")) or "o/a" in line
     ]
     assert kept == [
         *("Does the job, by its name and description:", "1", "2"),
-        *("Does a part of it:", "3", "Does not fit, or not checked:", "4", "5"),
+        *("Does a part of it:", "3", "Does not fit, or not checked:", "4"),
     ]
     judged = terminal.view(result(*rows, judge={"verdict": None, "reason": "x"}), [], PLAIN)
     unchecked = terminal.view(result(candidate()), [], PLAIN)

@@ -267,15 +267,17 @@ def test_license_other_is_noassertion_and_a_badly_formed_name_skips_the_catalog(
 
 
 def test_a_name_clash_with_equal_relevance_gives_no_candidate():
-    """Two repos with the same name that overlap the need equally give no candidate (stars do not
-    settle a name clash); the one with the single highest overlap wins."""
+    """Two repos with the same name that overlap the need equally give no candidate, unless one
+    is clearly better known; the one with the single highest overlap wins."""
     groups = [{"template"}, {"generator"}]
     equal = [
-        ("a/cog", "template generator", None, None),
-        ("b/cog", "template generator", None, None),
+        ("a/cog", "template generator", None, None, 200),
+        ("b/cog", "template generator", None, None, 100),
     ]
     assert catalog_names.pick_name(equal, "cog", groups) == []
-    disjoint = [equal[0], ("b/cog", "gear wheel", None, None)]
+    known = [("a/cog", "template generator", None, None, 300), equal[1]]
+    assert catalog_names.pick_name(known, "cog", groups) == known[:1]
+    disjoint = [equal[0], ("b/cog", "gear wheel", None, None, 100)]
     assert catalog_names.pick_name(disjoint, "cog", groups) == [equal[0]]
 
 

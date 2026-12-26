@@ -248,7 +248,8 @@ def status(argv: Sequence[str]) -> None:
 def _short(path: object) -> str:
     """The path with `~` for the home folder: people paste this output into public issues."""
     text, home = str(path), str(Path.home())
-    return f"~{text.removeprefix(home)}" if text.startswith(home + os.sep) else text
+    # a folder name can come from a cloned project
+    return sanitize(f"~{text.removeprefix(home)}" if text.startswith(home + os.sep) else text)
 
 
 def _print_file(file: dict[str, object]) -> None:

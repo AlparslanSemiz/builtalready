@@ -1,0 +1,61 @@
+"""Does a tool start what the need excludes (pure)? A README rarely says "requires ClickHouse", but
+the project's compose file starts one."""
+
+import re
+
+from builtalready.core.judgment import evidence
+from builtalready.core.judgment.evidence import States
+from builtalready.core.need.spec_rules import Condition, shown
+from builtalready.core.output_types import Evidence
+
+COMPOSE = "compose file"
+IMAGE = re.compile(r"^[ \t-]{0,40}image:[ \t]{0,20}[\"']?([^\s\"'#]{1,300})", re.MULTILINE)
+WORD = re.compile(r"[a-z][a-z0-9]+")
+SHORT_NAMES = {"postgresql": "postgres", "mongodb": "mongo", "elastic": "elasticsearch"}
+
+
+def image_of(exclusion: str, compose_files: list[str]) -> str:
+    """The first image in the compose files whose owner or name is a word of the exclusion
+    ("requires ClickHouse": `clickhouse/clickhouse-server`), or an empty text. The registry's host
+    says nothing (`docker.io/…`), and a part of a name neither ("a server")."""
+    words = set(WORD.findall(exclusion.lower()))
+    words |= {SHORT_NAMES[word] for word in words if word in SHORT_NAMES}
+    for text in compose_files:
+        for reference in IMAGE.findall(text):
+            parts = reference.lower().split("@")[0].split("/")
+            if len(parts) > 1 and re.search(r"[.:]", parts[0]):
+                parts = parts[1:]
+            if words & {part.split(":")[0] for part in parts}:
+                return reference
+    return ""
+
+
+def open_exclusions(conditions: list[Condition], states: States) -> list[int]:
+    """The stated exclusions that no text settles."""
+    return [
+        i
+        for i, condition in enumerate(conditions, 1)
+        if (condition["kind"], condition["origin"]) == ("must_not", "stated")
+        and states[i] == "unknown"
+    ]
+
+
+def suspect(
+    conditions: list[Condition], states: States, compose_files: list[str]
+) -> list[Evidence]:
+    """Turn each open exclusion that a compose file starts into `evidence.SUSPECT` (in `states`):
+    the service can be optional, so it does not eliminate. Returns the proofs."""
+    found: list[Evidence] = []
+    for i in open_exclusions(conditions, states):
+        if image := image_of(conditions[i - 1]["text"], compose_files):
+            states[i] = evidence.SUSPECT
+            found.append(
+                {
+                    "condition": shown(conditions[i - 1]),
+                    "kind": "must_not",
+                    "state": "suspect",
+                    "quote": f"image: {image}"[:240],
+                    "source": COMPOSE,
+                }
+            )
+    return found

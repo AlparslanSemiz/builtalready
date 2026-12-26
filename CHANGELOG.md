@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-27
+
+In short: update. A repository that was closed since the last search stays out at once, the install name is the project's own
+and not a stranger's, and a deep search no longer calls a tool proven that starts what you excluded.
+
+### Security
+- A repository that was public when a search read it and was made private since is now left out at once. 0.18.0 trusted its
+  own record of it for up to a week, so its README could still be read with your `gh` login and sent to the model provider.
+- `status` cleans the folder names it prints, more invisible characters are removed from texts of others, and links to old
+  site-local and multicast addresses are not followed.
+
+### Fixed
+- Without a model, "x without zod" listed zod first. A well-known tool that the need refuses is now neither searched for nor
+  listed.
+- A deep search counted tools as proven "for every stated requirement" whose texts say nothing about an exclusion. The verdict
+  now says how many leave one open, and a tool whose compose file starts the excluded service (`--must-not "requires
+  ClickHouse"`) no longer counts as proven.
+- The install name could be a stranger's npm package that has the repository's name (`background-removal-js`) although the
+  README names the real one.
+- Two tools of the same name that both fit the need: the better known one is taken, not none.
+- Rows that do not help with the need are no longer listed after the ones that do; `--all` shows them.
+- A scoped npm package that the model names (`@t3-oss/env-core`) becomes a candidate instead of a name "not checked".
+
 ## [0.18.0] - 2026-12-26
 
 In short: update. Private repositories stay out of a search altogether, small and new tools no longer drop out of it without a
@@ -856,7 +879,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...v0.16.0
