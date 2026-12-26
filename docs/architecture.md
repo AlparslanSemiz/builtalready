@@ -31,8 +31,9 @@ Start with `search/pipeline.py`: it is the list of steps of a search. From there
 
 | You want to change | Look in |
 |---|---|
-| how conditions such as "without Docker" are read from a need | `core/need` |
-| which candidates are listed, and in which order | `core/selection`, `search` |
+| how conditions such as "without Docker" are read from a need | the prompt in `llm/need_spec.py`; `core/need` only detects that a need states a condition |
+| which words count as proof of a condition (a synonym, a negation) | `core/judgment`, from `evidence.py` |
+| which candidates are listed, and in which order | `core/selection`, `search`; little use: `core/selection/use_order.py`, warnings: `core/quality.py` |
 | when a condition counts as proven, and the verdict | `core/judgment` |
 | which package or container image installs a tool | `core/install`; the reads in `sources/registries` |
 | the table, the terminal list or the JSON | `core/view`; fields in `core/output_types.py` and `data/schemas` |
@@ -43,7 +44,16 @@ Start with `search/pipeline.py`: it is the list of steps of a search. From there
 | the skill, the hooks and the reminder for agents | `skills`, `hooks`, `core/agent` |
 | curated lists, settings and limits that are data | `data/*.toml` |
 
-A test for `core/need/spec_rules.py` is in `tests/core`: tests are grouped by layer, not by subpackage.
+### Adding a package registry
+
+A registry is known in several places. Search for `"hex"` to see an example of each:
+
+1. its name: `core/output_types.py` and `data/schemas/output.json`;
+2. which package a repository names (manifest, install command): `core/install`;
+3. the record of a package, and whether it points back to the repository: `sources/registries/registry_records.py`, unless
+   deps.dev knows the registry;
+4. downloads and dependents by language: `SYSTEMS` in `sources/registries/ecosystems.py`;
+5. searching in it, only if it finds tools that GitHub does not: `data/sources.toml` and `sources/remote_search.py`.
 
 ## A quick search
 
