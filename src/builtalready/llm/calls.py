@@ -28,6 +28,7 @@ from builtalready.llm.codex_cli import CodexRunner
 
 DEFAULT_TIMEOUT = 60  # time box (s): a sentence query should finish within 60 s
 TTL = 30 * 24 * 3600  # seconds: an older cache entry is a miss (the model is asked again)
+DISK_MAX = 200_000_000  # bytes of all answers
 CLAUDE_MODEL = "sonnet"  # Claude without tools (suggestion, relevance check, judge)
 CLAUDE_TIMEOUT = 45  # seconds, for the same calls
 Asker = Callable[[str], dict]
@@ -218,7 +219,10 @@ def cached(
     data = filter_rows(ask(question.prompt), question.schema)
     if _validator(question.schema)(data):
         raise ModelUnavailable("the answer does not match the schema")
-    return data, disk_cache.write(_path(question), json.dumps(data, ensure_ascii=False))
+    path = _path(question)
+    note = disk_cache.write(path, json.dumps(data, ensure_ascii=False))
+    disk_cache.prune(path.parent, TTL, DISK_MAX)  # an answer repeats the need: none stays for good
+    return data, note
 
 
 def ask_family(

@@ -30,7 +30,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
   `.claude/skills/builtalready/SKILL.md` and `.claude/settings.json` in the project folder.
 - It keeps your searches and what you chose in a local file (`builtalready history`); the file is never sent.
   `BUILTALREADY_HISTORY=/dev/null` turns it off. Answers of models and web searches stay in the cache directory and repeat
-  the need in part; they are used for 30 days, but an old file stays until you delete the directory.
+  the need in part; each is deleted after 30 days, with the next new answer.
 - With the plugin, a hook looks whether a search was followed by a choice. It reads the end of the history and, when a
   subagent stops, the calls in that subagent's transcript. The history keeps the session id for that. Neither is sent.
 - It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no

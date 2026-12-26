@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+- A deep search looks in a project's documentation folder for the page that names what a condition asks for ("OIDC",
+  "PostgreSQL") if the README does not (at most 6 GitHub code searches).
+
+### Changed
+- Cached answers of models are deleted after 30 days; before, they were only not used any more.
+
 ## [0.15.1] - 2026-12-26
 
 ### Security
