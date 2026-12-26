@@ -37,3 +37,9 @@ def test_without_any_source_the_command_says_to_ignore_the_result(command):
     assert ran.returncode == 1
     assert "no source could be scanned; ignore this result" in ran.stderr
     assert "Traceback" not in ran.stderr and "(no candidates)" in ran.stdout
+
+
+def test_with_json_the_message_names_the_field_with_the_reasons(command):
+    ran = command(NEED, "--json", down=("/search/repositories",))
+    assert ran.returncode == 3 and json.loads(ran.stdout)["incomplete_reasons"]
+    assert "`incomplete_reasons` says why" in ran.stderr

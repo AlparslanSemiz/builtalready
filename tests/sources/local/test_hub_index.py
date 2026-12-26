@@ -19,7 +19,7 @@ from builtalready.core.texts.hub_text import Row
 from builtalready.eval import arms
 from builtalready.eval import exam as exam_module
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.llm import web_search
+from builtalready.llm import web_prompt
 from builtalready.sources.local import hub_index
 from tests.conftest import HUBS
 from tests.conftest import source_row as _s
@@ -159,20 +159,20 @@ def test_the_section_name_weighs_less_than_the_own_word_of_the_tool(tmp_path):
 
 def test_the_hub_map_enters_the_web_prompt_only_with_the_switch(monkeypatch, index, tmp_path):
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(index))
-    plain = web_search.PROMPT.format(need="backup")
-    assert web_search.build_prompt("backup") == plain  # off by default: the measured prompt
-    monkeypatch.setenv(web_search.MAP, "1")
-    text = web_search.build_prompt("backup")
-    addresses = [s.removeprefix("- ") for s in text.split(web_search.MAP_TEXT)[1].splitlines()]
-    assert text.startswith(plain) and 0 < len(addresses) <= web_search.MAP_MAX
-    monkeypatch.setattr(web_search, "MAP_MAX", 2)
-    assert len(web_search.build_prompt("backup").split(web_search.MAP_TEXT)[1].splitlines()) == 2
+    plain = web_prompt.PROMPT.format(need="backup")
+    assert web_prompt.build_prompt("backup") == plain  # off by default: the measured prompt
+    monkeypatch.setenv(web_prompt.MAP, "1")
+    text = web_prompt.build_prompt("backup")
+    addresses = [s.removeprefix("- ") for s in text.split(web_prompt.MAP_TEXT)[1].splitlines()]
+    assert text.startswith(plain) and 0 < len(addresses) <= web_prompt.MAP_MAX
+    monkeypatch.setattr(web_prompt, "MAP_MAX", 2)
+    assert len(web_prompt.build_prompt("backup").split(web_prompt.MAP_TEXT)[1].splitlines()) == 2
     assert all(a.startswith(("https://h.example#", "https://q.example")) for a in addresses)
-    assert web_search.MAP_TEXT in web_search.build_prompt("backup", {"job": "Back up files."})
+    assert web_prompt.MAP_TEXT in web_prompt.build_prompt("backup", {"job": "Back up files."})
     # no match
-    assert web_search.build_prompt("zzznone") == web_search.PROMPT.format(need="zzznone")
+    assert web_prompt.build_prompt("zzznone") == web_prompt.PROMPT.format(need="zzznone")
     monkeypatch.setenv("BUILTALREADY_HUB_INDEX", str(tmp_path / "missing.db"))
-    assert web_search.build_prompt("backup") == plain
+    assert web_prompt.build_prompt("backup") == plain
 
 
 def test_exam_index_only_channel_has_no_model_and_its_own_condition(

@@ -2,8 +2,10 @@
 recorded registry answers)."""
 
 import email.message
+import hashlib
 import io
 import json
+import os
 import threading
 import time
 import urllib.request
@@ -394,3 +396,22 @@ def test_compose_files_that_github_did_not_give_are_noted(registries, monkeypatc
     notes = container_images.add([candidate], texts, time.monotonic(), lambda _: "")
     assert notes == {"images/compose": "compose files not read, GitHub gave no answer: o/xtool"}
     assert not candidate[container_images.DONE]  # the next step reads them again
+
+
+def test_a_missing_image_is_asked_again_after_a_day_a_known_one_after_a_week(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setitem(image_registries.STORE, "dir", tmp_path)
+    monkeypatch.setitem(image_registries.ASK, "ghcr.io", lambda *_: asked.append(1) or True)
+    image = image_registries.Image("ghcr.io", "o", "tool", None)
+    two_days_ago = time.time() - 2 * 24 * 3600
+
+    def exists(record):
+        (tmp_path / hashlib.sha256(b"ghcr.io/o/tool").hexdigest()).write_text(record)
+        os.utime(next(tmp_path.iterdir()), (two_days_ago, two_days_ago))
+        asked.clear()
+        with disk_cache.run_scope():
+            step = image_registries.Step(time.monotonic() + 9, 9)
+            return image_registries.exists(image, step), len(asked)
+
+    assert exists("1") == (True, 0)
+    assert exists("0") == (True, 1)

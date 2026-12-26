@@ -78,7 +78,7 @@ def test_ecosystem_runs_once_in_the_merge_and_sub_queries_skip_neighbors(
     monkeypatch.setattr(
         pipeline.ecosystems, "add_package_facts", lambda candidates, notes: call.append(1)
     )
-    monkeypatch.setattr(one_query.catalog, "scan_neighbors", lambda *a: neighbor.append(1) or [])
+    monkeypatch.setattr(one_query.neighbors, "scan_neighbors", lambda *a: neighbor.append(1) or [])
     pipeline.scan(SENTENCE)
     assert len(call) == 2  # the original scan plus once in the merge; a sub-query is light
     assert len(neighbor) == 1  # sub-queries do not scan neighbor topics (and do not read READMEs)

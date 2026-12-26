@@ -33,7 +33,7 @@ other commands (each but `exam` has its own --help):
 exit codes: 0 complete
             1 no source could be scanned (`--golden`: the golden run failed)
             2 usage error, or the result could not be measured
-            3 incomplete result (the first line of the result gives the reasons)
+            3 incomplete result (the first line, or `incomplete_reasons` in the JSON, says why)
             130 interrupted (Ctrl-C)
             143 terminated (SIGTERM, for example by a time box)
 on 130 and 143 stdout says "INTERRUPTED, no result"; this does not mean that no tool exists"""

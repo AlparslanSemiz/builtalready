@@ -63,3 +63,11 @@ def test_an_eliminated_tool_is_last_even_behind_those_that_nobody_judged():
     tools = [factories.candidate("o/out"), factories.candidate("o/unasked")]
     ranked = judged_order.rank_all(tools, {"o/out": ("eliminated", 0)}, set(), date(2026, 12, 16))
     assert [tool["name"] for tool in ranked] == ["o/unasked", "o/out"]
+
+
+def test_a_disputed_exclusion_without_proof_is_an_open_point_too():
+    conditions = [*CONDITIONS, {"kind": "must_not", "text": "telemetry", "origin": "stated"}]
+    tool = factories.candidate("o/a", disputed=[4])
+    states = {1: "met", 2: "met", 3: "met", 4: "unknown"}
+    judgment = verdict.Judgment({"o/a": ("job_proven", 2)}, {"o/a": states})
+    assert verdict._standing([tool], conditions, judgment) == {"o/a": ("job_proven", 1)}

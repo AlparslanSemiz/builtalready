@@ -10,7 +10,7 @@ import time
 from builtalready.cli import find
 from builtalready.core import candidate_rows
 from builtalready.infra.net import Http, Unavailable
-from builtalready.search import last_order, own_registry_match
+from builtalready.search import last_order, neighbors, own_registry_match
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.local import catalog
 from builtalready.sources.registries import deps_dev, ecosystems
@@ -234,10 +234,10 @@ def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_t
         "k"
     ]
     monkeypatch.setattr(catalog.ranking, "neighbor_topics", lambda *_: ["sandbox"])
-    monkeypatch.setattr(catalog, "scan_topic", unreachable)
+    monkeypatch.setattr(neighbors, "scan_topic", unreachable)
     unavailable: dict = {}
-    notes = catalog.ScanNotes(examined=[], unavailable=unavailable, absent=[])
-    assert catalog.scan_neighbors("q", {}, [{"q"}], notes) == ["sandbox"]
+    notes = neighbors.ScanNotes(examined=[], unavailable=unavailable, absent=[])
+    assert neighbors.scan_neighbors("q", {}, [{"q"}], notes) == ["sandbox"]
     assert "neighbor" in unavailable
 
 

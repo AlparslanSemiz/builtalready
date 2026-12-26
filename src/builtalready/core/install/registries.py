@@ -51,7 +51,9 @@ class Registry(NamedTuple):
     name: Manager  # as ecosyste.ms and deps.dev call it: it goes into their addresses unchanged
 
     # what a README says
-    commands: tuple[str, ...] = ()  # install commands (patterns), the packages follow
+    # install commands (patterns); a space and the packages follow. Anything else, such as
+    # `install("x")`, goes into `declared`
+    commands: tuple[str, ...] = ()
     valued: frozenset[str] = frozenset()  # options of these commands that take a value
     from_file: frozenset[str] = frozenset()  # those whose value lists packages (a file)
     argument: Callable[[str], str | None] = _argument  # the name in one word after a command;

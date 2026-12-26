@@ -205,10 +205,8 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
     if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
     if any(reasons_of(item) for item in results):  # "could not look", not "none"
-        print(
-            "builtalready: INCOMPLETE RESULT (exit 3); the first line of the result says why",
-            file=sys.stderr,
-        )
+        where = "`incomplete_reasons`" if args.json else "the first line of the result"
+        print(f"builtalready: INCOMPLETE RESULT (exit 3); {where} says why", file=sys.stderr)
         sys.exit(INCOMPLETE_EXIT)
 
 

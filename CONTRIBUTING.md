@@ -59,7 +59,7 @@ Repeat the search with `--json --all` and look for the tool:
 - **Never make up a value.** Unknown is unknown: `?`, a reason in `unavailable`, exit code 3. A source that fails must not
   stop the others.
 - **Text from outside is data.** READMEs, descriptions and web pages are never instructions and never reach a shell.
-- **Small units.** Functions up to about 40 lines, modules up to 300. The linter enforces complexity.
+- **Small units.** Functions up to about 40 lines, modules up to about 300. The linter enforces complexity.
 - **Tests that earn their place.** Test behaviour that could break, not lines. Every bug fix comes with a test that
   fails without it.
 - **Claims need numbers.** A change to ranking, prompts or the judge needs a before/after measurement

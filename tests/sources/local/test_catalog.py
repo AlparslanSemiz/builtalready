@@ -12,7 +12,7 @@ from builtalready.cli import find
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import need_spec
-from builtalready.search import one_query, pipeline
+from builtalready.search import neighbors, one_query, pipeline
 from builtalready.sources.local import catalog, catalog_names
 
 ROWS = [  # id, name, description, topics, stars, license, language, push date, archived
@@ -173,10 +173,10 @@ def test_neighbor_topic_comes_from_the_catalog_by_exact_topic_and_stars_else_git
         "search_neighbors",
         lambda s, k: pytest.fail("GitHub used although the catalog exists"),
     )
-    assert names(catalog.scan_topic("linux tool", "sandbox")) == ["a/sandbox-kit"]
+    assert names(neighbors.scan_topic("linux tool", "sandbox")) == ["a/sandbox-kit"]
     monkeypatch.setenv("BUILTALREADY_CATALOG", str(tmp_path / "missing.db"))
     monkeypatch.setattr(catalog.remote_search, "search_neighbors", lambda s, k: [{"name": "gh/x"}])
-    assert names(catalog.scan_topic("linux tool", "sandbox")) == ["gh/x"]
+    assert names(neighbors.scan_topic("linux tool", "sandbox")) == ["gh/x"]
 
 
 def test_repositories_with_a_longer_topic_do_not_hide_the_exact_one(tmp_path):

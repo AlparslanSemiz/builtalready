@@ -55,6 +55,14 @@ ASKED = {
 FIRST = {"npm", "pypi", "cargo", "go", "rubygems", "nuget", "packagist", "maven"}
 
 
+DEPS_DEV = {"npm", "pypi", "cargo", "go", "rubygems", "nuget", "maven"}  # all that it knows
+
+
+def test_a_registry_that_deps_dev_does_not_know_has_its_own_reader():
+    """Without one every package of it would look like a package that does not exist."""
+    assert set(REGISTRIES) - DEPS_DEV == set(registry_records.READERS)
+
+
 def test_every_registry_has_a_record():
     assert set(REGISTRIES) == set(get_args(output_types.Manager)) - set(ownership.HOMEBREW)
 

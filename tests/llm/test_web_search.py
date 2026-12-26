@@ -15,7 +15,7 @@ from builtalready.core.view import json_view
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.infra.process import run
-from builtalready.llm import claude_cli, codex_cli, launcher, web_search
+from builtalready.llm import claude_cli, codex_cli, launcher, web_prompt, web_search
 from builtalready.search import one_query, pipeline
 from builtalready.sources import web_verify
 from tests import factories
@@ -196,10 +196,10 @@ def test_model_off_asks_no_family_on_the_web(empty_network, monkeypatch):
 
 
 def test_prompt_with_spec_has_job_must_form_and_exclusions_only_as_rejection():
-    assert web_search.build_prompt("raw need") == web_search.PROMPT.format(need="raw need")
+    assert web_prompt.build_prompt("raw need") == web_prompt.PROMPT.format(need="raw need")
     spec = {"job": "Lint markdown files.", "must": [{"text": "checks links"}],
             "must_not": [{"text": "Electron"}], "form": {"value": "cli"}}  # fmt: skip
-    text = web_search.build_prompt("raw need", spec)
+    text = web_prompt.build_prompt("raw need", spec)
     need = text.split("Need: ", 1)[1]
     assert need.startswith("Lint markdown files.\nMust have: checks links\nForm: it is a com")
     assert text.count("Electron") == 1 and "never search for these terms): Electron" in text
@@ -393,3 +393,13 @@ def test_a_made_up_find_or_one_unread_among_many_leaves_the_web_search_complete(
     monkeypatch.setattr(web_search.web_verify, "verify", lambda _: (many, dict(counts)))
     web = web_search.generate("x", ("codex",))
     assert not web["incomplete"] and "1 of 6 finds could not be checked" in web["note"]
+
+
+def test_two_finds_that_lead_to_one_repository_keep_the_first_one(monkeypatch):
+    def verify_one(find):
+        return {"name": "o/new", "flag": [find["name"]]}, "repo"
+
+    monkeypatch.setattr(web_verify, "_verify_one", verify_one)
+    monkeypatch.setattr(web_verify, "VERIFICATION_MAX", 2)
+    found, counts = web_verify.verify([{"name": name} for name in ("o/new", "o/old", "o/more")])
+    assert found == [{"name": "o/new", "flag": ["o/new"]}] and counts["extra"] == 1

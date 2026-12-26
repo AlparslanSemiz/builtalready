@@ -14,7 +14,7 @@ from builtalready.core.texts import github_urls
 from builtalready.core.texts.linked_tools import search_list
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable, Unavailable
-from builtalready.search import own_registry_match
+from builtalready.search import neighbors, own_registry_match
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import catalog, hub_index, needs
@@ -117,10 +117,10 @@ def search_one_query(data: dict[str, Any], query: str, options: SearchOptions) -
     catalog.fill_from_catalog(candidates, absent)
     groups, today = term_groups(query, remote_search.dictionary()), datetime.now(UTC).date()
     enrich.read_readmes({} if light else candidates, groups, unavailable)
-    neighbors = []
+    topics: list[str] = []
     if not light:
-        notes = catalog.ScanNotes(examined=examined, unavailable=unavailable, absent=absent)
-        neighbors = catalog.scan_neighbors(query, candidates, groups, notes)
+        notes = neighbors.ScanNotes(examined=examined, unavailable=unavailable, absent=absent)
+        topics = neighbors.scan_neighbors(query, candidates, groups, notes)
     in_order = rank_all(candidates.values(), groups, today)
     if not light and any(source["scanner"] == "ecosystems" for source in selected):
         hub_index.count_awesome_lists(in_order)
@@ -133,7 +133,7 @@ def search_one_query(data: dict[str, Any], query: str, options: SearchOptions) -
         "unavailable": unavailable,
         "not_found": absent,
         "not_applicable": not_applicable,
-        "neighbors": neighbors,
+        "neighbors": topics,
         "candidates": in_order,
         "model": "",
     }

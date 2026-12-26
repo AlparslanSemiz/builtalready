@@ -65,6 +65,19 @@ some rows come late. Filter `result["candidates"]` in `search/pipeline.py`
 Two other places name tools: `_list_made_up_names` would list a hidden one as unverified (add its name to `known`), and the web
 finds in `result["web"]["candidates"]` have no measures, so filter them by the names of the hidden rows.
 
+### Adding a command or an output format
+
+A **command** is a function that takes its arguments: a line in `COMMANDS` of `__main__.py` and one in the help text of
+`cli/options.py`. Failures end with `errors.stop` (exit code 2). Its place in the documents is the README.
+
+An **output format** is a function in `core/view` that turns a finished `Result` into text, without network or clock:
+
+1. the option in `cli/options.py`, in the group of `--json` and `--table`, which exclude each other;
+2. the choice in `cli/find.py _print`. The exit codes stay the same, and the reasons of an incomplete result
+   (`result.reasons_of`) must be in the output, or a reader takes "could not look" for "none";
+3. cleaning: every text from outside goes through `core/safe_text.py`, with what is special in the new format;
+4. tests in `tests/core/view` and `tests/cli/test_output_choice.py`, the README and a changelog line.
+
 ### Adding a warning about a tool
 
 1. The rule: a line of `checks` in `core/quality.py quality_notes`. The terminal, the table and the JSON then show it. If it needs
