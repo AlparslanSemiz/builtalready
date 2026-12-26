@@ -17,7 +17,7 @@ import math
 import re
 import urllib.parse
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows, word_match
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
 from builtalready.core.selection import ranking
@@ -33,7 +33,7 @@ VERSION_END = re.compile(r"-\d[\w.]*$")  # `foo-1.0.0` of `foo-1.0.0-1.tar.gz`: 
 BUILT_FROM = ("npm", "pypi", "cargo")
 
 
-def _repo(repo_parse: parsing.RepoResolver, *addresses: object) -> str | None:
+def _repo(repo_parse: candidate_rows.RepoResolver, *addresses: object) -> str | None:
     """Return `owner/name` of the first GitHub repository address (`repo_parse` checks the real
     host), or None."""
     return next((repo for repo in map(repo_parse, addresses) if repo), None)
@@ -76,7 +76,7 @@ def source_package(url: object) -> str | None:
 
 
 def brew_records(
-    formulas: list[dict], casks: list[dict], installs: dict, repo_parse: parsing.RepoResolver
+    formulas: list[dict], casks: list[dict], installs: dict, repo_parse: candidate_rows.RepoResolver
 ) -> list[list]:
     """Build plain records from formula.json and cask.json: (name, description, repository,
     installs in 30 days, kind, source package of a formula). `installs` is {"formula": analytics,
@@ -95,7 +95,7 @@ def _install_counts(installs: dict, kind: str) -> dict[str, int]:
 
 
 def _formula_record(
-    formula: dict, counts: dict[str, int], repo_parse: parsing.RepoResolver
+    formula: dict, counts: dict[str, int], repo_parse: candidate_rows.RepoResolver
 ) -> list:
     urls = formula.get("urls") or {}
     head = (urls.get("head") or {}).get("url")
@@ -105,7 +105,9 @@ def _formula_record(
     return [name, description, repo, counts.get(name, 0), "formula", source_package(stable)]
 
 
-def _cask_record(cask: dict, counts: dict[str, int], repo_parse: parsing.RepoResolver) -> list:
+def _cask_record(
+    cask: dict, counts: dict[str, int], repo_parse: candidate_rows.RepoResolver
+) -> list:
     repo = _repo(repo_parse, cask.get("homepage"), cask.get("url"))
     token, description = cask["token"], cask.get("desc") or ""
     name = " ".join([token, *(cask.get("name") or [])])
@@ -125,7 +127,7 @@ def search_local(
     if not term_groups or not records:
         return []
     group_hits = [
-        [any(parsing.matched([term], text) for term in group) for group in term_groups]
+        [any(word_match.matched([term], text) for term in group) for group in term_groups]
         for text in map(_text, records)
     ]
     doc_freq = [sum(row[i] for row in group_hits) for i in range(len(term_groups))]
@@ -148,11 +150,11 @@ def brew_candidate(record: list, rank: int) -> dict:
     name, description, repo, installs, kind = record[:5]
     short = name.split()[0]
     page = f"{BREW}/{kind}/{short}"
-    candidate = parsing.empty_candidate(
+    candidate = candidate_rows.empty_candidate(
         *((repo, f"https://github.com/{repo}") if repo else (short, page))
     )
     return candidate | {
-        "text": f"{short} {description[: parsing.DESCRIPTION_MAX]}",
+        "text": f"{short} {description[: candidate_rows.DESCRIPTION_MAX]}",
         "brew_installs": installs,
         "description": description or "?",
         "packaged_in": [f"brew {kind}"],
@@ -167,7 +169,7 @@ def _formulas_of(candidates: list[dict], built: dict[str, list[str]]) -> dict[st
     gets the most installed one."""
     owners: dict[str, dict] = {}
     for row in candidates:
-        if not parsing.is_repo(row["name"]) or not row.get("packages"):
+        if not candidate_rows.is_repo(row["name"]) or not row.get("packages"):
             continue
         found = row["packages"]
         names = [str(p["name"]) for p in found if p["manager"] == "brew" and p["confirmed_by"]]
@@ -189,7 +191,7 @@ def _npm_pages(candidates: list[dict]) -> dict[str, dict]:
     """Address of an npm package page → the first repository row with that confirmed package."""
     pages: dict[str, dict] = {}
     for row in candidates:
-        for package in row.get("packages") or [] if parsing.is_repo(row["name"]) else []:
+        for package in row.get("packages") or [] if candidate_rows.is_repo(row["name"]) else []:
             if package["manager"] == "npm" and package["confirmed_by"]:
                 pages.setdefault(f"{NPM}/{package['name']}", row)
     return pages
@@ -220,8 +222,8 @@ def _take_over(owner: dict, row: dict) -> None:
         shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
         if row["name"].lower() != str(shown).lower():
             facts = row | {"brew_installs": None}
-    parsing.fill(owner, facts)
-    parsing.merge_texts(owner, row)
+    candidate_rows.fill(owner, facts)
+    candidate_rows.merge_texts(owner, row)
     owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
 
 

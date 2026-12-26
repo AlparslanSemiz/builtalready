@@ -3,7 +3,8 @@
 from typing import Any
 
 from builtalready.core import releases
-from builtalready.core.parsing import REPO_NAME, Candidate, RepoResolver, counted, empty_candidate
+from builtalready.core.candidate_rows import REPO_NAME, Candidate, RepoResolver, empty_candidate
+from builtalready.core.wording import counted
 
 
 def package_candidate(

@@ -12,9 +12,10 @@ Which names a text states at all is in `package_mentions`."""
 import re
 from typing import Any, Literal, NamedTuple
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.install import images, npm_scopes, package_mentions
 from builtalready.core.output_types import Manager, Package
-from builtalready.core.parsing import Candidate, cell, free_text
+from builtalready.core.safe_text import cell, free_text
 
 # file in the root of a repository: ecosystem (deps.dev and ecosyste.ms name)
 MANIFESTS: dict[str, Manager] = {

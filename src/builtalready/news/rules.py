@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, is_repo
 from builtalready.core.selection import ranking
 
 BODY = (  # GraphQL repository fields (the body for `github_batch.query`)

@@ -5,7 +5,7 @@ import importlib.metadata
 import sys
 from typing import NoReturn
 
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.core.selection import ranking
 from builtalready.eval import exam
 from builtalready.llm import need_spec

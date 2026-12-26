@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from typing import Any
 
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 
 # A search older than this is left alone: the hook runs at the end of every turn, so a search
 # that got no reminder within two hours belongs to a session that was resumed or broke off.

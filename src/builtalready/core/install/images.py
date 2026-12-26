@@ -29,10 +29,11 @@ from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Literal
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.install.image_text import Image, compose_references, parse, readme_references
 from builtalready.core.output_types import Image as Entry
 from builtalready.core.output_types import StatedIn
-from builtalready.core.parsing import Candidate, cell, free_text
+from builtalready.core.safe_text import cell, free_text
 
 SHOWN, STATED, STALE_DAYS = 3, 4, 3 * 365  # images per candidate; stated ones checked; days
 COMMON = {

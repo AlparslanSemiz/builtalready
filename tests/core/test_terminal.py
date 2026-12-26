@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.install import packages
-from builtalready.core.parsing import empty_candidate
 from builtalready.core.view import render, terminal
 from builtalready.sources.local import needs
 

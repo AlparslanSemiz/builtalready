@@ -20,8 +20,8 @@ from concurrent.futures import Future
 from datetime import UTC, date, datetime
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.judgment import judging
-from builtalready.core.parsing import Candidate
 from builtalready.core.selection import ranking, small_tool_score
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable

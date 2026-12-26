@@ -11,9 +11,10 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
+from builtalready.core.candidate_rows import is_repo
 from builtalready.core.judgment import judging, verdict
 from builtalready.core.need import spec_rules
-from builtalready.core.parsing import is_repo, readme_intro
+from builtalready.core.texts.readme_text import readme_intro
 from builtalready.infra import concurrency, errors
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import enrich, extra_evidence, remote_search

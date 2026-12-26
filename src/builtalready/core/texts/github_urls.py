@@ -3,7 +3,7 @@
 import re
 import urllib.parse
 
-from builtalready.core.parsing import REPO_NAME
+from builtalready.core.candidate_rows import REPO_NAME
 
 GITHUB_REPO = re.compile(r"https://github\.com/((?!.*\.\.)[\w.-]+/[\w.-]+?)(?:\.git)?/?")
 GITHUB_HOSTS = frozenset({"github.com", "www.github.com"})

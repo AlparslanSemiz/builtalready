@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.judgment import evidence, judging, verdict
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
@@ -130,7 +130,7 @@ def test_the_home_page_address_travels_from_github_to_the_judge_prompt_and_the_r
     """End to end: GraphQL node, live row, `enrich.refresh`, README read, prompt and risk note."""
     today = datetime.now(UTC).date().isoformat()
     r = node("o/wiki", homepageUrl="http://wiki.example", createdAt=today, licenseInfo=None)
-    live = parsing.candidate_from_repo(github_batch.rest_shape(r))
+    live = candidate_rows.candidate_from_repo(github_batch.rest_shape(r))
     monkeypatch.setattr(enrich, "_live", lambda name: live if name == "o/wiki" else None)
     monkeypatch.setattr(enrich.github_batch, "prefetch", lambda names: set())
     monkeypatch.setattr(judge.remote_search, "read_github", lambda *a, **k: "See the site.")

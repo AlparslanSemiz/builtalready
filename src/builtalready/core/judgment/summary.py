@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from builtalready.core.parsing import cell
+from builtalready.core.safe_text import cell
 
 
 def summary_line(judge: dict[str, Any]) -> str:

@@ -8,8 +8,9 @@ import functools
 from collections.abc import Sequence
 from typing import Any
 
-from builtalready.core import parsing, releases
+from builtalready.core import candidate_rows, releases
 from builtalready.core.selection import ranking
+from builtalready.core.texts import readme_text
 from builtalready.core.view import render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -22,7 +23,9 @@ FRESH_FIELDS = ("name", "url", "stars", "last_push", "license", "open_issues", "
 ENRICH_MAX, README_MAX = 15, 10
 
 
-def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, str]) -> list[str]:
+def enrich_all(
+    candidates: dict[str, candidate_rows.Candidate], unavailable: dict[str, str]
+) -> list[str]:
     """Fill the measures of GitHub repos that came from a list, HN or a package from the repo
     endpoint. A repo that GitHub does not find (HTTP status 404, not an error text) leaves the
     candidates whatever its source and is returned (`owner/name`, lower case; the note
@@ -31,7 +34,7 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     missing = [
         (key, candidate)
         for key, candidate in candidates.items()
-        if candidate["stars"] == "?" and parsing.is_repo(candidate["name"])
+        if candidate["stars"] == "?" and candidate_rows.is_repo(candidate["name"])
     ]
     missing = missing[:ENRICH_MAX]
     # one batched request if on (uses no core allowance)
@@ -43,7 +46,7 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     answers = concurrency.run_concurrently(reads)
     for (candidate_key, candidate), answer in zip(missing, answers, strict=True):
         try:
-            _take(candidate, parsing.candidate_from_repo(read_json(answer.result())))
+            _take(candidate, candidate_rows.candidate_from_repo(read_json(answer.result())))
         except errors.ERRORS as error:
             unavailable[f"repos/{candidate['name']}"] = errors.reason_of(error)
             if is_not_found(error):
@@ -52,7 +55,7 @@ def enrich_all(candidates: dict[str, parsing.Candidate], unavailable: dict[str, 
     return absent
 
 
-def _take(candidate: parsing.Candidate, fresh: parsing.Candidate) -> None:
+def _take(candidate: candidate_rows.Candidate, fresh: candidate_rows.Candidate) -> None:
     """The repo's measures over the row (its description too, unless GitHub has none: then the
     known one stays); its text only adds, its release date only raises the known one."""
     kept = ("sources", "scorecard", "text", "last_release", "github_release", "description")
@@ -69,12 +72,12 @@ def _described(value: object) -> str:
     return value if isinstance(value, str) and value.strip() else "?"
 
 
-def _live(name: str) -> parsing.Candidate | None:
+def _live(name: str) -> candidate_rows.Candidate | None:
     """The live row of a repo from the run cache (no network); None if it is not there."""
     if (text := disk_cache.peek(github_batch.key(f"repos/{name}", None, False))) is None:
         return None
     try:
-        return parsing.candidate_from_repo(read_json(text))
+        return candidate_rows.candidate_from_repo(read_json(text))
     except errors.ERRORS:
         return None
 
@@ -98,7 +101,7 @@ def refresh(
     web = (result.get("web") or {}).get("candidates", [])
     head = [*result["candidates"][:first], *web]
     names = [candidate["name"] for candidate in head] + list(extra_names)
-    names = [name for name in names if parsing.is_repo(name)]
+    names = [name for name in names if candidate_rows.is_repo(name)]
     if new := github_batch.prefetch(names):
         result["not_found"] = sorted({*result.get("not_found", []), *new})
     gone = set(render.not_found(result))
@@ -157,11 +160,15 @@ def is_not_found(error: BaseException) -> bool:
     return isinstance(error, Unavailable) and error.http.state == 404
 
 
-def moved_repos(candidates: Sequence[parsing.Candidate]) -> list[tuple[parsing.Candidate, str]]:
+def moved_repos(
+    candidates: Sequence[candidate_rows.Candidate],
+) -> list[tuple[candidate_rows.Candidate, str]]:
     """(candidate, new `owner/name`) for candidates from the stale catalog whose repo moved (GitHub
     redirects the old name to the new repo). An unreadable candidate is skipped. Used only to match
     the registry."""
-    candidates = [candidate for candidate in candidates if parsing.is_repo(candidate["name"])]
+    candidates = [
+        candidate for candidate in candidates if candidate_rows.is_repo(candidate["name"])
+    ]
     github_batch.prefetch([candidate["name"] for candidate in candidates])
     answers = concurrency.run_concurrently(
         [
@@ -175,13 +182,13 @@ def moved_repos(candidates: Sequence[parsing.Candidate]) -> list[tuple[parsing.C
             new_name = str(read_json(answer.result())["full_name"])
         except errors.ERRORS:
             continue
-        if new_name.lower() != candidate["name"].lower() and parsing.is_repo(new_name):
+        if new_name.lower() != candidate["name"].lower() and candidate_rows.is_repo(new_name):
             moved.append((candidate, new_name))
     return moved
 
 
 def read_readmes(
-    candidates: dict[str, parsing.Candidate],
+    candidates: dict[str, candidate_rows.Candidate],
     groups: Sequence[set[str]],
     unavailable: dict[str, str],
 ) -> None:
@@ -195,7 +202,7 @@ def read_readmes(
         candidate
         for candidate in candidates.values()
         if candidate.get("readme")
-        and parsing.is_repo(candidate["name"])
+        and candidate_rows.is_repo(candidate["name"])
         and ranking.relevance(candidate, groups) < 1
     ]
     missing.sort(key=_stars_descending)
@@ -208,12 +215,12 @@ def read_readmes(
     ]
     for candidate, answer in zip(missing, concurrency.run_concurrently(reads), strict=True):
         try:
-            candidate["readme_intro"] = parsing.readme_intro(answer.result())
+            candidate["readme_intro"] = readme_text.readme_intro(answer.result())
         except errors.ERRORS as error:
             unavailable[f"repos/{candidate['name']}/readme"] = errors.reason_of(error)[:120]
 
 
-def _stars_descending(candidate: parsing.Candidate) -> int:
+def _stars_descending(candidate: candidate_rows.Candidate) -> int:
     """Sort key: most starred first, unknown stars as none."""
     stars = candidate["stars"]
     return -stars if isinstance(stars, int) else 0

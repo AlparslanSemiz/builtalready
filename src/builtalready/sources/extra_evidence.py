@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.robotparser
 from html.parser import HTMLParser
 
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, is_repo
 from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.sources import remote_search

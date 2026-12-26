@@ -6,9 +6,9 @@ import functools
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.install import packages
-from builtalready.core.parsing import Candidate
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich
@@ -68,7 +68,9 @@ def _read_live(result: Result, before: list[Candidate], today: date) -> None:
     while names := [
         row["name"]
         for row in result["candidates"][:TOP]
-        if id(row) not in seen and parsing.is_repo(row["name"]) and not enrich.was_read(row["name"])
+        if id(row) not in seen
+        and candidate_rows.is_repo(row["name"])
+        and not enrich.was_read(row["name"])
     ]:
         seen |= {id(row) for row in result["candidates"][:TOP]}
         enrich.refresh(result, names, first=0)

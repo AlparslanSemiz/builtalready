@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.eval import arms
 from builtalready.llm import expansion
 from builtalready.sources.local import catalog_names
@@ -18,7 +18,7 @@ SENTENCE = "I need a secret tool that does many different useful things for me"
 
 
 def candidate(name):
-    return parsing.empty_candidate(name, "") | {"sources": ["hn"]}
+    return candidate_rows.empty_candidate(name, "") | {"sources": ["hn"]}
 
 
 def scan_log(calls):

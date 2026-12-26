@@ -4,7 +4,7 @@ leaves the denominator; runs with different experiment conditions are not compar
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.view import render
 from builtalready.eval import exam_file, rules
 
@@ -64,7 +64,7 @@ def test_malformed_or_empty_file_is_rejected_without_the_query_text(data):
 
 
 def _result(names, unavailable=None):
-    candidates = [parsing.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
+    candidates = [candidate_rows.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
     return {"candidates": candidates, "sources_checked": ["hn"], "unavailable": unavailable or {}}
 
 
@@ -135,7 +135,7 @@ def test_paired_comparison_needs_both_runs_fully_measured():
 
 def _single_result(model="", unavailable=None):
     return {
-        "candidates": [parsing.empty_candidate("o/a", "")],
+        "candidates": [candidate_rows.empty_candidate("o/a", "")],
         "unavailable": unavailable or {},
         "sources_checked": ["hn"],
         "model": model,

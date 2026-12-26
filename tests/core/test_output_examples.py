@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.view import json_view
 from builtalready.llm import judge
 from tests.output_schema import PUBLISHED, problems

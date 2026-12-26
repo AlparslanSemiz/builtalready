@@ -19,10 +19,11 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from builtalready.core.parsing import Candidate, counted, empty_candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, empty_candidate, is_repo
 from builtalready.core.selection import ranking
 from builtalready.core.texts import hub_text
 from builtalready.core.texts.recipe_text import github_name
+from builtalready.core.wording import counted
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
 from builtalready.sources import remote_search

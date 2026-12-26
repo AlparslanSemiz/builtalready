@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.install import packages
 from builtalready.infra.net import Unavailable
 from builtalready.sources.registries import homebrew
@@ -68,7 +68,7 @@ def test_a_fresh_but_broken_cache_is_downloaded_again_once(directory):
 
 def test_a_long_description_stays_within_the_github_description_limit():
     long = ["x", "a" * 5000, "o/r", 1, "formula"]
-    assert len(packages.brew_candidate(long, 1)["text"]) <= parsing.DESCRIPTION_MAX + 2
+    assert len(packages.brew_candidate(long, 1)["text"]) <= candidate_rows.DESCRIPTION_MAX + 2
 
 
 def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(directory, monkeypatch):

@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from builtalready.core.judgment.coverage import FAILED, evaluate, hit, missing_sources
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.eval import conditions
 from builtalready.eval.exam_file import Question
 from builtalready.eval.stats import mrr

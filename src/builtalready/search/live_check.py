@@ -3,7 +3,7 @@
 A candidate from a local file may be gone or renamed, so it is read on GitHub before it takes a
 place in the list: a 404 drops it, a new name replaces the old one."""
 
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, is_repo
 from builtalready.sources import enrich
 
 

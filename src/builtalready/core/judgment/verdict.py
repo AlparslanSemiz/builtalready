@@ -23,13 +23,13 @@ from collections.abc import Collection
 from datetime import date
 from typing import Any, NamedTuple
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.install.packages import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
 from builtalready.core.judgment.coverage import missing_sources
 from builtalready.core.judgment.prerequisites import heavy
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import Verdict
-from builtalready.core.parsing import Candidate
 from builtalready.core.quality import is_neglected, quality_notes
 from builtalready.core.releases import as_date
 

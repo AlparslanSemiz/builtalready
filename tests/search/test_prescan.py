@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.llm import relevance
 from builtalready.search import channels, pipeline, prescan
 

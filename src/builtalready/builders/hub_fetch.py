@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from builtalready.core.parsing import REPO_NAME
+from builtalready.core.candidate_rows import REPO_NAME
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import Unavailable, fetch, github, read_json
 

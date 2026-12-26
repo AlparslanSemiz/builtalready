@@ -6,7 +6,7 @@ import importlib
 import io
 import sys
 
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable, Unavailable
 

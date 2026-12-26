@@ -1,17 +1,17 @@
 """Scoring rules for gold queries (no network)."""
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.judgment import coverage
 
 
 def test_hit_looks_at_the_top_10_ignoring_case():
-    candidates = [parsing.empty_candidate(f"x/a{i}", "") for i in range(12)]
+    candidates = [candidate_rows.empty_candidate(f"x/a{i}", "") for i in range(12)]
     assert coverage.hit(candidates, ["X/A3"]) == (4, candidates[3])
     assert coverage.hit(candidates, ["x/a11"]) is None  # rank 12: outside the top 10
 
 
 def test_report_decision_comes_from_core_queries_only():
-    a = parsing.empty_candidate("o/right", "")
+    a = candidate_rows.empty_candidate("o/right", "")
     a["sources"] = ["github-search"]
     empty = {"candidates": [], "sources_checked": ["github-search", "hn"], "unavailable": {}}
     missing = {**empty, "unavailable": {"hn": "403"}}
@@ -40,7 +40,7 @@ def test_model_summary_tells_the_real_state():
 
 
 def _result(names, unavailable=None):
-    candidates = [parsing.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
+    candidates = [candidate_rows.empty_candidate(a, "") | {"sources": ["hn"]} for a in names]
     return {"candidates": candidates, "sources_checked": ["hn"], "unavailable": unavailable or {}}
 
 

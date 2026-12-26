@@ -16,9 +16,9 @@ import pytest
 from builtalready.builders import catalog_builder, fresh_builder, repositories
 from builtalready.cli import find
 from builtalready.core import quality
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.judgment import judging
 from builtalready.core.need import spec_rules
-from builtalready.core.parsing import empty_candidate
 from builtalready.core.view import render
 from builtalready.infra.net import Unavailable
 from builtalready.llm import judge

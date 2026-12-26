@@ -3,7 +3,7 @@ that is printed. `data/schemas/output.json` is the published form of the same co
 keeps the two in step (same keys, same required keys, same enumerations). At run time these are
 plain dictionaries.
 
-Internally a candidate is still `parsing.Candidate` (`dict[str, Any]`): typing it would touch
+Internally a candidate is still `candidate_rows.Candidate` (`dict[str, Any]`): typing it would touch
 about 40 modules at once; the output boundary is typed here first."""
 
 from typing import Literal, NotRequired, TypedDict

@@ -14,7 +14,7 @@ import unicodedata
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.eval import exam
 from builtalready.infra import files
 from builtalready.llm import expansion
@@ -38,9 +38,9 @@ def fake_scan(found=(), model="", calls=None, broken=()):
     def scan(text, model_on):
         if calls is not None:
             calls.append((text, model_on))
-        candidates = [parsing.empty_candidate("x/y", "")]
+        candidates = [candidate_rows.empty_candidate("x/y", "")]
         if text in found:
-            candidates.append(parsing.empty_candidate("owner/right", ""))
+            candidates.append(candidate_rows.empty_candidate("owner/right", ""))
         unavailable = {"hn": "HTTP 502"} if text in broken else {}
         return {
             "candidates": candidates,
@@ -66,7 +66,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         catalog_names,
         "resolve_names",
-        lambda names, groups, **_: [parsing.empty_candidate(f"owner/{a}", "") for a in names],
+        lambda names, groups, **_: [
+            candidate_rows.empty_candidate(f"owner/{a}", "") for a in names
+        ],
     )
     (tmp_path / "s.toml").write_text(EXAM, encoding="utf-8")
     return tmp_path
@@ -314,7 +316,7 @@ def test_golden_exit_code_is_0_if_passed_1_if_missed_2_if_unmeasured(capsys, sta
     accepted = {s["text"]: s["accepted"][0] for s in files.read_toml(exam.GOLDEN)["query"]}
 
     def scan(text, model):
-        candidates = [parsing.empty_candidate(accepted[text] if found else "x/y", "")]
+        candidates = [candidate_rows.empty_candidate(accepted[text] if found else "x/y", "")]
         return {
             "candidates": candidates,
             "sources_checked": ["hn"],

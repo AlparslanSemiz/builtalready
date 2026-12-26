@@ -10,7 +10,8 @@ import re
 from collections import Counter
 from typing import Any
 
-from builtalready.core.parsing import REPO_NAME, cell, sanitize
+from builtalready.core.candidate_rows import REPO_NAME
+from builtalready.core.safe_text import cell, sanitize
 from builtalready.core.selection.ranking import rrf_order
 
 WebCandidate = dict[str, Any]  # name, record, urls, reason (+ after verification: flag, ...)

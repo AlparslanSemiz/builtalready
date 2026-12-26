@@ -15,7 +15,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.selection import repo_gate
 from builtalready.core.texts import repo_files
 from builtalready.infra import concurrency, disk_cache, github_cli, net
@@ -91,9 +91,10 @@ def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
 
 
 def rest_shape(repo: dict) -> dict:
-    """GraphQL repo node to the fields of a REST repo object that `parsing.candidate_from_repo`
-    reads (as in REST: the open count is open issues + open PRs, topics are sorted by name), and
-    the date of GitHub's latest release, which REST gives only on another endpoint."""
+    """GraphQL repo node to the fields of a REST repo object that
+    `candidate_rows.candidate_from_repo` reads (as in REST: the open count is open issues + open
+    PRs, topics are sorted by name), and the date of GitHub's latest release, which REST gives
+    only on another endpoint."""
     topics = [
         node["topic"]["name"] for node in (repo.get("repositoryTopics") or {}).get("nodes", [])
     ]
@@ -134,9 +135,9 @@ README_FRAGMENT = repo_files.fields(README_NAMES)
 
 
 def query(names: Sequence[str], body: str | None = None) -> str:
-    """One GraphQL query for names (already checked by `parsing.is_repo`): nodes with the alias
-    `r<i>`. Without `body` it asks for the repo measures (`FIELDS`), with `body` for those fields
-    (README objects)."""
+    """One GraphQL query for names (already checked by `candidate_rows.is_repo`): nodes with the
+    alias `r<i>`. Without `body` it asks for the repo measures (`FIELDS`), with `body` for those
+    fields (README objects)."""
     chunks = []
     for i, name in enumerate(names):
         owner, given_name = name.split("/")
@@ -205,7 +206,7 @@ def _missing(names: Sequence[str], raw: bool) -> tuple[list[str], set[str]]:
     (lower case) those "missing" (404) on disk: the REST path raises that 404 again. A measures
     record without `RELEASE` (written by REST or an earlier version) counts as not read."""
     missing, gone = [], set()
-    repos = [name for name in names if parsing.is_repo(name)]
+    repos = [name for name in names if candidate_rows.is_repo(name)]
     for name in dict.fromkeys(repos):
         path = f"repos/{name}" + ("/readme" if raw else "")
         try:

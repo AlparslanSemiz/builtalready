@@ -11,7 +11,7 @@ executor: at most `AT_ONCE` channel scans run at the same time, the first query'
 
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate_rows import Candidate
 from builtalready.infra import errors
 from builtalready.search import channels
 

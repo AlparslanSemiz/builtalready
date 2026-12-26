@@ -12,7 +12,7 @@ import pathlib
 import sqlite3
 from collections.abc import Iterator
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.selection import ranking
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
@@ -110,7 +110,7 @@ def _candidate(
     if candidate and recipe:
         texts = connection.execute(TEXTS, (candidate["name"],)).fetchall()
         extra = " ".join(
-            text[: parsing.DESCRIPTION_MAX]
+            text[: candidate_rows.DESCRIPTION_MAX]
             for source, text in texts
             if source in recipe and isinstance(text, str)
         )

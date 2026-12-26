@@ -11,7 +11,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from builtalready.core.parsing import is_tool_name, sanitize
+from builtalready.core.candidate_rows import is_tool_name
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors, jsonl, paths
 
 TOP, SHOWN = 5, 20  # names kept per search; searches printed

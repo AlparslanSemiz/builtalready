@@ -2,7 +2,7 @@
 
 import re
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.install import packages
 from builtalready.core.selection import ranking
 
@@ -56,9 +56,11 @@ def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_descript
     (_, record), *_ = packages.search_local(records(), groups)
     github = {"full_name": "tmux/tmux", "description": "tmux source code", "topics": []}
     candidates = {}
-    parsing.add_candidates(candidates, [parsing.candidate_from_repo(github)], "github-search")
+    candidate_rows.add_candidates(
+        candidates, [candidate_rows.candidate_from_repo(github)], "github-search"
+    )
     assert ranking.relevance(candidates["tmux/tmux"], groups) == 0
-    parsing.add_candidates(candidates, [packages.brew_candidate(record, 1)], "homebrew")
+    candidate_rows.add_candidates(candidates, [packages.brew_candidate(record, 1)], "homebrew")
     tmux = candidates["tmux/tmux"]
     assert tmux["sources"] == ["github-search", "homebrew"] and tmux["packaged_in"] == [
         "brew formula"

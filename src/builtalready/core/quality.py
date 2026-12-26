@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.releases import latest
 
 # notes that say who packages or describes a tool (`packages.package_note`, `needs.recipe_note`);

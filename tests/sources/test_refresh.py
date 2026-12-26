@@ -4,7 +4,7 @@ called, and with the batch read off the list stays as it is."""
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.infra import disk_cache
 from builtalready.search import last_order, pipeline
 from builtalready.sources import enrich, remote_search
@@ -14,7 +14,7 @@ from tests.sources.test_speed import fake_gh, node
 
 def _candidate(name, *source, **extra):
     return (
-        parsing.empty_candidate(name, f"https://github.com/{name}")
+        candidate_rows.empty_candidate(name, f"https://github.com/{name}")
         | {"sources": list(source)}
         | extra
     )

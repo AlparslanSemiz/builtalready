@@ -9,7 +9,7 @@ only an unambiguous Debian binary or Homebrew formula name is used. Fusion is in
 import re
 from collections.abc import Iterator, Sequence
 
-from builtalready.core.parsing import REPO_NAME
+from builtalready.core.candidate_rows import REPO_NAME
 from builtalready.core.texts import github_urls
 
 ADDRESS_SPLIT = re.compile(r"[\s<>()\[\]\"']+")  # splits address parts (linear split; no ReDoS)

@@ -10,7 +10,7 @@ penalty. Only the order changes; the row's own stars and usage show why it stand
 
 from datetime import date
 
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help

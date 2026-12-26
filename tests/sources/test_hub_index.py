@@ -14,7 +14,7 @@ import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.parsing import is_repo
+from builtalready.core.candidate_rows import is_repo
 from builtalready.core.texts.hub_text import Row
 from builtalready.eval import arms
 from builtalready.eval import exam as exam_module

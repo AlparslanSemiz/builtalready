@@ -11,14 +11,16 @@ not change here."""
 
 from typing import Any
 
+from builtalready.core.candidate_rows import METRICS, Candidate
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.coverage import source_note
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
-from builtalready.core.parsing import METRICS, Candidate, cell, counted, free_text, sanitize
+from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
+from builtalready.core.wording import counted
 
 SHOWN, DESCRIPTION_LIMIT = 15, 70
 COLUMNS = ("candidate", "what it does", "stars", "last push", "last release", "license", "usage")

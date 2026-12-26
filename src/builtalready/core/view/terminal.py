@@ -10,17 +10,18 @@ import unicodedata
 from typing import Any, NamedTuple
 
 from builtalready.core import quality
+from builtalready.core.candidate_rows import Candidate, is_tool_name
 from builtalready.core.install import ownership
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
-from builtalready.core.parsing import Candidate, is_tool_name, sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
 SHOWN, INDENT = 10, "    "  # candidates
 NARROW, NARROWEST = 60, 40  # below: line 1 is split; laid out as if it were this wide
 BOLD, YELLOW = "1", "33"
-ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `parsing.free_text` and `cell` add
+ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `safe_text.free_text` and `cell` add
 GROUPS = {  # `match` of the relevance check; it does not look at every candidate
     "yes": "Does the job, by its name and description:",
     "part": "Does a part of it:",

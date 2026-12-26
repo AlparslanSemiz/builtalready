@@ -3,7 +3,7 @@
 from datetime import date
 
 from builtalready.core import quality
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate_rows import Candidate
 
 RANK = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3, "": 3, "assumption_violated": 4,
         "eliminated": 6}  # fmt: skip

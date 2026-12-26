@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.need import defaults
 from builtalready.core.view import json_view
 
@@ -26,7 +26,10 @@ def test_every_candidate_field_is_documented_and_nothing_else_is_promised():
 
 
 def test_internal_fields_stay_out_of_the_output():
-    candidate = parsing.empty_candidate("o/a", "https://github.com/o/a") | {"rrf": 0.1, "text": "x"}
+    candidate = candidate_rows.empty_candidate("o/a", "https://github.com/o/a") | {
+        "rrf": 0.1,
+        "text": "x",
+    }
     view = json_view.build({"query": "q", "candidates": [candidate], "channel_pool": ["o/b"]})
     assert "channel_pool" not in view
     assert not {"rrf", "text"} & set(view["candidates"][0])

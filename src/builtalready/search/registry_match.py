@@ -6,12 +6,13 @@ candidate. The order and the set of candidates do not change."""
 from datetime import UTC, date, datetime
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.install.packages import advisory_note, package_note
-from builtalready.core.parsing import Candidate, matched, words
 from builtalready.core.quality import quality_notes
 from builtalready.core.selection.ranking import singular
 from builtalready.core.texts import forge_home
 from builtalready.core.view import render
+from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, registry, remote_search
 from builtalready.sources.local import catalog, needs
 

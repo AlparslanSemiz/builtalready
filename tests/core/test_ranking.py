@@ -6,10 +6,10 @@ from datetime import date
 
 import pytest
 
-from builtalready.core import parsing, quality
+from builtalready.core import candidate_rows, quality, word_match
 from builtalready.core.need import language_filter
 from builtalready.core.selection import ranking
-from builtalready.core.texts import package_records
+from builtalready.core.texts import package_records, readme_text
 from builtalready.infra.files import read_toml
 
 DICTIONARY = {
@@ -46,7 +46,7 @@ def test_variants_have_language_filter_synonyms_topics_and_a_limit():
 
 def repo(name, stars, description, **extra):
     r = {"full_name": name, "stargazers_count": stars, "description": description, "topics": []}
-    return parsing.candidate_from_repo(r | extra)
+    return candidate_rows.candidate_from_repo(r | extra)
 
 
 def _parse(address):
@@ -61,13 +61,13 @@ def test_package_resolves_to_its_repository_and_merges_with_the_github_candidate
         "downloads": {"monthly": 900},
     }
     candidates = {}
-    parsing.add_candidates(
+    candidate_rows.add_candidates(
         candidates, [repo("o/X", 5, "x") | {"rrf": ranking.rrf(1)}], "github-search"
     )
-    parsing.add_candidates(
+    candidate_rows.add_candidates(
         candidates, [package_records.npm_candidate(npm, _parse) | {"rrf": ranking.rrf(2)}], "npm"
     )
-    parsing.add_candidates(
+    candidate_rows.add_candidates(
         candidates,
         [package_records.crate_candidate({"name": "solo", "recent_downloads": 30}, _parse)],
         "crates.io",
@@ -158,7 +158,7 @@ def test_relevance_tolerates_plurals_and_suffixes():
     readme = (
         '<p><img src="l.png"></p>\n# T\n[![b](https://x/b.svg)](https://x) T is a [fast](#a) tool.'
     )
-    assert parsing.readme_intro(readme) == "T T is a fast tool."
+    assert readme_text.readme_intro(readme) == "T T is a fast tool."
 
 
 def test_long_sentence_drops_filler_and_puts_neighbor_pairs_first():
@@ -220,8 +220,8 @@ def test_rough_root_does_not_get_too_short():
         ("class", "clash royale"),
         ("proxy", "proximity sensor"),
     ]:
-        assert parsing.matched([phrase], text) == 0, phrase
-    assert parsing.matched(["merges"], "merge github prs") == 1
+        assert word_match.matched([phrase], text) == 0, phrase
+    assert word_match.matched(["merges"], "merge github prs") == 1
 
 
 def test_fuse_uses_rrf_k10_keeps_original_order_on_ties_and_marks_model_sources():
@@ -266,13 +266,18 @@ def test_fuse_fills_question_mark_cells_from_later_lists_without_changing_order(
     """The candidate comes first from the original list (from brew, no metrics) and the name
     guess comes filled from the catalog; the table shows the known value, not '?'. The order comes
     from RRF only."""
-    brew = parsing.empty_candidate("o/a", "https://github.com/o/a") | {"stars": "?", "license": "?"}
-    catalog = parsing.empty_candidate("o/a", "https://github.com/o/a") | {
+    brew = candidate_rows.empty_candidate("o/a", "https://github.com/o/a") | {
+        "stars": "?",
+        "license": "?",
+    }
+    catalog = candidate_rows.empty_candidate("o/a", "https://github.com/o/a") | {
         "stars": 900,
         "license": "MIT",
     }
     catalog |= {"description": "JSON Schema CLI", "last_push": None}
-    other = [parsing.empty_candidate(f"o/b{i}", f"https://github.com/o/b{i}") for i in range(2)]
+    other = [
+        candidate_rows.empty_candidate(f"o/b{i}", f"https://github.com/o/b{i}") for i in range(2)
+    ]
     original = [other[0], brew, other[1]]
     result = ranking.fuse(original, [[other[1]]], [catalog])
     rank = ranking.rrf_order(
@@ -318,14 +323,14 @@ def test_turkish_capital_dotted_i_does_not_break_search_terms():
         "cli",
         "api",
     ]
-    assert parsing.words("İSTANBUL trafik") == ["istanbul", "trafik"]
-    assert parsing.matched(["izmir"], "İzmir weather station") == 1
+    assert word_match.words("İSTANBUL trafik") == ["istanbul", "trafik"]
+    assert word_match.matched(["izmir"], "İzmir weather station") == 1
 
 
 def _bare(**extra):
     """A candidate with every score part at zero: relevance 1, no usage, no notes, one source."""
     return (
-        parsing.empty_candidate("o/a", "")
+        candidate_rows.empty_candidate("o/a", "")
         | {"text": "secret scanner", "sources": ["github-search"]}
         | extra
     )
@@ -387,7 +392,9 @@ def test_github_link_that_is_not_a_repository_is_no_hn_candidate(link):
     assert ranking.hn_fits("Show HN: a secret scanner", "https://github.com/a/b/", groups)
 
 
-def _a(name: str, push: str = "2026-12-01", stars: int = 30, **extra: object) -> parsing.Candidate:
+def _a(
+    name: str, push: str = "2026-12-01", stars: int = 30, **extra: object
+) -> candidate_rows.Candidate:
     return {"name": name, "stars": stars, "last_push": push, "last_release": "?"} | extra
 
 

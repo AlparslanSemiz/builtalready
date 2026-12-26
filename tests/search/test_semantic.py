@@ -2,7 +2,7 @@
 
 import pytest
 
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.search import pipeline, semantic
 from builtalready.sources.local import embeddings
 

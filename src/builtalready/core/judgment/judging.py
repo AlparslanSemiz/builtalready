@@ -19,9 +19,11 @@ import re
 from collections.abc import Collection, Sequence
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.judgment import disputes, evidence, github_facts
 from builtalready.core.need.spec_rules import Condition, Spec
-from builtalready.core.parsing import Candidate, paragraphs, well_formed
+from builtalready.core.safe_text import well_formed
+from builtalready.core.texts.readme_text import paragraphs
 
 POOL, README_MAX, FULL_README, HEAD_README = 25, 1200, 14_000, 5_000  # plain characters
 PARAGRAPH = ". "  # ends a clause, so a quote or a negation does not reach into the next one

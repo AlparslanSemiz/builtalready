@@ -6,7 +6,7 @@ import unicodedata
 
 import pytest
 
-from builtalready.core.parsing import METRICS, empty_candidate
+from builtalready.core.candidate_rows import METRICS, empty_candidate
 from builtalready.core.texts.package_records import package_summary, usage_text
 from builtalready.core.view import json_view, render
 

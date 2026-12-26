@@ -16,7 +16,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from builtalready.core.parsing import cell
+from builtalready.core.safe_text import cell
 
 WITH_REPO = re.compile(r"^([\w.-]+/[\w.-]+): \S")  # "owner/name: reason"
 LISTS = ("violating", "near")

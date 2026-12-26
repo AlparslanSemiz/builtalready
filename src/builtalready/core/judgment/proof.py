@@ -6,10 +6,11 @@ kept, so that nobody has to trust a label. Sources: `readme`, `description`, `ho
 
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate
 from builtalready.core.judgment import disputes, evidence, github_facts, judging
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import EVIDENCE_STATES, Evidence, EvidenceSource
-from builtalready.core.parsing import Candidate, free_text
+from builtalready.core.safe_text import free_text
 
 SOURCES: dict[str, EvidenceSource] = {
     "readme": "readme",

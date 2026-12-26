@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.view import render
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
@@ -32,8 +32,8 @@ def test_package_search_does_not_call_the_registry_for_another_language(monkeypa
 
 def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monkeypatch):
     r = {"full_name": "o/a", "stargazers_count": 3, "language": "Python"}
-    candidate = parsing.candidate_from_repo(r)
-    released = parsing.candidate_from_repo(r | {"latest_release_at": "2026-12-15T10:00:00Z"})
+    candidate = candidate_rows.candidate_from_repo(r)
+    released = candidate_rows.candidate_from_repo(r | {"latest_release_at": "2026-12-15T10:00:00Z"})
 
     def fetch(url):
         if "awesome" in url:
@@ -54,7 +54,7 @@ def test_ecosystem_404_means_missing_and_any_other_error_means_unavailable(monke
         raise Unavailable("HTTP Error 503: 404 upstream", None, net.Http(503))
 
     monkeypatch.setattr(remote_search, "fetch", broken)
-    ecosystems.add([parsing.candidate_from_repo(r)], unavailable)
+    ecosystems.add([candidate_rows.candidate_from_repo(r)], unavailable)
     # a note per candidate; the source does not count as dropped in the measurement
     assert "ecosyste.ms/o/a" in unavailable
     # deps.dev too: a "404" in the message does not mean there is no record
@@ -178,10 +178,10 @@ def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypa
 
     monkeypatch.setattr(remote_search, "read_github", read_github)
     candidates = {
-        name: parsing.empty_candidate(name, "")
+        name: candidate_rows.empty_candidate(name, "")
         for name in ("o/dead", "o/broken", "o/http404", "o/c404")
     }
-    candidates["o/alive"] = parsing.empty_candidate("o/alive", "")
+    candidates["o/alive"] = candidate_rows.empty_candidate("o/alive", "")
     unavailable: dict[str, str] = {}
     assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
     assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
@@ -199,7 +199,7 @@ def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
             {"full_name": path[6:], "stargazers_count": 3, "description": described[path[6:]]}
         ),
     )
-    candidates = {name: parsing.empty_candidate(name, "") for name in described}
+    candidates = {name: candidate_rows.empty_candidate(name, "") for name in described}
     for candidate in candidates.values():
         candidate["description"] = "the registry's words"
     enrich.enrich_all(candidates, {})
@@ -220,6 +220,6 @@ def test_a_blank_description_counts_as_none(monkeypatch, known, on_github, kept)
             {"full_name": "o/r", "stargazers_count": 3, "description": on_github}
         ),
     )
-    candidates = {"o/r": parsing.empty_candidate("o/r", "") | {"description": known}}
+    candidates = {"o/r": candidate_rows.empty_candidate("o/r", "") | {"description": known}}
     enrich.enrich_all(candidates, {})
     assert candidates["o/r"]["description"] == kept

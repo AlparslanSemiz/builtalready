@@ -13,7 +13,7 @@ from builtalready.cli import history, options
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.core.view import json_view, render, terminal
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress

@@ -9,7 +9,7 @@ import pytest
 
 from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.texts.hub_text import Row
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable

@@ -9,6 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.texts import readme_text
 from builtalready.core.view import json_view
 from builtalready.eval import exam
 from builtalready.infra import json_schema, net
@@ -290,7 +291,7 @@ def test_dictionary_does_not_carry_the_name_of_an_answer():
 )
 def test_readme_intro_is_fast_on_malicious_input(bad):
     start = time.perf_counter()
-    pipeline.remote_search.parsing.readme_intro(bad)
+    readme_text.readme_intro(bad)
     assert time.perf_counter() - start < 0.5
 
 

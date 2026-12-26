@@ -22,7 +22,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.install import images
 from builtalready.core.install.image_text import Image
 from builtalready.core.texts import repo_files
@@ -81,7 +81,7 @@ def repository_texts(names: Sequence[str]) -> Texts:
 
 
 def add(
-    candidates: Sequence[parsing.Candidate],
+    candidates: Sequence[candidate_rows.Candidate],
     texts: Future[Texts],
     started: float,
     readme: Callable[[str], str],
@@ -99,7 +99,7 @@ def add(
 
 
 def _check(
-    chosen: list[parsing.Candidate],
+    chosen: list[candidate_rows.Candidate],
     texts: Future[Texts],
     readme: Callable[[str], str],
     step: Step,
@@ -124,7 +124,7 @@ def _check(
     return _Outcome(checks, named, problem, unread)
 
 
-def _write(chosen: list[parsing.Candidate], outcome: _Outcome) -> None:
+def _write(chosen: list[candidate_rows.Candidate], outcome: _Outcome) -> None:
     """Write `images` to each candidate and mark those whose checks are finished."""
     exists = {name: bool(_result(check)) for name, check in outcome.checks.items()}
     for candidate in chosen:

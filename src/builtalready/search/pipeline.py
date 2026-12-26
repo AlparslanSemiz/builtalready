@@ -19,9 +19,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from builtalready.core.candidate_rows import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.judgment import judging
 from builtalready.core.need import query_conditions
-from builtalready.core.parsing import REPO_NAME, Candidate, add_candidates, search_list
 from builtalready.core.selection import name_guesses
 from builtalready.core.selection.ranking import demote_dead, rank_all, term_groups
 from builtalready.core.texts import github_urls

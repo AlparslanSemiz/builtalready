@@ -6,7 +6,7 @@ with a `spec`; the spec is checked against the schema and goes through the calle
 
 import pytest
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.eval import exam, exam_file, rules
 from builtalready.llm import expansion
 from tests.conftest import stops
@@ -45,7 +45,7 @@ def fake_scan(calls):
         verdict = "use" if oracle else VERDICT[text]
         label = {"o/RIGHT": "fit" if oracle else "unknown"}
         result = {
-            "candidates": [parsing.empty_candidate(a, "") for a in names],
+            "candidates": [candidate_rows.empty_candidate(a, "") for a in names],
             "sources_checked": ["hn"],
             "unavailable": {},
             "model": "",

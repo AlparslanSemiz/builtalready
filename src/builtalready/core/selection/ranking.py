@@ -14,10 +14,11 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate, fill
 from builtalready.core.need import language_filter
-from builtalready.core.parsing import Candidate, fill, matched, small
 from builtalready.core.quality import last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
+from builtalready.core.word_match import matched, small
 
 Dictionary = dict[str, Any]  # `data/dictionary.toml`: filler, languages, synonyms, ...
 Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_groups`)
@@ -176,8 +177,8 @@ def fuse(
     list of each rewritten query and the name guesses found in the catalog. A candidate's row
     comes from the list it first appears in; the model's share shows in `sources` ("model-query",
     "model-name"). Recipes and known values from later lists (into "?" or None cells,
-    `parsing.fill`) are added without changing the order. The original sentence list gets half a
-    vote (`ORIGINAL_WEIGHT`). Ties keep the original order."""
+    `candidate_rows.fill`) are added without changing the order. The original sentence list gets
+    half a vote (`ORIGINAL_WEIGHT`). Ties keep the original order."""
     by_name: dict[str, Candidate] = {}
     labelled = [
         ("", original),

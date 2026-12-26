@@ -12,7 +12,7 @@ import urllib.error
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import parsing
+from builtalready.core import candidate_rows, word_match
 from builtalready.infra import concurrency, github_quota, net, progress
 from builtalready.infra.net import Unavailable
 from builtalready.llm import expansion
@@ -102,7 +102,8 @@ def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
 
     monkeypatch.setattr(remote_search, "read_github", read_github)
     candidates = {
-        name: parsing.empty_candidate(name, f"https://github.com/{name}") for name in ("o/a", "o/b")
+        name: candidate_rows.empty_candidate(name, f"https://github.com/{name}")
+        for name in ("o/a", "o/b")
     }
     unavailable: dict[str, str] = {}
     enrich.enrich_all(candidates, unavailable)
@@ -273,7 +274,7 @@ def test_command_rejects_bad_input(argv, message, capsys):
 
 
 def test_words_are_unique_and_ordered():
-    assert parsing.words("lint Markdown lint docs markdown") == ["lint", "markdown", "docs"]
+    assert word_match.words("lint Markdown lint docs markdown") == ["lint", "markdown", "docs"]
 
 
 def test_ctrl_c_prints_no_traceback_kills_the_children_and_exits_with_130(monkeypatch, capsys):

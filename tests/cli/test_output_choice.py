@@ -5,7 +5,7 @@ import json
 import pytest
 
 from builtalready.cli import find, options
-from builtalready.core.parsing import empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 
 RESULT = {
     "query": "q",

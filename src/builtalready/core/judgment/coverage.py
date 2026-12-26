@@ -7,7 +7,8 @@ queries."""
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
-from builtalready.core.parsing import Candidate, cell, sanitize
+from builtalready.core.candidate_rows import Candidate
+from builtalready.core.safe_text import cell, sanitize
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
 TITLE = "| query | top 10 | best answer | found by | missed by | unavailable |"

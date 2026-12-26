@@ -7,7 +7,7 @@ missing data is no penalty and inflated npm downloads do not push a Go tool down
 
 import math
 
-from builtalready.core.parsing import Candidate
+from builtalready.core.candidate_rows import Candidate
 
 # weight in the score (`ranking.score`); with 4, 10k vs 100k stars (0.73 vs 0.91) was under 0.7
 # points, below the noise

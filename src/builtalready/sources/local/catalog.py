@@ -16,7 +16,7 @@ import sqlite3
 from collections.abc import Collection, Iterable, Iterator
 from datetime import UTC, date, datetime
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.need import language_filter
 from builtalready.core.selection import ranking
 from builtalready.infra import errors, paths
@@ -104,12 +104,14 @@ def catalog_candidate(row: tuple, rank: int) -> dict | None:
     """Candidate from a catalog row. Live measures stay "?" (GitHub or enrichment fills them);
     the stale catalog values wait in the `catalog` field (`fill_from_catalog`)."""
     name, description, topics, brew, stars, license_, language, pushed, archived = row
-    if not isinstance(name, str) or not parsing.REPO_NAME.fullmatch(name):
+    if not isinstance(name, str) or not candidate_rows.REPO_NAME.fullmatch(name):
         return None  # untrusted dump row: no repository name, no candidate
     stale = {"stars": stars, "last_push": (pushed or "?")[:10], "license": _license(license_)}
-    return parsing.empty_candidate(name, f"https://github.com/{name}") | {
+    return candidate_rows.empty_candidate(name, f"https://github.com/{name}") | {
         "text": " ".join(
-            part[: parsing.DESCRIPTION_MAX] for part in (name, description, topics, brew) if part
+            part[: candidate_rows.DESCRIPTION_MAX]
+            for part in (name, description, topics, brew)
+            if part
         ),
         "topics": (topics or "").split(),
         "language": language or "",
@@ -264,7 +266,7 @@ def catalog_note(candidate: dict) -> list[str]:
 
 def scan_neighbors(
     query: str,
-    candidates: dict[str, parsing.Candidate],
+    candidates: dict[str, candidate_rows.Candidate],
     groups: list[set[str]],
     state: tuple[list[str], dict[str, str], list[str]],
 ) -> list[str]:
@@ -278,7 +280,7 @@ def scan_neighbors(
     )
     try:
         for topic in topics:
-            parsing.add_candidates(
+            candidate_rows.add_candidates(
                 candidates, scan_topic(query, topic), f"neighbor (topic:{topic})"
             )
     except errors.ERRORS as error:

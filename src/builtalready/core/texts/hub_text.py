@@ -13,7 +13,7 @@ import urllib.parse
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
-from builtalready.core.parsing import REPO_NAME
+from builtalready.core.candidate_rows import REPO_NAME
 from builtalready.core.texts.plain_text import BYTES_MAX, LINK, plain, plain_yaml, rows_of
 from builtalready.core.texts.recipe_text import github_name
 

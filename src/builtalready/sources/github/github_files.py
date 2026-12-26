@@ -3,7 +3,7 @@ read of `github_batch` (if it is on). Not kept on disk: every run asks again."""
 
 from collections.abc import Container, Sequence
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.selection import repo_gate
 from builtalready.core.texts import repo_files
 from builtalready.infra import net
@@ -34,7 +34,9 @@ def read_nodes(names: Sequence[str], body: str) -> dict[str, dict]:
     (`unread`)."""
     if _is_off():
         return {}
-    names = [name for name in names if parsing.is_repo(name)]  # a web candidate may have no repo
+    names = [
+        name for name in names if candidate_rows.is_repo(name)
+    ]  # a web candidate may have no repo
     found = {}
 
     def read(chunk: Sequence[str]) -> None:
@@ -60,7 +62,7 @@ def unread(names: Sequence[str], found: Container[str]) -> list[str]:
     """The repos that were asked for and are not in `found`, the answer of a read above."""
     if _is_off():
         return []
-    return [name for name in names if parsing.is_repo(name) and name not in found]
+    return [name for name in names if candidate_rows.is_repo(name) and name not in found]
 
 
 def unread_note(names: Sequence[str]) -> str:

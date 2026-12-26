@@ -17,7 +17,7 @@ from typing import Any, NamedTuple, NoReturn
 
 from builtalready.core.need import defaults, spec_rules
 from builtalready.core.output_types import Scope
-from builtalready.core.parsing import sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors, json_schema, paths
 from builtalready.infra.files import parse_toml, read_regular
 

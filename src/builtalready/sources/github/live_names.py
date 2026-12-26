@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.selection import repo_gate
 from builtalready.infra import concurrency, disk_cache, errors, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable
@@ -27,7 +27,7 @@ class Checked(NamedTuple):
     """Lower-case given names: admitted (→ candidate under today's name), missing on GitHub,
     refused by the gate (→ reason). A name in none of them was not read."""
 
-    admitted: dict[str, parsing.Candidate]
+    admitted: dict[str, candidate_rows.Candidate]
     missing: list[str]
     refused: dict[str, str]
 
@@ -43,7 +43,7 @@ def check(names: Sequence[str], rest: bool = False, batch: bool = True) -> Check
     """Read the `owner/name` guesses live (batched, unless `batch` is off because the batched
     read tried them already; with `rest` the rest one by one by REST) and sort them by the
     gate."""
-    wanted = list({name.lower(): name for name in names if parsing.is_repo(name)}.values())
+    wanted = list({name.lower(): name for name in names if candidate_rows.is_repo(name)}.values())
     repos = batched(wanted) if batch else {}
     if rest:
         repos |= _by_rest([name for name in wanted if name not in repos])
@@ -60,7 +60,7 @@ def sort(repos: dict[str, Repo], today: date) -> Checked:
             checked.refused[name.lower()] = reason
         else:
             try:
-                checked.admitted[name.lower()] = parsing.candidate_from_repo(repo)
+                checked.admitted[name.lower()] = candidate_rows.candidate_from_repo(repo)
             except ValueError:  # a malformed name from outside: not read
                 continue
     return checked

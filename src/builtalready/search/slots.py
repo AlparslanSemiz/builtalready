@@ -18,7 +18,7 @@ import contextlib
 from collections.abc import Sequence
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core.parsing import Candidate, empty_candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, empty_candidate, is_repo
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan

@@ -2,7 +2,8 @@
 
 from typing import Any
 
-from builtalready.core.parsing import Candidate, free_text
+from builtalready.core.candidate_rows import Candidate
+from builtalready.core.safe_text import free_text
 from builtalready.core.view.render import address_cell
 
 FIRST, OUTSIDE_MAX = 15, 6  # repositories in the list; tools outside GitHub in the last line

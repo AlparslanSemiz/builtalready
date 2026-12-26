@@ -10,8 +10,8 @@ index."""
 import contextlib
 from typing import Any
 
+from builtalready.core.candidate_rows import Candidate, is_repo
 from builtalready.core.need import query_conditions
-from builtalready.core.parsing import Candidate, is_repo
 from builtalready.core.selection import ranking
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels

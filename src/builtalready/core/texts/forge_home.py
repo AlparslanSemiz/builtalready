@@ -20,7 +20,7 @@ Two labels from fields the GitHub record already has, without any request:
 import re
 import urllib.parse
 
-from builtalready.core.parsing import Candidate, is_repo
+from builtalready.core.candidate_rows import Candidate, is_repo
 
 ADDRESS_MAX = 200
 SOURCEHUT = frozenset({"sr.ht", "git.sr.ht", "hg.sr.ht"})  # project hub, git and hg repositories

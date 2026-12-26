@@ -8,7 +8,7 @@ import os
 import time
 
 from builtalready.cli import find
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order, registry_match
 from builtalready.sources import enrich, remote_search
@@ -25,7 +25,7 @@ def _repo(name, **extra):
 
 
 def _live(name):
-    return parsing.empty_candidate(name, f"https://github.com/{name}") | {
+    return candidate_rows.empty_candidate(name, f"https://github.com/{name}") | {
         "stars": 10,
         "sources": ["hn"],
     }
@@ -36,7 +36,9 @@ def unreachable(*_, **__):
 
 
 def _repos(n):
-    return [parsing.candidate_from_repo(_repo(f"o/r{i}", language="Python")) for i in range(n)]
+    return [
+        candidate_rows.candidate_from_repo(_repo(f"o/r{i}", language="Python")) for i in range(n)
+    ]
 
 
 def test_ecosystem_does_not_stop_at_the_first_errors_and_later_candidates_get_data(monkeypatch):
@@ -126,10 +128,10 @@ def _tool(name, note, status="in_use"):
 def test_registry_heading_counts_only_the_shown_candidates():
     data = {"tools": [_tool("ten", "x"), _tool("twenty", "y")]}
     candidates = [
-        parsing.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(25)
+        candidate_rows.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(25)
     ]
-    candidates[3] = parsing.empty_candidate("o/ten", "https://github.com/o/ten")
-    candidates[20] = parsing.empty_candidate("o/twenty", "https://github.com/o/twenty")
+    candidates[3] = candidate_rows.empty_candidate("o/ten", "https://github.com/o/ten")
+    candidates[20] = candidate_rows.empty_candidate("o/twenty", "https://github.com/o/twenty")
     result = {
         "candidates": candidates,
         "registry_matches": [],
@@ -156,7 +158,7 @@ def test_registry_search_does_not_match_on_common_words():
 
 
 def test_license_note_says_no_license_detected():
-    candidate = parsing.candidate_from_repo(_repo("o/r"))
+    candidate = candidate_rows.candidate_from_repo(_repo("o/r"))
     assert candidate["license"] == "none"
     notes = registry_match.quality_notes(candidate, datetime.date(2026, 12, 15))
     assert notes == ["no license detected"]
@@ -168,7 +170,7 @@ def test_move_check_reads_only_catalog_candidates_among_the_shown_ones(monkeypat
     read = []
     monkeypatch.setattr(enrich, "moved_repos", lambda candidates: read.extend(candidates) or [])
     candidates = [
-        parsing.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(20)
+        candidate_rows.empty_candidate(f"o/a{i}", f"https://github.com/o/a{i}") for i in range(20)
     ]
     for i in (2, 16):
         candidates[i]["catalog_stale"] = True
@@ -237,11 +239,13 @@ def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_t
 
 
 def test_marking_labels_a_mirror_and_names_its_home_without_moving_any_row():
-    copy = parsing.candidate_from_repo(
+    copy = candidate_rows.candidate_from_repo(
         _repo("x/foot", description="Unofficial Mirror: a terminal",
               homepage="https://codeberg.org/dnkl/foot/")
     )  # fmt: skip
-    real = parsing.candidate_from_repo(_repo("o/term", homepage="https://codeberg.org/o/term"))
+    real = candidate_rows.candidate_from_repo(
+        _repo("o/term", homepage="https://codeberg.org/o/term")
+    )
     result = {"candidates": [copy, real], "registry_matches": [], "sources_checked": [],
               "unavailable": {}}  # fmt: skip
     registry_match.mark({"tools": []}, result)

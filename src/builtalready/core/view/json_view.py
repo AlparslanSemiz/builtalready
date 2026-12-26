@@ -7,8 +7,9 @@ and the whole result of a deep search had 190,000."""
 
 from typing import Any
 
+from builtalready.core.candidate_rows import METRICS
 from builtalready.core.output_types import ResultView
-from builtalready.core.parsing import METRICS, sanitize, sanitize_data
+from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
@@ -30,7 +31,7 @@ LONG_LISTS = {"web": ("candidates",), "judge": ("labels",), "searches": ("used",
 
 def build(result: dict[str, Any], everything: bool = False) -> ResultView:
     """Return the `--json` object: only the documented fields (`RESULT_FIELDS`, `FIELDS`), every
-    text cleaned by `parsing.sanitize_data`; the short form (`_short`) unless `everything`. Its
+    text cleaned by `safe_text.sanitize_data`; the short form (`_short`) unless `everything`. Its
     shape is `output_types.ResultView` and `data/schemas/output.json`. The type checker does not
     check it here: `result` is a plain dictionary and the cleaner returns `Any`; the tests
     validate real outputs against the schema instead."""

@@ -16,7 +16,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from builtalready.core.parsing import well_formed
+from builtalready.core.safe_text import well_formed
 from builtalready.infra import github_quota
 from builtalready.infra.github_cli import gh, is_installed
 from builtalready.infra.net_errors import (

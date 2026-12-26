@@ -83,7 +83,7 @@ def fake_gh(
 
 def test_a_graphql_node_converted_to_the_rest_shape_gives_the_same_candidate():
     rest = github_batch.rest_shape(node("tcort/markdown-link-check"))
-    candidate = enrich.parsing.candidate_from_repo(rest)
+    candidate = enrich.candidate_rows.candidate_from_repo(rest)
     assert (
         candidate["stars"] == 722
         and candidate["license"] == "ISC"
@@ -92,14 +92,14 @@ def test_a_graphql_node_converted_to_the_rest_shape_gives_the_same_candidate():
     assert candidate["owner"] == "person" and candidate["language"] == "JavaScript"
     assert candidate["topics"] == ["a", "markdown"]
     assert github_batch.rest_shape(node("o/a", licenseInfo=None))["license"] is None
-    archive = enrich.parsing.candidate_from_repo(
+    archive = enrich.candidate_rows.candidate_from_repo(
         github_batch.rest_shape(node("o/a", isArchived=True))
     )
     assert archive["archived"] and "archived" in archive["owner"]
     released = {"latestRelease": {"publishedAt": "2026-12-15T10:00:00Z"}}
     shaped = [github_batch.rest_shape(node("o/a", **extra)) for extra in (released, {})]
     shaped += [{"full_name": "o/a", "latest_release_at": "2026-00-00"}, {"full_name": "o/a"}]
-    dates = [enrich.parsing.candidate_from_repo(shape)["last_release"] for shape in shaped]
+    dates = [enrich.candidate_rows.candidate_from_repo(shape)["last_release"] for shape in shaped]
     assert dates == ["2026-12-15", "?", "?", "?"]  # a release, none (null), not a date, REST
     assert github_batch.RELEASE in shaped[1]  # a release-less record is not read again
 

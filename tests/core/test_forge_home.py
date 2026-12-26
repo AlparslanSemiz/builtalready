@@ -2,8 +2,8 @@
 
 import pytest
 
-from builtalready.core import parsing
-from builtalready.core.parsing import empty_candidate
+from builtalready.core import safe_text
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.texts import forge_home
 from builtalready.core.view import json_view, render
 
@@ -110,7 +110,7 @@ def test_every_character_an_address_may_have_needs_no_escaping():
     allowed = [chr(code) for code in range(0x110000) if forge_home.SAFE.fullmatch(chr(code))]
     assert len(allowed) == 26 + 26 + 10 + 6  # letters, digits and . : / _ ~ -
     for char in allowed:
-        assert parsing.cell(char) == parsing.free_text(char) == char
+        assert safe_text.cell(char) == safe_text.free_text(char) == char
 
 
 def _repo(name: str, description: str, homepage: str, archived: bool = False) -> dict:

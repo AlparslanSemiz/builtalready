@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from builtalready.cli import find
-from builtalready.core import parsing
+from builtalready.core import candidate_rows
 from builtalready.core.texts import github_urls, package_records, recipe_text
 from builtalready.infra import disk_cache, json_schema, net, paths, progress
 from builtalready.infra.process import minimal_env
@@ -130,7 +130,7 @@ def test_npm_description_escape_sequences_do_not_reach_the_table():
 
 def test_awesome_title_escape_sequences_do_not_reach_the_table():
     readme = "- [\x1b[8mmarkdown lint\x1b[0m](https://example.org/x) - lints markdown"
-    candidates = parsing.search_list(readme, "markdown lint")
+    candidates = candidate_rows.search_list(readme, "markdown lint")
     assert candidates  # the attack line became a candidate
     output = find.table(_result(candidates))
     assert not CONTROL.search(output), repr(output[:300])
@@ -303,7 +303,7 @@ def _catch_paths(monkeypatch) -> list[str]:
 
 
 def _candidate(name: str) -> dict:
-    return parsing.empty_candidate(name, f"https://github.com/{name}") | {
+    return candidate_rows.empty_candidate(name, f"https://github.com/{name}") | {
         "readme": True,
         "text": "",
     }
@@ -323,15 +323,15 @@ def test_enrichment_and_moved_repos_filter_a_path_traversal(monkeypatch):
 
 
 def test_a_hn_link_with_a_path_traversal_is_not_a_repository_candidate():
-    candidate = parsing.candidate_from_link("tool", "https://github.com/../..")
-    assert candidate["name"] == "tool" and not parsing.is_repo(candidate["name"])
+    candidate = candidate_rows.candidate_from_link("tool", "https://github.com/../..")
+    assert candidate["name"] == "tool" and not candidate_rows.is_repo(candidate["name"])
 
 
 @pytest.mark.parametrize("name", [BAD, "a/..", "../b", "./x", "a/.", ".a/b", "a", None, 5])
 def test_a_full_name_in_the_wrong_format_is_not_a_candidate(name):
     with pytest.raises(ValueError, match="malformed repository name"):
-        parsing.candidate_from_repo({"full_name": name})
-    assert parsing.candidate_from_repo({"full_name": "o/.github"})["name"] == "o/.github"
+        candidate_rows.candidate_from_repo({"full_name": name})
+    assert candidate_rows.candidate_from_repo({"full_name": "o/.github"})["name"] == "o/.github"
 
 
 def test_github_disk_cache_does_not_follow_links(monkeypatch, tmp_path):
@@ -355,7 +355,7 @@ def test_unfiltered_path_builder_would_carry_a_traversal():
     """Negative control: a path builder without a filter (undefended) carries `..`;
     `REPO_NAME` rejects it."""
     assert ".." in f"repos/{BAD}/readme"
-    assert not parsing.REPO_NAME.fullmatch(BAD)
+    assert not candidate_rows.REPO_NAME.fullmatch(BAD)
 
 
 @pytest.mark.parametrize(

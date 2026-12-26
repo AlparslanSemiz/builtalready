@@ -8,7 +8,7 @@ exact name. When the batched read is off (the exam, no `gh`), every guess goes t
 
 from collections.abc import Sequence
 
-from builtalready.core.parsing import is_repo
+from builtalready.core.candidate_rows import is_repo
 from builtalready.core.selection import ranking
 from builtalready.infra import errors
 from builtalready.infra.net import NotApplicable
