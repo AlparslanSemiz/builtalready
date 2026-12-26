@@ -85,21 +85,25 @@ def searched(monkeypatch):
     return calls
 
 
-@pytest.fixture
-def at_a_terminal(monkeypatch, capsys):  # after `capsys`, which replaces the streams
+def at_a_terminal(monkeypatch):
+    """Called in the test itself: `capsys` has new streams in every phase."""
     for stream in (sys.stdout, sys.stderr):
         monkeypatch.setattr(stream, "isatty", lambda: True, raising=False)
 
 
-@pytest.mark.usefixtures("at_a_terminal")
-def test_a_mistyped_command_before_other_words_gets_a_hint_and_is_searched(searched, capsys):
+def test_a_mistyped_command_before_other_words_gets_a_hint_and_is_searched(
+    monkeypatch, searched, capsys
+):
+    at_a_terminal(monkeypatch)
     entry.main(["chosse", "retry", "library"])
     assert 'did you mean the command "chose"?' in capsys.readouterr().err
     assert searched == [["chosse", "retry", "library"]]
 
 
-@pytest.mark.usefixtures("at_a_terminal")
-def test_a_person_who_mistypes_a_command_is_asked_before_a_slow_search(searched, capsys):
+def test_a_person_who_mistypes_a_command_is_asked_before_a_slow_search(
+    monkeypatch, searched, capsys
+):
+    at_a_terminal(monkeypatch)
     with stops(capsys, "did you mean `builtalready status`?") as said:
         entry.main(["statsu"])
     assert "builtalready find statsu" in said["err"] and not searched
