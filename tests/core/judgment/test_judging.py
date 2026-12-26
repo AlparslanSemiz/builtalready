@@ -165,3 +165,16 @@ def test_an_exclusion_in_doubt_blocks_use_and_eliminates_nothing():
     assert judging.label(CONDITION, met)[0] == "fit"
     for doubt in (evidence.CONFLICT, evidence.SUSPECT):
         assert judging.label(CONDITION, met | {4: doubt})[0] == "job_proven"
+
+
+def test_a_quote_that_only_offers_the_excluded_thing_breaks_no_exclusion():
+    """The judge slipped; "optional" and "also" in its own quote show it."""
+    condition = {"kind": "must_not", "origin": "stated", "text": "Docker"}
+    for quote, state in [
+        ("Docker is optional: pip install works too", evidence.SUSPECT),
+        ("Also available as a Docker image", evidence.SUSPECT),
+        ("It runs only inside Docker containers", "violated"),
+    ]:
+        check = {"c": 1, "s": "violated", "q": quote}
+        data = {"name": "o/a", "readme": quote, "description": ""}
+        assert judging._proven_by_quote([condition], [check], data)[1] == state

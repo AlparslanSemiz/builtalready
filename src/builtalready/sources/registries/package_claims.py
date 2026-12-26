@@ -62,10 +62,12 @@ def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
     for common in COMMON:
         if common != system:
             asked.append((common, [same], []))  # keeps the type of `common`
-    found: list[Package] = []
+    claims: list[tuple[Package, dict[str, Any]]] = []
     for registry, likely, used in asked:
-        if package := _claim(candidate, registry, (likely, used), reads):
-            found.append(package)
+        if claim := _claim(candidate, registry, (likely, used), reads):
+            claims.append(claim)
+    _warn(candidate, claims)
+    found = [package for package, _ in claims]
     if found and all("outdated" in package for package in found):
         forget_use(candidate)
     # neither proven nor current: somebody's old trial, no help to anybody
@@ -73,15 +75,25 @@ def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
     return sorted(kept, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
 
 
+def _warn(candidate: Candidate, claims: list[tuple[Package, dict[str, Any]]]) -> None:
+    """The warnings of the proven package; those of an unproven one only if there is no other: a
+    stranger's package that points to the repository must not speak for it."""
+    current = [claim for claim in claims if "outdated" not in claim[0]]
+    proven = [claim for claim in current if claim[0]["confirmed_by"]]
+    for _, record in proven or current:
+        if not candidate.get("advisories"):
+            take_warnings(candidate, record)
+
+
 def _claim(
     candidate: Candidate, system: Manager, names: tuple[list[str], list[str]], reads: Reads
-) -> Package | None:
-    """The best of the packages with these `names` (likely ones, then the most used ones, which
-    need a signed origin) whose record in this registry names the repository: a current one before
-    one that the project left behind, then one with a signed origin, then in the order of the names
-    (npm's `hey-api` is an empty trial of hey-api/hey-api, `@hey-api/openapi-ts` the signed
-    package). An npm package counts as confirmed too if its own
-    manifest in the repository has the name (`_in_workspace`)."""
+) -> tuple[Package, dict[str, Any]] | None:
+    """With its record, the best of the packages with these `names` (likely ones, then the most used
+    ones, which need a signed origin) whose record in this registry names the repository: a current
+    one before one that the project left behind, then one with a signed origin, then in the order of
+    the names (npm's `hey-api` is an empty trial of hey-api/hey-api, `@hey-api/openapi-ts` the
+    signed package). An npm package counts as confirmed too if its own manifest in the repository
+    has the name (`_in_workspace`)."""
     likely, used = names
     claims: list[tuple[Package, dict[str, Any]]] = []
     for name in dict.fromkeys([*likely, *used]):
@@ -97,13 +109,11 @@ def _claim(
         claims, key=lambda claim: ("outdated" in claim[0], claim[0]["confirmed_by"] is None)
     )
     if "outdated" in package:
-        return package
-    if not candidate.get("advisories"):
-        take_warnings(candidate, record)
+        return package, record
     if not package["confirmed_by"]:
         proven = functools.partial(_in_workspace, candidate["name"], package)
         package["confirmed_by"] = "manifest" if reads.attempt(proven, False) else None
-    return package
+    return package, record
 
 
 def _in_workspace(repo: str, package: Package) -> bool:

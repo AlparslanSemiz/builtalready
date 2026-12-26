@@ -5,6 +5,23 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-26
+
+### Security
+- A cloned project could run its own code: the MCP server and the semantic index started `python -m builtalready` in the
+  current folder, where a folder `builtalready` of that project came first. All versions before this one are affected.
+- SECURITY.md says what a result does not prove, what stays in the cache and which version the plugin follows.
+
+### Fixed
+- Well-known tools that do the job no longer fall behind small ones after the first three rows.
+- An old package of the same name by somebody else gives no download counts (linkding), and an unproven package puts its
+  vulnerabilities on a tool only if there is no proven one.
+- A package whose registry record links only to a sponsors page is shown, as not confirmed.
+- The license of the Homebrew formula stands in where GitHub's is unclear.
+- "Docker is optional" breaks no exclusion of Docker, "deprecated" proves no support, and a list entry about another product
+  is no requirement.
+- A failed read of the counts is no "no sign of use", and a locked or full temporary folder no longer ends a search.
+
 ## [0.15.0] - 2026-12-26
 
 ### Security
@@ -758,7 +775,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...v0.13.0

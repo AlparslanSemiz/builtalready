@@ -78,7 +78,9 @@ def _claude(prompt: str, seconds: float) -> dict:
     """Claude CLI with web tools only, from the one Claude setup (`launcher.claude_runner`).
     Without a sandbox web tools are refused (`WebUnavailable`); any other tool call drops the
     answer."""
-    with tempfile.TemporaryDirectory(prefix="builtalready-web-") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="builtalready-web-", ignore_cleanup_errors=True
+    ) as directory:
         try:
             runner = launcher.claude_runner(
                 Path(directory), ",".join(WEB_TOOLS), CLAUDE_MODEL, seconds

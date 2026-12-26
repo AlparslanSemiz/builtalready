@@ -31,6 +31,13 @@ def test_little_used_rows_go_last_inside_yes_and_inside_part_and_yes_stays_befor
     ]
 
 
+def test_a_well_known_tool_does_not_fall_behind_small_ones_after_the_first_three():
+    small = [_row(f"small{number}", "yes", 70) for number in range(5)]
+    known, part = _row("known", "yes", 36_000), _row("part", "part", 90_000)
+    ordered = _names([*small, known, part])
+    assert ordered == ["small0", "small1", "small2", "known", "small3", "small4", "part"]
+
+
 def test_a_tool_of_another_language_goes_last_unless_its_registry_has_it():
     npm = [{"manager": "npm", "name": "backoff", "confirmed_by": "manifest"}]
     pypi = [{"manager": "pypi", "name": "polars", "confirmed_by": "manifest"}]

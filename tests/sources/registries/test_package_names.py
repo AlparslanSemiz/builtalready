@@ -443,6 +443,13 @@ def test_a_package_that_only_claims_the_repository_shows_its_vulnerabilities_too
     assert one["advisories"] == ["GHSA-1"]
 
 
+def test_a_named_package_whose_record_links_only_to_a_sponsors_page_is_shown_unconfirmed(world):
+    records = _registry({"pypi/a": "sponsors/o"})
+    world({"o/a": {"pyproject.toml": '[project]\nname = "a"\n'}}, "pip install a", records)
+    one = _candidate()
+    assert _run(one)[0] == [{"manager": "pypi", "name": "a", "confirmed_by": None}]
+
+
 def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):
     """felangel/bloc: the root pubspec.yaml is a foreign package `root`, the README names
     `bloc_lint` before `bloc`; both of these point back into the repository's folders."""

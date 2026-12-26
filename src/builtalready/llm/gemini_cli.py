@@ -56,7 +56,9 @@ def _argv(prompt: str, schema: dict[str, Any]) -> list[str]:
 
 def ask(prompt: str, schema: dict[str, Any], seconds: float) -> tuple[Any, str]:
     """(answer, "") or (None, reason)."""
-    with tempfile.TemporaryDirectory(prefix="builtalready-gemini-") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="builtalready-gemini-", ignore_cleanup_errors=True
+    ) as directory:
         environment = Environment(Path(directory), minimal_env(), "", seconds)
         try:
             code, output, error = execute(_argv(prompt, schema), environment)

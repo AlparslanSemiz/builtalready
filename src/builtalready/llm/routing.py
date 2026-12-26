@@ -64,7 +64,7 @@ def attempt[T](
     def one(family: str) -> T | None:
         try:
             return invoke(family)
-        except error_type as error:
+        except (error_type, OSError) as error:  # OSError: no room or a locked temporary folder
             failed.append(f"{family}: {error}")
             return None
 

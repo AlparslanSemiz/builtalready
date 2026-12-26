@@ -24,6 +24,7 @@ from builtalready.core.judgment import prerequisites
         ("# whisper\n## Docker\n### Prerequisites\n- Docker must be installed", []),
         ("## GPU\nGPU execution requires the NVIDIA libraries", []),
         ("You need JavaScript enabled", []),
+        ("## Clients\n- [Desktop App](https://x.example) (Requires Docker Desktop)", []),
         ("```\nrequires docker\n```", []),
     ],
 )

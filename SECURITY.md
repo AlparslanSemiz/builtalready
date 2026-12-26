@@ -15,13 +15,22 @@ gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
 uv tool install ./builtalready-*.whl
 ```
 
+The Claude Code plugin and `npx skills add` follow the main branch, not a release. To hold one reviewed version, clone the
+tag and add that folder: `/plugin marketplace add ./builtalready`.
+
+## What a result does not say
+
+A candidate is not checked for malware. "Confirmed" means that the repository and the package belong together; a hostile
+project can confirm its own package. Look at a tool that hardly anybody uses before you install it.
+
 ## What builtalready does on your machine
 
 - It writes to its cache directory (`builtalready status` shows it), and elsewhere only when you name a file
   (`news --output`, the `--output` of the build commands) or run `builtalready init`, which writes
   `.claude/skills/builtalready/SKILL.md` and `.claude/settings.json` in the project folder.
 - It keeps your searches and what you chose in a local file (`builtalready history`); the file is never sent.
-  `BUILTALREADY_HISTORY=/dev/null` turns it off.
+  `BUILTALREADY_HISTORY=/dev/null` turns it off. Answers of models and web searches stay in the cache directory and repeat
+  the need in part; they are used for 30 days, but an old file stays until you delete the directory.
 - With the plugin, a hook looks whether a search was followed by a choice. It reads the end of the history and, when a
   subagent stops, the calls in that subagent's transcript. The history keeps the session id for that. Neither is sent.
 - It does not follow a symbolic link where it reads or writes its cache and history files (`O_NOFOLLOW`). Windows has no

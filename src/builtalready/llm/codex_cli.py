@@ -153,8 +153,12 @@ class CodexRunner:
     def _execute(self, prompt: str) -> tuple[int, str, str | None, str]:
         """Run `codex exec` in an empty directory; schema and output sit in another temp dir."""
         with (
-            tempfile.TemporaryDirectory(prefix="builtalready-codex-") as workdir,
-            tempfile.TemporaryDirectory(prefix="builtalready-codex-out-") as out_dir,
+            tempfile.TemporaryDirectory(
+                prefix="builtalready-codex-", ignore_cleanup_errors=True
+            ) as workdir,
+            tempfile.TemporaryDirectory(
+                prefix="builtalready-codex-out-", ignore_cleanup_errors=True
+            ) as out_dir,
         ):
             schema_file, answer_file = Path(out_dir) / "schema.json", Path(out_dir) / "answer.json"
             schema_file.write_text(json.dumps(self.schema), encoding="utf-8")

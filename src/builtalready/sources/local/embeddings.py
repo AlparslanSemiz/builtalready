@@ -62,6 +62,7 @@ def search(query: str, limit: int) -> list[int]:
     """Answer of `embedding_worker` in its own process: catalog row numbers, best first."""
     command = [
         sys.executable,
+        "-P",  # a folder `builtalready` in the current directory must not run instead
         "-m",
         "builtalready",
         "embedding-search",

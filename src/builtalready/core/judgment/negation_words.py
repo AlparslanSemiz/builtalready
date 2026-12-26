@@ -11,7 +11,8 @@ NEGATED = frozenset({"no", "not", "without", "never", "none", "neither", "nor", 
                      HAS_NO})  # fmt: skip
 PREDICATE_NEGATED = frozenset({"not", "never", "cannot", "değil", "yok", "olmadan", "gerektirmez",
                             "desteklemez", "içermez"})  # fmt: skip  # these come AFTER the word
-DENIED = frozenset({"unsupported", "unavailable", "missing", "dropped", "removed", "discontinued",
+DENIED = frozenset({"deprecated",
+                    "unsupported", "unavailable", "missing", "dropped", "removed", "discontinued",
                     "lacks", "lack", "lacking", "unable", "impossible", "unimplemented",
                     "absent"})  # fmt: skip
 WEAK = DENIED | {
