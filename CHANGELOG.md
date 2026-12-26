@@ -5,6 +5,26 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-26
+
+### Security
+- A registry that a cloned project brings along is shown as the project's, not as "your registry", its text cannot be Markdown,
+  and `--json` has a `scope` for it.
+- Two patterns took minutes on a hostile README (blank lines, open brackets); all are linear now, and long READMEs are cut.
+- Release files are built without any rights and with a pinned, hashed build backend; another job signs and publishes them.
+
+### Changed
+- The package facts are those of the package to install, not of the most used one in the repository's main language: jellyfish
+  (PyPI, not its old crate), Levenshtein, rrule. Numbers of another package are always marked "counted for …".
+- A package that the project names and whose registry record names no repository (filepond) is shown as not confirmed.
+- `help <word>` that is no command stops with a hint and does not start a search. The list in the terminal has a shorter end.
+- A deep search says "calls itself alpha" and gives `verify`, not `use`, for a little-used project that says so.
+- A release needs a commit that passed all checks on `main`, and GitHub shows it as the latest one.
+
+### Fixed
+- An unclear license keeps its warning if the package record says only "UNKNOWN" or "Other"; Homebrew rows have a license.
+- The command in CONTRIBUTING.md that looks up a curated list no longer crashes without an index or leaves an empty one.
+
 ## [0.14.0] - 2026-12-26
 
 ### Added
@@ -738,7 +758,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.2...v0.12.0

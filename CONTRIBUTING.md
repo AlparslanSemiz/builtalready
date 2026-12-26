@@ -10,8 +10,8 @@ Thank you for helping. Small, focused pull requests are easiest to review.
 - Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
   the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`. It writes to your real local
   index; set `BUILTALREADY_HOME` to an empty folder to keep the two apart. About 1,000 awesome lists are read without an entry
-  of their own; with a built index this says whether yours is one of them (no output: it is not):
-  `uv run python -c "import sqlite3, sys; from builtalready.sources.local import hub_index as h; print(*sqlite3.connect(h.index_path()).execute('SELECT name FROM hub WHERE name LIKE ?', (sys.argv[1],)))" owner/list`
+  of their own; with your real index (`builtalready setup`) this says whether yours is one of them (no output: it is not):
+  `uv run python -c "import sqlite3, sys; from builtalready.sources.local import hub_index as h; print(*sqlite3.connect(h.index_path().as_uri() + '?mode=ro', uri=True).execute('SELECT name FROM hub WHERE name LIKE ?', (sys.argv[1],)))" owner/list`
 - Take an open item of the [roadmap](ROADMAP.md).
 
 New to the code? [Where to change what](docs/architecture.md#where-to-change-what) names the place for every kind of change.

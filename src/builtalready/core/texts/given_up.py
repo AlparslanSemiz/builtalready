@@ -3,6 +3,7 @@ djrobstep/migra is not archived, but its description begins with "DEPRECATED:"."
 
 import re
 
+DESCRIPTION = 400  # characters that are read
 README_START = 1000  # characters: a notice stands at the top, later ones are about parts
 WORD = (
     r"(?:deprecated|unmaintained|abandoned|discontinued|obsolete"
@@ -32,6 +33,7 @@ CAPITALS = re.compile(r"^\W*(?:DEPRECATED|UNMAINTAINED|ABANDONED|DISCONTINUED)\b
 
 def says_so(description: str) -> bool:
     """Does the description declare the project given up?"""
+    description = description[:DESCRIPTION]
     return bool(IN_DESCRIPTION.search(description) or CAPITALS.search(description))
 
 

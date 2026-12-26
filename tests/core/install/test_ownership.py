@@ -7,7 +7,9 @@ import pytest
 from builtalready.core.install import install_options, ownership, package_mentions
 from builtalready.core.install.ownership import Stated
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.texts import repo_files
+from builtalready.core.judgment import prerequisites
+from builtalready.core.texts import given_up, repo_files
+from builtalready.sources import extra_evidence
 from tests import factories
 
 PACKAGE = 'defp package do\n  [licenses: ["MIT"], links: %{"GitHub" => @url}, name: "x"]\nend'
@@ -278,6 +280,8 @@ HOSTILE = {  # input of size n, from the shapes that break a careless pattern
     "many scopes": lambda n: "".join(
         f"shields.io/npm/v/@s{i % (n // 10)}/a{i} " for i in range(n // 5)
     ),
+    "blank lines": lambda n: " \n" * n,
+    "open brackets": lambda n: "[" * n,
     "one path": lambda n: "a/" * n + "#",
     "hex and pub lines": lambda n: '{:a, "' * n + "flutter pub add " + "dev:" * n,
 }
@@ -287,6 +291,9 @@ READS = {
     "readme": lambda text: list(package_mentions.readme_names(text)),
     "stated": lambda text: ownership.stated({}, text, "o/a"),
     "link": repo_files.looks_like_link,
+    "documentation link": extra_evidence.docs_link,
+    "given up": given_up.says_so,
+    "maturity": prerequisites.unfinished,
 }
 
 

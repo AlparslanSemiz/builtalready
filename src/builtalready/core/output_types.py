@@ -178,6 +178,7 @@ class RegistryMatch(TypedDict):
     name: str
     url: str
     note: str
+    scope: NotRequired[Literal["user", "project"]]  # written by `json_view`
 
 
 class Models(TypedDict):

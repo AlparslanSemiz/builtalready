@@ -8,7 +8,7 @@ The plugin and the skill call the `builtalready` command. Install it, and build 
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.15.0"
 builtalready setup
 ```
 
@@ -75,7 +75,7 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.15.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 
@@ -89,8 +89,9 @@ called it in 0 of 9 small tasks.
 ## Permissions, privacy and cost
 
 - **Permission.** Claude Code asks before a new command. To let it search without asking, add `"Bash(builtalready:*)"` to
-  `permissions.allow` in `.claude/settings.json`. That also allows its other commands, such as `setup`; leave it out if you
-  want to see every call.
+  `permissions.allow` in `.claude/settings.json`. That also allows its other commands: `setup` builds the local
+  indexes, `init` writes agent files into a project, and `news --output FILE` replaces that file. Leave it out if you want to
+  see every call.
 - **Privacy.** The need goes to GitHub, npm, crates.io and Hacker News, and to the model provider whose CLI you are logged in to. Tell your
   agent to describe the job in general words, without customer names, internal project names or secrets.
   [What is sent where](../SECURITY.md#what-it-sends).

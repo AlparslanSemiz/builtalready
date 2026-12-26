@@ -89,9 +89,9 @@ def warn_mistyped(argv: list[str]) -> None:
 
 
 def spell_out_help(argv: list[str]) -> list[str]:
-    """`help` and `help <command>` as the `--help` they stand for. Anything else stays a search:
-    "help desk" is a need."""
-    if argv in (["help"], ["help", "help"]):
+    """`help` and `help <command>` as the `--help` they stand for. Two words are nearly always a
+    question about a command, and a search takes long: the need "help desk" goes in quotes."""
+    if argv[:1] == ["help"] and (argv == ["help", "help"] or _is_alone(argv)):
         return ["--help"]
     if len(argv) != 2 or argv[0] != "help":
         return argv
@@ -101,7 +101,10 @@ def spell_out_help(argv: list[str]) -> list[str]:
         return [argv[1], "--help"]
     if near := "search" if is_one_typo(argv[1], "search") else nearest([argv[1]]):
         errors.stop(f'"{argv[1]}" is not a command; did you mean `builtalready help {near}`?')
-    return argv
+    return errors.stop(
+        f'"{argv[1]}" is not a command; all commands: builtalready --help\n'
+        f'To search for these words: builtalready "help {argv[1]}"'
+    )
 
 
 def route(argv: list[str]) -> tuple[str, str, list[str]]:

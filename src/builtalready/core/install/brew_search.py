@@ -45,6 +45,7 @@ class BrewRecord(NamedTuple):
     installs: int  # in 30 days
     kind: str  # "formula" or "cask"
     source: str | None  # the registry package a formula is built from (`source_package`)
+    license: str = ""  # SPDX; only formulas state it
 
     @property
     def token(self) -> str:
@@ -126,7 +127,13 @@ def _formula_record(
     repo = _repo(repo_parse, head, formula.get("homepage"), stable)
     name, description = formula["name"], formula.get("desc") or ""
     return BrewRecord(
-        name, description, repo, counts.get(name, 0), "formula", source_package(stable)
+        name,
+        description,
+        repo,
+        counts.get(name, 0),
+        "formula",
+        source_package(stable),
+        formula.get("license") or "",
     )
 
 
@@ -176,8 +183,11 @@ def brew_candidate(record: BrewRecord, rank: int) -> Candidate:
         name, page = record.repo, f"https://github.com/{record.repo}"
     else:
         name, page = record.token, f"{BREW}/{record.kind}/{record.token}"
+    row = candidate_rows.empty_candidate(name, page)
+    if record.license:
+        row["license"] = record.license
     return {
-        **candidate_rows.empty_candidate(name, page),
+        **row,
         "text": f"{record.token} {record.description[: candidate_rows.DESCRIPTION_MAX]}",
         "brew_installs": record.installs,
         "description": record.description or "?",

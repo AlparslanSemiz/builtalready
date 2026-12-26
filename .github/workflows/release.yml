@@ -24,14 +24,32 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run pytest -q
-  release:
-    needs: test
+  checked:
+    # the linters, types and layers run in `ci` on main: no release of a commit that is not green there
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: The commit must have passed ci on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=${{ github.sha }}
+        run: |
+          for _ in $(seq 1 50); do
+            state=$(gh api "$RUNS" --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')
+            echo "$state"
+            case "$state" in
+              "completed success") exit 0 ;;
+              completed*) exit 1 ;;
+            esac
+            sleep 15
+          done
+          exit 1
+  build:
+    # No rights here: the build backend runs its own code. Its versions and hashes are pinned.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
-      id-token: write # with the next line: the signed proof of where the files were built
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,22 +57,45 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: The tag must match the version of the package
         run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
-      - run: uv build --out-dir dist
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/*
+      - run: uv build --out-dir dist --build-constraints .github/build-constraints.txt --require-hashes
+      - name: The changelog section of this version
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
+          test -s notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist
           if-no-files-found: error
-      - name: Publish a GitHub release with the changelog section of this version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+  release:
+    needs: [test, checked, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write # with the next line: the signed proof of where the files were built
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Publish a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
-          test -s notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --prerelease
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --latest --verify-tag
   pypi:
     # A job of its own: it can be run again alone, and only it may ask PyPI for a token. Off until
     # the publisher (this workflow, environment `pypi`) is registered on PyPI: ROADMAP.md.

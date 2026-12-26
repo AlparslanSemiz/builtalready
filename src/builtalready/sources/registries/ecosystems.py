@@ -115,6 +115,16 @@ def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
         return _remembered(f"{address}1", list, facts)
 
 
+def facts_of(system: str, name: str) -> dict[str, Any]:
+    """The facts of one package by its name; empty if the service does not know it."""
+    query = urllib.parse.urlencode({"ecosystem": system, "name": name})
+
+    def facts(records: list[dict[str, Any]] | None) -> dict[str, Any]:
+        return package_records.package_summary((records or [])[:1])
+
+    return _remembered(PACKAGES + query, list, facts) or {}
+
+
 def _awesome_count(candidate: Candidate) -> int | None:
     """The number of awesome list sections that name the repository; None if already known."""
     if "awesome" in candidate:

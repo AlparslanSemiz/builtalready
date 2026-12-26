@@ -71,7 +71,8 @@
               "status": {"$ref": "#/$defs/registry_status"},
               "name": {"type": "string"},
               "url": {"type": "string"},
-              "note": {"type": "string"}
+              "note": {"type": "string"},
+              "scope": {"enum": ["user", "project"], "description": "`project`: a file of the project that you search in names this registry; its notes are not yours"}
             }
           }
         },

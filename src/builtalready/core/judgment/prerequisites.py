@@ -48,6 +48,24 @@ README_MAX = 60_000  # characters that are looked at
 LINE_MAX = 400  # characters of one line
 
 
+MATURITY = re.compile(
+    r"\b(?:is|in|still|currently|now) (?:in )?(?:an? )?(?:early |active |public |private )?"
+    r"(alpha|beta)\b(?! channel)|\b(?:pre-)?(alpha|beta) (?:software|stage|quality|state|status)\b"
+    r"|\b(?:not (?:yet )?(?:ready for production|production[- ]ready))\b",
+    re.I,
+)
+NOTICE_MAX = 3000  # characters: such a notice stands near the top
+
+
+def unfinished(text: str) -> str:
+    """What the project says of its own maturity: "alpha", "beta", "not ready for production";
+    empty if it says nothing."""
+    plain = " ".join(re.sub(r"[*_`#>]", " ", text[:NOTICE_MAX]).split())
+    if not (found := MATURITY.search(plain)):
+        return ""
+    return (found[1] or found[2] or "not ready for production").lower()
+
+
 def heavy(readme: str) -> list[str]:
     """The heavy components that the README clearly requires, in the order of `COMPONENTS`. What
     stands under a heading about the component itself ("Docker" > "Requirements") belongs to that
