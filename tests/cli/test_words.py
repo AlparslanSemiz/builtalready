@@ -1,9 +1,12 @@
 """A need without quotes, and a word that is nearly a command."""
 
+import sys
+
 import pytest
 
 from builtalready import __main__ as entry
 from builtalready.cli import options
+from tests.conftest import stops
 
 
 def query(*argv):
@@ -61,6 +64,68 @@ def test_a_word_that_is_nearly_a_command_is_named_and_still_searched(
     assert line in capsys.readouterr().err and searched == [argv]
 
 
-@pytest.mark.parametrize("argv", [["lychee"], ["staus page"], ["staus", "page"], ["status"], []])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["lychee"], ["staus page"], ["staus", "page"], ["status"], ["status", "page"],
+        ["history", "viewer"], ["new", "markdown", "editor"], ["stats", "dashboard"],
+        ["close", "window", "manager"], ["helm"], ["nest"], ["statsd"], ["find", "statsu"],
+        ["help", "desk"], [],
+    ],
+)  # fmt: skip
 def test_other_words_get_no_hint(argv):
-    assert not entry.mistyped(argv)
+    assert not entry.nearest(argv)
+
+
+@pytest.fixture
+def searched(monkeypatch):
+    """The command lines that would be searched."""
+    calls = []
+    monkeypatch.setattr("builtalready.cli.find.main", calls.append)
+    return calls
+
+
+@pytest.fixture
+def at_a_terminal(monkeypatch, capsys):  # after `capsys`, which replaces the streams
+    for stream in (sys.stdout, sys.stderr):
+        monkeypatch.setattr(stream, "isatty", lambda: True, raising=False)
+
+
+@pytest.mark.usefixtures("at_a_terminal")
+def test_a_mistyped_command_before_other_words_gets_a_hint_and_is_searched(searched, capsys):
+    entry.main(["chosse", "retry", "library"])
+    assert 'did you mean the command "chose"?' in capsys.readouterr().err
+    assert searched == [["chosse", "retry", "library"]]
+
+
+@pytest.mark.usefixtures("at_a_terminal")
+def test_a_person_who_mistypes_a_command_is_asked_before_a_slow_search(searched, capsys):
+    with stops(capsys, "did you mean `builtalready status`?") as said:
+        entry.main(["statsu"])
+    assert "builtalready find statsu" in said["err"] and not searched
+    entry.main(["find", "statsu"])
+    assert searched == [["statsu"]]
+
+
+@pytest.mark.parametrize(
+    ("argv", "start"),
+    [
+        (["help"], 'usage: builtalready "<need>"'),
+        (["help", "status"], "usage: builtalready status"),
+        (["help", "exam"], "usage: builtalready exam <file>"),
+        (["exam", "--help"], "usage: builtalready exam <file>"),
+    ],
+)
+def test_help_is_a_command(searched, capsys, argv, start):
+    with pytest.raises(SystemExit) as exit_info:
+        entry.main(argv)
+    assert not exit_info.value.code and capsys.readouterr().out.startswith(start) and not searched
+
+
+def test_help_before_another_word_is_a_need(searched):
+    entry.main(["help", "desk"])
+    assert searched == [["help", "desk"]]
+
+
+def test_the_golden_set_runs_through_the_command_whose_help_names_it():
+    assert entry.route(["exam", "--golden"])[2] == ["--golden"]

@@ -82,7 +82,7 @@ def test_every_address_that_the_code_names_is_in_the_table_of_addresses():
 
 def test_every_command_for_users_is_listed_in_the_help():
     internal = {"find", "embedding-search", "remind"}  # default; own process; the plugin's hook
-    listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.EPILOG.split("other commands", 1)[1]))
+    listed = set(re.findall(r"(?m)^  ([a-z-]+) ", options.DESCRIPTION.split("commands (", 1)[1]))
     wanted = {name for name in COMMANDS if not name.startswith("build-")} - internal
     assert wanted <= listed
 

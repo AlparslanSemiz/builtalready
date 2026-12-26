@@ -3,7 +3,6 @@
 It stays on this machine and answers the question that no exam answers: does a search lead to a
 tool that is really used? `BUILTALREADY_HISTORY=/dev/null` turns it off."""
 
-import argparse
 import json
 import os
 from collections import Counter
@@ -14,7 +13,7 @@ from typing import Any
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.result import Result
 from builtalready.core.safe_text import sanitize
-from builtalready.infra import errors, jsonl, paths
+from builtalready.infra import command_line, errors, jsonl, paths
 
 TOP = 5  # names kept per search
 SHOWN = 20  # searches printed
@@ -48,7 +47,7 @@ def add_search(result: Result, deep: bool, seconds: float) -> None:
 
 def chose(argv: Sequence[str]) -> None:
     """`builtalready chose <name|none>`: note what was taken after the last searches."""
-    parser = argparse.ArgumentParser(
+    parser = command_line.Parser(
         prog="builtalready chose",
         description="Note which tool you took (local; shows how often a search helps).",
     )
@@ -128,7 +127,7 @@ def _line(record: dict[str, Any]) -> str:
 
 def show(argv: Sequence[str]) -> None:
     """`builtalready history`: the last searches and choices, and the counts over all of them."""
-    parser = argparse.ArgumentParser(
+    parser = command_line.Parser(
         prog="builtalready history", description="Show your searches and choices (local file)."
     )
     parser.add_argument("--json", action="store_true", help="every record and the counts")

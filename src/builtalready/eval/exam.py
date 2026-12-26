@@ -59,17 +59,6 @@ class Settings:
     index_only: bool = False
 
 
-def flags(parser: argparse.ArgumentParser) -> None:
-    """Add the exam flags to the `builtalready` parser."""
-    parser.add_argument("--exam", type=Path, help="exam file: top 10 / top 3, arms, history")
-    parser.add_argument(
-        "--details", action="store_true", help="--exam: also print queries and repository names"
-    )
-    parser.add_argument("--cache", action="store_true", help="--exam: GitHub answers from disk")
-    parser.add_argument("--fresh-model", action="store_true", help="--exam: skip the model cache")
-    parser.add_argument("--index-only", action="store_true", help="--exam: hub index only")
-
-
 def settings(args: argparse.Namespace) -> Settings:
     """Return the exam settings from the parsed `builtalready` arguments."""
     model = not (args.no_model or args.index_only)
