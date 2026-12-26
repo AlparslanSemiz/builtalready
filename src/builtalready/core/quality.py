@@ -84,6 +84,8 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("no sign of use", is_unused),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
+        ("deprecated in Homebrew", candidate.get("package_status") == "deprecated"),
+        ("unmaintained (RustSec notice)", candidate.get("package_status") == "unmaintained"),
     ]
     return [note for note, applies in checks if applies]
 
@@ -102,7 +104,13 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
     return facts + ([f"described in {', '.join(described)}"] if described else []), warnings
 
 
-NEGLECTED = {"archived", "given up, says the project", "no update for 2 years", "no sign of use"}
+NEGLECTED = {
+    "archived",
+    "given up, says the project",
+    "no update for 2 years",
+    "no sign of use",
+    "unmaintained (RustSec notice)",
+}
 
 
 def _is_only_an_app(candidate: Candidate) -> bool:

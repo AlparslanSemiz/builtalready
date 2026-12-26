@@ -21,7 +21,7 @@ from typing import NamedTuple
 from builtalready.core import candidate_rows, word_match
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
-from builtalready.core.output_types import Package
+from builtalready.core.output_types import Manager, Package
 from builtalready.core.safe_text import sanitize
 from builtalready.core.selection import ranking
 
@@ -46,6 +46,7 @@ class BrewRecord(NamedTuple):
     kind: str  # "formula" or "cask"
     source: str | None  # the registry package a formula is built from (`source_package`)
     license: str = ""  # SPDX; only formulas state it
+    deprecated: bool = False  # Homebrew will remove it
 
     @property
     def token(self) -> str:
@@ -134,6 +135,7 @@ def _formula_record(
         "formula",
         source_package(stable),
         formula.get("license") or "",
+        bool(formula.get("deprecated")),
     )
 
 
@@ -186,6 +188,11 @@ def brew_candidate(record: BrewRecord, rank: int) -> Candidate:
     row = candidate_rows.empty_candidate(name, page)
     if record.license:
         row["license"] = record.license
+    if not record.repo:  # nobody else will look for its package
+        manager: Manager = "brew" if record.kind == "formula" else "brew --cask"
+        row["packages"] = [{"manager": manager, "name": record.token, "confirmed_by": "homebrew"}]
+        if record.deprecated:
+            row["package_status"] = "deprecated"
     return {
         **row,
         "text": f"{record.token} {record.description[: candidate_rows.DESCRIPTION_MAX]}",

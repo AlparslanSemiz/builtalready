@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-26
+
+In short: a deep search with an exclusion needs a third of the GitHub searches, licenses and usage are those of the package you
+install, and an incomplete result says which part is missing.
+
+### Fixed
+- A deep search for a need with an exclusion or in another language ran up to 11 GitHub searches instead of 4.
+- A source that failed for one query of the model counted as missing for the whole search and could make the verdict
+  "inconclusive".
+- An error in one extra channel no longer ends a finished search; it becomes a note.
+- A judge that did not run is named in `incomplete_reasons` also if the web search was incomplete.
+- A RustSec notice that a crate is unmaintained was counted as a vulnerability (structopt).
+- A package that lets you choose between licenses shows both ("MIT OR Apache-2.0"); GitHub shows only one, and a license rule
+  could reject the tool.
+- Usage is that of the package with the repository's name, if the README installs a new alias (react-day-picker).
+- An internal package is not offered as the one to install; `one_of_several` in the JSON marks a package that may be a part.
+- Rows that only Homebrew knows have their package, and a warning if Homebrew calls the formula deprecated.
+- An outdated package is listed after the current ones and the container images.
+
+### Changed
+- A need that was read as one search term says so above the list. The verdict of a deep search has one line for each kind of fact,
+  also in a pipe.
+- `status` prints `~` for the home folder, so that its output can go into a public issue.
+- `build-hubs --hub NAME` says how many entries the list gave and fails if there are none.
+- The skill and the MCP server explain what an incomplete result means. The README says how to update.
+
 ## [0.16.0] - 2026-12-26
 
 ### Added
@@ -800,7 +826,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.14.0...v0.15.0

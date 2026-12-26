@@ -8,7 +8,8 @@ Thank you for helping. Small, focused pull requests are easiest to review.
   ([form](https://github.com/AlparslanSemiz/builtalready/issues/new?template=missed-tool.yml)). No code needed, and the most
   useful thing you can do: it becomes a question of the next exam.
 - Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
-  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`. It writes to your real local
+  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`: it says how many entries your list gave and
+  fails if there are none. It writes to your real local
   index; set `BUILTALREADY_HOME` to an empty folder to keep the two apart. About 1,000 awesome lists are read without an entry
   of their own; with your real index (`builtalready setup`) this says whether yours is one of them (no output: it is not):
   `uv run python -c "import sqlite3, sys; from builtalready.sources.local import hub_index as h; print(*sqlite3.connect(h.index_path().as_uri() + '?mode=ro', uri=True).execute('SELECT name FROM hub WHERE name LIKE ?', (sys.argv[1],)))" owner/list`

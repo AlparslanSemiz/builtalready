@@ -7,11 +7,13 @@ import json
 import pytest
 
 from builtalready.cli import find
-from builtalready.core.need import search_terms
+from builtalready.core.need import search_terms, spec_rules
 from builtalready.infra import net
+from builtalready.llm import expansion
 from builtalready.search import one_query, pipeline
 from builtalready.sources import remote_search
 from builtalready.sources.github import search_budget
+from tests.fake_web import NEED
 
 SENTENCE = "I need a tool that watches my disk space and warns me on slack when it fills up"
 
@@ -130,3 +132,15 @@ def test_a_query_that_github_refuses_in_every_form_is_not_a_search_without_resul
     monkeypatch.setattr(remote_search, "read_github", refuse)
     with pytest.raises(net.NotApplicable, match="no form of this query"):
         remote_search.search_github("disk usage")
+
+
+@pytest.mark.usefixtures("with_model", "fixed_sources")
+@pytest.mark.parametrize("need", [NEED, f"{NEED} without docker", "PDF Seiten trennen"])
+def test_a_need_with_a_spec_stays_within_the_budget_on_the_wire(web, need):
+    """The scan searches the need without its exclusions or in English: another text than the
+    typed one, and it had the budget of a search without a model (11 requests instead of 4)."""
+    suggestion = {"queries": ["pdf splitter", "pdf toolkit", "divide pdf"], "names": []}
+    given = {**spec_rules.empty(), "job": "Split PDF pages"}
+    pipeline.scan(need, model=expansion.ModelPlan(suggestion, given))
+    searches = [r for r in web.requests if "/search/repositories" in str(r)]
+    assert 0 < len(searches) <= search_budget.LOCAL_BUDGET

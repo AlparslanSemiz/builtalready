@@ -224,7 +224,13 @@ def _list_made_up_names(result: Result) -> None:
     known = [*not_found(result), *(item["name"] for item in result.get("unverified", []))]
     for candidate in result["candidates"]:
         packages = [p["name"] for p in candidate.get("packages") or [] if p["confirmed_by"]]
-        known += [candidate["name"], *packages, *filter(None, [candidate.get("moved_to")])]
+        # "Tandoor Recipes" is TandoorRecipes/recipes
+        known += [
+            candidate["name"],
+            candidate["name"].split("/")[0],
+            *packages,
+            *filter(None, [candidate.get("moved_to")]),
+        ]
     if names := name_guesses.unresolved(result.get("model_names", []), known):
         result["unresolved_names"] = names
 

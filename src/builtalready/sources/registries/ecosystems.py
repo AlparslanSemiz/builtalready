@@ -73,6 +73,9 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: Failures) ->
         if summary := _answer(package, candidate, unavailable):
             # a source without a count does not take away the count of another one
             candidate.update({k: v for k, v in summary.items() if v is not None})
+            if summary.get("total_downloads") and summary.get("monthly_downloads") is None:
+                # crates.io: the search may have found a small part of the project (clap: 943)
+                candidate["monthly_downloads"] = None
             releases.from_package(candidate, summary.get("last_release"))
         candidate["usage_unread"] = package.exception() is not None
         if (count := _answer(lists, candidate, unavailable)) is not None:

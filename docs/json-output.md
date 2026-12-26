@@ -97,6 +97,8 @@ Warnings (`warnings`, and in `quality_notes`):
 - `no sign of use`
 - `the latest version is retired`
 - `the package is discontinued`
+- `deprecated in Homebrew`
+- `unmaintained (RustSec notice)`
 - `N known vulnerabilities in <registry> <package> <version>`
 - `metrics from the catalog (stale)`
 - `license <id> contradicts your license condition`: in a search without a verdict, only for license rules of a configuration
@@ -204,7 +206,7 @@ The fields of the objects inside the result (the schema has their types).
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
 | `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
-| `packages` | `manager`, `name`, `confirmed_by`, `outdated` |
+| `packages` | `manager`, `name`, `confirmed_by`, `one_of_several` (maybe one part of the project), `outdated` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
 | `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |

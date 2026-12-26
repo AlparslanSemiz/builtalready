@@ -88,6 +88,12 @@ def _package(system: str, name: str, version: str | None = None) -> dict[str, An
         raise
 
 
+def advisory_title(advisory: str) -> str:
+    """The title of a security advisory."""
+    url = f"https://api.deps.dev/v3/advisories/{urllib.parse.quote(advisory, safe='')}"
+    return str(read_json(remote_search.read_https(url)).get("title") or "")
+
+
 def first_repos(candidates: Iterable[Candidate]) -> list[Candidate]:
     """The first `SCORECARD_MAX` GitHub candidates (known stars): those that get a Scorecard."""
     return [candidate for candidate in candidates if isinstance(candidate["stars"], int)][

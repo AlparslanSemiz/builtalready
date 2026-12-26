@@ -96,6 +96,16 @@ def suggest(
     return calls.ask_family(order, functools.partial(calls.family_question, question), asker, fresh)
 
 
+def _own_failures(found: Result, sub_query: str) -> Result:
+    """The result of a sub-query whose failed sources say that only this query lost them: the other
+    queries may have reached them."""
+    found["unavailable"] = {
+        Part(failure, sub_query[:40], sub_query) if isinstance(failure, str) else failure: reason
+        for failure, reason in found["unavailable"].items()
+    }
+    return found
+
+
 def _sub_queries(
     queries: list[str], scan: Callable[[str], Result], unavailable: Failures
 ) -> list[Result]:
@@ -106,7 +116,7 @@ def _sub_queries(
     )
     for sub_query, future in zip(queries, futures, strict=True):
         try:
-            extras.append(future.result())
+            extras.append(_own_failures(future.result(), sub_query))
         except errors.ERRORS as error:
             unavailable[Part("model-query", sub_query[:40], sub_query)] = errors.reason_of(error)
     return extras
@@ -176,7 +186,8 @@ def _with_spec(
     except ModelUnavailable:
         suggested = None
     text = need_spec.query_for(query, spec_rules.merge(suggested, plan.given))
-    return {**scan(text), "query": query}, suggestion
+    with search_budget.with_model(text):  # the caller announced the need as it was typed
+        return {**scan(text), "query": query}, suggestion
 
 
 def _name_guess(

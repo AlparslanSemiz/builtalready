@@ -215,6 +215,16 @@ def _build(args: argparse.Namespace) -> str:
     )
 
 
+def _entry_counts(index: pathlib.Path, selected: list[str]) -> dict[str, int]:
+    """How many entries of each selected hub the index has: a new list that gives none is no use."""
+    with contextlib.closing(sqlite3.connect(index.resolve().as_uri(), uri=True)) as connection:
+        query = (
+            "SELECT count(*) FROM entry e JOIN section s ON s.id = e.section "
+            "JOIN hub h ON h.name = s.hub WHERE h.record = ?"
+        )
+        return {name: connection.execute(query, (name,)).fetchone()[0] for name in selected}
+
+
 def main(argv: list[str] | None = None) -> None:
     """Command line: download (resumable), index, print the attribution note."""
     parser = argparse.ArgumentParser(
@@ -233,8 +243,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--refresh", action="store_true", help="download the selected hubs again")
     parser.add_argument("--output", type=pathlib.Path, default=hub_index.index_path())
     parser.add_argument("--catalog", type=pathlib.Path, default=catalog_path())
+    args = parser.parse_args(argv)
     try:
-        print(build(parser.parse_args(argv)))
+        print(build(args))
     except KeyboardInterrupt:
         print(
             "build-hubs: interrupted; the index in use is unchanged, "
@@ -247,6 +258,11 @@ def main(argv: list[str] | None = None) -> None:
         "the index stays on this machine and is not redistributed.",
         file=sys.stderr,
     )
+    counts = _entry_counts(args.output, args.hub) if args.hub and args.output.is_file() else {}
+    for name, count in counts.items():
+        print(f"{name}: {count} entries")
+    if empty := [name for name, count in counts.items() if not count]:
+        sys.exit(f"build-hubs: no entries from {', '.join(empty)}; check its address and format")
 
 
 if __name__ == "__main__":

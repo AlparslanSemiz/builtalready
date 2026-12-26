@@ -4,11 +4,11 @@ Coding agents write a new version of things that somebody already maintains. The
 
 ## First: the command and its catalogs
 
-The plugin and the skill call the `builtalready` command. Install it, and build the local catalogs once (about 1 GB): without
+The plugin and the skill call the `builtalready` command. Install it, and build the local catalogs once (about 1.3 GB): without
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.16.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.17.0"
 builtalready setup
 ```
 
@@ -75,7 +75,7 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.16.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.17.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 
