@@ -54,8 +54,8 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.15.0
-builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes (--dry-run: what and where)
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.15.1
+builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
@@ -63,7 +63,7 @@ builtalready "csv diff viewer for the terminal"
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.15.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.15.1 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
@@ -77,7 +77,7 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.15.0"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.15.1"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
@@ -120,10 +120,12 @@ Deep mode turns your sentence into a job, conditions and exclusions, searches th
 READMEs and lets a judge check every condition. A condition counts as met only if it can be quoted from the tool's
 README, its documentation or homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
-heavy prerequisites.
+heavy prerequisites. `use` can still leave an exclusion open ("without X" that no text mentions); the first line then says
+"NOT PROVEN".
 
 **The right package name.** A package can claim any repository. builtalready asks the repository first (its manifest, the install
-commands in its README) and then checks that the registry points back.
+commands in its README) and then checks that the registry points back. This proves that both belong together, not that the
+code is safe: builtalready does not look for malware.
 
 **Defaults for a project.** A `builtalready.toml` in the repository says once what holds there: language, platform,
 allowed or refused licenses and your own registry; your own file can add conditions in words. The registry works in
@@ -163,7 +165,8 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 ## How good is it?
 
 Measured with sealed exams: questions by someone who had not seen the tool's output, limits written down before the run, most
-of them about lesser-known tools (everybody finds the famous ones).
+of them about lesser-known tools (everybody finds the famous ones). One author wrote each set; the notes do not record
+whether that was a person or a model, and needs worded by a model would favour a tool that asks one.
 
 | Exam | Right tool in the top 10 | 95 % interval |
 |---|---|---|
@@ -174,9 +177,10 @@ of them about lesser-known tools (everybody finds the famous ones).
 | Deep search, obscure tools (0.2.0) | 29 of 40 | 57-84 % |
 | Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 | 1-17 % |
 
-So a model already knows most names. What the search adds is whether the tool is alive and which package installs it. For 60
+Asked directly for other, lesser-known tools, two models named a fitting one for 30 and for 28 of 30 needs. So a model already
+knows most names. Not measured: builtalready against an agent that searches the web and GitHub by itself. What the search adds is whether the tool is alive and which package installs it. For 60
 well-known projects the right install name is shown for 55, a wrong or partial one for 3, none for 2 (our own list, not a
-sealed exam; before a fix in 0.15.0 it was 50, 10 and 0).
+sealed exam; before a fix in 0.14.0 it was 50, 10 and 0). The right name came first for 48; lesser-known projects were not measured.
 
 The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 
@@ -217,7 +221,7 @@ model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blo
 
 ## Who makes it
 
-One maintainer, who uses it every day. Most of the code was written with Claude and reviewed by separate agents; tests, exams and
+A young project: started in December 2026, one maintainer, who uses it every day, and no known users outside yet. Most of the code was written with Claude and reviewed by separate agents; tests, exams and
 measurements decide what goes in. Reports of missed tools and pull requests are welcome:
 [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md).
 

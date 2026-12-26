@@ -79,6 +79,7 @@ def _write(
     unavailable: dict[str, str],
 ) -> None:
     """Write the packages of each candidate; a failed read is a note."""
+    licenses = homebrew.repo_licenses()
     for candidate, answer in zip(chosen, answers, strict=True):
         found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
         try:
@@ -88,6 +89,8 @@ def _write(
             unread = [error]
         if unread:  # what was found stays, and the reader learns that it may not be all
             unavailable[f"packages/{candidate['name']}"] = errors.reason_of(unread[0])[:120]
+        if key in licenses and not candidate.get("package_license"):
+            candidate["package_license"] = licenses[key]
         if found:
             candidate["packages"] = ownership.in_order(found, candidate["name"])
 
@@ -165,10 +168,18 @@ def _silent(candidate: Candidate, texts: tuple[dict[str, str], str], reads: Read
         if ownership.normal(item.ecosystem, item.name) != ownership.normal(item.ecosystem, main):
             continue
         record = reads.record(item.ecosystem, item.name)
-        if record and not record.get("relatedProjects"):
+        if record and not _named_repositories(record):
+            if package_claims.outdated(candidate, record):
+                continue  # an old package of the same name, most likely somebody else's (linkding)
             _renew(candidate, item, record)
             return [package_claims.package_row(candidate, record, item.ecosystem, item.name, None)]
     return []
+
+
+def _named_repositories(record: dict[str, Any]) -> list[str]:
+    """The repositories in a registry record; a link to a sponsors page is none."""
+    ids = [str(project["projectKey"]["id"]) for project in record.get("relatedProjects") or []]
+    return [name for name in ids if not name.startswith("github.com/sponsors/")]
 
 
 def _confirmed(
@@ -257,6 +268,7 @@ def _count_by_name(candidate: Candidate, item: Stated) -> None:
     try:
         facts = ecosystems.facts_of(item.ecosystem, item.name)
     except errors.ERRORS:
+        candidate["usage_unread"] = True
         return
     if not candidate.get("package_license"):
         candidate["package_license"] = facts.get("package_license", "")

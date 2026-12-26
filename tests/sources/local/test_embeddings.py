@@ -34,11 +34,11 @@ def _encode(texts):
 
 def _process(command, timeout):
     """Run the worker search in this process; its error comes back like a process error (stderr)."""
-    assert command[1:4] == ["-m", "builtalready", "embedding-search"]
+    assert command[1:5] == ["-P", "-m", "builtalready", "embedding-search"]
     assert timeout == embeddings.TIMEOUT
     try:
         return json.dumps(
-            embedding_worker.search(command[-1], int(command[4].removeprefix("--max=")))
+            embedding_worker.search(command[-1], int(command[5].removeprefix("--max=")))
         )
     except NotApplicable as error:
         raise ProcessError(1, command, stderr=f"warning\n{error}\n") from error

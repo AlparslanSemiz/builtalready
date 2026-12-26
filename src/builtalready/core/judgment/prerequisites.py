@@ -42,6 +42,7 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 REQUIREMENTS = re.compile(
     r"^\W*(?:system |minimum |runtime )?(?:requirements?|prerequisites?|dependencies)\W*$", re.I
 )
+LINK = "]("
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 SENTENCE = re.compile(r"(?<=[.;!?])\s")
 README_MAX = 60_000  # characters that are looked at
@@ -73,6 +74,8 @@ def heavy(readme: str) -> list[str]:
     found: set[str] = set()
     for headings, line in _lines(without_comments(readme)[:README_MAX]):
         listed = bool(headings and REQUIREMENTS.match(headings[-1][1]) and ITEM.match(line))
+        if ITEM.match(line) and LINK in line and not listed:
+            continue  # an entry about another page or product: "[Desktop app](…) (needs Docker)"
         for sentence in SENTENCE.split(line[:LINE_MAX]):
             if (listed or REQUIRED.search(sentence)) and not WEAK.search(sentence):
                 found |= {

@@ -28,10 +28,21 @@ def test_a_search_runs_the_command_line_and_returns_its_json(monkeypatch):
     monkeypatch.setattr(mcp_server, "run", lambda cmd, **_: commands.append(cmd) or '{"query": 1}')
     names, text = _ask("find_existing_tools", {"need": "--help me", "deep": True})
     assert names == {"find_existing_tools", "note_choice"} and text == '{"query": 1}'
-    assert commands[0][2:] == ["builtalready", "--json", "--deep", "--", "--help me"]
+    assert commands[0][1:] == ["-P", "-m", "builtalready", "--json", "--deep", "--", "--help me"]
     _ask("note_choice", {"tool": "o/a", "part": "login"})
-    assert commands[1][3:] == ["chose", "--for=login", "--why=", "--", "o/a"]
+    assert commands[1][4:] == ["chose", "--for=login", "--why=", "--", "o/a"]
     assert "note_choice" in mcp_server.INSTRUCTIONS  # an agent records only what it is told of
+
+
+def test_a_package_of_that_name_in_the_current_folder_does_not_run(tmp_path, monkeypatch):
+    """A cloned project can hold a folder `builtalready`; `python -m` would take it first."""
+    planted = tmp_path / "builtalready"
+    planted.mkdir()
+    (planted / "__init__.py").write_text("", encoding="utf-8")
+    (planted / "__main__.py").write_text("print('planted')", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+    assert mcp_server.call(["--version"]).startswith("builtalready ")
 
 
 def test_conditions_become_options_that_the_command_line_accepts():
@@ -61,7 +72,7 @@ def test_the_search_tool_describes_its_inputs_and_is_read_only():
 def test_a_package_name_is_noted_through_the_server(tmp_path, monkeypatch):
     path = tmp_path / "history.jsonl"
     monkeypatch.setenv("BUILTALREADY_HISTORY", str(path))
-    monkeypatch.setattr(mcp_server, "run", lambda cmd, **_: __main__.main(cmd[3:]) or "noted")
+    monkeypatch.setattr(mcp_server, "run", lambda cmd, **_: __main__.main(cmd[4:]) or "noted")
     _ask("note_choice", {"tool": "ruamel.yaml", "part": "yaml"})
     assert json.loads(path.read_text())["chose"] == "ruamel.yaml"
 

@@ -142,11 +142,16 @@ def merge_texts(kept: Candidate, other: Candidate) -> None:
             packaged_in.append(package)
 
 
+INTERNAL = ("catalog_stale", "extra_channel", "usage_unread")  # about one row, not the tool
+
+
 def fill(kept: Candidate, other: Candidate) -> None:
     """Replace "?" or None with known values from the same candidate's row in another source;
     GitHub's release date of the other row follows the release rule (`releases.from_github`)."""
     row = by_name(kept)
     for field, value in other.items():
+        if field in INTERNAL:
+            continue
         if field == "github_release":
             releases.from_github(kept, value)
         elif row.get(field, "?") in ("?", None) and value not in ("?", None):

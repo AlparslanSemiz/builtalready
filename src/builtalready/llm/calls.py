@@ -102,7 +102,9 @@ def ask_claude(
     """Ask Claude one question without tools (`ClaudeRunner.reviewer` drops the output if a tool
     is called, so no sandbox is needed); without an answer raise `ModelUnavailable` (only the
     error class, or the usage limit and its end)."""
-    with tempfile.TemporaryDirectory(prefix="builtalready-claude-") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="builtalready-claude-", ignore_cleanup_errors=True
+    ) as directory:
         runner = launcher.claude_runner(Path(directory), "", model, seconds)
         output, measurement = runner.reviewer(prompt, json_schema.read(schema_name))
     if output is None:

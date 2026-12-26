@@ -107,6 +107,18 @@ class _Install(NamedTuple):
     installs: int
 
 
+def repo_licenses() -> dict[str, str]:
+    """Repository (lower case) → the license that its most installed formula states."""
+    try:
+        records, _ = brew_index()
+    except Unavailable:
+        return {}
+    records = sorted(records, key=lambda record: record.installs)
+    return {
+        record.repo.lower(): record.license for record in records if record.repo and record.license
+    }
+
+
 def repo_packages() -> dict[str, Package]:
     """Repository (lower case) → its formula or cask: of each kind the one that has the
     repository's name (`loki`, not its client `logcli`), else the most installed one; of these

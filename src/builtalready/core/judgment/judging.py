@@ -40,6 +40,9 @@ DOCS_MAX = 4000  # characters of the documentation's first page (second look)
 DOCS_HEAD = 1000  # of these, the start
 LIMIT_MAX = 400  # characters of all limitation sentences
 QUOTE_ROW = 20  # characters of the shortest line that counts as such a sentence
+OFFERED = re.compile(
+    r"\b(?:(?<!not )optional(?:ly)?|also|either|or|alternatively|available as|"
+    r"if you (?:want|prefer|like))\b", re.I)  # fmt: skip
 LIMITATION = re.compile(
     r"\b(?:limitations?|unsupported|out of scope|not implemented|not yet supported|"
     r"(?:is|are) not supported|(?:does|do)(?: not|n['\u2019]t) support|kapsam d\u0131ş\w*|"
@@ -225,11 +228,19 @@ def _proven_by_quote(
             says_job_met and evidence.text_mentions(entry["text"], haystack)
         ):
             before = states[check["c"]]
-            if before in ("unknown", check["s"]):
-                states[check["c"]] = check["s"]
+            state = _doubted(entry, check)
+            if before in ("unknown", state):
+                states[check["c"]] = state
             else:  # the text proves both: no order of the checks may decide
                 states[check["c"]] = "unknown" if entry["kind"] == "job" else evidence.CONFLICT
     return states
+
+
+def _doubted(condition: Condition, check: dict[str, Any]) -> evidence.State:
+    """The state that a proven quote gives. A quote that only offers the excluded thing ("Docker is
+    optional", "also available as a Docker image") breaks no exclusion: at most suspect."""
+    offered = condition["kind"] == "must_not" and check["s"] == "violated"
+    return evidence.SUSPECT if offered and OFFERED.search(check["q"]) else check["s"]
 
 
 def stated_requirements(conditions: list[Condition]) -> list[int]:

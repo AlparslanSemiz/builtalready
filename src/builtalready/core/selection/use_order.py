@@ -21,6 +21,8 @@ HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
 # Not the "no sign of use" warning of `quality.quality_notes` (under 20 stars and no use at all, a
 # note about the tool): this wider test only orders the rows of a quick search and prints nothing.
 STARS = 50  # a known number below this, without another sign, is little use
+WELL_KNOWN = 5000  # stars
+KEPT = 3  # first rows that stars alone do not change
 # repositories that depend on it: one or two are often the owner's own (a second package, a demo)
 DEPENDENTS = 3
 DOWNLOADS = 10_000  # monthly downloads that count as use
@@ -81,8 +83,18 @@ def little_used_last(
             is_other_language(row, language),
         )
     )
-    reordered = iter(live)
+    reordered = iter(_well_known_up(live))
     return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
+
+
+def _well_known_up(rows: list[Candidate]) -> list[Candidate]:
+    """After the first `KEPT` rows: the well-known tools that do the job before the other ones that
+    do, so that none of them falls out of the rows that are shown (czkawka, 36,000 stars, stood
+    13th behind tools with 70)."""
+    helpful = [row for row in rows if row.get("match") == "yes"]
+    others = rows[len(helpful) :]
+    tail = sorted(helpful[KEPT:], key=lambda row: (_number(row.get("stars")) or 0) < WELL_KNOWN)
+    return [*helpful[:KEPT], *tail, *others]
 
 
 def _number(value: object) -> int | None:
