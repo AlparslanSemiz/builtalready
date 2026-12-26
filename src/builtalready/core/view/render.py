@@ -175,10 +175,17 @@ def metric(candidate: Candidate, field: str) -> object:
     return usage(candidate) + (f" · {counted(lists, 'list')}" if lists else "")
 
 
+def _is_main(package: str, repo: str) -> bool:
+    """Is the package called like its repository or owner?"""
+    parts = {part.lower() for part in repo.split("/")}
+    return package.lower().rsplit("/", 1)[-1] in parts
+
+
 def usage(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
     always agrees with them, whichever source gave them. It names the package that was counted if
-    `packages` does not list it (another module of a large project, or an older name)."""
+    `packages` does not list it (another module of a large project, or an older name), or if no
+    package is known and it is not called like the repository."""
     counted_name = str((candidate.get("package") or ("",))[0])
     listed = candidate.get("packages") or []
     same = any(
@@ -191,7 +198,11 @@ def usage(candidate: Candidate) -> str:
         candidate.get("dependents"),
         candidate.get("total_downloads"),
     )
-    if same or not listed or not counted_name or candidate.get("dependents") is None:
+    if same or not counted_name or text == "?":
+        return text
+    if not listed and _is_main(counted_name, candidate["name"]):
+        return text
+    if listed and candidate.get("dependents") is None:
         return text
     part = "dependents counted" if candidate.get("downloads_of") else "counted"
     return f"{text} ({part} for {sanitize(counted_name)})"
@@ -266,6 +277,20 @@ def table(result: Result, attributions: list[str], everything: bool = False) -> 
     return "\n".join(rows + _footer(result, attributions) + web)
 
 
+def registry_heading(result: Result) -> str:
+    """Whose registry the matches come from: a cloned project can bring its own, and its words must
+    not pass for yours."""
+    if registry_scope(result) == "project":
+        return "In the registry of this project's files (not your own)"
+    return "In your registry"
+
+
+def registry_scope(result: Result) -> str:
+    """ "project" if a configuration file of the project names the registry, else "user"."""
+    keys = (result.get("defaults") or {}).get("keys") or {}
+    return "project" if keys.get("registry") == "project" else "user"
+
+
 def _above(result: Result) -> list[str]:
     """What stands above the table: warning, query, your registry, conditions, verdict, quotes."""
     reasons = reasons_of(result)
@@ -273,10 +298,10 @@ def _above(result: Result) -> list[str]:
     rows += [f"Query: {cell(result['query'])}"]
     rows += filter(None, (unchecked_line(result), *hints(result)))
     if matches := result["registry_matches"]:
-        rows += ["", "In your registry:"]
+        rows += ["", f"{registry_heading(result)}:"]
         rows += [
-            f"- {cell(entry['status'])}: [{cell(entry['name'])}]({cell(entry['url'])}) "
-            f"{cell(entry['note'])}"
+            f"- {cell(entry['status'])}: {_link(entry['name'], entry['url'])} "
+            f"{free_text(entry['note'])}"
             for entry in matches
         ]
     if "defaults" in result:  # standing conditions of a configuration file took part

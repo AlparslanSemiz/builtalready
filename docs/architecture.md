@@ -83,7 +83,7 @@ An **output format** is a function in `core/view` that turns a finished `Result`
 
 1. The rule: a line of `checks` in `core/quality.py quality_notes`. The terminal, the table and the JSON then show it. If it needs
    a new fact from GitHub, take [these steps](json-output.md#adding-a-field-to-the-output) first.
-2. Its text in the row `quality_notes` of `docs/json-output.md`, and a changelog line.
+2. Its text in the list of warnings of `docs/json-output.md`, and a changelog line.
 3. Each warning costs points, so it changes the order: measure before and after, see [evaluation.md](evaluation.md).
 
 ### Adding a model provider

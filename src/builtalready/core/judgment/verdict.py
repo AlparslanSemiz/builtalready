@@ -27,17 +27,17 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
 from builtalready.core.judgment.evidence import State, States
-from builtalready.core.judgment.prerequisites import heavy
+from builtalready.core.judgment.prerequisites import heavy, unfinished
 from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
-from builtalready.core.quality import is_neglected, is_use_unknown, quality_notes
+from builtalready.core.quality import is_established, is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
 from builtalready.core.result import Result, judge_gap, missing_sources
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
-NEW = 30  # days: a younger repository is shown with a warning
+NEW = 180  # days: a younger repository is shown with a warning
 UNTRIED = (
     "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
     "rely on it"
@@ -279,10 +279,18 @@ def _is_only_to_verify(
     if is_neglected(leading, today):
         first["verify"].append(UNTRIED)
         return True
+    said = unfinished(_own_words(leading))
+    if said and not is_established(leading, today):
+        first["verify"].append(f"the project calls itself {said}, and few people use it yet")
+        return True
     if is_use_unknown(leading):
         first["verify"].append(USE_UNREAD)
         return True
     return False
+
+
+def _own_words(candidate: Candidate) -> str:
+    return f"{candidate.get('description') or ''}\n{candidate.get('readme_intro') or ''}"
 
 
 def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
@@ -293,4 +301,6 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     age = (today - created).days if created else NEW
     notes = quality_notes(candidate, today) + advisory_note(candidate)
     notes += [f"needs {name}" for name in heavy(readme)]
+    if said := unfinished(f"{_own_words(candidate)}\n{readme}"):
+        notes.append(f"calls itself {said}")
     return notes + ([f"{age}-day-old repository"] if age < NEW else [])

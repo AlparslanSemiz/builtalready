@@ -71,7 +71,6 @@ Named by the model, not among the candidates (not checked; search by name): othe
 
 Unavailable: npm (HTTP 502)
 Sources checked: 2 · related topics: 0 · sources not used: 0 (which and why: --table)
-Candidates not found on GitHub (404), dropped: 1
 ?: not checked, or the source does not say
 Data: X"""
     )

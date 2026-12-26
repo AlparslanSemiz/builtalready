@@ -76,6 +76,7 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("archived", bool(candidate.get("archived"))),
         ("given up, says the project", is_given_up(candidate)),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
+        ("no source repository found", _is_only_an_app(candidate)),
         # GitHub did not detect one; that does not mean there is none
         ("no license detected", no_license and not in_readme),
         (f"no license file (the README says {in_readme})", no_license and bool(in_readme)),
@@ -102,6 +103,11 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
 
 
 NEGLECTED = {"archived", "given up, says the project", "no update for 2 years", "no sign of use"}
+
+
+def _is_only_an_app(candidate: Candidate) -> bool:
+    """A Homebrew cask without a repository: often a vendor's closed app."""
+    return candidate.get("packaged_in") == ["brew cask"] and "/" not in candidate["name"]
 
 
 def is_given_up(candidate: Candidate) -> bool:

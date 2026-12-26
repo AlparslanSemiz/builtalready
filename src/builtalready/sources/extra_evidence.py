@@ -30,7 +30,7 @@ SHORT = 1000  # characters: extra evidence is looked up if the README intro is s
 PAGE_MAX = 3000  # characters per page
 PAGE_COUNT = 8  # home pages per run
 DOCS_PAGE_MAX = 30_000  # characters of a page whose paragraphs are chosen by the conditions
-DOCS_LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
+DOCS_LINK = re.compile(r"\[([^\[\]]*)\]\((https?://[^)\s]+)\)")
 DOCS_TEXT = re.compile(r"(?i)\b(?:docs?|documentation|manual|user guide|handbook)\b")
 DOCS = (  # first pages of the documentation in a repository (MkDocs, Sphinx, Docusaurus, …)
     "docs/index.md", "docs/README.md", "docs/readme.md", "docs/introduction.md", "docs/intro.md",

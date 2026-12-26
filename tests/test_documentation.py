@@ -110,5 +110,5 @@ def test_every_warning_about_a_tool_is_documented():
     )
     assert len(notes) >= 7
     page = (ROOT / "docs" / "json-output.md").read_text(encoding="utf-8")
-    row = next(line for line in page.splitlines() if line.startswith("| `quality_notes` |"))
-    assert not [note for note in notes if f"`{note}`" not in row]
+    section = page.split("## Notes about a tool")[1].split("Neutral notes")[0]
+    assert not [note for note in notes if f"`{note}`" not in section]

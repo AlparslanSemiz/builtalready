@@ -6,6 +6,7 @@ the repository does not name the package and its origin is not signed. The rules
 for the registries it does not know, from the registry itself (`registry_records`)."""
 
 import functools
+import re
 import time
 from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -22,7 +23,13 @@ from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_batch, github_files
-from builtalready.sources.registries import container_images, deps_dev, homebrew, package_claims
+from builtalready.sources.registries import (
+    container_images,
+    deps_dev,
+    ecosystems,
+    homebrew,
+    package_claims,
+)
 from builtalready.sources.registries.package_claims import Reads
 
 CHECKED = FIRST_ROWS  # first candidates
@@ -127,12 +134,13 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         candidate["readme_license"] = readme_text.stated_license(readme)
     confirmed = _confirmed(candidate, manifests, readme, reads)
     if not confirmed:
-        return ([] if reads.unread else package_claims.claimed(candidate, reads)), reads.unread
+        found = [] if reads.unread else package_claims.claimed(candidate, reads)
+        return found or _silent(candidate, (manifests, readme), reads), reads.unread
     current = [
         pair for pair in confirmed.values() if not package_claims.outdated(candidate, pair[1])
     ]
     if current:
-        _renew(candidate, *current[0])
+        _renew(candidate, *_main(candidate, current))
     packages = [
         package_claims.package_row(candidate, record, item.ecosystem, item.name, item.source)
         for item, record in confirmed.values()
@@ -146,6 +154,21 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
             package_claims.forget_use(candidate)
         packages = newer + packages
     return sorted(packages, key=lambda package: "outdated" in package), reads.unread
+
+
+def _silent(candidate: Candidate, texts: tuple[dict[str, str], str], reads: Reads) -> list[Package]:
+    """A stated package called like the repository whose registry record names no repository at all
+    (filepond): not confirmed, but better than no word about the name."""
+    repo = candidate["name"]
+    main = repo.rsplit("/", 1)[-1].lower()
+    for item in ownership.stated(*texts, repo):
+        if ownership.normal(item.ecosystem, item.name) != ownership.normal(item.ecosystem, main):
+            continue
+        record = reads.record(item.ecosystem, item.name)
+        if record and not record.get("relatedProjects"):
+            _renew(candidate, item, record)
+            return [package_claims.package_row(candidate, record, item.ecosystem, item.name, None)]
+    return []
 
 
 def _confirmed(
@@ -185,19 +208,33 @@ def _moved(item: Stated, record: dict[str, Any], repo: str, reads: Reads) -> boo
     return reads.attempt(named_before, False)
 
 
+def _main(
+    candidate: Candidate, current: list[tuple[Stated, dict[str, Any]]]
+) -> tuple[Stated, dict[str, Any]]:
+    """The package whose facts stand for the project: that of the known ecosystem, else the one
+    released last (jellyfish: on PyPI this year, its crate three years ago)."""
+    system = candidate.get("ecosystem")
+    return max(
+        current,
+        key=lambda pair: (pair[0].ecosystem == system, str(pair[1].get("publishedAt") or "")),
+    )
+
+
 def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
-    """Facts of the confirmed package. The downloads are asked only if the known ones are missing
-    or belong to another package of the repository; the larger number stays."""
+    """Facts of the confirmed package. Its counts are asked only if the known ones are missing or
+    belong to another package of the repository (rrule: a fork's); the larger number stays."""
+    known = package_claims.known_name(candidate)
+    same = known and _base(item.ecosystem, known) == _base(item.ecosystem, item.name)
+    if not same:
+        candidate["package_license"] = ""  # another package's
     if record:
         package_claims.take_warnings(candidate, record)
         if published := record.get("publishedAt"):  # the confirmed package's date replaces
             releases.from_package(candidate, published)
-    known = package_claims.known_name(candidate)
-    same = known and (
-        ownership.normal(item.ecosystem, known) == ownership.normal(item.ecosystem, item.name)
-    )
     if same and candidate.get("monthly_downloads") is not None:
         return
+    if not same:
+        _count_by_name(candidate, item)
     try:
         count = _downloads(item)
     except (*errors.ERRORS, LookupError, TypeError):
@@ -206,6 +243,29 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
         candidate["downloads_of"] = item.name
+
+
+def _base(system: str, name: str) -> str:
+    """The name to compare: a Go module without its major version (`…/v8`)."""
+    normal = ownership.normal(system, name)
+    return re.sub(r"/v\d+$", "", normal) if system == "go" else normal
+
+
+def _count_by_name(candidate: Candidate, item: Stated) -> None:
+    """Downloads and dependents that ecosyste.ms has for the package itself, if they are larger;
+    without an answer the known counts stay."""
+    try:
+        facts = ecosystems.facts_of(item.ecosystem, item.name)
+    except errors.ERRORS:
+        return
+    if not candidate.get("package_license"):
+        candidate["package_license"] = facts.get("package_license", "")
+    if (facts.get("monthly_downloads") or 0) > (candidate.get("monthly_downloads") or 0):
+        candidate["monthly_downloads"] = facts["monthly_downloads"]
+        candidate["downloads_of"] = item.name
+    if (facts.get("dependents") or 0) >= (candidate.get("dependents") or 0) and facts:
+        candidate["dependents"] = facts["dependents"]
+        candidate["package"] = facts["package"]
 
 
 def _downloads(item: Stated) -> int | None:

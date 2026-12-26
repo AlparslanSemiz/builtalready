@@ -6,7 +6,14 @@ Please report vulnerabilities privately through GitHub ("Security" tab, "Report 
 Only the latest version gets fixes.
 
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
-`gh attestation verify <file> --repo AlparslanSemiz/builtalready`.
+`gh attestation verify <file> --repo AlparslanSemiz/builtalready`. An installation from the git address, as in the README,
+builds from the source of the tag and is not covered by that proof. To install the checked file:
+
+```sh
+gh release download --repo AlparslanSemiz/builtalready --pattern "*.whl"
+gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
+uv tool install ./builtalready-*.whl
+```
 
 ## What builtalready does on your machine
 
@@ -65,7 +72,7 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 - Web search is the only step with tools. For Claude it runs inside Seatbelt on macOS: no shell, no home directory
   except the login keychain, HTTPS only. Without a working sandbox Claude gets no web tools. Codex runs read-only with its
   shell switched off.
-- Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if robots.txt
-  allows it. Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
+- Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if the robots.txt of
+  the linked host allows it (a redirect to another host is followed without asking there). Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
 - Text from outside loses its control characters before it is printed; Markdown in it is escaped or removed in the tables and
-  lists, but stays in the JSON.
+  lists, but stays in the JSON. The registry of a project that you search in is shown as the project's, not as yours.

@@ -18,7 +18,7 @@ from builtalready.core.judgment.summary import summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
-from builtalready.core.result import FIRST_ROWS, Result, not_found, reasons_of
+from builtalready.core.result import FIRST_ROWS, Result, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
@@ -191,7 +191,9 @@ def _above(result: Result, width: int) -> list[str]:
     for notice in (render.unchecked_line(result), *render.hints(result)):
         rows += _wrap(notice, width) if notice else []
     for entry in result["registry_matches"]:
-        text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
+        text = (
+            f"{render.registry_heading(result)}: {entry['status']}: {_named(entry)} {entry['note']}"
+        )
         rows += _wrap(sanitize(text), width)
     lines = [defaults.line(result["defaults"])] if "defaults" in result else []
     lines.append(assumptions_line(result.get("assumptions") or []))
@@ -225,7 +227,7 @@ def _web(web: Web, width: int) -> list[str]:
 
 def _below(result: Result, shown: int, width: int) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
-    total, absent = len(result["candidates"]), not_found(result)
+    total = len(result["candidates"])
     count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
     more = [head for field, head in render.METRIC_COLUMNS.items() if field not in LISTED]
     hint = f"--table: also {', '.join(more)} and sources"
@@ -235,7 +237,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     if names := result.get("unresolved_names"):
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
     rows += _web(result["web"], width) if "web" in result else []
-    families, searches = render.models(result), result.get("searches") or {}
+    families = render.models(result)
     lines = [
         *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
         f"Sources checked: {len(result['sources_checked'])} · related topics: "
@@ -243,8 +245,6 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
         f"{len(result.get('not_applicable', {}))} (which and why: --table)",
         result.get("model"),
         _plain(render.models_line(families)) if families else "",
-        searches.get("summary"),
-        f"Candidates not found on GitHub (404), dropped: {len(absent)}" if absent else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 

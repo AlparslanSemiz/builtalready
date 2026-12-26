@@ -149,7 +149,7 @@ _ALL = (
             "--version -v --install-dir -i --bindir -n --source -s --trust-policy -P --platform"
             " --group -g --git --github --branch --ref --path --glob"
         ),
-        declared=(re.compile(r"(?m)^\s*gem\s+[\"']([\w.-]+)[\"']"),),
+        declared=(re.compile(r"(?m)^[ \t]*gem[ \t]+[\"']([\w.-]+)[\"']"),),
         page=re.compile(r"(?:rubygems\.org/gems|shields\.io/gem/v|fury\.io/rb)/([\w.-]+)"),
         languages=("Ruby",),
     ),

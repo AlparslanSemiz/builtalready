@@ -42,7 +42,7 @@ Changes of `schema_version`:
 | `not_found` | list of strings | repositories that GitHub does not have (REST 404 or GraphQL `NOT_FOUND`); they are left out of the lists |
 | `unverified` | list of `{name, url}` | names that could not be checked, [see below](#names-that-could-not-be-checked) |
 | `neighbors` | list of strings | related topics that were searched as well |
-| `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
+| `registry_matches` | list of `{status, name, url, note, scope}` | matches in [your own registry](registry.md); `scope: "project"` if a file of the project you search in names the registry: its notes are not yours |
 | `model` | string | note on the model step, also why no model was asked (`model not asked: …` for a need of one search term); empty if it was turned off for such a need |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
@@ -66,8 +66,8 @@ Changes of `schema_version`:
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
 | `owner` | `organization` or `person`, followed by ` · archived` for an archived repository |
-| `warnings` | list: what speaks against the tool, the warnings of `quality_notes` |
-| `quality_notes` | notes, good and bad, in one text, separated by commas. Warnings: `archived`, `given up, says the project` (its description or the top of its README), `no update for 2 years`, `no license detected` (or `no license file (the README says MIT)`), `unclear license`, `no sign of use`, `the latest version is retired`, `the package is discontinued`, `N known vulnerabilities in <registry> <package> <version>`, `metrics from the catalog (stale)`, `license <id> contradicts your license condition` (a search without a verdict; only for license rules of a configuration file and conditions given with `--must` or `--must-not`, never read out of the need's sentence). Facts: Homebrew with its installs (`brew formula: 848 installs/30 days`), `need texts: …` (see `recipes`), `moved: <new name>`; `mirror` or `unofficial mirror` when the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub mirror"; a mention of a mirror elsewhere or after a negation does not count); `lives at <home> (its GitHub homepage, not checked)` (see `home`) |
+| `warnings` | list: [what speaks against the tool](#notes-about-a-tool) |
+| `quality_notes` | the warnings and the neutral notes in one text, separated by commas: [the notes](#notes-about-a-tool) |
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
@@ -83,6 +83,33 @@ field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
 even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `warnings` as `[]`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
+
+## Notes about a tool
+
+Warnings (`warnings`, and in `quality_notes`):
+
+- `archived`
+- `given up, says the project`: in its description or at the top of its README
+- `no update for 2 years`
+- `no license detected`, or `no license file (the README says MIT)`
+- `unclear license`
+- `no source repository found`: a Homebrew app that names none; it may be closed source
+- `no sign of use`
+- `the latest version is retired`
+- `the package is discontinued`
+- `N known vulnerabilities in <registry> <package> <version>`
+- `metrics from the catalog (stale)`
+- `license <id> contradicts your license condition`: in a search without a verdict, only for license rules of a configuration
+  file and conditions given with `--must` or `--must-not`, never read out of the need's sentence
+
+Neutral notes (only in `quality_notes`):
+
+- `brew formula: 848 installs/30 days`: Homebrew has it
+- `need texts: …`: who describes it (see `recipes`)
+- `moved: <new name>`
+- `mirror`, `unofficial mirror`: the description says what the repository is ("Mirror of …", "[mirror]", "Unofficial GitHub
+  mirror"); a mention of a mirror elsewhere or after a negation does not count
+- `lives at <home> (its GitHub homepage, not checked)`: see `home`
 
 ## Names that could not be checked
 
@@ -116,7 +143,7 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 |---|---|
 | `manifest`, `readme` | the repository names the package in its own manifest or in an install command, and the registry points back (or, for a project that moved, the newest version names the same `owner/name` on GitLab or Bitbucket and an older version names this repository) |
 | `homebrew` | the formula or cask is in the reviewed Homebrew index |
-| `attestation` | the registry has a signed origin, but the repository does not name the package: it may be an inner part of a larger project |
+| `attestation` | the registry has a signed origin, but the repository does not name the package: it may be one of several of a larger project |
 | null | nothing on the repository's side names it; check before you install it |
 
 A manifest that GitHub gave no answer for is a line in `unavailable` (`packages/manifests`). Several npm packages of one
@@ -170,7 +197,7 @@ The fields of the objects inside the result (the schema has their types).
 | Object | Fields |
 |---|---|
 | `unverified` | `name`, `url` |
-| `registry_matches` | `status`, `name`, `url`, `note` |
+| `registry_matches` | `status`, `name`, `url`, `note`, `scope` |
 | `models` | `suggestion`, `relevance`, `web`, `judge`, `failed`; missing when only the suggestion and the relevance check ran and nothing failed |
 | `searches` | `summary`; with `--all` also `used`, `skipped` |
 | `spec` | `job`, `form`, `language`, `platform` (each `{value, origin}`), `must`, `must_not` (lists of `{text, origin}`), `anchors`, `queries`, `names` |

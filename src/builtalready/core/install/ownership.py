@@ -21,10 +21,11 @@ from builtalready.core.texts.readme_text import without_comments
 HOMEBREW: tuple[Manager, ...] = ("brew", "brew --cask")
 PROOF: dict[PackageProof | None, str] = {
     "homebrew": "Homebrew index",
-    "attestation": "signed origin, may be an inner part",
+    "attestation": "signed origin",
     "manifest": "its own manifest",
     "readme": "its README",
 }
+README_MAX = 300_000  # characters: longer ones are lists or hostile
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
 
@@ -48,7 +49,7 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
     name of the repository goes first within its ecosystem (`_main_first`), also before another
     name in a manifest (`_before_parts`). Each package once, and
     not too many (`_capped`)."""
-    readme = without_comments(readme)
+    readme = without_comments(readme[:README_MAX])
     commands = (arguments for _, arguments in package_mentions.install_commands(readme))
     parts = npm_scopes.listed_parts(package_mentions.npm_links(readme), commands, repo)
     names = [
@@ -167,11 +168,24 @@ def on_other_forge(record: dict[str, Any], repo: str) -> bool:
     return not ids.isdisjoint(f"{host}/{repo.lower()}" for host in ("gitlab.com", "bitbucket.org"))
 
 
+def _proof(package: Package, repo: str) -> str:
+    """What confirms the name, with a caution if it may be one part of several: another name than
+    the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
+    chakra-ui/zag) or only by the signed origin."""
+    proof = PROOF.get(package["confirmed_by"]) or "NOT confirmed"
+    last, main = (part.rsplit("/", 1)[-1].lower() for part in (str(package["name"]), repo))
+    is_scoped = package["manager"] == "npm" and str(package["name"]).startswith("@")
+    unsure = package["confirmed_by"] == "attestation" or (
+        package["confirmed_by"] == "readme" and is_scoped
+    )
+    return f"{proof}, may be one of several" if unsure and last != main else proof
+
+
 def names(candidate: Candidate) -> list[str]:
     """The package names and container images of a candidate, each with its proof (Markdown)."""
     return [
         f"{free_text(package['name'])} ({package['manager']}, "
-        + (PROOF.get(package["confirmed_by"]) or "NOT confirmed")
+        + _proof(package, candidate["name"])
         + (f", OUTDATED: last release {package['outdated']}" if "outdated" in package else "")
         + ")"
         for package in candidate.get("packages", [])

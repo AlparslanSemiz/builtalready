@@ -52,6 +52,9 @@ def _row(tool: dict[str, Any]) -> RegistryMatch:
     }
 
 
+NAMES_NO_LICENSE = github_facts.UNKNOWN_LICENSE | {"unknown", "non-standard"}
+
+
 def mark(data: own_registry.Registry, result: Result) -> None:
     """After the ranking, display only: "in_registry" (the registry match; for the first
     candidates that will be shown it also matches the new name when the old catalog name moved),
@@ -83,7 +86,9 @@ def _package_license(candidate: Candidate) -> str:
     unclear = candidate["license"] == "NOASSERTION" or (
         candidate["license"] == "none" and confirmed
     )
-    return candidate.get("package_license") or "" if unclear else ""
+    named = candidate.get("package_license") or ""
+    # "UNKNOWN" and "Other" say no more than GitHub does, and would hide the warning
+    return named if unclear and named.casefold() not in NAMES_NO_LICENSE else ""
 
 
 def _note_moves(shown: list[Candidate], state: dict[str, str]) -> None:

@@ -50,11 +50,16 @@ def build(result: Result, everything: bool = False) -> ResultView:
     ]
     unverified = render.unverified(result)
     unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]
+    matches = [
+        match | {"scope": render.registry_scope(result)}
+        for match in result.get("registry_matches", [])
+    ]
     view = {key: value for key, value in result.items() if key != "unverified"} | {
         **({"unverified": [*unverified, *unresolved]} if unverified or unresolved else {}),
         **({"hints": hints} if (hints := render.hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
+        **({"registry_matches": matches} if "registry_matches" in result else {}),
         "candidates_total": len(candidates),
     }
     view = {field: view[field] for field in RESULT_FIELDS if field in view}

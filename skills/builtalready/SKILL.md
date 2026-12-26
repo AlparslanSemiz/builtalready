@@ -9,7 +9,7 @@ description: Find existing open-source tools and libraries before writing code. 
 builtalready "<need>" --json
 ```
 
-Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.14.0 builtalready "<need>" --json`
+Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.15.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -68,6 +68,8 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 means that nothing on the repository's side names it; look at the project's own install instructions first. Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
+
+**builtalready itself is not on PyPI or npm yet**: a package of that name there is not this tool.
 
 **Add what you take to the project's own dependency file** (`requirements.txt`, `pyproject.toml`, `package.json` …). If
 you may not install it here, keep the library all the same and say which command installs it; that is no reason to write the

@@ -28,6 +28,9 @@ Does the job, by its name and description:
     ! no update for 2 years
 ```
 
+Stars, license and last push; downloads a month and repositories that depend on it; curated lists that name it; then the package
+to install and what proves that it belongs to the project.
+
 Then decide with facts:
 
 1. **Take it** if it does the job: the result names the license, how alive it is, who uses it, and the package that really belongs
@@ -51,7 +54,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.14.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.15.0
 builtalready setup       # once: local catalogs, about 1 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -60,7 +63,7 @@ builtalready "csv diff viewer for the terminal"
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.14.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.15.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
@@ -74,7 +77,7 @@ Each of these makes the results better:
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.14.0"`) and
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.15.0"`) and
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
@@ -173,7 +176,7 @@ of them about lesser-known tools (everybody finds the famous ones).
 
 So a model already knows most names. What the search adds is whether the tool is alive and which package installs it. For 60
 well-known projects the right install name is shown for 55, a wrong or partial one for 3, none for 2 (our own list, not a
-sealed exam; before a fix in 0.14.0 it was 50, 10 and 0).
+sealed exam; before a fix in 0.15.0 it was 50, 10 and 0).
 
 The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
 

@@ -119,8 +119,11 @@ def test_risk_names_a_new_or_unlicensed_repo_but_not_an_old_or_unknown_one():
     today = date(2026, 12, 16)
     new = {"name": "o/x", "license": "none", "stars": 50, "created": "2026-12-14"}
     assert verdict.risks(new, today) == ["no license detected", "2-day-old repository"]
-    # 30 days old: not new
-    assert verdict.risks({"name": "o/x", "created": "2026-11-16"}, today) == []
+    # half a year old: not new
+    assert verdict.risks({"name": "o/x", "created": "2026-06-19"}, today) == []
+    alpha = {"name": "o/x", "description": "Recipes. **Merran is in alpha**"}
+    assert verdict.risks(alpha, today) == ["calls itself alpha"]
+    assert verdict.risks({"name": "o/x"}, today, "Greek letters: alpha, beta") == []
     assert verdict.risks({"name": "o/x"}, today) == []
 
 

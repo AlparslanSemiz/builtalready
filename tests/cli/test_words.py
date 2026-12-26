@@ -126,9 +126,17 @@ def test_help_is_a_command(searched, capsys, argv, start):
     assert not exit_info.value.code and capsys.readouterr().out.startswith(start) and not searched
 
 
-def test_help_before_another_word_is_a_need(searched):
-    entry.main(["help", "desk"])
-    assert searched == [["help", "desk"]]
+def test_help_with_an_option_is_help(searched, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        entry.main(["help", "--json"])
+    assert not exit_info.value.code and "usage:" in capsys.readouterr().out and not searched
+
+
+def test_help_before_an_unknown_word_says_how_to_search(searched, capsys):
+    with stops(capsys, 'builtalready "help desk"'):
+        entry.main(["help", "desk"])
+    entry.main(["help desk"])
+    assert searched == [["help desk"]]
 
 
 def test_the_golden_set_runs_through_the_command_whose_help_names_it():
@@ -141,5 +149,3 @@ def test_a_mistyped_help_topic_is_no_search(searched, capsys):
     with pytest.raises(SystemExit):
         entry.main(["statsu", "--help"])
     assert "searching for" not in capsys.readouterr().err and not searched
-    entry.main(["help", "desk"])
-    assert searched == [["help", "desk"]]

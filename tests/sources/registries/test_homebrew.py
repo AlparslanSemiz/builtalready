@@ -10,7 +10,7 @@ from builtalready.core.install.brew_search import BrewRecord
 from builtalready.infra.net import Unavailable
 from builtalready.sources.registries import homebrew
 
-RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula", None]]
+RECORD = [["tmux", "Terminal multiplexer", "tmux/tmux", 5, "formula", None, "ISC"]]
 
 
 def no_network():
