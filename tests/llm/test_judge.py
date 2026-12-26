@@ -11,9 +11,10 @@ from typing import Any, cast
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.failures import Side
 from builtalready.core.judgment import judging
 from builtalready.core.need import spec_rules
-from builtalready.core.result import incomplete_reasons
+from builtalready.core.result import ModelState, incomplete_reasons
 from builtalready.core.view import render
 from builtalready.infra import json_schema, net
 from builtalready.llm import calls, claude_cli, expansion, judge, judge_calls, need_spec
@@ -39,6 +40,7 @@ def result() -> dict[str, Any]:
         query="markdown linter please",
         spec=SPEC,
         sources_checked=["github-search", "model"],
+        model_state=ModelState("answered"),
         name_guesses={"given": ["o/good"], "found": ["o/good"]},
     )
     return cast("dict[str, Any]", made)  # tests change it freely
@@ -413,4 +415,4 @@ def test_a_verdict_stands_when_the_risks_cannot_be_read(monkeypatch):
     found = result() | {"judge": {"verdict": "use", "details": {"candidate": "o/good"}}}
     judge._risk(found)
     assert found["judge"]["verdict"] == "use"
-    assert found["unavailable"]["judge/risks"] == "no answer"
+    assert found["unavailable"][Side("judge", "risks")] == "no answer"

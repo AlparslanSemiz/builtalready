@@ -8,7 +8,8 @@ from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.result import MODEL_UNAVAILABLE, Findings, missing_sources
+from builtalready.core.failures import labels
+from builtalready.core.result import Findings, missing_sources
 from builtalready.core.safe_text import cell, sanitize
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
@@ -68,7 +69,7 @@ def evaluate(query: dict[str, Any], result: Findings) -> Outcome:
         f"{rank}." if rank else "-",
         ", ".join(sorted(found_by)) or "-",
         ", ".join(name for name in result["sources_checked"] if name not in found_by) or "-",
-        ", ".join(result["unavailable"]) or "-",
+        ", ".join(labels(result["unavailable"])) or "-",
     ]
     return Outcome(state, bool(rank and rank <= 3), row)
 
@@ -116,13 +117,9 @@ def _decision(core: list[Outcome]) -> tuple[str, int]:
 
 def model_state(results: Iterable[Findings]) -> tuple[int, list[str]]:
     """Count the sentences where the model was used and list why it failed in the others."""
-    states = [str(result.get("model") or "") for result in results]
-    used = sum(state.startswith("model (") for state in states)
-    return used, [
-        state.removeprefix(MODEL_UNAVAILABLE)
-        for state in states
-        if state.startswith(MODEL_UNAVAILABLE)
-    ]
+    states = [result["model_state"] for result in results if "model_state" in result]
+    failed = [state.reason for state in states if state.outcome != "answered"]
+    return len(states) - len(failed), failed
 
 
 def model_summary(results: Iterable[Findings], model_on: bool) -> str:

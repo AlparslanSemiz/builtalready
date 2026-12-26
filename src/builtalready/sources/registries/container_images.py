@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.core.install import images
 from builtalready.core.install.image_text import Image
 from builtalready.core.texts import repo_files
@@ -87,7 +88,7 @@ def add(
     texts: Future[Texts],
     started: float,
     readme: Callable[[str], str],
-) -> dict[str, str]:
+) -> Failures:
     """Write `images` to the candidates (if the step is on); return the notes for `unavailable`.
     A candidate whose checks an earlier step finished is skipped (the judge asks for the leading
     one); one is marked finished only if its texts came and all its checks really ended."""
@@ -199,10 +200,10 @@ def _finished(check: Future[bool]) -> bool:
     return done and not isinstance(check.exception(), Skipped)
 
 
-def _notes(step: Step, checks: Checks, problem: str, unread: int) -> dict[str, str]:
+def _notes(step: Step, checks: Checks, problem: str, unread: int) -> Failures:
     """The notes for `unavailable`: failing registries, what the budget left out, unread files."""
     with step.lock:  # a late check may still be running
-        notes = {f"images/{registry}": reason for registry, reason in step.failed.items()}
+        notes: Failures = {Side("images", name): why for name, why in step.failed.items()}
     reasons = [_stop_reason(check) for check in checks.values() if not _finished(check)]
     late = []
     if count := reasons.count("time"):
@@ -212,11 +213,13 @@ def _notes(step: Step, checks: Checks, problem: str, unread: int) -> dict[str, s
     if unread:
         late.append(f"{unread} READMEs not read")
     if late:
-        notes["images/time"] = f"stopped after {TIME:g} s: {', '.join(late)}"
+        notes[Side("images", "time")] = f"stopped after {TIME:g} s: {', '.join(late)}"
     if problem and problem != LATE:
-        notes["images/compose"] = problem
+        notes[Side("images", "compose")] = problem
     if count := reasons.count("budget"):
-        notes["images/budget"] = f"{REQUESTS} registry requests used: {count} images not checked"
+        notes[Side("images", "budget")] = (
+            f"{REQUESTS} registry requests used: {count} images not checked"
+        )
     return notes
 
 

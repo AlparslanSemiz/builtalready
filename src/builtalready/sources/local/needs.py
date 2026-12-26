@@ -18,6 +18,7 @@ from collections.abc import Iterator
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 from builtalready.infra import paths
@@ -40,9 +41,7 @@ ATTRIBUTION = (
 )
 SOURCES = ("awesome", "tldr", "debian")
 DEEP = 50  # list depth per source (also for the catalog list); the measured value
-NOTE_KEY = (
-    "need-texts/file"  # "/": not counted as unavailable in the measurement, shown in the table
-)
+NOTE_KEY = Side("need-texts", "file")  # the catalog alone still answers
 RECIPE = (  # per source: bm25 * log stars (the star weight is needed: measured), language filter
     "SELECT m.catalog_id, m.name FROM recipe JOIN text m ON m.id = recipe.rowid "  # noqa: S608  # constants only
     f"WHERE recipe MATCH ? AND m.source = ? AND {LANGUAGE.format('m')} "
@@ -152,7 +151,7 @@ def search_needs(
     return candidates
 
 
-def scan_catalog(query: str, notes: dict[str, str]) -> list[Candidate]:
+def scan_catalog(query: str, notes: Failures) -> list[Candidate]:
     """The catalog source of `pipeline.scan`: catalog + need texts. Without the need file, or if
     it is broken, the catalog alone; the reason goes to `notes` (`NOTE_KEY`). Without the catalog,
     `NotApplicable`."""

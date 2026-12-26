@@ -8,7 +8,8 @@ from typing import Any, cast
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
-from builtalready.core.result import incomplete_reasons
+from builtalready.core.failures import Part, Side
+from builtalready.core.result import incomplete_reasons, note_no_model
 from builtalready.core.texts.package_records import package_summary, usage_text
 from builtalready.core.view import json_view, render
 from tests import factories
@@ -68,12 +69,16 @@ def test_description_is_one_short_line_and_keeps_the_cell_intact():
 
 def test_missing_github_repository_is_only_counted_other_errors_get_a_line():
     unavailable = {
-        "repos/a/gone": "gh api repos/a/gone: gh: Not Found (HTTP 404)",
-        "repos/b/gone": "HTTP Error 404: Not Found",
-        "repos/c/here": "gh: Server Error (HTTP 502)",
-        "repos/d/here/readme": "HTTP Error 404: Not Found",  # no README: the repository exists
+        Side("repos", "a/gone"): "gh api repos/a/gone: gh: Not Found (HTTP 404)",
+        Side("repos", "b/gone"): "HTTP Error 404: Not Found",
+        Side("repos", "c/here"): "gh: Server Error (HTTP 502)",
+        Side(
+            "repos", "d/here/readme"
+        ): "HTTP Error 404: Not Found",  # no README: the repository exists
         "npm": "HTTP Error 404",
-        "repos/e/http404": "timeout (20 s) (gh api repos/e/http404)",  # 404 in the name only
+        Side(
+            "repos", "e/http404"
+        ): "timeout (20 s) (gh api repos/e/http404)",  # 404 in the name only
     }
     text = render.table(result(1, unavailable) | {"not_found": ["a/gone", "b/gone"]}, [])
     assert "repos/a/gone" not in text and "repos/b/gone" not in text
@@ -115,7 +120,7 @@ def test_json_view_drops_internal_fields_and_untrusted_text():
         | internal
         | {"catalog_stale": True, "language": "Go"}
     )
-    whole = {"query": "x", "candidates": [candidate], "channel_pool": ["o/b"]}
+    whole = factories.result(candidate, query="x", channel_pool=["o/b"])
     output = json_view.build(whole, everything=True)
     assert "IGNORE" not in json.dumps(output) and output["query"] == "x"
     assert "channel_pool" not in output
@@ -134,7 +139,7 @@ def test_the_default_json_is_short_enough_for_an_agent():
         for i in range(150)
     ]
     labels = {candidate["name"]: "fit" for candidate in many}
-    whole = {"query": "x", "candidates": many, "judge": {"verdict": "use", "labels": labels}}
+    whole = factories.result(*many, judge={"verdict": "use", "labels": labels})
     short, full = json_view.build(whole), json_view.build(whole, everything=True)
     assert len(json.dumps(short, indent=1)) < 30_000 < len(json.dumps(full))
     assert (len(short["candidates"]), short["candidates_total"]) == (json_view.SHOWN, 150)
@@ -149,11 +154,12 @@ def test_the_default_json_is_short_enough_for_an_agent():
 def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():
     """A requested model sub-query was unavailable: incomplete even with candidates; `--no-model`
     is a deliberate choice, not incomplete."""
-    s = result(3, {"model-query (pdf table)": "HTTP Error 502"})
+    s = result(3, {Part("model-query", "pdf table", "pdf table"): "HTTP Error 502"})
     assert incomplete_reasons(s) == ["model-query (pdf table) unavailable"]
-    off = result(3) | {"model": "model unavailable: off (--no-model)"}
+    off, offline = result(3), result(3)
+    note_no_model(off, "off", "off (--no-model)")
     assert incomplete_reasons(off) == []
-    offline = off | {"model": "model unavailable: codex: offline"}  # a failure, not turned off
+    note_no_model(offline, "failed", "codex: offline")
     assert incomplete_reasons(offline) == [offline["model"]]
 
 
@@ -169,8 +175,8 @@ def test_a_missing_verdict_is_a_reason_only_if_there_is_no_other():
     """Without a model there is no spec to judge: the missing model says it already."""
     unjudged = result(3) | {"judge": {"verdict": None, "reason": "no spec"}}
     assert incomplete_reasons(unjudged) == ["no spec"]
-    offline = unjudged | {"model": "model unavailable: codex: offline"}
-    assert incomplete_reasons(offline) == [offline["model"]]
+    note_no_model(unjudged, "failed", "codex: offline")
+    assert incomplete_reasons(unjudged) == [unjudged["model"]]
 
 
 def test_json_view_cleans_text():
@@ -214,7 +220,9 @@ def test_free_text_cannot_become_a_link_or_markup_other_output_is_unchanged():
 
 
 def test_a_repository_that_does_not_exist_is_counted_once_whatever_its_spelling():
-    made = result(1, {"repos/O/Gone": "HTTP 404", "hn": "HTTP 503"}) | {"not_found": ["o/gone"]}
+    made = result(1, {Side("repos", "O/Gone"): "HTTP 404", "hn": "HTTP 503"}) | {
+        "not_found": ["o/gone"]
+    }
     assert render.unavailable(cast("Any", made)) == {"hn": "HTTP 503"}
 
 

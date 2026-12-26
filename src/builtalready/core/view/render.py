@@ -6,10 +6,11 @@ description (no new request). Repositories missing on
 GitHub (a 404 for a repository a package, HN or a list pointed to) are dropped from the candidates
 (`result.drop_not_found`); only their count is printed, other errors stay as lines. The decision
 uses the structured HTTP status: the verified-missing set `result["not_found"]` is kept apart from
-the free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
+the notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
 not change here."""
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.summary import summary_line
@@ -18,11 +19,11 @@ from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
 from builtalready.core.result import (
     FIRST_ROWS,
-    MODEL_UNAVAILABLE,
     TABLE_ROWS,
     Result,
     not_found,
     reasons_of,
+    without_model,
 )
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
@@ -96,7 +97,7 @@ def no_catalog_line(result: Result) -> str:
 
 def no_model_line(result: Result) -> str:
     """Return the line that says that no model took part in a search that needs one, else ""."""
-    return NO_MODEL if (result.get("model") or "").startswith(MODEL_UNAVAILABLE) else ""
+    return NO_MODEL if without_model(result) else ""
 
 
 def no_whole_line(result: Result) -> str:
@@ -236,11 +237,17 @@ def _footer(result: Result, attributions: list[str]) -> list[str]:
 def unavailable(result: Result) -> dict[str, str]:
     """Return what failed and why, without the repositories that `not_found` already counts."""
     absent = not_found(result)
-    return {
-        name: reason
-        for name, reason in result["unavailable"].items()
-        if name.removeprefix("repos/").lower() not in absent
-    }
+    return shown(
+        {
+            failure: reason
+            for failure, reason in result["unavailable"].items()
+            if not (
+                isinstance(failure, Side)
+                and failure.topic == "repos"
+                and failure.subject.lower() in absent
+            )
+        }
+    )
 
 
 def models_line(families: Models) -> str:

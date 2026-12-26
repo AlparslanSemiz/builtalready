@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from builtalready.core.failures import Side
 from builtalready.core.texts import package_records
 from builtalready.core.view import json_view, render
 from builtalready.infra.net import Unavailable
@@ -48,7 +49,7 @@ def test_the_list_count_stays_when_the_package_cannot_be_read(monkeypatch):
     monkeypatch.setattr(remote_search, "fetch", fetch)
     row = _npm_row()
     ecosystems.add_package_facts([row], unavailable := {})
-    assert row["awesome"] == 2 and list(unavailable) == [f"ecosyste.ms/{row['name']}"]
+    assert row["awesome"] == 2 and list(unavailable) == [Side("ecosyste.ms", row["name"])]
     assert row["usage_unread"]
     monkeypatch.setattr(remote_search, "fetch", lambda _address: "[]")
     ecosystems.add_package_facts([row], {})  # asked again: there is no package

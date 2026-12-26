@@ -7,6 +7,7 @@ import json
 import pytest
 
 from builtalready.core import candidate_rows
+from builtalready.core.failures import Failures, Side
 from builtalready.infra import disk_cache, net
 from builtalready.infra.net import Unavailable
 from builtalready.sources import enrich, remote_search
@@ -184,10 +185,10 @@ def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypa
         for name in ("o/dead", "o/broken", "o/http404", "o/c404")
     }
     candidates["o/alive"] = candidate_rows.empty_candidate("o/alive", "")
-    unavailable: dict[str, str] = {}
+    unavailable: Failures = {}
     assert enrich.enrich_all(candidates, unavailable) == ["o/dead"]
     assert sorted(candidates) == ["o/alive", "o/broken", "o/c404", "o/http404"]
-    assert candidates["o/alive"]["stars"] == 7 and "repos/o/dead" in unavailable
+    assert candidates["o/alive"]["stars"] == 7 and Side("repos", "o/dead") in unavailable
 
 
 def test_enrichment_keeps_a_known_description_when_github_has_none(monkeypatch):
@@ -242,10 +243,10 @@ def test_an_unexpected_error_of_enrichment_is_noted_per_candidate(monkeypatch):
         name: candidate_rows.empty_candidate(name, f"https://github.com/{name}")
         for name in ("o/a", "o/b")
     }
-    unavailable: dict[str, str] = {}
+    unavailable: Failures = {}
     enrich.enrich_all(candidates, unavailable)
     assert (
-        unavailable == {"repos/o/a": "internal error: IndexError"}
+        unavailable == {Side("repos", "o/a"): "internal error: IndexError"}
         and candidates["o/b"]["stars"] == 50
     )
 

@@ -8,6 +8,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
@@ -94,9 +95,7 @@ def first_repos(candidates: Iterable[Candidate]) -> list[Candidate]:
     ]
 
 
-def score_all(
-    candidates: Iterable[Candidate], examined: list[str], unavailable: dict[str, str]
-) -> None:
+def score_all(candidates: Iterable[Candidate], examined: list[str], unavailable: Failures) -> None:
     """The Scorecard score of the first GitHub candidates in order (concurrent). An error is a
     note per candidate ("deps.dev/owner/name"). If at least one answer arrives, deps.dev counts
     as examined; if none does, the source is unavailable."""
@@ -106,12 +105,12 @@ def score_all(
     answers = concurrency.run_concurrently(
         [functools.partial(scorecard, candidate["name"]) for candidate in repos], "scoring"
     )
-    failures = {}
+    failures: Failures = {}
     for candidate, score in zip(repos, answers, strict=True):
         try:
             candidate["scorecard"] = score.result()
         except errors.ERRORS as error:
-            failures[f"deps.dev/{candidate['name']}"] = errors.reason_of(error)
+            failures[Side("deps.dev", candidate["name"])] = errors.reason_of(error)
     if len(failures) == len(repos):
         unavailable["deps.dev"] = next(iter(failures.values()))
     else:

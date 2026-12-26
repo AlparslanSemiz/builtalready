@@ -2,6 +2,7 @@
 
 import pytest
 
+from builtalready.core.result import ModelState
 from builtalready.core.view import json_view, render, terminal
 from builtalready.search import pipeline
 
@@ -11,7 +12,13 @@ ASSUMED = {"text": "runs locally", "origin": "assumed"}
 
 
 def _result(need, **fields):
-    base = {"query": need, "candidates": [], "unavailable": {}, "sources_checked": ["model"]}
+    base = {
+        "query": need,
+        "candidates": [],
+        "unavailable": {},
+        "sources_checked": ["model"],
+        "model_state": ModelState("answered"),
+    }
     base |= {"registry_matches": [], "not_applicable": {}, "model": ""} | fields
     return pipeline._note_incompleteness(base, need, {"used": [], "skipped": []})
 

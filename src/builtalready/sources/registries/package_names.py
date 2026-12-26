@@ -14,6 +14,7 @@ from typing import Any
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Side
 from builtalready.core.install import ownership, package_mentions
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import REGISTRIES
@@ -36,7 +37,7 @@ CHECKED = FIRST_ROWS  # first candidates
 Answer = tuple[list[Package], list[BaseException]]  # what was found, and the reads that failed
 
 
-def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
+def add(candidates: Sequence[Candidate], unavailable: Failures) -> None:
     """Write `packages` to the first `CHECKED` candidates; their confirmed package also renews
     the release date, known vulnerabilities and downloads. Their container images are found at
     the same time (`container_images`); the packages are written without waiting for them. A read
@@ -56,7 +57,7 @@ def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
         brewed = homebrew.repo_packages()
         manifests = files.result()
         if unread := github_files.unread(names, manifests):
-            unavailable["packages/manifests"] = github_files.unread_note(unread)
+            unavailable[Side("packages", "manifests")] = github_files.unread_note(unread)
         readmes.result()
         answers = concurrency.run_concurrently(
             [
@@ -69,14 +70,14 @@ def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
         try:
             unavailable.update(pictured.result())
         except errors.ERRORS as error:  # images never hold up the package names
-            unavailable["images/step"] = errors.reason_of(error)[:120]
+            unavailable[Side("images", "step")] = errors.reason_of(error)[:120]
 
 
 def _write(
     chosen: list[Candidate],
     answers: list[Future[Answer]],
     brewed: dict[str, Package],
-    unavailable: dict[str, str],
+    unavailable: Failures,
 ) -> None:
     """Write the packages of each candidate; a failed read is a note."""
     licenses = homebrew.repo_licenses()
@@ -88,7 +89,7 @@ def _write(
         except errors.ERRORS as error:
             unread = [error]
         if unread:  # what was found stays, and the reader learns that it may not be all
-            unavailable[f"packages/{candidate['name']}"] = errors.reason_of(unread[0])[:120]
+            unavailable[Side("packages", candidate["name"])] = errors.reason_of(unread[0])[:120]
         if key in licenses and not candidate.get("package_license"):
             candidate["package_license"] = licenses[key]
         if found:
@@ -97,7 +98,7 @@ def _write(
 
 def _images(
     pool: ThreadPoolExecutor, chosen: list[Candidate], readmes: Future[None]
-) -> Future[dict[str, str]]:
+) -> Future[Failures]:
     """Start the image step at once, next to the package names: compose files in their own
     batch, READMEs once the prefetch has put them into the run memory."""
     started = time.monotonic()

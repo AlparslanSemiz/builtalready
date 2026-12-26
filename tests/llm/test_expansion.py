@@ -10,6 +10,7 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.failures import Side
 from builtalready.infra import paths
 from builtalready.llm import calls, expansion
 from builtalready.search import one_query, pipeline
@@ -217,7 +218,11 @@ def test_sub_query_404_also_drops_the_model_name(with_model):
 
 def test_original_candidate_with_404_in_a_sub_query_leaves_the_list(with_model):
     s = result([candidate("x/y"), candidate("o/dead")])
-    lower = {"candidates": [], "unavailable": {"repos/o/dead": "404"}, "not_found": ["o/dead"]}
+    lower = {
+        "candidates": [],
+        "unavailable": {Side("repos", "o/dead"): "404"},
+        "not_found": ["o/dead"],
+    }
     expand(s, lambda q: lower, counting(SUGGESTION)[0])
     assert [a["name"] for a in s["candidates"]] == ["caddyserver/caddy", "x/y"]
 

@@ -5,6 +5,7 @@ place in the list: a 404 drops it, a new name replaces the old one."""
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
+from builtalready.core.failures import Failures
 from builtalready.sources import enrich
 
 
@@ -17,7 +18,7 @@ class Verification:
         self.limit = limit
         self.result: dict[str, Candidate | None] = {}
         self.unreadable: set[str] = set()
-        self.notes: dict[str, str] = {}
+        self.notes: Failures = {}
         self.absent: list[str] = []
         self.alias: dict[str, set[str]] = {}
 

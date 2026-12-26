@@ -20,20 +20,21 @@ from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.failures import Failures, Part
 from builtalready.core.need import query_conditions, search_terms, spec_rules
 from builtalready.core.result import (
-    MODEL_UNAVAILABLE,
+    ModelState,
     Result,
     drop_not_found,
     merge_notes,
-    model_failed,
     not_found,
+    note_no_model,
 )
 from builtalready.core.selection import ranking
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import calls, named, need_spec, routing
-from builtalready.llm.calls import DEFAULT_TIMEOUT, Answer, ModelUnavailable, Question
+from builtalready.llm.calls import DEFAULT_TIMEOUT, Answer, ModelOff, ModelUnavailable, Question
 from builtalready.sources import remote_search
 from builtalready.sources.github import search_budget
 from builtalready.sources.local import catalog
@@ -96,7 +97,7 @@ def suggest(
 
 
 def _sub_queries(
-    queries: list[str], scan: Callable[[str], Result], unavailable: dict[str, str]
+    queries: list[str], scan: Callable[[str], Result], unavailable: Failures
 ) -> list[Result]:
     """Scan the model queries concurrently; one failing sub-query does not stop the model path."""
     extras = []
@@ -107,7 +108,7 @@ def _sub_queries(
         try:
             extras.append(future.result())
         except errors.ERRORS as error:
-            unavailable[f"model-query ({sub_query[:40]})"] = errors.reason_of(error)
+            unavailable[Part("model-query", sub_query[:40], sub_query)] = errors.reason_of(error)
     return extras
 
 
@@ -239,7 +240,7 @@ def expand(
     try:
         answer = suggestion.result()
     except ModelUnavailable as error:
-        return _failed(result, str(error), plan.given)
+        return _failed(result, error, plan.given)
     suggested = answer.data
     if with_spec:
         suggested = need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
@@ -276,11 +277,12 @@ def _for_judge(
     return {"given": guesses, "found": found, "checked": sorted(checked.settled())}
 
 
-def _failed(result: Result, reason: str, given: spec_rules.Spec | None) -> Result:
+def _failed(result: Result, error: ModelUnavailable, given: spec_rules.Spec | None) -> Result:
     """The model path failed: the reason goes to the note and to `models` (turning it off is
     not a failure); the caller's spec still applies."""
-    result["model"] = f"{MODEL_UNAVAILABLE}{reason}"
-    if model_failed(result):
+    off, reason = isinstance(error, ModelOff), str(error)
+    note_no_model(result, "off" if off else "failed", reason)
+    if not off:
         routing.record(result, "suggestion", "-", [reason])
     if given is not None:
         need_spec.write(result, spec_rules.merge(None, given), given)
@@ -299,6 +301,7 @@ def _finish(result: Result, extras: list[Result], answer: Answer, found: int) ->
     result["neighbors"] = list(dict.fromkeys(neighbors))
     result["sources_checked"].append("model")
     result["queries"] = suggested["queries"]
+    result["model_state"] = ModelState("answered")
     result["model"] = (
         f"model ({family}): queries {'; '.join(suggested['queries']) or '-'}; tools it named: "
         f"{len(suggested['names'])}, of which {found} exist in the catalog or on GitHub"

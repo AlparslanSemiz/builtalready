@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from builtalready.core import quality
+from builtalready.core.failures import Side
 from builtalready.core.install import brew_search, ownership
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.registries import REGISTRIES
@@ -258,7 +259,7 @@ def test_manifests_that_github_did_not_give_are_a_note(world, monkeypatch, tmp_p
     notes: dict[str, str] = {}
     rows = [_candidate(), _candidate(name="o/b")]
     package_names.add(rows, notes)
-    assert notes["packages/manifests"] == "not read, GitHub gave no answer: o/a"
+    assert notes[Side("packages", "manifests")] == "not read, GitHub gave no answer: o/a"
     assert rows[0]["packages"][0]["name"] == "a"  # the README still names it
 
 
@@ -422,7 +423,7 @@ def test_a_failing_registry_is_a_note_not_an_error(world, monkeypatch):
         raise Unavailable("HTTP 503", None, Http(503))
 
     monkeypatch.setattr(remote_search, "read_https", down)
-    assert _run(_candidate()) == (None, {"packages/o/a": "HTTP 503"})
+    assert _run(_candidate()) == (None, {Side("packages", "o/a"): "HTTP 503"})
 
 
 def test_known_vulnerabilities_of_the_confirmed_package_are_a_risk_and_a_quality_note(world):
@@ -535,7 +536,10 @@ def test_a_failing_hex_registry_is_one_note(world, monkeypatch):
         raise Unavailable("HTTP 502", None, Http(502))
 
     monkeypatch.setattr(remote_search, "read_https", down)
-    assert _run(_candidate(language="Elixir")) == (None, {"packages/o/a": "hex.pm: HTTP 502"})
+    assert _run(_candidate(language="Elixir")) == (
+        None,
+        {Side("packages", "o/a"): "hex.pm: HTTP 502"},
+    )
 
 
 def test_a_hex_package_without_a_release_is_nothing_to_install(world):
@@ -567,10 +571,10 @@ def test_a_malformed_hex_answer_does_not_stop_pub_dev(world, broken):
     world({"mix.exs": MIX.format("a"), "pubspec.yaml": "name: a\n"}, "", pages)
     found, notes = _run(_candidate())
     assert found == [{"manager": "pub", "name": "a", "confirmed_by": "manifest"}]
-    assert notes["packages/o/a"].startswith("hex.pm: unexpected answer")  # not silent
+    assert notes[Side("packages", "o/a")].startswith("hex.pm: unexpected answer")  # not silent
     world({"mix.exs": MIX.format("a")}, "", pages)
     _, notes = _run(_candidate())
-    assert notes["packages/o/a"].startswith("hex.pm: unexpected answer")
+    assert notes[Side("packages", "o/a")].startswith("hex.pm: unexpected answer")
 
 
 @pytest.mark.parametrize(
@@ -581,7 +585,7 @@ def test_a_malformed_packagist_answer_is_a_note(world, broken):
         {"composer.json": '{"name": "o/a"}'}, "", {"https://repo.packagist.org/p2/o/a.json": broken}
     )
     _, notes = _run(_candidate())
-    assert notes["packages/o/a"].startswith("packagist.org: unexpected answer")
+    assert notes[Side("packages", "o/a")].startswith("packagist.org: unexpected answer")
 
 
 def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(world):
@@ -664,12 +668,12 @@ def test_what_was_found_stays_when_another_registry_cannot_be_read(world, monkey
     _down(world, monkeypatch, ({}, "", cargo), "npm")
     found, notes = _run(_candidate(language="Rust"))
     assert found == [{"manager": "cargo", "name": "a", "confirmed_by": "attestation"}]
-    assert "503" in notes["packages/o/a"]
+    assert "503" in notes[Side("packages", "o/a")]
     manifests = {"package.json": '{"name": "a"}', "pyproject.toml": '[project]\nname = "a"'}
     _down(world, monkeypatch, (manifests, "", _registry({"npm/a": "o/a"})), "pypi")
     found, notes = _run(_candidate())
     assert [package["manager"] for package in found or []] == ["npm"] and "503" in notes[
-        "packages/o/a"
+        Side("packages", "o/a")
     ]
 
 
@@ -684,7 +688,7 @@ def test_known_vulnerabilities_of_a_go_module_are_read(world, monkeypatch):
     assert _run(one)[0] == [row] and one["advisories"] == ["GO-1"]
     _down(world, monkeypatch, (module, "", pages), "go")
     found, notes = _run(_candidate(language="Go"))
-    assert found == [row] and "503" in notes["packages/o/a"]  # not checked is said
+    assert found == [row] and "503" in notes[Side("packages", "o/a")]  # not checked is said
 
 
 def test_the_signed_package_goes_before_an_unproven_one_with_the_likely_name(world):

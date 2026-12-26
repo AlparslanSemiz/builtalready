@@ -19,7 +19,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from builtalready.core.result import MODEL_OFF
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.infra.process import minimal_env
@@ -36,6 +35,13 @@ Asker = Callable[[str], dict]
 class ModelUnavailable(Exception):
     """The model path could not be used in this run (reason in the message); search goes on
     without it."""
+
+
+class ModelOff(ModelUnavailable):
+    """The user turned the model off: a choice, not a failure."""
+
+    def __init__(self) -> None:
+        super().__init__("off (BUILTALREADY_NO_MODEL)")
 
 
 def filter_rows(data: dict, schema_name: str = "suggestion") -> dict:
@@ -210,7 +216,7 @@ def cached(
     written). The cache comes first (`fresh` skips it; the answer is still written), else one
     call to `ask` (Codex with the question's schema if none is given)."""
     if is_off():
-        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
+        raise ModelOff
     if not fresh and (data := from_cache(question)) is not None:
         return data, ""
     if ask in (None, ask_codex):  # Codex needs the question's schema
@@ -230,7 +236,7 @@ def ask_family(
     cache is read first, so a fresh answer from one calls no family (`fresh` skips this). Then
     `routing.attempt`. Raise `ModelUnavailable` if all fail."""
     if is_off():
-        raise ModelUnavailable(f"{MODEL_OFF} (BUILTALREADY_NO_MODEL)")
+        raise ModelOff
     cached_families = [] if fresh else families
     for family in cached_families:
         if (data := from_cache(question(family))) is not None:

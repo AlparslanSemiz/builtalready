@@ -2,11 +2,12 @@
 
 from typing import Any
 
+from builtalready.core.failures import Failures
 from builtalready.core.result import incomplete_reasons, merge_notes
 from tests import factories
 
 
-def _found(unavailable: dict[str, str], not_found: list[str]) -> Any:
+def _found(unavailable: Failures, not_found: list[str]) -> Any:
     return {"candidates": [], "unavailable": unavailable, "not_found": not_found}
 
 
