@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from builtalready.core.result import incomplete_reasons
 from builtalready.llm import calls, need_spec, relevance
 from builtalready.search import pipeline, scoring
 
@@ -103,7 +104,7 @@ def test_without_an_answer_the_order_stays_and_the_result_is_complete(monkeypatc
     relevance.sort(result, TODAY, no_answer)
     assert _order(result) == [("o/a", None), ("o/b", None)]
     assert result["models"]["relevance"] == "-"
-    assert pipeline.render.incomplete_reasons(result | {"unavailable": {}}) == []
+    assert incomplete_reasons(result | {"unavailable": {}}) == []
     monkeypatch.setenv("BUILTALREADY_RELEVANCE", "0")
     relevance.sort(result, TODAY, lambda _prompt: pytest.fail("asked although it is off"))
 

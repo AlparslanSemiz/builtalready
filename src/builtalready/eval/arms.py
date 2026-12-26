@@ -21,8 +21,8 @@ from collections.abc import Callable, Iterator
 from pathlib import PurePath
 from typing import Any
 
+from builtalready.core.result import Findings, drop_not_found, merge_notes
 from builtalready.core.selection import ranking
-from builtalready.core.view import render
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
@@ -31,7 +31,7 @@ from builtalready.sources import remote_search
 from builtalready.sources.local import hub_index
 
 # (query, model on or off, a prepared suggestion or the caller's spec) → `pipeline.scan` result
-Scan = Callable[[str, expansion.Model], dict[str, Any]]
+Scan = Callable[[str, expansion.Model], Findings]
 LOCK = threading.Lock()
 MODEL_CLI, WRAPPER = {"codex", "claude"}, {"sandbox-exec", "bwrap"}  # WRAPPER: sandbox launchers
 STATE: dict[str, Any] = {"counter": None, "hook": False}  # the open counter; the hook is set once
@@ -78,13 +78,13 @@ class Meter:
 
     def __init__(self, scan: Scan, counter: dict[str, int], fresh: bool = False) -> None:
         self.scan, self.counter, self.fresh = scan, counter, fresh
-        self.scans: dict[tuple[str, bool | str], dict[str, Any]] = {}  # by text and model or web
-        self.with_model: dict[str, dict[str, Any]] = {}  # last result with the model (kept)
+        self.scans: dict[tuple[str, bool | str], Findings] = {}  # by text and model or web
+        self.with_model: dict[str, Findings] = {}  # last result with the model (kept)
         self.suggestions: dict[str, dict[str, Any] | str] = {}  # a suggestion or the failure reason
         self.model_answer: dict[str, Any] = {"fresh": 0, "cache": 0, "failed": 0, "family": {}}
-        self.oracle_scans: dict[tuple[str, str], dict[str, Any]] = {}  # oracle arm (kept)
+        self.oracle_scans: dict[tuple[str, str], Findings] = {}  # oracle arm (kept)
 
-    def result(self, mode: str, text: str, spec: dict[str, Any] | str | None = None) -> dict:
+    def result(self, mode: str, text: str, spec: dict[str, Any] | str | None = None) -> Findings:
         """Return the result of an arm (the format of `pipeline.scan`).
 
         The arms with the model (product and baselines) differ only for a text that opens the
@@ -97,7 +97,7 @@ class Meter:
             return self._scan(text, False)
         suggestion = self._suggestion(text)
         if isinstance(suggestion, str):
-            empty = _empty({}) | {"model": suggestion}
+            empty: Findings = {**_empty({}), "model": suggestion}
             if mode not in BASELINE:  # product arm: the model state is counted
                 self.with_model[text] = empty
             return empty
@@ -108,7 +108,7 @@ class Meter:
         only = self._only_name if mode == "sentence-names" else self._only_query
         return only(text, suggestion)
 
-    def model_results(self) -> list[dict[str, Any]]:
+    def model_results(self) -> list[Findings]:
         """Return the last results of the sentences scanned with the model on (was it used?)."""
         return list(self.with_model.values())
 
@@ -126,7 +126,7 @@ class Meter:
 
     def _scan(
         self, text: str, model_on: bool, suggestion: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    ) -> Findings:
         if (text, model_on) not in self.scans:
             model = suggestion if model_on and suggestion else model_on
             self.scans[(text, model_on)] = self.scan(text, model)
@@ -134,14 +134,14 @@ class Meter:
                 self.with_model[text] = self.scans[(text, model_on)]
         return self.scans[(text, model_on)]
 
-    def _web(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
+    def _web(self, text: str, suggestion: dict[str, Any]) -> Findings:
         """Full product plus web, same suggestion; family `BUILTALREADY_WEB` or auto."""
         if (text, WEB) not in self.scans:
             plan = expansion.ModelPlan(suggestion, None, False, "auto")
             self.scans[(text, WEB)] = self.scan(text, plan)
         return self.scans[(text, WEB)]
 
-    def _oracle(self, text: str, spec: dict[str, Any] | str) -> dict[str, Any]:
+    def _oracle(self, text: str, spec: dict[str, Any] | str) -> Findings:
         if isinstance(spec, str):  # malformed spec (`exam_file._specs`): unmeasured
             return _empty({"spec": spec})
         key = (text, repr(sorted(spec.items())))
@@ -163,7 +163,7 @@ class Meter:
                 self.model_answer["failed"] += 1
         return self.suggestions[text]
 
-    def _only_name(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
+    def _only_name(self, text: str, suggestion: dict[str, Any]) -> Findings:
         """No search pipeline: the name guesses in the order the catalog resolves them (the same
         resolution as the product)."""
         dictionary = remote_search.dictionary()
@@ -176,23 +176,23 @@ class Meter:
             names = need_spec.resolve_names(suggestion["names"], groups, "must" in suggestion)
         except NotApplicable as error:  # no catalog: the baseline is unmeasured
             return _empty({"catalog": str(error)[:120]})
-        return _empty({}) | {"candidates": names, "sources_checked": ["model-name"]}
+        return {**_empty({}), "candidates": names, "sources_checked": ["model-name"]}
 
-    def _only_query(self, text: str, suggestion: dict[str, Any]) -> dict[str, Any]:
+    def _only_query(self, text: str, suggestion: dict[str, Any]) -> Findings:
         """Name guesses off: the original list (half a vote) and the lists of the model's queries,
         fused with RRF."""
         jobs = [functools.partial(self._scan, query, False) for query in suggestion["queries"]]
         extras = [copy.deepcopy(extra.result()) for extra in concurrency.run_concurrently(jobs)]
         result = copy.deepcopy(self._scan(text, False))
-        render.merge(result, extras)
+        merge_notes(result, extras)
         result["candidates"] = ranking.fuse(
             result["candidates"], [extra["candidates"] for extra in extras], []
         )
-        render.drop_not_found(result)  # the same filter as the product (`expansion.expand`)
+        drop_not_found(result)  # the same filter as the product (`expansion.expand`)
         return result
 
 
-def _empty(unavailable: dict[str, str]) -> dict[str, Any]:
+def _empty(unavailable: dict[str, str]) -> Findings:
     return {
         "candidates": [],
         "unavailable": unavailable,
@@ -202,7 +202,7 @@ def _empty(unavailable: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def index_scan(query: str, _model: object = None) -> dict[str, Any]:
+def index_scan(query: str, _model: object = None) -> Findings:
     """The `--index-only` channel of the exam: only the candidate list of the index (no network, no
     model) in the result shape the exam expects. A missing or broken file makes the channel
     unavailable (unmeasurable)."""

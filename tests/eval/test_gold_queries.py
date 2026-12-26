@@ -1,13 +1,13 @@
 """Scoring rules for gold queries (no network)."""
 
 from builtalready.core import candidate_rows
-from builtalready.core.judgment import coverage
+from builtalready.eval import gold_queries
 
 
 def test_hit_looks_at_the_top_10_ignoring_case():
     candidates = [candidate_rows.empty_candidate(f"x/a{i}", "") for i in range(12)]
-    assert coverage.hit(candidates, ["X/A3"]) == (4, candidates[3])
-    assert coverage.hit(candidates, ["x/a11"]) is None  # rank 12: outside the top 10
+    assert gold_queries.hit(candidates, ["X/A3"]) == (4, candidates[3])
+    assert gold_queries.hit(candidates, ["x/a11"]) is None  # rank 12: outside the top 10
 
 
 def test_report_decision_comes_from_core_queries_only():
@@ -18,20 +18,22 @@ def test_report_decision_comes_from_core_queries_only():
     full = {**missing, "candidates": [a]}  # hn was unavailable but the answer is in the top 10
     core = {"text": "q", "accepted": ["o/right"], "core": True}
     trial = {**core, "text": "d", "core": False}
-    report, code = coverage.measurement_report([(core, full), (trial, empty)])
+    report, code = gold_queries.measurement_report([(core, full), (trial, empty)])
     assert code == 0 and report.startswith("Decision: PASSED")
     assert "top 10: 1/1 · top 3 (best answer): 1/1" in report
     assert (
         "| q | ✓ 1. o/right | 1. | github-search | hn | hn |" in report
         and "| d | ✗ missed |" in report
     )
-    assert coverage.measurement_report([(core, missing)])[1] == 2  # no answer, a source is missing
-    report, code = coverage.measurement_report([(core, missing), (core | {"text": "r"}, empty)])
+    assert (
+        gold_queries.measurement_report([(core, missing)])[1] == 2
+    )  # no answer, a source is missing
+    report, code = gold_queries.measurement_report([(core, missing), (core | {"text": "r"}, empty)])
     assert code == 1 and "FAILED (not passed: q; r)" in report
 
 
 def test_model_summary_tells_the_real_state():
-    summary = coverage.model_summary
+    summary = gold_queries.model_summary
     failed = {"model": "model unavailable: codex did not run"}
     assert summary([failed, failed, {"model": ""}], True).startswith("Model: on BUT NEVER")
     mixed = summary([failed, {"model": "model (codex): queries a"}, {"model": ""}], True)
@@ -46,21 +48,25 @@ def _result(names, unavailable=None):
 
 def test_top_10_and_top_3_limits():
     names = [f"x/a{i}" for i in range(1, 13)]
-    assert coverage.evaluate({"text": "q", "accepted": ["x/a10"]}, _result(names))[0] == "passed"
-    assert coverage.evaluate({"text": "q", "accepted": ["x/a11"]}, _result(names))[0] == "missed"
-    assert coverage.evaluate({"text": "q", "accepted": ["x/a3"]}, _result(names))[1] is True
-    assert coverage.evaluate({"text": "q", "accepted": ["x/a4"]}, _result(names))[1] is False
+    assert (
+        gold_queries.evaluate({"text": "q", "accepted": ["x/a10"]}, _result(names))[0] == "passed"
+    )
+    assert (
+        gold_queries.evaluate({"text": "q", "accepted": ["x/a11"]}, _result(names))[0] == "missed"
+    )
+    assert gold_queries.evaluate({"text": "q", "accepted": ["x/a3"]}, _result(names))[1] is True
+    assert gold_queries.evaluate({"text": "q", "accepted": ["x/a4"]}, _result(names))[1] is False
 
 
 def test_best_answer_ignores_case_and_a_candidate_note_is_not_unmeasured():
-    state, top3, row = coverage.evaluate(
+    state, top3, row = gold_queries.evaluate(
         {"text": "q", "accepted": ["X/A2"]}, _result(["x/a1", "x/a2"], {"repos/x/a1": "404"})
     )
     assert (state, top3, row[2], row[3]) == ("passed", True, "2.", "hn")
     absent = _result(["x/a1"], {"repos/x/a1": "404"})
-    assert coverage.evaluate({"text": "q", "accepted": ["o/b"]}, absent)[0] == "missed"
+    assert gold_queries.evaluate({"text": "q", "accepted": ["o/b"]}, absent)[0] == "missed"
     assert (
-        coverage.evaluate(
+        gold_queries.evaluate(
             {"text": "q", "accepted": ["o/b"]}, absent | {"unavailable": {"hn": "x"}}
         )[0]
         == "unmeasured"
@@ -70,10 +76,10 @@ def test_best_answer_ignores_case_and_a_candidate_note_is_not_unmeasured():
 def test_top_3_looks_only_at_the_best_answer_top_10_at_any_accepted():
     """Top 3 checks only the best answer (the first accepted name); top 10 checks any."""
     result = _result(["o/other", "x/a", "x/b", "o/best"])
-    state, top3, _ = coverage.evaluate({"text": "q", "accepted": ["o/best", "o/other"]}, result)
+    state, top3, _ = gold_queries.evaluate({"text": "q", "accepted": ["o/best", "o/other"]}, result)
     assert (state, top3) == ("passed", False)
 
 
 def test_no_core_queries_fails():
     trial = {"text": "d", "accepted": ["o/a"], "core": False}
-    assert coverage.measurement_report([(trial, _result(["o/a"]))])[1] == 1
+    assert gold_queries.measurement_report([(trial, _result(["o/a"]))])[1] == 1

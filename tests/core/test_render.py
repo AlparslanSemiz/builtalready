@@ -7,6 +7,7 @@ import unicodedata
 import pytest
 
 from builtalready.core.candidate_rows import METRICS, empty_candidate
+from builtalready.core.result import incomplete_reasons
 from builtalready.core.texts.package_records import package_summary, usage_text
 from builtalready.core.view import json_view, render
 
@@ -123,11 +124,11 @@ def test_failed_model_sub_query_is_incomplete_but_no_model_is_not():
     """A requested model sub-query was unavailable: incomplete even with candidates; `--no-model`
     is a deliberate choice, not incomplete."""
     s = result(3, {"model-query (pdf table)": "HTTP Error 502"})
-    assert render.incomplete_reasons(s) == ["model-query (pdf table) unavailable"]
+    assert incomplete_reasons(s) == ["model-query (pdf table) unavailable"]
     off = result(3) | {"model": "model unavailable: off (--no-model)"}
-    assert render.incomplete_reasons(off) == []
+    assert incomplete_reasons(off) == []
     offline = off | {"model": "model unavailable: codex: offline"}  # a failure, not turned off
-    assert render.incomplete_reasons(offline) == [offline["model"]]
+    assert incomplete_reasons(offline) == [offline["model"]]
 
 
 def test_json_view_cleans_text():

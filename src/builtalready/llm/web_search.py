@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from builtalready.core.need.spec_rules import FORM_TEXT
+from builtalready.core.result import Result
 from builtalready.core.selection import ranking, web_candidates
 from builtalready.infra import disk_cache, json_schema, paths
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
@@ -245,7 +246,7 @@ def _totals(infos: list[dict[str, Any]], dropped: dict[str, int]) -> dict[str, A
     }
 
 
-def add(result: dict[str, Any], need: str, requested: str | None = None, off: bool = False) -> None:
+def add(result: Result, need: str, requested: str | None = None, off: bool = False) -> None:
     """With web on (`families`), fuse the verified candidates into the list with RRF (equal
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
     search is unavailable the result is incomplete. Does nothing when off (`off`: the model
@@ -267,7 +268,7 @@ def add(result: dict[str, Any], need: str, requested: str | None = None, off: bo
     ]
 
 
-def _note_unavailable(result: dict[str, Any], reason: str) -> None:
+def _note_unavailable(result: Result, reason: str) -> None:
     """No family answered: say so in the result, which is incomplete then."""
     routing.record(result, "web", "-", [reason])
     result["unavailable"]["web"] = reason
@@ -279,7 +280,7 @@ def _note_unavailable(result: dict[str, Any], reason: str) -> None:
     }
 
 
-def _fuse(result: dict[str, Any], found: list[dict[str, Any]]) -> None:
+def _fuse(result: Result, found: list[dict[str, Any]]) -> None:
     """RRF of the list and the web candidates; a tool in both keeps the row of the list."""
     by_name = {candidate["name"].lower(): candidate for candidate in result["candidates"]}
     for entry in found:

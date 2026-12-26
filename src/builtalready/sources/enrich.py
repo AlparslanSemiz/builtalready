@@ -10,9 +10,9 @@ from typing import Any
 
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate, by_name
+from builtalready.core.result import Result, drop_not_found, not_found
 from builtalready.core.selection import ranking
 from builtalready.core.texts import readme_text
-from builtalready.core.view import render
 from builtalready.infra import concurrency, disk_cache, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
@@ -86,9 +86,7 @@ def was_read(name: str) -> bool:
     return _live(name) is not None
 
 
-def refresh(
-    result: dict[str, Any], extra_names: Sequence[str] = (), first: int = REFRESHED
-) -> None:
+def refresh(result: Result, extra_names: Sequence[str] = (), first: int = REFRESHED) -> None:
     """Today's name and measures of the first `first` candidates, the web candidates and
     `extra_names` (the judge pool), from one batched GraphQL read (if it is on; no fallback to
     single REST calls); GitHub's latest release can only raise the release date. A moved repo
@@ -96,14 +94,14 @@ def refresh(
     stale catalog measure and archived flag are renewed. A repo in `not_found` or one that GitHub
     clearly has not (`github_batch.prefetch`, which joins `not_found`) leaves the result and its
     lists. An unreadable candidate stays as it is."""
-    render.drop_not_found(result)
+    drop_not_found(result)
     web = (result.get("web") or {}).get("candidates", [])
     head = [*result["candidates"][:first], *web]
     names = [candidate["name"] for candidate in head] + list(extra_names)
     names = [name for name in names if candidate_rows.is_repo(name)]
     if new := github_batch.prefetch(names):
         result["not_found"] = sorted({*result.get("not_found", []), *new})
-    gone = set(render.not_found(result))
+    gone = set(not_found(result))
     requested = {name.lower() for name in names}
     result["candidates"] = _renewed_rows(result["candidates"], requested, gone)
     _renew_lists(result, web, gone)
@@ -132,7 +130,7 @@ def _renewed_rows(
     return list(rows.values())
 
 
-def _renew_lists(result: dict[str, Any], web: list[dict[str, Any]], gone: set[str]) -> None:
+def _renew_lists(result: Result, web: list[dict[str, Any]], gone: set[str]) -> None:
     """Today's names in the web candidates and the name lists; names in `gone` leave them."""
     web[:] = [entry for entry in web if str(entry["name"]).lower() not in gone]
     for entry in web:

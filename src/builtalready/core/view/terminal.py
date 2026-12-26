@@ -17,6 +17,7 @@ from builtalready.core.install import ownership
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
+from builtalready.core.result import Result, incomplete_reasons, not_found
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
@@ -159,7 +160,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     return rows + ([INDENT + address] if (address := _address(candidate)) else [])
 
 
-def _list(result: dict[str, Any], candidates: list[Candidate], screen: Screen) -> list[str]:
+def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[str]:
     """The candidates, after a relevance check under a heading per group. A judged result has the
     judge's order and labels instead."""
     column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
@@ -174,7 +175,7 @@ def _list(result: dict[str, Any], candidates: list[Candidate], screen: Screen) -
     return rows or ["(no candidates)"]
 
 
-def _above(result: dict[str, Any], width: int) -> list[str]:
+def _above(result: Result, width: int) -> list[str]:
     """What stands above the list: the query, your registry, conditions, verdict and quotes."""
     rows = _wrap(f"Query: {sanitize(result['query'])}", width)
     rows += _wrap(render.UNCHECKED, width) if "conditions_checked" in result else []
@@ -208,9 +209,9 @@ def _web(web: dict[str, Any], width: int) -> list[str]:
     return rows
 
 
-def _below(result: dict[str, Any], shown: int, width: int) -> list[str]:
+def _below(result: Result, shown: int, width: int) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
-    total, absent = len(result["candidates"]), render.not_found(result)
+    total, absent = len(result["candidates"]), not_found(result)
     count = f"Top {shown} of {total} candidates (--all: every one)" if shown < total else ""
     hint = "--table: also open issues, owner, scorecard and sources"
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
@@ -233,13 +234,11 @@ def _below(result: dict[str, Any], shown: int, width: int) -> list[str]:
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
 
-def view(
-    result: dict[str, Any], attributions: list[str], screen: Screen, everything: bool = False
-) -> str:
+def view(result: Result, attributions: list[str], screen: Screen, everything: bool = False) -> str:
     """Return the list (first `SHOWN` candidates, all with `everything`). An incomplete result
     says so in the first and, because the first may have scrolled away, in the last line."""
     screen = screen._replace(width=max(screen.width, NARROWEST))
-    reasons = sanitize("; ".join(render.incomplete_reasons(result)))
+    reasons = sanitize("; ".join(incomplete_reasons(result)))
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]
     candidates = result["candidates"] if everything else result["candidates"][:SHOWN]

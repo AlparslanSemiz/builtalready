@@ -7,9 +7,9 @@ repository name; only the `--details` rows do."""
 
 from typing import Any, NamedTuple
 
-from builtalready.core.judgment.coverage import TITLE
 from builtalready.core.safe_text import cell as clean
 from builtalready.eval import conditions, exam_file, rules
+from builtalready.eval.gold_queries import TITLE
 from builtalready.eval.stats import mcnemar, wilson
 
 Counts = dict[str, dict[str, Any]]

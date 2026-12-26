@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core.candidate_rows import is_tool_name
+from builtalready.core.result import Result
 from builtalready.core.safe_text import sanitize
 from builtalready.infra import errors, jsonl, paths
 
@@ -29,7 +30,7 @@ def _session() -> dict[str, str]:
     return {"session": session} if session else {}
 
 
-def add_search(result: dict[str, Any], deep: bool, seconds: float) -> None:
+def add_search(result: Result, deep: bool, seconds: float) -> None:
     """Append a finished search. A history that cannot be written does not disturb the search."""
     judge = result.get("judge") or {}
     record = {

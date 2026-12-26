@@ -4,17 +4,17 @@ in a quick search, `0` off).
 For a result with a spec, the candidate pool (`judging.pool`) and its README intros are judged
 against the conditions, in parallel calls of `CHUNK` candidates (`judge_calls`); the rules are in
 `judging`, the verdict in `verdict`. The judge never learns who found a candidate. If it fails, the
-order stays, there is no verdict, and the result is incomplete (`render.incomplete_reasons`).
+order stays, there is no verdict, and the result is incomplete (`incomplete_reasons`).
 """
 
 import functools
 from datetime import UTC, datetime
-from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.judgment import judging, verdict
 from builtalready.core.need import spec_rules
+from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
 from builtalready.infra import concurrency, errors
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
@@ -27,7 +27,7 @@ WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused
 
 
 def _ask(
-    result: dict[str, Any],
+    result: Result,
     conditions: list[spec_rules.Condition],
     pool: list[tuple[int, Candidate]],
     ask: judge_calls.Asker | None,
@@ -37,16 +37,14 @@ def _ask(
         return calls.Answer({"items": []}, "", "-", []), "-", ""
     prompts = [
         judging.build_prompt(
-            result["spec"], conditions, pool[start : start + CHUNK], result["query"]
+            spec_of(result), conditions, pool[start : start + CHUNK], result["query"]
         )
         for start in range(0, len(pool), CHUNK)
     ]
     return judge_calls.ask_judges(prompts, judge_calls.searchers(result), ask)
 
 
-def evaluate(
-    result: dict[str, Any], ask: judge_calls.Asker | None = None, deep: bool = False
-) -> None:
+def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = False) -> None:
     """Ask the judge about the candidates, label and reorder them; summary in
     `result["judge"]`. With `deep` (`--deep`) a second look follows (`second_look.run`)."""
     if not result.get("spec"):
@@ -83,15 +81,15 @@ def evaluate(
     _risk(result)
 
 
-def _conditions(result: dict[str, Any]) -> list[spec_rules.Condition]:
+def _conditions(result: Result) -> list[spec_rules.Condition]:
     """The job and the conditions of the spec, in the order in which they are numbered."""
     assumptions = result.get("assumptions") or []
     job_assumed = any(assumption["field"] == "job" for assumption in assumptions)
-    job = judging.job_condition(result["spec"], result["query"], job_assumed)
-    return [job, *spec_rules.conditions(result["spec"])]
+    job = judging.job_condition(spec_of(result), result["query"], job_assumed)
+    return [job, *spec_rules.conditions(spec_of(result))]
 
 
-def _pool(result: dict[str, Any]) -> tuple[list[Candidate], int, int]:
+def _pool(result: Result) -> tuple[list[Candidate], int, int]:
     """(pool, unreadable name guesses, guesses tried): the first candidates, the model's names, the
     best of the web search and the candidates of the extra channels."""
     names, unreadable, tried = name_guesses(result)
@@ -101,8 +99,10 @@ def _pool(result: dict[str, Any]) -> tuple[list[Candidate], int, int]:
     return judging.pool(result["candidates"], wanted), unreadable, tried
 
 
-def _risk(result: dict[str, Any]) -> None:
+def _risk(result: Result) -> None:
     """Add the leading candidate's risks outside the conditions (`verdict.risks`)."""
+    if "judge" not in result:
+        raise KeyError("judge")
     if details := result["judge"].get("details"):
         leading = next(
             candidate
@@ -114,7 +114,7 @@ def _risk(result: dict[str, Any]) -> None:
         details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
 
 
-def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
+def name_guesses(result: Result) -> tuple[list[str], int, int]:
     """(name guesses for the pool, unreadable count, tried on GitHub but not added). The guesses
     found in the catalogs or live, plus `owner/name` guesses outside them that GitHub has and
     the gate admits (`live_names`, the same check as the quick search; batched, else by REST;
@@ -147,7 +147,7 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
 
 
 def _add_admitted(
-    result: dict[str, Any], admitted: list[Candidate], found: list[str], seen: set[str]
+    result: Result, admitted: list[Candidate], found: list[str], seen: set[str]
 ) -> None:
     """Put the guesses that passed the live check into the candidates (`seen`: the lower-case
     names that are there already) and into `found`."""

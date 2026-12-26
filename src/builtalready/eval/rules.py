@@ -1,7 +1,7 @@
 """Pure rules of the exam (`builtalready --exam`).
 
 Counts top 10, top 3 and MRR@10 per arm (a hit and its state
-come from `coverage.evaluate`; an unmeasured question stays out of the denominator), counts
+come from `gold_queries.evaluate`; an unmeasured question stays out of the denominator), counts
 apart the candidates shown in the top 3 for "no tool exists" questions, and says whether the
 previous run can be compared (experiment conditions, unmeasured questions). The tables are in
 `eval.report`; the exam file is read by `eval.exam_file`. The default output holds no query text
@@ -10,10 +10,11 @@ and no repository name, only numbers and question numbers."""
 from collections.abc import Iterable
 from typing import Any
 
-from builtalready.core.judgment.coverage import FAILED, evaluate, hit, missing_sources
+from builtalready.core.result import Findings, missing_sources
 from builtalready.core.safe_text import sanitize
 from builtalready.eval import conditions
 from builtalready.eval.exam_file import Question
+from builtalready.eval.gold_queries import FAILED, evaluate, hit
 from builtalready.eval.stats import mrr
 
 Measurement = dict[str, Any]  # no, mode, status, top3, rank, none, shown, row
@@ -69,7 +70,7 @@ def model_enabled(mode: str) -> bool:
     return mode.endswith("-on") or mode in (*BASELINE, ORACLE, WEB)
 
 
-def measurement(question: Question, mode: str, result: dict[str, Any]) -> Measurement:
+def measurement(question: Question, mode: str, result: Findings) -> Measurement:
     """Return the result of one question on one arm.
 
     It holds the status (passed, missed or unmeasured; `none` for a no-tool question), whether

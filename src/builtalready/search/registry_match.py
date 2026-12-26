@@ -4,20 +4,17 @@ the ranking, the "in registry" mark, the quality note and the display license of
 candidate. The order and the set of candidates do not change."""
 
 from datetime import UTC, date, datetime
-from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.packages import advisory_note, package_note
 from builtalready.core.quality import quality_notes
+from builtalready.core.result import Result
 from builtalready.core.selection.ranking import singular
 from builtalready.core.texts import forge_home
 from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, registry, remote_search
 from builtalready.sources.local import catalog, needs
-
-Result = dict[str, Any]  # output of `pipeline.scan`
-
 
 # common words that do not count in a registry match (besides the filler of the dictionary):
 # when "command" or "files" alone was enough, unrelated entries got into the heading
@@ -61,8 +58,8 @@ def mark(data: registry.Registry, result: Result) -> None:
     today = datetime.now(UTC).date()
     seen = {row["url"] for row in result["registry_matches"]}
     for rank, candidate in enumerate(result["candidates"]):
-        if candidate["license"] == "NOASSERTION" and candidate.get("package_license"):
-            candidate["license"] = f"{candidate['package_license']} (package record)"
+        if candidate["license"] == "NOASSERTION" and (named := candidate.get("package_license")):
+            candidate["license"] = f"{named} (package record)"
         _add_notes(candidate, today)
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = state[key] if key else ""

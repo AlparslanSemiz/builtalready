@@ -18,8 +18,8 @@ from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import query_conditions, spec_rules
+from builtalready.core.result import Result, drop_not_found, merge_notes, not_found
 from builtalready.core.selection import ranking
-from builtalready.core.view import render
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import calls, named, need_spec, routing
@@ -38,7 +38,6 @@ PROMPT = (  # bump VERSION when this changes
 VERSION = "1"
 MODEL_MIN_TERMS = 2  # search terms; one word is a name search and skips the model
 WAIT_INTERVAL = 10  # seconds between progress lines while waiting for the model
-Result = dict[str, Any]
 
 
 def needs_model(query: str) -> bool:
@@ -150,7 +149,7 @@ def _with_spec(
     except ModelUnavailable:
         suggested = None
     text = need_spec.query_for(query, spec_rules.merge(suggested, plan.given))
-    return scan(text) | {"query": query}, suggestion
+    return {**scan(text), "query": query}, suggestion
 
 
 def _name_guess(
@@ -174,7 +173,7 @@ def _name_guess(
     except NotApplicable as error:
         result["not_applicable"]["model-name"] = str(error)[:120]
         return []
-    catalog.fill_from_catalog(found, render.not_found(result))
+    catalog.fill_from_catalog(found, not_found(result))
     return list(found.values())
 
 
@@ -222,13 +221,13 @@ def expand(
     if plan.on_query and suggested["queries"]:
         plan.on_query(suggested["queries"])
     extras, checked = _queries(suggested, scan, result)
-    render.merge(result, extras)  # merge first, so a sub-query's 404 also counts
+    merge_notes(result, extras)  # merge first, so a sub-query's 404 also counts
     resolve = functools.partial(named.resolve, loose=with_spec, checked=checked)
     names = _name_guess(query, suggested, result, resolve)
     result["model_names"] = _unlisted(suggested["names"], checked)
     lists = [extra["candidates"] for extra in extras]
     result["candidates"] = ranking.fuse(result["candidates"], lists, names)
-    render.drop_not_found(result)  # also repos that only a sub-query found missing
+    drop_not_found(result)  # also repos that only a sub-query found missing
     if with_spec:  # the judge also judges the model's own name guesses
         result["name_guesses"] = _for_judge(suggested["names"], names, checked)
     _finish(result, extras, answer._replace(data=suggested), len(names))

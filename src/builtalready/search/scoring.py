@@ -1,14 +1,12 @@
 """Scorecard and package names of the listed tools, for the final order and the table."""
 
 import functools
-from typing import Any
 
+from builtalready.core.result import Result
 from builtalready.core.view import render
 from builtalready.infra import concurrency, errors, progress
 from builtalready.sources import enrich
 from builtalready.sources.registries import deps_dev, package_names
-
-Result = dict[str, Any]  # output of `pipeline.scan`
 
 
 def add(result: Result) -> None:

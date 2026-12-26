@@ -9,6 +9,7 @@ import time
 import pytest
 
 from builtalready.cli import find
+from builtalready.core.result import incomplete_reasons
 from builtalready.core.view import json_view
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
@@ -154,7 +155,7 @@ def test_auto_tries_codex_first_then_claude_once(monkeypatch):
         and empty["web"]["incomplete"]
         and "codex" in empty["unavailable"]["web"]
     )
-    assert any("web search incomplete" in n for n in pipeline.render.incomplete_reasons(empty))
+    assert any("web search incomplete" in n for n in incomplete_reasons(empty))
 
 
 def test_family_choice_variable_wins_over_the_request(monkeypatch):
@@ -193,7 +194,7 @@ def test_deep_option_asks_for_both_families(monkeypatch):
         "query": s, "candidates": [], "sources_checked": ["x"], "unavailable": {}, "model": ""}
     )  # fmt: skip
     monkeypatch.setattr(find, "table", lambda *_: "")
-    monkeypatch.setattr(pipeline.render, "incomplete_reasons", lambda _s: [])
+    monkeypatch.setattr(pipeline, "incomplete_reasons", lambda _s: [])
     find.main(["markdown link checker", "--deep"])
     find.main(["markdown link checker"])
     assert taken[0]["model"].web == "both" and taken[0]["model"].deep

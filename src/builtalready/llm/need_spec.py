@@ -18,6 +18,7 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import defaults, query_conditions, spec_rules
+from builtalready.core.result import Result
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources.local import catalog_names
@@ -165,7 +166,7 @@ def query_for(query: str, spec: spec_rules.Spec) -> str:
     return query_conditions.without_exclusions(text, spec_rules.excluded(spec)) or text
 
 
-def channel_query(query: str, result: dict[str, Any]) -> str:
+def channel_query(query: str, result: Result) -> str:
     """The text for the extra channels (local files): the model's first query, in the vocabulary
     of a tool's own description. Measured on 125 sentences, half of them Turkish: the right tool
     is among the first 5 of a channel 83 times, with the sentence itself 39 times. Without a
@@ -173,9 +174,7 @@ def channel_query(query: str, result: dict[str, Any]) -> str:
     return next(iter(result.get("queries") or ()), query)
 
 
-def write(
-    result: dict[str, Any], spec: spec_rules.Spec, given: spec_rules.Spec | None
-) -> spec_rules.Spec:
+def write(result: Result, spec: spec_rules.Spec, given: spec_rules.Spec | None) -> spec_rules.Spec:
     """Write the spec to the result (`spec`, `assumptions`, `queries`) and return it. Excluded
     words are removed from the model queries (`query_conditions.clean_queries`). If the merged
     spec breaks the schema, the model's part is dropped and only the caller's stays (it passed
@@ -191,7 +190,7 @@ def write(
     assumed = spec_rules.assumptions(spec, job_stated) + [
         {"field": "note", "text": note} for note in notes
     ]
-    result |= {"spec": spec, "assumptions": assumed, "queries": spec["queries"]}
+    result["spec"], result["assumptions"], result["queries"] = spec, assumed, spec["queries"]
     return spec
 
 
@@ -205,13 +204,13 @@ def _limits() -> dict[str, int]:
 
 
 def without_model(
-    query: str, scan: Callable[[str], dict[str, Any]], given: spec_rules.Spec | None
-) -> dict[str, Any]:
+    query: str, scan: Callable[[str], Result], given: spec_rules.Spec | None
+) -> Result:
     """Model path off: with a caller's spec, exclusions stay out of the search and the spec
     goes to the result."""
     if given is None:
         return scan(query)
-    result = scan(query_for(query, given)) | {"query": query}
+    result: Result = {**scan(query_for(query, given)), "query": query}
     write(result, spec_rules.merge(None, given), given)
     return result
 

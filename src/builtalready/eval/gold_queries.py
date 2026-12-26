@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.result import Findings, missing_sources
 from builtalready.core.safe_text import cell, sanitize
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}
@@ -34,26 +35,11 @@ def hit(
     return None
 
 
-def source_note(name: str) -> bool:
-    """Tell whether an `unavailable` key names a whole source, which can make a result incomplete.
-
-    The table and the exam share this rule: a source name has no "/" before any detail in
-    parentheses. Notes about one candidate or side data do (`repos/…`, `ecosyste.ms/…`,
-    `deps.dev/…`). Free text in parentheses, such as a model query, does not count."""
-    return "/" not in name.split(" (", 1)[0]
-
-
-def missing_sources(result: dict[str, Any]) -> list[str]:
-    """Return the sources that could not be searched (see `source_note`); any makes a query
-    unmeasured."""
-    return [name for name in result["unavailable"] if source_note(name)]
-
-
 def _source_name(label: str) -> str:
     return label.split(" (", 1)[0]
 
 
-def evaluate(query: dict[str, Any], result: dict[str, Any]) -> Outcome:
+def evaluate(query: dict[str, Any], result: Findings) -> Outcome:
     """Return a gold query's state, whether its best answer is in the top 3, and its table row.
 
     The state is `passed` if an accepted answer is in the top 10, even when a source was
@@ -83,7 +69,7 @@ def evaluate(query: dict[str, Any], result: dict[str, Any]) -> Outcome:
     return Outcome(state, bool(rank and rank <= 3), row)
 
 
-def measurement_report(results: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> tuple[str, int]:
+def measurement_report(results: Iterable[tuple[dict[str, Any], Findings]]) -> tuple[str, int]:
     """Build the Markdown report and the run's exit code from (gold query, result) pairs.
 
     Only core queries decide: PASSED (0) if all passed, FAILED (1) if any missed or there are
@@ -124,14 +110,14 @@ def _decision(core: list[Outcome]) -> tuple[str, int]:
     return ("UNMEASURED", 2) if "unmeasured" in states else ("PASSED", 0)
 
 
-def model_state(results: Iterable[dict[str, Any]]) -> tuple[int, list[str]]:
+def model_state(results: Iterable[Findings]) -> tuple[int, list[str]]:
     """Count the sentences where the model was used and list why it failed in the others."""
     states = [str(result.get("model") or "") for result in results]
     used = sum(state.startswith("model (") for state in states)
     return used, [state.removeprefix(FAILED) for state in states if state.startswith(FAILED)]
 
 
-def model_summary(results: Iterable[dict[str, Any]], model_on: bool) -> str:
+def model_summary(results: Iterable[Findings], model_on: bool) -> str:
     """Return the exam header line on the model: how many sentences used it, how many failed and
     why. If it was on but failed everywhere, say so, so a baseline result does not pass for one
     with the model."""

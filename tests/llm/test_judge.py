@@ -13,6 +13,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.core.judgment import judging
 from builtalready.core.need import spec_rules
+from builtalready.core.result import incomplete_reasons
 from builtalready.core.view import render
 from builtalready.infra import json_schema, net
 from builtalready.llm import claude_cli, expansion, judge, judge_calls, need_spec
@@ -97,7 +98,7 @@ def test_failed_judge_keeps_order_gives_no_verdict_and_the_result_is_incomplete(
     assert [a["name"] for a in s["candidates"]] == ["o/node", "o/good"]
     assert s["judge"] == {"verdict": None, "reason": "judge unavailable: claude: codex 3"}
     assert s["models"] == {"judge": "-", "failed": {"judge": "claude: codex 3"}}
-    assert render.incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
+    assert incomplete_reasons(s) == ["judge unavailable: claude: codex 3"]
     table = find.table(s)
     assert "Verdict: none (judge unavailable" in table and "| judge |" in table
     nothing = result() | {"candidates": [], "name_guesses": {"given": [], "found": []}}
@@ -293,7 +294,7 @@ def test_pool_chunks_run_at_once_each_candidate_once_failed_chunk_stays_unjudged
     judge.evaluate(s, one_fails)
     assert s["judge"]["coverage"]["judged"] == 24
     assert s["models"]["failed"]["judge"] == "claude: timed out"
-    assert render.incomplete_reasons(s) == ["judge 24/25"]
+    assert incomplete_reasons(s) == ["judge 24/25"]
 
 
 @pytest.mark.parametrize(("message", "judged_names"), [("claude 1", 25), ("time box used up", 24)])

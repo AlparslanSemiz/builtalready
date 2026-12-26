@@ -8,7 +8,7 @@ again), or a row that is already further down moves up. At most `TO_VERIFY` live
 query, concurrent within a round. A candidate that was examined but could not be verified
 (network, quota) and a non-GitHub candidate get a separate line under the table. Channel
 candidates carry `extra_channel`: the incompleteness of the result is judged on the list before
-the extra channels (`render.incomplete_reasons`). In a judged or deep run the channel candidates
+the extra channels (`incomplete_reasons`). In a judged or deep run the channel candidates
 (`channels.into_pool`) and the hub neighbors (`add_neighbors`) also go to the judge pool, and in
 a deep run the embeddings channel too. With the hub index off (`hub_index.is_enabled`), without
 the channel files or without the embeddings package, the result equals one without extra
@@ -16,10 +16,11 @@ channels."""
 
 import contextlib
 from collections.abc import Sequence
-from typing import Any, Literal, NamedTuple
+from typing import Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.result import Result
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
@@ -170,9 +171,7 @@ def _outside(candidate: Candidate, identities: set[str]) -> bool:
     )
 
 
-def add(
-    result: dict[str, Any], query: str, mode: Mode = "", ahead: prescan.Ahead | None = None
-) -> None:
+def add(result: Result, query: str, mode: Mode = "", ahead: prescan.Ahead | None = None) -> None:
     """Gate of the product: the slots. In `pool` or `deep` mode the channel candidates and the hub
     neighbors also go to the judge pool, in `check` mode the channel candidates go to the pool of
     the relevance check, then those of the other queries (`prescan.Ahead.others`); `deep` and
@@ -186,7 +185,7 @@ def add(
         add_neighbors(result)
 
 
-def _place(result: dict[str, Any], prepared: Prepared) -> None:
+def _place(result: Result, prepared: Prepared) -> None:
     """Put the selected candidates into the list (`channels.place`) and the notes into the
     result; if the hub index was read, add "listed in N lists" to every candidate."""
     result["unavailable"].update(prepared.notes)
@@ -219,7 +218,7 @@ def local_list_counts(candidates: list[Candidate]) -> None:
             candidate["awesome"] = candidate.get("listed_in", 0)
 
 
-def add_neighbors(result: dict[str, Any]) -> None:
+def add_neighbors(result: Result) -> None:
     """Judged or deep run: the hub-index neighbors of the first `NEIGHBORS_OF_TOP` candidates
     (at most `NEIGHBORS_PER` GitHub neighbors each, not yet in the list and verified on GitHub;
     dropped if the new name is in the list) go to the end of the list and to the judge pool

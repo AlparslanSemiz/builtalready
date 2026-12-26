@@ -13,6 +13,7 @@ from builtalready.cli import history, options
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
+from builtalready.core.result import Result, incomplete_reasons
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import json_view, render, terminal
 from builtalready.eval import exam
@@ -20,7 +21,6 @@ from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
-from builtalready.search.pipeline import Result
 from builtalready.sources import registry
 from builtalready.sources.github import github_allowance, github_batch
 from builtalready.sources.local import catalog, needs
@@ -153,7 +153,7 @@ def _attach_defaults(results: list[Result], view: Defaults) -> None:
     gave a verdict."""
     for result in results:
         judged = (result.get("judge") or {}).get("verdict") is not None
-        result["defaults"] = view | {"judged": judged}
+        result["defaults"] = {**view, "judged": judged}
 
 
 def _measure(args: argparse.Namespace) -> None:
@@ -204,7 +204,7 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
         print("\n\n".join(table(item, args.all) for item in results))
     if not all(item["sources_checked"] for item in results):
         sys.exit("builtalready: no source could be scanned; ignore this result")
-    if any(render.incomplete_reasons(item) for item in results):  # "could not look", not "none"
+    if any(incomplete_reasons(item) for item in results):  # "could not look", not "none"
         print(
             "builtalready: INCOMPLETE RESULT (exit 3); the first line of the result says why",
             file=sys.stderr,

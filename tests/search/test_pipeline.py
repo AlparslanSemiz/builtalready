@@ -10,7 +10,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core.texts import readme_text
-from builtalready.core.view import json_view
+from builtalready.core.view import json_view, render
 from builtalready.eval import exam
 from builtalready.infra import json_schema, net
 from builtalready.infra.files import read_toml
@@ -98,7 +98,7 @@ def test_scan_merges_and_makes_nothing_up(recorded_network):
     assert "repos/JeongJaeSoon/agent-guard" in result["unavailable"]
     assert "Candidates not found on GitHub (404), dropped: 1" in find.table(result)
     row = next(s for s in find.table(result).splitlines() if "| [Dicklesworthstone" in s)
-    assert row.count("|") == len(pipeline.render.COLUMNS) + 1  # the quality notes column holds
+    assert row.count("|") == len(render.COLUMNS) + 1  # the quality notes column holds
 
 
 def test_arm_list_is_scanned_only_when_an_area_is_given(recorded_network):

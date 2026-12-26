@@ -12,6 +12,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
 from builtalready.core.need import spec_rules
+from builtalready.core.result import Result, spec_of
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import extra_evidence, remote_search
@@ -34,7 +35,7 @@ class Asked(NamedTuple):
 
 
 def run(
-    result: dict[str, Any],
+    result: Result,
     conditions: list[spec_rules.Condition],
     judgment: verdict.Judgment,
     ask: judge_calls.Asker | None = None,
@@ -54,7 +55,7 @@ def run(
     pool = judging.numbered(full)
     prompts = [
         judging.build_prompt(
-            result["spec"], asked.conditions, pool[start : start + CHUNK], result["query"]
+            spec_of(result), asked.conditions, pool[start : start + CHUNK], result["query"]
         )
         for start in range(0, len(pool), CHUNK)
     ]

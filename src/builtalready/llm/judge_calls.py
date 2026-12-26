@@ -8,8 +8,8 @@ in an empty temp dir, model `BUILTALREADY_JUDGE_MODEL` (default sonnet), time bo
 import functools
 import os
 from collections.abc import Callable, Iterable
-from typing import Any
 
+from builtalready.core.result import Result
 from builtalready.infra import concurrency
 from builtalready.llm import calls, routing
 
@@ -32,7 +32,7 @@ def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     return families, os.environ.get(MODEL) or "sonnet"
 
 
-def searchers(result: dict[str, Any]) -> set[str]:
+def searchers(result: Result) -> set[str]:
     """The searching families: those that answered the web search, else the suggestion
     family (`SEARCHER` if unknown)."""
     if web := (result.get("web") or {}).get("family"):

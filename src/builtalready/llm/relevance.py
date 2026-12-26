@@ -15,11 +15,11 @@ import hashlib
 import json
 import os
 from datetime import date
-from typing import Any
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Match
+from builtalready.core.result import Result
 from builtalready.core.selection.use_order import HELPFUL
 from builtalready.llm import calls, routing
 
@@ -62,7 +62,7 @@ def build_prompt(need: str, candidates: list[Candidate]) -> str:
     return PROMPT.format(need=need, fence=fence, data=data)
 
 
-def pool(result: dict[str, Any]) -> list[Candidate]:
+def pool(result: Result) -> list[Candidate]:
     """The first `CHECKED` candidates, then in list order those of the extra channels
     (`channel_pool`) and those that the channels found for the other queries of the run
     (`channel_others`): each once, at most `EXTRA`."""
@@ -79,7 +79,7 @@ def pool(result: dict[str, Any]) -> list[Candidate]:
     return [*first, *extra[:EXTRA]]
 
 
-def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) -> None:
+def sort(result: Result, today: date, ask: calls.Asker | None = None) -> None:
     """Order the list of a quick search: candidates that do the job (neglected ones last, as behind
     the judge), those that do a part, then all others as they were. Each one that was asked about
     gets its `match` (`yes`, `part` or `no`). The pipeline puts little-used rows last inside both
@@ -95,7 +95,7 @@ def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) ->
 
 
 def screen(
-    result: dict[str, Any], candidates: list[Candidate], ask: calls.Asker | None = None
+    result: Result, candidates: list[Candidate], ask: calls.Asker | None = None
 ) -> list[Candidate]:
     """The candidates worth a look at their README (deep search): those that help, at most
     `JUDGED_MAX`, then others in list order up to `JUDGED_MIN`. Without an answer the first ones
@@ -109,7 +109,7 @@ def screen(
 
 
 def _helpful(
-    result: dict[str, Any], checked: list[Candidate], ask: calls.Asker | None
+    result: Result, checked: list[Candidate], ask: calls.Asker | None
 ) -> list[Candidate] | None:
     """Ask about the candidates and write their `match`; those that help, best first, or None if
     the check is off or got no answer."""

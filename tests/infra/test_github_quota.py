@@ -5,6 +5,7 @@ used up, and the waits of one search must not add up without a limit (a quick se
 import json
 import threading
 from collections import Counter
+from typing import Any
 
 import pytest
 
@@ -61,7 +62,7 @@ def _searches(count: int) -> list[str]:
     return [future.result() for future in run_concurrently(jobs)]
 
 
-def _finish(unavailable: dict[str, str]) -> dict:
+def _finish(unavailable: dict[str, str]) -> Any:  # a partial search result
     result = {
         "unavailable": unavailable,
         "candidates": [{"name": "o/a"}],

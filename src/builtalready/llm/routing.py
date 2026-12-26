@@ -13,8 +13,8 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, wait
-from typing import Any
 
+from builtalready.core.result import Result
 from builtalready.infra import concurrency, errors
 from builtalready.infra.process import cancel, cancellable
 from builtalready.llm import gemini_cli, limits
@@ -159,7 +159,7 @@ def _with_token[T](token: threading.Event, invoke: Callable[[str], T], family: s
         return invoke(family)
 
 
-def record(result: dict[str, Any], step: str, family: str, failed: Sequence[str] = ()) -> None:
+def record(result: Result, step: str, family: str, failed: Sequence[str] = ()) -> None:
     """Write the step's answering family (or "-") and the failure notes to `result["models"]`."""
     models = result.setdefault("models", {})
     models[step] = family or "-"

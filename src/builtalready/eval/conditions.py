@@ -16,6 +16,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from builtalready.core.result import Findings
 from builtalready.core.safe_text import cell
 
 WITH_REPO = re.compile(r"^([\w.-]+/[\w.-]+): \S")  # "owner/name: reason"
@@ -51,7 +52,7 @@ def fields(number: int, question: dict[str, Any]) -> dict[str, Any]:
 
 
 def measurement_extras(
-    question: dict[str, Any], result: dict[str, Any], unmeasured: bool
+    question: dict[str, Any], result: Findings, unmeasured: bool
 ) -> dict[str, Any]:
     """Return the condition extras of one measurement.
 

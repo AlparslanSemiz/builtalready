@@ -8,7 +8,7 @@ import time
 import pytest
 
 from builtalready.core import candidate_rows
-from builtalready.core.view import render
+from builtalready.core.result import incomplete_reasons
 from builtalready.infra import concurrency, disk_cache, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.search import pipeline
@@ -157,7 +157,7 @@ def test_a_variant_that_fails_for_allowance_is_a_reason_for_an_incomplete_result
         "github-search (1 variants)"
     ]
     result = {"unavailable": unavailable, "candidates": candidates, "model": ""}
-    assert render.incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
+    assert incomplete_reasons(result) == ["github-search (1 variants) unavailable"]
 
 
 def test_enrichment_removes_a_repo_that_answers_404_whatever_its_source(monkeypatch):

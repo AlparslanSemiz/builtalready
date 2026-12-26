@@ -18,10 +18,10 @@ import pathlib
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from datetime import UTC, date, datetime
-from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import judging
+from builtalready.core.result import Result
 from builtalready.core.selection import ranking, small_tool_score
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
@@ -148,7 +148,7 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
 
 
 def into_pool(
-    result: dict[str, Any],
+    result: Result,
     lists: dict[str, list[Candidate]],
     for_check: bool = False,
     others: Sequence[dict[str, list[Candidate]]] = (),
@@ -165,11 +165,12 @@ def into_pool(
     in_pool = set(main)
     extras = _new_to_pool(lists, share, in_pool)[:most]
     more = _from_others(others, main, in_pool)[: most - len(extras)]
-    result["candidates"] += [
+    added: list[Candidate] = [
         {**candidate, "sources": [*candidate["sources"], LABEL]}
         for candidate in [*extras, *more]
         if candidate["name"].lower() not in listed
     ]
+    result["candidates"] += added
     if extras:  # no candidate: the result equals one without extra channels
         result["channel_pool"] = [candidate["name"] for candidate in extras]
     if more:
@@ -195,7 +196,7 @@ def _from_others(
 ) -> list[Candidate]:
     """The first `CHECK_OTHERS` candidates of every list of the other queries that are not in
     the main part of the pool (the replayed rule), without those that are taken already."""
-    more = []
+    more: list[Candidate] = []
     for candidates in (candidates for other in others for candidates in other.values()):
         first = [candidate for candidate in candidates if candidate["name"].lower() not in main]
         for candidate in first[:CHECK_OTHERS]:

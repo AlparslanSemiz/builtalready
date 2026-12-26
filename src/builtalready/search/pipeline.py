@@ -23,10 +23,10 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import REPO_NAME, add_candidates, search_list
 from builtalready.core.judgment import judging
 from builtalready.core.need import query_conditions
+from builtalready.core.result import Result, incomplete_reasons, not_found
 from builtalready.core.selection import name_guesses
 from builtalready.core.selection.ranking import demote_dead, rank_all, term_groups
 from builtalready.core.texts import github_urls
-from builtalready.core.view import render
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once, run_scope
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
@@ -42,7 +42,6 @@ NON_ENGLISH_WARNING = (
     "a non-English query is weak without a model, ask in English (the model is off or unavailable)"
 )
 # output of `scan`: query, registry_matches, sources_checked, candidates, ... (goes to JSON)
-Result = dict[str, Any]
 
 
 def scan(
@@ -153,11 +152,11 @@ def _unresolved(result: Result) -> None:
     (a judged search checks `owner/name` guesses on GitHub itself: `judge.name_guesses`)."""
     if "judge" in result or not result.get("model_names"):
         return
-    known = [*render.not_found(result), *(item["name"] for item in result.get("unverified", []))]
+    known = [*not_found(result), *(item["name"] for item in result.get("unverified", []))]
     for candidate in result["candidates"]:
         packages = [p["name"] for p in candidate.get("packages") or [] if p["confirmed_by"]]
         known += [candidate["name"], *packages, *filter(None, [candidate.get("moved_to")])]
-    if names := name_guesses.unresolved(result["model_names"], known):
+    if names := name_guesses.unresolved(result.get("model_names", []), known):
         result["unresolved_names"] = names
 
 
@@ -176,7 +175,7 @@ def _finish(result: Result, query: str, budget: dict[str, list[str]]) -> Result:
     stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
     if "judge" not in result and stated:
         result["conditions_checked"] = False
-    result["incomplete_reasons"] = render.incomplete_reasons(result)
+    result["incomplete_reasons"] = incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result
 

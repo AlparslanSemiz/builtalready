@@ -4,17 +4,16 @@ formula's own row leaves when a repository row installs with it (`packages.one_r
 
 import functools
 from datetime import UTC, date, datetime
-from typing import Any
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import packages
+from builtalready.core.result import Result
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich
 from builtalready.sources.registries import deps_dev, package_names
 
-Result = dict[str, Any]
 TOP = 10  # the rows a reader sees first
 
 

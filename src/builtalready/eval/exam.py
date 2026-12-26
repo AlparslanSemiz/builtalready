@@ -25,9 +25,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from builtalready.core.judgment.coverage import measurement_report, model_state, model_summary
 from builtalready.eval import arms, exam_file, history, report, rules
 from builtalready.eval.arms import Meter, Scan
+from builtalready.eval.gold_queries import measurement_report, model_state, model_summary
 from builtalready.infra import disk_cache, errors, json_schema, jsonl, paths
 from builtalready.infra.files import DATA, read_toml
 from builtalready.infra.process import ProcessError, run
@@ -77,7 +77,7 @@ def settings(args: argparse.Namespace) -> Settings:
 def golden(scan: Scan, model: bool = True) -> NoReturn:
     """`--golden`: measure the top 10 hit rate on the golden set (`GOLDEN`) and exit.
 
-    Exit code: 0 PASSED, 1 FAILED, 2 UNMEASURED (`coverage.measurement_report`). This is a
+    Exit code: 0 PASSED, 1 FAILED, 2 UNMEASURED (`gold_queries.measurement_report`). This is a
     live run: it needs the network and does not run in CI (quota). The user's GitHub stars and
     the network answer cache are not used, so the measurement does not depend on a person. Local
     files are used: the Homebrew cache (at most 1 day old) and the local catalog if there is one

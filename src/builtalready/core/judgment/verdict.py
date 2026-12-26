@@ -26,12 +26,12 @@ from typing import Any, NamedTuple
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.packages import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
-from builtalready.core.judgment.coverage import missing_sources
 from builtalready.core.judgment.prerequisites import heavy
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import Verdict
 from builtalready.core.quality import is_neglected, quality_notes
 from builtalready.core.releases import as_date
+from builtalready.core.result import Result, missing_sources
 
 Labels = dict[str, tuple[str, int]]  # name → (label, number of musts met)
 Judgment = tuple[Labels, dict[str, dict[int, str]]]  # labels and condition states
@@ -131,7 +131,7 @@ def _to_verify(
     return [*unknown_musts, *contested, *suspects, *conflicts]
 
 
-def coverage(result: dict[str, Any], judged: int, pool_length: int, answer: Answer) -> list[str]:
+def coverage(result: Result, judged: int, pool_length: int, answer: Answer) -> list[str]:
     """Return the reasons coverage is broken; empty means sound (see the module docstring)."""
     broken = [name for name in missing_sources(result) if name.split(" (")[0] not in SCORING]
     broken += [] if "model" in result["sources_checked"] else ["model"]
@@ -156,7 +156,7 @@ def decide(labels: Labels, broken: list[str]) -> Verdict:
 
 
 def conclude(
-    result: dict[str, Any], context: Context, judgment: Judgment, broken: list[str]
+    result: Result, context: Context, judgment: Judgment, broken: list[str]
 ) -> dict[str, Any]:
     """Order the candidates and build verdict, counts and details from the labels (the second look
     uses this too). "use" becomes "verify" if the first candidate cannot carry it
@@ -201,9 +201,7 @@ def _standing(
     return standing
 
 
-def _summary(
-    result: dict[str, Any], context: Context, labels: Labels, broken: list[str]
-) -> dict[str, Any]:
+def _summary(result: Result, context: Context, labels: Labels, broken: list[str]) -> dict[str, Any]:
     """The verdict with its counts and coverage, before the first candidate's details."""
     pool, conditions, _ = context
     plain_labels = {name: label for name, (label, _) in labels.items()}

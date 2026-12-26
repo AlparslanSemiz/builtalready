@@ -5,7 +5,7 @@ leaves the denominator; runs with different experiment conditions are not compar
 import pytest
 
 from builtalready.core import candidate_rows
-from builtalready.core.view import render
+from builtalready.core.result import incomplete_reasons
 from builtalready.eval import exam_file, rules
 
 
@@ -182,9 +182,7 @@ def test_exam_and_table_share_the_rule_for_missing_sources(remark):
     s = _single_result(unavailable={remark: "HTTP 502"})
     unmeasurable = rules.measurement(question, "short-off", s)["status"] == "unmeasured"
     assert (
-        unmeasurable
-        == bool(render.incomplete_reasons(s | {"candidates": []}))
-        == (remark in SOURCE_NOTES)
+        unmeasurable == bool(incomplete_reasons(s | {"candidates": []})) == (remark in SOURCE_NOTES)
     )
 
 

@@ -4,9 +4,9 @@
 By default the first `SHOWN` candidates (all with `--all`), each with the source's own short
 description (no new request). Repositories missing on
 GitHub (a 404 for a repository a package, HN or a list pointed to) are dropped from the candidates
-(`drop_not_found`); only their count is printed, other errors stay as lines. The decision uses the
-structured HTTP status: the verified-missing set `result["not_found"]` is kept apart from the
-free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
+(`result.drop_not_found`); only their count is printed, other errors stay as lines. The decision
+uses the structured HTTP status: the verified-missing set `result["not_found"]` is kept apart from
+the free-text notes in `unavailable`. Order and candidate set come from `search/pipeline.py` and do
 not change here."""
 
 from typing import Any
@@ -15,10 +15,10 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import METRICS
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
-from builtalready.core.judgment.coverage import source_note
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
+from builtalready.core.result import Result, incomplete_reasons, not_found
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.wording import counted
@@ -26,7 +26,6 @@ from builtalready.core.wording import counted
 SHOWN, DESCRIPTION_LIMIT = 15, 70
 COLUMNS = ("candidate", "what it does", "stars", "last push", "last release", "license", "usage")
 COLUMNS += ("open issues", "owner", "scorecard", "quality notes", "sources", "in registry")
-REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -49,44 +48,11 @@ def address_cell(address: object) -> str:
     return sanitize(address).translate(ADDRESS_ESCAPES)
 
 
-def models(result: dict[str, Any]) -> dict[str, Any] | None:
+def models(result: Result) -> dict[str, Any] | None:
     """Return the model families to show (recorded by `llm/routing.py`) if more than one model
     step ran or a family failed; None if only the suggestion answered (the model line names it)."""
     families = result.get("models") or {}
     return families if set(families) - {"suggestion", "relevance"} else None
-
-
-def incomplete_reasons(result: dict[str, Any]) -> list[str]:
-    """Return why the result is incomplete (empty means complete). Reasons: GitHub search or one
-    of its variants was unavailable or partial; a requested model sub-query was unavailable; the
-    model was wanted but unavailable (turning it off is not incomplete); the judge gave no
-    verdict or did not see every candidate of its pool ("judge 36/46"); with no candidates, a
-    source was unavailable (`coverage.source_note`, the exam's rule; candidates from extra
-    channels, `extra_channel`, do not count). Reasons the search added (`extra_incomplete`: GitHub
-    allowance used up, Turkish query without the model) come first. Finding candidates does not
-    make a result complete. The caller can tell "none" from "not checked": this goes to the table
-    header, the JSON and the exit code."""
-    unavailable = result["unavailable"]
-    required_missing = [name for name in unavailable if name.split(" (")[0] in REQUIRED]
-    reasons = [
-        *result.get("extra_incomplete", []),
-        *(f"{name} unavailable" for name in required_missing),
-    ]
-    model = result.get("model") or ""
-    if model.startswith("model unavailable") and not model.startswith("model unavailable: off"):
-        reasons.append(model)
-    if (web := result.get("web")) and web.get("incomplete"):
-        reasons.append(f"web search incomplete: {web['note']}")
-    if judge := result.get("judge"):  # asked for: no verdict, or candidates nobody looked at
-        gaps = [gap for gap in judge.get("incomplete", ()) if gap.startswith("judge ")]
-        reasons += gaps if judge["verdict"] else [str(judge["reason"])] * (not reasons)
-    if not [candidate for candidate in result["candidates"] if not candidate.get("extra_channel")]:
-        reasons += [
-            f"{name} unavailable"
-            for name in unavailable
-            if source_note(name) and name not in [*required_missing, "web"]  # web is handled above
-        ]
-    return reasons
 
 
 def short_description(candidate: Candidate) -> str:
@@ -95,36 +61,6 @@ def short_description(candidate: Candidate) -> str:
     if not text or text == "?":
         return "?"
     return text if len(text) <= DESCRIPTION_LIMIT else text[: DESCRIPTION_LIMIT - 1] + "…"
-
-
-def not_found(result: dict[str, Any]) -> list[str]:
-    """Return repositories verified missing on GitHub by HTTP 404 (`owner/name`, lower case, from
-    `sources/enrich.py`); they are dropped from the candidates."""
-    return result.get("not_found", [])
-
-
-def merge(result: dict[str, Any], extras: list[dict[str, Any]]) -> None:
-    """Merge sub-query notes (the first one wins) and verified-missing sets into `result` (the
-    product and the exam baseline share this)."""
-    for extra in extras:
-        for name, reason in extra["unavailable"].items():
-            result["unavailable"].setdefault(name, reason)
-    absent = {
-        *not_found(result),
-        *(repo for sub_result in extras for repo in not_found(sub_result)),
-    }
-    result["not_found"] = sorted(absent)
-
-
-def drop_not_found(result: dict[str, Any]) -> None:
-    """Drop verified-missing repositories from `result["candidates"]` (merged sub-queries
-    included)."""
-    absent = set(not_found(result))
-    result["candidates"] = [
-        candidate
-        for candidate in result["candidates"]
-        if str(candidate["name"]).lower() not in absent
-    ]
 
 
 def _row(candidate: Candidate, judged: bool) -> str:
@@ -154,7 +90,7 @@ def metric(candidate: Candidate, field: str) -> object:
     return f"{value} · {counted(lists, 'list')}" if field == "usage" and lists else value
 
 
-def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
+def _footer(result: Result, attributions: list[str]) -> list[str]:
     absent = not_found(result)
     rows = [
         "",
@@ -166,7 +102,7 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
     ]
     rows += [cell(result["model"])] if result.get("model") else []
     rows += [models_line(families)] if (families := models(result)) else []
-    rows += [cell(result["searches"]["summary"])] if result.get("searches") else []
+    rows += [cell(searches["summary"])] if (searches := result.get("searches")) else []
     rows += [
         f"Unavailable: {cell(name)} ({cell(reason)})"
         for name, reason in unavailable(result).items()
@@ -179,7 +115,7 @@ def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:
     ]
 
 
-def unavailable(result: dict[str, Any]) -> dict[str, str]:
+def unavailable(result: Result) -> dict[str, str]:
     """Return what failed and why, without the repositories that `not_found` already counts."""
     absent = not_found(result)
     return {
@@ -201,7 +137,7 @@ def models_line(families: dict[str, Any]) -> str:
     return cell(row)
 
 
-def evidence_lines(result: dict[str, Any]) -> list[str]:
+def evidence_lines(result: Result) -> list[str]:
     """Return the quotes behind the verdict on the first judged candidate."""
     name = ((result.get("judge") or {}).get("details") or {}).get("candidate")
     entries = next(
@@ -210,7 +146,7 @@ def evidence_lines(result: dict[str, Any]) -> list[str]:
     return ["", f"Evidence for {cell(name)}:", *proof.lines(entries)] if entries else []
 
 
-def table(result: dict[str, Any], attributions: list[str], everything: bool = False) -> str:
+def table(result: Result, attributions: list[str], everything: bool = False) -> str:
     """Return the Markdown table (first `SHOWN` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
     result starts with "INCOMPLETE RESULT: …"."""
@@ -223,7 +159,7 @@ def table(result: dict[str, Any], attributions: list[str], everything: bool = Fa
     return "\n".join(rows + _footer(result, attributions) + web)
 
 
-def _above(result: dict[str, Any]) -> list[str]:
+def _above(result: Result) -> list[str]:
     """What stands above the table: warning, query, your registry, conditions, verdict, quotes."""
     reasons = incomplete_reasons(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
@@ -252,7 +188,7 @@ def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
     return header + ([_row(candidate, judged) for candidate in candidates] or [empty])
 
 
-def _after_table(result: dict[str, Any], shown: int) -> list[str]:
+def _after_table(result: Result, shown: int) -> list[str]:
     """How many candidates are hidden, and the names that are not in the table."""
     rows = []
     total = len(result["candidates"])

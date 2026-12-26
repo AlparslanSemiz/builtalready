@@ -11,6 +11,7 @@ from builtalready.builders import hub_builder, hub_indexing
 from builtalready.cli import find
 from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.texts.hub_text import Row
+from builtalready.core.view import render
 from builtalready.infra import net
 from builtalready.infra.net import Unavailable
 from builtalready.search import channels, pipeline, slots
@@ -80,9 +81,7 @@ def test_unverified_candidate_does_not_enter_the_slot_or_push_the_list(monkeypat
     result = _result(12)
     slots.add(result, "backup")
     assert result["candidates"] == _result(12)["candidates"] and len(result["unverified"]) == 3
-    table = pipeline.render.table(
-        result | {"query": "backup", "registry_matches": [], "model": ""}, []
-    )
+    table = render.table(result | {"query": "backup", "registry_matches": [], "model": ""}, [])
     assert "not in the list): o/d0, o/d1, [w.example/x/](https://w.example/x)\n" in table
 
 
