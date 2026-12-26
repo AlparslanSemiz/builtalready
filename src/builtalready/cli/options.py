@@ -9,7 +9,7 @@ from builtalready.core.safe_text import sanitize
 from builtalready.core.selection import ranking
 from builtalready.eval import exam
 from builtalready.llm import need_spec
-from builtalready.sources import registry, remote_search
+from builtalready.sources import own_registry, remote_search
 
 QUERY_MAX = 1000  # characters; a longer query is an error (registry matching grows quadratically)
 EPILOG = """examples:
@@ -134,5 +134,5 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 
 def _known_areas() -> set[str]:
     """The areas of the registry that `--area` accepts."""
-    sources = registry.load()["sources"]
-    return {area for source in sources for area in registry.areas(source)} - {"general"}
+    sources = own_registry.load()["sources"]
+    return {area for source in sources for area in own_registry.areas(source)} - {"general"}

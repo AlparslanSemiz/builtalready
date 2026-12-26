@@ -13,17 +13,17 @@ from builtalready.core.texts import github_urls
 from builtalready.infra import concurrency, errors, progress
 from builtalready.infra.disk_cache import github, once
 from builtalready.infra.net import FORMAT_ERRORS, NotApplicable, Unavailable
-from builtalready.search import registry_match
-from builtalready.sources import enrich, registry, remote_search
+from builtalready.search import own_registry_match
+from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import catalog, hub_index, needs
 from builtalready.sources.registries import ecosystems, homebrew
 
 
-def select_sources(data: registry.Registry, area: str | None = None) -> list[dict[str, Any]]:
+def select_sources(data: own_registry.Registry, area: str | None = None) -> list[dict[str, Any]]:
     """The sources to scan: the general ones and those of `--area`."""
     wanted = {"general", area}
-    return [source for source in data["sources"] if wanted & set(registry.areas(source))]
+    return [source for source in data["sources"] if wanted & set(own_registry.areas(source))]
 
 
 def search_source(
@@ -116,7 +116,7 @@ def search_one_query(data: dict[str, Any], query: str, area: str | None, starred
         in_order = rank_all(in_order, groups, today)
     return {
         "query": query,
-        "registry_matches": registry_match.find_in_registry(data, query),
+        "registry_matches": own_registry_match.find_in_registry(data, query),
         "sources_checked": examined,
         "unavailable": unavailable,
         "not_found": absent,

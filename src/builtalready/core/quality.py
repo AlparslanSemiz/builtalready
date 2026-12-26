@@ -5,7 +5,7 @@ from datetime import date
 from builtalready.core.candidate import Candidate
 from builtalready.core.releases import latest
 
-# notes that say who packages or describes a tool (`packages.package_note`, `needs.recipe_note`);
+# notes that say who packages or describes a tool (`brew_search.package_note`, `needs.recipe_note`);
 # every other note is a warning
 INFORMATIONAL = ("brew ", "need texts: ")
 

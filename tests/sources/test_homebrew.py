@@ -5,7 +5,7 @@ import os
 import pytest
 
 from builtalready.core import candidate_rows
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.infra.net import Unavailable
 from builtalready.sources.registries import homebrew
 
@@ -68,7 +68,7 @@ def test_a_fresh_but_broken_cache_is_downloaded_again_once(directory):
 
 def test_a_long_description_stays_within_the_github_description_limit():
     long = ["x", "a" * 5000, "o/r", 1, "formula"]
-    assert len(packages.brew_candidate(long, 1)["text"]) <= candidate_rows.DESCRIPTION_MAX + 2
+    assert len(brew_search.brew_candidate(long, 1)["text"]) <= candidate_rows.DESCRIPTION_MAX + 2
 
 
 def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(directory, monkeypatch):
@@ -82,7 +82,7 @@ def test_the_index_file_of_an_older_version_is_neither_read_nor_changed(director
 
 
 def test_the_source_package_is_read_only_from_a_registry_release_file():
-    read = packages.source_package
+    read = brew_search.source_package
     assert read("https://registry.npmjs.org/@fission-ai/openspec/-/openspec-2.3.0.tgz") == (
         "npm:@fission-ai/openspec"
     )

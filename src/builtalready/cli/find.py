@@ -21,7 +21,7 @@ from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 from builtalready.sources.github import github_allowance, github_batch
 from builtalready.sources.local import catalog, needs
 from builtalready.sources.registries import container_images, ecosystems
@@ -61,7 +61,7 @@ def _screen() -> terminal.Screen:
 
 def in_house_queries(name: str) -> list[str]:
     """The stored queries of an in-house tool (`[[in_house]]` in the registry)."""
-    for entry in registry.load()["in_house"]:
+    for entry in own_registry.load()["in_house"]:
         if entry["name"] == name:
             return entry["queries"]
     return errors.stop(f"the registry has no such in-house tool: {sanitize(name)}")
@@ -175,7 +175,7 @@ def _with_defaults(
     caller gave one, or the judge runs); the `defaults` view of the result says what took part."""
     if (loaded := config.load()) is None:
         return given, None
-    overridden = {"registry"} if os.environ.get(registry.VARIABLE) else set()
+    overridden = {"registry"} if os.environ.get(own_registry.VARIABLE) else set()
     if given is not None:
         overridden |= {field for field in CHOICES if is_given(given, field)}
     if given is not None or need_spec.is_enabled(args.deep):

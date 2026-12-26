@@ -6,7 +6,7 @@ import pytest
 from builtalready.cli import find
 from builtalready.infra import config, paths
 from builtalready.search import pipeline
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "repo" / ".git").mkdir(parents=True)
     monkeypatch.chdir(tmp_path / "repo")
     monkeypatch.delenv(paths.CONFIG_VARIABLE)
-    monkeypatch.delenv(registry.VARIABLE, raising=False)
+    monkeypatch.delenv(own_registry.VARIABLE, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     return tmp_path / "repo"
 

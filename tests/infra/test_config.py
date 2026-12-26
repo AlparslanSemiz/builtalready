@@ -12,7 +12,7 @@ from builtalready.core.need import defaults, spec_rules
 from builtalready.infra import config, paths
 from builtalready.llm import need_spec
 from builtalready.search import pipeline
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 from tests.conftest import stops
 from tests.platforms import WINDOWS
 
@@ -32,7 +32,7 @@ def project(tmp_path, monkeypatch):
     (root / "src" / "deep").mkdir(parents=True)
     monkeypatch.chdir(root / "src" / "deep")
     monkeypatch.delenv(paths.CONFIG_VARIABLE)
-    monkeypatch.delenv(registry.VARIABLE, raising=False)
+    monkeypatch.delenv(own_registry.VARIABLE, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     (tmp_path / "xdg" / "builtalready").mkdir(parents=True)
     return root
@@ -154,8 +154,8 @@ def test_a_project_registry_counts_from_its_folder_and_loses_its_sources(project
     (project / "tools").mkdir()
     (project / "tools" / "registry.toml").write_text(TOOLS + SOURCES)
     _project(project, 'registry = "tools/registry.toml"\n')
-    assert registry.own_path() == ((project / "tools" / "registry.toml").resolve(), True)
-    data = registry.load()
+    assert own_registry.own_path() == ((project / "tools" / "registry.toml").resolve(), True)
+    data = own_registry.load()
     assert data["tools"][0]["note"] == "too slow"  # display only, it comes from the project
     assert "x" not in [source["name"] for source in data["sources"]]
     assert "without its [[sources]]" in capsys.readouterr().err
@@ -167,9 +167,9 @@ def test_the_variable_beats_the_registry_of_a_file_and_keeps_its_sources(
     _project(project, 'registry = "tools/registry.toml"\n')
     own = tmp_path / "own.toml"
     own.write_text(SOURCES)
-    monkeypatch.setenv(registry.VARIABLE, str(own))
-    assert registry.own_path() == (own, False)
-    assert "x" in [source["name"] for source in registry.load()["sources"]]
+    monkeypatch.setenv(own_registry.VARIABLE, str(own))
+    assert own_registry.own_path() == (own, False)
+    assert "x" in [source["name"] for source in own_registry.load()["sources"]]
 
 
 @POSIX_ONLY
@@ -182,9 +182,9 @@ def test_a_link_in_the_project_cannot_lead_the_registry_outside(project, capsys,
 
 
 def test_registry_errors_reach_the_terminal_cleaned(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv(registry.VARIABLE, str(tmp_path / "\x1b]52;c;eA==\x07missing.toml"))
+    monkeypatch.setenv(own_registry.VARIABLE, str(tmp_path / "\x1b]52;c;eA==\x07missing.toml"))
     with stops(capsys, "cannot read the registry") as captured:
-        registry.load()
+        own_registry.load()
     assert "\x1b" not in captured["err"] and "\x07" not in captured["err"]
 
 

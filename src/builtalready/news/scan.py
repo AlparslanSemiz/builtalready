@@ -24,7 +24,7 @@ from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.infra import concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.news import feeds, report, rules
-from builtalready.sources import registry, remote_search
+from builtalready.sources import own_registry, remote_search
 from builtalready.sources.github import github_batch
 
 SEEN_DAYS = 365
@@ -151,7 +151,7 @@ def scan(days: int, now: datetime) -> dict[str, Any]:
     seen, seen_note = read_seen()
     seen = _recent(seen, today)
     new = [candidate for candidate in remaining if candidate["name"].lower() not in seen]
-    in_house = registry.load()["in_house"]
+    in_house = own_registry.load()["in_house"]
     relevance = rules.relevant_to(new, in_house, remote_search.dictionary())
     outside = [
         tool

@@ -3,7 +3,7 @@
 import re
 
 from builtalready.core import candidate_rows
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.core.selection import ranking
 
 DICTIONARY = {"filler": ["a", "for"], "languages": {}, "synonyms": {}}
@@ -31,7 +31,7 @@ def _parse(address):
 
 
 def records():
-    return packages.brew_records(
+    return brew_search.brew_records(
         FORMULAS, [{"token": "t", "desc": "Terminal app"}], INSTALLS, _parse
     )
 
@@ -45,7 +45,7 @@ def test_selective_term_outweighs_a_general_term():
     """In a long sentence a rare term (container) weighs more than a common one (application):
     records with only the general term do not pass the threshold."""
     groups = ranking.term_groups("application vulnerabilities container image", DICTIONARY)
-    found = [k[0] for _, k in packages.search_local(records(), groups)]
+    found = [k[0] for _, k in brew_search.search_local(records(), groups)]
     assert found == ["scan"]
 
 
@@ -53,24 +53,26 @@ def test_brew_candidate_merges_with_the_github_candidate_and_brings_its_descript
     """An established tool with a weak description ("source code") gains relevance from the
     Homebrew description."""
     groups = ranking.term_groups("terminal multiplexer", DICTIONARY)
-    (_, record), *_ = packages.search_local(records(), groups)
+    (_, record), *_ = brew_search.search_local(records(), groups)
     github = {"full_name": "tmux/tmux", "description": "tmux source code", "topics": []}
     candidates = {}
     candidate_rows.add_candidates(
         candidates, [candidate_rows.candidate_from_repo(github)], "github-search"
     )
     assert ranking.relevance(candidates["tmux/tmux"], groups) == 0
-    candidate_rows.add_candidates(candidates, [packages.brew_candidate(record, 1)], "homebrew")
+    candidate_rows.add_candidates(candidates, [brew_search.brew_candidate(record, 1)], "homebrew")
     tmux = candidates["tmux/tmux"]
     assert tmux["sources"] == ["github-search", "homebrew"] and tmux["packaged_in"] == [
         "brew formula"
     ]
     assert ranking.relevance(tmux, groups) == 1 and tmux["brew_installs"] == 120345
-    assert packages.package_note(tmux) == ["brew formula: 120,345 installs/30 days"]
+    assert brew_search.package_note(tmux) == ["brew formula: 120,345 installs/30 days"]
 
 
 def _search(records, query):
-    return [k[0] for _, k in packages.search_local(records, ranking.term_groups(query, DICTIONARY))]
+    return [
+        k[0] for _, k in brew_search.search_local(records, ranking.term_groups(query, DICTIONARY))
+    ]
 
 
 def _k(name, description, installs=0):
@@ -94,11 +96,13 @@ def test_long_sentence_needs_two_terms_and_has_a_lower_threshold():
 
 
 def test_a_formula_row_before_its_repository_row_leaves_and_the_repository_keeps_its_place():
-    formula = packages.brew_candidate(["a", "", None, 9, "formula", "npm:a"], 1) | {"sources": []}
+    formula = brew_search.brew_candidate(["a", "", None, 9, "formula", "npm:a"], 1) | {
+        "sources": []
+    }
     npm = {"manager": "npm", "name": "a", "confirmed_by": "manifest"}
     other, repo = (
         {"name": "x/b", "url": "", "sources": []},
         {"name": "o/a", "url": "", "sources": [], "packages": [npm]},
     )
-    found = packages.one_row([formula, other, repo], {"npm:a": ["a", "a@1"]})
+    found = brew_search.one_row([formula, other, repo], {"npm:a": ["a", "a@1"]})
     assert found == [other, repo] and repo["packages"][0]["name"] == "a"

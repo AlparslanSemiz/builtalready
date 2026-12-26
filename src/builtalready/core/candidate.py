@@ -116,7 +116,7 @@ class Candidate(TextRow):
     docs: NotRequired[str]
     extra_evidence: NotRequired[str]
 
-    # --- marks added at the end (`registry_match.mark`) ---
+    # --- marks added at the end (`own_registry_match.mark`) ---
 
     quality_notes: NotRequired[str]  # notes joined with ", "
     in_registry: NotRequired[str]  # status in your registry, or empty

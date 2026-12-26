@@ -104,9 +104,9 @@ def test_scan_merges_and_makes_nothing_up(recorded_network):
 
 def test_arm_list_is_scanned_only_when_an_area_is_given(recorded_network):
     claude_code = next(
-        k for k in pipeline.registry.load()["sources"] if k["name"] == "awesome-claude-code"
+        k for k in pipeline.own_registry.load()["sources"] if k["name"] == "awesome-claude-code"
     )
-    area = pipeline.registry.areas(claude_code)[0]
+    area = pipeline.own_registry.areas(claude_code)[0]
     pipeline.scan(QUERY)
     assert "repos/hesreallyhim/awesome-claude-code/readme" not in recorded_network
     pipeline.scan(QUERY, area)
@@ -185,7 +185,7 @@ def test_scan_searches_the_registry_first_and_marks_the_candidates(recorded_netw
     assert ("trial", "cc-safety-net") in [
         (m["status"], m["name"]) for m in result["registry_matches"]
     ]
-    data = pipeline.registry.load()
+    data = pipeline.own_registry.load()
     data["tools"].append(
         {
             "name": "x",
@@ -194,7 +194,7 @@ def test_scan_searches_the_registry_first_and_marks_the_candidates(recorded_netw
             "note": "test",
         }
     )
-    monkeypatch.setattr(pipeline.registry, "load", lambda: data)
+    monkeypatch.setattr(pipeline.own_registry, "load", lambda: data)
     in_registry = {a["name"]: a["in_registry"] for a in pipeline.scan(QUERY)["candidates"]}
     assert in_registry["Dicklesworthstone/destructive_command_guard"] == "rejected: test"
     assert in_registry["inoX-Network/claude-code-safety-guard"] == ""
@@ -208,7 +208,7 @@ def test_in_house_runs_with_the_stored_queries(monkeypatch, capsys):
         "tools": [],
         "in_house": [{"name": "document", "queries": ["a b", "c d"]}],
     }
-    monkeypatch.setattr(pipeline.registry, "load", lambda: data)
+    monkeypatch.setattr(pipeline.own_registry, "load", lambda: data)
     ran = []
 
     def scan(query, area=None):

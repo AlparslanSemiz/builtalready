@@ -179,7 +179,9 @@ def fake(monkeypatch):
         lambda names: {a.lower(): nodes[a.lower()] for a in names if a.lower() in nodes},
     )
     monkeypatch.setattr(
-        scan.registry, "load", lambda: {"in_house": [{"name": "daily", "queries": ["log parser"]}]}
+        scan.own_registry,
+        "load",
+        lambda: {"in_house": [{"name": "daily", "queries": ["log parser"]}]},
     )
 
 
@@ -253,7 +255,7 @@ def test_command_json_and_exit_code_1_when_all_sources_fail(monkeypatch, capsys)
         raise feeds.Unavailable("HTTP 503")
 
     monkeypatch.setattr(scan, "SOURCES", {"a": fail, "b": fail})
-    monkeypatch.setattr(scan.registry, "load", lambda: {"in_house": []})
+    monkeypatch.setattr(scan.own_registry, "load", lambda: {"in_house": []})
     with pytest.raises(SystemExit) as exit_info:
         scan.main(["--json", "--days", "3"])
     assert exit_info.value.code == 1

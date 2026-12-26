@@ -1,7 +1,7 @@
 """Package manager source family (network and local cache): the Homebrew formula and cask index is
 downloaded once a day and kept as plain records in the user cache, outside the repository (up to
 30 days; `disk_cache.read` and `write` read it and write it atomically). The search is local
-(`core.install.packages`). Without a network and with a cache of 30 days or less, the cache is
+(`core.install.brew_search`). Without a network and with a cache of 30 days or less, the cache is
 read and marked "stale"; with neither, `Unavailable`. Reads go through `builtalready.infra.net`
 (https only, body size limit on); the cache file counts as untrusted data too (`read_json`)."""
 
@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.core.install.ownership import Package
 from builtalready.core.texts import github_urls
 from builtalready.infra import disk_cache
@@ -22,7 +22,7 @@ from builtalready.infra.paths import cache_dir
 DAY = 86_400
 REFRESH, LIFETIME = DAY, 30 * DAY  # renewed daily; a cache older than 30 days is not used
 INDEX_MAX = 64 * 1024 * 1024  # formula.json is about 33 MB, cask.json about 20 MB
-BREW_API = f"{packages.BREW}/api"
+BREW_API = f"{brew_search.BREW}/api"
 BREW_FILES = {
     "formula": "formula.json",
     "cask": "cask.json",
@@ -41,7 +41,7 @@ def download_brew() -> list[list]:
     }
     installs = {"formula": data["formula_installs"], "cask": data["cask_installs"]}
     try:
-        return packages.brew_records(
+        return brew_search.brew_records(
             data["formula"], data["cask"], installs, github_urls.github_repo
         )
     except FORMAT_ERRORS as error:
@@ -49,14 +49,14 @@ def download_brew() -> list[list]:
 
 
 def _is_list(text: str) -> bool:
-    """A list of records of this format (lists of `packages.FIELDS`)? Anything else is a broken
+    """A list of records of this format (lists of `brew_search.FIELDS`)? Anything else is a broken
     cache entry."""
     try:
         records = read_json(text, kind=list)
     except Unavailable:
         return False
     return isinstance(records, list) and all(
-        isinstance(record, list) and len(record) == packages.FIELDS for record in records
+        isinstance(record, list) and len(record) == brew_search.FIELDS for record in records
     )
 
 
@@ -134,7 +134,7 @@ def repo_packages() -> dict[str, Package]:
 def search_brew(groups: list[set[str]]) -> tuple[list[Candidate], str | None]:
     """Local search in Homebrew: (candidates, cache note: stale or not writable)."""
     records, stale = brew_index()
-    found = packages.search_local(records, groups)
+    found = brew_search.search_local(records, groups)
     return [
-        packages.brew_candidate(record, rank) for rank, (_, record) in enumerate(found, 1)
+        brew_search.brew_candidate(record, rank) for rank, (_, record) in enumerate(found, 1)
     ], stale

@@ -114,7 +114,7 @@ def _registry(scope: str, path: Path, value: str) -> Path:
         return target
     if not target.is_relative_to(base):
         _stop(path, "registry: a project file can only name a file inside its own folder")
-    return base / value  # its last part is opened without following a link (`sources.registry`)
+    return base / value  # its last part is opened without following a link (`sources.own_registry`)
 
 
 def _foreign(path: Path) -> bool:

@@ -29,13 +29,13 @@ from builtalready.llm import expansion, judge, need_spec, relevance, web_search
 from builtalready.search import (
     last_order,
     one_query,
+    own_registry_match,
     prescan,
-    registry_match,
     scoring,
     semantic,
     slots,
 )
-from builtalready.sources import enrich, registry
+from builtalready.sources import enrich, own_registry
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems
@@ -67,7 +67,7 @@ def scan(
     path (`model`: on, off, a ready suggestion, or `expansion.ModelPlan` with the caller's spec;
     the reason is written when it is off). Returns query, registry_matches, sources_checked,
     unavailable, candidates, model, ... Inside one run the same network request goes out once."""
-    data, plan = registry.load(), expansion.ModelPlan.build(model)
+    data, plan = own_registry.load(), expansion.ModelPlan.build(model)
 
     def search_variant(variant: str) -> Result:
         return one_query.search_one_query(data, variant, area, starred)
@@ -87,7 +87,7 @@ def scan(
         _add_extra_channels(result, mode, ahead)
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, mode, depsdev)
-        registry_match.mark(data, result)
+        own_registry_match.mark(data, result)
         _list_made_up_names(result)
     return _note_incompleteness(result, query, budget)
 

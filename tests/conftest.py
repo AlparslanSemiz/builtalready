@@ -26,7 +26,7 @@ from builtalready.infra import errors, net
 from builtalready.infra.net import Unavailable
 from builtalready.llm import claude_cli, codex_cli, gemini_cli, limits
 from builtalready.search import channels, one_query
-from builtalready.sources import registry, remote_search
+from builtalready.sources import own_registry, remote_search
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems, homebrew
@@ -137,9 +137,9 @@ def offline(
 
 @pytest.fixture
 def fixed_sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """`registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
+    """`own_registry.load` returns the small fixed list (`SOURCES`; a copy private to the test)."""
     data = copy.deepcopy(SOURCES)
-    monkeypatch.setattr(registry, "load", lambda: data)
+    monkeypatch.setattr(own_registry, "load", lambda: data)
     return data
 
 

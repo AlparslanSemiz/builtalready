@@ -163,7 +163,7 @@ class Unverified(TypedDict):
 
 
 class RegistryMatch(TypedDict):
-    """A match in your own registry (`registry_match`)."""
+    """A match in your own registry (`own_registry_match`)."""
 
     status: RegistryStatus
     name: str

@@ -1,13 +1,13 @@
 """The last step of a quick search: little-used rows last inside their group (`use_order`),
 after the package facts are read, so it sees the final measures (`pipeline` calls `apply`); a
-formula's own row leaves when a repository row installs with it (`packages.one_row`)."""
+formula's own row leaves when a repository row installs with it (`brew_search.one_row`)."""
 
 import functools
 from datetime import UTC, date, datetime
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.core.result import Result
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
@@ -21,9 +21,10 @@ def apply(result: Result, depsdev: bool) -> None:
     """Little-used rows last inside their group (`use_order`). A row that this moves up into the
     first rows gets the facts that `scoring.add_scorecard_and_packages` gave the rows there
     (Scorecard, packages, images); rows that were there already are not asked again. Then a
-    formula's own row leaves when a repository row installs with it (`packages.one_row`, which needs
-    the final packages); a row that this moves up gets the facts too, and the join looks again. Only
-    rows that are not little used move up in the order, and new facts can only add signs of use."""
+    formula's own row leaves when a repository row installs with it (`brew_search.one_row`, which
+    needs the final packages); a row that this moves up gets the facts too, and the join looks
+    again. Only rows that are not little used move up in the order, and new facts can only add signs
+    of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     result["candidates"] = use_order.little_used_last(before, today)
     built = package_names.built_from()
@@ -31,7 +32,7 @@ def apply(result: Result, depsdev: bool) -> None:
         _read_live(result, before, today)
         if depsdev:
             _facts(result, before)
-        joined = packages.one_row(result["candidates"], built)
+        joined = brew_search.one_row(result["candidates"], built)
         if len(joined) == len(result["candidates"]):
             return
         before, result["candidates"] = result["candidates"], joined

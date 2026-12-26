@@ -121,7 +121,7 @@ def test_the_list_survives_a_crash_of_the_judge_or_of_the_package_check(monkeypa
         raise ValueError("not enough values to unpack")
 
     fake_network(monkeypatch)
-    monkeypatch.setattr(pipeline.registry, "load", lambda: SOURCES)
+    monkeypatch.setattr(pipeline.own_registry, "load", lambda: SOURCES)
     monkeypatch.setattr(pipeline.need_spec, "is_enabled", lambda *_: True)
     monkeypatch.setattr(pipeline.judge, "evaluate", crash)
     monkeypatch.setattr(scoring.package_names, "add", crash)

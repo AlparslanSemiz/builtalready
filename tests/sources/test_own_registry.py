@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from builtalready.sources import registry
+from builtalready.sources import own_registry
 from tests.conftest import stops
 from tests.platforms import WINDOWS
 
@@ -33,22 +33,22 @@ scanner = "awesome"
 def own(tmp_path, monkeypatch):
     path = tmp_path / "registry.toml"
     path.write_text(OWN)
-    monkeypatch.setenv(registry.VARIABLE, str(path))
+    monkeypatch.setenv(own_registry.VARIABLE, str(path))
     return path
 
 
 def test_without_a_file_only_the_bundled_sources_are_known(monkeypatch):
-    monkeypatch.delenv(registry.VARIABLE, raising=False)
-    data = registry.load()
+    monkeypatch.delenv(own_registry.VARIABLE, raising=False)
+    data = own_registry.load()
     assert data["tools"] == data["in_house"] == []
-    assert "general" in registry.areas(data["sources"][0])
+    assert "general" in own_registry.areas(data["sources"][0])
 
 
 def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
-    data = registry.load()
+    data = own_registry.load()
     assert data["sources"][0]["name"] == "github-search" and own.exists()
-    assert registry.areas(data["sources"][-1]) == ["x"]
-    assert registry.record_state(data) == {
+    assert own_registry.areas(data["sources"][-1]) == ["x"]
+    assert own_registry.record_state(data) == {
         "lycheeverse/lychee": "in_use",
         "https://other.example": "rejected: needs Java",
     }
@@ -66,7 +66,7 @@ def test_own_file_adds_tools_and_lists_to_the_bundled_sources(own):
 def test_a_malformed_file_stops_the_run_with_the_reason(own, capsys, text, message):
     own.write_text(text)
     with stops(capsys, message):
-        registry.load()
+        own_registry.load()
 
 
 @pytest.mark.skipif(WINDOWS, reason="no FIFO on Windows")
@@ -74,9 +74,9 @@ def test_only_a_regular_file_of_limited_size_is_read(own, capsys, monkeypatch):
     own.unlink()
     os.mkfifo(own)  # opening it would block
     with stops(capsys, "not a regular file"):
-        registry.load()
+        own_registry.load()
     own.unlink()
     own.write_text("#" * 64)
-    monkeypatch.setattr(registry, "LIMIT", 32)
+    monkeypatch.setattr(own_registry, "LIMIT", 32)
     with stops(capsys, "larger than"):
-        registry.load()
+        own_registry.load()

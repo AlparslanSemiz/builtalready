@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from builtalready.core import quality
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.core.judgment import verdict
 from builtalready.infra import net
 from builtalready.infra.net import Http, Unavailable
@@ -248,7 +248,7 @@ def test_the_formula_with_the_name_of_the_repository_is_shown(world, repo, brew,
 def _formula_row(name, installs):
     """The row of a formula without a GitHub repository, as the Homebrew source names it."""
     record = [name, "Architecture tool", None, installs, "formula", f"npm:{name}"]
-    return packages.brew_candidate(record, 1) | {"sources": ["homebrew"]}
+    return brew_search.brew_candidate(record, 1) | {"sources": ["homebrew"]}
 
 
 def test_a_formula_built_from_the_confirmed_package_is_the_same_tool_and_its_row_leaves(world):
@@ -296,7 +296,7 @@ def test_a_project_that_moved_to_gitlab_keeps_its_package_and_has_one_row(world)
     """npm's libphonenumber-js names gitlab.com/<same owner>/<same name>: its row stood next to
     the repository, which showed a stranger's old fork as its package."""
     world({"package.json": '{"name": "a"}'}, "", _on_gitlab("O", "github.com/o/a"))
-    page = _candidate(name="a", url=f"{packages.NPM}/a", stars="?", sources=["npm"])
+    page = _candidate(name="a", url=f"{brew_search.NPM}/a", stars="?", sources=["npm"])
     repo = _candidate(url="https://github.com/o/a", sources=["github-search"], dependents=1)
     rows = [page, repo]
     package_names.add(rows, {})
@@ -314,7 +314,7 @@ def test_a_project_that_moved_to_gitlab_keeps_its_package_and_has_one_row(world)
 )  # fmt: skip
 def test_a_copy_does_not_get_the_package_of_the_project_on_gitlab(world, owner, before):
     world({"package.json": '{"name": "a"}'}, "", _on_gitlab(owner, before))
-    page = _candidate(name="a", url=f"{packages.NPM}/a", stars="?", sources=["npm"])
+    page = _candidate(name="a", url=f"{brew_search.NPM}/a", stars="?", sources=["npm"])
     rows = [page, _candidate(url="https://github.com/o/a", sources=["github-search"], dependents=1)]
     package_names.add(rows, {})
     result = {"candidates": rows, "unavailable": {}}
@@ -382,8 +382,8 @@ def test_known_vulnerabilities_of_the_confirmed_package_are_a_risk_and_a_quality
     one = _candidate()
     _run(one)
     assert one["advisories"] == ["GHSA-1"]
-    assert packages.advisory_note(one) == ["1 known vulnerability in the latest release"]
-    assert packages.advisory_note(_candidate()) == []
+    assert brew_search.advisory_note(one) == ["1 known vulnerability in the latest release"]
+    assert brew_search.advisory_note(_candidate()) == []
     risks = verdict.risks(one, date(2026, 12, 17), "Needs care. It requires Redis.")
     assert risks == ["1 known vulnerability in the latest release", "needs Redis"]
 

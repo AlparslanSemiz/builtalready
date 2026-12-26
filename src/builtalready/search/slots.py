@@ -3,7 +3,7 @@
 The single slot rule (`channels.QUOTA`: fresh catalog 1, hub index 2) puts candidates into the
 last places of the first 10 rows and leaves the first 3 alone. Only a candidate that is verified
 live enters a slot (`live_check`: a 404 drops it; the archived and stale
-notes are made in `registry_match.mark`; a new name that the check returns is deduplicated
+notes are made in `own_registry_match.mark`; a new name that the check returns is deduplicated
 again), or a row that is already further down moves up. At most `TO_VERIFY` live reads per
 query, concurrent within a round. A candidate that was examined but could not be verified
 (network, quota) and a non-GitHub candidate get a separate line under the table. Channel

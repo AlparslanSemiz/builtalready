@@ -99,8 +99,8 @@ def _images(
 
 
 def built_from() -> dict[str, list[str]]:
-    """A registry package (`npm:likec4`, `packages.source_package`) → the formulas built from
-    it, most installed first (for `packages.one_row`)."""
+    """A registry package (`npm:likec4`, `brew_search.source_package`) → the formulas built from
+    it, most installed first (for `brew_search.one_row`)."""
     try:
         records, _ = homebrew.brew_index()
     except Unavailable:

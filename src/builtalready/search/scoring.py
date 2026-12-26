@@ -11,7 +11,7 @@ from builtalready.sources.registries import deps_dev, package_names
 
 def add_scorecard_and_packages(result: Result) -> None:
     """deps.dev facts for the final order: Scorecard and package names, at the same time. The
-    names that `registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
+    names that `own_registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
     progress.progress("scoring: deps.dev, packages")
     candidates, unavailable = result["candidates"], result["unavailable"]
     stale = [tool for tool in candidates[: render.SHOWN] if tool.get("catalog_stale")]

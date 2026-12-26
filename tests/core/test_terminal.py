@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
-from builtalready.core.install import packages
+from builtalready.core.install import brew_search
 from builtalready.core.view import render, terminal
 from builtalready.sources.local import needs
 
@@ -139,7 +139,7 @@ def test_only_warnings_get_the_mark_and_other_notes_are_facts():
         brew_installs=848,
         listed_in=3,
     )
-    notes = ["archived", *packages.package_note(row), *needs.recipe_note(row), "mirror"]
+    notes = ["archived", *brew_search.package_note(row), *needs.recipe_note(row), "mirror"]
     row["quality_notes"] = ", ".join(notes)
     rows = terminal.view(result(row), [], PLAIN).splitlines()
     facts = (

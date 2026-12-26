@@ -10,7 +10,7 @@ import time
 from builtalready.cli import find
 from builtalready.core import candidate_rows
 from builtalready.infra.net import Http, Unavailable
-from builtalready.search import last_order, registry_match
+from builtalready.search import last_order, own_registry_match
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.local import catalog
 from builtalready.sources.registries import deps_dev, ecosystems
@@ -138,7 +138,7 @@ def test_registry_heading_counts_only_the_shown_candidates():
         "sources_checked": [],
         "unavailable": {},
     }
-    registry_match.mark(data, result)
+    own_registry_match.mark(data, result)
     assert [m["name"] for m in result["registry_matches"]] == ["ten"]  # no 21st row
     assert candidates[20]["in_registry"] == "in_use"  # the mark is still set (--all, JSON)
 
@@ -151,16 +151,16 @@ def test_registry_search_does_not_match_on_common_words():
         ]
     }
     common = "I need a tool that watches files and re-runs a command"
-    assert registry_match.find_in_registry(data, common) == []
-    assert [m["name"] for m in registry_match.find_in_registry(data, "markdown link checker")] == [
-        "lychee"
-    ]
+    assert own_registry_match.find_in_registry(data, common) == []
+    assert [
+        m["name"] for m in own_registry_match.find_in_registry(data, "markdown link checker")
+    ] == ["lychee"]
 
 
 def test_license_note_says_no_license_detected():
     candidate = candidate_rows.candidate_from_repo(_repo("o/r"))
     assert candidate["license"] == "none"
-    notes = registry_match.quality_notes(candidate, datetime.date(2026, 12, 15))
+    notes = own_registry_match.quality_notes(candidate, datetime.date(2026, 12, 15))
     assert notes == ["no license detected"]
 
 
@@ -180,7 +180,7 @@ def test_move_check_reads_only_catalog_candidates_among_the_shown_ones(monkeypat
         "sources_checked": [],
         "unavailable": {},
     }
-    registry_match.mark({"tools": []}, result)
+    own_registry_match.mark({"tools": []}, result)
     assert [a["name"] for a in read] == ["o/a2"]
 
 
@@ -211,7 +211,7 @@ def test_marking_matches_the_table_and_a_moved_repo_and_license_come_from_the_pa
         "sources_checked": [],
         "unavailable": {},
     }
-    registry_match.mark(data, result)
+    own_registry_match.mark(data, result)
     assert read == ["repos/seddonym/import-linter"]  # the live (not stale) candidate is not read
     assert [a["name"] for a in result["candidates"]] == ["seddonym/import-linter", live["name"]]
     assert old["in_registry"] == live["in_registry"] == "in_use"
@@ -228,9 +228,11 @@ def test_registry_match_needs_half_of_the_terms_and_a_neighbor_error_keeps_the_t
     record = {"name": "k", "url": "https://k.dev", "status": "in_use", "note": "alpha bravo"}
     data = {"tools": [record]}
     assert (
-        registry_match.find_in_registry(data, "alpha charlie delta") == []
+        own_registry_match.find_in_registry(data, "alpha charlie delta") == []
     )  # one term of three is not enough
-    assert [m["name"] for m in registry_match.find_in_registry(data, "alpha bravo delta")] == ["k"]
+    assert [m["name"] for m in own_registry_match.find_in_registry(data, "alpha bravo delta")] == [
+        "k"
+    ]
     monkeypatch.setattr(catalog.ranking, "neighbor_topics", lambda *_: ["sandbox"])
     monkeypatch.setattr(catalog, "scan_topic", unreachable)
     unavailable: dict = {}
@@ -248,7 +250,7 @@ def test_marking_labels_a_mirror_and_names_its_home_without_moving_any_row():
     )
     result = {"candidates": [copy, real], "registry_matches": [], "sources_checked": [],
               "unavailable": {}}  # fmt: skip
-    registry_match.mark({"tools": []}, result)
+    own_registry_match.mark({"tools": []}, result)
     assert [c["name"] for c in result["candidates"]] == ["x/foot", "o/term"]
     assert copy["home"] == "https://codeberg.org/dnkl/foot"
     assert "unofficial mirror, lives at https://codeberg.org/dnkl/foot" in copy["quality_notes"]
