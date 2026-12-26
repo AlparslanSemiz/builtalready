@@ -8,12 +8,15 @@ Thank you for helping. Small, focused pull requests are easiest to review.
   ([form](https://github.com/AlparslanSemiz/builtalready/issues/new?template=missed-tool.yml)). No code needed, and the most
   useful thing you can do: it becomes a question of the next exam.
 - Add a curated list that we do not read yet to `src/builtalready/data/hubs.toml`. The comment at the top of the file explains
-  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`.
+  the fields; copy a similar entry and try it with `uv run builtalready build-hubs --hub NAME`. It writes to your real local
+  index; set `BUILTALREADY_HOME` to an empty folder to keep the two apart.
 - Take an open item of the [roadmap](ROADMAP.md).
 
 New to the code? [Where to change what](docs/architecture.md#where-to-change-what) names the place for every kind of change.
 
 ## Set up
+
+You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) and, for GitHub, the logged-in `gh` CLI.
 
 ```sh
 git clone https://github.com/AlparslanSemiz/builtalready && cd builtalready
