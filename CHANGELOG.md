@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - **JSON `schema_version` 2:** an exclusion that a tool keeps no longer reads like its opposite. For "must not be GPL" an MIT tool
   had `GPL-licensed` as `met` and `proven`; now `evidence`, `judge.details`, the verdict line and the quotes say `not: GPL-licensed`,
   and `evidence` has a `kind` (`job`, `must`, `must_not`).
+- The MCP server answers a failed call with a tool error (`isError`) in its own terms. Before, a failure looked like a result and
+  named command line options.
 - Go and Java tools showed the use of any of their packages, often 0 dependents: bbolt has 124,846. The most used one is read now.
 
 ### Changed
