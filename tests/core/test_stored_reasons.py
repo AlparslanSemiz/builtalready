@@ -10,6 +10,8 @@ def test_the_reasons_stored_by_the_search_stay_when_rows_are_filtered_later():
         sources_checked=[],
         candidates=[],
         unavailable={"hn": "HTTP 503"},
+        not_applicable={},
+        model="",
     )
     assert result.reasons_of(found) == ["hn unavailable"]  # nothing stored yet: judged now
     found["incomplete_reasons"] = []

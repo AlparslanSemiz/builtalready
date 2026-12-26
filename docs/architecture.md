@@ -1,7 +1,7 @@
 # Architecture
 
-builtalready is a Python package with a command line. There is no server and no shared state; every run reads some local
-SQLite files, asks a few public services, and prints a result.
+builtalready is a Python package with a command line. Every run is a process of its own: it reads some local SQLite
+files, asks a few public services, and prints a result. The MCP server starts the same command for each search.
 
 ## Layers
 
