@@ -236,10 +236,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         print(build(parser.parse_args(argv)))
     except KeyboardInterrupt:
-        sys.exit(
+        print(
             "build-hubs: interrupted; the index in use is unchanged, "
-            "the same command resumes from the copy"
+            "the same command resumes from the copy",
+            file=sys.stderr,
         )
+        raise  # `setup` must not go on with its next step
     print(
         "Licenses are listed per hub in hubs.toml; "
         "the index stays on this machine and is not redistributed.",

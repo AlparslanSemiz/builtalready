@@ -30,7 +30,7 @@ from builtalready.core.judgment.evidence import State, States
 from builtalready.core.judgment.prerequisites import heavy
 from builtalready.core.need.spec_rules import Condition
 from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
-from builtalready.core.quality import is_neglected, quality_notes
+from builtalready.core.quality import is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
 from builtalready.core.result import Result, judge_gap, missing_sources
 
@@ -42,6 +42,7 @@ UNTRIED = (
     "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
     "rely on it"
 )
+USE_UNREAD = "it has few stars, and its use could not be read: check that somebody uses it"
 SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
 # where `details` lists a condition
 COLUMN_OF_STATE: dict[State, Literal["proven", "unknown", "violated"]] = {
@@ -255,13 +256,17 @@ def _is_only_to_verify(
     """Tell whether "use" cannot be said of the first candidate, and write why into its details
     (`first`). A tool with an open condition leads over neglected ones that fit
     (`judged_order.rank_all`): name those. A neglected tool leads: its use itself is what to
-    verify (`UNTRIED`), a README proves what a tool promises, not that it works."""
+    verify (`UNTRIED`), a README proves what a tool promises, not that it works. The same if its
+    use is unknown (`USE_UNREAD`)."""
     if labels[leading["name"]][0] != "fit":
         fits = [name for name, (label, _) in labels.items() if label == "fit"]
         first["fit_but_neglected"] = fits
         return True
     if is_neglected(leading, today):
         first["verify"].append(UNTRIED)
+        return True
+    if is_use_unknown(leading):
+        first["verify"].append(USE_UNREAD)
         return True
     return False
 

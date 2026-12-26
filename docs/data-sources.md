@@ -41,7 +41,8 @@ programs contact themselves.
 | `huggingface.co` | `build-repositories`, never in `setup` | nothing: a public file |
 | `raw.githubusercontent.com`, `landscape.cncf.io` | `setup` (`build-hubs`) | nothing: public lists |
 | `play.clickhouse.com` | `setup` (`build-fresh-catalog`) | a fixed query |
-| `api.stackexchange.com`, `deb.debian.org` | `setup` (`build-needs`) | nothing about you: public questions and descriptions |
+| `api.stackexchange.com` | `setup` (`build-hubs`) | nothing about you: public questions |
+| `deb.debian.org` | `setup` (`build-needs`) | nothing about you: public descriptions |
 | `mshibanami.github.io`, `console.dev`, `selfh.st`, `this-week-in-rust.org` | `news` | nothing: public feeds |
 
 ## What is redistributed

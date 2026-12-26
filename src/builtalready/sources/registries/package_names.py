@@ -234,13 +234,18 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     )
     if same and candidate.get("monthly_downloads") is not None:
         return
-    count = _downloads(item)
+    try:
+        count = _downloads(item)
+    except (*errors.ERRORS, LookupError, TypeError):
+        candidate["usage_unread"] = True  # "could not look" is not "not used"
+        return
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
 
 
 def _downloads(item: Stated) -> int | None:
-    """Downloads of the last month from the registry's own statistics; None if not available."""
+    """Downloads of the last month from the registry's own statistics; None if it has none
+    for the package. Raises if they could not be read."""
     statistics = REGISTRIES[item.ecosystem].downloads
     if not statistics:
         return None
@@ -250,6 +255,8 @@ def _downloads(item: Stated) -> int | None:
         data: Any = read_json(remote_search.read_https(address.format(item.name)), object)
         for key in path:
             data = data[key]
-    except (*errors.ERRORS, LookupError, TypeError):
-        return None
+    except Unavailable as error:
+        if enrich.is_not_found(error):
+            return None
+        raise
     return data if isinstance(data, int) else None

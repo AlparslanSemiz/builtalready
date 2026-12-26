@@ -7,8 +7,8 @@ test suite passes there. What is different on Windows:
   web search of `--deep` runs with Codex only.
 - A model CLI installed as a `.cmd` file (npm) only gets arguments that `cmd.exe` cannot read as commands. Codex passes;
   Claude and Antigravity pass JSON on their command line and need their `.exe` builds (Claude's native installer).
-- A time box or Ctrl-C ends a model CLI with the processes it started, but not a process whose parent has already ended:
-  Windows finds descendants only through their running parents.
+- A time box or Ctrl-C ends a model CLI with every process it started (a Windows job object). Where Windows refuses the job,
+  `taskkill` ends them, but not a process whose parent has already ended.
 
 [WSL 2](https://learn.microsoft.com/windows/wsl/install) runs everything as on Linux. `builtalready status` says what is
 missing on Windows.

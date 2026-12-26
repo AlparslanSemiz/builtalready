@@ -32,6 +32,17 @@ def is_usage_unread(candidate: Candidate) -> bool:
     )
 
 
+def is_use_unknown(candidate: Candidate) -> bool:
+    """Tell whether a tool with few stars may be unused, but nobody could look: its use is unread
+    and nobody lists it. No warning about the tool (`quality_notes`), yet no plain "use" either."""
+    return _has_few_stars(candidate) and is_usage_unread(candidate) and not is_listed(candidate)
+
+
+def _has_few_stars(candidate: Candidate) -> bool:
+    stars = candidate.get("stars")
+    return isinstance(stars, int) and stars < 20
+
+
 def is_listed(candidate: Candidate) -> bool:
     """Tell whether somebody else names or packages the tool: a curated list, a Homebrew formula,
     another packager or a text about needs. `selection.use_order` counts these signs too."""
@@ -56,12 +67,9 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     A new note changes the order too: each one costs `ranking.NOTE_PENALTY` points. Add it to
     `NEGLECTED` only if it means that nobody uses or maintains the tool."""
     last = last_date(candidate)
-    stars = candidate.get("stars")
     counted = any(isinstance(count, int) and count > 0 for count in _use_counts(candidate))
     is_used = counted or is_listed(candidate)
-    is_unused = (
-        isinstance(stars, int) and stars < 20 and not (is_used or is_usage_unread(candidate))
-    )
+    is_unused = _has_few_stars(candidate) and not (is_used or is_usage_unread(candidate))
     checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),

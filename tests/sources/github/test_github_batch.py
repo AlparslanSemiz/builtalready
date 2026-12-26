@@ -290,3 +290,13 @@ def test_a_readme_that_is_a_symbolic_link_is_read_by_rest_also_when_the_link_is_
             github_batch.prefetch_readmes(["o/a"])
             assert remote_search.read_github(path, raw=True).startswith("# Zod")
     assert len(queries) == 1
+
+
+def test_a_readme_has_line_feeds_only_from_the_network_and_from_disk(persistent):
+    path = "repos/o/a/readme"
+    assert github_batch.persistent(path, True, lambda: "one\r\ntwo") == "one\ntwo"
+    file = github_batch.disk_file(path, True)
+    assert file
+    disk_cache.write(file.with_suffix(".txt"), "stored by\r\nan earlier version")
+    unread = pytest.fail
+    assert github_batch.persistent(path, True, unread) == "stored by\nan earlier version"

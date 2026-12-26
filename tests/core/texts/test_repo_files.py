@@ -20,3 +20,9 @@ def test_only_an_error_that_is_no_answer_means_failed():
     assert repo_files.failed([{"path": ["r0", "f0"]}], "r0")
     assert not repo_files.failed(error("SERVICE_UNAVAILABLE", "r1", "head", "f0"), "r0")
     assert repo_files.failed([{"message": "Something went wrong"}], "r0")  # nobody knows where
+
+
+def test_a_file_with_windows_line_ends_reads_like_one_without():
+    entry = {"mode": 0o100644, "object": {"text": "docker run \\\r\n  o/tool\r\n"}}
+    node = {"head": {"f0": entry}}
+    assert repo_files.texts(node, ["README.md"]) == {"README.md": "docker run \\\n  o/tool\n"}

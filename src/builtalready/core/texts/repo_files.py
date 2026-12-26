@@ -21,8 +21,15 @@ def fields(files: Sequence[str]) -> str:
     return f'head: object(expression: "HEAD") {{ ... on Commit {{ {each} }} }}'
 
 
+def unix_lines(text: str) -> str:
+    """The text with line feeds only. The readers join commands over several lines and split
+    paragraphs; a file with Windows line ends would lose both."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def texts(node: object, files: Sequence[str]) -> dict[str, str | None]:
-    """{file: text} of the files that a node of `fields(files)` holds; None for a symbolic link."""
+    """{file: text} of the files that a node of `fields(files)` holds (`unix_lines`); None for a
+    symbolic link."""
     head = node.get("head") if isinstance(node, dict) else None
     found: dict[str, str | None] = {}
     for i, file in enumerate(files):
@@ -31,7 +38,7 @@ def texts(node: object, files: Sequence[str]) -> dict[str, str | None]:
         if entry.get("mode") == SYMBOLIC_LINK:
             found[file] = None
         elif isinstance(text, str):
-            found[file] = text
+            found[file] = unix_lines(text)
     return found
 
 

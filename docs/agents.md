@@ -9,7 +9,7 @@ Coding agents write a new version of things that somebody already maintains. The
 /plugin install builtalready@builtalready
 ```
 
-It brings the skill and three hooks that call the installed `builtalready` command:
+It brings the skill and three hooks:
 
 - **At the start of a session** it reminds the agent of the skill. Without that, an agent often forgets to search in small
   tasks (numbers below).
@@ -17,7 +17,8 @@ It brings the skill and three hooks that call the installed `builtalready` comma
   twice per search, at two different turns; a subagent once, only about searches that its own tool calls contain; a session
   never about another session's. It covers searches by the command line and the MCP server in Claude Code.
 
-Without the command, or with the history switched off, the hooks do nothing.
+The reminder at the start is a fixed text. The other two call the installed `builtalready` command; without it, or with the
+history switched off, they do nothing.
 
 ## Other agents: the skill
 

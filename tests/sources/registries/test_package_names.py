@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from builtalready.core import quality
-from builtalready.core.install import brew_search
+from builtalready.core.install import brew_search, ownership
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import verdict
@@ -18,6 +18,7 @@ from builtalready.search import last_order
 from builtalready.sources import remote_search
 from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import deps_dev, homebrew, package_names
+from tests import factories
 
 DEPS = "https://api.deps.dev/v3/systems"
 NPM_DOWNLOADS = "https://api.npmjs.org/downloads/point/last-month/a"
@@ -546,13 +547,17 @@ def test_the_downloads_of_the_confirmed_package_only_raise_the_known_number(worl
 
 
 def test_download_counts_may_come_in_a_list(monkeypatch):
-    """Some statistics (cranlogs, for one) answer with a list; a wrong shape is no count."""
+    """Some statistics (cranlogs, for one) answer with a list. A wrong shape: use unread."""
     item = package_names.Stated("npm", "a", "manifest")
     in_list = REGISTRIES["npm"]._replace(downloads=("https://e.example/{}", (0, "downloads")))
     monkeypatch.setitem(REGISTRIES, "npm", in_list)
-    for answer, count in (('[{"downloads": 7}]', 7), ("[]", None), ('{"downloads": 7}', None)):
+    answers = (('[{"downloads": 7}]', 7), ("[]", None), ('{"downloads": 7}', None))
+    for answer, count in answers:
+        row = factories.candidate("o/a")
         monkeypatch.setattr(package_names.remote_search, "read_https", lambda _, text=answer: text)
-        assert package_names._downloads(item) == count
+        package_names._renew(row, item, {})
+        assert row.get("monthly_downloads") == count
+        assert row.get("usage_unread", False) == (count is None)
 
 
 def test_the_newest_stable_version_goes_by_its_date_not_by_its_text(monkeypatch):
@@ -574,3 +579,18 @@ def test_older_versions_are_chosen_by_date_whatever_their_order(monkeypatch):
         deps_dev, "_package", lambda _s, _n, version=None: version or {"versions": versions}
     )
     assert list(deps_dev.earlier("pypi", "a")) == ["0.3", "0.2", "0.1"]
+
+
+@pytest.mark.parametrize(
+    ("state", "unread"), [(503, True), (404, None)], ids=["service down", "no such package"]
+)
+def test_downloads_that_could_not_be_read_are_no_sign_that_nobody_uses_it(
+    monkeypatch, state, unread
+):
+    def read(_address):
+        raise Unavailable("x", None, net.Http(state))
+
+    monkeypatch.setattr(package_names.remote_search, "read_https", read)
+    row = factories.candidate("o/tool")
+    package_names._renew(row, ownership.Stated("pypi", "tool", "readme"), {})
+    assert row.get("usage_unread") is unread

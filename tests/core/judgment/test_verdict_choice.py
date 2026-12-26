@@ -304,6 +304,26 @@ def test_a_tool_that_nobody_uses_is_never_a_plain_use():
         assert judge["details"]["verify"] == ([verdict.UNTRIED] if stars == 1 else [])
 
 
+def test_a_little_known_tool_whose_use_could_not_be_read_is_never_a_plain_use():
+    """ecosyste.ms was down: nobody knows whether a tool with three stars is used."""
+    conditions = [{"kind": "job", "text": "backup", "origin": "stated"}]
+    for facts, expected in (
+        ({"stars": 3}, "verify"),
+        ({"stars": 40}, "use"),
+        ({"stars": 3, "dependents": 9}, "use"),
+        ({"stars": 3, "awesome": 1}, "use"),
+    ):
+        tool = _tool("o/a", 0) | {"usage_unread": True} | facts
+        result = {"candidates": [tool], "sources_checked": ["model"], "unavailable": {}}
+        judgment = verdict.Judgment({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
+        judge = verdict.conclude(
+            result, verdict.Context([(1, tool)], conditions, TODAY), judgment, []
+        )
+        assert judge["verdict"] == expected, facts
+        wanted = [verdict.USE_UNREAD] if expected == "verify" else []
+        assert judge["details"]["verify"] == wanted
+
+
 def test_use_becomes_verify_when_only_neglected_tools_fit():
     tools = [_tool("o/unused", 3), _tool("o/famous", 30_000)]
     result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}

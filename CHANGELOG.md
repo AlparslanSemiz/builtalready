@@ -25,6 +25,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   other parts of it in a second search.
 - A Stack Exchange answer in another form stops the download at once instead of using up the requests of the day.
 - `BUILTALREADY_DEBUG=1` shows where an unexpected error happened; the note names the field that an answer lacks.
+- A README or project file with Windows line ends lost the commands that go over several lines, and with them packages and
+  container images.
+- A tool with few stars whose use could not be read is not recommended with a plain `use`: the verdict is `verify`.
+- Ctrl-C ends `setup` during every step, and every command without a traceback (exit code 130).
 - With `--json` the message about an incomplete result names `incomplete_reasons`, not the first line, which is `{` there.
 - A crate with few stars but many downloads in total is no longer marked `no sign of use`.
 - `slugify` on PyPI and `slugify` on npm are two web finds; the second one was lost. Two packages of one name in npm and

@@ -9,7 +9,7 @@ import pytest
 
 from builtalready import __main__
 from builtalready.__main__ import route
-from builtalready.builders import catalog_builder
+from builtalready.builders import catalog_builder, hub_builder, needs_builder
 from builtalready.cli import setup
 from builtalready.infra import paths
 from builtalready.infra.net import Unavailable
@@ -196,3 +196,20 @@ def test_a_full_disk_is_one_line_and_not_a_traceback(monkeypatch, capsys):
     monkeypatch.setattr(__main__.importlib, "import_module", lambda _: MagicMock(main=full))
     with stops(capsys, "database or disk is full"):
         __main__.main(["build-catalog"])
+
+
+def test_an_interrupt_of_the_longest_step_ends_the_setup(monkeypatch, capsys):
+    """`build-hubs` says that it can be resumed; the next step must not start all the same."""
+
+    def interrupted(_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hub_builder, "build", interrupted)
+    monkeypatch.setattr(needs_builder, "main", lambda _: pytest.fail("the next step ran"))
+    steps = [step for step in setup.STEPS if step.file in ("hubs", "needs")]
+    monkeypatch.setattr(setup, "plan", lambda *_: steps)
+    with pytest.raises(SystemExit) as exit_info:
+        __main__.main(["setup"])
+    assert exit_info.value.code == 130
+    err = capsys.readouterr().err
+    assert "resumes from the copy" in err and "builtalready: interrupted" in err
