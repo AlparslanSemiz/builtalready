@@ -32,6 +32,7 @@ LISTS: tuple[ConditionKind, ConditionKind] = ("must", "must_not")
 CHOICES: tuple[Literal["language"], Literal["platform"]] = ("language", "platform")
 Spec = dict[str, Any]  # while it is put together, field by field; when done `output_types.Spec`
 Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin
+NOT = "not: "  # how an exclusion starts where a person or an agent reads it
 
 
 def empty() -> Spec:
@@ -116,6 +117,13 @@ def excluded(spec: Spec) -> list[str]:
     """Return the exclusions' texts (removed from search queries,
     `query_conditions.without_exclusions`)."""
     return [condition["text"] for condition in spec["must_not"]]
+
+
+def shown(condition: Condition) -> str:
+    """Return a condition as the reader sees it. An exclusion says what must not be ("requires
+    Docker"), so without `NOT` a tool that keeps it would read "met: requires Docker". Only for
+    the output: the judge's prompt and the quote rules read `text`."""
+    return (NOT if condition["kind"] == "must_not" else "") + condition["text"]
 
 
 def _is_also_excluded(choice: Choice, must_not: list[SpecCondition]) -> bool:

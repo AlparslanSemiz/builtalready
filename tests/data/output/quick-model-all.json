@@ -1,5 +1,5 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "query": "Our Vue build spends too long compiling .vue files; is there a native, much faster replacement for the official single-file-component compiler?",
  "candidates": [
   {

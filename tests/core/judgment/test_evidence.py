@@ -297,7 +297,7 @@ def test_suspect_language_blocks_use_without_eliminating_and_readme_proof_wins()
     assert state[2] == evidence.SUSPECT and judging.label(condition, state)[0] == "job_proven"
     details = verdict.details("o/types", condition, state)
     assert details["verify"] == [
-        "written in Python (GitHub's language field says so; it was excluded)"
+        "not: written in Python (GitHub's language field names it)"
     ]
     state = judging.proven(
         candidate, condition, [job_, {"c": 2, "s": "met", "q": "not written in Python"}]

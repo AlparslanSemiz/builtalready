@@ -1,5 +1,5 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "query": "SQL schema migration tool that works with plain SQL files and SQLite, without an ORM.",
  "candidates": [
   {
@@ -55,18 +55,21 @@
    "evidence": [
     {
      "condition": "SQL schema migration tool",
+     "kind": "job",
      "state": "met",
      "quote": "Dbmate is a database migration tool",
      "source": "readme"
     },
     {
      "condition": "plain SQL migration files",
+     "kind": "must",
      "state": "met",
      "quote": "Uses plain SQL for writing schema migrations",
      "source": "readme"
     },
     {
      "condition": "SQLite support",
+     "kind": "must",
      "state": "met",
      "quote": "Supports MySQL, MariaDB, PostgreSQL, SQLite, and ClickHouse",
      "source": "readme"
@@ -133,18 +136,21 @@
    "evidence": [
     {
      "condition": "SQL schema migration tool",
+     "kind": "job",
      "state": "met",
      "quote": "SQL Schema migration tool for Go",
      "source": "readme"
     },
     {
      "condition": "plain SQL migration files",
+     "kind": "must",
      "state": "met",
      "quote": "Migrations are defined with SQL for full flexibility",
      "source": "readme"
     },
     {
      "condition": "SQLite support",
+     "kind": "must",
      "state": "met",
      "quote": "Supports SQLite, PostgreSQL, MySQL, MSSQL and Oracle databases",
      "source": "readme"
@@ -213,18 +219,21 @@
    "evidence": [
     {
      "condition": "SQL schema migration tool",
+     "kind": "job",
      "state": "met",
      "quote": "Goose is a database migration tool.",
      "source": "readme"
     },
     {
      "condition": "plain SQL migration files",
+     "kind": "must",
      "state": "met",
      "quote": "creating incremental SQL changes or Go functions",
      "source": "readme"
     },
     {
      "condition": "SQLite support",
+     "kind": "must",
      "state": "met",
      "quote": "Postgres, MySQL, MariaDB, Spanner, SQLite",
      "source": "readme"
@@ -415,12 +424,12 @@
     "SQLite support"
    ],
    "unknown": [
-    "requires an ORM"
+    "not: requires an ORM"
    ],
    "violated": [],
    "verify": [],
    "exclusions_unknown": [
-    "requires an ORM"
+    "not: requires an ORM"
    ],
    "full_readme": true,
    "risks": [

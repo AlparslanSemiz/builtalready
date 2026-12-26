@@ -283,7 +283,7 @@ def test_the_reader_learns_what_the_judge_disputes():
     disputed = proof.disputed({"name": "o/x"}, conditions, said, states)
     assert disputed == [2]  # an assumption never blocks "use"
     shown = verdict.details("o/x", conditions, states, disputed)
-    assert shown["verify"] == [f"requires Docker ({disputes.NOTE})"]
+    assert shown["verify"] == [f"not: requires Docker ({disputes.NOTE})"]
     assert shown["exclusions_unknown"] == []
 
 

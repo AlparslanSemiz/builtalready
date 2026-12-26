@@ -14,7 +14,7 @@ from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
 from builtalready.core.view.render import METRIC_COLUMNS
 
-SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
+SCHEMA_VERSION = 2  # grows when a field is removed, renamed or changes its meaning
 SHOWN = FIRST_ROWS  # candidates in the short form
 PROVEN = 5  # of these, the first ones with quotes
 DESCRIPTION = 300  # characters of a description

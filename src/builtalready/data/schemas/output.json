@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "builtalready/schemas/output/1",
+  "$id": "builtalready/schemas/output/2",
   "title": "What `builtalready \"<need>\" --json` prints: one result (docs/json-output.md), in the short form: the first 10 candidates, the first 8 topics, evidence for the first 5, no long lists. `#/$defs/all` is `--json --all`; `#/$defs/in_house` and `#/$defs/in_house_all` are the lists of `--in-house`. The last part of `$id` is `schema_version`. Objects allow fields that are not listed: adding a field is compatible, so a reader must ignore what it does not know. A value that is not known is `?` or the field is missing; each field says which, and where `--all` keeps an empty value (`\"\"`, null) that the short form leaves out",
   "$ref": "#/$defs/result",
   "properties": {
@@ -35,7 +35,7 @@
         "model"
       ],
       "properties": {
-        "schema_version": {"const": 1, "description": "version of this format; the last part of the schema's `$id`"},
+        "schema_version": {"const": 2, "description": "version of this format; the last part of the schema's `$id`"},
         "query": {"type": "string", "description": "what was searched"},
         "candidates": {
           "type": "array",
@@ -236,9 +236,10 @@
     },
     "evidence": {
       "type": "object",
-      "required": ["condition", "state", "quote", "source"],
+      "required": ["condition", "kind", "state", "quote", "source"],
       "properties": {
-        "condition": {"type": "string"},
+        "condition": {"type": "string", "description": "an exclusion starts with `not: `, so `met` always means that the tool does what was asked"},
+        "kind": {"enum": ["job", "must", "must_not"]},
         "state": {"enum": ["met", "violated", "suspect", "conflict"]},
         "quote": {"type": "string", "maxLength": 240, "description": "empty when `source` is `github`"},
         "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github"]}

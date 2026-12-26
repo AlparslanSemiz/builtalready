@@ -4,13 +4,18 @@
 kept, so that nobody has to trust a label. Sources: `readme`, `description`, `homepage or list`,
 `documentation` (quotes), `github` (language, license or topics; no quote)."""
 
-from typing import Any
+from typing import Any, cast
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, github_facts, judging
 from builtalready.core.judgment.evidence import State, States
-from builtalready.core.need.spec_rules import Condition
-from builtalready.core.output_types import EVIDENCE_STATES, Evidence, EvidenceSource
+from builtalready.core.need.spec_rules import Condition, shown
+from builtalready.core.output_types import (
+    EVIDENCE_STATES,
+    Evidence,
+    EvidenceKind,
+    EvidenceSource,
+)
 from builtalready.core.safe_text import free_text
 
 SOURCES: dict[str, EvidenceSource] = {
@@ -28,8 +33,8 @@ def of(
     checks: list[dict[str, Any]],
     states: States,
 ) -> list[Evidence]:
-    """One entry {condition, state, quote, source} per condition that is not unknown (a state
-    of `EVIDENCE_STATES`)."""
+    """One entry per condition that is not unknown (a state of `EVIDENCE_STATES`). An exclusion
+    reads "not: …" (`spec_rules.shown`), so "met" says the same for every kind."""
     data = judging.candidate_data(candidate)
     entries: list[Evidence] = []
     for i, condition in enumerate(conditions, 1):
@@ -39,7 +44,13 @@ def of(
         found = None if github_facts.by_field(candidate, condition) else _source(quotes, data)
         quote, source = found or ("", "github")
         entries.append(
-            {"condition": condition["text"], "state": state, "quote": quote, "source": source}
+            {
+                "condition": shown(condition),
+                "kind": cast("EvidenceKind", condition["kind"]),
+                "state": state,
+                "quote": quote,
+                "source": source,
+            }
         )
     return entries
 
@@ -68,7 +79,7 @@ def _source(quotes: list[str], data: dict[str, Any]) -> tuple[str, EvidenceSourc
 def merge(
     first: list[Evidence], second: list[Evidence], states: dict[str, State]
 ) -> list[Evidence]:
-    """The entries after a second look, in the order of `states` (condition text -> final state):
+    """The entries after a second look, in the order of `states` (shown condition -> final state):
     the second look's entry if it gave the final state, else the first one; both if they
     contradict each other (`evidence.CONFLICT`)."""
     looks = [{entry["condition"]: entry for entry in look} for look in (second, first)]
