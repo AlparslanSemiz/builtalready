@@ -5,12 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
 ### Security
 - Private repositories that your `gh` login can see are never candidates. Before, GitHub could return one in a search, and its
   name went to ecosyste.ms and, with a model, into the prompt.
 - Codex starts without your own configuration, so the judge cannot reach your MCP servers, and an answer is dropped if a tool ran.
   A model or provider set in your Codex configuration is no longer used here.
 - Behind a proxy, links from READMEs to names of your own network are not opened either.
+- The files of a release carry a signed proof of the workflow run that built them (`gh attestation verify`).
 
 ### Fixed
 - **JSON `schema_version` 2:** an exclusion that a tool keeps no longer reads like its opposite. For "must not be GPL" an MIT tool
@@ -679,7 +682,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/AlparslanSemiz/builtalready/compare/v0.11.0...v0.11.1

@@ -57,7 +57,8 @@ builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
 
-Only the first line is needed. It installs the newest state of `main`; for a fixed version add `@v0.13.0` to the address. To try it without installing:
+Only the first line is needed. It installs the newest state of `main`; for a fixed version add
+`@v0.13.0` to the address. To try it without installing:
 `uvx --from git+https://github.com/AlparslanSemiz/builtalready builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
@@ -76,7 +77,8 @@ With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+ht
 `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
 and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
-builtalready works without any of them and says what is missing. It never needs an API key and calls no paid service;
+builtalready works without any of them and says what is missing, but a login to Codex or Claude makes a clear difference: without a
+model, describe the need in a few keywords rather than in a sentence (see [how good it is](#how-good-is-it)). It never needs an API key and calls no paid service;
 models run only through the official CLIs you are already logged in to.
 
 ## Use

@@ -65,3 +65,6 @@ Every measurement, with its date, its limits and what was decided from it, is in
 
 `src/builtalready/data/golden_queries.toml` (run with `builtalready --golden`) and `exams/development.toml` were used for
 tuning. They protect against regressions; they do not show how good the tool is on new questions.
+
+The sealed sets are not in the repository, so nobody outside can repeat those numbers exactly. What you can do is write
+your own questions in the format of `exams/development.toml` and run them the same way.

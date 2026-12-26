@@ -5,6 +5,9 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes.
 
+The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
+`gh attestation verify <file> --repo AlparslanSemiz/builtalready`.
+
 ## What builtalready does on your machine
 
 - It writes to its cache directory (`builtalready status` shows it), and elsewhere only when you name a file
