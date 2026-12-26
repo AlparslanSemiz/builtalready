@@ -3,7 +3,8 @@
 A candidate from a local file may be gone or renamed, so it is read on GitHub before it takes a
 place in the list: a 404 drops it, a new name replaces the old one."""
 
-from builtalready.core.candidate_rows import Candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
 from builtalready.sources import enrich
 
 
@@ -25,7 +26,9 @@ class Verification:
         drops without being examined."""
         remaining = max(0, self.limit - len(self.result))
         examined = {candidate["name"].lower(): candidate for candidate in candidates[:remaining]}
-        live = {old: candidate | {"stars": "?"} for old, candidate in examined.items()}
+        live: dict[str, Candidate] = {
+            old: {**candidate, "stars": "?"} for old, candidate in examined.items()
+        }
         self.result |= dict.fromkeys((candidate["name"].lower() for candidate in candidates), None)
         self.absent += enrich.enrich_all(live, self.notes)
         for old, candidate in live.items():

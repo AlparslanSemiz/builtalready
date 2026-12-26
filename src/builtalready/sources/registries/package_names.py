@@ -12,6 +12,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from builtalready.core import candidate_rows, releases
+from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.texts import package_records
@@ -29,7 +30,7 @@ DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to 
 }
 
 
-def add(candidates: Sequence[candidate_rows.Candidate], unavailable: dict[str, str]) -> None:
+def add(candidates: Sequence[Candidate], unavailable: dict[str, str]) -> None:
     """Write `packages` to the first `CHECKED` candidates; their confirmed package also renews
     the release date, known vulnerabilities and downloads. Their container images are found at
     the same time (`container_images`); the packages are written without waiting for them. A read
@@ -65,7 +66,7 @@ def add(candidates: Sequence[candidate_rows.Candidate], unavailable: dict[str, s
 
 
 def _write(
-    chosen: list[candidate_rows.Candidate],
+    chosen: list[Candidate],
     answers: list[Future[list[Package]]],
     brewed: dict[str, Package],
     unavailable: dict[str, str],
@@ -82,7 +83,7 @@ def _write(
 
 
 def _images(
-    pool: ThreadPoolExecutor, chosen: list[candidate_rows.Candidate], readmes: Future[None]
+    pool: ThreadPoolExecutor, chosen: list[Candidate], readmes: Future[None]
 ) -> Future[dict[str, str]]:
     """Start the image step at once, next to the package names: compose files in their own
     batch, READMEs once the prefetch has put them into the run memory."""
@@ -111,7 +112,7 @@ def built_from() -> dict[str, list[str]]:
     return formulas
 
 
-def _registered(candidate: candidate_rows.Candidate, manifests: dict[str, str]) -> list[Package]:
+def _registered(candidate: Candidate, manifests: dict[str, str]) -> list[Package]:
     """One package per ecosystem that the repository states and its registry confirms; without
     any, the best package that claims the repository (`_claimed`)."""
     confirmed = _confirmed(candidate, manifests)
@@ -125,7 +126,7 @@ def _registered(candidate: candidate_rows.Candidate, manifests: dict[str, str]) 
 
 
 def _confirmed(
-    candidate: candidate_rows.Candidate, manifests: dict[str, str]
+    candidate: Candidate, manifests: dict[str, str]
 ) -> dict[str, tuple[Stated, dict[str, Any]]]:
     """Ecosystem → the first stated package that its registry confirms, with its record (empty
     for a module path of the repository). A read error counts only if nothing is confirmed."""
@@ -167,7 +168,7 @@ def _moved(item: Stated, record: dict[str, Any], repo: str) -> bool:
         return False
 
 
-def _claimed(candidate: candidate_rows.Candidate) -> list[Package]:
+def _claimed(candidate: Candidate) -> list[Package]:
     """The package that claims the repository: one with a likely name (`ownership.likely_names`),
     else the most downloaded one. It counts as confirmed only if its origin is signed."""
     system = candidate.get("ecosystem") or ecosystems.SYSTEMS.get(candidate.get("language") or "")
@@ -189,7 +190,7 @@ def _claimed(candidate: candidate_rows.Candidate) -> list[Package]:
     return []
 
 
-def _known_name(candidate: candidate_rows.Candidate) -> str | None:
+def _known_name(candidate: Candidate) -> str | None:
     """The name of the package that the candidate already has facts of, if any."""
     return (candidate.get("package") or (None,))[0]
 
@@ -216,7 +217,7 @@ def _origin(record: dict[str, Any], repo: str) -> bool | None:
     return None
 
 
-def _warnings(candidate: candidate_rows.Candidate, record: dict[str, Any]) -> None:
+def _warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     """Ids of the known vulnerabilities in this version (deps.dev, from OSV), and whether the
     registry has retired the version or discontinued the package (`status`)."""
     candidate["advisories"] = [entry["id"] for entry in record.get("advisoryKeys") or []]
@@ -224,7 +225,7 @@ def _warnings(candidate: candidate_rows.Candidate, record: dict[str, Any]) -> No
         candidate["package_status"] = status
 
 
-def _renew(candidate: candidate_rows.Candidate, item: Stated, record: dict[str, Any]) -> None:
+def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     """Facts of the confirmed package. The downloads are asked only if the known ones are missing
     or belong to another package of the repository; the larger number stays."""
     if record:

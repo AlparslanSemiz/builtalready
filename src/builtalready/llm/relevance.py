@@ -18,6 +18,7 @@ from datetime import date
 from typing import Any
 
 from builtalready.core import quality
+from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Match
 from builtalready.core.selection.use_order import HELPFUL
 from builtalready.llm import calls, routing
@@ -46,7 +47,7 @@ def is_enabled() -> bool:
     return os.environ.get("BUILTALREADY_RELEVANCE") != "0"
 
 
-def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
+def build_prompt(need: str, candidates: list[Candidate]) -> str:
     """The question with numbered candidates; the fence is a hash of the data."""
     rows = [
         {
@@ -61,7 +62,7 @@ def build_prompt(need: str, candidates: list[dict[str, Any]]) -> str:
     return PROMPT.format(need=need, fence=fence, data=data)
 
 
-def pool(result: dict[str, Any]) -> list[dict[str, Any]]:
+def pool(result: dict[str, Any]) -> list[Candidate]:
     """The first `CHECKED` candidates, then in list order those of the extra channels
     (`channel_pool`) and those that the channels found for the other queries of the run
     (`channel_others`): each once, at most `EXTRA`."""
@@ -86,7 +87,7 @@ def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) ->
     helpful = _helpful(result, pool(result), ask)
     if helpful is None:
         return
-    helpful.sort(key=lambda tool: (tool["match"] == "part", quality.is_neglected(tool, today)))
+    helpful.sort(key=lambda tool: (tool.get("match") == "part", quality.is_neglected(tool, today)))
     result["candidates"] = [
         *helpful,
         *(candidate for candidate in result["candidates"] if candidate.get("match") not in HELPFUL),
@@ -94,8 +95,8 @@ def sort(result: dict[str, Any], today: date, ask: calls.Asker | None = None) ->
 
 
 def screen(
-    result: dict[str, Any], candidates: list[dict[str, Any]], ask: calls.Asker | None = None
-) -> list[dict[str, Any]]:
+    result: dict[str, Any], candidates: list[Candidate], ask: calls.Asker | None = None
+) -> list[Candidate]:
     """The candidates worth a look at their README (deep search): those that help, at most
     `JUDGED_MAX`, then others in list order up to `JUDGED_MIN`. Without an answer the first ones
     (`UNSCREENED_MAX`)."""
@@ -103,13 +104,13 @@ def screen(
     if helpful is None:
         return candidates[:UNSCREENED_MAX]
     chosen = helpful[:JUDGED_MAX]
-    others = [candidate for candidate in candidates if candidate["match"] == "no"]
+    others = [candidate for candidate in candidates if candidate.get("match") == "no"]
     return [*chosen, *others[: max(0, JUDGED_MIN - len(chosen))]]
 
 
 def _helpful(
-    result: dict[str, Any], checked: list[dict[str, Any]], ask: calls.Asker | None
-) -> list[dict[str, Any]] | None:
+    result: dict[str, Any], checked: list[Candidate], ask: calls.Asker | None
+) -> list[Candidate] | None:
     """Ask about the candidates and write their `match`; those that help, best first, or None if
     the check is off or got no answer."""
     if not is_enabled() or len(checked) < 2:

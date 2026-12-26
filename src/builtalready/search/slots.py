@@ -18,7 +18,8 @@ import contextlib
 from collections.abc import Sequence
 from typing import Any, Literal, NamedTuple
 
-from builtalready.core.candidate_rows import Candidate, empty_candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import empty_candidate, is_repo
 from builtalready.core.texts import hub_text
 from builtalready.infra.net import NotApplicable
 from builtalready.search import channels, prescan
@@ -115,7 +116,7 @@ def prepare(
 def _tagged(found: prescan.Lists) -> prescan.Lists:
     """Channel candidates carry `extra_channel` (see the module text)."""
     return {
-        channel: [candidate | {"extra_channel": True} for candidate in channel_list]
+        channel: [{**candidate, "extra_channel": True} for candidate in channel_list]
         for channel, channel_list in found.items()
     }
 
@@ -234,10 +235,8 @@ def add_neighbors(result: dict[str, Any]) -> None:
             for repo in repos[:NEIGHBORS_PER]:
                 listed.add(repo)
                 label = f"hub neighbor: {leading['name']}"[:90]
-                added.append(
-                    empty_candidate(repo, f"https://github.com/{repo}")
-                    | {"sources": [label], "extra_channel": True}
-                )
+                empty = empty_candidate(repo, f"https://github.com/{repo}")
+                added.append({**empty, "sources": [label], "extra_channel": True})
     except NotApplicable:
         return
     verification = Verification(len(added))

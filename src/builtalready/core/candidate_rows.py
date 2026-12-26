@@ -8,9 +8,9 @@ from collections.abc import Callable, Iterable
 from typing import Any, TypeGuard
 
 from builtalready.core import releases
+from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.word_match import matched, words
 
-Candidate = dict[str, Any]  # a candidate row; its fields depend on the sources (JSON-like)
 RepoResolver = Callable[[object], str | None]  # address → GitHub `owner/name` (from the I/O layer)
 LIST_MAX = 6
 DESCRIPTION_MAX = 350  # GitHub's limit for a repository description; other sources get the same
@@ -51,11 +51,12 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     description = _typed(repo.get("description"), str, "")
     stars = repo.get("stargazers_count")
     link = repo.get("html_url")
-    url = link if str(link).startswith("https://github.com/") else f"https://github.com/{name}"
+    if not (isinstance(link, str) and link.startswith("https://github.com/")):
+        link = f"https://github.com/{name}"
     license_info = _typed(repo.get("license"), dict, {})
     return {
         "name": name,
-        "url": url,
+        "url": link,
         "stars": stars if isinstance(stars, int) and not isinstance(stars, bool) else "?",
         "last_push": _day_text(repo.get("pushed_at")),
         "created": _day_text(repo.get("created_at")),
@@ -110,7 +111,19 @@ def repo_list(found: object) -> tuple[list[tuple[int, Candidate]], int]:
 
 def empty_candidate(name: str, link: str) -> Candidate:
     """Build an empty candidate row with unknown (`?`) metrics."""
-    return {"name": name, "url": link, **dict.fromkeys(METRICS, "?"), "sources": []}
+    return {
+        "name": name,
+        "url": link,
+        "stars": "?",
+        "last_push": "?",
+        "last_release": "?",
+        "license": "?",
+        "usage": "?",
+        "open_issues": "?",
+        "owner": "?",
+        "scorecard": "?",
+        "sources": [],
+    }
 
 
 def candidate_from_link(title: str, link: str) -> Candidate:
@@ -137,8 +150,10 @@ def search_list(text: str, query: str) -> list[Candidate]:
             scored.append((in_title * 2 + in_row, title, link, description))
     scored.sort(key=lambda entry: -entry[0])
     return [
-        candidate_from_link(title, link)
-        | {"description": description.strip(" -\u2013\u2014:") or "?"}
+        {
+            **candidate_from_link(title, link),
+            "description": description.strip(" -\u2013\u2014:") or "?",
+        }
         for _, title, link, description in scored[:LIST_MAX]
     ]
 
@@ -146,21 +161,23 @@ def search_list(text: str, query: str) -> list[Candidate]:
 def merge_texts(kept: Candidate, other: Candidate) -> None:
     """Add another source's text (for relevance: "tmux source code" + "Terminal multiplexer") and
     merge the package manager lists."""
-    if other.get("text") and other["text"] not in (kept.get("text") or ""):
-        kept["text"] = f"{kept.get('text') or ''} {other['text']}".strip()
+    if (text := other.get("text")) and text not in (kept.get("text") or ""):
+        kept["text"] = f"{kept.get('text') or ''} {text}".strip()
     for package in other.get("packaged_in", []):
-        if package not in kept.setdefault("packaged_in", []):
-            kept["packaged_in"].append(package)
+        packaged_in = kept.setdefault("packaged_in", [])
+        if package not in packaged_in:
+            packaged_in.append(package)
 
 
 def fill(kept: Candidate, other: Candidate) -> None:
     """Replace "?" or None with known values from the same candidate's row in another source;
     GitHub's release date of the other row follows the release rule (`releases.from_github`)."""
+    row = by_name(kept)
     for field, value in other.items():
         if field == "github_release":
             releases.from_github(kept, value)
-        elif kept.get(field, "?") in ("?", None) and value not in ("?", None):
-            kept[field] = value
+        elif row.get(field, "?") in ("?", None) and value not in ("?", None):
+            row[field] = value
 
 
 def add_candidates(candidates: dict[str, Candidate], new: Iterable[Candidate], source: str) -> None:

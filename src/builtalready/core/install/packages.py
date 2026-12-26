@@ -18,6 +18,7 @@ import re
 import urllib.parse
 
 from builtalready.core import candidate_rows, word_match
+from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
 from builtalready.core.selection import ranking
@@ -144,7 +145,7 @@ def search_local(
     return found[:max_]
 
 
-def brew_candidate(record: list, rank: int) -> dict:
+def brew_candidate(record: list, rank: int) -> Candidate:
     """Build a candidate from a local search record: named by its GitHub repository if any (so it
     merges), else by the formula page. Installs are usage evidence (`brew_installs`)."""
     name, description, repo, installs, kind = record[:5]
@@ -153,7 +154,8 @@ def brew_candidate(record: list, rank: int) -> dict:
     candidate = candidate_rows.empty_candidate(
         *((repo, f"https://github.com/{repo}") if repo else (short, page))
     )
-    return candidate | {
+    return {
+        **candidate,
         "text": f"{short} {description[: candidate_rows.DESCRIPTION_MAX]}",
         "brew_installs": installs,
         "description": description or "?",
@@ -162,16 +164,16 @@ def brew_candidate(record: list, rank: int) -> dict:
     }
 
 
-def _formulas_of(candidates: list[dict], built: dict[str, list[str]]) -> dict[str, dict]:
+def _formulas_of(candidates: list[Candidate], built: dict[str, list[str]]) -> dict[str, Candidate]:
     """Formula name (lower case) → the first repository row that installs with it: by the
     Homebrew package it has, or by a confirmed package that formulas are built from (`built`:
     `npm:likec4` → formula names, most installed first). Such a row without a Homebrew package
     gets the most installed one."""
-    owners: dict[str, dict] = {}
+    owners: dict[str, Candidate] = {}
     for row in candidates:
-        if not candidate_rows.is_repo(row["name"]) or not row.get("packages"):
+        found = row.get("packages")
+        if not candidate_rows.is_repo(row["name"]) or not found:
             continue
-        found = row["packages"]
         names = [str(p["name"]) for p in found if p["manager"] == "brew" and p["confirmed_by"]]
         keys = [
             f"{p['manager']}:{ownership.normal(p['manager'], p['name'])}"
@@ -187,9 +189,9 @@ def _formulas_of(candidates: list[dict], built: dict[str, list[str]]) -> dict[st
     return owners
 
 
-def _npm_pages(candidates: list[dict]) -> dict[str, dict]:
+def _npm_pages(candidates: list[Candidate]) -> dict[str, Candidate]:
     """Address of an npm package page → the first repository row with that confirmed package."""
-    pages: dict[str, dict] = {}
+    pages: dict[str, Candidate] = {}
     for row in candidates:
         for package in row.get("packages") or [] if candidate_rows.is_repo(row["name"]) else []:
             if package["manager"] == "npm" and package["confirmed_by"]:
@@ -197,7 +199,7 @@ def _npm_pages(candidates: list[dict]) -> dict[str, dict]:
     return pages
 
 
-def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
+def one_row(candidates: list[Candidate], built: dict[str, list[str]]) -> list[Candidate]:
     """One row per tool: the row of a formula that a repository row installs with
     (`_formulas_of`) and the row of its confirmed npm package leave, and that row takes their
     facts (`_take_over`) and keeps its own place, also when the other row stood before it.
@@ -215,30 +217,31 @@ def one_row(candidates: list[dict], built: dict[str, list[str]]) -> list[dict]:
     return kept
 
 
-def _take_over(owner: dict, row: dict) -> None:
+def _take_over(owner: Candidate, row: Candidate) -> None:
     """Give the repository row the facts, texts and sources of the row that leaves."""
-    facts = row
+    facts: Candidate = row
     if row.get("url", "").startswith(BREW):  # the installs of the formula that is shown
-        shown = next(p["name"] for p in owner["packages"] if p["manager"] in ownership.HOMEBREW)
+        installs = owner.get("packages", [])
+        shown = next(p["name"] for p in installs if p["manager"] in ownership.HOMEBREW)
         if row["name"].lower() != str(shown).lower():
-            facts = row | {"brew_installs": None}
+            facts = {**row, "brew_installs": None}
     candidate_rows.fill(owner, facts)
     candidate_rows.merge_texts(owner, row)
     owner["sources"] += [source for source in row["sources"] if source not in owner["sources"]]
 
 
-def advisory_note(candidate: dict) -> list[str]:
+def advisory_note(candidate: Candidate) -> list[str]:
     """Return the warning about known vulnerabilities in the latest release, if there are any."""
     count = len(candidate.get("advisories") or [])
     plural = "y" if count == 1 else "ies"
     return [f"{count} known vulnerabilit{plural} in the latest release"] if count else []
 
 
-def package_note(candidate: dict) -> list[str]:
+def package_note(candidate: Candidate) -> list[str]:
     """Return positive evidence for the quality notes: which package manager and how many
     installs ("brew formula: 72.620 installs/30 days"); empty if not packaged."""
-    if not candidate.get("packaged_in"):
+    if not (packaged_in := candidate.get("packaged_in")):
         return []
     installs = candidate.get("brew_installs")
     count = f": {installs:,} installs/30 days" if installs else ""
-    return [f"{', '.join(candidate['packaged_in'])}{count}"]
+    return [f"{', '.join(packaged_in)}{count}"]

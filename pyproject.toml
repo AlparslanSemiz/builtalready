@@ -106,11 +106,18 @@ typeCheckingMode = "standard"
 pythonVersion = "3.12"
 include = ["src", "tests"]
 
+# Tests build candidate rows with only the fields under test (`core/candidate.py`)
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = [".", "src"]
+reportArgumentType = false
+reportTypedDictNotRequiredAccess = false
+
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-# TypedDict fields are read by string keys; a test keeps them equal to the published schema
-exclude = ["src/builtalready/core/output_types.py"]
+# TypedDict fields are read by string keys (a test keeps output_types equal to the schema)
+exclude = ["src/builtalready/core/candidate.py", "src/builtalready/core/output_types.py"]
 ignore_decorators = ["@pytest.fixture*", "@server.tool*"]
 ignore_names = ["handle_*", "https_open", "pytest_*", "response_class"]  # called by the framework
 

@@ -20,7 +20,7 @@ from concurrent.futures import Future
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import judging
 from builtalready.core.selection import ranking, small_tool_score
 from builtalready.infra import concurrency
@@ -123,7 +123,7 @@ def select(
                 taken += 1
     ranked = sorted(selected.values(), key=lambda pair: -len(pair[1]))  # stable sort
     return [
-        candidate | {"sources": [*candidate["sources"], f"{LABEL}: {', '.join(channel_names)}"]}
+        {**candidate, "sources": [*candidate["sources"], f"{LABEL}: {', '.join(channel_names)}"]}
         for candidate, channel_names in ranked
     ]
 
@@ -137,7 +137,7 @@ def place(in_order: list[Candidate], slot: list[Candidate]) -> list[Candidate]:
     for candidate in slot:
         found = below.get(candidate["name"].lower())
         moved.append(
-            found | {"sources": [*found["sources"], candidate["sources"][-1]]}
+            {**found, "sources": [*found["sources"], candidate["sources"][-1]]}
             if found
             else candidate
         )
@@ -166,7 +166,7 @@ def into_pool(
     extras = _new_to_pool(lists, share, in_pool)[:most]
     more = _from_others(others, main, in_pool)[: most - len(extras)]
     result["candidates"] += [
-        candidate | {"sources": [*candidate["sources"], LABEL]}
+        {**candidate, "sources": [*candidate["sources"], LABEL]}
         for candidate in [*extras, *more]
         if candidate["name"].lower() not in listed
     ]

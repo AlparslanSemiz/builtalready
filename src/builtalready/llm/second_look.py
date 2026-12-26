@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 from builtalready.core import quality
+from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
 from builtalready.core.need import spec_rules
 from builtalready.infra import errors
@@ -74,16 +75,16 @@ def run(
 
 
 def _with_full_text(
-    selected: list[dict[str, Any]], asked: list[spec_rules.Condition]
-) -> list[dict[str, Any]]:
+    selected: list[Candidate], asked: list[spec_rules.Condition]
+) -> list[Candidate]:
     """Copies of the candidates with what the judge reads this time: the parts of the full README
     and of the documentation around the words of the asked conditions."""
     terms = {word for condition in asked for word in evidence.meaningful(condition["text"])}
     readmes = {candidate["name"]: full_readme(candidate) for candidate in selected}
     docs = extra_evidence.documentation(selected, readmes)
     return [
-        candidate
-        | {
+        {
+            **candidate,
             "docs": judging.focused_text(
                 docs.get(candidate["name"], ""), terms, judging.DOCS_MAX, judging.DOCS_HEAD
             ),
@@ -95,8 +96,8 @@ def _with_full_text(
 
 
 def _take_answer(
-    original: dict[str, Any],
-    read: tuple[dict[str, Any], dict[str, Any]],
+    original: Candidate,
+    read: tuple[Candidate, dict[str, Any]],
     asked: Asked,
     judgment: verdict.Judgment,
 ) -> int:
@@ -130,10 +131,10 @@ def _take_answer(
 
 
 def _selection(
-    candidates: list[dict[str, Any]],
+    candidates: list[Candidate],
     conditions: list[spec_rules.Condition],
     judgment: verdict.Judgment,
-) -> tuple[list[dict[str, Any]], list[int]]:
+) -> tuple[list[Candidate], list[int]]:
     """(candidates for the second look, condition numbers to ask): the first `FIT_AUDIT` "fit"
     candidates with all conditions (no "use" without reading the whole README), then candidates
     with an open condition, well-used ones first; at most `CANDIDATES`."""
@@ -168,7 +169,7 @@ def _selection(
 
 
 def _merge(
-    candidate: dict[str, Any],
+    candidate: Candidate,
     checks: list[dict[str, Any]],
     asked: Asked,
     states: dict[int, str],
@@ -177,7 +178,7 @@ def _merge(
     has by this look alone and how many the look proved."""
     numbers, conditions, _ = asked
     # the first look used the topics; what they did not prove there, the judge had denied
-    fresh = judging.proven(candidate | {"topics": []}, conditions, checks)
+    fresh = judging.proven({**candidate, "topics": []}, conditions, checks)
     weak = _overruled(candidate, conditions, checks)
     proven = 0
     for i, new in fresh.items():
@@ -197,7 +198,7 @@ def _still_disputed(
 
 
 def _overruled(
-    candidate: dict[str, Any], asked: list[spec_rules.Condition], checks: list[dict[str, Any]]
+    candidate: Candidate, asked: list[spec_rules.Condition], checks: list[dict[str, Any]]
 ) -> set[int]:
     """The numbers of the conditions that only GitHub's topics met in the first look and that the
     judge now calls violated: weaker evidence does not stand against it."""
@@ -219,7 +220,7 @@ def _merged_state(first: str, new: str, condition_no: int) -> str:
     return evidence.CONFLICT if (first, new) == ("met", "violated") and condition_no > 1 else first
 
 
-def full_readme(candidate: dict[str, Any]) -> str:
+def full_readme(candidate: Candidate) -> str:
     """The candidate's full README (read once per run); the first-look intro if unreadable."""
     try:
         return remote_search.read_github(f"repos/{candidate['name']}/readme", raw=True)

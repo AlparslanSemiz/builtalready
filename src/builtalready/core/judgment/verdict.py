@@ -23,7 +23,7 @@ from collections.abc import Collection
 from datetime import date
 from typing import Any, NamedTuple
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.install.packages import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
 from builtalready.core.judgment.coverage import missing_sources
@@ -252,7 +252,6 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     repository younger than `NEW` days (untested)."""
     created = as_date(candidate.get("created"))
     age = (today - created).days if created else NEW
-    padded = {"license": "?", "stars": "?"} | candidate
-    notes = quality_notes(padded, today) + advisory_note(candidate)
+    notes = quality_notes(candidate, today) + advisory_note(candidate)
     notes += [f"needs {name}" for name in heavy(readme)]
     return notes + ([f"{age}-day-old repository"] if age < NEW else [])

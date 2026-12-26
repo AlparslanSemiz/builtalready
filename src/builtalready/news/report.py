@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import NewsCandidate
 from builtalready.core.safe_text import free_text
 from builtalready.core.view.render import address_cell
 
@@ -13,7 +13,7 @@ def _link(name: str, link: str) -> str:
     return f"[{free_text(name)}]({address_cell(link)})" if link else free_text(name)
 
 
-def _row(rank: int, candidate: Candidate) -> str:
+def _row(rank: int, candidate: NewsCandidate) -> str:
     cells = [
         str(rank),
         _link(candidate["name"], candidate["url"]),
@@ -72,7 +72,7 @@ def _relevant_lines(relevant: list[dict[str, str]]) -> list[str]:
     return ["", "## Relevant to your own tools", *(lines or ["- none"])]
 
 
-def _best_lines(best: list[Candidate]) -> list[str]:
+def _best_lines(best: list[NewsCandidate]) -> list[str]:
     return [
         "",
         f"## Best {FIRST}",

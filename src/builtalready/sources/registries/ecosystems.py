@@ -14,7 +14,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from builtalready.core import candidate_rows, releases
+from builtalready.core import releases
+from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Manager
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, disk_cache, errors
@@ -60,7 +61,7 @@ def enable(directory: Path) -> None:
     STORE["dir"] = directory
 
 
-def add(candidates: Iterable[candidate_rows.Candidate], unavailable: dict[str, str]) -> None:
+def add(candidates: Iterable[Candidate], unavailable: dict[str, str]) -> None:
     """Facts for the first `CHECKED` GitHub candidates: latest release, downloads and dependents of
     the most downloaded package of their language, and the number of awesome list sections (not
     asked if `awesome` came from the local index: `slots.local_list_counts`). An error becomes a
@@ -88,7 +89,7 @@ def add(candidates: Iterable[candidate_rows.Candidate], unavailable: dict[str, s
             unavailable[f"ecosyste.ms/{place}"] = note
 
 
-def _package_facts(candidate: candidate_rows.Candidate) -> dict[str, Any] | None:
+def _package_facts(candidate: Candidate) -> dict[str, Any] | None:
     """The facts of the most downloaded package in the repository's language."""
     system = SYSTEMS.get(candidate.get("language") or "")
     if not system:
@@ -102,7 +103,7 @@ def _package_facts(candidate: candidate_rows.Candidate) -> dict[str, Any] | None
     return _remembered(f"{PACKAGES}{repo}&ecosystem={system}&{ORDER}", list, facts)
 
 
-def _awesome_count(candidate: candidate_rows.Candidate) -> int | None:
+def _awesome_count(candidate: Candidate) -> int | None:
     """The number of awesome list sections that name the repository; None if already known."""
     if "awesome" in candidate:
         return None

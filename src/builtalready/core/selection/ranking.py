@@ -14,7 +14,8 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate, fill
+from builtalready.core.candidate import Candidate, TextRow
+from builtalready.core.candidate_rows import fill
 from builtalready.core.need import language_filter
 from builtalready.core.quality import last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
@@ -129,7 +130,7 @@ def term_groups(query: str, dictionary: Dictionary) -> list[set[str]]:
     return [{term, *dictionary["synonyms"].get(term, [])} for term in terms]
 
 
-def relevance(candidate: Candidate, term_groups: Groups) -> float:
+def relevance(candidate: TextRow, term_groups: Groups) -> float:
     """Return the share of term groups found in the candidate's text (name, description, topics,
     README intro)."""
     if not term_groups:
@@ -200,8 +201,8 @@ def fuse(
 def _take_later_row(kept: Candidate, later: Candidate) -> None:
     """Add what a later list knows about the same tool: known values for "?" cells and recipes."""
     fill(kept, later)
-    if later.get("recipes"):
-        merged = [*kept.get("recipes", []), *later["recipes"]]
+    if recipes := later.get("recipes"):
+        merged = [*kept.get("recipes", []), *recipes]
         kept["recipes"] = list(dict.fromkeys(merged))
 
 

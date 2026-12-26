@@ -19,7 +19,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from builtalready.core.candidate_rows import Candidate, empty_candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import empty_candidate, is_repo
 from builtalready.core.selection import ranking
 from builtalready.core.texts import hub_text
 from builtalready.core.texts.recipe_text import github_name
@@ -194,7 +195,8 @@ def _candidate(row: _ToolRow) -> Candidate:
         candidate = empty_candidate(hub_text.visible_name(row.address), row.address)
     attribution = [row.license_] if str(row.license_).startswith("CC-BY") else []
     marks = [counted(row.hub_count, "list"), *attribution]
-    return candidate | {
+    return {
+        **candidate,
         "text": f"{row.name} {row.description} {row.section}",
         "description": row.description or "?",
         "sources": [_label(row.hub, row.section, row.stars, marks)],

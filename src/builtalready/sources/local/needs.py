@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Iterator
 
 from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
 from builtalready.core.selection import ranking
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
@@ -101,7 +102,7 @@ def _lists(
 
 def _candidate(
     connection: sqlite3.Connection, row: tuple | int, rank: int, recipe: list[str]
-) -> dict | None:
+) -> Candidate | None:
     """Candidate of the fused order, from the catalog row (`catalog_candidate`); if it came from a
     recipe list, its row is read by id. The recipe text counts for relevance and `recipes` says in
     which recipe sources it was found."""
@@ -114,7 +115,8 @@ def _candidate(
             for source, text in texts
             if source in recipe and isinstance(text, str)
         )
-        candidate |= {"text": f"{candidate['text']} {extra}".strip(), "recipes": recipe}
+        text = f"{candidate.get('text', '')} {extra}".strip()
+        candidate.update({"text": text, "recipes": recipe})
     return candidate
 
 
@@ -123,7 +125,7 @@ def search_needs(
     language: str | None,
     path: pathlib.Path | None = None,
     catalog: pathlib.Path | None = None,
-) -> list:
+) -> list[Candidate]:
     """RRF of the catalog and recipe lists: the first `CATALOG_MAX` candidates. A missing or broken
     file raises `NotApplicable`."""
     expression = fts_expression(groups)
@@ -145,7 +147,7 @@ def search_needs(
     return candidates
 
 
-def scan_catalog(query: str, notes: dict[str, str]) -> list:
+def scan_catalog(query: str, notes: dict[str, str]) -> list[Candidate]:
     """The catalog source of `pipeline.scan`: catalog + need texts. Without the need file, or if
     it is broken, the catalog alone; the reason goes to `notes` (`NOTE_KEY`). Without the catalog,
     `NotApplicable`."""
@@ -160,6 +162,6 @@ def scan_catalog(query: str, notes: dict[str, str]) -> list:
         return candidates
 
 
-def recipe_note(candidate: dict) -> list[str]:
+def recipe_note(candidate: Candidate) -> list[str]:
     """Quality note: in which recipe sources (awesome, tldr, debian) the candidate was found."""
-    return [f"need texts: {', '.join(candidate['recipes'])}"] if candidate.get("recipes") else []
+    return [f"need texts: {', '.join(recipes)}"] if (recipes := candidate.get("recipes")) else []

@@ -6,7 +6,7 @@ candidate. The order and the set of candidates do not change."""
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.install.packages import advisory_note, package_note
 from builtalready.core.quality import quality_notes
 from builtalready.core.selection.ranking import singular
@@ -95,14 +95,14 @@ def _add_notes(candidate: Candidate, today: date) -> None:
     )
     if address := forge_home.home(candidate):
         candidate["home"] = address
-    if candidate.get("moved_to"):
-        notes = [*notes, f"moved: {candidate['moved_to']}"]
+    if moved_to := candidate.get("moved_to"):
+        notes = [*notes, f"moved: {moved_to}"]
     candidate["quality_notes"] = ", ".join(notes)
 
 
 def _matching(candidate: Candidate, state: dict[str, str]) -> list[str]:
     """Keys of the candidate that are in the registry: name, link and (if it moved) new name."""
-    moved = [candidate["moved_to"].lower()] if candidate.get("moved_to") else []
+    moved = [moved_to.lower()] if (moved_to := candidate.get("moved_to")) else []
     return [
         key
         for key in (candidate["name"].lower(), registry.key(candidate["url"]), *moved)

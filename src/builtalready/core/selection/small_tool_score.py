@@ -10,7 +10,7 @@ years, is also multiplied by `OLD`; it falls behind but is not dropped. Stars on
 from collections.abc import Sequence
 from datetime import date
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.selection import ranking
 
 # content = rank weight / rank + (1 - rank weight) * relevance

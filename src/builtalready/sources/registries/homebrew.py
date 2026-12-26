@@ -11,6 +11,7 @@ import threading
 from collections.abc import Callable
 from typing import NamedTuple
 
+from builtalready.core.candidate import Candidate
 from builtalready.core.install import packages
 from builtalready.core.install.ownership import Package
 from builtalready.core.texts import github_urls
@@ -130,7 +131,7 @@ def repo_packages() -> dict[str, Package]:
     }
 
 
-def search_brew(groups: list[set[str]]) -> tuple[list[dict], str | None]:
+def search_brew(groups: list[set[str]]) -> tuple[list[Candidate], str | None]:
     """Local search in Homebrew: (candidates, cache note: stale or not writable)."""
     records, stale = brew_index()
     found = packages.search_local(records, groups)

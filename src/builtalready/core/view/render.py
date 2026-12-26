@@ -11,7 +11,8 @@ not change here."""
 
 from typing import Any
 
-from builtalready.core.candidate_rows import METRICS, Candidate
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import METRICS
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.coverage import source_note
@@ -149,11 +150,8 @@ def _link(name: str, link: str) -> str:
 def metric(candidate: Candidate, field: str) -> object:
     """Return a metric cell; usage also shows the number of hub lists ("N lists", "1 list")."""
     value = candidate.get(field, "?")
-    return (
-        f"{value} · {counted(candidate['listed_in'], 'list')}"
-        if field == "usage" and candidate.get("listed_in")
-        else value
-    )
+    lists = candidate.get("listed_in")
+    return f"{value} · {counted(lists, 'list')}" if field == "usage" and lists else value
 
 
 def _footer(result: dict[str, Any], attributions: list[str]) -> list[str]:

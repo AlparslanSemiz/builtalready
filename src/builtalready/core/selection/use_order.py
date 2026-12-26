@@ -10,7 +10,7 @@ penalty. Only the order changes; the row's own stars and usage show why it stand
 
 from datetime import date
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
@@ -57,7 +57,7 @@ def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate
     head, rest = candidates[:end], candidates[end:]
     dead = [is_dead(row, today) for row in head]
     live = [row for row, gone in zip(head, dead, strict=True) if not gone]
-    live.sort(key=lambda row: (row["match"] == "part", is_little_used(row)))
+    live.sort(key=lambda row: (row.get("match") == "part", is_little_used(row)))
     reordered = iter(live)
     return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
 

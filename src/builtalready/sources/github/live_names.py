@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
 from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
 from builtalready.core.selection import repo_gate
 from builtalready.infra import concurrency, disk_cache, errors, net
 from builtalready.infra.net import FORMAT_ERRORS, Unavailable
@@ -27,7 +28,7 @@ class Checked(NamedTuple):
     """Lower-case given names: admitted (→ candidate under today's name), missing on GitHub,
     refused by the gate (→ reason). A name in none of them was not read."""
 
-    admitted: dict[str, candidate_rows.Candidate]
+    admitted: dict[str, Candidate]
     missing: list[str]
     refused: dict[str, str]
 

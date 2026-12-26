@@ -29,10 +29,10 @@ from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Literal
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.install.image_text import Image, compose_references, parse, readme_references
 from builtalready.core.output_types import Image as Entry
-from builtalready.core.output_types import StatedIn
+from builtalready.core.output_types import ImageProof, StatedIn
 from builtalready.core.safe_text import cell, free_text
 
 SHOWN, STATED, STALE_DAYS = 3, 4, 3 * 365  # images per candidate; stated ones checked; days
@@ -40,9 +40,12 @@ COMMON = {
     "server", "app", "core", "api", "web", "cli", "client", "docker", "sdk", "lib", "ui",
     "backend", "frontend", "service", "platform", "engine", "main", "python", "node", "go",
 }  # fmt: skip
-WORDING = {"owner": "published by the GitHub owner"}
+WORDING: dict[ImageProof | None, str] = {"owner": "published by the GitHub owner"}
 Found = tuple[Image, StatedIn | Literal[""]]  # an image and where the text names it ("": not named)
-STATED_WORDING = {"readme": "named in its README", "compose": "named in its compose file"}
+STATED_WORDING: dict[StatedIn | None, str] = {
+    "readme": "named in its README",
+    "compose": "named in its compose file",
+}
 
 
 def _words(text: str) -> list[str]:
@@ -185,7 +188,8 @@ def labels(candidate: Candidate) -> list[str]:
     """Table text of the images of a candidate: `name:tag (image, <proof>)`."""
     rows = []
     for entry in candidate.get("images") or []:
-        name = free_text(entry["name"] + (f":{entry['tag']}" if entry.get("tag") else ""))
+        tag = entry.get("tag")
+        name = free_text(entry["name"] + (f":{tag}" if tag else ""))
         proof = WORDING.get(entry["confirmed_by"]) or STATED_WORDING.get(entry.get("stated_in"))
         rows.append(f"{cell(name)} (image, {proof})")
     return rows

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from builtalready.core.candidate import Candidate
 from builtalready.core.need import defaults, query_conditions, spec_rules
 from builtalready.infra import json_schema
 from builtalready.infra.net import Unavailable, read_json
@@ -215,7 +216,7 @@ def without_model(
     return result
 
 
-def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False) -> list:
+def resolve_names(names: list[str], groups: list[set[str]], loose: bool = False) -> list[Candidate]:
     """Resolve name guesses in the catalogs (`catalog_names.resolve_names`). With `loose` (spec
     on: names are "owner/name"), an "owner/name" without an exact match (moved repo, wrong owner)
     is also tried by repo name; on a clash the one that overlaps the need wins. `loose` reads the

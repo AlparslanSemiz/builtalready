@@ -3,6 +3,7 @@
 import math
 import re
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -393,9 +394,9 @@ def test_github_link_that_is_not_a_repository_is_no_hn_candidate(link):
 
 
 def _a(
-    name: str, push: str = "2026-12-01", stars: int = 30, **extra: object
-) -> candidate_rows.Candidate:
-    return {"name": name, "stars": stars, "last_push": push, "last_release": "?"} | extra
+    name: str, push: str = "2026-12-01", stars: int = 30, **extra: Any
+) -> Any:  # a partial candidate row
+    return {"name": name, "stars": stars, "last_push": push, "last_release": "?", **extra}
 
 
 def test_dead_means_old_and_unused_or_archived_not_finished_and_used():

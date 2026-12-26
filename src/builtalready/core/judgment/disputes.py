@@ -10,6 +10,7 @@ condition alone."""
 
 from typing import Any
 
+from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import evidence, github_facts
 from builtalready.core.need.spec_rules import Condition
 
@@ -35,7 +36,7 @@ def claims(
 
 
 def unresolved(
-    candidate: dict[str, Any],
+    candidate: Candidate,
     conditions: list[Condition],
     said: dict[int, str],
     states: dict[int, str],

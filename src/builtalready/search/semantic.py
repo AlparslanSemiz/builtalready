@@ -10,7 +10,8 @@ index."""
 import contextlib
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
 from builtalready.core.need import query_conditions
 from builtalready.core.selection import ranking
 from builtalready.infra.net import NotApplicable
@@ -56,7 +57,8 @@ def fuse(result: dict[str, Any], query: str) -> None:
 
 
 def _labelled(candidate: Candidate, channel: str) -> Candidate:
-    return candidate | {
+    return {
+        **candidate,
         "sources": [*candidate["sources"], f"{channels.LABEL}: {channel}"],
         "extra_channel": True,
     }

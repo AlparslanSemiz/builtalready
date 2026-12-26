@@ -19,7 +19,7 @@ import re
 from collections.abc import Collection, Sequence
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import disputes, evidence, github_facts
 from builtalready.core.need.spec_rules import Condition, Spec
 from builtalready.core.safe_text import well_formed
@@ -85,7 +85,7 @@ def candidate_data(candidate: Candidate) -> dict[str, Any]:
         "language": str(candidate.get("language") or ""),
         "readme": str(readme)[: readme_max + LIMIT_MAX],
         **({"homepage_and_lists": extra} if extra else {}),
-        **({"docs": candidate["docs"][:DOCS_MAX]} if candidate.get("docs") else {}),
+        **({"docs": docs[:DOCS_MAX]} if (docs := candidate.get("docs")) else {}),
     }
     return {key: well_formed(text) if isinstance(text, str) else text for key, text in data.items()}
 

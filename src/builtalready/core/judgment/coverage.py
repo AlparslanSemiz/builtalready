@@ -7,7 +7,7 @@ queries."""
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.safe_text import cell, sanitize
 
 STATE = {"passed": "passed", "missed": "✗ missed", "unmeasured": "? unmeasured"}

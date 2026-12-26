@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import NewsCandidate, NewsRepository
 from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.infra import concurrency, disk_cache, errors, net, paths
 from builtalready.infra.net import Unavailable, read_json
@@ -80,15 +80,15 @@ def measure(names: list[str]) -> dict[str, dict | None]:
 
 def _candidates(
     read: dict[str, feeds.FeedResult | str], today: date
-) -> tuple[list[Candidate], Counter, int]:
+) -> tuple[list[NewsCandidate], Counter, int]:
     """Candidates that were measured, merged (by new name) and not rejected; counts of the
     rejection reasons (also per source as `source:reason`); number of repositories that could not
     be measured."""
     listed = _listed(read)
     metric = measure([repo["name"] for repo in listed.values()])
     rejected: Counter[str] = Counter()
-    merged = _merged(listed, metric, rejected)
-    remaining = _accepted(merged, today, rejected)
+    merged, named_by = _merged(listed, metric, rejected)
+    remaining = _accepted(merged, named_by, today, rejected)
     return remaining, rejected, sum(repo not in metric for repo in listed)
 
 
@@ -106,30 +106,37 @@ def _listed(read: dict[str, feeds.FeedResult | str]) -> dict[str, dict[str, Any]
 
 def _merged(
     listed: dict[str, dict[str, Any]], metric: dict[str, dict | None], rejected: Counter
-) -> dict[str, Candidate]:
+) -> tuple[dict[str, NewsRepository], dict[str, set[str]]]:
     """Candidates of the measured repositories, by their current name: two listed names of a
-    renamed repository become one. A repository that GitHub does not have counts as rejected."""
-    merged: dict[str, Candidate] = {}
+    renamed repository become one, and the second result holds the sources that named each. A
+    repository that GitHub does not have counts as rejected."""
+    merged: dict[str, NewsRepository] = {}
+    named_by: dict[str, set[str]] = {}
     for key, repo in listed.items():
         try:
             candidate = rules.candidate(node) if (node := metric.get(key)) else None
         except (ValueError, *errors.ERRORS):
             candidate = None
         if candidate is not None:
-            entry = merged.setdefault(candidate["name"].lower(), candidate | {"sources": set()})
-            entry["sources"] |= repo["sources"]
+            merged.setdefault(candidate["name"].lower(), candidate)
+            named_by.setdefault(candidate["name"].lower(), set()).update(repo["sources"])
         elif key in metric:
             _reject(rejected, "not on GitHub", repo["sources"])
-    return merged
+    return merged, named_by
 
 
-def _accepted(merged: dict[str, Candidate], today: date, rejected: Counter) -> list[Candidate]:
+def _accepted(
+    merged: dict[str, NewsRepository],
+    named_by: dict[str, set[str]],
+    today: date,
+    rejected: Counter,
+) -> list[NewsCandidate]:
     remaining = []
-    for candidate in merged.values():
+    for key, candidate in merged.items():
         if reason := rules.reason_of(candidate, today):
-            _reject(rejected, reason, candidate["sources"])
+            _reject(rejected, reason, named_by[key])
         else:
-            remaining.append(candidate | {"sources": sorted(candidate["sources"])})
+            remaining.append({**candidate, "sources": sorted(named_by[key])})
     return remaining
 
 

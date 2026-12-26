@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.releases import latest
 
 # notes that say who packages or describes a tool (`packages.package_note`, `needs.recipe_note`);
@@ -21,10 +21,8 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
     retired latest version (Hex) or a discontinued package (pub.dev)."""
     last = last_date(candidate)
     stars = candidate.get("stars")
-    sign_of_use = any(
-        isinstance(candidate.get(field), int) and candidate[field] > 0
-        for field in ("monthly_downloads", "dependents", "awesome", "brew_installs")
-    )
+    uses = ("monthly_downloads", "dependents", "awesome", "brew_installs")
+    sign_of_use = any(isinstance(count, int) and count > 0 for count in map(candidate.get, uses))
     checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
@@ -63,7 +61,7 @@ def is_neglected(candidate: Candidate, today: date) -> bool:
 def is_established(candidate: Candidate, today: date) -> bool:
     """Tell whether many people rely on the tool and it is maintained: one strong sign is enough."""
     signs = {"stars": 1000, "monthly_downloads": 20_000, "dependents": 100, "awesome": 3}
+    measures = ((candidate.get(field), least) for field, least in signs.items())
     return not is_neglected(candidate, today) and any(
-        isinstance(candidate.get(field), int) and candidate[field] >= least
-        for field, least in signs.items()
+        isinstance(measure, int) and measure >= least for measure, least in measures
     )

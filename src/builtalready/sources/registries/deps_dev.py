@@ -7,7 +7,7 @@ import urllib.parse
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import remote_search
@@ -87,7 +87,7 @@ def _package(system: str, name: str, version: str | None = None) -> dict[str, An
         raise
 
 
-def first_repos(candidates: Iterable[candidate_rows.Candidate]) -> list[candidate_rows.Candidate]:
+def first_repos(candidates: Iterable[Candidate]) -> list[Candidate]:
     """The first `SCORECARD_MAX` GitHub candidates (known stars): those that get a Scorecard."""
     return [candidate for candidate in candidates if isinstance(candidate["stars"], int)][
         :SCORECARD_MAX
@@ -95,7 +95,7 @@ def first_repos(candidates: Iterable[candidate_rows.Candidate]) -> list[candidat
 
 
 def score_all(
-    candidates: Iterable[candidate_rows.Candidate], examined: list[str], unavailable: dict[str, str]
+    candidates: Iterable[Candidate], examined: list[str], unavailable: dict[str, str]
 ) -> None:
     """The Scorecard score of the first GitHub candidates in order (concurrent). An error is a
     note per candidate ("deps.dev/owner/name"). If at least one answer arrives, deps.dev counts

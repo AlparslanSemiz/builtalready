@@ -7,10 +7,12 @@ cut; long texts wrap, names and addresses stay whole. The caller gives width and
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from builtalready.core import quality
-from builtalready.core.candidate_rows import Candidate, is_tool_name
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.install import ownership
 from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
@@ -98,12 +100,12 @@ def _plain(markdown: str) -> str:
     return ESCAPED.sub(r"\1", markdown)
 
 
-def _address(item: dict[str, Any]) -> str:
+def _address(item: Mapping[str, object]) -> str:
     """The address, unless the name already says it."""
     return "" if item["url"] == f"https://github.com/{item['name']}" else sanitize(item["url"])
 
 
-def _named(item: dict[str, Any]) -> str:
+def _named(item: Mapping[str, object]) -> str:
     address = _address(item)
     return sanitize(item["name"]) + (f" ({address})" if address else "")
 

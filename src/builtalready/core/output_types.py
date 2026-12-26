@@ -1,10 +1,8 @@
 """The types of the `--json` output (pure): the nested objects that code builds and the view
 that is printed. `data/schemas/output.json` is the published form of the same contract; a test
 keeps the two in step (same keys, same required keys, same enumerations). At run time these are
-plain dictionaries.
-
-Internally a candidate is still `candidate_rows.Candidate` (`dict[str, Any]`): typing it would touch
-about 40 modules at once; the output boundary is typed here first."""
+plain dictionaries. The row a search works on is `candidate.Candidate`; `json_view` makes the
+printed one from it."""
 
 from typing import Literal, NotRequired, TypedDict
 

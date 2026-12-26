@@ -11,6 +11,7 @@ import functools
 from datetime import UTC, datetime
 from typing import Any
 
+from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.judgment import judging, verdict
 from builtalready.core.need import spec_rules
@@ -28,7 +29,7 @@ WEB_POOL = 12  # top web candidates always in the pool, even if low in the fused
 def _ask(
     result: dict[str, Any],
     conditions: list[spec_rules.Condition],
-    pool: list[tuple[int, dict[str, Any]]],
+    pool: list[tuple[int, Candidate]],
     ask: judge_calls.Asker | None,
 ) -> tuple[calls.Answer, str, str]:  # fmt: skip
     """The judge's answer, model and note; nobody is asked about an empty pool."""
@@ -90,7 +91,7 @@ def _conditions(result: dict[str, Any]) -> list[spec_rules.Condition]:
     return [job, *spec_rules.conditions(result["spec"])]
 
 
-def _pool(result: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
+def _pool(result: dict[str, Any]) -> tuple[list[Candidate], int, int]:
     """(pool, unreadable name guesses, guesses tried): the first candidates, the model's names, the
     best of the web search and the candidates of the extra channels."""
     names, unreadable, tried = name_guesses(result)
@@ -146,7 +147,7 @@ def name_guesses(result: dict[str, Any]) -> tuple[list[str], int, int]:
 
 
 def _add_admitted(
-    result: dict[str, Any], admitted: list[dict[str, Any]], found: list[str], seen: set[str]
+    result: dict[str, Any], admitted: list[Candidate], found: list[str], seen: set[str]
 ) -> None:
     """Put the guesses that passed the live check into the candidates (`seen`: the lower-case
     names that are there already) and into `found`."""
@@ -155,12 +156,12 @@ def _add_admitted(
         # an old name: the repo is listed under its new one
         if name not in seen:
             seen.add(name)
-            result["candidates"].append(candidate | {"sources": ["model"]})
+            result["candidates"].append({**candidate, "sources": ["model"]})
         if name not in {item.lower() for item in found}:
             found.append(candidate["name"])
 
 
-def read_readmes(candidates: list[dict[str, Any]], deep: bool = False) -> int:
+def read_readmes(candidates: list[Candidate], deep: bool = False) -> int:
     """Read the README intro (`judge_readme`, at most `judging.README_MAX` characters) and the
     README's own limitation sentences (`judging.limitations`) of the pool's repos, concurrently.
     Short READMEs get extra evidence (`extra_evidence`; also the home page in a deep search).

@@ -3,7 +3,8 @@
 from typing import Any
 
 from builtalready.core import releases
-from builtalready.core.candidate_rows import REPO_NAME, Candidate, RepoResolver, empty_candidate
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import REPO_NAME, RepoResolver, empty_candidate
 from builtalready.core.wording import counted
 
 
@@ -17,7 +18,8 @@ def package_candidate(
     row_name, link = name, registry_page
     if repo and REPO_NAME.fullmatch(repo):
         row_name, link = repo, f"https://github.com/{repo}"
-    return empty_candidate(row_name, link) | {
+    return {
+        **empty_candidate(row_name, link),
         "text": f"{name} {description or ''}",
         "monthly_downloads": monthly_downloads,
         "description": description or "?",
@@ -35,7 +37,7 @@ def npm_candidate(npm_object: dict[str, Any], repo_parse: RepoResolver) -> Candi
     candidate = package_candidate(
         package["name"], package.get("description"), repo, (registry_page, monthly)
     )
-    return candidate | {"ecosystem": "npm"}
+    return {**candidate, "ecosystem": "npm"}
 
 
 def crate_candidate(crate: dict[str, Any], repo_parse: RepoResolver) -> Candidate:
@@ -46,7 +48,7 @@ def crate_candidate(crate: dict[str, Any], repo_parse: RepoResolver) -> Candidat
     candidate = package_candidate(
         crate["name"], crate.get("description"), repo, (registry_page, monthly)
     )
-    return candidate | {"ecosystem": "cargo"}
+    return {**candidate, "ecosystem": "cargo"}
 
 
 def _top(packages: list[dict[str, Any]], field: str) -> int | None:

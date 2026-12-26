@@ -10,7 +10,8 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
-from builtalready.core.candidate_rows import Candidate, is_repo
+from builtalready.core.candidate import NewsCandidate, NewsRepository
+from builtalready.core.candidate_rows import is_repo
 from builtalready.core.selection import ranking
 
 BODY = (  # GraphQL repository fields (the body for `github_batch.query`)
@@ -38,7 +39,7 @@ def _total_count(node: dict, name: str) -> int:
     return _count((node.get(name) or {}).get("totalCount"))
 
 
-def candidate(node: dict) -> Candidate:
+def candidate(node: dict) -> NewsRepository:
     """Candidate from a GraphQL repository node (a missing field stays empty); `ValueError`
     if the repository name is malformed."""
     if not is_repo(name := node.get("nameWithOwner")):
@@ -74,12 +75,12 @@ def days_ago(day: str, today: date) -> int | None:
         return None
 
 
-def fork_trace(candidate: Candidate) -> bool:
+def fork_trace(candidate: NewsRepository) -> bool:
     """Do the forks show use, compared with the stars (one fork per `FORK_RATIO` stars)?"""
     return candidate["fork_count"] * FORK_RATIO >= candidate["stars"]
 
 
-def is_inflated(candidate: Candidate, today: date) -> bool:
+def is_inflated(candidate: NewsRepository, today: date) -> bool:
     """A young repository (`INFLATED_AGE` days) with `INFLATED_DAILY`+ stars per day that lacks
     at least two of these traces: forks (one per `FORK_RATIO` stars), a release, a topic."""
     age = days_ago(candidate["created"], today)
@@ -88,7 +89,7 @@ def is_inflated(candidate: Candidate, today: date) -> bool:
     return sum((not fork_trace(candidate), not candidate["version"], not candidate["topics"])) >= 2
 
 
-def is_list(candidate: Candidate) -> bool:
+def is_list(candidate: NewsRepository) -> bool:
     """A list, course or homework repository: `LIST` matches its name or description (also
     awesome-x), or one of its topics is in `LIST_TOPICS`."""
     return bool(
@@ -97,7 +98,7 @@ def is_list(candidate: Candidate) -> bool:
     )
 
 
-def reason_of(candidate: Candidate, today: date) -> str | None:
+def reason_of(candidate: NewsRepository, today: date) -> str | None:
     """Reason for rejection (the first rule that holds) or None (the repository stays)."""
     checks = (
         ("fork", candidate["fork"]),
@@ -110,7 +111,7 @@ def reason_of(candidate: Candidate, today: date) -> str | None:
     return next((name for name, holds in checks if holds), None)
 
 
-def score(candidate: Candidate, source_count: int, today: date) -> float:
+def score(candidate: NewsRepository, source_count: int, today: date) -> float:
     """Independent sources x content (description of 5+ words, topic, language) x quality (known
     license, a release, fork trace) x recency (last push: 30 days 1, 180 days 0.75, then 0.5) x
     newness (1 up to 30 days after creation, falling to 0.5 at one year)."""
@@ -137,14 +138,16 @@ def score(candidate: Candidate, source_count: int, today: date) -> float:
     )
 
 
-def rank_all(candidates: Iterable[Candidate], today: date) -> list[Candidate]:
+def rank_all(candidates: Iterable[NewsCandidate], today: date) -> list[NewsCandidate]:
     """Sort by score, highest first (the score is stored in the candidate); stars break ties."""
     for candidate in candidates:
         candidate["score"] = round(score(candidate, len(candidate["sources"]), today), 3)
-    return sorted(candidates, key=lambda candidate: (-candidate["score"], -candidate["stars"]))
+    return sorted(
+        candidates, key=lambda candidate: (-candidate.get("score", 0.0), -candidate["stars"])
+    )
 
 
-def _matches_all_terms(candidate: Candidate, groups: list[set[str]]) -> bool:
+def _matches_all_terms(candidate: NewsRepository, groups: list[set[str]]) -> bool:
     in_name = len(groups) > 1 or any(
         term in candidate["name"].lower() for group in groups for term in group
     )
@@ -152,7 +155,7 @@ def _matches_all_terms(candidate: Candidate, groups: list[set[str]]) -> bool:
 
 
 def relevant_to(
-    candidates: Sequence[Candidate],
+    candidates: Sequence[NewsRepository],
     in_house: Iterable[dict[str, Any]],
     dictionary: ranking.Dictionary,
 ) -> list[dict[str, str]]:

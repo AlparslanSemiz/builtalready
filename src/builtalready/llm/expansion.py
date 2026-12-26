@@ -16,6 +16,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
 
+from builtalready.core.candidate import Candidate
 from builtalready.core.need import query_conditions, spec_rules
 from builtalready.core.selection import ranking
 from builtalready.core.view import render
@@ -153,8 +154,8 @@ def _with_spec(
 
 
 def _name_guess(
-    query: str, suggested: dict, result: Result, resolve: Callable[[list, list], list]
-) -> list:
+    query: str, suggested: dict, result: Result, resolve: Callable[[list, list], list[Candidate]]
+) -> list[Candidate]:
     """Name guesses resolved in the catalogs or live on GitHub (`named.resolve`), with the stale
     catalog measures filled in (a repo that gave 404 drops out); without a catalog a
     `not_applicable` note."""
@@ -241,7 +242,9 @@ def _unlisted(guesses: list[str], checked: named.Checked) -> list[str]:
     return [name for name in guesses if name.lower() not in done]
 
 
-def _for_judge(guesses: list[str], names: list, checked: named.Checked) -> dict[str, Any]:
+def _for_judge(
+    guesses: list[str], names: list[Candidate], checked: named.Checked
+) -> dict[str, Any]:
     """What the judge's own name check needs: the guesses, the ones found, and the ones that the
     live check answered (not read again; the rest is read by REST only)."""
     found = [candidate["name"] for candidate in names]

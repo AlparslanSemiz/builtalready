@@ -17,6 +17,7 @@ from collections.abc import Collection, Iterable, Iterator
 from datetime import UTC, date, datetime
 
 from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate, CatalogValues, by_name
 from builtalready.core.need import language_filter
 from builtalready.core.selection import ranking
 from builtalready.infra import errors, paths
@@ -100,24 +101,31 @@ def _license(key: str | None) -> str:
     return "NOASSERTION" if key == "other" else key.upper()
 
 
-def catalog_candidate(row: tuple, rank: int) -> dict | None:
+def catalog_candidate(row: tuple, rank: int) -> Candidate | None:
     """Candidate from a catalog row. Live measures stay "?" (GitHub or enrichment fills them);
     the stale catalog values wait in the `catalog` field (`fill_from_catalog`)."""
     name, description, topics, brew, stars, license_, language, pushed, archived = row
     if not isinstance(name, str) or not candidate_rows.REPO_NAME.fullmatch(name):
         return None  # untrusted dump row: no repository name, no candidate
-    stale = {"stars": stars, "last_push": (pushed or "?")[:10], "license": _license(license_)}
-    return candidate_rows.empty_candidate(name, f"https://github.com/{name}") | {
+    stale: CatalogValues = {
+        "stars": stars,
+        "last_push": (pushed or "?")[:10],
+        "license": _license(license_),
+        "archived": bool(archived),
+    }
+    topic_list: list[str] = [*(topics or "").split()]
+    return {
+        **candidate_rows.empty_candidate(name, f"https://github.com/{name}"),
         "text": " ".join(
             part[: candidate_rows.DESCRIPTION_MAX]
             for part in (name, description, topics, brew)
             if part
         ),
-        "topics": (topics or "").split(),
+        "topics": topic_list,
         "language": language or "",
         "description": description or "?",
         "rrf": ranking.rrf(rank),
-        "catalog": stale | {"archived": bool(archived)},
+        "catalog": stale,
     }
 
 
@@ -188,7 +196,7 @@ def search_catalog(
     language: str | None,
     path: pathlib.Path | None = None,
     query: str = QUERY,
-) -> list:
+) -> list[Candidate]:
     """The first `CATALOG_MAX` candidates by bm25 * log(stars) with the language filter (`query`:
     `STARLESS` for plain bm25). A missing or broken file raises `NotApplicable` (`_read`)."""
     expression = fts_expression(groups)
@@ -206,7 +214,9 @@ TOPIC_QUERY = (  # neighbor topic: phrase in `topics`, by stars; Python checks t
 )
 
 
-def search_topic(topic: str, language: str | None, path: pathlib.Path | None = None) -> list:
+def search_topic(
+    topic: str, language: str | None, path: pathlib.Path | None = None
+) -> list[Candidate]:
     """Neighbor-topic search in the catalog instead of the GitHub quota: repositories with exactly
     this topic, by stars, the first `CATALOG_MAX` (the topic is a quoted FTS5 phrase). A missing
     file raises `NotApplicable`."""
@@ -218,7 +228,7 @@ def search_topic(topic: str, language: str | None, path: pathlib.Path | None = N
     return [candidate for candidate in candidates if candidate]
 
 
-def scan_topic(query: str, topic: str) -> list:
+def scan_topic(query: str, topic: str) -> list[Candidate]:
     """Neighbor topic: in the catalog first (no quota), else by GitHub search."""
     try:
         return search_topic(topic, ranking.parse_terms(query, remote_search.dictionary())[1])
@@ -232,7 +242,7 @@ def strong_pairs(query: str) -> list[tuple[str, str]]:
     return sentence_pairs(terms) if len(terms) > ranking.LONG else []
 
 
-def scan_catalog(query: str) -> list:
+def scan_catalog(query: str) -> list[Candidate]:
     """Catalog search with the term groups and language filter of the query (`pipeline.scan`)."""
     dictionary = remote_search.dictionary()
     return search_catalog(
@@ -240,7 +250,7 @@ def scan_catalog(query: str) -> list:
     )
 
 
-def fill_from_catalog(candidates: dict[str, dict], absent: Collection[str]) -> None:
+def fill_from_catalog(candidates: dict[str, Candidate], absent: Collection[str]) -> None:
     """Fill the empty ("?") stars, push date and license of a catalog candidate that got no live
     data with the stale catalog values (note: `catalog_note`). Live values always come first. If
     the live read did not find the repository (`absent`: confirmed by HTTP 404; deleted or
@@ -252,21 +262,26 @@ def fill_from_catalog(candidates: dict[str, dict], absent: Collection[str]) -> N
         if candidate["name"].lower() in absent:
             del candidates[key]
             continue
-        for field in ("stars", "last_push", "license"):
-            if candidate.get(field, "?") == "?":
-                candidate[field] = stale[field]
+        row = by_name(candidate)
+        for field, value in (
+            ("stars", stale["stars"]),
+            ("last_push", stale["last_push"]),
+            ("license", stale["license"]),
+        ):
+            if row.get(field, "?") == "?":
+                row[field] = value
         candidate["archived"] = candidate.get("archived") or stale["archived"]
         candidate["catalog_stale"] = True
 
 
-def catalog_note(candidate: dict) -> list[str]:
+def catalog_note(candidate: Candidate) -> list[str]:
     """Quality note: says so when the measures come from the (stale) catalog, not live."""
     return ["metrics from the catalog (stale)"] if candidate.get("catalog_stale") else []
 
 
 def scan_neighbors(
     query: str,
-    candidates: dict[str, candidate_rows.Candidate],
+    candidates: dict[str, Candidate],
     groups: list[set[str]],
     state: tuple[list[str], dict[str, str], list[str]],
 ) -> list[str]:

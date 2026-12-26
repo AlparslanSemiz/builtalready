@@ -16,7 +16,8 @@ import urllib.parse
 import urllib.robotparser
 from html.parser import HTMLParser
 
-from builtalready.core.candidate_rows import Candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import is_repo
 from builtalready.infra import concurrency, errors, net
 from builtalready.infra.net import NotApplicable, Unavailable
 from builtalready.sources import remote_search
@@ -159,7 +160,7 @@ def add(candidates: list[Candidate], page: bool) -> int:
     for candidate, text in zip(short, pages, strict=True):
         parts = (listed.get(candidate["name"].lower()), text)
         candidate["extra_evidence"] = "\n".join(part for part in parts if part)
-    return sum(bool(candidate["extra_evidence"]) for candidate in short)
+    return sum(bool(candidate.get("extra_evidence")) for candidate in short)
 
 
 def _list_descriptions(candidates: list[Candidate]) -> dict[str, str]:

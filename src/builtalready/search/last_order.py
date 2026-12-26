@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from builtalready.core import candidate_rows
-from builtalready.core.candidate_rows import Candidate
+from builtalready.core.candidate import Candidate
 from builtalready.core.install import packages
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
