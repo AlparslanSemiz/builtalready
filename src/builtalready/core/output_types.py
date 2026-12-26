@@ -261,10 +261,12 @@ class ResultView(TypedDict):
 
     schema_version: Literal[2]
     query: str
-    candidates: list[CandidateView]
-    candidates_total: int
     incomplete: bool
     incomplete_reasons: list[str]
+    conditions_checked: NotRequired[bool]
+    hints: NotRequired[list[str]]
+    candidates_total: int
+    candidates: list[CandidateView]
     sources_checked: list[str]
     unavailable: dict[str, str]
     not_applicable: dict[str, str]
@@ -276,7 +278,6 @@ class ResultView(TypedDict):
     models: NotRequired[Models]
     searches: NotRequired[Searches]
     spec: NotRequired[Spec]
-    conditions_checked: NotRequired[bool]
     assumptions: NotRequired[list[Assumption]]
     web: NotRequired[Web]
     judge: NotRequired[Judge]

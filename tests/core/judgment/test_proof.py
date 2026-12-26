@@ -75,7 +75,13 @@ def test_unknown_conditions_have_no_entry():
 
 def test_the_second_look_replaces_confirms_or_contradicts():
     def entry(text: str, state: EvidenceState, quote: str) -> Evidence:
-        return {"condition": text, "kind": "must", "state": state, "quote": quote, "source": "readme"}
+        return {
+            "condition": text,
+            "kind": "must",
+            "state": state,
+            "quote": quote,
+            "source": "readme",
+        }
 
     first = [entry("a", "met", "old a"), entry("b", "met", "old b"), entry("c", "met", "old c")]
     second = [entry("a", "met", "new a"), entry("b", "violated", "new b"), entry("d", "met", "d")]

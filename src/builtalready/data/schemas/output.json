@@ -37,14 +37,16 @@
       "properties": {
         "schema_version": {"const": 2, "description": "version of this format; the last part of the schema's `$id`"},
         "query": {"type": "string", "description": "what was searched"},
+        "incomplete": {"type": "boolean", "description": "something important was unavailable (exit code 3)"},
+        "incomplete_reasons": {"$ref": "#/$defs/texts"},
+        "conditions_checked": {"type": "boolean", "description": "false: the need states a condition and this search did not check it; missing otherwise"},
+        "hints": {"$ref": "#/$defs/texts", "description": "what would make every later search on this machine better (no local catalog: run `builtalready setup` once); missing when there is nothing to say"},
+        "candidates_total": {"$ref": "#/$defs/count", "description": "how many were found"},
         "candidates": {
           "type": "array",
           "items": {"$ref": "#/$defs/candidate"},
           "description": "ranked candidates; the short form has the first 10"
         },
-        "candidates_total": {"$ref": "#/$defs/count", "description": "how many were found"},
-        "incomplete": {"type": "boolean", "description": "something important was unavailable (exit code 3)"},
-        "incomplete_reasons": {"$ref": "#/$defs/texts"},
         "sources_checked": {"$ref": "#/$defs/texts"},
         "unavailable": {"$ref": "#/$defs/notes", "description": "source or request: reason"},
         "not_applicable": {"$ref": "#/$defs/notes", "description": "source: why it cannot answer this query"},
@@ -96,7 +98,6 @@
           }
         },
         "spec": {"$ref": "#/$defs/spec"},
-        "conditions_checked": {"type": "boolean", "description": "false: the need states a condition and this search did not check it; missing otherwise"},
         "assumptions": {
           "type": "array",
           "description": "what the model assumed; missing without a spec",

@@ -20,7 +20,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 - When a need states conditions, a quick search no longer says "Does the job": the heading says that they are not checked.
-- A search without the local catalog says so, and how to build it. The lines below the list avoid internal words.
+- `incomplete`, `incomplete_reasons` and `conditions_checked` stand before `candidates` in the JSON, so a cut output still has them.
+- A search without the local catalog says so, and how to build it, in the JSON too (`hints`). The lines below the list avoid internal words.
 
 ## [0.12.0] - 2026-12-26
 

@@ -15,7 +15,8 @@ field is compatible: a reader should ignore what it does not know. The schema's 
 
 The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
-every field, the list of the web search and the label of every judged candidate.
+every field, the list of the web search and the label of every judged candidate. In
+both forms the warnings (`incomplete`, `conditions_checked`, `hints`) stand before `candidates`, so a cut output still has them.
 
 Changes of `schema_version`:
 
@@ -29,10 +30,12 @@ Changes of `schema_version`:
 |---|---|---|
 | `schema_version` | number | version of this format, now 2 |
 | `query` | string | what was searched |
-| `candidates` | list | ranked candidates, see below |
-| `candidates_total` | number | how many were found; `--all` shows them |
 | `incomplete` | bool | something important was unavailable (exit code 3) |
 | `incomplete_reasons` | list of strings | why |
+| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
+| `hints` | list of strings | what would make every later search on this machine better: without a local catalog, to run `builtalready setup` once. Missing when there is nothing to say |
+| `candidates_total` | number | how many were found; `--all` shows them |
+| `candidates` | list | ranked candidates, see below |
 | `sources_checked` | list of strings | sources that answered |
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
@@ -43,7 +46,6 @@ Changes of `schema_version`:
 | `model` | string | note on the model step, empty if no model was used |
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
-| `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
 | `judge` | object | the verdict, see below; missing when no judge was asked for |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
