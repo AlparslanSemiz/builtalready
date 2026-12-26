@@ -2,7 +2,6 @@
 `--no-model` and a run without any network."""
 
 import json
-import pathlib
 
 import pytest
 
@@ -10,57 +9,14 @@ from builtalready.cli import find
 from builtalready.core.view import json_view
 from builtalready.infra import net
 from builtalready.search import one_query, pipeline
-from tests import output_schema
+from tests import factories, output_schema
 from tests.conftest import stops
-
-SAMPLE = pathlib.Path(__file__).parents[1] / "data" / "pipeline"
-
 
 QUERY = "claude code hook guard"
 
 
-def sample(name):
-    return (SAMPLE / name).read_text(encoding="utf-8")
-
-
 def broken(*_, **__):
     raise net.Unavailable("<urlopen error [Errno 8] nodename nor servname provided>")
-
-
-def no_brew(monkeypatch):
-    """The Homebrew index is read neither from the cache nor from the network (the test must not
-    depend on the machine)."""
-    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
-
-
-@pytest.fixture
-def recorded_network(monkeypatch, fixed_sources):
-    """With the fixed sources (conftest), binds the GitHub and HTTPS calls to the recorded answers
-    and returns the paths that were called."""
-    calls = []
-
-    def github(path, param=None, raw=False):
-        calls.append(path)
-        if path == "search/repositories":
-            return sample("github_search.json")
-        if path.endswith("/readme"):
-            return sample("awesome.md")
-        if path.count("/") == 2 and path != "repos/JeongJaeSoon/agent-guard":
-            return json.dumps({"full_name": path.removeprefix("repos/")})  # repo exists, no metrics
-        raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
-
-    def fetch(url, headers=None):
-        calls.append(url)
-        if url.startswith("https://hn.algolia.com/"):
-            return sample("hn.json")
-        if "Dicklesworthstone" in url:
-            return sample("depsdev.json")
-        raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
-
-    monkeypatch.setattr(one_query.remote_search, "github", github)
-    monkeypatch.setattr(one_query.remote_search, "fetch", fetch)
-    no_brew(monkeypatch)
-    return calls
 
 
 @pytest.mark.usefixtures("fixed_sources")
@@ -141,7 +97,6 @@ def test_readme_intro_counts_for_relevance_within_a_budget_and_stays_out_of_the_
 
     monkeypatch.setattr(one_query.remote_search, "github", github)
     monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: "{}")
-    no_brew(monkeypatch)
     find.main(["terminal multiplexer", "--json"])
     assert len(read) == pipeline.enrich.README_MAX == 10  # request budget
     output = capsys.readouterr().out
@@ -165,3 +120,21 @@ def test_no_model_flag_of_the_normal_command_reaches_the_scan(monkeypatch):
     find.main([QUERY, "--no-model"])
     find.main([QUERY])
     assert taken == [False, True]
+
+
+def test_one_incomplete_search_of_several_makes_the_command_incomplete(monkeypatch, capsys):
+    """Else a script would read "could not look" as "none exists"."""
+    data = {"sources": [], "tools": [], "in_house": [{"name": "x", "queries": ["a b", "c d"]}]}
+    monkeypatch.setattr(pipeline.own_registry, "load", lambda: data)
+
+    def scan(query, *_, **__):
+        found = factories.result(query=query)
+        if query == "a b":
+            found |= {"incomplete": True, "incomplete_reasons": ["hn unavailable"]}
+        return found
+
+    monkeypatch.setattr(pipeline, "scan", scan)
+    with pytest.raises(SystemExit) as exit_info:
+        find.main(["--in-house", "x", "--json"])
+    assert exit_info.value.code == find.INCOMPLETE_EXIT
+    assert "INCOMPLETE" in capsys.readouterr().err

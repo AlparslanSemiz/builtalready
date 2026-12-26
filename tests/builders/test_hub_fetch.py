@@ -4,6 +4,7 @@ part, notes one that cannot be fetched, and resumes where it stopped. The networ
 
 import contextlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -238,3 +239,22 @@ def test_the_cncf_part_is_fetched_again_once_a_week():
     today = datetime.now(UTC).date()
     assert not hub_builder.is_current(p, (today - timedelta(days=hub_fetch.FRESH_DAYS)).isoformat())
     assert hub_builder.is_current(p, (today - timedelta(days=hub_fetch.FRESH_DAYS - 1)).isoformat())
+
+
+def test_a_cut_list_of_files_is_an_error(monkeypatch):
+    """What is missing in it would be deleted from the index."""
+    answer = {"tree": [{"path": "docs/a.md"}], "truncated": False}
+    monkeypatch.setattr(hub_fetch, "github", lambda *_: json.dumps(answer))
+    assert hub_fetch.tree("o/r", r"docs/.*") == ["docs/a.md"]
+    answer["truncated"] = True
+    with pytest.raises(Unavailable, match="cut the list"):
+        hub_fetch.tree("o/r", r"docs/.*")
+
+
+def test_the_last_page_of_the_selection_is_read_too(monkeypatch):
+    """150 lists are two pages of 100."""
+    _no_wait(monkeypatch)
+    pages = []
+    monkeypatch.setattr(hub_fetch, "fetch", lambda url, *_: pages.append(url) or "[]")
+    hub_fetch.ecosystems_selection(hub_fetch.Budget(50), 150, 100)
+    assert [re.findall(r"[?&]page=(\d+)", url)[0] for url in pages] == ["1", "2", "1"]

@@ -22,9 +22,11 @@ def _order(states, disputed):
     first = factories.candidate("o/first", disputed=disputed, **used)
     second = factories.candidate("o/second", **used)
     result = factories.result(first, second)
-    context = ([(1, first), (2, second)], CONDITIONS, date(2026, 12, 17))
+    context = verdict.Context([(1, first), (2, second)], CONDITIONS, date(2026, 12, 17))
     labels = dict.fromkeys(("o/first", "o/second"), ("job_proven", 1))
-    verdict.conclude(result, context, (labels, {"o/first": states, "o/second": ONE_OPEN}), [])
+    verdict.conclude(
+        result, context, verdict.Judgment(labels, {"o/first": states, "o/second": ONE_OPEN}), []
+    )
     return [tool["name"] for tool in result["candidates"]]
 
 

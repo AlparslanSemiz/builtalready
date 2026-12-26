@@ -192,7 +192,9 @@ def test_a_project_file_is_named_on_standard_error_once(project, capsys):
     _project(project, 'language = "Python"\n')
     config.load()
     config.load()
-    assert capsys.readouterr().err.count("sets the defaults of this search") == 1
+    notes = capsys.readouterr().err
+    assert notes.count("sets the defaults of this search") == 1
+    assert "registry" not in notes  # the file names none
 
 
 def test_license_rules_reach_the_judge_in_the_wording_of_the_license_check(project):

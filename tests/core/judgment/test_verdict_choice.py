@@ -31,7 +31,7 @@ def apply_answer(result, pool, conditions, answer):
     """The judge's answer through the same steps as in `llm/judge.py`, without a second look."""
     judgment = verdict.judge_all(pool, conditions, answer.data)
     broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
-    return verdict.conclude(result, (pool, conditions, TODAY), judgment, broken)
+    return verdict.conclude(result, verdict.Context(pool, conditions, TODAY), judgment, broken)
 
 
 def candidate(name, description="", readme="", stars=99999):
@@ -296,8 +296,10 @@ def test_a_tool_that_nobody_uses_is_never_a_plain_use():
     for stars, expected in ((1, "verify"), (40, "use")):
         tools = [_tool("o/a", stars)]
         result = {"candidates": tools, "sources_checked": ["model"], "unavailable": {}}
-        judgment = ({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
-        judge = verdict.conclude(result, ([(1, tools[0])], conditions, TODAY), judgment, [])
+        judgment = verdict.Judgment({"o/a": ("fit", 1)}, {"o/a": {1: "met"}})
+        judge = verdict.conclude(
+            result, verdict.Context([(1, tools[0])], conditions, TODAY), judgment, []
+        )
         assert judge["verdict"] == expected
         assert judge["details"]["verify"] == ([verdict.UNTRIED] if stars == 1 else [])
 
@@ -310,7 +312,9 @@ def test_use_becomes_verify_when_only_neglected_tools_fit():
     pool = list(enumerate(tools, 1))
     conditions = [{"kind": "job", "text": "backup", "origin": "stated"},
                   {"kind": "must", "text": "S3", "origin": "stated"}]  # fmt: skip
-    judge = verdict.conclude(result, (pool, conditions, TODAY), (labels, states), [])
+    judge = verdict.conclude(
+        result, verdict.Context(pool, conditions, TODAY), verdict.Judgment(labels, states), []
+    )
     assert judge["verdict"] == "verify" and judge["details"]["candidate"] == "o/famous"
     assert judge["details"]["fit_but_neglected"] == ["o/unused"]
     line = summary.summary_line(judge)

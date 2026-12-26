@@ -2,7 +2,6 @@
 the order, and "unavailable" with no made-up value on a broken answer."""
 
 import json
-import pathlib
 import time
 
 import pytest
@@ -15,50 +14,9 @@ from builtalready.search import one_query, pipeline
 from builtalready.search.one_query import SearchOptions
 from builtalready.sources import remote_search
 from tests.fake_web import NEED, repo
-
-SAMPLE = pathlib.Path(__file__).parents[1] / "data" / "pipeline"
+from tests.recorded import sample
 
 QUERY = "claude code hook guard"
-
-
-def sample(name):
-    return (SAMPLE / name).read_text(encoding="utf-8")
-
-
-def no_brew(monkeypatch):
-    """The Homebrew index is read neither from the cache nor from the network (the test must not
-    depend on the machine)."""
-    monkeypatch.setattr(one_query.homebrew, "brew_index", lambda: ([], None))
-
-
-@pytest.fixture
-def recorded_network(monkeypatch, fixed_sources):
-    """With the fixed sources (conftest), binds the GitHub and HTTPS calls to the recorded answers
-    and returns the paths that were called."""
-    calls = []
-
-    def github(path, param=None, raw=False):
-        calls.append(path)
-        if path == "search/repositories":
-            return sample("github_search.json")
-        if path.endswith("/readme"):
-            return sample("awesome.md")
-        if path.count("/") == 2 and path != "repos/JeongJaeSoon/agent-guard":
-            return json.dumps({"full_name": path.removeprefix("repos/")})  # repo exists, no metrics
-        raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
-
-    def fetch(url, headers=None):
-        calls.append(url)
-        if url.startswith("https://hn.algolia.com/"):
-            return sample("hn.json")
-        if "Dicklesworthstone" in url:
-            return sample("depsdev.json")
-        raise net.Unavailable("HTTP Error 404: Not Found", None, net.Http(404))
-
-    monkeypatch.setattr(one_query.remote_search, "github", github)
-    monkeypatch.setattr(one_query.remote_search, "fetch", fetch)
-    no_brew(monkeypatch)
-    return calls
 
 
 def test_a_turkish_query_without_the_model_gives_a_warning_and_is_incomplete(empty_network):
@@ -141,7 +99,6 @@ def test_arm_list_is_scanned_only_when_an_area_is_given(recorded_network):
 def test_a_malformed_answer_makes_the_source_unavailable(monkeypatch, answer):
     monkeypatch.setattr(one_query.remote_search, "github", lambda *a, **k: answer)
     monkeypatch.setattr(one_query.remote_search, "fetch", lambda *a, **k: answer)
-    no_brew(monkeypatch)
     result = pipeline.scan(QUERY)
     # no crash, nothing made up
     assert "github-search" in result["unavailable"] and not result["candidates"]
@@ -181,7 +138,6 @@ def test_starred_source_is_optional_and_matches_are_marked(monkeypatch):
         return json.dumps(starred) if path == "user/starred" else first(path, param, raw)
 
     monkeypatch.setattr(one_query.remote_search, "github", github)
-    no_brew(monkeypatch)
     one_query.remote_search.stars_of.cache_clear()
     assert "starred" not in pipeline.scan(QUERY)["sources_checked"]
     found = pipeline.scan(QUERY, SearchOptions(starred=True))["candidates"]

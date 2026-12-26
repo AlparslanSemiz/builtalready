@@ -35,8 +35,6 @@ from builtalready.core.releases import as_date
 from builtalready.core.result import Result, judge_gap, missing_sources
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
-Judgment = tuple[Labels, dict[str, States]]  # labels and condition states
-Context = tuple[list[tuple[int, Candidate]], list[Condition], date]  # pool, conditions, today
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
 NEW = 30  # days: a younger repository is shown with a warning
@@ -53,6 +51,21 @@ COLUMN_OF_STATE: dict[State, Literal["proven", "unknown", "violated"]] = {
     evidence.SUSPECT: "unknown",
     evidence.CONFLICT: "unknown",
 }
+
+
+class Judgment(NamedTuple):
+    """What the judge's answer proves for each candidate (by name)."""
+
+    labels: Labels
+    states: dict[str, States]
+
+
+class Context(NamedTuple):
+    """What was judged: the numbered candidates, the conditions, and today."""
+
+    pool: list[tuple[int, Candidate]]
+    conditions: list[Condition]
+    today: date
 
 
 class Answer(NamedTuple):
@@ -84,7 +97,7 @@ def judge_all(
         candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
         why = " ".join(item["why"].split())[:100]
         candidate["judge"] = f"{labels[name][0]}: {why}"
-    return labels, states
+    return Judgment(labels, states)
 
 
 def details(

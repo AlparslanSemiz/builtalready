@@ -156,7 +156,7 @@ class Meter:
     def _web(self, text: str, suggestion: dict[str, Any]) -> Findings:
         """Full product plus web, same suggestion; family `BUILTALREADY_WEB` or auto."""
         if (text, WEB) not in self.scans:
-            plan = expansion.ModelPlan(suggestion, None, False, "auto")
+            plan = expansion.ModelPlan(suggestion=suggestion, web="auto")
             self.scans[(text, WEB)] = self.scan(text, plan)
         return self.scans[(text, WEB)]
 
@@ -165,7 +165,7 @@ class Meter:
             return _empty({"spec": spec})
         key = (text, repr(sorted(spec.items())))
         if key not in self.oracle_scans:
-            self.oracle_scans[key] = self.scan(text, expansion.ModelPlan(None, spec, False))
+            self.oracle_scans[key] = self.scan(text, expansion.ModelPlan(given=spec))
         return self.oracle_scans[key]
 
     def _suggestion(self, text: str) -> dict[str, Any] | str:

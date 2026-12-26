@@ -80,18 +80,24 @@ def setup(argv: Sequence[str]) -> None:
     print("builtalready setup: " + " → ".join(planned.file for planned in steps))
     if args.dry_run:
         return
+    for step in steps:  # before the first one: a build takes minutes
+        _check_extra(step)
     print("builtalready setup: you can search while it runs; every finished step helps", flush=True)
     for step in steps:
         _build(step)
 
 
-def _build(step: Step) -> None:
-    """Run one builder and report its time; stop first if its extra is not installed."""
+def _check_extra(step: Step) -> None:
+    """Stop if the extra that a step needs is not installed."""
     if step.package and importlib.util.find_spec(step.package) is None:
         errors.stop(
             f"{step.file} needs {step.package}; install it with: "
             f"{errors.install_command(step.extra)}"
         )
+
+
+def _build(step: Step) -> None:
+    """Run one builder and report its time."""
     start = time.monotonic()
     getattr(importlib.import_module(step.module), step.function)([])
     print(f"builtalready setup: {step.file} done ({time.monotonic() - start:.0f} s)", flush=True)

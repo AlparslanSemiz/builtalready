@@ -33,7 +33,7 @@ def apply_answer(result, pool, conditions, answer):
     """The judge's answer through the same steps as in `llm/judge.py`, without a second look."""
     judgment = verdict.judge_all(pool, conditions, answer.data)
     broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
-    return verdict.conclude(result, (pool, conditions, TODAY), judgment, broken)
+    return verdict.conclude(result, verdict.Context(pool, conditions, TODAY), judgment, broken)
 
 
 def candidate(name, description="", readme="", stars=99999):

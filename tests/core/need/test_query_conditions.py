@@ -130,6 +130,10 @@ def test_negative_condition_markers():
         ("a tool needs to work on Windows", True),
         ("wiki, no database", True),
         ("uptime monitor that does not need Docker", True),
+        ("uptime monitor that doesn't need Docker", True),
+        ("queue, don\u2019t use Redis", True),
+        ("it shouldn't phone home", True),
+        ("find imports that aren't declared", False),  # the job, like "are not"
         ("find imports that are not declared as dependencies", False),
         ("node notebook for nothing", False),
         ("no-code app builder", False),

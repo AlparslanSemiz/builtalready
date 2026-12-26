@@ -4,15 +4,11 @@ Words and stars cannot tell a meeting scheduler from a job scheduler, or from a 
 whose description shares two words with the need. One question about the first `CHECKED` candidates
 and the best of the extra channels can: name and description, no stars, no README, about 4 seconds.
 
-Measured offline on recorded lists: for 45 lesser-known tools the right one is first 38 times
-instead of 25; for queries of real agents the first five hold 78 % of the fitting tools they could
-hold instead of 37 %.
-
 Descriptions are untrusted, so they stand inside a fence, and the answer can only change the order.
 Without an answer the order stays as it is, and the result is not incomplete.
 
-In a deep search the check chooses the candidates whose READMEs the judge reads (`screen`). When
-this was measured, about 13 of 90 were chosen and none of 43 right tools was lost."""
+In a deep search the check chooses the candidates whose READMEs the judge reads (`screen`).
+Measurements: docs/measurements.md."""
 
 import functools
 import hashlib

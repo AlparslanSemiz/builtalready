@@ -351,3 +351,11 @@ def test_the_variable_can_ask_both_families_without_deep(monkeypatch):
         result = {"candidates": [], "unavailable": {}, "sources_checked": []}
         web_search.add_web_candidates(result, f"a need for {value}")
         assert sorted(asked) == families
+
+
+def test_the_dropped_candidates_of_every_family_and_of_the_check_add_up():
+    info = {"duration_s": 1.5, "cache": False, "raw": 4}
+    infos = [info | {"failed": {"no url": 2}}, info | {"failed": {"no url": 1, "unsafe": 1}}]
+    total = web_search._totals(infos, {"no url": 3, "not found": 1})
+    assert total["failed"] == {"no url": 6, "unsafe": 1, "not found": 1}
+    assert (total["call"], total["model_s"], total["raw"]) == (2, 3.0, 8)

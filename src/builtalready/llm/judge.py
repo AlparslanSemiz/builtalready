@@ -64,7 +64,7 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
     routing.record(result, "judge", judge.family, judge.failed)
     answer = verdict.Answer(judge.data, unreadable, names_unreadable, names_tried)
     judgment = verdict.judge_all(pool, conditions, judge.data)
-    broken = verdict.coverage(result, len(judgment[0]), len(pool), answer)
+    broken = verdict.coverage(result, len(judgment.labels), len(pool), answer)
     notes = [family_note] if family_note else []
     if len(screened) < len(candidates):
         notes.append(f"judged {len(screened)} of {len(candidates)} after the relevance check")
@@ -73,7 +73,7 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         notes.append(note)
     today = datetime.now(UTC).date()
     result["judge"] = {
-        **verdict.conclude(result, (pool, conditions, today), judgment, broken),
+        **verdict.conclude(result, verdict.Context(pool, conditions, today), judgment, broken),
         "adapter": f"{judge.family}/{model}",
         "over_budget": search_budget.skipped_count(),
         "notes": notes,

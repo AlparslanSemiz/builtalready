@@ -51,6 +51,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - `build-hubs` stopped, and named a rate limit, when an unrelated network error had "429" somewhere in its text.
 - `exam` and `--golden` refuse options that they would ignore, and an unknown `--area`. Before, they measured something else than
   what was asked for.
+- A tool with few stars that curated lists, Homebrew or Debian name is no longer marked "no sign of use" beside "2 lists".
+- "doesn't need Docker" and "don't use Redis" count as conditions, like "does not": a quick search says that it did not check them.
+- `setup --embeddings` without the needed extra says so at once, not after the first build.
+- `build-hubs` no longer takes a list of files that GitHub cut short for the whole list; the files it lacks were deleted.
+- `builtalready history` skips a record that somebody edited into another shape, instead of ending with a traceback.
 - The test suite passes with all extras installed.
 
 ### Security

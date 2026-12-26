@@ -131,3 +131,15 @@ def test_a_query_with_an_invalid_byte_is_printed_and_noted_with_the_same_text(
         __main__.main(["caf\udce9 linter", *option])
         assert "caf? linter" in capsys.readouterr().out
     assert {json.loads(line)["query"] for line in file.read_text().splitlines()} == {"caf? linter"}
+
+
+def test_a_record_of_another_shape_is_skipped(file, capsys):
+    history.add_search(_result("a", "o/first"), False, 5)
+    good = file.read_text(encoding="utf-8")
+    bad = [{"query": "no time"}, {"time": "2026-12-01", "chose": 7}, {"time": "2026-12-01"}]
+    bad += [{"time": "2026-12-01", "query": "x", "top": top} for top in (3, [None])]
+    file.write_text("\n".join(map(json.dumps, bad)) + "\n" + good, encoding="utf-8")
+    history.show([])
+    assert "searches: 1" in capsys.readouterr().out
+    history.show(["--json"])
+    assert len(json.loads(capsys.readouterr().out)["records"]) == 1

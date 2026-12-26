@@ -117,8 +117,8 @@ def test_a_suspected_exclusion_is_an_open_point_in_the_order():
     labels = {"o/used": ("job_proven", 1), "o/clean": ("job_proven", 1)}
     states = {"o/used": {1: "met", 2: evidence.SUSPECT}, "o/clean": {1: "met", 2: "unknown"}}
     result = {"candidates": [used, clean], "sources_checked": ["hn"], "unavailable": {}}
-    context = ([(1, used), (2, clean)], conditions, date(2026, 12, 17))
-    verdict.conclude(result, context, (labels, states), [])
+    context = verdict.Context([(1, used), (2, clean)], conditions, date(2026, 12, 17))
+    verdict.conclude(result, context, verdict.Judgment(labels, states), [])
     assert [c["name"] for c in result["candidates"]] == ["o/clean", "o/used"]
 
 

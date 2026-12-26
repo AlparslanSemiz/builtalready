@@ -50,7 +50,7 @@ NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "depende
 # dates" is the job itself, and a bare "not" often describes the job ("imports that are not
 # declared")
 STATED = re.compile(
-    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|do(?:es)?\s+not|should\s+not|has\s+to|needs\s+to"
+    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
     re.IGNORECASE,
 )

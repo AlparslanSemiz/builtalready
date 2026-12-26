@@ -163,8 +163,11 @@ def raw(repo: str, path: str) -> str:
 
 
 def tree(repo: str, pattern: str) -> list[str]:
-    """Return the file paths in the repository tree that match `pattern` (one core request)."""
+    """Return the file paths in the repository tree that match `pattern` (one core request). A cut
+    answer is an error: the files it lacks would count as deleted."""
     data = read_json(github(f"repos/{repo}/git/trees/HEAD", {"recursive": 1}))
+    if data.get("truncated"):
+        raise Unavailable(f"{repo}: GitHub cut the list of files")
     nodes = data.get("tree") if isinstance(data.get("tree"), list) else []
     paths = (node.get("path") for node in nodes if isinstance(node, dict))
     return [path for path in paths if isinstance(path, str) and re.fullmatch(pattern, path)]

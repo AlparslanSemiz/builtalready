@@ -40,6 +40,7 @@ configuration fails with a message. A test installs only the fake it needs:
 | a candidate, a result or a GitHub answer | `tests/factories.py`; name only the fields that the test is about |
 | all public services at once | the fixture `web` (`tests/fake_web.py`); one source can be made to fail |
 | services that answer, but find nothing | the fixture `empty_network` |
+| real answers, recorded once | the fixture `recorded_network` (`tests/recorded.py`) |
 | batched GitHub reads through `gh` | `tests/fake_gh.py` |
 | a small hub index | the fixture `index` |
 

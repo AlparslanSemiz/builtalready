@@ -11,6 +11,7 @@ penalty. Only the order changes; the row's own stars and usage show why it stand
 from datetime import date
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.quality import is_listed
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
@@ -27,25 +28,18 @@ CRATE_DOWNLOADS = 3_000
 
 def is_little_used(candidate: Candidate) -> bool:
     """Tell whether a repository has a known number of stars under `STARS` and no other sign of
-    use: enough monthly downloads or dependents, a list, a Homebrew formula or a need text.
+    use: enough monthly downloads or dependents, or somebody else names it (`quality.is_listed`).
     The crate floor applies to a crate's row even when its larger download count came from npm or
     PyPI (`package_names` keeps the larger number); that errs on the side of "used"."""
     stars = _number(candidate.get("stars"))
     if stars is None or stars >= STARS:
         return False
     least = CRATE_DOWNLOADS if candidate.get("ecosystem") == "cargo" else DOWNLOADS
-    brewed = any(
-        package.get("confirmed_by") == "homebrew" for package in candidate.get("packages") or ()
+    is_used = (
+        _count(candidate, "monthly_downloads") >= least
+        or _count(candidate, "dependents") >= DEPENDENTS
     )
-    signs = (
-        _count(candidate, "monthly_downloads") >= least,
-        _count(candidate, "dependents") >= DEPENDENTS,
-        _count(candidate, "awesome") > 0,
-        _count(candidate, "listed_in") > 0,
-        _count(candidate, "brew_installs") > 0 or bool(candidate.get("packaged_in")) or brewed,
-        bool(candidate.get("recipes")),
-    )
-    return not any(signs)
+    return not (is_used or is_listed(candidate))
 
 
 def little_used_last(candidates: list[Candidate], today: date) -> list[Candidate]:

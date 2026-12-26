@@ -142,8 +142,9 @@ def _warn_without_judge() -> None:
 def _model_input(args: argparse.Namespace, given: Spec | None) -> expansion.Model:
     """The `model` argument of `pipeline.scan` that the command line asks for."""
     if given or args.deep:  # `--deep` turns the web search on
-        web = web_search.deep(args.deep)
-        return expansion.ModelPlan(None, given, args.no_model, web, args.deep)
+        return expansion.ModelPlan(
+            given=given, off=args.no_model, web=web_search.deep(args.deep), deep=args.deep
+        )
     return not args.no_model
 
 

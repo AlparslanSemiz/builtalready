@@ -53,6 +53,9 @@ The first set of lesser-known tools had 32 in the top 3 and 35 in the top 10 wit
 famous tools were right for most needs), so it says little. The first run of that set was stopped after 16 questions, before
 anybody read a result, because the relevance check was still changing.
 
+Offline, on the recorded lists of 45 lesser-known tools, the check put the right one first 38 times instead of 25. When it was
+tried before the judge of a deep search, it chose about 13 of 90 candidates and lost none of 43 right tools.
+
 24 queries that agents really typed in trials have no list of right answers. A model graded the first ten results of all
 compared rules without knowing which rule they came from (pooling). Share of fitting tools in the first five, of those that
 could be there: 0.37 with 0.6.0, 0.78 now. The same model family answers the relevance question, so this number is friendlier

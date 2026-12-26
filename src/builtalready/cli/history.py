@@ -68,6 +68,18 @@ def chose(argv: Sequence[str]) -> None:
     print(f"builtalready: noted {sanitize(args.tool)}")
 
 
+def _is_record(record: dict[str, Any]) -> bool:
+    """Tell whether this is a search or a choice as written here (the file may be edited)."""
+    named = record.get("chose", record.get("query"))
+    top = record.get("top") or []
+    return (
+        isinstance(record.get("time"), str)
+        and isinstance(named, str)
+        and isinstance(top, list)
+        and all(isinstance(name, str) for name in top)
+    )
+
+
 def _found_ranks(records: list[dict[str, Any]]) -> list[int]:
     """For each chosen tool that an earlier search had found: its position (0 is first) in the
     latest such search."""
@@ -121,7 +133,7 @@ def show(argv: Sequence[str]) -> None:
     )
     parser.add_argument("--json", action="store_true", help="every record and the counts")
     args = parser.parse_args(argv)
-    records = jsonl.records(paths.FILES["history"].path())
+    records = list(filter(_is_record, jsonl.records(paths.FILES["history"].path())))
     counts = summary(records)
     if args.json:
         print(json.dumps({"summary": counts, "records": records}, ensure_ascii=False, indent=1))

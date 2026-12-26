@@ -15,27 +15,39 @@ def last_date(candidate: Candidate) -> date | None:
     return latest(candidate.get("last_release"), candidate.get("last_push"))
 
 
+def is_listed(candidate: Candidate) -> bool:
+    """Tell whether somebody else names or packages the tool: a curated list, a Homebrew formula,
+    another packager or a text about needs. `selection.use_order` counts these signs too."""
+    packages = candidate.get("packages") or ()
+    return (
+        any((candidate.get(field) or 0) > 0 for field in ("awesome", "listed_in", "brew_installs"))
+        or bool(candidate.get("packaged_in"))
+        or bool(candidate.get("recipes"))
+        or any(package.get("confirmed_by") == "homebrew" for package in packages)
+    )
+
+
 # "no sign of use" (under 20 stars, no use at all) is a warning about the tool, printed in its row
 # and counted by `is_neglected`. `selection.use_order.is_little_used` asks something else, only to
 # order a quick search: under 50 stars with less use than its floors. It moves a row down silently.
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
     """Return notes that push a candidate down without eliminating it: archived, no update for 2
-    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents), a
-    retired latest version (Hex) or a discontinued package (pub.dev).
+    years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents, not
+    `is_listed`), a retired latest version (Hex) or a discontinued package (pub.dev).
 
     A new note changes the order too: each one costs `ranking.NOTE_PENALTY` points. Add it to
     `NEGLECTED` only if it means that nobody uses or maintains the tool."""
     last = last_date(candidate)
     stars = candidate.get("stars")
-    uses = ("monthly_downloads", "dependents", "awesome", "brew_installs")
-    sign_of_use = any(isinstance(count, int) and count > 0 for count in map(candidate.get, uses))
+    counts = (candidate.get("monthly_downloads"), candidate.get("dependents"))
+    is_used = any(isinstance(count, int) and count > 0 for count in counts) or is_listed(candidate)
     checks = [
         ("archived", bool(candidate.get("archived"))),
         ("no update for 2 years", last is not None and (today - last).days > 2 * 365),
         # GitHub did not detect one; that does not mean there is none
         ("no license detected", candidate.get("license") == "none"),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
-        ("no sign of use", isinstance(stars, int) and stars < 20 and not sign_of_use),
+        ("no sign of use", isinstance(stars, int) and stars < 20 and not is_used),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
     ]

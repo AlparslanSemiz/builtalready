@@ -4,6 +4,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
+import pytest
+
 from builtalready import __main__
 from builtalready.__main__ import route
 from builtalready.builders import catalog_builder
@@ -52,7 +54,8 @@ def test_plan_skips_existing_files_but_always_updates_incremental_ones():
 
 def test_setup_names_the_extra_when_a_package_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup.importlib.util, "find_spec", lambda _name: None)
-    monkeypatch.setattr(setup, "plan", lambda *_: [step for step in setup.STEPS if step.package])
+    monkeypatch.setattr(setup, "plan", lambda *_: setup.STEPS)
+    monkeypatch.setattr(setup, "_build", lambda step: pytest.fail(f"{step.file} was built first"))
     with stops(capsys, "builtalready[embeddings"):
         setup.setup(["--embeddings"])
 

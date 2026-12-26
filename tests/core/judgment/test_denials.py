@@ -29,8 +29,8 @@ def _verdict(spec, text="", *, state="unknown", quote="", **fields):
         [(1, tool)], conditions, {"items": [{"id": 1, "checks": checks, "why": ""}]}
     )
     result = {"candidates": [tool], "sources_checked": ["model"], "unavailable": {}}
-    context = ([(1, tool)], conditions, date(2026, 12, 24))
-    return verdict.conclude(result, context, judgment, [])["verdict"], judgment[1]["o/tool"][2]
+    context = verdict.Context([(1, tool)], conditions, date(2026, 12, 24))
+    return verdict.conclude(result, context, judgment, [])["verdict"], judgment.states["o/tool"][2]
 
 
 def test_a_topic_does_not_prove_a_negated_must():

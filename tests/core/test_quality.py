@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from builtalready.core import quality
+from builtalready.core.selection.use_order import is_little_used
 from tests.factories import candidate
 
 TODAY = date(2026, 12, 16)
@@ -45,3 +46,27 @@ def test_each_sign_gives_its_own_warning(fields, note, neglected):
 )  # fmt: skip
 def test_unknown_or_sufficient_measures_give_no_warning(fields):
     assert quality.quality_notes(candidate(**GOOD | fields), TODAY) == []
+
+
+@pytest.mark.parametrize(
+    "sign",
+    [
+        {"awesome": 1},
+        {"listed_in": 2},
+        {"brew_installs": 5},
+        {"packaged_in": "brew"},
+        {"recipes": ["debian"]},
+        {"packages": [{"manager": "brew", "name": "x", "confirmed_by": "homebrew"}]},
+    ],
+    ids=lambda sign: next(iter(sign)),
+)
+def test_a_tool_that_somebody_else_names_is_not_without_a_sign_of_use(sign):
+    """The row would say "2 lists" and "no sign of use" at once."""
+    tool = candidate(**GOOD | {"stars": 3} | sign)
+    assert quality.quality_notes(tool, TODAY) == [] and not is_little_used(tool)
+
+
+def test_an_unconfirmed_package_is_no_sign_of_use():
+    package = {"manager": "npm", "name": "x", "confirmed_by": None}
+    tool = candidate(**GOOD | {"stars": 3, "packages": [package], "listed_in": 0, "recipes": []})
+    assert quality.quality_notes(tool, TODAY) == ["no sign of use"] and is_little_used(tool)

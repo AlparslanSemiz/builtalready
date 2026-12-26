@@ -30,6 +30,7 @@ from builtalready.sources import own_registry, remote_search
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems, homebrew
+from tests import recorded
 from tests.fake_web import FakeWeb, empty
 
 _BREW_INDEX = homebrew.brew_index  # `offline` replaces it; `web` puts it back
@@ -313,3 +314,14 @@ def stops(capsys: pytest.CaptureFixture[str], message: str) -> Iterator[dict[str
     assert exit_info.value.code == 2
     captured["err"] = capsys.readouterr().err
     assert message in captured["err"]
+
+
+@pytest.fixture
+def recorded_network(monkeypatch: pytest.MonkeyPatch, fixed_sources: None) -> list[str]:
+    """With the fixed sources, GitHub and HTTPS give the recorded answers (`tests/recorded.py`);
+    returns the paths that were called."""
+    calls: list[str] = []
+    github, fetch = recorded.answers(calls)
+    monkeypatch.setattr(remote_search, "github", github)
+    monkeypatch.setattr(remote_search, "fetch", fetch)
+    return calls

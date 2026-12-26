@@ -140,8 +140,10 @@ def test_neighbors_add_only_proven_github_neighbors_to_the_pool(monkeypatch, ind
     for bad in ({"absent": {"kopia/kopia"}}, {"error": {"kopia/kopia"}}):  # 404 or unreadable
         fake_github(monkeypatch, None, **bad)
         result["candidates"] = result["candidates"][:1]
+        result["not_found"] = ["o/earlier"]
         slots.add_neighbors(result)
         assert result["hub_neighbors"] == [] and len(result["candidates"]) == 1
+        assert result["not_found"] == [*bad.get("absent", []), "o/earlier"]  # adds up
 
 
 def test_scan_adds_the_index_slots_and_keeps_the_top_rows(
