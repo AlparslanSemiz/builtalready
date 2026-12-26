@@ -119,8 +119,8 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 1. **Spec.** The same model call also returns the job, conditions (`must`) and exclusions (`must_not`), each marked as
    *stated* by the user or *assumed* by the model. Only stated conditions can eliminate a tool.
 2. **Web search** by both model families at the same time. Every tool they name must exist on GitHub or in a registry.
-3. **Relevance check.** About 70 candidates (the first 25, the model's suggestions, the best of the web search and the extra
-   channels) are asked about by name and description; about 15 that help go on.
+3. **Relevance check.** Up to 85 candidates (the first 25, the model's suggestions, the best of the web search and the extra
+   channels) are asked about by name and description; at most 30 that help go on.
 4. **Judge.** They are shuffled and shown with their README, without stars or rank, 12 per call. For every condition the model
    must quote the candidate's own text. Code checks that the quote exists, that it talks about the condition and that it is not
    negated; GitHub fields (license, topics, language) are checked directly. Topics are weaker than the judge: they prove
@@ -147,6 +147,9 @@ tests set them with `monkeypatch` (see [testing.md](testing.md)).
 | `config` (`ignored`) | the exam | the exam | no configuration files, so a result does not depend on a person |
 | `limits.FULL` | a limit that could not be written to disk | until its end | that model family is skipped |
 | `process.SHUTDOWN` | a stop signal | the process | no new child process starts |
+| `process_tree.WAIT` | the MCP server | the process | children get longer to close (POSIX) |
+| `progress.PROGRESS` | `cli.find`, at a terminal | the process | progress lines are printed |
+| `homebrew._brew_index`, `remote_search.stars_of` and `dictionary` | the first call | the process | the index, your stars and the dictionary are read once |
 
 ## Principles
 

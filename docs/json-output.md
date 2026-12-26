@@ -31,7 +31,7 @@ every field, the list of the web search and the label of every judged candidate.
 | `unavailable` | object | source or request → reason |
 | `not_applicable` | object | source → why it cannot answer this query |
 | `not_found` | list of strings | repositories that GitHub does not have (REST 404 or GraphQL `NOT_FOUND`); they are left out of the lists |
-| `unverified` | list of `{name, url}` | names that could not be checked: extra-channel candidates that could not be verified, and, in a search without a judge, up to 5 tool names the model gave that no candidate stands for (by name, confirmed package or new name; a name the local catalogs lack, or one that several of their repositories share), with an empty `url`, so that you can search for them by name. They are never candidates and do not change the ranking. An `owner/name` guess that the frozen catalog lacks is read on GitHub first: one that GitHub confirms and that passes the gate (not archived; at least 10 stars; at least 50 stars or a push within two years; a fork only with 500 stars, or pushed after its parent, or with an archived or deleted parent) becomes a candidate and is not listed, also when GitHub knows it under another name; one that does not exist is not listed; one that the gate refuses is listed as before. Without the batched GitHub read (the `exam` command, or no `gh`) every guess is treated as before. A judged search checks the model's `owner/name` guesses on GitHub instead and does not list them |
+| `unverified` | list of `{name, url}` | names that could not be checked, [see below](#names-that-could-not-be-checked) |
 | `neighbors` | list of strings | related topics that were searched as well |
 | `registry_matches` | list of `{status, name, url, note}` | matches in [your own registry](registry.md) |
 | `model` | string | note on the model step, empty if no model was used |
@@ -74,6 +74,26 @@ field is missing. `url` is missing only for a package
 whose repository is not on GitHub and whose registry gives no https address. With `--all` a field that was looked up stays
 even when it is empty: `url`, `language`, `quality_notes` and `in_registry` as `""`, `monthly_downloads` and `dependents` as
 null. The schema says this per field.
+
+## Names that could not be checked
+
+`unverified` names are never candidates and do not change the order. They are there so that you can search for them by name.
+
+- Tools from the small-tool channels that could not be read.
+- In a search without a judge, up to 5 tool names from the model that no candidate stands for (by name, confirmed package or new
+  name). Their `url` is empty. These are names that the local catalogs lack, or that several repositories share.
+
+If the model gives an `owner/name` that the frozen catalog lacks, it is read on GitHub first:
+
+| GitHub says | Then |
+|---|---|
+| it exists and passes the gate | it becomes a candidate, also under a new name |
+| it does not exist | it is left out |
+| it exists but does not pass the gate | it is listed here |
+
+The gate: not archived; at least 10 stars; at least 50 stars or a push within two years; a fork only with 500 stars, or pushed
+after its parent, or with an archived or deleted parent. Without the batched GitHub read (the exam, or no `gh`) every such name
+is listed here. A judged search checks these names on GitHub itself and lists none.
 
 ## Packages
 

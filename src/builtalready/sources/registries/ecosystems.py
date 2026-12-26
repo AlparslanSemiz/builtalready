@@ -79,10 +79,9 @@ def add_package_facts(candidates: Iterable[Candidate], unavailable: dict[str, st
     for candidate, package, lists in zip(selected, answers[::2], answers[1::2], strict=True):
         try:
             if summary := package.result():
-                candidate.update(summary)
+                # a source without a count does not take away the count of another one
+                candidate.update({k: v for k, v in summary.items() if v is not None})
                 releases.from_package(candidate, summary.get("last_release"))
-                counts = ("monthly_downloads", "dependents", "total_downloads")
-                candidate["usage"] = package_records.usage_text(*map(candidate.get, counts))
             if (count := lists.result()) is not None:
                 candidate["awesome"] = count
         except errors.ERRORS as error:

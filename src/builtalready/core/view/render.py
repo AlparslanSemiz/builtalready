@@ -19,6 +19,7 @@ from builtalready.core.output_types import Models
 from builtalready.core.result import TABLE_ROWS, Result, not_found, reasons_of
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
+from builtalready.core.texts.package_records import usage_text
 from builtalready.core.wording import counted
 
 DESCRIPTION_LIMIT = 70  # characters
@@ -102,9 +103,20 @@ def _link(name: str, link: str) -> str:
 
 def metric(candidate: Candidate, field: str) -> object:
     """Return a metric cell; usage also shows the number of hub lists ("N lists", "1 list")."""
-    value = candidate.get(field, "?")
+    if field != "usage":
+        return candidate.get(field, "?")
     lists = candidate.get("listed_in")
-    return f"{value} · {counted(lists, 'list')}" if field == "usage" and lists else value
+    return usage(candidate) + (f" · {counted(lists, 'list')}" if lists else "")
+
+
+def usage(candidate: Candidate) -> str:
+    """Return the downloads and dependents as text. It is made from the counts each time, so it
+    always agrees with them, whichever source gave them."""
+    return usage_text(
+        candidate.get("monthly_downloads"),
+        candidate.get("dependents"),
+        candidate.get("total_downloads"),
+    )
 
 
 def _footer(result: Result, attributions: list[str]) -> list[str]:

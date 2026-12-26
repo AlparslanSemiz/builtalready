@@ -11,8 +11,8 @@ hold instead of 37 %.
 Descriptions are untrusted, so they stand inside a fence, and the answer can only change the order.
 Without an answer the order stays as it is, and the result is not incomplete.
 
-In a deep search the check chooses the candidates whose READMEs the judge reads (`screen`): about 13
-of 90, and none of 43 right tools was lost."""
+In a deep search the check chooses the candidates whose READMEs the judge reads (`screen`). When
+this was measured, about 13 of 90 were chosen and none of 43 right tools was lost."""
 
 import functools
 import hashlib

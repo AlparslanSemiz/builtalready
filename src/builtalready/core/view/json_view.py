@@ -42,7 +42,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
     validate real outputs against the schema instead."""
     candidates = [
         {field: by_name(candidate)[field] for field in FIELDS if field in candidate}
-        | {"description": _description(candidate)}
+        | {"usage": render.usage(candidate), "description": _description(candidate)}
         for candidate in result["candidates"]
     ]
     unresolved = [{"name": name, "url": ""} for name in result.get("unresolved_names", [])]

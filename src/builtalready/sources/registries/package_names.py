@@ -16,7 +16,6 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.result import FIRST_ROWS
-from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
 from builtalready.sources import enrich, remote_search
@@ -242,7 +241,6 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     count = _downloads(item)
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
-        candidate["usage"] = package_records.usage_text(count, candidate.get("dependents"))
 
 
 def _downloads(item: Stated) -> int | None:

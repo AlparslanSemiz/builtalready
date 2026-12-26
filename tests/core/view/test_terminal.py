@@ -33,7 +33,8 @@ def test_the_whole_view_of_a_result():
         license="MIT",
         last_push="2026-12-14",
         last_release="2026-11-02",
-        usage="7,048,593/month · 4 dependents",
+        monthly_downloads=7_048_593,
+        dependents=4,
         listed_in=2,
         packages=[{"manager": "pypi", "name": "stamina", "confirmed_by": "manifest"}],
     )
@@ -166,7 +167,7 @@ def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through(
 def test_the_legend_appears_only_with_an_unknown_value():
     known = candidate(stars=1, license="MIT", last_push="2026-12-01", description="Why?")
     assert terminal.UNKNOWN not in terminal.view(result(known), [], PLAIN)
-    known["usage"] = "5/month · ? dependents"
+    known["monthly_downloads"] = 5
     assert terminal.UNKNOWN in terminal.view(result(known), [], PLAIN)
 
 

@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 
 from builtalready.builders import hub_indexing, needs_archive
 from builtalready.core.texts import recipe_text
+from builtalready.infra import build_lock
 from builtalready.infra.net import Unavailable, fetch_bytes
 from builtalready.sources.local import catalog as catalog_source
 from builtalready.sources.local import hub_index, needs
@@ -205,7 +206,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--index", type=pathlib.Path, default=hub_index.index_path())
     args = parser.parse_args(argv)
     try:
-        print(build(args.output, args.catalog, args.index))
+        with build_lock.only_one(args.output):
+            print(build(args.output, args.catalog, args.index))
     except Unavailable as error:
         sys.exit(f"download failed: {error}; run the same command again")
     print(

@@ -8,8 +8,13 @@ uv run pytest -m smoke             # calls a real model CLI
 uv run pytest -m live              # asks real registries
 ```
 
-The groups `tests/core`, `tests/search tests/sources` and `tests/cli tests/infra tests/llm` do not depend on each other. Run
-them in separate terminals to save time.
+Three groups do not depend on each other and take about the same time. Run them in separate terminals to save time:
+
+```bash
+uv run pytest tests/cli tests/infra tests/llm
+uv run pytest tests/core tests/eval tests/news tests/builders
+uv run pytest tests/search tests/sources tests/test_*.py     # PowerShell: (ls tests/test_*.py)
+```
 
 ## Where a test goes
 
@@ -37,6 +42,12 @@ configuration fails with a message. A test installs only the fake it needs:
 | services that answer, but find nothing | the fixture `empty_network` |
 | batched GitHub reads through `gh` | `tests/fake_gh.py` |
 | a small hub index | the fixture `index` |
+
+`offline` also turns two things off that a real search has: the relevance check (`BUILTALREADY_RELEVANCE=0`, a model call) and
+what `cli.find` switches on (answers kept on disk, batched GitHub reads). A test of a whole search that is about one of them must
+turn it on, as `tests/llm/test_relevance.py` and `tests/sources/github/test_github_batch.py` do. Every value that a module keeps
+for the whole run ("Switches" in [architecture.md](architecture.md)) is set with `monkeypatch`, or `offline` resets it; else one
+test changes the next.
 
 Replace the lowest layer (the web request, the program), not the function next to the one you test. The test then still
 checks the code between them.

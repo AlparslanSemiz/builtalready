@@ -10,6 +10,7 @@ from builtalready.core import quality
 from builtalready.core.install import brew_search
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.judgment import verdict
+from builtalready.core.view import render
 from builtalready.infra import net
 from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order
@@ -367,7 +368,7 @@ def test_missing_downloads_come_from_the_registry_itself(world):
     )
     one = _candidate(dependents=7)
     _run(one)
-    assert (one["monthly_downloads"], one["usage"]) == (5000, "5,000/month · 7 dependents")
+    assert (one["monthly_downloads"], render.usage(one)) == (5000, "5,000/month · 7 dependents")
 
 
 def test_a_failing_registry_is_a_note_not_an_error(world, monkeypatch):

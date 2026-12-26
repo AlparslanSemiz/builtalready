@@ -78,7 +78,6 @@ class Candidate(TextRow):
 
     # --- use (ecosyste.ms, package registries, deps.dev, hub index) ---
 
-    usage: str  # downloads and dependents as the table shows them, or "?"
     scorecard: str  # OpenSSF Scorecard score, "none" (no record) or "?" (`deps_dev`)
     # package ecosystem of the row, or of its most downloaded package
     ecosystem: NotRequired[Manager]
