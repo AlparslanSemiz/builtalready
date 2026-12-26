@@ -20,4 +20,5 @@ body:
     id: status
     attributes:
       label: Output of `builtalready --version` and `builtalready status`
+      description: Versions before 0.17.0 print full paths with your account name; take it out if you mind.
       render: text

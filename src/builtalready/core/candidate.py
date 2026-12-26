@@ -109,7 +109,9 @@ class Candidate(TextRow):
     images_checked: NotRequired[bool]  # internal: an earlier step finished the image checks
     advisories: NotRequired[list[str]]  # ids of known vulnerabilities of the latest version
     advisories_of: NotRequired[str]  # internal: that version, "npm name 1.0.0"
-    package_status: NotRequired[str]  # "retired" (Hex) or "discontinued" (pub.dev)
+    # what a registry says of it: retired on Hex, discontinued on pub.dev, deprecated in Homebrew,
+    # unmaintained in RustSec
+    package_status: NotRequired[str]
 
     # --- the check against the need (relevance check, judge) ---
 

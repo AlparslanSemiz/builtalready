@@ -45,6 +45,7 @@ class Package(TypedDict):
     manager: Manager
     name: str
     confirmed_by: PackageProof | None
+    one_of_several: NotRequired[bool]  # maybe one part of the project, not the one you need
     outdated: NotRequired[str]  # its last release, if the project has moved on without it
 
 

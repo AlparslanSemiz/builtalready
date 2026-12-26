@@ -24,7 +24,7 @@ from datetime import date
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.failures import labels, source_of
+from builtalready.core.failures import Failure, Part, labels, source_of
 from builtalready.core.install.brew_search import advisory_note
 from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof
 from builtalready.core.judgment.evidence import State, States
@@ -33,7 +33,7 @@ from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import Coverage, Judge, Label, LeadingConditions, Verdict
 from builtalready.core.quality import is_established, is_neglected, is_use_unknown, quality_notes
 from builtalready.core.releases import as_date
-from builtalready.core.result import Result, judge_gap, missing_sources, model_answered
+from builtalready.core.result import REQUIRED, Result, judge_gap, missing_sources, model_answered
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
@@ -165,9 +165,17 @@ def _to_verify(conditions: list[Condition], states: States, disputed: Collection
     return [*unknown_musts, *contested, *suspects, *conflicts]
 
 
+def _breaks_coverage(failure: Failure) -> bool:
+    """A source that finds candidates failed. One lost query breaks coverage only for the sources
+    that every query needs."""
+    if isinstance(failure, Part):
+        return failure.source in REQUIRED
+    return source_of(failure) not in SCORING
+
+
 def coverage(result: Result, judged: int, pool_length: int, answer: Answer) -> list[str]:
     """Return the reasons coverage is broken; empty means sound (see the module docstring)."""
-    broken = labels(name for name in missing_sources(result) if source_of(name) not in SCORING)
+    broken = labels(failure for failure in missing_sources(result) if _breaks_coverage(failure))
     broken += [] if model_answered(result) else ["model"]
     broken += judge_gap(judged, pool_length)
     if result.get("web", {}).get("incomplete") and "web" not in result["unavailable"]:

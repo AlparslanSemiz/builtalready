@@ -143,8 +143,8 @@ def incomplete_reasons(result: Result) -> list[str]:
     - GitHub search, one of its variants or a requested model sub-query was unavailable;
     - the model was wanted but did not answer (turning it off is not incomplete);
     - the web search was incomplete;
-    - the judge did not see every candidate of its pool, or gave no verdict (only if there is no
-      reason before it);
+    - the judge did not see every candidate of its pool, or gave no verdict (unless the
+      model did not answer: then there was no spec to judge);
     - there are no candidates and a source was unavailable (`missing_sources`, the exam's rule;
       candidates from extra channels, `extra_channel`, do not count)."""
     missing = missing_sources(result)
@@ -161,7 +161,7 @@ def incomplete_reasons(result: Result) -> list[str]:
     if judge and judge["verdict"]:  # a verdict, but maybe not on every candidate of the pool
         if coverage := judge.get("coverage"):
             reasons += judge_gap(coverage["judged"], coverage["pool"])
-    elif judge and not reasons:  # else a reason above is the cause: no model, so no spec to judge
+    elif judge and not model_failed(result):
         reasons.append(str(judge["reason"]))
     if not [candidate for candidate in result["candidates"] if not candidate.get("extra_channel")]:
         reasons += [

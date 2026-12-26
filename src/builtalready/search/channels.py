@@ -27,7 +27,7 @@ from builtalready.core.judgment import judging
 from builtalready.core.need import search_terms
 from builtalready.core.result import Result
 from builtalready.core.selection import small_tool_score
-from builtalready.infra import concurrency
+from builtalready.infra import concurrency, errors
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import relevance
 from builtalready.sources import remote_search
@@ -97,14 +97,17 @@ def scanners(deep: bool = False) -> dict[str, Callable[[str], list[Candidate]]]:
 def collect(
     futures: dict[str, Future[list[Candidate]]], not_applicable: dict[str, str]
 ) -> dict[str, list[Candidate]]:
-    """The lists of the channel scans, waited for; a channel that says `NotApplicable` is left
-    out with a note, any other error is raised."""
+    """The lists of the channel scans, waited for; a channel that says `NotApplicable` or
+    fails is left out with a note: the list of the main sources is worth more than one channel."""
     lists = {}
     for name, future in futures.items():
         try:
             lists[name] = future.result()
         except NotApplicable as error:
             not_applicable[NOTE_NAME.get(name, f"channel {name}")] = str(error)[:120]
+        except errors.ERRORS as error:
+            reason = f"failed: {errors.reason_of(error)}"
+            not_applicable[NOTE_NAME.get(name, f"channel {name}")] = reason[:120]
     return lists
 
 

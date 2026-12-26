@@ -270,6 +270,7 @@
         },
         "name": {"type": "string", "minLength": 1},
         "confirmed_by": {"enum": ["manifest", "readme", "homebrew", "attestation", null]},
+        "one_of_several": {"type": "boolean", "description": "there only if true: maybe one part of the project; check in its README that it is the one you need"},
         "outdated": {"type": "string", "description": "date of its last release; there only if the GitHub release is more than a year newer: do not install this package"}
       }
     },

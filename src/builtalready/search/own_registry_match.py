@@ -83,12 +83,15 @@ def mark(data: own_registry.Registry, result: Result) -> None:
 def _package_license(candidate: Candidate) -> str:
     """The license of the package record where GitHub names none: always for an unclear license file
     (NOASSERTION); without such a file only if a package is confirmed (a monorepo states the license
-    in the manifest of each package). Else empty."""
+    in the manifest of each package). Also where the package offers a choice with
+    GitHub's one in it. Else empty."""
     confirmed = any(package["confirmed_by"] for package in candidate.get("packages") or [])
     unclear = candidate["license"] == "NOASSERTION" or (
         candidate["license"] == "none" and confirmed
     )
     named = candidate.get("package_license") or ""
+    if confirmed and candidate["license"] in named.split(" OR ")[:9] and " OR " in named:
+        return named  # GitHub shows one file of a project that lets you choose (clap)
     # "UNKNOWN" and "Other" say no more than GitHub does, and would hide the warning
     return named if unclear and named.casefold() not in NAMES_NO_LICENSE else ""
 

@@ -186,23 +186,40 @@ def _proof(package: Package, repo: str) -> str:
     the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
     chakra-ui/zag) or only by the signed origin."""
     proof = PROOF.get(package["confirmed_by"]) or "NOT confirmed"
+    return f"{proof}, may be one of several" if _is_part(package, repo) else proof
+
+
+def _is_part(package: Package, repo: str) -> bool:
     last, main = (part.rsplit("/", 1)[-1].lower() for part in (str(package["name"]), repo))
     is_scoped = package["manager"] == "npm" and str(package["name"]).startswith("@")
     unsure = package["confirmed_by"] == "attestation" or (
         package["confirmed_by"] == "readme" and is_scoped
     )
-    return f"{proof}, may be one of several" if unsure and last != main else proof
+    return unsure and last != main
+
+
+def mark_parts(packages: list[Package], repo: str) -> list[Package]:
+    """The packages; one that may be a part of several says so also to a program."""
+    for package in packages:
+        if _is_part(package, repo):
+            package["one_of_several"] = True
+    return packages
 
 
 def names(candidate: Candidate) -> list[str]:
-    """The package names and container images of a candidate, each with its proof (Markdown)."""
-    return [
-        f"{free_text(package['name'])} ({package['manager']}, "
-        + _proof(package, candidate["name"])
-        + (f", OUTDATED: last release {package['outdated']}" if "outdated" in package else "")
-        + ")"
-        for package in candidate.get("packages", [])
-    ] + images.labels(candidate)
+    """The package names and container images of a candidate, each with its proof (Markdown);
+    an outdated one comes last."""
+    packages = candidate.get("packages", [])
+    current = [
+        _named(package, candidate["name"]) for package in packages if "outdated" not in package
+    ]
+    left = [_named(package, candidate["name"]) for package in packages if "outdated" in package]
+    return current + images.labels(candidate) + left
+
+
+def _named(package: Package, repo: str) -> str:
+    old = f", OUTDATED: last release {package['outdated']}" if "outdated" in package else ""
+    return f"{free_text(package['name'])} ({package['manager']}, {_proof(package, repo)}{old})"
 
 
 def lines(candidates: list[Candidate]) -> list[str]:

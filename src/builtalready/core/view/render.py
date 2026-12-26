@@ -15,7 +15,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
-from builtalready.core.judgment.summary import summary_line
+from builtalready.core.judgment.summary import summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
@@ -123,11 +123,18 @@ def archived_line(result: Result) -> str:
     return f"Archived, so not among the first: {', '.join(hidden[:3])}" if hidden else ""
 
 
+def not_asked_line(result: Result) -> str:
+    """Return the note of a search that was read as one for a name, else "": it explains the list,
+    so it stands above it."""
+    return "" if "model_state" in result else cell(result.get("model") or "")
+
+
 def hints(result: Result) -> list[str]:
     """Return what the reader should know before the list."""
     lines = (
         no_catalog_line(result),
         no_model_line(result),
+        not_asked_line(result),
         no_whole_line(result),
         archived_line(result),
     )
@@ -221,7 +228,7 @@ def _footer(result: Result, attributions: list[str]) -> list[str]:
         "Also checked (related topics): "
         + cell(", ".join(f"topic:{topic}" for topic in result.get("neighbors", [])) or "none"),
     ]
-    rows += [cell(result["model"])] if result.get("model") else []
+    rows += [cell(result["model"])] if result.get("model") and not not_asked_line(result) else []
     rows += [models_line(families)] if (families := models(result)) else []
     rows += [cell(searches["summary"])] if (searches := result.get("searches")) else []
     rows += [
@@ -317,7 +324,7 @@ def _above(result: Result) -> list[str]:
         rows += ["", cell(defaults.line(result["defaults"]))]
     if assumed := assumptions_line(result.get("assumptions") or []):  # write it, do not ask
         rows += ["", cell(assumed)]
-    rows += ["", summary_line(result["judge"])] if "judge" in result else []
+    rows += ["", *summary_lines(result["judge"])] if "judge" in result else []
     return rows + evidence_lines(result)
 
 

@@ -62,6 +62,7 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
         "web": {"candidates": [{"name": "facebook/pyrefly"}]},
         "name_guesses": {"given": [], "found": ["facebook/pyrefly", "o/gone"]},
         "channel_pool": ["facebook/pyrefly"],
+        "channel_others": ["facebook/pyrefly"],
     }
     with disk_cache.run_scope():
         enrich.refresh(result)
@@ -73,7 +74,7 @@ def test_a_moved_repo_becomes_one_row_and_a_stale_measure_is_refreshed(tmp_path,
     assert "catalog_stale" not in first and absent["name"] == "o/gone" and absent["stars"] == 7
     assert result["web"]["candidates"][0]["name"] == "pyrefly-org/pyrefly"
     assert result["name_guesses"]["found"] == ["pyrefly-org/pyrefly", "o/gone"]
-    assert result["channel_pool"] == ["pyrefly-org/pyrefly"]
+    assert result["channel_pool"] == result["channel_others"] == ["pyrefly-org/pyrefly"]
 
 
 def test_a_go_module_whose_path_looks_like_a_repo_stays_and_is_not_asked(tmp_path, monkeypatch):

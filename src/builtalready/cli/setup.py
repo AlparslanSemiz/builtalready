@@ -245,6 +245,12 @@ def status(argv: Sequence[str]) -> None:
         _print_status(files, settings, access, notes)
 
 
+def _short(path: object) -> str:
+    """The path with `~` for the home folder: people paste this output into public issues."""
+    text, home = str(path), str(Path.home())
+    return f"~{text.removeprefix(home)}" if text.startswith(home + os.sep) else text
+
+
 def _print_file(file: dict[str, object]) -> None:
     """One line for a data file; for the fresh catalog the age is that of its data."""
     detail = "switched off" if paths.is_off(str(file["path"])) else "missing"
@@ -252,7 +258,7 @@ def _print_file(file: dict[str, object]) -> None:
         has_data_age = "data_age_days" in file
         age = f"data {file['data_age_days']}" if has_data_age else file.get("age_days")
         detail = f"{file['megabytes']} MB, {age} days old"
-    print(f"{file['name']:<14} {detail:<26} {file['path']}")
+    print(f"{file['name']:<14} {detail:<26} {_short(file['path'])}")
 
 
 def _advice() -> str:
@@ -274,7 +280,7 @@ def _print_status(
     for file in files:
         _print_file(file)
     for entry in settings or [{"scope": "none", "path": f"(see {paths.CONFIG_VARIABLE})"}]:
-        print(f"{'configuration':<14} {entry['scope']:<26} {entry['path']}")
+        print(f"{'configuration':<14} {entry['scope']:<26} {_short(entry['path'])}")
     print("access: " + ", ".join(f"{name}: {state}" for name, state in access.items()))
     for note in notes:
         print(f"note: {note}")

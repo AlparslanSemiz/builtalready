@@ -57,6 +57,7 @@ def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
     if system:
         known = known_name(candidate)
         used = [*([known] if known else []), *candidate.get("top_packages", [])]
+        used = [name for name in used if "internal" not in name]  # `@mui/x-internals`
         # by downloads a helper can lead (`@midwayjs/version`); `core` is the part to start with
         used.sort(key=lambda name: not name.endswith("/core"))
         asked.append((system, ownership.likely_names(system, repo), used))

@@ -82,7 +82,7 @@ def cached(name: str, download: Callable[[], list]) -> tuple[list, str | None]:
 
 # the index file of this record format: `brew.json` holds the five-field records that earlier
 # versions read, so going back to one of them still works; it is neither read nor removed here
-INDEX = "brew-4"  # 3: without disabled entries; 4: with license and home
+INDEX = "brew-5"  # 3: without disabled entries; 4: with license and home; 5: deprecated
 BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 

@@ -93,7 +93,8 @@ def test_ahead_starts_every_query_and_a_failing_one_costs_only_itself(scanned):
     assert sorted(scanned) == sorted(
         [("first", True), ("my need", False), ("broken", False), ("second", False)]
     )
-    assert [lists["catalog"][0]["name"] for lists in others] == ["my-need/0", "second/0"]
+    found = [lists["catalog"][0]["name"] for lists in others if lists]
+    assert found == ["my-need/0", "second/0"]
 
 
 def test_at_most_four_scans_run_at_once_and_leaving_cancels_the_rest(monkeypatch):

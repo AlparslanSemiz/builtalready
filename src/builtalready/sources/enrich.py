@@ -155,6 +155,7 @@ def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> Non
         (result.get("name_guesses"), "found"),
         (result, "hub_neighbors"),
         (result, "channel_pool"),
+        (result, "channel_others"),
     )
     for carrier, field in name_lists:
         if carrier and carrier.get(field):

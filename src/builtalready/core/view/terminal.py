@@ -243,7 +243,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
         f"Sources checked: {len(result['sources_checked'])} · related topics: "
         f"{len(result.get('neighbors', []))} · sources not used: "
         f"{len(result.get('not_applicable', {}))} (which and why: --table)",
-        result.get("model"),
+        "" if render.not_asked_line(result) else result.get("model"),
         _plain(render.models_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]

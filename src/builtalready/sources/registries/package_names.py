@@ -61,7 +61,7 @@ def add(candidates: Sequence[Candidate], unavailable: Failures) -> None:
         readmes.result()
         answers = concurrency.run_concurrently(
             [
-                functools.partial(_registered, candidate, manifests.get(candidate["name"], {}))
+                functools.partial(_checked, candidate, manifests.get(candidate["name"], {}))
                 for candidate in chosen
             ],
             "scoring",
@@ -93,7 +93,9 @@ def _write(
         if key in licenses and not candidate.get("package_license"):
             candidate["package_license"] = licenses[key]
         if found:
-            candidate["packages"] = ownership.in_order(found, candidate["name"])
+            candidate["packages"] = ownership.mark_parts(
+                ownership.in_order(found, candidate["name"]), candidate["name"]
+            )
 
 
 def _images(
@@ -124,6 +126,30 @@ def built_from() -> dict[str, list[str]]:
         if record.source:
             formulas.setdefault(record.source, []).append(record.name)
     return formulas
+
+
+# RustSec also publishes a notice for a crate that nobody maintains; it is no vulnerability
+NO_MAINTENANCE = re.compile(
+    r"unmaintained|maintenance mode|no longer maintained|abandoned|deprecated", re.I
+)
+
+
+def _checked(candidate: Candidate, manifests: dict[str, str]) -> Answer:
+    """The packages (`_registered`), with the notices of RustSec told apart from vulnerabilities."""
+    answer = _registered(candidate, manifests)
+    for advisory in list(candidate.get("advisories") or []):
+        if not advisory.startswith("RUSTSEC-"):
+            continue
+        try:
+            title = deps_dev.advisory_title(advisory)
+        except errors.ERRORS:
+            continue  # it stays a vulnerability
+        if NO_MAINTENANCE.search(title):
+            candidate["advisories"] = [
+                other for other in candidate.get("advisories") or [] if other != advisory
+            ]
+            candidate["package_status"] = "unmaintained"
+    return answer
 
 
 def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
@@ -245,6 +271,12 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
             releases.from_package(candidate, published)
     if same and candidate.get("monthly_downloads") is not None:
         return
+    if (
+        known
+        and not same
+        and _is_called_like(known, candidate) > _is_called_like(item.name, candidate)
+    ):
+        return  # react-day-picker: its README installs the new name, but the use is that of the old
     if not same:
         _count_by_name(candidate, item)
     try:
@@ -255,6 +287,10 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     if count is not None and count > (candidate.get("monthly_downloads") or 0):
         candidate["monthly_downloads"] = count
         candidate["downloads_of"] = item.name
+
+
+def _is_called_like(package: str, candidate: Candidate) -> bool:
+    return package.lower() == candidate["name"].rsplit("/", 1)[-1].lower()
 
 
 def _base(system: str, name: str) -> str:
