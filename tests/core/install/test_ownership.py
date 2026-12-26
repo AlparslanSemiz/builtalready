@@ -225,9 +225,11 @@ def test_the_name_of_the_repository_goes_first_among_the_readme_names_of_its_eco
     assert [item.name for item in found] == ["x", "http", "cronet_http"]
 
 
-def test_a_manifest_name_stays_before_the_name_of_the_repository_in_the_readme():
+def test_only_the_name_of_the_repository_in_the_readme_goes_before_a_manifest_name():
     found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add bloc", "o/bloc")
-    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "bloc", "readme")]
+    assert found == [Stated("pub", "bloc", "readme"), Stated("pub", "root", "manifest")]
+    found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add other", "o/bloc")
+    assert found == [Stated("pub", "root", "manifest"), Stated("pub", "other", "readme")]
 
 
 @pytest.mark.parametrize(("readme", "names"), README_CASES)

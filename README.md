@@ -35,6 +35,11 @@ Then decide with facts:
 2. **Improve or adapt it** if it does most of the job: contribute the missing piece, or fork it if the license allows that.
 3. **Write only what is left.** If nothing fits, you know that you looked.
 
+**Why not just ask a model?** For most needs a good model already knows a fitting name: of 128 needs drafted for an exam, only 2
+stumped both models that were asked. What a model cannot know is today's state. builtalready checks that the project exists and is
+the one that was meant, whether it is alive and used, which package really installs it, under which license, and in deep mode it
+proves your conditions with quotes. If you only want a famous name, a web search is faster.
+
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
 the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
 
@@ -196,6 +201,12 @@ model. Details: [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blo
 [Coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md) · [Platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) · [Architecture](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/architecture.md) · [Testing](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/testing.md) · [JSON output](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/json-output.md) · [Your own registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md) ·
 [Configuration](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md) · [Data sources and licenses](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/data-sources.md) ·
 [Evaluation](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/evaluation.md) · [Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md)
+
+## Who makes it
+
+One maintainer, who uses it every day. Most of the code was written with Claude and reviewed by separate agents; tests, exams and
+measurements decide what goes in. Reports of missed tools and pull requests are welcome:
+[Contributing](https://github.com/AlparslanSemiz/builtalready/blob/main/CONTRIBUTING.md).
 
 ## License
 

@@ -35,6 +35,7 @@ METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?"
 }
 COLUMNS = ("candidate", "what it does", *METRIC_COLUMNS.values())
 COLUMNS += ("quality notes", "sources", "in registry")
+FITS = {"yes": "yes, by its description", "part": "a part", "no": "no"}  # `match`; else "?"
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -92,7 +93,7 @@ def short_description(candidate: Candidate) -> str:
     return text if len(text) <= DESCRIPTION_LIMIT else text[: DESCRIPTION_LIMIT - 1] + "…"
 
 
-def _row(candidate: Candidate, judged: bool) -> str:
+def _row(candidate: Candidate, judged: bool, checked: bool) -> str:
     """Return a candidate row: name, description and source labels are free text (`free_text`),
     other cells go through `cell`."""
     values = (
@@ -103,6 +104,7 @@ def _row(candidate: Candidate, judged: bool) -> str:
         free_text(", ".join(candidate["sources"])),
         cell(candidate.get("in_registry", "")),
         *([cell(candidate.get("judge", ""))] if judged else []),
+        *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
     )
     return "| " + " | ".join(values) + " |"
 
@@ -221,11 +223,13 @@ def _above(result: Result) -> list[str]:
 
 
 def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
-    """The table itself; a judged result has the judge's column."""
-    columns = (*COLUMNS, "judge") if judged else COLUMNS
+    """The table itself; a judged result has the judge's column, else one that went through the
+    relevance check says whether each candidate does the job."""
+    checked = not judged and any("match" in candidate for candidate in candidates)
+    columns = (*COLUMNS, *(["judge"] if judged else []), *(["does the job"] if checked else []))
     header = ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     empty = "| (no candidates) |" + " |" * (len(columns) - 1)
-    return header + ([_row(candidate, judged) for candidate in candidates] or [empty])
+    return header + ([_row(candidate, judged, checked) for candidate in candidates] or [empty])
 
 
 def _after_table(result: Result, shown: int) -> list[str]:
