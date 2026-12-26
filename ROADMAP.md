@@ -51,5 +51,7 @@ The maintainer decides, together with these results.
 ## Ideas, not planned
 - Free-text conditions (`must`, `must_not`) in a project file, once there is a way to trust a project file
 - Follow a tool you depend on: warn when it is archived, changes its license or gets a better alternative
+- Use from Python code: today a few switches hold for the whole process (see "Switches" in docs/architecture.md), so two
+  searches in one process would share them
 - Suggest how to combine several found tools for one project
 - Share anonymous exam questions between users

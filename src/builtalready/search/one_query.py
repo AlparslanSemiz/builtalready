@@ -3,7 +3,7 @@ same time, merged in source order, enriched and ranked (step 1 of `pipeline`).""
 
 import functools
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import add_candidates
@@ -20,6 +20,17 @@ from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import catalog, hub_index, needs
 from builtalready.sources.registries import ecosystems, homebrew
+
+
+class SearchOptions(NamedTuple):
+    """What the caller asks of the sources, besides the need itself. A new option of this kind is
+    a field here; it reaches every query of a search."""
+
+    area: str | None = None  # also the awesome lists of this area of the registry
+    starred: bool = False  # also the user's own GitHub stars
+
+
+DEFAULT_OPTIONS = SearchOptions()
 
 
 def select_sources(data: own_registry.Registry, area: str | None = None) -> list[dict[str, Any]]:
@@ -89,12 +100,12 @@ def _merge_sources(
     return candidates, examined, unavailable, not_applicable
 
 
-def search_one_query(data: dict[str, Any], query: str, area: str | None, starred: bool) -> Result:
+def search_one_query(data: dict[str, Any], query: str, options: SearchOptions) -> Result:
     """One query without the model: registry and sources, enriched and ranked (`pipeline.scan` adds
     the deps.dev score and the registry marks later)."""
     progress.progress(f"searching: {query[:60]}")
-    selected = select_sources(data, area)
-    extras = [{"name": "starred", "scanner": "starred"}] if starred else []
+    selected = select_sources(data, options.area)
+    extras = [{"name": "starred", "scanner": "starred"}] if options.starred else []
     scanned = [
         source for source in selected if source["scanner"] not in ("depsdev", "ecosystems")
     ] + extras

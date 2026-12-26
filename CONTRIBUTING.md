@@ -34,6 +34,8 @@ uv run vulture                                        # dead code
 uv run pytest                                         # tests: no network, no model, under a minute
 ```
 
+How the tests are laid out, what is faked and how to add one: [docs/testing.md](docs/testing.md).
+
 Tests marked `smoke` call a real model CLI and run only with `uv run pytest -m smoke`.
 
 ## Rules of the code base

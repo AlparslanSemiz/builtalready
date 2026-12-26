@@ -67,16 +67,18 @@ class RunMode(NamedTuple):
 
 
 def scan(
-    query: str, area: str | None = None, starred: bool = False, model: expansion.Model = True
+    query: str,
+    options: one_query.SearchOptions = one_query.DEFAULT_OPTIONS,
+    model: expansion.Model = True,
 ) -> Result:
-    """Registry first, then the external sources; a query of more than one word takes the model
-    path (`model`: on, off, a ready suggestion, or `expansion.ModelPlan` with the caller's spec;
-    the reason is written when it is off). Returns query, registry_matches, sources_checked,
-    unavailable, candidates, model, ... Inside one run the same network request goes out once."""
+    """Registry first, then the external sources (`options`: which ones); a query of more than one
+    word takes the model path (`model`: on, off, a ready suggestion, or `expansion.ModelPlan` with
+    the caller's spec; the reason is written when it is off). Inside one run the
+    same network request goes out once."""
     data, plan = own_registry.load(), expansion.ModelPlan.build(model)
 
     def search_variant(variant: str) -> Result:
-        return one_query.search_one_query(data, variant, area, starred)
+        return one_query.search_one_query(data, variant, options)
 
     mode = RunMode.of(plan)
     # a quick search with the relevance check: the keyword channels read every query of the run
@@ -84,9 +86,8 @@ def scan(
     ahead = prescan.Ahead(plan.deep or not mode.judge_wanted, checked_query)
     with run_scope(), search_budget.record() as budget, ahead:
         result = _search_with_model_queries(query, search_variant, mode, ahead)
-        depsdev = any(
-            source["scanner"] == "depsdev" for source in one_query.select_sources(data, area)
-        )
+        sources = one_query.select_sources(data, options.area)
+        depsdev = any(source["scanner"] == "depsdev" for source in sources)
         _search_the_web(result, mode.plan)
         _refresh_and_demote(result, datetime.now(UTC).date())
         modelled = _model_answered(result)

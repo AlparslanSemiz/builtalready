@@ -45,6 +45,16 @@ Start with `search/pipeline.py`: it is the list of steps of a search. The two st
 | the skill, the hooks and the reminder for agents | `skills`, `hooks`, `core/agent` |
 | curated lists, the dictionary and the sandbox version | `data/*.toml` |
 
+### Adding an option to a search
+
+Take `--starred` as the example:
+
+1. the option, and a check of its value: `cli/options.py`;
+2. a field of `SearchOptions` in `search/one_query.py`, filled in `cli/find.py`; every query of the search then has it;
+3. what it does: in `one_query.py` if it changes what is read. If it removes rows, filter in `pipeline.scan` before
+   `_note_incompleteness`, so the counts and the reasons describe what is shown;
+4. the option in the README, a changelog line, and `cli/mcp_server.py` if agents need it.
+
 ### Adding a package registry
 
 A registry is known in several places. Search for `"hex"` to see an example of each:
@@ -119,7 +129,7 @@ Without a model the semantic index (if it was built) takes part in the ranking i
 ## Switches
 
 A search is one process, so a few modules keep a switch or a counter for the whole run. They are off until somebody sets them;
-tests set them with `monkeypatch`.
+tests set them with `monkeypatch` (see [testing.md](testing.md)).
 
 | Where | Set by | Holds for | What it changes |
 |---|---|---|---|

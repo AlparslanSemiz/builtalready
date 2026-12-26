@@ -12,6 +12,7 @@ from builtalready.core.texts import linked_tools, readme_text
 from builtalready.core.view import json_view, render
 from builtalready.infra import net
 from builtalready.search import one_query, pipeline
+from builtalready.search.one_query import SearchOptions
 from builtalready.sources import remote_search
 from tests.fake_web import NEED, repo
 
@@ -134,7 +135,7 @@ def test_arm_list_is_scanned_only_when_an_area_is_given(recorded_network):
     area = pipeline.own_registry.areas(claude_code)[0]
     pipeline.scan(QUERY)
     assert "repos/hesreallyhim/awesome-claude-code/readme" not in recorded_network
-    pipeline.scan(QUERY, area)
+    pipeline.scan(QUERY, SearchOptions(area))
     assert "repos/hesreallyhim/awesome-claude-code/readme" in recorded_network
 
 
@@ -186,12 +187,13 @@ def test_starred_source_is_optional_and_matches_are_marked(monkeypatch):
     no_brew(monkeypatch)
     one_query.remote_search.stars_of.cache_clear()
     assert "starred" not in pipeline.scan(QUERY)["sources_checked"]
-    candidates = {a["name"]: a for a in pipeline.scan(QUERY, starred=True)["candidates"]}
+    found = pipeline.scan(QUERY, SearchOptions(starred=True))["candidates"]
+    candidates = {candidate["name"]: candidate for candidate in found}
     assert "starred" in candidates["s/guard"]["sources"] and "s/game" not in candidates
     assert all(star["sources"] == [] for star in one_query.remote_search.stars_of())  # cached list
     monkeypatch.setattr(one_query.remote_search, "github", first)  # no login: 404
     one_query.remote_search.stars_of.cache_clear()
-    assert "starred" in pipeline.scan(QUERY, starred=True)["unavailable"]
+    assert "starred" in pipeline.scan(QUERY, SearchOptions(starred=True))["unavailable"]
 
 
 # the core layer cannot import `time` (import-linter): the timing test lives here

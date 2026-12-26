@@ -283,7 +283,7 @@ def test_command_flags_reach_the_settings_and_the_arm_model_state_reaches_scan(m
         exam, "execute", lambda path, scan, settings: taken.append((scan, settings))
     )
     monkeypatch.setattr(
-        pipeline, "scan", lambda s, area=None, model=True: scanned.append((area, model))
+        pipeline, "scan", lambda _need, options, model: scanned.append((options.area, model))
     )
     for argv, expected in (
         (["--no-model"], exam.Settings(cache=True, model=False)),

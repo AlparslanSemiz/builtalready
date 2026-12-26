@@ -7,7 +7,6 @@ import shutil
 import signal
 import sys
 import time
-from typing import Any
 
 from builtalready.cli import history, options
 from builtalready.core.need import defaults
@@ -21,6 +20,7 @@ from builtalready.infra import config, errors, github_quota, paths, progress
 from builtalready.infra.process import HANGUP, close_children_on, ignore_stops, kill_children
 from builtalready.llm import expansion, need_spec, routing, web_search
 from builtalready.search import channels, pipeline
+from builtalready.search.one_query import SearchOptions
 from builtalready.sources import own_registry
 from builtalready.sources.github import github_allowance, github_batch
 from builtalready.sources.local import catalog, needs
@@ -119,10 +119,11 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if args.deep and not args.no_model:
         _warn_without_judge()
     _enable_speedups()
-    scan_options = _scan_options(args, given)
+    search_options = SearchOptions(args.area, args.starred)
+    model = _model_input(args, given)
     queries = in_house_queries(args.in_house) if args.in_house else [args.query]
     start = time.monotonic()
-    results = [pipeline.scan(query, args.area, **scan_options) for query in queries]
+    results = [pipeline.scan(query, search_options, model=model) for query in queries]
     if defaults_view is not None:
         _attach_defaults(results, defaults_view)
     if not args.in_house:
@@ -137,16 +138,12 @@ def _warn_without_judge() -> None:
         print(f"builtalready: no verdict possible now, {reason}", file=sys.stderr)
 
 
-def _scan_options(args: argparse.Namespace, given: Spec | None) -> dict[str, Any]:
-    """The keyword arguments of `pipeline.scan` that the command line asks for."""
-    scan_options: dict[str, Any] = {"starred": True} if args.starred else {}
+def _model_input(args: argparse.Namespace, given: Spec | None) -> expansion.Model:
+    """The `model` argument of `pipeline.scan` that the command line asks for."""
     if given or args.deep:  # `--deep` turns the web search on
-        scan_options["model"] = expansion.ModelPlan(
-            None, given, args.no_model, web_search.deep(args.deep), args.deep
-        )
-    elif args.no_model:
-        scan_options["model"] = False
-    return scan_options
+        web = web_search.deep(args.deep)
+        return expansion.ModelPlan(None, given, args.no_model, web, args.deep)
+    return not args.no_model
 
 
 def _attach_defaults(results: list[Result], view: Defaults) -> None:
@@ -162,7 +159,7 @@ def _measure(args: argparse.Namespace) -> None:
     if args.exam:
         exam.execute(
             args.exam,
-            lambda item, model: pipeline.scan(item, args.area, model=model),
+            lambda item, model: pipeline.scan(item, SearchOptions(args.area), model=model),
             exam.settings(args),
         )
     else:

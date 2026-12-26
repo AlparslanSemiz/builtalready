@@ -100,8 +100,8 @@ def test_in_house_runs_with_the_stored_queries(monkeypatch, capsys):
     monkeypatch.setattr(pipeline.own_registry, "load", lambda: data)
     ran = []
 
-    def scan(query, area=None):
-        ran.append((query, area))
+    def scan(query, options, **_model):
+        ran.append((query, options.area))
         return {
             "query": query,
             "registry_matches": [],

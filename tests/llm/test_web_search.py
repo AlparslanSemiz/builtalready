@@ -215,7 +215,7 @@ def test_deep_option_asks_for_both_families(monkeypatch):
     find.main(["markdown link checker", "--deep"])
     find.main(["markdown link checker"])
     assert taken[0]["model"].web == "both" and taken[0]["model"].deep
-    assert "model" not in taken[1]
+    assert taken[1]["model"] is True  # no web search asked for
 
 
 @pytest.mark.usefixtures("web_network")
