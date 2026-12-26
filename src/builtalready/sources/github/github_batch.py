@@ -70,7 +70,8 @@ def disk_file(path: str, raw: bool) -> Path | None:
 def persistent(path: str, raw: bool, fetch: Callable[[], str]) -> str:
     """Repo measures or README: fresh from disk, else `fetch` (network) and then to disk. A 404 is
     kept as "missing" for `MISSING_TTL` and raises `Unavailable` (404) again. No other error is
-    stored. A README record that is only a link (`looks_like_link`) counts as not read."""
+    stored. A README record that is only a link (`repo_files.looks_like_link`) counts as not
+    read."""
     if (file := disk_file(path, raw)) is None:
         return fetch()
     ttl = README_TTL if path.endswith("/readme") else METRIC_TTL

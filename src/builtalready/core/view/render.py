@@ -1,7 +1,7 @@
 """The Markdown table of a result (pure); the JSON is in `json_view`, the list for a terminal in
 `terminal`.
 
-By default the first `SHOWN` candidates (all with `--all`), each with the source's own short
+By default the first `TABLE_ROWS` candidates (all with `--all`), each with the source's own short
 description (no new request). Repositories missing on
 GitHub (a 404 for a repository a package, HN or a list pointed to) are dropped from the candidates
 (`result.drop_not_found`); only their count is printed, other errors stay as lines. The decision
@@ -16,12 +16,11 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
-from builtalready.core.result import Result, not_found, reasons_of
+from builtalready.core.result import TABLE_ROWS, Result, not_found, reasons_of
 from builtalready.core.safe_text import cell, free_text, sanitize
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.wording import counted
 
-SHOWN = 15  # candidates in the table
 DESCRIPTION_LIMIT = 70  # characters
 METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?" when unknown
     "stars": "stars",
@@ -46,6 +45,7 @@ UNCHECKED = (
     "Conditions in the need were not checked (a quick search reads names and descriptions); "
     "--deep proves them."
 )
+UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
@@ -55,6 +55,14 @@ UNRESOLVED = "\nNamed by the model, not among the candidates (not checked; searc
 def address_cell(address: object) -> str:
     """Return a Markdown link target: `sanitize` with link-breaking characters percent-encoded."""
     return sanitize(address).translate(ADDRESS_ESCAPES)
+
+
+def unchecked_line(result: Result) -> str:
+    """Return the line that says why nobody checked the stated conditions; empty if they were
+    checked or there are none."""
+    if "conditions_checked" not in result:
+        return ""
+    return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED
 
 
 def models(result: Result) -> Models | None:
@@ -156,10 +164,10 @@ def evidence_lines(result: Result) -> list[str]:
 
 
 def table(result: Result, attributions: list[str], everything: bool = False) -> str:
-    """Return the Markdown table (first `SHOWN` candidates, all with `everything`) with checked
+    """Return the Markdown table (first `TABLE_ROWS` candidates, all with `everything`) with checked
     and unavailable sources below; `attributions` are data source credit lines. An incomplete
     result starts with "INCOMPLETE RESULT: …"."""
-    candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
+    candidates = result["candidates"] if everything else result["candidates"][:TABLE_ROWS]
     rows = _above(result)
     rows += ownership.lines(candidates)
     rows += _candidate_rows(candidates, "judge" in result)
@@ -173,7 +181,7 @@ def _above(result: Result) -> list[str]:
     reasons = reasons_of(result)
     rows = [f"INCOMPLETE RESULT: {cell('; '.join(reasons))}", ""] if reasons else []
     rows += [f"Query: {cell(result['query'])}"]
-    rows += [UNCHECKED] if "conditions_checked" in result else []
+    rows += [unchecked] if (unchecked := unchecked_line(result)) else []
     if matches := result["registry_matches"]:
         rows += ["", "In your registry:"]
         rows += [

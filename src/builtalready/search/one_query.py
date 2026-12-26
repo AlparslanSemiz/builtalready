@@ -7,8 +7,9 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import add_candidates
+from builtalready.core.need.search_terms import term_groups
 from builtalready.core.result import Result
-from builtalready.core.selection.ranking import rank_all, term_groups
+from builtalready.core.selection.ranking import rank_all
 from builtalready.core.texts import github_urls
 from builtalready.core.texts.linked_tools import search_list
 from builtalready.infra import concurrency, errors, progress

@@ -14,7 +14,7 @@ from concurrent.futures import Future
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
-from builtalready.core.need import language_filter
+from builtalready.core.need import language_filter, search_terms
 from builtalready.core.selection import ranking
 from builtalready.core.texts import github_urls, linked_tools, package_records
 from builtalready.infra import disk_cache, errors, json_schema, net_opener
@@ -67,7 +67,7 @@ def read_page(address: str) -> str:
 
 
 @functools.cache
-def dictionary() -> ranking.Dictionary:
+def dictionary() -> search_terms.Dictionary:
     """The query expansion dictionary (`DICTIONARY`; inside the package, checked by its schema)."""
     data = read_toml(DICTIONARY)
     if problems := json_schema.validator("dictionary")(data):
@@ -78,12 +78,12 @@ def dictionary() -> ranking.Dictionary:
 def search_github(
     query: str, strong: Sequence[tuple[str, str]] = ()
 ) -> tuple[list[Candidate], list[str]]:
-    """GitHub repo search with variants (`ranking.variants`); the rank of a candidate in each
+    """GitHub repo search with variants (`search_terms.variants`); the rank of a candidate in each
     variant adds to its `rrf`. Returns (candidates, variants that failed or came back incomplete);
     `Unavailable` if none can be searched. A variant that hit the search allowance is retried once
     (`_retry_with_quota`); if it fails again it is skipped ("· allowance") and counts as missing."""
     variants = search_budget.plan_searches(
-        query, dictionary(), ranking.variants(query, dictionary(), strong=strong)
+        query, dictionary(), search_terms.variants(query, dictionary(), strong=strong)
     )
     searches = [_variant_search(variant_query, sort) for variant_query, sort in variants]
     answers = _retry_with_quota(searches, run_concurrently(searches))
@@ -143,7 +143,7 @@ def _add_page(
     for rank, repo in good:
         candidate = candidates.setdefault(repo["name"].lower(), {**repo, "rrf": 0.0})
         candidate["rrf"] = candidate.get("rrf", 0.0) + ranking.rrf(rank)
-        candidate["readme"] = candidate.get("readme") or ranking.README in variant_query
+        candidate["readme"] = candidate.get("readme") or search_terms.README in variant_query
 
 
 def quota_exhausted(error: BaseException | None) -> bool:
@@ -157,7 +157,7 @@ def _retry_with_quota[T](
     jobs: Sequence[Callable[[], T]], first: list[Future[T]]
 ) -> list[Future[T]]:
     """Jobs that failed because the allowance ran out run once more, in order (`infra.net` waits for
-    the allowance to reopen, at most `QUOTA_CAP`); other results stay as they are."""
+    the allowance to reopen, at most `github_quota.QUOTA_CAP`); other results stay as they are."""
     result = list(first)
     for i, future in enumerate(first):
         if quota_exhausted(future.exception()):
@@ -167,7 +167,7 @@ def _retry_with_quota[T](
 
 def search_neighbors(query: str, topic: str) -> list[Candidate]:
     """Second round for a neighbor topic (`topic:<topic>`, by stars, with the language filter)."""
-    _, language = ranking.parse_terms(query, dictionary())
+    _, language = search_terms.parse_terms(query, dictionary())
     github_query = f"topic:{topic}" + language_filter.github_qualifier(language)
     found = read_json(
         read_github(
@@ -180,11 +180,11 @@ def search_neighbors(query: str, topic: str) -> list[Candidate]:
 
 def search_hn(query: str) -> list[Candidate]:
     """Hacker News (Algolia): stories with a query term in the title that link to a GitHub repo."""
-    terms, _ = ranking.parse_terms(query, dictionary())
+    terms, _ = search_terms.parse_terms(query, dictionary())
     address = "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
         {"query": " ".join(terms) or query, "tags": "story", "hitsPerPage": HN_MAX}
     )
-    groups, candidates = ranking.term_groups(query, dictionary()), []
+    groups, candidates = search_terms.term_groups(query, dictionary()), []
     for hit in read_json(read_https(address)).get("hits", []):
         if ranking.hn_fits(hit.get("title") or "", hit.get("url"), groups):
             candidate = linked_tools.candidate_from_link(hit["title"], hit["url"])
@@ -195,8 +195,8 @@ def search_hn(query: str) -> list[Candidate]:
 
 def search_packages(query: str, record: str) -> list[Candidate]:
     """npm or crates.io search (for another language filter nothing is searched: empty)."""
-    terms, language = ranking.parse_terms(query, dictionary())
-    text = urllib.parse.quote(ranking.fit_within(terms or [query], PACKAGE_TEXT))
+    terms, language = search_terms.parse_terms(query, dictionary())
+    text = urllib.parse.quote(search_terms.fit_within(terms or [query], PACKAGE_TEXT))
     if record == "npm":
         if language not in (None, "javascript", "typescript"):
             return []
@@ -230,7 +230,7 @@ def stars_of() -> tuple[Candidate, ...]:
 
 def search_starred(query: str) -> list[Candidate]:
     """Starred repos where at least two thirds of the terms occur in name, description or topics."""
-    groups = ranking.term_groups(query, dictionary())
+    groups = search_terms.term_groups(query, dictionary())
     matching = [
         candidate for candidate in stars_of() if ranking.relevance(candidate, groups) >= 2 / 3
     ]

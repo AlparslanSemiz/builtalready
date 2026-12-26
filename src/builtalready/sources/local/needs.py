@@ -18,6 +18,7 @@ from collections.abc import Iterator
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
+from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 from builtalready.infra import paths
 from builtalready.infra.net import NotApplicable
@@ -156,8 +157,8 @@ def scan_catalog(query: str, notes: dict[str, str]) -> list[Candidate]:
     it is broken, the catalog alone; the reason goes to `notes` (`NOTE_KEY`). Without the catalog,
     `NotApplicable`."""
     dictionary = remote_search.dictionary()
-    groups = ranking.term_groups(query, dictionary)
-    language = ranking.parse_terms(query, dictionary)[1]
+    groups = search_terms.term_groups(query, dictionary)
+    language = search_terms.parse_terms(query, dictionary)[1]
     try:
         return search_needs(groups, language)
     except NotApplicable as error:

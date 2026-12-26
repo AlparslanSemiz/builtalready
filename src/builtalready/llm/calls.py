@@ -62,7 +62,8 @@ def _valid(item: str, pattern: re.Pattern[str]) -> bool:
 
 
 def _validator(schema_name: str = "suggestion") -> Callable[[dict], list[str]]:
-    """Schema problems of the filtered answer (runner, cache and `suggest` apply the same rule)."""
+    """Schema problems of the filtered answer (the runner and the cache use the
+    same rule)."""
     validate = json_schema.validator(schema_name)
     return lambda data: validate(filter_rows(data, schema_name))
 

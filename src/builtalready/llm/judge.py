@@ -4,7 +4,7 @@ in a quick search, `0` off).
 For a result with a spec, the candidate pool (`judging.pool`) and its README intros are judged
 against the conditions, in parallel calls of `CHUNK` candidates (`judge_calls`); the rules are in
 `judging`, the verdict in `verdict`. The judge never learns who found a candidate. If it fails, the
-order stays, there is no verdict, and the result is incomplete (`incomplete_reasons`).
+order stays, there is no verdict, and the result is incomplete (`result.incomplete_reasons`).
 """
 
 import functools

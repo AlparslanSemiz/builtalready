@@ -219,8 +219,8 @@ def _overruled(
 
 def _merged_state(first: evidence.State, new: evidence.State, condition_no: int) -> evidence.State:
     """The condition's state after the second look: an open state takes the new evidence. A
-    proven condition (not the job) that the rest of the README violates becomes `CONFLICT` (a
-    "laws are out of scope" note at the end once let a tool get "use"); other evidence stays."""
+    proven condition (not the job) that the rest of the README violates becomes `evidence.CONFLICT`
+    (a "laws are out of scope" note at the end once let a tool get "use"); other evidence stays."""
     if first in OPEN:
         return first if new in OPEN else new
     return evidence.CONFLICT if (first, new) == ("met", "violated") and condition_no > 1 else first

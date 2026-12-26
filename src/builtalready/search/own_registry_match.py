@@ -8,12 +8,11 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note, package_note
+from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
-from builtalready.core.result import Result
-from builtalready.core.selection.ranking import singular
+from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.texts import forge_home
-from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.local import catalog, needs
@@ -56,12 +55,12 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     """After the ranking, display only: "in_registry" (the registry match; for the first
     candidates that will be shown it also matches the new name when the old catalog name moved),
     the matching registry entries for the "In your registry" heading (only for the first
-    `render.SHOWN` candidates), the license of the package record for an unclear license, and
+    `TABLE_ROWS` candidates), the license of the package record for an unclear license, and
     the quality note (with the mirror label and the forge `home` of `forge_home`). Order and
     names do not change."""
     state = own_registry.record_state(data)
     rows = {own_registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
-    _note_moves(result["candidates"][: render.SHOWN], state)
+    _note_moves(result["candidates"][:TABLE_ROWS], state)
     today = datetime.now(UTC).date()
     seen = {row["url"] for row in result["registry_matches"]}
     for rank, candidate in enumerate(result["candidates"]):
@@ -70,7 +69,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         _add_notes(candidate, today)
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = state[key] if key else ""
-        if key and rank < render.SHOWN and rows[key]["url"] not in seen:
+        if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])
 

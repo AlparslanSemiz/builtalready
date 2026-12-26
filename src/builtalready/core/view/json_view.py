@@ -9,13 +9,13 @@ from typing import Any
 
 from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
-from builtalready.core.result import Result
+from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
 from builtalready.core.view.render import METRIC_COLUMNS
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
-SHOWN = 10  # candidates in the short form
+SHOWN = FIRST_ROWS  # candidates in the short form
 PROVEN = 5  # of these, the first ones with quotes
 DESCRIPTION = 300  # characters of a description
 TOPICS = 8  # topics of a candidate in the short form

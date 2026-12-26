@@ -5,8 +5,8 @@ import importlib.metadata
 import sys
 from typing import NoReturn
 
+from builtalready.core.need import search_terms
 from builtalready.core.safe_text import sanitize
-from builtalready.core.selection import ranking
 from builtalready.eval import exam
 from builtalready.llm import need_spec
 from builtalready.sources import own_registry, remote_search
@@ -124,7 +124,7 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         parser.error(f"a query cannot start with '--' (is it an option?): {sanitize(query)[:60]}")
     if len(query) > QUERY_MAX:
         parser.error(f"a query can have at most {QUERY_MAX} characters ({len(query)})")
-    terms, language = ranking.parse_terms(query, remote_search.dictionary())
+    terms, language = search_terms.parse_terms(query, remote_search.dictionary())
     if query and not terms and language is None:
         parser.error("the query has no search term (only punctuation or filler words)")
     areas = _known_areas()

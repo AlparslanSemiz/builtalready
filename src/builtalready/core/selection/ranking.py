@@ -1,133 +1,29 @@
-"""Query expansion and ranking (pure).
+"""Ranking (pure), in this order: relevance (does a query term or synonym appear in the
+candidate's text), fusion of ranked lists (RRF), the score and the demotion of dead tools. The
+query terms come from `core.need.search_terms`.
 
-In this order: search terms and GitHub search variants, relevance (does a query term or synonym
-appear in the candidate's text), fusion of ranked lists (RRF), the score and the demotion of dead
-tools. The score is more than stars: relevance, each source's own ranking, how many sources found
-the candidate, usage, recent maintenance, license and archive state.
+The score is more than stars: relevance, each source's own ranking, how many sources found the
+candidate, usage, recent maintenance, license and archive state.
 
 Weights were chosen by measuring on the gold and development queries; both are now tuned sets, so
 only unseen queries measure real accuracy. Weights are few and round to avoid overfitting."""
 
-import itertools
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
-from typing import Any
 
 from builtalready.core.candidate import Candidate, TextRow
 from builtalready.core.candidate_rows import fill
-from builtalready.core.need import language_filter
+from builtalready.core.need import search_terms
+from builtalready.core.need.search_terms import Groups
 from builtalready.core.quality import last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
-from builtalready.core.word_match import matched, small
+from builtalready.core.word_match import matched
 
-Dictionary = dict[str, Any]  # `data/dictionary.toml`: filler, languages, synonyms, ...
-Groups = Sequence[set[str]]  # one {term, synonyms} set per search term (`term_groups`)
-
-
-# Adverbs say how, not what. Only safe endings: a rule for every -ly dropped calendly, plotly,
-# anomaly, assembly and weekly from the search.
-ADVERB = re.compile(
-    r"\w{3,}ally|\w+(?:ively|ously|ently|antly|ably|ibly|edly|ingly|fully|lessly|ately|etely|ectly|"
-    r"actly|ickly|urely|afely|arely)|"
-    r"fully|easily|readily|heavily|really|mostly|nearly|only|simply|properly|remotely|early|likely"
-)
-
-
-def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | None]:
-    """Return the words to search for and a language filter. Filler words and adverbs are dropped,
-    phrases are written as one word ("command line" → cli; "open source" → nothing); a language
-    name becomes the filter."""
-    terms, language, filler = [], None, set(dictionary["filler"])
-    text = small(query)
-    for phrase, word in dictionary.get("phrases", {}).items():
-        text = re.sub(rf"\b{re.escape(phrase)}\b", word, text)
-    for word in re.findall(r"[\w-]+", text):
-        if word in dictionary["languages"] and language is None:
-            language = dictionary["languages"][word]
-        elif {word, singular(word)} & filler or ADVERB.fullmatch(word) or word in terms:
-            continue
-        else:
-            terms.append(word)
-    return terms, language
-
-
-README = " in:name,description,readme"  # README intros are read for what this variant finds
-LONG = 4  # with more terms, all terms together (AND) almost never match: pairs only
-
-
-def singular(word: str) -> str:
-    """Return a rough singular, because GitHub search does not match plurals (sessions ≠
-    session): ies → y; ches, shes, xes and sses lose "es"; otherwise "s" is dropped."""
-    if len(word) <= 4 or word.endswith(("ss", "us", "is")):
-        return word
-    if word.endswith("ies"):
-        return word[:-3] + "y"
-    plural_es = word.endswith(("ches", "shes", "xes", "sses"))
-    return word[:-2] if plural_es else word.removesuffix("s")
-
-
-def variants(
-    query: str, dictionary: Dictionary, max_: int = 8, strong: Sequence[tuple[str, str]] = ()
-) -> list[tuple[str, str | None]]:
-    """Return up to `max_` (query, sort) variants for GitHub repository search, in order: all
-    terms; synonyms (else singular); all terms in READMEs too, by stars (an established tool whose
-    description lacks a term); a joined topic for 2-3 terms (`topic:a-b-c`); every pair
-    (`_term_pairs`); single topics for 2 terms. Over `LONG` terms the first three go (AND matches
-    nothing) and `strong` catalog pairs lead. Topics and pairs sort by stars. Every variant gets
-    the language filter (`language_filter`); repeats drop."""
-    terms, language = parse_terms(query, dictionary)
-    if not terms:
-        return []
-    searches: list[tuple[str, str | None]] = []
-    if len(terms) <= LONG:
-        synonym_terms = [dictionary["synonyms"].get(term, [singular(term)])[0] for term in terms]
-        searches += [
-            (" ".join(terms), None),
-            (" ".join(synonym_terms), None),
-            (" ".join(terms) + README, "stars"),
-        ]
-    if len(terms) in (2, 3):
-        searches += [(f"topic:{'-'.join(terms)}", "stars")]
-    searches += [(" ".join(pair), "stars") for pair in _term_pairs(terms, strong[: max_ // 2])]
-    if len(terms) == 2:
-        searches += [(f"topic:{term}", "stars") for term in terms]
-    qualifier = language_filter.github_qualifier(language)
-    return list(dict.fromkeys((text + qualifier, sort) for text, sort in searches))[:max_]
-
-
-def _term_pairs(terms: list[str], strong: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Return every pair of terms, as written and in the singular (GitHub does not match plurals).
-
-    Neighbors come first: a noun phrase (container image). The original form comes first
-    (kubernetes and postgres are names). In a short query both forms of each pair sit together. In
-    a long sentence the `strong` pairs lead, then the originals of all neighbor pairs, so the
-    limit of variants is spent on coverage."""
-    singulars = [singular(term) for term in terms]
-    positions = sorted(
-        itertools.combinations(range(len(terms)), 2), key=lambda couple: couple[1] - couple[0]
-    )
-    original = [(terms[i], terms[j]) for i, j in positions]
-    singles = [(singulars[i], singulars[j]) for i, j in positions]
-    if len(terms) > LONG:
-        return [*strong, *original, *singles]
-    return [pair for both_forms in zip(original, singles, strict=True) for pair in both_forms]
-
-
-def fit_within(words: Sequence[str], max_: int) -> str:
-    """Join words with spaces, in order, as long as the text stays within `max_` characters."""
-    text = ""
-    for word in words:
-        if len(f"{text} {word}".strip()) > max_:
-            break
-        text = f"{text} {word}".strip()
-    return text or "".join(words[:1])[:max_]
-
-
-def term_groups(query: str, dictionary: Dictionary) -> list[set[str]]:
-    """Return {term, synonyms} for each search term (used to measure relevance)."""
-    terms, _ = parse_terms(query, dictionary)
-    return [{term, *dictionary["synonyms"].get(term, [])} for term in terms]
+# the tests still take these names from here; everything else uses `search_terms`
+README = search_terms.README
+parse_terms, singular = search_terms.parse_terms, search_terms.singular
+term_groups, variants = search_terms.term_groups, search_terms.variants
 
 
 def relevance(candidate: TextRow, term_groups: Groups) -> float:

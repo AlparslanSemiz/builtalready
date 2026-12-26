@@ -1,9 +1,9 @@
 """The model path: ask a model for search queries and tool names for a need.
 
-A need with at least two terms, or in Turkish (`needs_model`), goes in one call to the first family;
-if that fails (e.g. usage limit), the same prompt goes to the next one (`routing`). The cache key
-carries the family, and a fresh answer from one family means the other is not asked. Only the need
-text goes into the prompt.
+A need with at least two terms, or in another language than English (`needs_model`), goes in one
+call to the first family; if that fails (e.g. usage limit), the same prompt goes to the next one
+(`routing`). The cache key carries the family, and a fresh answer from one family means the other is
+not asked. Only the need text goes into the prompt.
 
 The model gives at most 3 short queries and 8 tool names. Its output is untrusted:
 - it is checked against the schema;
@@ -20,7 +20,7 @@ from concurrent.futures import Future, wait
 from typing import Any, NamedTuple
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.need import query_conditions, spec_rules
+from builtalready.core.need import query_conditions, search_terms, spec_rules
 from builtalready.core.result import (
     MODEL_UNAVAILABLE,
     Result,
@@ -51,10 +51,10 @@ WAIT_INTERVAL = 10  # seconds between progress lines while waiting for the model
 
 
 def needs_model(query: str) -> bool:
-    """True for at least `MODEL_MIN_TERMS` search terms or a Turkish query (the dictionary is
-    English only). One English word is a name search. The limit used to be 5 terms, but
-    "find duplicate files" put `fzf` first, while the model found the right tools."""
-    terms = ranking.parse_terms(query, remote_search.dictionary())[0]
+    """True for at least `MODEL_MIN_TERMS` search terms or a query in another language (the
+    dictionary is English only). One English word is a name search. The limit used to be 5 terms,
+    but "find duplicate files" put `fzf` first, while the model found the right tools."""
+    terms = search_terms.parse_terms(query, remote_search.dictionary())[0]
     return len(terms) >= MODEL_MIN_TERMS or query_conditions.is_non_english(query)
 
 
@@ -174,7 +174,7 @@ def _name_guess(
         groups = [
             group
             for text in (query, *suggested["queries"])
-            for group in ranking.term_groups(text, dictionary)
+            for group in search_terms.term_groups(text, dictionary)
         ]
         found = {
             candidate["name"].lower(): candidate

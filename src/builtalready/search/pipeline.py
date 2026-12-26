@@ -234,13 +234,26 @@ def _note_incompleteness(result: Result, query: str, budget: dict[str, list[str]
     if query_conditions.is_non_english(query) and not _model_answered(result):
         # the dictionary is English
         result.setdefault("extra_incomplete", []).append(NON_ENGLISH_WARNING)
-    spec = result.get("spec") or {}
-    stated = query_conditions.states_condition(query) or spec.get("must") or spec.get("must_not")
-    if "judge" not in result and stated:
+    if not _has_verdict(result) and _states_condition(result, query):
         result["conditions_checked"] = False
     result["incomplete_reasons"] = incomplete_reasons(result)
     result["incomplete"] = bool(result["incomplete_reasons"])
     return result
+
+
+def _has_verdict(result: Result) -> bool:
+    """Tell whether the judge ran and gave a verdict (a judge that failed checked nothing)."""
+    return bool((result.get("judge") or {}).get("verdict"))
+
+
+def _states_condition(result: Result, query: str) -> bool:
+    """Tell whether the need or the caller's spec states a condition; one that only the model
+    assumed is not stated."""
+    spec = result.get("spec") or {}
+    conditions = [*spec.get("must", []), *spec.get("must_not", [])]
+    return query_conditions.states_condition(query) or any(
+        condition.get("origin") != "assumed" for condition in conditions
+    )
 
 
 def pool_names(result: Result) -> list[str]:

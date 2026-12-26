@@ -7,7 +7,7 @@
 3. Junk is rejected (`rules.reason_of`; the reasons are counted), and what was shown before is
    skipped (a record in the user cache; a broken one is ignored).
 4. Two outputs: new repositories that match a stored `[[in_house]]` query of the registry ("an
-   existing tool may be out now"), and the best `FIRST` overall (`news.report`).
+   existing tool may be out now"), and the best `report.FIRST` overall.
 
 It asks no model; `--json` is for agents. Exit code: 0 complete, 3 incomplete (a source or a metric
 failed), 1 no source could be read, 2 the output file cannot be written."""

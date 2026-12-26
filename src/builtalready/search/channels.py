@@ -7,9 +7,11 @@ channels only add candidates: the main catalog without stars (`catalog`), the fr
 - Places in the list (`QUOTA`, `select`, `place`): the last ones of the first `FIRST` rows; the
   first 3 rows do not change. A candidate that several channels bring takes one place and goes
   first. The place of a channel without candidates stays with the main list.
-- Judge pool, in a judged or deep run (`into_pool`): the first `POOL_PER_CHANNEL` new candidates of
-  every channel, at most `POOL_MAX`.
-- Relevance check of a quick search: more, also from the other queries (`prescan`).
+- Judge pool, in a quick search with the judge (`into_pool`): the first `POOL_PER_CHANNEL` new
+  candidates of every channel, at most `POOL_MAX`.
+- Relevance check, in a quick search without the judge and in a deep search, where it comes before
+  the judge: more of the embeddings (`CHECK_PER_CHANNEL`), so up to 45 candidates of one query; in a
+  quick search also some from the other queries (`prescan`). At most `relevance.EXTRA` in all.
 
 Live verification, incompleteness and the product gate are in `slots`. A channel without its file is
 empty and never makes a query unmeasurable."""
@@ -22,8 +24,9 @@ from datetime import UTC, date, datetime
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.judgment import judging
+from builtalready.core.need import search_terms
 from builtalready.core.result import Result
-from builtalready.core.selection import ranking, small_tool_score
+from builtalready.core.selection import small_tool_score
 from builtalready.infra import concurrency
 from builtalready.infra.net import NotApplicable
 from builtalready.llm import relevance
@@ -31,10 +34,12 @@ from builtalready.sources import remote_search
 from builtalready.sources.local import catalog, embeddings, hub_index
 
 QUOTA = {"catalog": 0, "fresh": 1, "dir": 2}  # slots per channel (measured); order breaks ties
-FIRST = 10  # measured window: the slots take the last places of the first FIRST rows
+# The slots take the last places of the first FIRST rows. Measured with 10, so it does not follow
+# `result.FIRST_ROWS`: more rows on the screen are no reason to move the slots.
+FIRST = 10
 POOL_PER_CHANNEL = 5  # new candidates per channel that enter the judge pool
-POOL_MAX = 20  # new candidates of all extra channels together
-# The relevance check of a quick search looks at names and descriptions only, so it can see more.
+POOL_MAX = 20  # new candidates of all extra channels together, without a relevance check
+# The relevance check looks at names and descriptions only, so it can see more.
 # Measured: with 30 of the embeddings a lesser-known tool is first 38 times of 45 instead of 36.
 CHECK_PER_CHANNEL = {"embeddings": 30}  # at most `relevance.EXTRA` rows in all
 # The keyword channels also read the user's text and the other model queries (`prescan`): their
@@ -52,8 +57,8 @@ def _list(query: str, path: pathlib.Path | None) -> list[Candidate]:
     (`small_tool_score`; recency counts from the day the file froze or its last snapshot).
     A missing or broken file gives an empty list."""
     dictionary = remote_search.dictionary()
-    language = ranking.parse_terms(query, dictionary)[1]
-    groups = ranking.term_groups(query, dictionary)
+    language = search_terms.parse_terms(query, dictionary)[1]
+    groups = search_terms.term_groups(query, dictionary)
     try:
         candidates = catalog.search_catalog(groups, language, path, catalog.STARLESS)
     except NotApplicable:
@@ -156,10 +161,11 @@ def into_pool(
 ) -> None:
     """Add the first `POOL_PER_CHANNEL` candidates of every channel that are not in the main part
     of the pool (the first `judging.POOL` rows) to the end of the list and to the judge pool
-    (`channel_pool`), or more of them to the pool of the relevance check (`for_check`). Those of
-    the other queries (`others`) follow in `channel_others`. A candidate that is already further
-    down keeps its row. Above the maximum the tail is cut, never the main list. A repo in
-    `not_found` may come back here; `enrich.refresh`, which follows, takes it out again."""
+    (`channel_pool`), or more of them if a relevance check reads them first (`for_check`: a quick
+    search without the judge, and a deep search). Those of the other queries (`others`) follow in
+    `channel_others`. A candidate that is already further down keeps its row. Above the maximum the
+    tail is cut, never the main list. A repo in `not_found` may come back here; `enrich.refresh`,
+    which follows, takes it out again."""
     share, most = (CHECK_PER_CHANNEL, relevance.EXTRA) if for_check else ({}, POOL_MAX)
     main = {candidate["name"].lower() for candidate in result["candidates"][: judging.POOL]}
     listed = {candidate["name"].lower() for candidate in result["candidates"]}

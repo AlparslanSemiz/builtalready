@@ -12,6 +12,7 @@ from typing import Any
 
 from builtalready.core.candidate import NewsCandidate, NewsRepository
 from builtalready.core.candidate_rows import is_repo
+from builtalready.core.need import search_terms
 from builtalready.core.selection import ranking
 
 BODY = (  # GraphQL repository fields (the body for `github_batch.query`)
@@ -165,15 +166,15 @@ def _matches_all_terms(candidate: NewsRepository, groups: list[set[str]]) -> boo
 def relevant_to(
     candidates: Sequence[NewsRepository],
     in_house: Iterable[dict[str, Any]],
-    dictionary: ranking.Dictionary,
+    dictionary: search_terms.Dictionary,
 ) -> list[dict[str, str]]:
     """Repositories whose name, description or topics contain all terms of a stored
     `[[in_house]]` query (for a one-term query the term must be in the name too):
-    `{in_house, query, name, url}`."""
+    `{in_house, query, name, url}`, once per repository and in-house part."""
     found = []
     for tool in in_house:
         for query in tool["queries"]:
-            groups = ranking.term_groups(query, dictionary)
+            groups = search_terms.term_groups(query, dictionary)
             found += [
                 {
                     "in_house": tool["name"],
@@ -184,4 +185,4 @@ def relevant_to(
                 for candidate in candidates
                 if groups and _matches_all_terms(candidate, groups)
             ]
-    return list({hit["name"]: hit for hit in found}.values())
+    return list({(hit["in_house"], hit["name"]): hit for hit in found}.values())

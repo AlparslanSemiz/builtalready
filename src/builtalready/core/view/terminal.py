@@ -18,11 +18,10 @@ from builtalready.core.judgment.summary import summary_line
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
-from builtalready.core.result import Result, not_found, reasons_of
+from builtalready.core.result import FIRST_ROWS, Result, not_found, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import render
 
-SHOWN = 10  # candidates
 INDENT = "    "
 NARROW = 60  # columns: below this, line 1 of a candidate is split
 NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
@@ -152,8 +151,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     description = "description ?" if description in {"", "?"} else description
     rows.append(INDENT + _cut(description, width - len(INDENT)))
     more, warnings = quality.split_notes(candidate)
-    packages = ownership.names(candidate) if rank <= ownership.SHOWN else []
-    rows += _more(candidate, more, packages, width)
+    rows += _more(candidate, more, ownership.names(candidate), width)
     if warnings:
         marked = _wrap(sanitize(", ".join(warnings)), width, INDENT, "! ")
         rows += [_paint(row, YELLOW, screen) for row in marked]
@@ -181,7 +179,7 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
 def _above(result: Result, width: int) -> list[str]:
     """What stands above the list: the query, your registry, conditions, verdict and quotes."""
     rows = _wrap(f"Query: {sanitize(result['query'])}", width)
-    rows += _wrap(render.UNCHECKED, width) if "conditions_checked" in result else []
+    rows += _wrap(unchecked, width) if (unchecked := render.unchecked_line(result)) else []
     for entry in result["registry_matches"]:
         text = f"In your registry: {entry['status']}: {_named(entry)} {entry['note']}"
         rows += _wrap(sanitize(text), width)
@@ -239,13 +237,13 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
 
 
 def view(result: Result, attributions: list[str], screen: Screen, everything: bool = False) -> str:
-    """Return the list (first `SHOWN` candidates, all with `everything`). An incomplete result
+    """Return the list (first `FIRST_ROWS` candidates, all with `everything`). An incomplete result
     says so in the first and, because the first may have scrolled away, in the last line."""
     screen = screen._replace(width=max(screen.width, NARROWEST))
     reasons = sanitize("; ".join(reasons_of(result)))
     warning = _wrap(f"INCOMPLETE RESULT: {reasons}", screen.width) if reasons else []
     warning = [_paint(row, YELLOW, screen) for row in warning]
-    candidates = result["candidates"] if everything else result["candidates"][:SHOWN]
+    candidates = result["candidates"] if everything else result["candidates"][:FIRST_ROWS]
     rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
     rows += _below(result, len(candidates), screen.width)
     unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)

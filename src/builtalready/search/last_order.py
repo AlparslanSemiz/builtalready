@@ -8,13 +8,11 @@ from datetime import UTC, date, datetime
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import brew_search
-from builtalready.core.result import Result
+from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.selection import use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich
 from builtalready.sources.registries import deps_dev, package_names
-
-TOP = 10  # the rows a reader sees first
 
 
 def apply(result: Result, depsdev: bool) -> None:
@@ -61,18 +59,18 @@ def _facts(result: Result, before: list[Candidate]) -> None:
 
 
 def _read_live(result: Result, before: list[Candidate], today: date) -> None:
-    """A repo row that the order moved into the first `TOP` without a live read (it stood after
-    the rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
+    """A repo row that the order moved into the `FIRST_ROWS` without a live read (it stood after the
+    rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
     has not leaves and the order is made again, as the next row moves up."""
-    seen = {id(row) for row in before[:TOP]}
+    seen = {id(row) for row in before[:FIRST_ROWS]}
     while names := [
         row["name"]
-        for row in result["candidates"][:TOP]
+        for row in result["candidates"][:FIRST_ROWS]
         if id(row) not in seen
         and candidate_rows.is_repo(row["name"])
         and not enrich.was_read(row["name"])
     ]:
-        seen |= {id(row) for row in result["candidates"][:TOP]}
+        seen |= {id(row) for row in result["candidates"][:FIRST_ROWS]}
         enrich.refresh(result, names, first=0)
         result["candidates"] = use_order.little_used_last(result["candidates"], today)
 

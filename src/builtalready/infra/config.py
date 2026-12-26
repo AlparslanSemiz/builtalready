@@ -49,7 +49,7 @@ def locate() -> list[tuple[Scope, Path]]:
     """The files that take part, user file first. The variable replaces both. A project file of
     another user, or in another user's directory, is left out with a note."""
     if (named := os.environ.get(paths.CONFIG_VARIABLE)) is not None:
-        return [] if named in ("", os.devnull) else [("variable", Path(named))]
+        return [] if not named or paths.is_off(named) else [("variable", Path(named))]
     user = paths.user_config()
     found: list[tuple[Scope, Path]] = [("user", user)] if os.path.lexists(user) else []
     try:

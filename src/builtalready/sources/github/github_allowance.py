@@ -3,8 +3,8 @@ remaining allowance once (`read`; the `rate_limit` call costs none). Below `ALLO
 throttles itself (`is_throttled`: READMEs are not read, model sub-queries are not enriched) and
 says so in one line, which leaves some allowance for other jobs that use `gh`. If the allowance
 runs out during the run (`is_exhausted`: GitHub's primary quota message), the "unavailable" notes
-of one candidate after another shrink to one reason (`process`): "GitHub allowance used up,
-resets at HH:MM". The result is incomplete."""
+of one candidate after another shrink to one reason (`collapse_exhausted_notes`): "GitHub allowance
+used up, resets at HH:MM". The result is incomplete."""
 
 import time
 

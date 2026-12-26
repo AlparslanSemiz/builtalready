@@ -23,6 +23,7 @@ from collections.abc import Callable, Iterator
 from pathlib import PureWindowsPath
 from typing import Any
 
+from builtalready.core.need import search_terms
 from builtalready.core.result import MODEL_UNAVAILABLE, Findings, drop_not_found, merge_notes
 from builtalready.core.selection import ranking
 from builtalready.eval.rules import BASELINE, ORACLE, WEB, model_enabled
@@ -189,7 +190,7 @@ class Meter:
         groups = [
             group
             for query in (text, *suggestion["queries"])
-            for group in ranking.term_groups(query, dictionary)
+            for group in search_terms.term_groups(query, dictionary)
         ]
         try:
             names = need_spec.resolve_names(suggestion["names"], groups, "must" in suggestion)

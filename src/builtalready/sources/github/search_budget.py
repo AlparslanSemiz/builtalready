@@ -14,7 +14,7 @@ Who gets them (`shares`, `variant_share`):
 - The share always assumes `SUB_MAX` sub-queries, because the original scan starts before the model
   answers. A long sentence gets only its share even without a model.
 - A short query without the model may use the whole budget.
-- What does not fit is cut from the end of the variant list, which `ranking.variants` sorts by
+- What does not fit is cut from the end of the variant list, which `search_terms.variants` sorts by
   priority. Cutting by kind of variant gave no gain and lost the only hit of a README variant.
 
 A sub-query only collects candidates (`is_light`): READMEs, neighbor topics and ecosyste.ms run
@@ -24,7 +24,7 @@ import contextlib
 import threading
 from collections.abc import Iterator, Sequence
 
-from builtalready.core.selection import ranking
+from builtalready.core.need import search_terms
 from builtalready.infra import paths
 
 DEFAULT = 8  # variants of the original query, at most
@@ -60,7 +60,7 @@ def variant_share(query: str, term_count: int) -> int:
         return SUB[query]
     if query in WITH_MODEL:
         return shares(with_model_budget())[0]
-    if term_count > ranking.LONG:
+    if term_count > search_terms.LONG:
         return shares(BUDGET)[0]
     return min(DEFAULT, BUDGET)
 
@@ -141,10 +141,10 @@ def summary(collected: dict[str, list[str]]) -> str:
 
 
 def plan_searches(
-    query: str, dictionary: ranking.Dictionary, variants: Sequence[Variant]
+    query: str, dictionary: search_terms.Dictionary, variants: Sequence[Variant]
 ) -> list[Variant]:
     """The variants that fit the budget (`select`); the dropped ones are recorded with "budget"."""
-    term_count = len(ranking.parse_terms(query, dictionary)[0])
+    term_count = len(search_terms.parse_terms(query, dictionary)[0])
     selected, skipped = select(variants, variant_share(query, term_count))
     for variant_query, _ in skipped:
         write("skipped", f"{variant_query} · budget")

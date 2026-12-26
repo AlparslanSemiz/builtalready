@@ -53,7 +53,8 @@ def fresh_rows(text: str, seen: set[str], metadata: dict[str, str]) -> Iterator[
 
     A repository in `seen` (the catalog, an earlier row) is skipped. A malformed line raises
     `Unavailable`: the query cannot produce one, so it is an error text or a cut answer. The
-    latest snapshot time goes to `metadata["last_snapshot"]` (`write` stores it after the rows)."""
+    latest snapshot time goes to `metadata["last_snapshot"]` (`catalog_builder` stores it after the
+    rows)."""
     # only "\n" ends a row: `splitlines` would also cut a description at a U+2028 or a form feed
     for cells in (row.split("\t") for row in text.removesuffix("\n").split("\n")):
         if not _is_row(cells):

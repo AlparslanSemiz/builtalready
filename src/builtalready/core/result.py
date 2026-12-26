@@ -21,6 +21,10 @@ from builtalready.core.output_types import (
     Web,
 )
 
+# The rows that a reader sees first: the list for a terminal and the short JSON end there, so only
+# these get package names and, if they came up late, a live read (`search.last_order`).
+FIRST_ROWS = 10
+TABLE_ROWS = 15  # rows of the Markdown table; renames and your registry are looked up for these
 REQUIRED = ("github-search", "model-query")  # if unavailable, the result is incomplete
 # how the `model` line starts if the model did not answer; after it comes the reason
 MODEL_UNAVAILABLE = "model unavailable: "

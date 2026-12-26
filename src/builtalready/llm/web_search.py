@@ -166,7 +166,8 @@ ASKERS: dict[str, Callable[[str, float], dict]] = {"claude": _claude, "codex": _
 
 def cache_dir() -> Path:
     """Directory of the model answers: `BUILTALREADY_WEB_CACHE` or `web` in the user cache."""
-    return Path(os.environ.get("BUILTALREADY_WEB_CACHE") or paths.cache_dir() / "web")
+    value = os.environ.get("BUILTALREADY_WEB_CACHE")
+    return paths.named(value) if value else paths.cache_dir() / "web"
 
 
 def ask(family: str, prompt: str, seconds: float) -> tuple[dict, dict[str, Any]]:

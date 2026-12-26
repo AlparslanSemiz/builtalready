@@ -108,6 +108,7 @@ def _file_state(file: paths.DataFile) -> dict[str, object]:
     older than the build. A folder of embeddings without a finished part counts as missing."""
     path = file.path()
     exists = embeddings.is_enabled() if file.name == "embeddings" else path.exists()
+    exists = exists and not paths.is_off(str(path))  # the null device exists, but keeps nothing
     state: dict[str, object] = {"name": file.name, "path": str(path), "exists": exists}
     if exists:
         age = (time.time() - path.stat().st_mtime) / 86_400
@@ -169,7 +170,7 @@ def status(argv: Sequence[str]) -> None:
 
 def _print_file(file: dict[str, object]) -> None:
     """One line for a data file; for the fresh catalog the age is that of its data."""
-    detail = "missing"
+    detail = "switched off" if paths.is_off(str(file["path"])) else "missing"
     if file["exists"]:
         has_data_age = "data_age_days" in file
         age = f"data {file['data_age_days']}" if has_data_age else file.get("age_days")

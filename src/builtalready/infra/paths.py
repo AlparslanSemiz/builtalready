@@ -7,6 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def is_off(value: str) -> bool:
+    """Does the value of a variable switch its file off? `/dev/null` does on every system, and so
+    does the system's own name of the null device (`NUL` on Windows, in any case)."""
+    return value == "/dev/null" or os.path.normcase(value) == os.path.normcase(os.devnull)
+
+
+def named(value: str) -> Path:
+    """The path that a variable names. `/dev/null` becomes the null device of this system: on
+    Windows it would be a folder `dev` on the current drive, and a write would create it."""
+    return Path(os.devnull) if is_off(value) else Path(value)
+
+
 @dataclass(frozen=True)
 class DataFile:
     """One data file or directory: short name, environment variable, name under the cache root."""
@@ -18,7 +30,8 @@ class DataFile:
 
     def path(self) -> Path:
         """The path from the environment variable, else the default under the cache root."""
-        return Path(os.environ.get(self.variable) or cache_root() / self.file)
+        value = os.environ.get(self.variable)
+        return named(value) if value else cache_root() / self.file
 
 
 FILES = {

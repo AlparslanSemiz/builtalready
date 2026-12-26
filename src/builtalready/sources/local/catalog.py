@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate, CatalogValues, by_name
-from builtalready.core.need import language_filter
+from builtalready.core.need import language_filter, search_terms
 from builtalready.core.selection import ranking
 from builtalready.infra import errors, paths
 from builtalready.infra.net import NotApplicable
@@ -232,22 +232,22 @@ def search_topic(
 def scan_topic(query: str, topic: str) -> list[Candidate]:
     """Neighbor topic: in the catalog first (no quota), else by GitHub search."""
     try:
-        return search_topic(topic, ranking.parse_terms(query, remote_search.dictionary())[1])
+        return search_topic(topic, search_terms.parse_terms(query, remote_search.dictionary())[1])
     except NotApplicable:
         return remote_search.search_neighbors(query, topic)
 
 
 def strong_pairs(query: str) -> list[tuple[str, str]]:
-    """Strong pairs for the GitHub variants of a long sentence (more than `ranking.LONG` terms)."""
-    terms, _ = ranking.parse_terms(query, remote_search.dictionary())
-    return sentence_pairs(terms) if len(terms) > ranking.LONG else []
+    """Strong pairs for the GitHub variants of a long sentence (over `search_terms.LONG` terms)."""
+    terms, _ = search_terms.parse_terms(query, remote_search.dictionary())
+    return sentence_pairs(terms) if len(terms) > search_terms.LONG else []
 
 
 def scan_catalog(query: str) -> list[Candidate]:
     """Catalog search with the term groups and language filter of the query (`pipeline.scan`)."""
     dictionary = remote_search.dictionary()
     return search_catalog(
-        ranking.term_groups(query, dictionary), ranking.parse_terms(query, dictionary)[1]
+        search_terms.term_groups(query, dictionary), search_terms.parse_terms(query, dictionary)[1]
     )
 
 

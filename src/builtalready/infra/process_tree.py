@@ -6,7 +6,7 @@ waits up to `TERMINATION_WAIT` for the whole group, then sends SIGKILL to what i
 
 Windows: the standard library has no tree kill (`Popen.kill` ends only the child).
 - The child starts in a new process group, so a Ctrl-C in the console does not reach it
-  (`kill_children` closes it).
+  (`process.kill_children` closes it).
 - `taskkill /T /F`, which ships with Windows, ends it with its descendants. There is no SIGTERM
   step: a console program has nothing it must answer.
 - Not covered: `taskkill` follows the parent links, so a descendant whose parent has already ended

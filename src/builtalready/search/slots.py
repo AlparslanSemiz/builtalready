@@ -1,4 +1,5 @@
-"""Adds the extra channels to the result (one gate, `add`, called by `pipeline.scan`).
+"""Adds the extra channels to the result (one gate, `add_channel_candidates`, called by
+`pipeline.scan`).
 
 - Places (`channels.QUOTA`: fresh catalog 1, hub index 2): the last ones of the first 10 rows; the
   first 3 rows do not change. A slot goes only to a candidate that is verified live, or to a row
@@ -12,9 +13,9 @@
   (`add_neighbors`) also go to the judge pool, in a deep run those of the embeddings channel too.
 
 Channel candidates carry `extra_channel`: whether the result is incomplete is judged on the list
-before the extra channels (`incomplete_reasons`). With the hub index off (`hub_index.is_enabled`),
-without the channel files or without the embeddings package, the result equals one without extra
-channels."""
+before the extra channels (`result.incomplete_reasons`). With the hub index off
+(`hub_index.is_enabled`), without the channel files or without the embeddings package, the result
+equals one without extra channels."""
 
 from collections.abc import Sequence
 from typing import Literal, NamedTuple

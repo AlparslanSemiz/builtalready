@@ -23,7 +23,7 @@ from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import empty_candidate, is_repo
-from builtalready.core.selection import ranking
+from builtalready.core.need import search_terms
 from builtalready.core.texts import hub_text
 from builtalready.core.texts.recipe_text import github_name
 from builtalready.core.wording import counted
@@ -153,7 +153,7 @@ def _connect(path: pathlib.Path | None) -> Iterator[sqlite3.Connection]:
 
 def _query(sql: str, query: str, limit: int, path: pathlib.Path | None) -> list[tuple]:
     """Run a search query (`sql` takes the FTS5 expression and the limit); empty without terms."""
-    groups = ranking.term_groups(query, remote_search.dictionary())
+    groups = search_terms.term_groups(query, remote_search.dictionary())
     terms = sorted({term for group in groups for term in group if term.strip()})
     if not terms:
         return []

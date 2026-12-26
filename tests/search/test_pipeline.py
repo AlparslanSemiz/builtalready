@@ -397,7 +397,7 @@ def test_no_model_flag_of_the_normal_command_reaches_the_scan(monkeypatch):
         ("parse dates, must support German", {}, True),
         ("parse dates in a notebook", {}, False),
         ("parse dates", {"spec": {"must": [{"text": "MIT licensed"}], "must_not": []}}, True),
-        ("parse dates, must support German", {"judge": {"verdict": None, "reason": "x"}}, False),
+        ("parse dates, must support German", {"judge": {"verdict": None, "reason": "x"}}, True),
     ],
 )
 def test_a_search_without_a_judge_says_that_stated_conditions_were_not_checked(need, judge, stated):

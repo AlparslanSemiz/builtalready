@@ -2,7 +2,7 @@
 
 Disk (`read`, `write`): used by the Homebrew index, the model suggestions and, when switched on
 (`builtalready exam <file> --cache`, to run an exam again without spending the quota), GitHub
-answers (`github`, `is_enabled`). Writes are atomic and directories are 0700; reads do not
+answers (`github`, `enabled`). Writes are atomic and directories are 0700; reads do not
 follow links. A record that cannot be read or checked is deleted and counts as a miss, a record
 dated in the future is stale, and a disk error becomes a note, not a failed run.
 In-run memory (`run_scope`, `once`): during one scan the same request goes out only once

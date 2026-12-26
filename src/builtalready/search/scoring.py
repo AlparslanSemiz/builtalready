@@ -2,8 +2,7 @@
 
 import functools
 
-from builtalready.core.result import Result
-from builtalready.core.view import render
+from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.infra import concurrency, errors, progress
 from builtalready.sources import enrich
 from builtalready.sources.registries import deps_dev, package_names
@@ -14,7 +13,7 @@ def add_scorecard_and_packages(result: Result) -> None:
     names that `own_registry_match.mark` reads next are fetched meanwhile (kept for the run)."""
     progress.progress("scoring: deps.dev, packages")
     candidates, unavailable = result["candidates"], result["unavailable"]
-    stale = [tool for tool in candidates[: render.SHOWN] if tool.get("catalog_stale")]
+    stale = [tool for tool in candidates[:TABLE_ROWS] if tool.get("catalog_stale")]
     scores, names, _ = concurrency.run_concurrently(
         [
             functools.partial(

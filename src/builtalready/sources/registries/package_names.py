@@ -15,6 +15,7 @@ from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.ownership import Package, Stated
+from builtalready.core.result import FIRST_ROWS
 from builtalready.core.texts import package_records
 from builtalready.infra import concurrency, errors
 from builtalready.infra.net import Unavailable, read_json
@@ -22,7 +23,7 @@ from builtalready.sources import enrich, remote_search
 from builtalready.sources.github import github_batch, github_files
 from builtalready.sources.registries import container_images, deps_dev, ecosystems, homebrew
 
-CHECKED = 10  # first candidates
+CHECKED = FIRST_ROWS  # first candidates
 DOWNLOADS = {  # ecosystem: address of the downloads of the last month, path to the number
     "npm": ("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     "pypi": ("https://pypistats.org/api/packages/{}/recent?period=month", ("data", "last_month")),

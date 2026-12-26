@@ -55,7 +55,7 @@ def ask_judges(
     """The judge's answer, model and note. Chunks run together, each through
     `calls.ask_family` (a given `ask` replaces only the first family). Candidates of a chunk
     that failed for good stay unjudged (`verdict.coverage` sees it); if all fail,
-    `ModelUnavailable`."""
+    `calls.ModelUnavailable`."""
     families, model = adapter(searcher)
 
     def chunk(prompt: str) -> calls.Answer:

@@ -116,9 +116,9 @@ def _read(names: Sequence[str]) -> dict[str, Repo]:
 
 def store(path: str, text: str | None) -> None:
     """Write repo measures to disk over an older record, or with None GitHub's "missing" over it
-    (`persistent` keeps a fresh record; the live check reads fields that older records lack).
-    Readers look at the record first, so it goes before "missing" is written; "missing" goes only
-    after the new record was written. A failure is not fatal: the next read asks again."""
+    (`github_batch.persistent` keeps a fresh record; the live check reads fields that older records
+    lack). Readers look at the record first, so it goes before "missing" is written; "missing" goes
+    only after the new record was written. A failure is not fatal: the next read asks again."""
     if (file := github_batch.disk_file(path, False)) is None:
         return
     record, missing = file.with_suffix(".txt"), file.with_suffix(".missing")

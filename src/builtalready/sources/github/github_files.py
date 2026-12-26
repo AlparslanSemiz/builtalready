@@ -11,9 +11,9 @@ from builtalready.sources.github import github_batch
 
 
 def read_files(names: Sequence[str], files: Sequence[str]) -> dict[str, dict[str, str]]:
-    """Repo name → {file: text} of small files, by GraphQL requests (if on, like `prefetch`); a file
-    that does not exist is absent, a repo that could not be read too (`unread`). There is no REST
-    path behind it, so a failed request is sent once more."""
+    """Repo name → {file: text} of small files, by GraphQL requests (if
+    `github_batch.is_on`); a file that does not exist is absent, a repo that could not be read too
+    (`unread`). There is no REST path behind it, so a failed request is sent once more."""
     nodes = read_nodes(names, repo_files.fields(files))
     return {name: texts(node, files) for name, node in nodes.items()}
 
@@ -29,7 +29,7 @@ def _is_off() -> bool:
 
 def read_nodes(names: Sequence[str], body: str) -> dict[str, dict]:
     """Repo name → its GraphQL node with the fields of `body` ({} if GitHub has no such repo), by
-    requests of `BATCH` repos (if on, like `prefetch`; else nothing). A failed request is sent
+    requests of `github_batch.BATCH` repos (nothing if they are off). A failed request is sent
     once more; the repos GitHub still gave no answer for, or only a part, are absent
     (`unread`)."""
     if _is_off():

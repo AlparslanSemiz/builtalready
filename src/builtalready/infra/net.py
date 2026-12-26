@@ -148,7 +148,7 @@ def github(path: str, param: dict[str, str | int] | None = None, raw: bool = Fal
     concurrent calls take turns. If the quota is exceeded anyway (another process may use the
     same identity; 429 and the secondary limit on every path), it tries once more: a search call
     after the window has renewed (`_window_known`), any other after Retry-After (at most
-    `QUOTA_CAP`) or `QUOTA_WAIT`. A quota wait beyond the budget of the
+    `github_quota.QUOTA_CAP`) or `github_quota.QUOTA_WAIT`. A quota wait beyond the budget of the
     run (`github_quota.limited_waits`) is `Unavailable` at once."""
     try:
         return _with_retry(path, param or {}, raw)
@@ -175,8 +175,8 @@ def _with_retry(path: str, param: dict[str, str | int], raw: bool) -> str:
 def _after_reset(
     path: str, param: dict[str, str | int], raw: bool, error: Unavailable
 ) -> str | None:
-    """The second try of a search call whose reset time is known (`take_slot` waits for it, once
-    for all threads); None if it is not known, or if the server refuses again."""
+    """The second try of a search call whose reset time is known (`github_quota.take_slot`
+    waits for it, once for all threads); None if it is not known, or if the server refuses again."""
     if not _window_known(path, error):
         return None
     try:
@@ -206,8 +206,8 @@ def _window_known(path: str, error: Unavailable) -> bool:
 def _read_quota() -> None:
     """Read the search quota from the server (`rate_limit` does not count against it). If that
     fails, the quota is unknown for a minute: after an answer in the wrong shape calls wait
-    `SEARCH_INTERVAL` apart; after a network or server error they do not wait (the searches
-    will probably fail too)."""
+    `github_quota.SEARCH_INTERVAL` apart; after a network or server error they do not wait (the
+    searches will probably fail too)."""
     search = github_quota.SEARCH
     try:
         found = read_json(_github("rate_limit", {}, False))["resources"]["search"]
