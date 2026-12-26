@@ -24,10 +24,13 @@ SEARCHER = "codex"  # first family of the suggestion step (the searcher if unkno
 
 def adapter(searcher: Iterable[str] = ()) -> tuple[tuple[str, ...], str]:
     """(families in order, Claude model). `BUILTALREADY_JUDGE_FAMILY` (codex | claude) means only
-    that one; otherwise `routing.in_order("judge", searcher)`: a family that did not
-    search first. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or the
-    default of the other calls."""
-    choice = os.environ.get(ADAPTER)
+    that one (another value is an error); otherwise `routing.in_order("judge", searcher)`: a family
+    that did not search first. No searcher means `SEARCHER`. Model: `BUILTALREADY_JUDGE_MODEL` or
+    the default of the other calls."""
+    choice = os.environ.get(ADAPTER, "").strip().lower()
+    if choice and choice not in routing.JUDGE:
+        known = ", ".join(routing.JUDGE)
+        raise calls.ModelUnavailable(f"{ADAPTER}={choice[:20]} is none of {known}")
     families = (
         (choice,)
         if choice in routing.JUDGE

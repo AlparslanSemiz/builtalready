@@ -28,6 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from builtalready.core import candidate_rows
 from builtalready.core.judgment.verdict import UNREADABLE_RATIO
 from builtalready.core.result import Result
 from builtalready.core.selection import ranking, web_candidates
@@ -120,6 +121,9 @@ def _codex(prompt: str, seconds: float) -> dict:
 ASKERS: dict[str, Callable[[str, float], dict]] = {"claude": _claude, "codex": _codex}
 
 
+CHOICES = ("", *ASKERS, "auto", BOTH, "0")
+
+
 def cache_dir() -> Path:
     """Directory of the model answers: `BUILTALREADY_WEB_CACHE` or `web` in the user cache."""
     value = os.environ.get("BUILTALREADY_WEB_CACHE")
@@ -195,6 +199,8 @@ def generate(prompt: str, order: tuple[str, ...], paired: bool = False) -> dict[
     state["family"] = "+".join(sorted(ready))
     note = f"{state['family']}, " + ("concurrent" if len(ready) > 1 else "single call")
     note += f"; failed: {'; '.join(failed_family)}" if failed_family else ""
+    if same := counts["same_name"]:
+        note += f"; left out, same name in another registry: {same}"
     note += f"; {unread} of {checked} finds could not be checked" if unread else ""
     state["duration_s"] = round(time.monotonic() - start, 1)
     state["failed_family"] = failed_family
@@ -224,7 +230,12 @@ def add_web_candidates(
     weight) and add "web" to their sources; details and family go to `result["web"]`. If web
     search is unavailable the result is incomplete. Does nothing when off (`off`: the model
     path is off, which `BUILTALREADY_WEB` does not override)."""
-    if off or not (order := families(requested)):
+    if off:
+        return
+    if (selected := choice(requested)) not in CHOICES:
+        _note_unavailable(result, f"{KEY}={selected[:20]} is none of {', '.join(CHOICES[1:])}")
+        return
+    if not (order := families(requested)):
         return
     progress.progress("web search: asking the models, then checking what they found")
     try:
@@ -270,6 +281,8 @@ def _fuse(result: Result, found: list[dict[str, Any]]) -> None:
     by_name = {candidate["name"].lower(): candidate for candidate in result["candidates"]}
     for entry in found:
         row = by_name.setdefault(entry["name"].lower(), entry["candidate"])
+        if candidate_rows.is_another_package(row, entry["candidate"]):
+            continue  # npm's and PyPI's `slugify`: the web section names it
         if "web" not in row["sources"]:
             row["sources"].append("web")
     ranked = ranking.rrf_order(

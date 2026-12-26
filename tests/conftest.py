@@ -150,6 +150,7 @@ def web(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeWeb]:
     monkeypatch.setattr(net.OPENER, "open", fake.open)
     monkeypatch.setattr(homebrew, "brew_index", _BREW_INDEX)
     homebrew._brew_index.cache_clear()  # read once per process: not one of an earlier test
+    homebrew.FAILED.clear()
     yield fake
     homebrew._brew_index.cache_clear()
 

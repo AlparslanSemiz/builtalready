@@ -422,3 +422,20 @@ def test_a_chinese_quote_mentions_a_condition_only_if_it_holds_its_words():
 def test_a_word_of_eight_letters_ending_in_less_denies_its_stem():
     found = evidence.mention("requires code", "a codeless editor", helps=False)
     assert found is not None and not found[0]
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "quote", "proven"),
+    [
+        ("must", "works offline", "No account, API key or internet access", True),
+        ("must", "works offline", "does not have access to the Internet", True),
+        ("must", "works offline", "downloads covers from the internet", False),
+        ("must", "works offline", "no telemetry is ever sent", False),
+        ("must_not", "requires internet access", "works fully offline", True),
+        ("must_not", "requires internet access", "does not work offline", False),
+    ],
+)
+def test_offline_and_without_internet_say_the_same(kind, text, quote, proven):
+    condition, check = {"kind": kind, "text": text}, {"s": "met", "q": quote}
+    haystack = evidence.text(f"The tool {quote}. It finds songs.")
+    assert evidence.directed(condition, check, haystack, "tool") is proven

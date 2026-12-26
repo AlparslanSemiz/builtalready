@@ -191,3 +191,9 @@ def test_links_without_an_end_take_linear_time():
         return time.perf_counter() - start
 
     assert min(seconds(40_000) for _ in range(3)) < 1.5  # 440 KB took two minutes
+
+
+def test_a_template_address_is_no_page_and_no_error():
+    readme = "[Documentation](https://[your-domain]/docs) [Documentation](https://docs.x.example/)"
+    assert extra_evidence.docs_link(readme) == "https://docs.x.example/"
+    assert extra_evidence.homepage("https://[your-domain]") == ""

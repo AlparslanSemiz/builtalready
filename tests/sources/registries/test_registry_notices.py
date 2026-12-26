@@ -4,10 +4,13 @@ import json
 
 import pytest
 
+from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search, ownership
+from builtalready.core.texts import package_records
+from builtalready.core.view import render
 from builtalready.search import own_registry_match
 from builtalready.sources import remote_search
-from builtalready.sources.registries import ecosystems, package_names
+from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
 from tests import factories
 
 
@@ -77,3 +80,91 @@ def test_the_license_of_a_strange_or_old_package_is_not_the_tools(package):
         "o/a", license="NOASSERTION", package_license="MPL-2.0", packages=listed
     )
     assert not own_registry_match._package_license(row)  # pyright: ignore[reportPrivateUsage]
+
+
+def _npm_row(package, downloads):
+    links = {"links": {"repository": "https://github.com/acme/tool"}}
+    found = {"package": {"name": package, **links}, "downloads": {"monthly": downloads}}
+    return package_records.npm_candidate(found, lambda _: "acme/tool")
+
+
+@pytest.mark.parametrize(
+    ("package", "shown"),
+    [
+        ("stranger-tool", "?/month · 0 dependents"),
+        ("tool", "3,000,000/month · 0 dependents (downloads counted for npm tool)"),
+    ],
+)
+def test_downloads_of_a_package_that_only_names_the_repository_are_not_its_use(
+    monkeypatch, package, shown
+):
+    row = _npm_row(package, 3_000_000) | {"stars": 12}
+    go = {"package": ("github.com/acme/tool", "v1"), "dependents": 0, "ecosystem": "go"}
+    monkeypatch.setattr(ecosystems, "_package_facts", lambda _: go | {"monthly_downloads": None})
+    monkeypatch.setattr(ecosystems, "_awesome_count", lambda _: None)
+    ecosystems.add_package_facts([row], {})
+    row["packages"] = [
+        {"manager": "go", "name": "github.com/acme/tool", "confirmed_by": "manifest"}
+    ]
+    assert render.usage(row) == shown
+
+
+def test_counts_of_another_registry_go_when_the_project_has_a_proven_package(monkeypatch):
+    row = _npm_row("stranger-tool", 3_000_000)
+    monkeypatch.setattr(ecosystems, "facts_of", lambda *_: {})
+    monkeypatch.setattr(package_names, "_downloads", lambda _: 40)
+    package_names._renew(row, ownership.Stated("pypi", "tool", "manifest"), {})
+    assert (row["monthly_downloads"], row["downloads_of"]) == (40, "tool")
+    assert (row["ecosystem"], row["package"][0]) == ("pypi", "tool")
+
+
+def test_a_merge_takes_counts_only_with_their_package():
+    cargo = {"ecosystem": "cargo", "package": ("tool", None)}
+    kept = factories.candidate("acme/tool", monthly_downloads=5, **cargo)
+    candidate_rows.fill(kept, _npm_row("stranger-tool", 9))
+    assert (kept["monthly_downloads"], kept["package"][0]) == (5, "tool")
+    empty = factories.candidate("acme/tool", monthly_downloads=None, **cargo)
+    candidate_rows.fill(empty, _npm_row("tool-js", 9))
+    assert (empty["monthly_downloads"], empty["ecosystem"], empty["package"][0]) == (
+        9,
+        "npm",
+        "tool-js",
+    )
+
+
+def test_the_registry_count_of_three_months_is_a_third(monkeypatch):
+    answer = json.dumps({"crate": {"recent_downloads": 300}})
+    monkeypatch.setattr(package_names.remote_search, "read_https", lambda _: answer)
+    assert package_names._downloads(ownership.Stated("cargo", "midly", "manifest")) == 100
+
+
+def _formula(name, installs, deprecated=False):
+    return brew_search.BrewRecord(
+        name, "logs", "grafana/loki", installs, "formula", None, "", deprecated
+    )
+
+
+def test_the_installs_and_state_are_those_of_the_formula_that_is_named(monkeypatch):
+    records = [_formula("logcli", 1694), _formula("loki", 226, deprecated=True)]
+    monkeypatch.setattr(homebrew, "brew_index", lambda: (records, None))
+    formula = homebrew.repo_formulas()["grafana/loki"]
+    row = brew_search.brew_candidate(records[0], 1)
+    packages = package_names._with_formula(row, formula, [])
+    assert [package["name"] for package in packages] == ["loki"]
+    assert (row["brew_installs"], row["package_status"]) == (226, "deprecated")
+    npm = {"manager": "npm", "name": "loki", "confirmed_by": "manifest"}
+    assert package_names._with_formula(factories.candidate("grafana/loki"), formula, [npm]) == [npm]
+
+
+def test_npm_installs_the_preview_that_its_tag_names(monkeypatch):
+    versions = [
+        {"versionKey": {"version": "6.1.0"}, "publishedAt": "2019-04-03"},
+        {"versionKey": {"version": "7.0.0-beta.64"}, "publishedAt": "2026", "isDefault": True},
+    ]
+
+    def package(system, name, version=None):
+        return {"version": version} if version else {"versions": versions}
+
+    monkeypatch.setattr(deps_dev, "_package", package)
+    assert deps_dev.latest("npm", "react-data-grid") == {"version": "7.0.0-beta.64"}
+    assert deps_dev.latest("pypi", "x") == {"version": "6.1.0"}

@@ -79,7 +79,10 @@ def plain_text(html: str, most: int = PAGE_MAX) -> str:
 def address(raw: object) -> str | None:
     """The home page address to read (http becomes https), or None. Not read: IP addresses, names
     without a dot, addresses with a port or a user, and GitHub itself."""
-    parts = urllib.parse.urlsplit(str(raw or "").strip())
+    try:
+        parts = urllib.parse.urlsplit(str(raw or "").strip())
+    except ValueError:  # a template's `https://[your-domain]/`
+        return None
     host = parts.hostname or ""
     if parts.scheme not in ("http", "https") or parts.netloc != host or "." not in host:
         return None
@@ -124,9 +127,11 @@ def docs_link(readme: str) -> str | None:
     """The first link of the README to its documentation site: `docs.` in the host name, or a link
     text that says so. A page on GitHub does not count."""
     for text, target in DOCS_LINK.findall(readme):
+        if address(target) is None:
+            continue
         host = urllib.parse.urlsplit(target).hostname or ""
         named = host.startswith(("docs.", "doc.")) or host.endswith(".readthedocs.io")
-        if (named or DOCS_TEXT.search(text)) and address(target):
+        if named or DOCS_TEXT.search(text):
             return target
     return None
 

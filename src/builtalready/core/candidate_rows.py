@@ -145,12 +145,31 @@ def merge_texts(kept: Candidate, other: Candidate) -> None:
 INTERNAL = ("catalog_stale", "extra_channel", "usage_unread")  # about one row, not the tool
 
 
+COUNTS = ("monthly_downloads", "total_downloads", "dependents")
+USE = (*COUNTS, "ecosystem", "package", "top_packages", "downloads_of")  # counts and their package
+
+
+def _fill_use(kept: Candidate, other: Candidate) -> None:
+    """Counts belong to one package, so they are taken over together with it, and only if the kept
+    row has none."""
+    row, new = by_name(kept), by_name(other)
+    if any(row.get(field) for field in COUNTS) or not any(new.get(field) for field in COUNTS):
+        return
+    for field in USE:
+        row.pop(field, None)
+        if field in new:
+            row[field] = new[field]
+
+
 def fill(kept: Candidate, other: Candidate) -> None:
     """Replace "?" or None with known values from the same candidate's row in another source;
-    GitHub's release date of the other row follows the release rule (`releases.from_github`)."""
+    GitHub's release date of the other row follows the release rule (`releases.from_github`), use
+    comes with its package (`_fill_use`)."""
     row = by_name(kept)
+    _fill_use(kept, other)
+    has_use = any(row.get(field) for field in COUNTS)
     for field, value in other.items():
-        if field in INTERNAL:
+        if field in INTERNAL or (has_use and field in USE):
             continue
         if field == "github_release":
             releases.from_github(kept, value)
@@ -175,7 +194,7 @@ def merge_rows(kept: Candidate, other: Candidate) -> None:
     kept["listed_in"] = max(kept.get("listed_in", 0), other.get("listed_in", 0))
 
 
-def _is_another_package(kept: Candidate, other: Candidate) -> bool:
+def is_another_package(kept: Candidate, other: Candidate) -> bool:
     """Tell whether two rows of one name are packages of two registries, not one repository."""
     registries = {kept.get("ecosystem"), other.get("ecosystem")} - {None}
     return not is_repo(kept["name"]) and len(registries) > 1
@@ -188,7 +207,7 @@ def add_candidates(candidates: dict[str, Candidate], new: Iterable[Candidate], s
     other one's facts are not mixed into it."""
     for candidate in new:
         kept = candidates.setdefault(candidate["name"].lower(), candidate)
-        if _is_another_package(kept, candidate):
+        if is_another_package(kept, candidate):
             continue
         if kept is not candidate and "rrf" in candidate:
             kept["rrf"] = kept.get("rrf", 0.0) + candidate["rrf"]  # source ranks add up

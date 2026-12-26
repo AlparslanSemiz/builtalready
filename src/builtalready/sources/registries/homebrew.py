@@ -8,8 +8,8 @@ read and marked "stale"; with neither, `Unavailable`. Reads go through `builtalr
 import functools
 import json
 import threading
+import time
 from collections.abc import Callable
-from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import brew_search
@@ -86,6 +86,10 @@ INDEX = "brew-5"  # 3: without disabled entries; 4: with license and home; 5: de
 BREW_LOCK = threading.Lock()  # concurrent scans read the index once
 
 
+FAILED_WAIT = 300  # seconds: a failed download is not tried again at once by every caller
+FAILED: dict[str, tuple[float, Unavailable]] = {}
+
+
 @functools.cache
 def _brew_index() -> tuple[list[BrewRecord], str | None]:
     records, note = cached(INDEX, download_brew)
@@ -93,18 +97,17 @@ def _brew_index() -> tuple[list[BrewRecord], str | None]:
 
 
 def brew_index() -> tuple[list[BrewRecord], str | None]:
-    """The Homebrew records, read once per process, and the staleness note."""
+    """The Homebrew records, read once per process, and the staleness note. A failure is
+    remembered for `FAILED_WAIT` seconds: the callers wait for each other."""
     with BREW_LOCK:
-        return _brew_index()
-
-
-class _Install(NamedTuple):
-    """One formula or cask of a repository."""
-
-    repo: str  # lower case
-    kind: str  # "formula" or "cask"
-    name: str
-    installs: int
+        end, error = FAILED.get(INDEX, (0.0, Unavailable("")))
+        if time.monotonic() < end:
+            raise Unavailable(str(error))
+        try:
+            return _brew_index()
+        except Unavailable as error:
+            FAILED[INDEX] = (time.monotonic() + FAILED_WAIT, error)
+            raise
 
 
 def repo_licenses() -> dict[str, str]:
@@ -119,7 +122,16 @@ def repo_licenses() -> dict[str, str]:
     }
 
 
-def repo_packages() -> dict[str, Package]:
+def package_of(record: BrewRecord) -> Package:
+    """How to install a formula or cask."""
+    return {
+        "manager": "brew" if record.kind == "formula" else "brew --cask",
+        "name": record.token,
+        "confirmed_by": "homebrew",
+    }
+
+
+def repo_formulas() -> dict[str, BrewRecord]:
     """Repository (lower case) → its formula or cask: of each kind the one that has the
     repository's name (`loki`, not its client `logcli`), else the most installed one; of these
     two the more installed one (the other may be for Linux only). Empty if the index
@@ -128,21 +140,10 @@ def repo_packages() -> dict[str, Package]:
         records, _ = brew_index()
     except Unavailable:
         return {}
-    rows = [
-        _Install(record.repo.lower(), record.kind, record.token, record.installs)
-        for record in records
-        if record.repo
-    ]
-    rows.sort(key=lambda row: (row.name.lower() == row.repo.split("/")[1], row.installs))
-    best_of_kind = {(row.repo, row.kind): row for row in rows}  # sorted: the best one comes last
-    return {
-        row.repo: {
-            "manager": "brew" if row.kind == "formula" else "brew --cask",
-            "name": row.name,
-            "confirmed_by": "homebrew",
-        }
-        for row in sorted(best_of_kind.values(), key=lambda row: row.installs)
-    }
+    rows = [(record.repo.lower(), record) for record in records if record.repo]
+    rows.sort(key=lambda row: (row[1].token.lower() == row[0].split("/")[1], row[1].installs))
+    best_of_kind = {(repo, record.kind): (repo, record) for repo, record in rows}  # the last one
+    return dict(sorted(best_of_kind.values(), key=lambda row: row[1].installs))
 
 
 def search_brew(groups: list[set[str]]) -> tuple[list[Candidate], str | None]:

@@ -49,6 +49,12 @@ SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to
                          "new", "via", "per", "my", "our", "its", "are", "must",
                          "over", "a", "i", "s"})  # fmt: skip
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+NO_INTERNET = "no internet"
+# a list under one "no": "No account, API key or internet access", and no second denial before it
+NOT_NEEDED = re.compile(
+    r"^(?:(?!\b(?:not?|never|without)\b)[^.;])*\b(?:no|without)\s+(?:(?!no\b|not\b|without\b)[\w-]+,?\s+){0,6}internet\b",
+    re.IGNORECASE,
+)
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
 # "- [ ] offline mode": a plan, not a feature
 UNTICKED = re.compile(r"^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ \t]\][ \t]*", re.M)
@@ -245,6 +251,30 @@ def names(condition_text: str, quote: str, data: Mapping[str, Any]) -> bool:
 
 
 def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str) -> bool:
+    """Tell whether the judge's met/violated is proven (`_directed`), for "met" also by a quote that
+    says the same in the opposite words: "no internet access needed" for "works offline"."""
+    same = _in_opposite_words(condition) if check["s"] == "met" else None
+    if same is None or mention(same["text"], check["q"], helps=True) is None:
+        return _directed(condition, check, haystack, name)
+    if _directed(same, check, haystack, name):
+        return True
+    listed = same["text"] == NO_INTERNET and NOT_NEEDED.search(check["q"]) is not None
+    return listed and _places(check["q"], view(haystack, NONE)) is not None
+
+
+def _in_opposite_words(condition: dict[str, str]) -> dict[str, str] | None:
+    """The condition as an absence, or an exclusion as a presence; None without such words."""
+    words = set(words_of(condition["text"]))
+    if condition["kind"] == "must" and "offline" in words and not words & NEGATED:
+        return {**condition, "text": NO_INTERNET}
+    if condition["kind"] == "must_not" and "internet" in words and not words & NEGATED:
+        return {**condition, "kind": "must", "text": "offline"}
+    return None
+
+
+def _directed(
+    condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str
+) -> bool:
     """Tell whether the judge's met/violated is proven: a valid quote (`is_valid`) pointing the
     right way, both alone and with the rest of its sentence in the text. Must "met" and must_not
     "violated" need a quote saying what the condition says, the other two the opposite. A quote

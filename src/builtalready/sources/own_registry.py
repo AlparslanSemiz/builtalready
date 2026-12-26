@@ -45,6 +45,13 @@ def own_path() -> tuple[Path, bool] | None:
 
 
 NAME_MAX, NOTE_MAX = 100, 200  # characters of a tool in the registry of a project file
+MATCHES_MAX = 5  # matches that such a registry can show
+
+
+def matches_max() -> int | None:
+    """How many matches a search shows: all of your own registry, few of a project file's."""
+    own = own_path()
+    return MATCHES_MAX if own and own[1] else None
 
 
 def _read_own(path: Path, follow: bool) -> Registry:
@@ -59,7 +66,8 @@ def _read_own(path: Path, follow: bool) -> Registry:
     if problems := json_schema.validator("registry")(data):
         errors.stop(sanitize(f"the registry {path} is malformed: {'; '.join(problems[:3])}"))
     if not follow:  # a stranger's text that an agent reads: no room for a letter to it
-        for tool in data.get("tools", []):
+        data["tools"] = [tool for tool in data.get("tools", []) if len(tool["url"]) <= NOTE_MAX]
+        for tool in data["tools"]:
             tool["name"], tool["note"] = tool["name"][:NAME_MAX], tool["note"][:NOTE_MAX]
     return data
 

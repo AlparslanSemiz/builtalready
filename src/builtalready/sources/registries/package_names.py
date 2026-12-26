@@ -16,6 +16,7 @@ from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
 from builtalready.core.install import ownership, package_mentions
+from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.result import FIRST_ROWS
@@ -54,7 +55,7 @@ def add(candidates: Sequence[Candidate], unavailable: Failures) -> None:
         files = pool.submit(github_files.read_files, names, tuple(package_mentions.MANIFESTS))
         readmes = pool.submit(github_batch.prefetch_readmes, names)
         pictured = _images(pool, chosen, readmes)
-        brewed = homebrew.repo_packages()
+        brewed = homebrew.repo_formulas()
         manifests = files.result()
         if unread := github_files.unread(names, manifests):
             unavailable[Side("packages", "manifests")] = github_files.unread_note(unread)
@@ -76,18 +77,20 @@ def add(candidates: Sequence[Candidate], unavailable: Failures) -> None:
 def _write(
     chosen: list[Candidate],
     answers: list[Future[Answer]],
-    brewed: dict[str, Package],
+    brewed: dict[str, BrewRecord],
     unavailable: Failures,
 ) -> None:
     """Write the packages of each candidate; a failed read is a note."""
     licenses = homebrew.repo_licenses()
     for candidate, answer in zip(chosen, answers, strict=True):
-        found: list[Package] = [brewed[key]] if (key := candidate["name"].lower()) in brewed else []
+        key, found = candidate["name"].lower(), list[Package]()
         try:
             packages, unread = answer.result()
             found += packages
         except errors.ERRORS as error:
             unread = [error]
+        if key in brewed:
+            found = _with_formula(candidate, brewed[key], found)
         if unread:  # what was found stays, and the reader learns that it may not be all
             unavailable[Side("packages", candidate["name"])] = errors.reason_of(unread[0])[:120]
         if key in licenses and not candidate.get("package_license"):
@@ -96,6 +99,20 @@ def _write(
             candidate["packages"] = ownership.mark_parts(
                 ownership.in_order(found, candidate["name"]), candidate["name"]
             )
+
+
+def _with_formula(candidate: Candidate, formula: BrewRecord, found: list[Package]) -> list[Package]:
+    """The packages with the project's formula or cask. The row gets the installs of this one: the
+    search may have found another (grafana/loki: `logcli`). A deprecated one, which Homebrew will
+    remove, is named only if nothing else is proven, and the row says so."""
+    if "brew_installs" in candidate:
+        candidate["brew_installs"] = formula.installs
+        candidate["packaged_in"] = [f"brew {formula.kind}"]
+    if formula.deprecated:
+        if any(package["confirmed_by"] and "outdated" not in package for package in found):
+            return found
+        candidate.setdefault("package_status", "deprecated")
+    return [homebrew.package_of(formula), *found]
 
 
 def _images(
@@ -282,6 +299,9 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     ):
         return  # react-day-picker: its README installs the new name, but the use is that of the old
     if not same:
+        if candidate.get("ecosystem") not in (None, item.ecosystem):
+            package_claims.forget_use(candidate)  # of a package in another registry
+            candidate["ecosystem"], candidate["package"] = item.ecosystem, (item.name, None)
         _count_by_name(candidate, item)
     try:
         count = _downloads(item)
@@ -326,10 +346,10 @@ def _count_by_name(candidate: Candidate, item: Stated) -> None:
 def _downloads(item: Stated) -> int | None:
     """Downloads of the last month from the registry's own statistics; None if it has none
     for the package. Raises if they could not be read."""
-    statistics = REGISTRIES[item.ecosystem].downloads
-    if not statistics:
+    registry = REGISTRIES[item.ecosystem]
+    if not registry.downloads:
         return None
-    address, path = statistics
+    address, path = registry.downloads
     try:
         # any JSON: some statistics answer with a list, and `path` may start with a position in it
         data: Any = read_json(remote_search.read_https(address.format(item.name)), object)
@@ -339,4 +359,4 @@ def _downloads(item: Stated) -> int | None:
         if enrich.is_not_found(error):
             return None
         raise
-    return data if isinstance(data, int) else None
+    return data // registry.downloads_months if isinstance(data, int) else None

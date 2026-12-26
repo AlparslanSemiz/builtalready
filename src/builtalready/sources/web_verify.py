@@ -10,6 +10,7 @@ import urllib.parse
 from typing import Any
 
 from builtalready.core import candidate_rows
+from builtalready.core.output_types import Manager
 from builtalready.core.safe_text import sanitize
 from builtalready.core.selection.web_candidates import URL, WebCandidate
 from builtalready.core.texts.github_urls import github_repo
@@ -23,6 +24,7 @@ ECO_RECORD = {
     "crates": "crates.io",
     "go": "proxy.golang.org",
 }
+MANAGERS: dict[str, Manager] = {"pypi": "pypi", "npm": "npm", "crates": "cargo", "go": "go"}
 ECO = "https://packages.ecosyste.ms/api/v1/registries/{record}/packages/{name}"
 VERIFICATION_MAX = 40  # candidates: at most this many are read per run (GitHub REST rate limit)
 
@@ -97,9 +99,12 @@ def _verify_one(suggestion: WebCandidate) -> tuple[WebCandidate | None, str]:
 
 def _package_only(suggestion: WebCandidate, link: str) -> WebCandidate:
     """A verified package whose repository is not on GitHub: no measures, the record's link."""
-    empty = candidate_rows.empty_candidate(suggestion["name"], link) | {"sources": ["web"]}
+    row = candidate_rows.empty_candidate(suggestion["name"], link)
+    row["sources"] = ["web"]
+    if system := MANAGERS.get(suggestion["record"]):
+        row["ecosystem"] = system
     return suggestion | {
-        "candidate": empty,
+        "candidate": row,
         "flag": ["a package whose repository is not on GitHub"],
     }
 
@@ -107,13 +112,15 @@ def _package_only(suggestion: WebCandidate, link: str) -> WebCandidate:
 def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str, int]]:
     """Verify the candidates concurrently. Returns (the verified ones, in order; drop counters:
     `fabricated` GitHub 404, `package_missing` not in the registry, `unreadable` allowance or
-    network, `extra` over the ceiling)."""
+    network, `extra` over the ceiling, `same_name` a package of another registry with the name of an
+    earlier one: a row is known by its name)."""
     selected = candidates[:VERIFICATION_MAX]
     counter = {
         "fabricated": 0,
         "package_missing": 0,
         "unreadable": 0,
         "extra": len(candidates) - len(selected),
+        "same_name": 0,
     }
     result: dict[str, WebCandidate] = {}
     for future in concurrency.run_concurrently(
@@ -128,4 +135,8 @@ def verify(candidates: list[WebCandidate]) -> tuple[list[WebCandidate], dict[str
         elif suggestion["name"].lower() not in result:
             # two moved names can lead to the same repo
             result[suggestion["name"].lower()] = suggestion
+        elif candidate_rows.is_another_package(
+            result[suggestion["name"].lower()]["candidate"], suggestion["candidate"]
+        ):
+            counter["same_name"] += 1
     return list(result.values()), counter

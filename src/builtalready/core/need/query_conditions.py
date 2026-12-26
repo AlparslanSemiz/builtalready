@@ -51,12 +51,18 @@ NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "depende
 # declared")
 STATED = re.compile(
     r"(?<![\w-])(?:must|without|only|except|excluding|never|no|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
+    r"|supports|supporting|honou?rs|honou?ring|respects|respecting|compatible\s+with"
+    r"|in\s+(?:node|node\.js|deno|bun|the\s+browser)"
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
     re.IGNORECASE,
 )
 REFUSED = re.compile(
     r"(?<![\w-])(?:without|except|excluding)\s+"
     r"(?:(?:using|requiring|needing|running|installing|a|an|any|the)\s+){0,3}([\w.+#-]+)",
+    re.IGNORECASE,
+)
+EXCLUDED_NAME = re.compile(
+    r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,
 )
 WORD = re.compile(r"[\w.+#'\u2019-]+")
@@ -148,6 +154,13 @@ def refused_words(text: str) -> list[str]:
     """The word after "without", "except" or "excluding" ("env validation without using zod" →
     zod). It can be a tool or anything else ("without downtime"): the caller looks it up."""
     return [_base_word(word) for word in REFUSED.findall(text)]
+
+
+def excluded_names(conditions: Iterable[str]) -> set[str]:
+    """What the exclusions name as a thing: "requires Redis" and "Redis" → redis. "macOS only" and
+    longer phrases name none."""
+    found = (EXCLUDED_NAME.fullmatch(" ".join(text.split())) for text in conditions)
+    return {_base_word(match[1]) for match in found if match}
 
 
 def without_exclusions(text: str, excluded: Iterable[str]) -> str:
