@@ -8,11 +8,11 @@ and the whole result of a deep search had 190,000."""
 from typing import Any
 
 from builtalready.core.candidate import Candidate, by_name
-from builtalready.core.candidate_rows import METRICS
 from builtalready.core.output_types import ResultView
 from builtalready.core.result import Result
 from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.core.view import render
+from builtalready.core.view.render import METRIC_COLUMNS
 
 SCHEMA_VERSION = 1  # grows when a field is removed, renamed or changes its meaning
 SHOWN, PROVEN = 10, 5  # candidates in the short form; with quotes
@@ -24,7 +24,8 @@ RESULT_FIELDS = (
     "conditions_checked", "assumptions", "web", "judge", "defaults",
 )  # fmt: skip
 FIELDS = (
-    "name", "url", "description", *METRICS, "quality_notes", "sources", "in_registry", "recipes",
+    "name", "url", "description", *METRIC_COLUMNS, "quality_notes", "sources", "in_registry",
+    "recipes",
     "language", "topics", "archived", "awesome", "monthly_downloads", "dependents", "moved_to",
     "home", "match", "judge", "evidence", "listed_in", "advisories", "packages", "images",
 )  # fmt: skip

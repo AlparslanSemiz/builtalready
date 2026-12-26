@@ -14,6 +14,8 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
+# Not the "no sign of use" warning of `quality.quality_notes` (under 20 stars and no use at all, a
+# note about the tool): this wider test only orders the rows of a quick search and prints nothing.
 STARS = 50  # a known number below this, without another sign, is little use
 # repositories that depend on it: one or two are often the owner's own (a second package, a demo)
 DEPENDENTS = 3

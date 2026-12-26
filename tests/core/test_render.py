@@ -6,7 +6,7 @@ import unicodedata
 
 import pytest
 
-from builtalready.core.candidate_rows import METRICS, empty_candidate
+from builtalready.core.candidate_rows import empty_candidate
 from builtalready.core.result import incomplete_reasons
 from builtalready.core.texts.package_records import package_summary, usage_text
 from builtalready.core.view import json_view, render
@@ -96,7 +96,7 @@ def test_json_view_drops_internal_fields_and_untrusted_text():
     )
     output = json_view.build({"query": "x", "candidates": [candidate]}, everything=True)
     assert "IGNORE" not in json.dumps(output) and output["query"] == "x"
-    fields = {"name", "url", "description", *METRICS, "sources", "language"}
+    fields = {"name", "url", "description", *render.METRIC_COLUMNS, "sources", "language"}
     assert set(output["candidates"][0]) == fields
 
 

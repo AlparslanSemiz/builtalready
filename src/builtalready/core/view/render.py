@@ -12,7 +12,6 @@ not change here."""
 from typing import Any
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.candidate_rows import METRICS
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.summary import summary_line
@@ -24,8 +23,18 @@ from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.wording import counted
 
 SHOWN, DESCRIPTION_LIMIT = 15, 70
-COLUMNS = ("candidate", "what it does", "stars", "last push", "last release", "license", "usage")
-COLUMNS += ("open issues", "owner", "scorecard", "quality notes", "sources", "in registry")
+METRIC_COLUMNS = {  # field of a candidate -> column header, in table order; "?" when unknown
+    "stars": "stars",
+    "last_push": "last push",
+    "last_release": "last release",
+    "license": "license",
+    "usage": "usage",
+    "open_issues": "open issues",
+    "owner": "owner",
+    "scorecard": "scorecard",
+}
+COLUMNS = ("candidate", "what it does", *METRIC_COLUMNS.values())
+COLUMNS += ("quality notes", "sources", "in registry")
 ADDRESS_ESCAPES = str.maketrans({char: f"%{ord(char):02X}" for char in " ()<>[]`|\\"})
 STEPS = (  # model steps, in order
     ("suggestion", "suggestion"),
@@ -69,7 +78,7 @@ def _row(candidate: Candidate, judged: bool) -> str:
     values = (
         _link(candidate["name"], candidate["url"]),
         free_text(short_description(candidate)),
-        *(cell(metric(candidate, field)) for field in METRICS),
+        *(cell(metric(candidate, field)) for field in METRIC_COLUMNS),
         cell(candidate.get("quality_notes", "")),
         free_text(", ".join(candidate["sources"])),
         cell(candidate.get("in_registry", "")),

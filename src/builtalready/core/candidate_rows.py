@@ -22,9 +22,6 @@ PACKAGE_NAME = re.compile(r"(?!.*\.\.)@?[A-Za-z0-9][\w.-]*(?:/[\w.-]+)*")
 PACKAGE_MAX = 100
 GITHUB_LINK = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?(?:[#?].*)?")
 LIST_ROW = re.compile(r"^\s*(?:[-*+]|\|)\s*\[([^\]]+)\]\((https?://[^)\s]+)\)\s*(.*)$")
-# table columns; "?" when unknown
-METRICS = ("stars", "last_push", "last_release", "license", "usage", "open_issues", "owner",
-           "scorecard")  # fmt: skip
 
 
 def is_repo(name: object) -> TypeGuard[str]:

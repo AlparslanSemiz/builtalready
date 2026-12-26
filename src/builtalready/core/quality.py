@@ -15,6 +15,9 @@ def last_date(candidate: Candidate) -> date | None:
     return latest(candidate.get("last_release"), candidate.get("last_push"))
 
 
+# "no sign of use" (under 20 stars, no use at all) is a warning about the tool, printed in its row
+# and counted by `is_neglected`. `selection.use_order.is_little_used` asks something else, only to
+# order a quick search: under 50 stars with less use than its floors. It moves a row down silently.
 def quality_notes(candidate: Candidate, today: date) -> list[str]:
     """Return notes that push a candidate down without eliminating it: archived, no update for 2
     years, no or unclear license, no sign of use (under 20 stars, no downloads or dependents), a
