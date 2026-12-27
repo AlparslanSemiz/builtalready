@@ -67,6 +67,7 @@ MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
     "(about 1.3 GB): builtalready setup"
 )
+FEW_STARS, FEW_USES = 20, 1_000  # below both, a tool is a try-out
 WELL_KNOWN = 5000  # stars
 DEPENDED_ON = 5_000
 MUCH_USED = 1_000_000  # downloads a month
@@ -123,10 +124,25 @@ def no_whole_line(result: Result) -> str:
     if not matches or "judge" in result:
         return ""
     whole = [row for row in result["candidates"] if row.get("match") == "yes"]
-    if whole and all(row.get("license") == "none" for row in whole):
+    first = next(iter(whole), {})
+    if first.get("license") == "none" and not any(map(is_solid, whole)):
+        if licensed := [row["name"] for row in whole if row.get("license") != "none"]:
+            return (
+                f"No first pick: {first['name']} has no license, so nobody may reuse it, and "
+                f"hardly anybody uses {', '.join(licensed[:3])}."
+            )
         names = ", ".join(row["name"] for row in whole[:3])
         return f"Only tools without a license do the whole job, so nobody may reuse them: {names}."
     return "" if whole else NO_WHOLE
+
+
+def is_solid(row: Candidate) -> bool:
+    """May it stand first? Code without a license cannot be reused, and a tool with a handful of
+    stars that nobody uses is a try-out; if nothing else does the job, it still stands there."""
+    stars = row.get("stars")
+    has_stars = isinstance(stars, int) and stars >= FEW_STARS
+    known = has_stars or (row.get("monthly_downloads") or 0) >= FEW_USES
+    return known and row.get("license") not in ("none", None)
 
 
 def is_well_known(row: Candidate) -> bool:
@@ -249,6 +265,8 @@ def usage(candidate: Candidate) -> str:
     if same or not counted_name or text == "?":
         first = listed[0] if listed and text != "?" else None
         is_part = first and first.get("one_of_several") and first["name"] == counted_name
+        others = [one for one in listed[1:] if one["manager"] == system]
+        is_part = is_part or bool(others and first and first["name"] == counted_name)
         is_part = is_part or (system == "go" and first and first["name"] != counted_name)
         # `@dnd-kit/react`, not all of dnd-kit
         return f"{text} (of {sanitize(counted_name)})" if is_part else text

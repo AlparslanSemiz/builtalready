@@ -4,11 +4,14 @@ It says no more than the row says: after a quick search "going by its descriptio
 
 import re
 import sys
+from collections.abc import Mapping
+from typing import Any
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.ownership import NEW_PACKAGE
+from builtalready.core.judgment import github_facts
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
 from builtalready.core.safe_text import free_text
@@ -26,9 +29,11 @@ COMMANDS = {
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*")  # safe to type into any shell
 LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
-FEW_STARS, FEW_USES = 20, 1_000
+KNOWN_STARS, KNOWN_USES = 100, 20_000  # one of them, for "if it does not fit"
+OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
 PART = "this installs `{}`, by its name maybe only a part of the project"
+NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
 ON_WINDOWS = sys.platform == "win32"
 OTHERS = 2  # names for "if it does not fit"
@@ -57,7 +62,8 @@ def start(result: Result) -> Start | None:
         return _of(rows[0], ([], []), [])
     if judge is None:
         helpful = [row for row in rows if row.get("match") == "yes"]
-        helpful = sorted(helpful, key=lambda row: not _is_solid(row))  # stable: else as ranked
+        # stable: else as ranked
+        helpful = sorted(helpful, key=lambda row: not render.is_solid(row))
         chosen = next(iter(helpful), None)
         points = _by_description(result, helpful)
     else:
@@ -65,7 +71,7 @@ def start(result: Result) -> Start | None:
         if judge.get("verdict") not in ("use", "verify") or not details:
             return None
         chosen = next((row for row in rows if row["name"] == details["candidate"]), None)
-        points = _by_proof(details, judge.get("all_proven", []))
+        points = _by_proof(details, judge.get("all_proven", []), chosen or {})
         helpful = [row for row in rows if str(row.get("judge") or "").startswith(("fit", "job_"))]
         helpful.sort(key=lambda row: not str(row.get("judge")).startswith("fit"))  # stable
     if chosen is None or chosen.get("archived"):
@@ -77,10 +83,15 @@ def start(result: Result) -> Start | None:
     return _of(chosen, points, [row["name"] for row in others])
 
 
-def _by_proof(details: Details, all_proven: list[str]) -> Points:
+def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -> Points:
     """After a verdict: what the judge proved, and what stayed open."""
     proven, open_ones = details["proven"], details["exclusions_unknown"]
-    check = [f"its text says nothing about: {text.removeprefix('not: ')}" for text in open_ones]
+    proven = [text for text in proven if text != OWN_JOB]  # says nothing about the tool
+    check = [
+        f"its text says nothing about: {text.removeprefix('not: ')}"
+        f"{github_facts.dependency_note(text, row)}"
+        for text in open_ones
+    ]
     check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
     whole = [name for name in all_proven if name != details["candidate"]]
     if check and whole:
@@ -129,18 +140,13 @@ def _count(row: Candidate) -> str:
     return f"{row.get('monthly_downloads') or 0:,} downloads/month"
 
 
-def _is_solid(row: Candidate) -> bool:
-    """May it stand first? Code without a license cannot be reused, and a tool with a handful of
-    stars that nobody uses is a try-out; if nothing else does the job, it still stands there."""
-    stars = row.get("stars")
-    has_stars = isinstance(stars, int) and stars >= FEW_STARS
-    known = has_stars or (row.get("monthly_downloads") or 0) >= FEW_USES
-    return known and row.get("license") not in ("none", None)
-
-
 def _is_advice(row: Candidate) -> bool:
     """Is enough known to name it without a word more? Not for an npm name without a repository."""
-    return isinstance(row.get("stars"), int) and not quality.split_notes(row)[1]
+    stars = row.get("stars")
+    if not isinstance(stars, int) or quality.split_notes(row)[1]:
+        return False
+    # a hardly known one would look recommended
+    return stars >= KNOWN_STARS or (row.get("monthly_downloads") or 0) >= KNOWN_USES
 
 
 def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) -> Start:
@@ -157,12 +163,28 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
         "name": row["name"],
         "url": row["url"],
         "why": [*why, *([" · ".join(facts)] if facts else [])],
-        "check": [*check, *warnings, *([doubt] if doubt else [])],
+        "check": [*check, *warnings, *filter(None, [fork(row), doubt, _young_successor(row)])],
         "otherwise": others[:OTHERS],
     }
     if command:
         found["install"] = command
     return found
+
+
+def fork(row: Candidate) -> str:
+    """Whose copy it is: a fork shows the description and the license of the original."""
+    return f"it is a fork of {parent}, not the original" if (parent := row.get("fork_of")) else ""
+
+
+def _young_successor(row: Candidate) -> str:
+    """`@dnd-kit/react` 0.5 follows `@dnd-kit/core` 6, which most still use."""
+    name, version = (*(row.get("package") or ()), None, None)[:2]
+    packages = row.get("packages") or []
+    left = [package["name"] for package in packages if "outdated" in package]
+    first = ownership.installed(row)
+    if not left or not first or first["name"] != name or not str(version).startswith("0."):
+        return ""
+    return f"version {version} is young and follows {left[0]}, which the project left behind"
 
 
 def use(row: Candidate) -> str:
@@ -178,7 +200,7 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", against
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
     if not packages:
-        return "", LEFT_BEHIND if row.get("packages") else ""
+        return "", LEFT_BEHIND if row.get("packages") else NOT_FOUND
     if ON_WINDOWS and packages[0]["manager"].startswith("brew"):
         return _without_brew(packages, row)
     # the next one is of another registry: a client in Python for a service in Go

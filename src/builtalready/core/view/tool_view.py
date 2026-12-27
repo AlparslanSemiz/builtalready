@@ -5,6 +5,7 @@ from datetime import date
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
+from builtalready.core.judgment import github_facts, proof
 from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
 from builtalready.core.view import brief, render
@@ -19,6 +20,10 @@ def view(result: Result, today: date) -> str:
     row = result["candidates"][0]
     rows = [f"INCOMPLETE: {'; '.join(reasons)}"] if (reasons := reasons_of(result)) else []
     rows += [f"{row['name']}  {row['url']}", _description(row), ""]
+    asked = result["query"]
+    if asked.lower() != row["name"].lower():
+        rows += [f"! you asked for {asked}: GitHub has it under this new name"]
+    rows += [f"! {told}"] if (told := brief.fork(row)) else []
     rows += [f"In short: {_summary(row, today)}"]
     rows += [f"{name:<11}{value}" for name, value in _facts(row) if value not in ("", "?")]
     rows += _conditions(result)
@@ -77,15 +82,6 @@ def _summary(row: Candidate, today: date) -> str:
     return ", ".join([*words, "no warnings" if not count else counted(count, "warning")])
 
 
-def _said(condition: str) -> str:
-    """The condition; an exclusion ("not: requires Redis") says that it is one."""
-    return (
-        f"{rest} (you do not want this)"
-        if (rest := condition.removeprefix("not: ")) != condition
-        else condition
-    )
-
-
 def _conditions(result: Result) -> list[str]:
     """Each condition with its state; for a proven or broken one the quote."""
     if "judge" not in result:
@@ -100,13 +96,26 @@ def _conditions(result: Result) -> list[str]:
         else f" ({entry['source']})"
         for entry in evidence
     }
+    row = result["candidates"][0]
+    language = f" (GitHub counts it as {row.get('language')})"
+    doubtful = {
+        entry["condition"]: language
+        for entry in evidence
+        if (entry["state"], entry["source"]) == ("suspect", "github")
+    }
+    quotes |= doubtful
+    quotes |= {
+        text: github_facts.dependency_note(text, row) for text in details["exclusions_unknown"]
+    }
     own = {entry["condition"] for entry in evidence if entry["kind"] == "job"}
+    unknown = [*details["exclusions_unknown"], *details["unknown"]]
     rows = ["", "Conditions, by its own text:"]
     for state, texts in (
         ("met", details["proven"]),
         ("BROKEN", details["violated"]),
-        ("not mentioned", [*details["exclusions_unknown"], *details["unknown"]]),
+        ("suspect", [text for text in unknown if text in doubtful]),
+        ("not mentioned", [text for text in unknown if text not in doubtful]),
     ):
         stated = [text for text in dict.fromkeys(texts) if text not in own]
-        rows += [f"- {state}: {_said(text)}{quotes.get(text, '')}" for text in stated]
+        rows += [f"- {proof.said(state, text)}{quotes.get(text, '')}" for text in stated]
     return [*rows, ""]

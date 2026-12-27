@@ -14,7 +14,9 @@ def summary_lines(judge: Judge) -> list[str]:
         return [f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"]
     detail = judge.get("details")
     if judge["verdict"] == "use" and detail:
-        lines = [f"Verdict: USE {detail['candidate']}"]
+        unproven = [text.removeprefix("not: ") for text in detail["exclusions_unknown"]]
+        first = f", BUT CHECK FIRST what you excluded: {'; '.join(unproven)}" if unproven else ""
+        lines = [f"Verdict: USE {detail['candidate']}{first}"]
     else:
         lines = [f"Verdict: {_head(judge, detail)}"]
         lines += [f"First: {detail['candidate']}"] if detail else []
@@ -33,7 +35,7 @@ def _points(detail: Details) -> list[str]:
     """What is proven and what is open about the first candidate."""
     open_ones = detail["exclusions_unknown"]
     points = {
-        "check yourself, not found in the text that was read": open_ones,
+        "its text says nothing about": [text.removeprefix("not: ") for text in open_ones],
         "not proven": [text for text in detail["unknown"] if text not in open_ones],
         "broken": detail["violated"],
         "caution": detail.get("risks") or [],

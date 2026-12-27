@@ -38,6 +38,7 @@ ANY_REGISTRY = rf"\b(?:{'|'.join(REGISTRIES.values())})\b"
 STRANGE = re.compile(
     r"(?:\b|(?=n['\u2019]t))(?:(?:not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
     r"|(?:\w+\s+)?(?:maintained|published|owned|made|created|built|run|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
+    r"|by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
     r"|related\s+to\s+(?:us|this\s+(?:project|repo\w*))\b)|nothing\s+to\s+do\s+with\s+(?:us|this\s+(?:project|repo\w*))\b"
     r"|(?:not|n['\u2019]t)\s+(?:own|control)\s+(?:the|this|that)\s+(?:\w+\s+)?(?:name|package)\b"
     r"|(?:taken|registered|claimed|published|grabbed|owned)\s+by\s+(?:an?\s+attacker|someone\s+else|somebody\s+else|an?\s+stranger|a\s+third\s+party)\b"
@@ -54,7 +55,7 @@ STRANGE = re.compile(
     r"|an?\s+(?:different|unrelated)\s+(?:project|package|tool|library|program|thing|one))\b"
     r"|no\s+longer\s+(?:ours\b|our\s+(?:package|project)\b)"
     r"|\b(?:fork|copy|package|one)\s+(?:made\s+)?(?:by|of|from)\s+some(?:one|body)\s+else\b"
-    r"|\binstalls?\s+(?:something\s+else|an?\s+(?:different|unrelated|other))\b"
+    r"|\b(?:installs?|(?:gets?|gives?)\s+you)\s+(?:something\s+else|an?\s+(?:different|unrelated|other))\b"
     r"|belongs?\s+to\s+(?:some(?:one|body)\s+else|an?(?:other)?\s+(?:different\s+|unrelated\s+)?(?:project|person|author)))",
     re.IGNORECASE,
 )

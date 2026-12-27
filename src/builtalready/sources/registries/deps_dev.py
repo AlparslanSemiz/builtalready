@@ -99,10 +99,13 @@ def _package(system: str, name: str, version: str | None = None) -> dict[str, An
         raise
 
 
-def direct_dependencies(system: str, name: str) -> int | None:
-    """How many packages the version an installer takes asks for itself; None if deps.dev resolves
-    none for this registry (it does for npm, PyPI, Cargo and Maven)."""
-    if system not in ("npm", "pypi", "cargo", "maven") or not (record := latest(system, name)):
+RESOLVED = ("npm", "pypi", "cargo", "maven")  # registries whose dependencies deps.dev resolves
+
+
+def direct_dependencies(system: str, name: str) -> list[str] | None:
+    """The packages that the version an installer takes asks for itself; None if deps.dev resolves
+    none for this registry."""
+    if system not in RESOLVED or not (record := latest(system, name)):
         return None
     version = urllib.parse.quote(record["versionKey"]["version"], safe="")
     package = urllib.parse.quote(name, safe="")
@@ -110,7 +113,11 @@ def direct_dependencies(system: str, name: str) -> int | None:
     graph = read_json(remote_search.read_https(f"{url}:dependencies"))
     if graph.get("error") or not graph.get("nodes"):
         return None
-    return sum(node.get("relation") == "DIRECT" for node in graph["nodes"])
+    return [
+        str((node.get("versionKey") or {}).get("name", ""))
+        for node in graph["nodes"]
+        if node.get("relation") == "DIRECT"
+    ]
 
 
 def advisory_title(advisory: str) -> str:

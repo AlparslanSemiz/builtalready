@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-27
+
+In short: `check` says whose fork a repository is and settles more conditions from facts, and exclusions read clearly.
+
+### Security
+- `check` says first that a repository is a fork, and that GitHub has it under a new name; `fork_of` in the JSON.
+- An example package beside other parts of a project is no install command (`pip install mcp-server-git` for all MCP servers).
+- Two more wordings of a warning about a stranger's package are understood.
+
+### Added
+- "Must not require X" looks at what the project's own package installs (`check` only): a needed package breaks it, a mere client is
+  doubtful, and an absent one is said beside the open condition.
+- "Written in Go" is met or doubtful by GitHub's language.
+- A first pick whose package is a young 0.x successor says so (`@dnd-kit/react` after `@dnd-kit/core`).
+
+### Changed
+- An exclusion that holds reads "ruled out: ...", not "met: ... (you do not want this)", which looked like the opposite.
+- `Verdict: USE` names what you excluded and nobody could prove.
+- "If it does not fit" names only tools that are known or used.
+- Without a first pick the reason is given: the best one has no license and hardly anybody uses the others.
+- A tool without a package says so instead of showing nothing; the terminal says "confirmed", `--table` how.
+- "Backed by X" is a condition.
+
+### Fixed
+- The release date of a side package is not shown as the project's (openstatus: 2023, from a widget).
+- The use of one of several packages names that package.
+
 ## [0.33.0] - 2026-12-27
 
 In short: conditions that a README lists are proven, and use and license of the first pick are right in more cases.
@@ -1248,7 +1275,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...v0.31.0

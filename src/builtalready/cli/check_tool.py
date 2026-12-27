@@ -13,7 +13,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import candidate_from_repo, empty_candidate, is_repo
 from builtalready.core.output_types import Spec
 from builtalready.core.result import ModelState, Result, reasons_of
-from builtalready.core.view import json_view, tool_view
+from builtalready.core.view import brief, json_view, tool_view
 from builtalready.infra import command_line, errors
 from builtalready.infra.disk_cache import run_scope
 from builtalready.infra.net_errors import NotApplicable
@@ -23,7 +23,7 @@ from builtalready.sources import enrich, license_files, own_registry, remote_sea
 from builtalready.sources.local import catalog_names, hub_index
 from builtalready.sources.registries import fitting_packages, package_use
 
-JOB = "do what its own description says"
+JOB = brief.OWN_JOB
 
 
 def main(argv: Sequence[str]) -> None:

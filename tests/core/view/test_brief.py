@@ -88,9 +88,7 @@ def test_one_checked_tool_shows_each_condition_with_its_quote():
     }
     text = tool_view.view(_result(row, judge={"verdict": "verify", "details": details}), TODAY)
     assert "In short: activity unknown, not widely known" in text
-    assert (
-        '- met: requires Redis (you do not want this): "a built-in memory store" (readme)' in text
-    )
+    assert '- ruled out: requires Redis: "a built-in memory store" (readme)' in text
     assert "- BROKEN: works offline" in text and "- not mentioned: is fast" in text
     assert "install:   npm install a" in text and text.endswith(tool_view.ONE_ONLY)
 
@@ -185,6 +183,9 @@ def test_a_demo_without_a_license_gives_way_and_little_use_is_named():
     alone = {"candidates": [demo]}
     assert brief.start(alone) is None
     assert render.no_whole_line(alone).endswith("nobody may reuse them: o/demo.")
+    tiny = {"candidates": [demo, _row("o/tiny", stars=0, license="MIT")]}
+    assert brief.start(tiny) is None
+    assert "o/demo has no license" in (line := render.no_whole_line(tiny)) and "o/tiny" in line
 
 
 def test_a_formula_says_where_it_runs_and_names_the_module():
@@ -241,3 +242,15 @@ def test_a_formula_with_another_name_may_be_a_part():
     assert "this installs `mmctl`" in said
     formula = formula | {"name": "mattermost"}
     assert brief.install(_row("mattermost/mattermost", packages=[formula]))[1] == brief.BREW
+
+
+def test_a_young_successor_and_a_hardly_known_alternative():
+    new = {"manager": "npm", "name": "@o/new", "confirmed_by": "manifest", "signed": True}
+    old = {"manager": "npm", "name": "@o/old", "confirmed_by": "manifest", "outdated": "2024-01-01"}
+    row = _row(packages=[new, old], package=("@o/new", "0.5.4"))
+    found = brief.start(_result(row, _row("o/tiny", stars=23), _row("o/known", stars=900)))
+    assert found and found["otherwise"] == ["o/known"]
+    assert any("0.5.4 is young and follows @o/old" in line for line in found["check"])
+    row["package"] = ("@o/new", "7.0.0")
+    later = brief.start(_result(row))
+    assert later and not any("young" in line for line in later["check"])

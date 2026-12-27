@@ -59,7 +59,7 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
     if not link.startswith("https://github.com/"):
         raise PrivateRepositoryError("not on github.com")
     license_info = _typed(repo.get("license"), dict, {})
-    return {
+    row: Candidate = {
         "name": name,
         "url": link,
         "stars": stars if isinstance(stars, int) and not isinstance(stars, bool) else "?",
@@ -79,6 +79,10 @@ def candidate_from_repo(repo: dict[str, Any]) -> Candidate:
         "topics": topics,
         "description": description or "?",
     }
+    parent = _typed(repo.get("parent"), dict, {}).get("full_name")
+    if repo.get("fork") and is_repo(parent):
+        row["fork_of"] = parent
+    return row
 
 
 def _typed(value: object, kind: type, default: Any) -> Any:

@@ -171,6 +171,7 @@ class CandidateView(TypedDict):
     monthly_downloads: NotRequired[int | None]
     dependents: NotRequired[int | None]
     moved_to: NotRequired[str]
+    fork_of: NotRequired[str]
     home: NotRequired[str]
     match: NotRequired[Match]
     judge: NotRequired[str]

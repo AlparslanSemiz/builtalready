@@ -60,7 +60,7 @@ STATED = re.compile(
 # "cron parser with time zones", "that runs on Windows", "MIT-licensed", "for Python 3.10"
 PHRASE = 8  # words of a condition that are repeated
 DEMANDED = re.compile(
-    r"\bwith\s+\w|\b(?:works?|working|runs?|running)\s+(?:on|with|under|in|offline|without)\b"
+    r"\b(?:with|backed\s+by)\s+\w|\b(?:works?|working|runs?|running)\s+(?:on|with|under|in|offline|without)\b"
     r"|\b(?:mit|apache|bsd|gpl|permissive(?:ly)?)(?:[\s-]+(?:2\.0\s+)?licen[cs]ed?)\b"
     r"|\b[a-z]+\s+\d+\.\d+\b",
     re.IGNORECASE,

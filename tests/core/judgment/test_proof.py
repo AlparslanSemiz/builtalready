@@ -63,7 +63,7 @@ def test_an_exclusion_that_a_tool_keeps_does_not_read_like_its_opposite():
     ]
     shown = verdict.details("o/a", conditions, states)
     assert shown["proven"] == ["not: GPL-licensed"] and shown["violated"] == ["GPL-licensed"]
-    assert proof.lines(entries)[0] == "- met: not: GPL-licensed: (github)"
+    assert proof.lines(entries)[0] == "- ruled out: GPL-licensed: (github)"
     prompt = judging.build_prompt(spec_rules.empty(), conditions, [(1, CANDIDATE)], "x")
     assert '"text": "GPL-licensed"' in prompt and "not: " not in prompt  # what the judge reads
 

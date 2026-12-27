@@ -99,11 +99,26 @@ def merge(
     return merged
 
 
+def said(state: str, condition: str) -> str:
+    """A condition with its state; "met: has dependencies (not wanted)" was read as "it has them",
+    so an exclusion has words of its own."""
+    unwanted = condition.removeprefix("not: ")
+    if unwanted == condition:
+        return f"{'doubtful' if state == 'suspect' else state}: {condition}"
+    words = {
+        "suspect": "doubtful, it may do this",
+        "met": "ruled out",
+        "violated": "BROKEN, it does this",
+        "BROKEN": "BROKEN, it does this",
+    }
+    return f"{words.get(state, state)}: {unwanted}"
+
+
 def lines(entries: list[Evidence]) -> list[str]:
     """Readable lines like `- met: offline: "works offline" (readme)`; quotes are untrusted, so
     they cannot be links or markup."""
     quoted = [f'"{entry["quote"]}" ' if entry["quote"] else "" for entry in entries]
     return [
-        f"- {entry['state']}: {free_text(entry['condition'] + ': ' + quote)}({entry['source']})"
+        f"- {free_text(said(entry['state'], entry['condition']) + ': ' + quote)}({entry['source']})"
         for entry, quote in zip(entries, quoted, strict=True)
     ]

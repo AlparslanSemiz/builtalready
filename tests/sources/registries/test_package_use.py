@@ -87,3 +87,17 @@ def test_a_go_module_keeps_the_count_of_its_most_used_major_version(monkeypatch)
     package_use.count_installed([row])
     assert row["dependents"] == 67_625
     assert render.usage(row) == "67,625 dependents (of github.com/o/a/v4)"
+
+
+def test_the_release_of_a_side_package_is_not_that_of_the_project(monkeypatch):
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: {})
+    counted = {"ecosystem": "npm", "package": ("@openstatus/react", "0.0.3")}
+    row = candidate(
+        "openstatusHQ/openstatus",
+        last_release="2023-11-24",
+        dependents=3,
+        github_release="?",
+        **counted,
+    )
+    package_use.count_installed([row])
+    assert row["last_release"] == "?"
