@@ -7,6 +7,7 @@ from builtalready.core.releases import as_date
 from builtalready.core.wording import counted
 
 NEW = 180  # days
+PRECISE_STARS = 200
 LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
 KNOWN, LESS_KNOWN = 1_000, 10  # stars of the next tool; times as many
 SHOWN = 10  # rows that the first one is compared with
@@ -23,6 +24,23 @@ def is_new_and_unknown(first: Candidate, others: list[Candidate]) -> bool:
     created, pushed = as_date(first.get("created")), as_date(first.get("last_push"))
     is_new = created is not None and pushed is not None and (pushed - created).days < NEW
     return is_new and bool(_far_less_known(first, others))
+
+
+def is_less_precise(first: Candidate, others: list[Candidate]) -> bool:
+    """Do its texts name less of the need than the description of another solid tool? For "date
+    range picker" react-spectrum, a whole design system, stood before react-daterange-picker."""
+    missing = first.get("not_named") or []
+    return bool(missing) and any(
+        "not_named" not in row
+        and isinstance(stars := row.get("stars"), int)
+        and stars >= PRECISE_STARS
+        and all(word.lower() in _about(row) for word in missing)
+        for row in others[:SHOWN]
+    )
+
+
+def _about(row: Candidate) -> str:
+    return f"{row['name']} {row.get('description') or ''}".lower()
 
 
 def short_lived(row: Candidate) -> list[str]:

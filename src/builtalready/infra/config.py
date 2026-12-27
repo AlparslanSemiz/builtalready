@@ -138,3 +138,14 @@ def _note(path: Path, message: str) -> None:
 
 def _stop(path: Path, message: str) -> NoReturn:
     errors.stop(f"configuration file {sanitize(path)}: {sanitize(message)[:400]}")
+
+
+def refuse_private(texts: list[str]) -> None:
+    """End the run before anything is sent if a text has a word that the user's file marks as
+    private: no wording of an exclusion has to be understood for that."""
+    loaded = load()
+    if loaded and (word := defaults.private_word(loaded.values, texts)):
+        errors.stop(
+            f"nothing was sent: the text contains {sanitize(word)!r}, which your configuration "
+            "marks as private; say it without this word"
+        )

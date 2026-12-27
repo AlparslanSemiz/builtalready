@@ -9,7 +9,7 @@ from builtalready.core.texts import given_up, license_text
 
 # the beginnings of the notes that are facts: who packages the tool (`brew_search.package_note`) and
 # where it lives (`forge_home.notes`, a new name); every other note is a warning
-FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
+FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ", "dual-licensed")
 DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
 MANY_DOWNLOADS = 10_000  # a month
 SHELL_AGE, SHELL_STARS = 90, 50  # days; `_is_a_shell`

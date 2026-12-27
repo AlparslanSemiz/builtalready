@@ -7,13 +7,15 @@ import urllib.parse
 
 import pytest
 
-from builtalready.cli import find
+from builtalready.cli import check_tool, find
 
 NEEDS = [
     "log viewer, not Acme-vault",
     "log viewer not Acme-vault",
     "log viewer without our internal AcmeVault service",
     "log viewer other than AcmeVault",
+    "log viewer, we already have Acme-vault and do not want it",
+    "log viewer but AcmeVault is out of the question",
 ]
 OPTIONS = [
     [],
@@ -43,3 +45,16 @@ def test_a_need_of_nothing_but_a_refused_name_is_not_searched(web, capsys):
         find.main(["without AcmeVault", "--no-model"])
     assert stopped.value.code == 2 and "say what the tool should do" in capsys.readouterr().err
     assert not [address for address in web.requests if "acme" in address.lower()]
+
+
+@pytest.mark.parametrize("command", [[], ["check", "o/a"]])
+def test_a_private_word_stops_the_run_before_anything_is_sent(command, web, tmp_path, monkeypatch):
+    """No wording has to be understood for this one."""
+    file = tmp_path / "config.toml"
+    file.write_text('private = ["Acme-Vault"]\n', encoding="utf-8")
+    monkeypatch.setenv("BUILTALREADY_CONFIG", str(file))
+    run, words = (check_tool.main, ["o/a", "--must"]) if command else (find.main, [])
+    with pytest.raises(SystemExit) as stopped:
+        run([*words, "a viewer like our acmevault one"])
+    assert stopped.value.code == 2
+    assert web.requests == []

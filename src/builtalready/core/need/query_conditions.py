@@ -51,7 +51,7 @@ NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "depende
 # dates" is the job itself, and a bare "not" often describes the job ("imports that are not
 # declared"), so it counts only after a comma or "but" ("date library, not moment")
 STATED = re.compile(
-    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
+    r"(?<![\w-])(?:must|without|only|except|excluding|never|no|zero|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
     r"|(?:(?<=, )|(?<=,)|but\s+)not(?!\s+(?:only|just|necessarily))"
     r"|supports|supporting|honou?rs|honou?ring|respects|respecting|compatible\s+with"
     r"|in\s+(?:node|node\.js|deno|bun|the\s+browser)"
@@ -61,7 +61,9 @@ STATED = re.compile(
 # "cron parser with time zones", "that runs on Windows", "MIT-licensed", "for Python 3.10"
 PHRASE = 8  # words of a condition that are repeated
 DEMANDED = re.compile(
-    r"\b(?:with|backed\s+by)\s+\w|\b(?:works?|working|runs?|running)\s+(?:on|with|under|in|offline|without)\b"
+    r"\b(?:with|backed\s+by)\s+\w"
+    r"|(?<!next )(?<!last )(?<!previous )\b(?:works?|working|runs?|running)"
+    r"\s+(?:on|with|under|in|offline|without)\b"
     r"|\b(?:mit|apache|bsd|gpl|permissive(?:ly)?)(?:[\s-]+(?:2\.0\s+)?licen[cs]ed?)\b"
     r"|\b[a-z]+\s+\d+\.\d+\b",
     re.IGNORECASE,
@@ -79,7 +81,7 @@ REFUSED = re.compile(
     r"|(?:do\s+not|don['\u2019]t)\s+(?:suggest|recommend|want|list|show)"
     r"|(?:must|should|does|may)(?:\s+not|n['\u2019]t)\s+(?:need|require|use|depend\s+on|rely\s+on))\s+"
     r"(?:(?:using|requiring|needing|running|installing|a|an|any|the|our|my|internal|existing|old)\s+){0,4}"
-    r"([\w.+#-]+)",
+    r"(?!(?:it|them|this|that|these|those|one|to)\b)([\w.+#-]+)",
     re.IGNORECASE,
 )
 # "date library, not moment", ", no Java", "ohne PHP": only a single word that ends its clause
@@ -99,6 +101,13 @@ REFUSED_PROPER = re.compile(
     r"\b(?i:not|no|never|skip|exclude|ignore)\s+(?i:(?:our|my|the|an?|use|using|internal|called|named|from|by)\s+){0,3}"
     r"((?=[\w.+#-]*[A-Z]|[\w.]*\w-\w)[\w.+#-]+)"
 )
+# "we already have Acme-vault and do not want it", "Acme-vault is out of the question"
+_NAME = r"((?=[\w.+#-]*[A-Z]|[\w.]*\w-\w)[\w.+#-]+)"
+REFUSED_BEFORE = re.compile(
+    rf"(?<![\w-]){_NAME}(?:\s+[\w-]+){{0,3}}?,?\s+(?i:(?:and|but|which)\s+(?:we\s+|i\s+)?"
+    r"(?:do\s+not|don['\u2019]t|cannot|can['\u2019]t)\s+(?:want|use|need|like)(?:\s+(?:it|to\s+use\s+it))?\b"
+    r"|is\s+(?:out\s+of\s+the\s+question|not\s+(?:allowed|an\s+option|wanted)|no\s+option|forbidden|banned|excluded))"
+)
 NAME_SHAPE = re.compile(r"[A-Z0-9]|\w[-.]\w")
 NAME_WORDS = 3  # of the name of a tool: "uptime kuma"
 # ", not uptime kuma"
@@ -107,7 +116,7 @@ REFUSED_PHRASE = re.compile(
     r"(?=\s*(?:[,;.]|$))",
     re.IGNORECASE,
 )
-REFUSING = (REFUSED, REFUSED_NAME, REFUSED_LAST, REFUSED_PROPER)
+REFUSING = (REFUSED, REFUSED_NAME, REFUSED_LAST, REFUSED_PROPER, REFUSED_BEFORE)
 EXCLUDED_NAME = re.compile(
     r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,

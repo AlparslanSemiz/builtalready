@@ -12,7 +12,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
 from builtalready.core.install import brew_search
 from builtalready.core.need import language_words, search_terms
-from builtalready.core.result import FIRST_ROWS, Result
+from builtalready.core.result import FIRST_ROWS, TABLE_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich, remote_search
@@ -56,7 +56,7 @@ def _read_exclusions(result: Result, excluded: frozenset[str]) -> None:
     step has read most of these READMEs already."""
     rows = [
         row
-        for row in result["candidates"][:FIRST_ROWS]
+        for row in result["candidates"][:TABLE_ROWS]
         if candidate_rows.is_repo(row["name"]) and row.get("match") in use_order.HELPFUL
     ]
     if not excluded or not rows:

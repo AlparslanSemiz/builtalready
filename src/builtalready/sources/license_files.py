@@ -21,15 +21,17 @@ def add(result: Result) -> None:
     ]
     if not unclear:
         return
-    jobs = [functools.partial(_name, row) for row in unclear]
+    jobs = [functools.partial(_read, row) for row in unclear]
     for row, job in zip(unclear, concurrency.run_concurrently(jobs), strict=True):
         try:
-            name = job.result()
+            text = job.result()
         except errors.ERRORS:
             continue
-        if name:
+        if name := license_text.name_of(text):
             row["license"] = name + LICENSE_FILE
             _settle(result, row["name"])
+        else:
+            row["odd_license"] = license_text.has_own_terms(text)
 
 
 def _settle(result: Result, name: str) -> None:
@@ -39,5 +41,5 @@ def _settle(result: Result, name: str) -> None:
         details["risks"] = [risk for risk in details["risks"] if risk != "unclear license"]
 
 
-def _name(row: Candidate) -> str:
-    return license_text.name_of(remote_search.read_github(f"repos/{row['name']}/license", raw=True))
+def _read(row: Candidate) -> str:
+    return remote_search.read_github(f"repos/{row['name']}/license", raw=True)

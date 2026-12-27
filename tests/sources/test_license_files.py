@@ -4,6 +4,7 @@ import datetime
 
 from builtalready.core import quality
 from builtalready.infra.net import Unavailable
+from builtalready.search import own_registry_match
 from builtalready.sources import license_files, remote_search
 from tests import factories
 from tests.core.texts.test_license_text import MIT
@@ -44,3 +45,19 @@ def test_the_judges_warning_goes_when_the_file_names_the_license(monkeypatch):
     row = factories.candidate("o/a", license="NOASSERTION")
     license_files.add(factories.result(row, judge={"verdict": "use", "details": details}))
     assert row["license"].startswith("MIT") and details["risks"] == ["no update for 2 years"]
+
+
+def test_an_unknown_license_file_beside_the_packages_license_is_said(monkeypatch):
+    """fastapi-limiter: Apache-2.0 on PyPI, a new license in the repository."""
+    monkeypatch.setattr(
+        remote_search, "read_github", lambda *_, **__: "MIT, EXCEPT any Excluded Party"
+    )
+    package = {"manager": "pypi", "name": "a", "confirmed_by": "manifest", "signed": True}
+    row = factories.candidate(
+        "o/a", license="NOASSERTION", packages=[package], package_license="Apache-2.0"
+    )
+    result = factories.result(row)
+    license_files.add(result)
+    own_registry_match.mark({"tools": [], "sources": []}, result)
+    assert row["license"] == "Apache-2.0 (package record)"
+    assert own_registry_match.ODD_LICENSE in row["quality_notes"]

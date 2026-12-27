@@ -14,14 +14,14 @@ from builtalready.core.candidate_rows import candidate_from_repo, empty_candidat
 from builtalready.core.output_types import Spec
 from builtalready.core.result import ModelState, Result, reasons_of
 from builtalready.core.view import brief, json_view, tool_view
-from builtalready.infra import command_line, errors
+from builtalready.infra import command_line, config, errors
 from builtalready.infra.disk_cache import run_scope
 from builtalready.infra.net_errors import NotApplicable
 from builtalready.llm import judge, need_spec
 from builtalready.search import last_order, own_registry_match, scoring
 from builtalready.sources import enrich, license_files, own_registry, remote_search
 from builtalready.sources.local import catalog_names, hub_index
-from builtalready.sources.registries import fitting_packages, package_use
+from builtalready.sources.registries import fitting_packages, package_use, windows_packages
 
 JOB = brief.OWN_JOB
 
@@ -63,6 +63,7 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--json", action="store_true", help="the result as JSON")
     args = parser.parse_args(argv)
+    config.refuse_private([args.name, *(args.must or []), *(args.must_not or [])])
     args.name = args.name.removeprefix("https://github.com/").strip("/")
     if not is_repo(args.name):
         parser.error(
@@ -141,6 +142,7 @@ def _add_facts(result: Result) -> None:
     fitting_packages.add_adapters(result["candidates"][0])
     package_use.count_installed(result["candidates"])
     package_use.note(result["candidates"])
+    windows_packages.add(result["candidates"])
     package_use.count_dependencies(result["candidates"][0])
     license_files.add(result)
     own_registry_match.mark(own_registry.load(), result)

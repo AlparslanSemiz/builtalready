@@ -43,7 +43,8 @@ def of(
         quotes = [check["q"] for check in checks if (check["c"], check["s"]) == (i, state)]
         found = None if github_facts.by_field(candidate, condition) else _source(quotes, data)
         counted = github_facts.dependencies_state(condition, candidate) is not None
-        found = ("", "package registry") if counted else found
+        names = ", ".join(candidate.get("runtime_dependencies") or [])[:QUOTE_MAX]
+        found = (names, "package registry") if counted else found
         if github_facts.runtime_state(condition, candidate):
             asked = ", ".join(f"{k} {v}" for k, v in (candidate.get("runtimes") or {}).items())
             found = (asked, "its manifest")

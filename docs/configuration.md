@@ -48,6 +48,7 @@ file (a list too), the other keys of the user file stay. Conditions and
 | `platform` | `Linux`, `macOS`, `Windows`, `BSD`, `Android` or `iOS` | the model is told; the condition "runs on Linux" must be quoted |
 | `must` | list of texts; not in a project file | conditions, each one proven by a quote |
 | `must_not` | list of texts; not in a project file | exclusions: one that is proven eliminates a tool; their words stay out of search queries |
+| `private` | list of texts; not in a project file | in every search and `check`: a need, condition or name that contains one of these words is refused before anything is sent, also to a model; case, spaces and hyphens do not matter |
 | `allow_licenses` | license families, see below | one condition "licensed under MIT, Apache or BSD": a tool whose license GitHub names and that is not among them is eliminated |
 | `refuse_licenses` | the same | one exclusion "licensed under …": a tool with such a license is eliminated |
 
@@ -123,7 +124,7 @@ adds a web arm to exams.
 
 ## Search by meaning
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.39.0"`)
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.40.0"`)
 and `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check, and
 when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 

@@ -16,7 +16,11 @@ from builtalready.core.output_types import Defaults, DefaultsCondition, Scope
 Layer = tuple[Scope, dict[str, Any]]  # (scope: "user", "project" or "variable"; the file's keys)
 
 
-FREE_TEXT = ("must", "must_not")  # only in the user file or the file named by the variable
+FREE_TEXT = (
+    "must",
+    "must_not",
+    "private",
+)  # only in the user file or the file named by the variable
 PORTABLE_PATH = re.compile(r"(?!\.+(?:/|\Z))[\w.-]+(?:/(?!\.+(?:/|\Z))[\w.-]+)*", re.ASCII)
 PATH_MAX = 200  # characters of a project file's registry path
 LICENSES = {name.casefold(): name for name in (
@@ -121,3 +125,11 @@ def line(view: Defaults) -> str:
     )
     checked = "checked by the judge" if view["judged"] else "not checked (no verdict: use --deep)"
     return f"{text}. Conditions, {checked}: {listed}"
+
+
+def private_word(values: dict[str, Any], texts: list[str]) -> str:
+    """The first `private` word of the user that one of the texts contains, else empty. "Acme-Vault"
+    is found in "acme vault" and "AcmeVaults" too."""
+    said = " ".join(re.sub(r"[\W_]+", "", text.casefold()) for text in texts)
+    words = [str(word) for word in values.get("private", [])]
+    return next((w for w in words if (p := re.sub(r"[\W_]+", "", w.casefold())) and p in said), "")

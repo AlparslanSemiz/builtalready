@@ -35,11 +35,14 @@ def view(result: Result, today: date) -> str:
     return "\n".join(sanitize(line) for line in [*rows, "", ONE_ONLY])
 
 
+SECOND = " (dual-licensed: its README names a second one to choose)"
+
+
 def _facts(row: Candidate) -> list[tuple[str, str]]:
     stars = row.get("stars")
     return [
         ("stars", f"{stars:,}" if isinstance(stars, int) else "?"),
-        ("license", str(row.get("license", "?"))),
+        ("license", f"{row.get('license', '?')}{SECOND if row.get('is_dual') else ''}"),
         ("last push", str(row.get("last_push", "?"))),
         ("released", str(row.get("last_release", "?"))),
         ("use", render.short_numbers(brief.use(row))),

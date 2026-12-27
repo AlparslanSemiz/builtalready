@@ -428,3 +428,13 @@ def test_an_image_is_no_reason_for_somebody_without_docker():
     assert wanted and any("container image" in line for line in wanted["why"])
     assert refused and not any("container image" in line for line in refused["why"])
     assert "its README shows a way without docker" in refused["why"]
+
+
+def test_the_tool_that_names_the_thing_comes_before_one_that_does_not():
+    whole = _row("adobe/react-spectrum", stars=16_000, not_named=["range", "picker"])
+    exact = _row("o/daterange", stars=560, description="A date range picker for your React app")
+    assert (found := brief.start(_result(whole, exact))) and found["name"] == "o/daterange"
+    other = _row("o/calendar", stars=560, description="A calendar")
+    assert (found := brief.start(_result(whole, other))) and found["name"] == whole["name"]
+    hardly_known = {**exact, "stars": 40}
+    assert (found := brief.start(_result(whole, hardly_known))) and found["name"] == whole["name"]

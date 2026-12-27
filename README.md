@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.39.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.40.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -67,9 +67,9 @@ name there is not ours.
 
 - **Checked, not only installed:** the signed file with the tested dependency versions, four commands in
   [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md); right for a team
-- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.39.0 builtalready "…"`
+- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.40.0 builtalready "…"`
 - **Update:** run the first line again with the number of the newest [release](https://github.com/AlparslanSemiz/builtalready/releases), and in
-  Claude Code `claude plugin update builtalready@builtalready`. Use 0.39.0 or later: earlier versions have
+  Claude Code `claude plugin update builtalready@builtalready`. Use 0.40.0 or later: earlier versions have
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently

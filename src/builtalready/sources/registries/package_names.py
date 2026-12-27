@@ -184,8 +184,10 @@ def _read_notices(candidate: Candidate, readme: str) -> None:
     candidate["maturity"] = prerequisites.unfinished(readme)
     candidate["in_maintenance"] = given_up.is_in_maintenance(readme)
     candidate["weights_license"] = readme_text.has_weights_license(readme)
+    is_copyleft = "GPL" in str(candidate.get("license"))
+    candidate["is_dual"] = is_copyleft and readme_text.is_dual_licensed(readme)
     candidate["no_commerce"] = readme_text.restricts_commerce(readme)
-    candidate["windows_command"] = windows.command(readme, candidate["name"])
+    candidate["windows_said"] = windows.commands(readme, candidate["name"])
     is_unclear = str(candidate.get("license")).lower() in github_facts.UNKNOWN_LICENSE
     candidate["is_sold"] = is_unclear and readme_text.is_sold(readme)
     if candidate.get("license") == "none":
