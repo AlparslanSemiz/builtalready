@@ -58,7 +58,9 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
   required, is the only way, or is what the candidate is built on; merely mentioning, supporting or
   also offering it (for example a Docker image, or just a Docker quick start) is NOT a violation:
   then "unknown". "met" if the text says it is not needed; otherwise "unknown". q must contain the
-  excluded thing, and for "met" the negation too.
+  excluded thing, and for "met" the negation too. Also "met" if the text calls it optional, names a
+  built-in or default alternative ("requires Redis": q "comes with a built-in memory store",
+  "SQLite is the default") or says that there are no dependencies: then q is that text.
 - q: for met/violated, an exact substring (at least two words) copied verbatim from THAT
   candidate's text; else "".
 - why: one short line.

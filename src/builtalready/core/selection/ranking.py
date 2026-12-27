@@ -174,7 +174,13 @@ def is_dead(candidate: Candidate, today: date) -> bool:
 def demote_dead(candidates: Sequence[Candidate], today: date) -> list[Candidate]:
     """Return the final table order: each dead candidate (`is_dead`) moves behind the next
     `DEAD_DEMOTION` live ones. Nothing is dropped and dead ones keep their order. Relevance and
-    source rank can put a small unmaintained repository before a maintained library."""
+    source rank can put a small unmaintained repository before a maintained library. But none
+    that helps (`match` "yes" or "part") moves behind one that does not: FreeDots, 6 years without
+    a push, was the only tool for "MusicXML to braille" and stood twelfth."""
+    helpful = [candidate for candidate in candidates if candidate.get("match") in ("yes", "part")]
+    if helpful and len(helpful) < len(candidates):
+        others = [row for row in candidates if row.get("match") not in ("yes", "part")]
+        return demote_dead(helpful, today) + demote_dead(others, today)
     live, ordered, pending = 0, [], []  # pending: (live count after which it goes, candidate)
     for candidate in candidates:
         if is_dead(candidate, today):

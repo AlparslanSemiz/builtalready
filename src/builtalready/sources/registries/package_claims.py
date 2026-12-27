@@ -7,6 +7,7 @@ that the repository itself names are in `package_names`."""
 import functools
 import re
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from builtalready.core import releases
@@ -21,6 +22,7 @@ from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import deps_dev
 
 LEFT_BEHIND = 365  # days
+LATE = 180  # days between the repository and its first package
 COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
 
 
@@ -118,16 +120,24 @@ def _claim(
     )
     if "outdated" in package:
         return package, record
-    if package["confirmed_by"] == "attestation":
-        return package, record
-    readme = reads.attempt(functools.partial(readme_of, candidate["name"]), "")
-    if denials.warns_of_copies(readme, system):
-        package["confirmed_by"] = None
-        candidate["copy_warning"] = True
-    elif not package["confirmed_by"]:
-        proven = functools.partial(_in_workspace, candidate["name"], package)
-        package["confirmed_by"] = "manifest" if reads.attempt(proven, False) else None
+    package["confirmed_by"] = _proof(candidate, package, reads)
     return package, record
+
+
+def _proof(candidate: Candidate, package: Package, reads: Reads) -> PackageProof | None:
+    """What still proves the package after a look at the README and at its age."""
+    if package["confirmed_by"] == "attestation":
+        return "attestation"
+    readme = reads.attempt(functools.partial(readme_of, candidate["name"]), "")
+    if denials.warns_of_copies(readme, package["manager"]):
+        candidate["copy_warning"] = True
+        return None
+    if _came_late(candidate, package.get("first_published", "")):
+        return None  # its own manifest names a name that was free until lately
+    if package["confirmed_by"]:
+        return package["confirmed_by"]
+    proven = functools.partial(_in_workspace, candidate["name"], package)
+    return "manifest" if reads.attempt(proven, False) else None
 
 
 def _is_named_in_readme(repo: str, package: str, reads: Reads) -> bool:
@@ -203,11 +213,31 @@ def package_row(  # noqa: PLR0913, PLR0917
     name: str,
     proof: PackageProof | None,
 ) -> Package:
-    """One entry of `packages`, marked `outdated` if the project has left the package behind."""
+    """One entry of `packages`, marked `outdated` if the project has left the package behind. An
+    unsigned package that appeared long after the repository is not confirmed (`_came_late`)."""
     package: Package = {"manager": system, "name": name, "confirmed_by": proof}
+    if system != "go":
+        named = ownership.origins(record).get(candidate["name"].lower(), False)
+        package["signed"] = named or proof == "attestation"
+        if first := str(record.get("firstPublishedAt") or "")[:10]:
+            package["first_published"] = first
+        if not package["signed"] and _came_late(candidate, first):
+            package["confirmed_by"] = None
     if day := outdated(candidate, record):
         package["outdated"] = day
     return package
+
+
+def _came_late(candidate: Candidate, first_published: str) -> bool:
+    """Was the package first published less than `ownership.YOUNG` days ago, for a repository that
+    had none for `LATE` days? A project can start to publish so late, but somebody who takes the
+    free name of a known project looks the same, and no wording of its README has to say so."""
+    published = releases.as_date(first_published)
+    created = releases.as_date(candidate.get("created"))
+    if not published or not created:
+        return False
+    is_young = (datetime.now(UTC).date() - published).days < ownership.YOUNG
+    return is_young and (published - created).days > LATE
 
 
 def forget_use(candidate: Candidate) -> None:

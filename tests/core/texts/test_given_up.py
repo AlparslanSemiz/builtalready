@@ -58,3 +58,16 @@ def test_a_rule_in_quotation_marks_is_no_notice():
     rule = 'A project is dropped if its owner says "this library is not maintained".'
     assert not given_up.readme_says_so(rule)
     assert given_up.readme_says_so("This library is not maintained.")
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [
+        ("Ending Support: I decided to finish supporting HummusJS.", True),
+        ("If you are looking for a maintained version you can move to MuhammaraJS", True),
+        ("We decided to end support for Node 12.", False),
+        ("We decided to stop supporting Python 3.8.", False),
+    ],
+)
+def test_a_readme_that_ends_its_support_says_so(start, expected):
+    assert given_up.readme_says_so(start) is expected

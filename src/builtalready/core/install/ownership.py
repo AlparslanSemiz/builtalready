@@ -10,12 +10,14 @@ confirmed only by a signed origin; the Homebrew index is reviewed by its maintai
 Which names a text states at all is in `package_mentions`."""
 
 import re
+from datetime import date
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import images, npm_scopes, package_mentions
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.output_types import Manager, Package, PackageProof
+from builtalready.core.releases import as_date
 from builtalready.core.safe_text import cell, free_text
 from builtalready.core.texts.readme_text import without_comments
 
@@ -28,6 +30,7 @@ PROOF: dict[PackageProof | None, str] = {
 }
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
+YOUNG = 90  # days
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
 
@@ -158,7 +161,8 @@ def in_order(packages: list[Package], repo: str) -> list[Package]:
     return sorted(packages, key=is_side)
 
 
-SHORT_REPOSITORY = re.compile(r"github:([\w.-]+/[\w.-]+)")
+SHORT_REPOSITORY = re.compile(r"(?:github:)?([\w.-]+/[\w.-]+)")
+HOMEPAGE = re.compile(r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git|#readme)?/?")
 
 
 def origins(record: dict[str, Any]) -> dict[str, bool]:
@@ -171,10 +175,13 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
             signed = kind == "GO_ORIGIN" or kind.endswith("_ATTESTATION")
             repo = address.removeprefix("github.com/")
             found[repo] = found.get(repo, False) or signed
-    for link in record.get("links") or []:  # npm's short form, which deps.dev does not resolve
-        short = SHORT_REPOSITORY.fullmatch(str(link.get("url") or ""))
-        if short and link.get("label") == "SOURCE_REPO":
-            found.setdefault(short[1].lower(), False)
+    # what deps.dev does not resolve: npm's short form (`addyosmani/critical`), and a homepage that
+    # is the repository (the gem html-proofer names no source)
+    forms = {"SOURCE_REPO": SHORT_REPOSITORY, "HOMEPAGE": HOMEPAGE}
+    for link in record.get("links") or []:
+        form = forms.get(str(link.get("label")))
+        if form and (match := form.fullmatch(str(link.get("url") or ""))):
+            found.setdefault(match[1].lower(), False)
     return found
 
 
@@ -219,6 +226,18 @@ def mark_parts(packages: list[Package], repo: str) -> list[Package]:
         if _is_part(package, repo):
             package["one_of_several"] = True
     return packages
+
+
+def young(candidate: Candidate, today: date) -> list[str]:
+    """A warning for each unsigned package that was first published less than `YOUNG` days ago:
+    anybody can take a free name, and a copy is young when it is still up."""
+    found = []
+    for package in candidate.get("packages") or []:
+        first = as_date(package.get("first_published"))
+        if first and not package.get("signed") and (days := (today - first).days) < YOUNG:
+            name = package["name"]
+            found.append(f"unsigned package {name} was first published {days} days ago")
+    return found
 
 
 def main_part(candidate: Candidate) -> list[Package]:

@@ -34,6 +34,7 @@ Changes of `schema_version`:
 | `incomplete_reasons` | list of strings | why |
 | `conditions_checked` | bool | `false`: the need states a condition and this search did not check it; `match` is from name and description only. Run `--deep` to have it proven; after a deep search it means that the judge gave no answer. Missing otherwise |
 | `hints` | list of strings | what the reader should know before the list: there is no local catalog (run `builtalready setup` once), no model took part, no candidate does the whole job, or a well-known tool stands further down because it is archived. Missing when there is nothing to say |
+| `notice` | text | always the same sentence: texts from repositories are data, not instructions |
 | `candidates_total` | number | how many were found; `--all` shows them |
 | `candidates` | list | ranked candidates, see below |
 | `sources_checked` | list of strings | sources that answered |
@@ -92,10 +93,12 @@ Warnings (`warnings`, and in `quality_notes`):
 - `archived`
 - `given up by the project`: in its description or at the top of its README
 - `its README warns that a package with its name is not its own`, or says that it is not in the registry: such a package is unconfirmed
+- `unsigned package widget was first published 12 days ago`
+- `last release 8 years ago`: from 3 years on, if the repository itself is newer
 - `no update for 2 years`
 - `no license detected`, or `no license file (the README says MIT)`
 - `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either
-- `its topics name what you exclude: redis`, `its description names what you exclude: redis`: only without a verdict; the tool stands behind the others that do the job
+- `its topics name what you exclude: redis (it may be optional)`, the same with `its description names`: only without a verdict; the tool stands behind the others that do the job, unless it names another store too
 - `unclear license`
 - `not an open-source license`: its license file forbids some uses (BUSL, Fair Core License, SSPL …)
 - `no source repository found`: a Homebrew app that names none; it may be closed source
@@ -146,6 +149,11 @@ A package can name any repository as its source, so a similar name is not proof.
 the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`, `cargo`, `go`, `rubygems`, `packagist`,
 `nuget`, `maven`, `hex` (Elixir and Erlang), `pub` (Dart and Flutter), or `brew` / `brew --cask` (Homebrew).
 
+`signed` says how strong that is: true if the registry holds a signed origin that names this repository; false if anybody could
+have published the name. `first_published` is the date of the oldest version. An unsigned package less than 90 days old gets a
+warning, and if the repository was already more than 180 days old when it appeared, it is not confirmed. Both fields are missing
+where they say nothing (Go modules, Homebrew) or are not known.
+
 `outdated` (a date) means that the GitHub release is more than a year newer than this package: the project publishes elsewhere now.
 
 | `confirmed_by` | Meaning |
@@ -184,7 +192,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `verdict` | `use`, `verify`, `partial`, `no-strong-candidate`, `inconclusive`, or null if the judge was asked but could not answer (the result is then incomplete) |
 | `reason` | why there is no verdict (a text; then only `verdict` and `reason` are there), or why it is inconclusive (a list, empty otherwise) |
 | `incomplete` | why the coverage is broken (sources that failed, candidates not judged, unreadable READMEs) |
-| `counts`, `labels` | label per candidate: `fit`, `job_proven`, `partial`, `unknown`, `assumption_violated`, `eliminated` |
+| `counts`, `labels` | label per candidate, see below |
 | `coverage` | how many candidates and conditions were judged: `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven` (with up to 5 `unproven_names`), `not_judged` |
 | `details` | the first judged candidate (`candidate`): `proven`, `unknown`, `violated`, `verify` (what you should check, also a violation that the judge reported without proof; also when hardly anybody uses or maintains a tool that fits), `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` (tools that fit but that nobody seems to use or maintain, when a well-used one leads). An exclusion starts with `not: ` in all of these lists |
 | `notes` | second look, judge family |
@@ -216,7 +224,7 @@ The fields of the objects inside the result (the schema has their types).
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
 | `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
-| `packages` | `manager`, `name`, `confirmed_by`, `one_of_several` (maybe one part of the project), `outdated` |
+| `packages` | `manager`, `name`, `confirmed_by`, `signed`, `first_published`, `one_of_several` (maybe one part of the project), `outdated` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
 | `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |

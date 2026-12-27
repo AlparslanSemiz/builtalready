@@ -9,7 +9,8 @@ description: Find existing open-source tools and libraries before writing code. 
 builtalready "<need>" --json
 ```
 
-Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.24.0 builtalready "<need>" --json`
+Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). Without an installation:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.25.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -75,8 +76,8 @@ means that nothing on the repository's side names it; look at the project's own 
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
 
-`manifest` and `readme` mean that repository and package name each other. That is no signature: before a first install of a
-little-known package look who published it and since when.
+`manifest` and `readme` mean that repository and package name each other. With `signed: false` that is no signature: before a first
+install of a little-known package look at `first_published` and at who published it.
 
 **builtalready itself is not on PyPI or npm yet**: a package of that name there is not this tool.
 

@@ -49,3 +49,9 @@ def repo_answer(name: str = "o/r", **fields: object) -> dict[str, Any]:
         "owner": {"type": "User"},
         "archived": False,
     } | fields
+
+
+def without_facts(packages):
+    """Package entries with the proof alone, without `signed` and `first_published`."""
+    facts = ("signed", "first_published")
+    return packages and [{k: v for k, v in entry.items() if k not in facts} for entry in packages]

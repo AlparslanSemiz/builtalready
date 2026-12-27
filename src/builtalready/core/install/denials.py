@@ -37,8 +37,10 @@ ANY_REGISTRY = rf"\b(?:{'|'.join(REGISTRIES.values())})\b"
 # somebody else's package; "an unofficial client" and "not affiliated with X" speak of the project
 STRANGE = re.compile(
     r"\b(?:(?:not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
-    r"|(?:\w+\s+)?(?:maintained|published|owned|made|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
+    r"|(?:\w+\s+)?(?:maintained|published|owned|made|created|built|run|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
     r"|related\s+to\s+(?:us|this\s+(?:project|repo\w*))\b)|nothing\s+to\s+do\s+with\s+(?:us|this\s+(?:project|repo\w*))\b"
+    r"|(?:not|n['\u2019]t)\s+(?:own|control)\s+(?:the|this|that)\s+(?:\w+\s+)?(?:name|package)\b"
+    r"|(?:taken|registered|claimed|published)\s+by\s+(?:an?\s+attacker|someone\s+else|somebody\s+else|an?\s+stranger|a\s+third\s+party)\b"
     r"|squatt(?:ed|er|ers)\b|counterfeit\b|copycats?\b|scam\b|fake\s+(?:\w+\s+)?(?:packages?|cop(?:y|ies))\b"
     # a security tool speaks of these too
     r"|(?:beware\b|careful\b|caution:|warning:|attention:).{0,80}?\b(?:malicious|typo-?squat|impersonat|impost[eo]r)\w*"
@@ -50,7 +52,11 @@ STRANGE = re.compile(
 )
 # "not on PyPI yet", "we do not publish to npm", "there is no official PyPI package"
 UNPUBLISHED = re.compile(
-    rf"(?:\b(?:not|never|no\s+longer|cannot\s+be)|n['\u2019]t)\s+(?:(?:yet|currently|be|been|officially|be\s+found|any\s+\w+)\s+)*"
+    # "do not install widget from PyPI"; "do not install from PyPI with sudo" is none
+    rf"\b(?:do\s+not|don['\u2019]t|never)\s+(?:use|install)\s+(?!it\b|from\b)\S+\s+from\s+(?:the\s+)?{ANY_REGISTRY}"
+    # "we did not publish the PyPI package"
+    rf"|\b(?:not|n['\u2019]t|never)\s+publish(?:ed)?\s+(?:the|this|that|any)\s+{ANY_REGISTRY}\s+package"
+    rf"|(?:\b(?:not|never|no\s+longer|cannot\s+be)|n['\u2019]t)\s+(?:(?:yet|currently|be|been|officially|be\s+found|any\s+\w+)\s+)*"
     rf"(?:(?:publish\w*|availab\w*|releas\w*|distribut\w*|host\w*)\s+(?:\w+\s+){{0,3}})?(?:on|to|in|via|through)\s+(?:the\s+)?{ANY_REGISTRY}(?!\s+as\b)"
     rf"|\bno\s+(?:official\s+)?{ANY_REGISTRY}\s+(?:package|release)|\bno\s+(?:official\s+)?(?:package|release)\s+(?:yet\s+)?on\s+{ANY_REGISTRY}",
     re.IGNORECASE,

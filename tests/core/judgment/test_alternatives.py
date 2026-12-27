@@ -1,0 +1,41 @@
+"""An excluded service that is optional is not required."""
+
+import pytest
+
+from builtalready.core.judgment import alternatives, evidence
+
+
+@pytest.mark.parametrize(
+    ("condition", "quote", "expected"),
+    [
+        ("requires Redis", "comes with a built-in memory store", True),
+        ("requires Redis", "in-memory store by default", True),
+        ("requires Redis", "Redis is optional", True),
+        ("requires Redis", "Optionally use Redis as a backend", True),
+        ("requires PostgreSQL", "SQLite is the default database", True),
+        ("requires Redis", "Redis is not optional", False),
+        ("requires Redis", "there is no built-in memory store", False),
+        ("requires Redis", "an in-memory data structure library", False),
+        ("requires Redis", "Redis is the default store", False),
+        ("requires Redis", "embedded in your app", False),
+        ("requires Redis", "requires Redis, an in-memory store", False),
+        ("requires Redis", "built-in Redis store", False),
+        ("requires Redis", "supports Redis and a built-in memory store", True),
+        ("requires Redis", "zero dependencies", False),  # a library, not a service
+        ("requires Docker", "comes with a built-in memory store", False),
+        ("requires lodash", "zero dependencies", True),
+        ("requires Redis", "PostgreSQL is optional", False),
+    ],
+)
+def test_an_alternative_or_the_word_optional_shows_that_it_is_not_needed(
+    condition, quote, expected
+):
+    assert alternatives.is_optional(condition, quote) is expected
+
+
+def test_the_quote_must_stand_in_the_text():
+    condition = {"kind": "must_not", "text": "requires Redis"}
+    check = {"s": "met", "q": "comes with a built-in memory store"}
+    text = evidence.text("A rate limiter. It comes with a built-in memory store and more.")
+    assert evidence.directed(condition, check, text, "o/a")
+    assert not evidence.directed(condition, check, evidence.text("A rate limiter."), "o/a")

@@ -47,7 +47,8 @@ def latest(system: str, name: str) -> dict[str, Any]:
     """The deps.dev record of the version an installer takes: the default one, or the newest
     stable one if the default is a preview (not for npm, which installs its tag `latest` whatever it
     names: react-data-grid 7.0.0-beta). Empty if there is no such package. Packagist, Hex and
-    pub.dev, which deps.dev does not know, give their own record in the same form."""
+    pub.dev, which deps.dev does not know, give their own record in the same form.
+    `firstPublishedAt` is the date of the oldest version (deps.dev only)."""
     if system in registry_records.READERS:
         return registry_records.READERS[system](name)
     versions = _package(system, name).get("versions") or []
@@ -59,7 +60,11 @@ def latest(system: str, name: str) -> dict[str, Any]:
             entry for entry in versions if not is_preview(system, entry["versionKey"]["version"])
         ]
         default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
-    return _package(system, name, default["versionKey"]["version"])
+    record = _package(system, name, default["versionKey"]["version"])
+    first = min(
+        (entry["publishedAt"] for entry in versions if entry.get("publishedAt")), default=""
+    )
+    return record | ({"firstPublishedAt": first} if record and first else {})
 
 
 def earlier(system: str, name: str) -> Iterator[dict[str, Any]]:

@@ -12,6 +12,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, Literal, NamedTuple
 
+from builtalready.core.judgment import alternatives
 from builtalready.core.judgment.clauses import Tokens, tokens, words_of
 from builtalready.core.judgment.negation import (
     NONE,
@@ -252,7 +253,12 @@ def names(condition_text: str, quote: str, data: Mapping[str, Any]) -> bool:
 
 def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str) -> bool:
     """Tell whether the judge's met/violated is proven (`_directed`), for "met" also by a quote that
-    says the same in the opposite words: "no internet access needed" for "works offline"."""
+    says the same in the opposite words: "no internet access needed" for "works offline", or that
+    what is excluded is optional (`alternatives`)."""
+    if condition["kind"] == "must_not" and check["s"] == "met":
+        wanted, quote = condition["text"], check["q"]
+        if alternatives.is_optional(wanted, quote) and is_valid(quote, haystack, name):
+            return True
     same = _in_opposite_words(condition) if check["s"] == "met" else None
     if same is None or mention(same["text"], check["q"], helps=True) is None:
         return _directed(condition, check, haystack, name)

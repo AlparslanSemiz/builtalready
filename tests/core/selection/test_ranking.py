@@ -269,3 +269,11 @@ def test_a_push_exactly_a_year_ago_still_counts_as_maintained():
         for day in ("2025-12-14", "2025-12-13")
     )
     assert year - older == 1
+
+
+def test_a_dead_tool_that_does_the_job_stays_before_those_that_do_not():
+    dead = _a("o/freedots", "2014-01-01") | {"match": "yes"}
+    part = _a("o/part") | {"match": "part"}
+    wrong = [_a(f"o/no{n}") | {"match": "no"} for n in range(4)]
+    names = [row["name"] for row in ranking.demote_dead([dead, part, *wrong], TODAY)]
+    assert names[:3] == ["o/part", "o/freedots", "o/no0"]

@@ -86,7 +86,7 @@ def little_used_last(
             row.get("match") == "part",
             is_little_used(row),
             is_other_language(row, language),
-            bool(exclusions.warnings(row, excluded)),
+            exclusions.counts_against(row, excluded),
         )
     )
     reordered = iter(_well_known_up(live, language, excluded))
@@ -103,7 +103,7 @@ def _well_known_up(
 
     def is_known(row: Candidate) -> bool:
         stars = _number(row.get("stars")) or 0
-        is_wrong = is_other_language(row, language) or exclusions.warnings(row, excluded)
+        is_wrong = is_other_language(row, language) or exclusions.counts_against(row, excluded)
         return stars >= WELL_KNOWN and not is_wrong
 
     helpful = [row for row in rows if row.get("match") == "yes"]

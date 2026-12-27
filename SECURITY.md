@@ -25,7 +25,8 @@ gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
 uv tool install --constraints constraints.txt ./builtalready-*.whl
 ```
 
-`constraints.txt` (from 0.20.0 on) names the dependency versions that the checks of the release ran with. It fixes versions, not
+`requirements.txt` (from 0.25.0 on) holds the same versions with their hashes, for `pip install --require-hashes -r requirements.txt`
+before the wheel (`pip install --no-deps ./builtalready-*.whl`). `constraints.txt` (from 0.20.0 on) names the dependency versions that the checks of the release ran with. It fixes versions, not
 hashes. Without it you get the newest versions that `pyproject.toml` allows.
 
 The Claude Code plugin installs the files of the last release tag. `npx skills add` follows the main branch, not a release.
@@ -34,7 +35,9 @@ To hold one reviewed version of both, clone its tag and add that folder: `/plugi
 ## What a result does not say
 
 A candidate is not checked for malware. "Confirmed" means that the repository and the package belong together; a hostile
-project can confirm its own package. How strong the proof is depends on `confirmed_by`: `attestation` is a signed origin; `manifest`
+project can confirm its own package. An unsigned package that was first published less than 90 days ago gets a
+warning, and none is confirmed if the repository was then already more than 180 days old. How strong the proof is depends on
+`signed` and `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
 that is still free. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
