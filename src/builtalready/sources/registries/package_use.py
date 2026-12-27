@@ -39,6 +39,8 @@ def count_installed(candidates: list[Candidate]) -> None:
     """The use of the package that a reader installs, in the first rows: the crate `jiter` was
     counted, `pip install jiter` was the command. Without an answer the other count stays, and
     `view.render.usage` says whose it is."""
+    for row in candidates[:FIRST_ROWS]:
+        _drop_side_package(row)
     wrong = [
         (row, package)
         for row in candidates[:FIRST_ROWS]
@@ -59,6 +61,20 @@ def count_installed(candidates: list[Candidate]) -> None:
         row["package"], row["ecosystem"] = facts["package"], package["manager"]
         row.pop("total_downloads", None)
         row["downloads_of"] = package["name"]
+
+
+def _drop_side_package(row: Candidate) -> None:
+    """If the project's package is known by name alone (`filepond`), the count and the date of
+    another package (`filepond-empty-folders`) say nothing about it."""
+    package = next(iter(row.get("packages") or []), None)
+    counted = str((row.get("package") or ("",))[0]).lower()
+    repo = row["name"].rsplit("/", 1)[-1].lower()
+    if not package or package["confirmed_by"] or not counted:
+        return
+    if package["name"].lower() == repo != counted and row.get("ecosystem") == package["manager"]:
+        row["monthly_downloads"] = row["dependents"] = None
+        row.pop("total_downloads", None)
+        row["last_release"] = row.get("github_release") or "?"
 
 
 def _is_counted(row: Candidate, package: Package) -> bool:

@@ -65,3 +65,12 @@ def test_a_package_without_a_repository_gets_the_facts_of_its_registry(monkeypat
     row["url"] = "https://www.npmjs.com/package/kit"
     package_use.add_registry_facts([row])
     assert (row["license"], row["last_release"], row["only_package"]) == ("MIT", "2026-12-09", True)
+
+
+def test_a_side_package_does_not_speak_for_the_project(monkeypatch):
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: {})
+    side = {"ecosystem": "npm", "package": ("filepond-empty-folders", "1"), "dependents": 0}
+    own = _package("npm", "filepond", confirmed_by=None)
+    row = candidate("pqina/filepond", packages=[own], last_release="2022-09-22", **side)
+    package_use.count_installed([row])
+    assert (render.usage(row), row["last_release"]) == ("?", "?")

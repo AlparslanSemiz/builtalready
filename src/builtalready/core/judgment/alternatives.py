@@ -20,7 +20,9 @@ _STORE = r"(?:store|storage|database|db|backend|queue|broker|cache|memory|sqlite
 OWN_STORE = re.compile(
     rf"\b{_OWN}\b(?:\W+\w+){{0,3}}?\W+{_STORE}\b"
     rf"|\bsqlite\b\W+(?:\w+\W+){{0,3}}?(?:default|embedded|built[- ]?in)\b"
-    r"|\b(?:default|defaults)\W+(?:\w+\W+){0,3}?sqlite\b",
+    r"|\b(?:default|defaults)\W+(?:\w+\W+){0,3}?sqlite\b"
+    # a list of backends that ends with memory, or memory as the fallback (slowapi)
+    r"|\bmemory\s+(?:backends?|stores?|storages?|limiters?|as\s+a\s+fallback)\b",
     re.IGNORECASE,
 )
 NO_DEPENDENCIES = re.compile(

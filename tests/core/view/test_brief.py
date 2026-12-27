@@ -112,7 +112,7 @@ def test_the_use_of_another_package_is_no_reason():
 def test_an_unsigned_package_needs_age_and_use_for_a_command(package, downloads, expected):
     whole = {"manager": "npm", "name": "a", "confirmed_by": "manifest"} | package
     command, doubt = brief.install(_row(packages=[whole], monthly_downloads=downloads))
-    young = "unsigned package a was first published 3 days ago"
+    young = "unsigned package a (npm) was first published 3 days ago"
     row = _row(packages=[whole], monthly_downloads=downloads, quality_notes=young)
     assert bool(brief.install(row)[0]) is bool(whole["signed"])
     assert command == expected and doubt == ("" if expected else brief.LITTLE_USED)
@@ -172,7 +172,9 @@ def test_a_demo_without_a_license_gives_way_and_little_use_is_named():
     base = _row("o/base", license="MIT", monthly_downloads=400_000_000)
     found = brief.start({"candidates": [demo, thin, base]})
     assert found and found["name"] == "o/thin"
-    assert found["check"] == ["far less used than o/base, the next one: does it do more than that?"]
+    assert found["check"] == [
+        "far less used than o/base (400,000,000 downloads/month): does it do more than that one?"
+    ]
     alone = brief.start({"candidates": [demo]})
     assert alone and alone["name"] == "o/demo"
 

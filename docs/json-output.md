@@ -94,7 +94,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `archived`
 - `given up by the project`: in its description or at the top of its README
 - `its README warns that a package with its name is not its own`, or says that it is not in the registry: such a package is unconfirmed
-- `unsigned package widget was first published 12 days ago`
+- `unsigned package widget (npm) was first published 12 days ago`
 - `last release 8 years ago`: from 3 years on, if the repository itself is newer
 - `no update for 2 years`
 - `continued at groodt/retrying (pypi: retrying)`: the package of its name was released from here once and names that repository today

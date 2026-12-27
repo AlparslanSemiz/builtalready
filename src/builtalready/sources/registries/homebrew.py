@@ -146,6 +146,28 @@ def repo_formulas() -> dict[str, BrewRecord]:
     return dict(sorted(best_of_kind.values(), key=lambda row: row[1].installs))
 
 
+@functools.cache
+def side_products() -> frozenset[str]:
+    """Repositories (lower case) with several formulas or casks of which none has the name of the
+    project: `dartaotruntime` is not the Dart SDK, one Nerd Font is not all of them."""
+    try:
+        records, _ = brew_index()
+    except Unavailable:
+        return frozenset()
+    names: dict[str, set[str]] = {}
+    for record in records:
+        if record.repo:
+            names.setdefault(record.repo.lower(), set()).add(record.token.split("@")[0].lower())
+    return frozenset(
+        repo for repo, tokens in names.items() if len(tokens) > 1 and not tokens & _own_names(repo)
+    )
+
+
+def _own_names(repo: str) -> set[str]:
+    owner, name = repo.split("/")
+    return {owner, name, f"{owner}-{name}", f"{name}-{owner}"}
+
+
 def search_brew(groups: list[set[str]]) -> tuple[list[Candidate], str | None]:
     """Local search in Homebrew: (candidates, cache note: stale or not writable)."""
     records, stale = brew_index()

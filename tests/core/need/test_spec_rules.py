@@ -154,3 +154,10 @@ def test_a_must_with_an_absence_after_the_comma_becomes_two():
     texts = [item["text"] for item in spec_rules.split_absences(spec, 5)["must"]]
     assert texts == ["can run with SQLite", "without a database server", "works on Windows"]
     assert spec_rules.split_absences(spec, 2) == spec  # the schema allows no more
+
+
+def test_works_without_a_thing_is_an_exclusion():
+    spec = spec_rules.from_input({"must": ["works without Redis", "has a CLI"]})
+    split = spec_rules.split_absences(spec, 5)
+    assert [entry["text"] for entry in split["must"]] == ["has a CLI"]
+    assert [entry["text"] for entry in split["must_not"]] == ["requires Redis"]

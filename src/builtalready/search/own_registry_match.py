@@ -17,6 +17,7 @@ from builtalready.core.quality import old_release, quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
 from builtalready.core.texts import forge_home
+from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.local import catalog, needs
@@ -82,7 +83,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
             candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
         _note(candidate, exclusions.warnings(candidate, excluded))
-        _note(candidate, [*ownership.young(candidate, today), *old_release(candidate, today)])
+        _note(candidate, [*ownership.young(candidate, today), *_old_release(candidate, today)])
         _note(candidate, _found_out(candidate))
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
             _note(
@@ -99,6 +100,12 @@ def _note(candidate: Candidate, notes: list[str]) -> None:
     candidate["quality_notes"] = ", ".join(
         note for note in (candidate.get("quality_notes"), *notes) if note
     )
+
+
+def _old_release(candidate: Candidate, today: date) -> list[str]:
+    """`old_release`, unless the date is that of a side package (@openstatus/react)."""
+    is_side = "counted for" in render.usage(candidate) and not candidate.get("github_release")
+    return [] if is_side else old_release(candidate, today)
 
 
 def _found_out(candidate: Candidate) -> list[str]:

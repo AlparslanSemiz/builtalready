@@ -4,6 +4,7 @@
 import functools
 
 from builtalready.core import candidate_rows
+from builtalready.core.need import query_conditions
 from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.texts import need_words
 from builtalready.infra import concurrency, errors
@@ -13,6 +14,8 @@ from builtalready.sources.registries import package_claims
 def add(result: Result, need: str) -> None:
     """Write `readme_line` or `not_named` to the rows; one that cannot be read stays without. If no
     row names the thing, the need has other words for it or is in another language: no notes."""
+    if query_conditions.is_non_english(need):  # the READMEs are English: the model's words
+        need = next(iter(result.get("queries") or []), "")
     rows = [
         row
         for row in result["candidates"][:FIRST_ROWS]

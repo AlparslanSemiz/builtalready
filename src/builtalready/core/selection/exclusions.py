@@ -47,8 +47,9 @@ def excluded(result: Result) -> frozenset[str]:
         for condition in (result.get("spec") or {}).get("must_not", [])
         if condition.get("origin") != "assumed"
     ]
-    refused = query_conditions.refused_words(result.get("query", ""))
-    return frozenset(query_conditions.excluded_names([*stated, *refused]))
+    refused = query_conditions.refused_things(result.get("query", ""))
+    names = query_conditions.excluded_names([*stated, *refused])
+    return frozenset(names | {name for name in refused if " " in name})
 
 
 def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
@@ -58,7 +59,7 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
     found = []
     read = candidate.get("readme_exclusions") or {}
     for name in sorted(names):
-        if name == candidate["name"].rsplit("/", 1)[-1].lower():
+        if name.replace(" ", "-") == candidate["name"].rsplit("/", 1)[-1].lower():
             found.append(f"it is what you exclude: {name}")
         elif read.get(name) == "needed":
             found.append(f"its README asks for what you exclude: {name} (maybe for one way only)")

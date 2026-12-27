@@ -28,6 +28,7 @@ FEW_STARS, FEW_USES = 20, 1_000
 BREW = "Homebrew is for macOS and Linux"
 OTHERS = 2  # names for "if it does not fit"
 NO_PACKAGE = "no package is proven to be its own: follow its own install instructions"
+SHOWN = 10  # rows that the first one is compared with
 LITTLE_USED = (
     "the package is unsigned and new or little used: is it the one its README tells you to install?"
 )
@@ -95,18 +96,30 @@ def _by_description(result: Result, helpful: list[Candidate]) -> Points:
 
 
 def _far_less_used(helpful: list[Candidate]) -> list[str]:
-    """A line if the first tool has a small part of the use of the next one: it fits the words of
-    the need better, but it can be a thin layer over the other (retryhttp and tenacity)."""
-    first, second = (*helpful[:2], None, None)[:2]
-    if first is None or second is None:
+    """A line if the first tool has a small part of the use of another one that does the job: it
+    fits the words of the need better, but it can be a thin layer over the other (retryhttp and
+    tenacity) or hardly known (13 stars before jsdiff)."""
+    if not helpful:
         return []
-    stars, others = first.get("stars"), second.get("stars")
-    if not isinstance(stars, int) or not isinstance(others, int) or stars >= others:
-        return []  # known better: uppy has fewer downloads than its part tus-js-client
-    few, many = first.get("monthly_downloads"), second.get("monthly_downloads")
-    if few is None or many is None or many < LARGE or few * MUCH_LESS > many:
+    first, others = helpful[0], helpful[1:SHOWN]
+    better = [row for row in others if _is_known_better(row, first)]
+    if not better:
         return []
-    return [f"far less used than {second['name']}, the next one: does it do more than that?"]
+    most = max(better, key=lambda row: row.get("monthly_downloads") or 0)
+    return [f"far less used than {most['name']} ({_count(most)}): does it do more than that one?"]
+
+
+def _is_known_better(other: Candidate, first: Candidate) -> bool:
+    stars, more = first.get("stars"), other.get("stars")
+    if not isinstance(stars, int) or not isinstance(more, int) or stars >= more:
+        return False  # known better: uppy has fewer downloads than its part tus-js-client
+    few, many = first.get("monthly_downloads"), other.get("monthly_downloads")
+    return few is not None and many is not None and many >= LARGE and few * MUCH_LESS <= many
+
+
+def _count(row: Candidate) -> str:
+    """Its downloads as the reason to compare."""
+    return f"{row.get('monthly_downloads') or 0:,} downloads/month"
 
 
 def _is_solid(row: Candidate) -> bool:
@@ -212,7 +225,9 @@ def _is_safe(package: Package, row: Candidate) -> bool:
         return True
     if package["manager"] == "go":  # its path is an address of the project, no free name
         return bool(package["confirmed_by"])
-    if f"{NEW_PACKAGE} {package['name']} " in str(row.get("quality_notes") or ""):
+    if f"{NEW_PACKAGE} {package['name']} ({package['manager']})" in str(
+        row.get("quality_notes") or ""
+    ):
         return False
     return package.get("much_used", False) and "first_published" in package  # its age is known
 

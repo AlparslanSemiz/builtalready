@@ -82,6 +82,13 @@ REFUSED_NAME = re.compile(
     r"(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily)\b)([\w.+#-]+)(?=\s*(?:[,;]|$))",
     re.IGNORECASE,
 )
+NAME_WORDS = 3  # of the name of a tool: "uptime kuma"
+# ", not uptime kuma"
+REFUSED_PHRASE = re.compile(
+    r"(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily|a|an|the|in|for|on|too)\b)([\w.+#-]+(?:\s+[\w.+#-]+){1,2})"
+    r"(?=\s*(?:[,;.]|$))",
+    re.IGNORECASE,
+)
 EXCLUDED_NAME = re.compile(
     r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,
@@ -196,6 +203,22 @@ def refused_words(text: str) -> list[str]:
     downtime"): the caller looks it up."""
     found = [*REFUSED.findall(text), *REFUSED_NAME.findall(text)]
     return [_base_word(word) for word in found]
+
+
+def refused_things(text: str) -> list[str]:
+    """`refused_words` with the whole name if it has more words: "not uptime kuma" is about
+    Uptime Kuma, not about uptime."""
+    found = [*REFUSED.finditer(text), *REFUSED_NAME.finditer(text)]
+    things = []
+    for match in found:
+        rest = re.split(
+            r"[,;.!?]|\s(?:and|or|but|that|which|with|for|in|on|to)\s", text[match.end() :]
+        )
+        more = " ".join(rest[0].split())
+        whole = f"{match[1]} {more}".strip() if len(more.split()) < NAME_WORDS else match[1]
+        things.append(whole.lower() if " " in whole else _base_word(whole))
+    things += [" ".join(name.lower().split()) for name in REFUSED_PHRASE.findall(text)]
+    return list(dict.fromkeys(things))
 
 
 def excluded_names(conditions: Iterable[str]) -> set[str]:

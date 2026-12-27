@@ -16,7 +16,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
-from builtalready.core.judgment.summary import summary_lines
+from builtalready.core.judgment.summary import coverage_line, summary_lines
 from builtalready.core.need import defaults, query_conditions
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
@@ -242,7 +242,10 @@ def usage(candidate: Candidate) -> str:
     if same and main and system and main["manager"] != system:
         return f"{text} (counted for {sanitize(f'{system} {counted_name}')})"  # crate, not PyPI
     if same or not counted_name or text == "?":
-        return text
+        first = listed[0] if listed and text != "?" else None
+        is_part = first and first.get("one_of_several") and first["name"] == counted_name
+        # `@dnd-kit/react`, not all of dnd-kit
+        return f"{text} (of {sanitize(counted_name)})" if is_part else text
     if not listed and _is_main(counted_name, candidate["name"]):
         return text
     if listed and candidate.get("dependents") is None:
@@ -329,6 +332,7 @@ def table(
     rows += ownership.lines(candidates)
     rows += _candidate_rows(candidates, "judge" in result)
     rows += _after_table(result, len(candidates))
+    rows += ["", coverage_line(result["judge"])] if "judge" in result else []
     web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
     return "\n".join(rows + _footer(result, attributions) + web)
 

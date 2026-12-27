@@ -269,7 +269,9 @@ def young(candidate: Candidate, today: date) -> list[str]:
         first = as_date(package.get("first_published"))
         if first and not package.get("signed") and (days := (today - first).days) < YOUNG:
             name = package["name"]
-            found.append(f"{NEW_PACKAGE} {name} was first published {days} days ago")
+            found.append(
+                f"{NEW_PACKAGE} {name} ({package['manager']}) was first published {days} days ago"
+            )
     return found
 
 
@@ -277,6 +279,7 @@ def installed(candidate: Mapping[str, Any]) -> Package | None:
     """The proven package that a reader installs: the first one that is no formula (a formula has
     no counts of this kind); None if it is open which one that is."""
     packages = [one for one in candidate.get("packages") or [] if "outdated" not in one]
+    packages = packages or candidate.get("packages") or []  # an outdated one is used too
     others = [one for one in packages if not one["manager"].startswith("brew")]
     if not others:
         return None
