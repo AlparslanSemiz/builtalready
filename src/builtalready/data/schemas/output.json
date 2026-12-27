@@ -394,6 +394,7 @@
         "adapter": {"type": "string"},
         "over_budget": {"$ref": "#/$defs/count"},
         "fit_with_open_exclusion": {"$ref": "#/$defs/count"},
+        "fit_unfinished": {"$ref": "#/$defs/count"},
         "fit_with_open_assumption": {"$ref": "#/$defs/count"},
         "all_proven": {"$ref": "#/$defs/texts"}
       },

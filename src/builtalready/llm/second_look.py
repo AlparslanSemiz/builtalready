@@ -133,6 +133,10 @@ def _take_answer(
     why = cut(item["why"], verdict.WHY_MAX)
     original["judge"] = open_points.row_note(labels[name][0], asked.every, mine, why)
     original["full_readme"] = candidate.get("full_readme", False)
+    # what was read, for `verdict.conclude`
+    original["judge_readme"] = candidate.get("judge_readme", "")
+    original["readme_max"] = candidate.get("readme_max", judging.README_MAX)
+    original["docs"] = candidate.get("docs", "")
     original["evidence"] = proof.merge(
         original.get("evidence", []),
         proof.of(candidate, asked.conditions, item["checks"], fresh),

@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.judgment import evidence, judged_order, verdict
+from builtalready.core.judgment import evidence, judged_order, open_points, verdict
 from tests import factories
 
 CONDITIONS = [
@@ -72,3 +72,17 @@ def test_a_disputed_exclusion_without_proof_is_an_open_point_too():
     states = {1: "met", 2: "met", 3: "met", 4: "unknown"}
     judgment = verdict.Judgment({"o/a": ("job_proven", 2)}, {"o/a": states})
     assert verdict._standing([tool], conditions, judgment) == {"o/a": ("job_proven", 1)}
+
+
+@pytest.mark.parametrize(
+    ("why", "gap"),
+    [
+        ("Extracts tables from PDFs; pandas not mentioned", "panda"),
+        ("Extracts tables; the text doesn't mention pandas", "panda"),
+        ("Extracts tables; license not stated", ""),
+        ("Extracts tables into pandas", ""),
+    ],
+)
+def test_the_judges_own_doubt_about_the_job_counts(why, gap):
+    found = open_points.job_gap("extract tables from PDF files into pandas", why)
+    assert found.startswith(gap) and bool(found) is bool(gap)

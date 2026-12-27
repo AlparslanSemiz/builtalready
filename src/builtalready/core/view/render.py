@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
-from builtalready.core.judgment import proof
+from builtalready.core.judgment import github_facts, proof
 from builtalready.core.judgment.summary import coverage_line, eliminated_line, summary_lines
 from builtalready.core.need import defaults, query_conditions
 from builtalready.core.need.spec_rules import assumptions_line
@@ -67,6 +67,8 @@ MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
     "(about 1.3 GB): builtalready setup"
 )
+LONG_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+")
+FEW_DIGITS = 10  # below it one decimal: 3.6M, 44M
 FEW_STARS, FEW_USES = 20, 1_000  # below both, a tool is a try-out
 WELL_KNOWN = 5000  # stars
 DEPENDED_ON = 5_000
@@ -97,7 +99,9 @@ def unchecked_line(result: Result) -> str:
     checked or there are none."""
     if "conditions_checked" not in result:
         return ""
-    return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED.format(unchecked(result))
+    if "judge" in result:
+        return UNCHECKED_BY_JUDGE
+    return UNCHECKED.format(phrases) if (phrases := unchecked(result)) else ""
 
 
 def unchecked(result: Result) -> str:
@@ -113,7 +117,13 @@ def unchecked(result: Result) -> str:
             if entry.get("origin") != "assumed"
         ]
     phrases = list(dict.fromkeys(phrases))
+    if phrases and not (phrases := [one for one in phrases if not _is_about_license(one)]):
+        return ""  # `license_notes` compares each license with them
     return ", ".join(f'"{free_text(phrase)}"' for phrase in phrases) or "the conditions in the need"
+
+
+def _is_about_license(phrase: str) -> bool:
+    return github_facts.license_state(phrase.removeprefix("not: "), "must", "MIT") is not None
 
 
 def no_catalog_line(result: Result) -> str:
@@ -197,7 +207,9 @@ def hints(result: Result) -> list[str]:
 def excluded_line(result: Result) -> str:
     """Return what was read as excluded: a tool that is missing for this reason was not missed."""
     names = sorted(exclusions.excluded(result))
-    return f"Read as excluded: {sanitize(', '.join(names))}" if names else ""
+    kept = [name for name in names if name in result.get("still_searched", [])]
+    still = f" (still a search word, as no tool is known by it: {', '.join(kept)})" if kept else ""
+    return f"Read as excluded: {sanitize(', '.join(names) + still)}" if names else ""
 
 
 def models(result: Result) -> Models | None:
@@ -250,6 +262,19 @@ def _is_main(package: str, repo: str) -> bool:
     return package.lower().rsplit("/", 1)[-1] in parts
 
 
+def short_numbers(text: str) -> str:
+    """ "3,559,974/month" as "3.6M/month": a list is compared, not added up."""
+    return LONG_NUMBER.sub(lambda found: _short_number(int(found[0].replace(",", ""))), text)
+
+
+def _short_number(number: int) -> str:
+    for size, letter in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "k")):
+        if number >= size:
+            value = number / size
+            return f"{value:.1f}{letter}" if value < FEW_DIGITS else f"{value:.0f}{letter}"
+    return str(number)
+
+
 def usage(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
     always agrees with them, whichever source gave them. It names the package that was counted if
@@ -277,6 +302,9 @@ def usage(candidate: Candidate) -> str:
         is_part = first and first.get("one_of_several") and first["name"] == counted_name
         others = [one for one in listed[1:] if one["manager"] == system]
         is_part = is_part or bool(others and first and first["name"] == counted_name)
+        is_part = is_part or bool(
+            first and ownership.is_other_name(counted_name, candidate["name"])
+        )
         is_part = is_part or (system == "go" and first and first["name"] != counted_name)
         # `@dnd-kit/react`, not all of dnd-kit
         left = ", an outdated package" if first and _is_outdated(listed, counted_name) else ""
@@ -368,8 +396,10 @@ def readers_line(families: Models) -> str:
     who = ", ".join(name for name in read if name != "-")
     said = f"Your need was read by the model {who} (--no-model: by none). " if who else ""
     failed = families.get("failed") or {}
+    replaced = all(families.get(step, "-") != "-" for step in failed)
     reasons = dict.fromkeys(part for said in failed.values() for part in str(said).split("; "))
-    said += f"Without an answer: {'; '.join(reasons)}" if reasons else ""
+    lead = "Another model stood in for" if replaced else "Without an answer"
+    said += f"{lead}: {'; '.join(reasons)}" if reasons else ""
     return cell(said.strip())
 
 

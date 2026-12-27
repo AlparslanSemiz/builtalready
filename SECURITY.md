@@ -5,6 +5,8 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
+- **before 0.36.0:** with `--no-model`, a name that the need excludes ("not Acme-internal") was shown as excluded but still sent to
+  GitHub and Hacker News as a search word.
 - **before 0.35.0:** the package of another project of the same owner could be confirmed for a repository that it was once released from
   (`ultralytics` for ultralytics/yolov5), and a package that its authors deprecated on npm got an install command.
 - **before 0.34.0:** `check` did not say that a repository is a fork, although it shows the description and license of the original; and
@@ -32,25 +34,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.35.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.35.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.35.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.35.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.35.0-py3-none-any.whl
+gh release download v0.36.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.36.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.36.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.35.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.35.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.35.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.35.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.36.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.36.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.35.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.36.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with

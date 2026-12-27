@@ -1,7 +1,10 @@
 """A warning in a search without a verdict: the tool's license is known and contradicts a condition
-(pure). Only conditions that somebody gave as such count (`--must`, `--must-not`, a configuration
-file); the sentence of a need is not parsed here."""
+(pure). It counts what somebody gave as a condition (`--must`, `--must-not`, a configuration file)
+and a clause of the need that speaks of nothing else: ", MIT license"."""
 
+import re
+
+from builtalready.core.candidate import Candidate
 from builtalready.core.judgment.github_facts import license_state
 from builtalready.core.result import Result
 
@@ -21,6 +24,11 @@ def add(result: Result) -> None:
             candidate["quality_notes"] = ", ".join(filter(None, notes))
 
 
+def contradicts(candidate: Candidate) -> bool:
+    """Did `add` warn of the license?"""
+    return NOTE.split("{}")[1] in str(candidate.get("quality_notes") or "")
+
+
 def _given(result: Result) -> list[tuple[str, str]]:
     """The conditions (kind, text) of the spec and of the configuration files, without those that
     the model only assumed."""
@@ -28,6 +36,8 @@ def _given(result: Result) -> list[tuple[str, str]]:
     if spec := result.get("spec"):
         for kind, stated in (("must", spec["must"]), ("must_not", spec["must_not"])):
             found += [(kind, entry["text"]) for entry in stated if entry["origin"] == "stated"]
+    clauses = re.split(r"[,;]\s*", result.get("query", ""))[1:]
+    found += [("must", clause) for clause in clauses]  # `license_state` ignores other clauses
     if defaults := result.get("defaults"):
         found += [(entry["kind"], entry["text"]) for entry in defaults["conditions"]]
     return found

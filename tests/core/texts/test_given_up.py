@@ -89,3 +89,9 @@ def test_a_project_that_is_only_maintained(readme, expected):
 def test_a_project_that_another_one_replaced_says_so():
     assert given_up.readme_says_so("DurableSwarm is now replaced by the DBOS Agents SDK.")
     assert not given_up.readme_says_so("The old cache can now be replaced by a plugin.")
+
+
+def test_a_notice_in_bold_counts():
+    """react-sortable-hoc."""
+    notice = "> This library is **no longer actively maintained**. It uses `find_node`."
+    assert given_up.readme_says_so(notice)

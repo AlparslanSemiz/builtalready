@@ -1,10 +1,22 @@
 """What stays unproven about a tool that fits (pure): the verdict line and the row say it, so that
 "use" is not read as "everything is proven"."""
 
-from builtalready.core.judgment import judging, services
+import re
+from collections.abc import Iterable
+
+from builtalready.core.candidate import Candidate
+from builtalready.core.judgment import evidence, judging, services
 from builtalready.core.judgment.evidence import States
 from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import Label
+
+MISSING = re.compile(
+    r"([^,;.()]{2,40}?)\s+(?:is\s+|are\s+)?not\s+(?:\w+ly\s+)?(?:mentioned|named|stated|shown)\b"
+    r"|(?:\bno\s+mention\s+of|(?:\bnot|n['\u2019]t)\s+(?:mention|name|state))\s+([^,;.()]{2,40})",
+    re.IGNORECASE,
+)
+# "into pandas", "from a PDF": what the job works on; a verb after "to" has too many synonyms
+OBJECT = re.compile(r"\b(?:into|from|as|with)\s+(?:an?\s+|the\s+)?([\w.+#-]+)", re.IGNORECASE)
 
 
 def assumptions(conditions: list[Condition], states: States) -> list[str]:
@@ -35,6 +47,35 @@ def row_note(label: Label, conditions: list[Condition], states: States, why: str
     if assumed := assumptions(conditions, states):
         points.append(f"assumed, not proven: {'; '.join(assumed)}")
     return f"{label}{f' ({", ".join(points)})' if points else ''}: {why}"
+
+
+def job_gap(job: str, why: str) -> str:
+    """The word of the job that the judge itself did not find ("pandas not mentioned"), else empty:
+    then a quote about the rest of the job is no proof of all of it."""
+    wanted = evidence.meaningful(job)
+    for match in MISSING.finditer(why):
+        said = evidence.meaningful(match[1] or match[2])
+        if gap := next((word for word in said[-2:] if word in wanted), ""):
+            return gap
+    return ""
+
+
+def unnamed_object(job: str, candidate: Candidate, others: Iterable[Candidate]) -> str:
+    """The thing in the job ("into pandas") that nothing in this tool's text names, though the
+    text of another tool that does the job does; else empty. Whether the judge noticed it does not
+    matter."""
+    own = _text(candidate)
+    objects = [stem for word in OBJECT.findall(job) for stem in evidence.meaningful(word)]
+    missing = [stem for stem in objects if not _names(own, stem)]
+    return next((stem for stem in missing if any(_names(_text(one), stem) for one in others)), "")
+
+
+def _text(candidate: Candidate) -> str:
+    return " ".join(map(str, judging.candidate_data(candidate).values()))
+
+
+def _names(text: str, stem: str) -> bool:
+    return any(evidence.same_stem(stem, word) for word in evidence.meaningful(text))
 
 
 def is_all_proven(label: Label, conditions: list[Condition], states: States) -> bool:

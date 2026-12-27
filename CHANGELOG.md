@@ -5,6 +5,34 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-27
+
+In short: a "proven" needs every word of the job, and an excluded name no longer leaves the machine in a search.
+
+### Security
+- With `--no-model`, a name that the need excludes ("not Acme-internal") is no search word any more. A plain word ("without downtime") stays one, and the line "Read as excluded" says so.
+- More wordings of a warning about a copied package are recognized, also in German, French, Spanish and Turkish.
+- A quotation mark in a description cannot end the quotation in `check`.
+
+### Added
+- A license in the need (", MIT license") is compared with the license of each tool: one that contradicts gets a warning and is no first pick.
+- `judge.fit_unfinished`: how many of the proven tools call themselves alpha, beta or experimental.
+- `--must-not archived` is settled by GitHub's flag.
+- ", no Java" and "ohne PHP" are read as exclusions.
+
+### Changed
+- If the judge itself misses a word of the job ("pandas not mentioned"), the job is not proven, and a tool that names all of it comes first.
+- The commands in SECURITY.md stand on one line each, so they also work in PowerShell 7.
+- In a terminal: short numbers in `check` too, "no description" instead of "?", and clearer words for a project in maintenance mode.
+
+### Fixed
+- "This library is **no longer maintained**" was missed because of the bold type (react-sortable-hoc).
+- `pip install mappy` for minimap2 now says that it may be only a part, and the use says "of mappy".
+- A stranger's package took away the release date of GitHub (rustfs).
+- A much used package whose age is unknown was called "new or little used".
+- Development tags of an image (`dev`, `nightly`) are not shown.
+- Markdown escapes in the hints of the JSON output.
+
 ## [0.35.0] - 2026-12-27
 
 In short: exclusions of the call work in a quick search, and the first pick carries every warning that is known.
@@ -1301,7 +1329,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...v0.33.0

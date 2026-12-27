@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.judgment import verdict
+from builtalready.core.judgment import github_facts, verdict
 
 TODAY = date(2026, 12, 26)
 CONDITIONS = [
@@ -41,3 +41,12 @@ def test_the_dates_decide_and_the_row_names_the_open_exclusion(facts, label):
         else {"quote": "", "source": "github"}
     )
     assert (entry["quote"], entry["source"]) == ("", "github")
+
+
+@pytest.mark.parametrize(
+    ("kind", "archived", "state"),
+    [("must_not", False, "met"), ("must_not", True, "violated"), ("must", True, "met")],
+)
+def test_githubs_flag_decides_archived(kind, archived, state):
+    condition = {"kind": kind, "text": "archived"}
+    assert github_facts.maintenance_state(condition, {"archived": archived}, None) == state

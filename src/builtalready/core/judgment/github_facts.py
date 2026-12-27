@@ -109,6 +109,7 @@ MAINTAINED = re.compile(
     r"(?:maintained|developed|updated|active(?:ly)?(?: (?:development|maintenance|project))?)\W*",
     re.I,
 )
+ARCHIVED = re.compile(r"\W*(?:is |be |an? )?archived(?: (?:repo\w*|project))?\W*", re.I)
 ACTIVE, STALE = 365, 2 * 365  # days since the last push or release
 
 
@@ -117,6 +118,8 @@ def maintenance_state(
 ) -> State | None:
     """Decide "actively maintained" from GitHub's dates and flags; None if the condition is about
     something else or no date is known."""
+    if ARCHIVED.fullmatch(condition["text"]) and "archived" in candidate:
+        return "met" if bool(candidate["archived"]) == (condition["kind"] == "must") else "violated"
     if condition["kind"] != "must" or not today or not MAINTAINED.fullmatch(condition["text"]):
         return None
     last = latest(candidate.get("last_release"), candidate.get("last_push"))
@@ -348,6 +351,7 @@ def by_field(candidate: Mapping[str, Any], condition: Mapping[str, str]) -> bool
     kind, text = condition["kind"], condition["text"]
     return (
         condition.get("field") == "language"
+        or ("archived" in candidate and ARCHIVED.fullmatch(text) is not None)
         or (kind == "must" and MAINTAINED.fullmatch(text) is not None)
         or (kind != "job" and license_state(text, kind, candidate.get("license")) is not None)
     )

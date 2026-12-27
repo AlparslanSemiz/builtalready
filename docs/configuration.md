@@ -123,7 +123,7 @@ adds a web arm to exams.
 
 ## Search by meaning
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.35.0"`)
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.36.0"`)
 and `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check, and
 when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 

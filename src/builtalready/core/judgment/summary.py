@@ -78,6 +78,8 @@ def _other_fits(judge: Judge) -> list[str]:
     line = f"{counted(fits.get('fit', 0), 'candidate')} proven for the job and every requirement"
     if count := judge.get("fit_with_open_exclusion", 0):
         line += f", {count} with an exclusion open"
+    if count := judge.get("fit_unfinished", 0):
+        line += f", {count} unfinished by their own words"
     if count := judge.get("fit_with_open_assumption", 0):
         line += f", {count} without proof of what was assumed"
     return [*lines, line]

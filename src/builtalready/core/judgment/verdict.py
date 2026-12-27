@@ -233,11 +233,39 @@ def decide(labels: Labels, broken: list[str]) -> Verdict:
     return "inconclusive" if broken else "no-strong-candidate"
 
 
+def _open_jobs(candidates: list[Candidate], labels: Labels, conditions: list[Condition]) -> None:
+    """After the last look: a tool whose text lacks a word of the job (`open_points.job_gap`,
+    `unnamed_object`) stands behind one that names all of it, and its quote is no proof of the
+    job."""
+    job = conditions[0]["text"]
+    able = [
+        tool
+        for tool in candidates
+        if labels.get(tool["name"], ("unknown", 0))[0] in ("fit", "job_proven")
+    ]
+    gaps = [
+        open_points.job_gap(job, tool.get("judge", ""))
+        or open_points.unnamed_object(job, tool, able)
+        for tool in able
+    ]
+    for tool, gap in zip(able, gaps, strict=True):
+        if not gap:
+            continue
+        label, met = labels[tool["name"]]
+        labels[tool["name"]] = ("job_proven", met)
+        tool["job_gap"] = gap
+        tool["judge"] = f"job_proven{tool.get('judge', '').removeprefix(label)}"
+        said = shown(conditions[0])
+        kept = [one for one in tool.get("evidence", []) if one["condition"] != said]
+        tool["evidence"] = kept
+
+
 def conclude(result: Result, context: Context, judgment: Judgment, broken: list[str]) -> Judge:
     """Order the candidates and build verdict, counts and details from the labels (the second look
     uses this too). "use" becomes "verify" if the first candidate cannot carry it
     (`_is_only_to_verify`)."""
     (pool, conditions, today), (labels, states) = context, judgment
+    _open_jobs(result["candidates"], labels, conditions)
     result["candidates"] = judged_order.rank_all(
         result["candidates"],
         _standing(result["candidates"], conditions, judgment),
@@ -258,6 +286,9 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         leading.get("disputed", ()),
         entries=leading.get("evidence", ()),
     )
+    if gap := leading.get("job_gap"):
+        first["proven"] = [text for text in first["proven"] if text != shown(conditions[0])]
+        first["verify"].insert(0, f'its text does not name "{gap}", which the job asks for')
     if summary["verdict"] == "use" and _is_only_to_verify(leading, labels, first, today):
         summary["verdict"] = "verify"
     if summary["verdict"] == "use":  # what is left to check, for a reader of `verify` alone
@@ -265,6 +296,11 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
     summary["fit_with_open_exclusion"] = sum(
         label == "fit" and bool(services.open_exclusions(conditions, states[tool]))
         for tool, (label, _) in labels.items()
+    )
+    summary["fit_unfinished"] = sum(
+        labels[tool["name"]][0] == "fit" and bool(unfinished(_own_words(tool)))
+        for tool in result["candidates"]
+        if tool["name"] in labels
     )
     summary["fit_with_open_assumption"] = sum(
         label == "fit" and bool(open_points.assumptions(conditions, states[tool]))
@@ -277,6 +313,7 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         and open_points.is_all_proven(labels[tool][0], conditions, states[tool])
         and candidate.get("full_readme") is not False
         and not is_neglected(candidate, today)
+        and not unfinished(_own_words(candidate))
     ][:ALL_PROVEN]
     summary["details"] = {**first, "full_readme": bool(leading.get("full_readme"))}
     return summary
@@ -343,20 +380,21 @@ def _is_only_to_verify(
         fits = [name for name, (label, _) in labels.items() if label == "fit"]
         first["fit_but_neglected"] = fits
         return True
+    if point := _open_point(leading, today):
+        first["verify"].append(point)
+    return bool(point)
+
+
+def _open_point(leading: Candidate, today: date) -> str:
+    """The first reason why a tool that fits is still to be checked, empty if there is none."""
     if untested := UNTRIED if is_neglected(leading, today) else _untested(leading, today):
-        first["verify"].append(untested)
-        return True
+        return untested
     said = unfinished(_own_words(leading))
     if said and not is_established(leading, today):
-        first["verify"].append(f"the project calls itself {said}, and few people use it yet")
-        return True
+        return f"the project calls itself {said}, and few people use it yet"
     if leading.get("full_readme") is False:
-        first["verify"].append(READ_IN_PART)
-        return True
-    if is_use_unknown(leading):
-        first["verify"].append(USE_UNREAD)
-        return True
-    return False
+        return READ_IN_PART
+    return USE_UNREAD if is_use_unknown(leading) else ""
 
 
 def _untested(candidate: Candidate, today: date) -> str:

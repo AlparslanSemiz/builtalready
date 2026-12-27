@@ -77,11 +77,13 @@ REFUSED = re.compile(
     r"(?:(?:using|requiring|needing|running|installing|a|an|any|the)\s+){0,3}([\w.+#-]+)",
     re.IGNORECASE,
 )
-# "date library, not moment": only a single word that ends its clause
+# "date library, not moment", ", no Java", "ohne PHP": only a single word that ends its clause
 REFUSED_NAME = re.compile(
-    r"(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily)\b)([\w.+#-]+)(?=\s*(?:[,;]|$))",
+    r"(?:(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily)\b)|,\s*no\s+|\b(?:ohne|sans|senza|sin)\s+)"
+    r"([\w.+#-]+)(?=\s*(?:[,;]|$))",
     re.IGNORECASE,
 )
+NAME_SHAPE = re.compile(r"[A-Z0-9]|\w[-.]\w")
 NAME_WORDS = 3  # of the name of a tool: "uptime kuma"
 # ", not uptime kuma"
 REFUSED_PHRASE = re.compile(
@@ -200,6 +202,11 @@ def excluded_phrases(excluded: Iterable[str]) -> set[str]:
             parts = [part for part in re.split(r"[.+#-]", base) if len(part) >= 2]
             words |= {base, "".join(parts), *parts}
     return words - {""}
+
+
+def written_as_names(text: str) -> set[str]:
+    """The words with a capital letter, a digit, a hyphen or a dot inside: "Zebrafinch-internal"."""
+    return {_base_word(word) for word in WORD.findall(text) if NAME_SHAPE.search(word)}
 
 
 def refused_words(text: str) -> list[str]:

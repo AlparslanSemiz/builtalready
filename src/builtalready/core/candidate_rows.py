@@ -18,7 +18,7 @@ DESCRIPTION_MAX = 350  # GitHub's limit for a repository description; other sour
 REPO_NAME = re.compile(r"(?!.*\.\.)[\w-]+/(?!\.$)[\w.-]+")
 # a package name as a candidate's `name` shows it when there is no repository: npm may add a
 # @scope/, a Go module path has more slashes (as `web_candidates.PACKAGE_NAME`); never `..`
-PACKAGE_NAME = re.compile(r"(?!.*\.\.)@?[A-Za-z0-9][\w.-]*(?:/[\w.-]+)*")
+PACKAGE_NAME = re.compile(r"(?!.*\.\.)@?[A-Za-z0-9][\w.-]*(?:/[\w.-]+)*", re.ASCII)
 PACKAGE_MAX = 100
 
 

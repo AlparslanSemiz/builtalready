@@ -16,7 +16,7 @@ from builtalready.core.safe_text import cell, sanitize
 from builtalready.core.selection.ranking import rrf_order
 
 WebCandidate = dict[str, Any]  # name, record, urls, reason (+ after verification: flag, ...)
-PACKAGE_NAME = re.compile(r"@?[a-z0-9][\w.-]*(?:/[\w.-]+)*", re.IGNORECASE)
+PACKAGE_NAME = re.compile(r"@?[a-z0-9][\w.-]*(?:/[\w.-]+)*", re.IGNORECASE | re.ASCII)
 CODE = re.compile(r"\w+://\S*|\bwww\.\S*|[`$<>{}\[\]\\|;]")  # links and code characters
 REASON_MAX = 120  # characters
 URL_MAX = 3  # addresses kept per candidate

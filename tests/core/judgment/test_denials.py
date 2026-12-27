@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from builtalready.core.install import denials
 from builtalready.core.judgment import (
     evidence,
     judging,
@@ -265,3 +266,18 @@ def test_a_topic_does_not_dispute_an_absence_that_the_readme_proves(text, expect
     """The topic "electron" can also name what the tool replaces."""
     spec, quote = {"must_not": ["built with Electron"]}, "not built with Electron"
     assert _verdict(spec, text, state="met", quote=quote, topics=["electron"]) == expected
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "widget at pypi.org is run by a third party.",
+        "The package named widget on PyPI is a clone we have no relation with.",
+        "The PyPI name was grabbed by a bot.",
+        "Someone registered `widget` on PyPI; that one is not us.",
+        "Das Paket auf PyPI ist nicht von uns.",
+        "PyPI'deki paket bize ait değil.",
+    ],
+)
+def test_more_wordings_of_a_warning(said):
+    assert denials.warns_of_copies(said, "pypi")

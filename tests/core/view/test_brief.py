@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from builtalready.core.judgment import license_notes
 from builtalready.core.view import brief, compared, json_view, render, tool_view
 from tests import factories
 
@@ -101,26 +102,27 @@ def test_the_use_of_another_package_is_no_reason():
 
 
 @pytest.mark.parametrize(
-    ("package", "downloads", "expected"),
+    ("package", "downloads", "expected", "said"),
     [
         (
             {"signed": False, "much_used": True, "first_published": "2020-01-01"},
             50_000,
             "npm install a",
+            "",
         ),
-        ({"signed": False, "much_used": True}, 50_000, ""),
-        ({"signed": False, "much_used": False}, 50_000, ""),
-        ({"signed": False}, 50_000, ""),  # the count may be of another package
-        ({"signed": True}, 0, "npm install a"),
+        ({"signed": False, "much_used": True}, 50_000, "", brief.AGELESS),
+        ({"signed": False, "much_used": False}, 50_000, "", brief.LITTLE_USED),
+        ({"signed": False}, 50_000, "", brief.LITTLE_USED),  # the count may be of another package
+        ({"signed": True}, 0, "npm install a", ""),
     ],
 )
-def test_an_unsigned_package_needs_age_and_use_for_a_command(package, downloads, expected):
+def test_an_unsigned_package_needs_age_and_use_for_a_command(package, downloads, expected, said):
     whole = {"manager": "npm", "name": "a", "confirmed_by": "manifest"} | package
     command, doubt = brief.install(_row(packages=[whole], monthly_downloads=downloads))
     young = "unsigned package a (npm) was first published 3 days ago"
     row = _row(packages=[whole], monthly_downloads=downloads, quality_notes=young)
     assert bool(brief.install(row)[0]) is bool(whole["signed"])
-    assert command == expected and doubt == ("" if expected else brief.LITTLE_USED)
+    assert command == expected and doubt == ("" if expected else said)
 
 
 def test_the_package_of_another_registry_does_not_stand_in_for_the_first():
@@ -173,10 +175,10 @@ def test_a_server_names_its_image_and_a_doubt_of_the_judge_takes_the_command_awa
 
 def test_a_demo_without_a_license_gives_way_and_little_use_is_named():
     demo = _row("o/demo", license="none")
-    thin = _row("o/thin", stars=30, license="MIT", monthly_downloads=300_000)
+    thin = _row("o/a-thin", stars=30, license="MIT", monthly_downloads=300_000)
     base = _row("o/base", license="MIT", monthly_downloads=400_000_000)
     found = brief.start({"candidates": [demo, thin, base]})
-    assert found and found["name"] == "o/thin"
+    assert found and found["name"] == "o/a-thin"
     assert found["check"] == [
         "far less used than o/base (400,000,000 downloads/month): does it do more than that one?"
     ]
@@ -219,7 +221,10 @@ def test_a_go_module_needs_no_count():
 
 @pytest.mark.parametrize(
     ("fact", "said"),
-    [("in_maintenance", "only maintained, the project says"), ("given_up", "given up by")],
+    [
+        ("in_maintenance", "in maintenance mode (fixes only, says the project)"),
+        ("given_up", "given up by"),
+    ],
 )
 def test_a_project_that_says_it_has_stopped_is_not_called_active(fact, said):
     row = _row(last_push="2026-12-20", **{fact: True})
@@ -231,7 +236,10 @@ def test_on_windows_no_command_of_homebrew(monkeypatch):
     formula = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
     crate = {"manager": "cargo", "name": "lychee", "confirmed_by": "manifest", "signed": True}
     wheel = {"manager": "pypi", "name": "lychee-bin", "confirmed_by": "manifest", "signed": True}
-    assert brief.install(_row(packages=[formula, wheel])) == ("pip install lychee-bin", "")
+    assert brief.install(_row("o/lychee", packages=[formula, wheel])) == (
+        "pip install lychee-bin",
+        "",
+    )
     assert "cargo install lychee" in brief.install(_row(packages=[formula, crate]))[1]
     assert brief.install(_row(packages=[formula])) == ("", brief.NO_BREW)
 
@@ -296,6 +304,33 @@ def test_the_conditions_of_the_call_are_named_as_unchecked():
 
 def test_a_deprecated_package_gets_no_command():
     package = {"manager": "npm", "name": "request", "confirmed_by": "manifest", "signed": True}
-    row = _row(packages=[package])
+    row = _row("request/request", packages=[package])
     assert brief.install(row) == ("npm install request", "")
     assert brief.install(row | {"package_status": "withdrawn"}) == ("", brief.WITHDRAWN)
+
+
+def test_a_package_with_another_name_may_be_a_part_in_every_registry():
+    """`pip install mappy` gives a library, not the aligner minimap2."""
+    package = {"manager": "pypi", "name": "mappy", "confirmed_by": "manifest", "signed": True}
+    row = _row("lh3/minimap2", packages=[package], package=("mappy", "2"), monthly_downloads=5)
+    assert brief.install(row) == ("pip install mappy", brief.PART.format("mappy"))
+    assert render.usage(row).endswith("(of mappy)")
+
+
+def test_a_license_in_the_need_is_compared_and_not_called_unchecked():
+    copyleft = _row("o/a-copyleft", license="AGPL-3.0")
+    free = _row("o/a-free", license="MIT")
+    need = "read PDF files, with progress (bar), MIT license"
+    result = factories.result(copyleft, free, query=need, conditions_checked=False)
+    license_notes.add(result)
+    found = brief.start(result)
+    assert found and found["name"] == "o/a-free"
+    said = " ".join(found["check"])
+    assert "progress" in said and "MIT" not in said
+    result["query"] = "read PDF files, MIT license"
+    assert render.unchecked_line(result) == ""
+
+
+def test_json_has_no_markdown_escapes():
+    result = _result(_row("o/a"), query="log, with names (PII) removed", conditions_checked=False)
+    assert "(PII)" in json_view._hints(result)[0]

@@ -10,6 +10,7 @@ import pytest
 
 from builtalready.cli import find
 from builtalready.core.need import spec_rules
+from builtalready.core.view import render
 from builtalready.llm import expansion, need_spec
 from builtalready.search import one_query, pipeline
 from tests import factories
@@ -334,3 +335,20 @@ def test_without_a_model_a_known_tool_that_the_need_refuses_is_left_out(monkeypa
     assert [row["name"] for row in result["candidates"]] == ["o/valid"]
     need_spec.without_model("deploy without downtime", scan, None)
     assert searched[-1] == "deploy without downtime"
+
+
+def test_an_excluded_name_leaves_the_machine_in_no_query(monkeypatch):
+    """The tool said "Read as excluded" and searched for it."""
+    monkeypatch.setattr(need_spec.catalog_names, "resolve_names", lambda *_, **__: [])
+    searched = []
+
+    def scan(query):
+        searched.append(query)
+        return factories.result(factories.candidate("o/a"), query=query)
+
+    for need in ("retry library, not Zebrafinch-internal", "retry library, no Zebrafinch"):
+        result = need_spec.without_model(need, scan, None)
+        assert "zebrafinch" not in searched[-1].lower()
+        assert "zebrafinch" in render.excluded_line(result)
+    plain = need_spec.without_model("deploy without downtime", scan, None)
+    assert "still a search word" in render.excluded_line(plain)

@@ -75,6 +75,7 @@ class Image(NamedTuple):
         return f"{self.host}/{self.namespace}/{self.repository}"
 
 
+DEVELOPMENT = re.compile(r"(?:dev|develop|nightly|edge|canary|main|master|unstable|snapshot)")
 ONE_PROCESSOR = re.compile(
     r"(?:^|[-_.])(?:arm|arm64|arm64v8|armv[678]l?|armhf|aarch64|amd64|x86_64|i386)$"
 )
@@ -83,12 +84,15 @@ ONE_PROCESSOR = re.compile(
 def _tag(text: str) -> tuple[bool, str | None]:
     """(valid, tag) of a tag whose defaults are filled in: a whole variable gives no tag, a
     variable in a part of it is not valid; `latest` gives no tag (it is what a bare name pulls),
+    so does a development build (`dev`, `nightly`),
     and so does the tag of one processor (`v5.6.19-arm`): it would not start on another."""
     if VARIABLE.fullmatch(text):
         return True, None
     if not TAG.fullmatch(text):
         return False, None
-    return True, None if text == "latest" or ONE_PROCESSOR.search(text) else text
+    return True, None if text == "latest" or DEVELOPMENT.fullmatch(text) or ONE_PROCESSOR.search(
+        text
+    ) else text
 
 
 def _split(reference: str) -> tuple[list[str], str | None] | None:

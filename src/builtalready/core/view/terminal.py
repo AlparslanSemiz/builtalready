@@ -5,7 +5,6 @@ and its use, last release and packages; then only what applies: warnings, the ju
 your registry's status, an address other than `https://github.com/<name>`. Only descriptions are
 cut; long texts wrap, names and addresses stay whole. The caller gives width and colour."""
 
-import re
 import unicodedata
 from collections.abc import Mapping
 from typing import NamedTuple
@@ -26,19 +25,16 @@ from builtalready.core.result import (
     model_answered,
     reasons_of,
 )
-from builtalready.core.safe_text import sanitize
+from builtalready.core.safe_text import plain, sanitize
 from builtalready.core.view import brief, render
 
 INDENT = "    "
 # the columns of the table that the list shows too (`_key_facts`, `_more`)
 LISTED = {"stars", "last_push", "last_release", "license", "usage"}
-LONG_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+")
-FEW_DIGITS = 10  # below it one decimal: 3.6M, 44M
 IN_FULL = 5  # rows with everything; the later ones in two lines
 NARROW = 60  # columns: below this, line 1 of a candidate is split
 NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
 BOLD, YELLOW = "1", "33"  # ANSI codes
-ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `safe_text.free_text` and `cell` add
 GROUPS = {  # `match` of the relevance check; it does not look at every candidate
     "yes": "Does the job, by its name and description:",
     "part": "Does a part of it:",
@@ -114,11 +110,6 @@ def _paint(text: str, code: str, screen: Screen) -> str:
     return f"\x1b[{code}m{text}\x1b[0m" if screen.colour else text
 
 
-def _plain(markdown: str) -> str:
-    """Take the Markdown escapes out of a line that the table uses too."""
-    return ESCAPED.sub(r"\1", markdown)
-
-
 def _address(item: Mapping[str, object]) -> str:
     """The address, unless the name already says it."""
     return "" if item["url"] == f"https://github.com/{item['name']}" else sanitize(item["url"])
@@ -138,24 +129,11 @@ def _key_facts(candidate: Candidate) -> str:
     return sanitize(" · ".join(map(str, facts)))
 
 
-def short_numbers(text: str) -> str:
-    """ "3,559,974/month" as "3.6M/month": a list is compared, not added up."""
-    return LONG_NUMBER.sub(lambda found: _short_number(int(found[0].replace(",", ""))), text)
-
-
-def _short_number(number: int) -> str:
-    for size, letter in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "k")):
-        if number >= size:
-            value = number / size
-            return f"{value:.1f}{letter}" if value < FEW_DIGITS else f"{value:.0f}{letter}"
-    return str(number)
-
-
 def _usage(candidate: Candidate) -> str:
     """Downloads, dependents and lists; empty when nothing is known."""
     usage = sanitize(render.metric(candidate, "usage"))
     usage = brief.NO_DEPENDENTS.sub("", usage)
-    return "" if usage == "?" else short_numbers(usage.removeprefix("? · "))
+    return "" if usage == "?" else render.short_numbers(usage.removeprefix("? · "))
 
 
 def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
@@ -163,7 +141,7 @@ def _more(candidate: Candidate, facts: list[str], packages: list[str], width: in
     release = candidate.get("last_release", "?")
     released = "" if release == "?" else f"released {release}"
     use = sanitize(" · ".join(filter(None, [_usage(candidate), released, *facts])))
-    install = _plain(" · ".join(packages))
+    install = plain(" · ".join(packages))
     return [row for line in (use, install) if line for row in _wrap(line, width, INDENT)]
 
 
@@ -185,7 +163,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     else:
         rows[0] += " " * gap + facts
     description = " ".join(sanitize(candidate.get("description") or "?").split())
-    description = "description ?" if description in {"", "?"} else description
+    description = "no description" if description in {"", "?"} else description
     rows += _shortened(description, width)
     more, warnings = quality.split_notes(candidate)
     names = ownership.plain_names(candidate)
@@ -256,11 +234,11 @@ def _above(result: Result, width: int) -> list[str]:
         rows += _wrap(sanitize(line), width)
     for line in summary_lines(result["judge"]) if "judge" in result else []:
         mark = "- " if line.startswith("- ") else ""
-        rows += _wrap(sanitize(_plain(line.removeprefix(mark))), width, mark=mark)
+        rows += _wrap(sanitize(plain(line.removeprefix(mark))), width, mark=mark)
     rows += _start(result, width) if "judge" in result else []
     for line in filter(None, render.evidence_lines(result)):
         mark = "- " if line.startswith("- ") else ""
-        rows += _wrap(_plain(line.removeprefix(mark)), width, mark=mark)
+        rows += _wrap(plain(line.removeprefix(mark)), width, mark=mark)
     return [*rows, ""]
 
 
@@ -272,7 +250,9 @@ def _start(result: Result, width: int) -> list[str]:
     rows = []
     for line in lines:
         mark = "- " if line.startswith("- ") else ""
-        rows += _wrap(short_numbers(sanitize(_plain(line.removeprefix(mark)))), width, mark=mark)
+        rows += _wrap(
+            render.short_numbers(sanitize(plain(line.removeprefix(mark)))), width, mark=mark
+        )
     return rows
 
 
@@ -321,7 +301,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
         eliminated_line(result) if "judge" in result else "",
         coverage_line(result["judge"]) if "judge" in result else "",
         "" if is_known else result.get("model"),
-        _plain(render.readers_line(families)) if families else "",
+        plain(render.readers_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
