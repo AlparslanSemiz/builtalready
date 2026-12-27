@@ -6,7 +6,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.result import Result, reasons_of
-from builtalready.core.safe_text import free_text, sanitize
+from builtalready.core.safe_text import sanitize
 from builtalready.core.view import brief, render
 from builtalready.core.wording import counted
 
@@ -44,7 +44,7 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
 
 def _description(row: Candidate) -> str:
     """Its own words, marked as such: a reader may be an agent."""
-    said = free_text(str(row.get("description") or ""))
+    said = " ".join(sanitize(str(row.get("description") or "")).split())
     return f'says of itself: "{said}"' if said else "no description"
 
 
@@ -60,7 +60,11 @@ def _summary(row: Candidate, today: date) -> str:
     last = quality.last_date(row)
     days = (today - last).days if last else None
     words = [
-        "activity unknown"
+        "only maintained, the project says"
+        if row.get("in_maintenance")
+        else "given up by the project"
+        if quality.is_given_up(row)
+        else "activity unknown"
         if days is None
         else "active"
         if days <= ACTIVE

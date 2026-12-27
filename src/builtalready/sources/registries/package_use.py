@@ -74,7 +74,7 @@ def _drop_side_package(row: Candidate) -> None:
     if package["name"].lower() == repo != counted and row.get("ecosystem") == package["manager"]:
         row["monthly_downloads"] = row["dependents"] = None
         row.pop("total_downloads", None)
-        row["last_release"] = row.get("github_release") or "?"
+        row["last_release"] = "?"  # GitHub's own can be years old too: many stop to write them
 
 
 def _is_counted(row: Candidate, package: Package) -> bool:

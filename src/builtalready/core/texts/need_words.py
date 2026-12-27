@@ -16,7 +16,9 @@ GENERAL = frozenset(
      "framework", "module", "program", "software", "application", "simple", "small", "fast",
      "light", "lightweight", "modern", "good", "best", "open", "source", "free", "easy", "python",
      "javascript", "typescript", "react", "angular", "svelte", "rust", "golang", "java", "kotlin",
-     "swift", "ruby", "node", "nodejs", "project", "website", "existing", "make", "makes"}
+     "swift", "ruby", "node", "nodejs", "project", "website", "existing", "make", "makes",
+     "side", "server", "client", "generation", "based", "support", "system", "service",
+     "using", "work", "works", "working", "handle", "handling", "accessible", "browser"}
 )  # fmt: skip
 LINE_MIN, LINE_MAX = 12, 220  # characters of a line that is quoted
 LINES = 400  # of the README
@@ -57,7 +59,8 @@ def find(need: str, about: str, readme: str) -> Named:
     if best:
         return Named(best, [])
     absent = _missing(open_ones, readme)
-    return Named("", absent if len(absent) * 2 >= len(wanted) else [])
+    is_most = len(absent) * 2 >= len(wanted) and (len(absent) > 1 or len(wanted) == 1)
+    return Named("", absent if is_most else [])  # one word alone may only be worded otherwise
 
 
 def _missing(wanted: list[str], text: str) -> list[str]:

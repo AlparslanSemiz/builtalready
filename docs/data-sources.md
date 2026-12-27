@@ -25,8 +25,8 @@ builtalready reads public interfaces without keys and respects their limits. It 
 ## Addresses
 
 Every address in the code, when it is asked, and what is sent. A test compares this table with the code. Not in it: the
-curated lists (`src/builtalready/data/hubs.toml`), sites of candidates that a deep search reads, and what `gh` and the model
-programs contact themselves.
+curated lists (`src/builtalready/data/hubs.toml`), sites of candidates that a deep search reads, and what `gh`, the model
+programs and DuckDB (its extension site, only in `build-repositories`) contact themselves.
 
 | Address | When | What is sent |
 |---|---|---|

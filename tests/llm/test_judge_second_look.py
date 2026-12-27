@@ -168,6 +168,7 @@ def test_second_look_asks_a_fit_candidate_about_unknown_exclusions(with_model, m
     """The first look sees only the README's start; an exclusion at the end would leave the
     candidate "fit" and first. The second look finds the violation and eliminates it."""
     last = "# x\nA markdown linter.\n\n" + "filler text. " * 300 + "\n\nIt uses Node.js runtime."
+    monkeypatch.setattr(judging, "CONDITIONS_README", 0)  # the first look reads only the start
     monkeypatch.setattr(one_query.remote_search, "read_github", lambda path, *a, **k: last)
 
     def ask(prompt):
@@ -195,6 +196,7 @@ def test_second_look_brings_back_a_known_tool_with_short_readme_in_chunks(with_m
     README; ten candidates make two chunks; a failing chunk is asked once more and does not drop
     the other."""
     last = "# x\nWelcome.\n\n" + "filler text. " * 300 + "\n\nIt is a markdown linter for everyone."
+    monkeypatch.setattr(judging, "CONDITIONS_README", 0)  # the first look reads only the start
     monkeypatch.setattr(one_query.remote_search, "read_github", lambda path, *a, **k: last)
     s = result()
     s["candidates"] = [

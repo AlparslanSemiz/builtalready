@@ -9,6 +9,7 @@ import pytest
 
 from builtalready.core.failures import Side
 from builtalready.core.install import brew_search
+from builtalready.core.judgment import summary
 from builtalready.core.view import render, terminal
 from builtalready.sources.local import needs
 from tests import factories
@@ -59,7 +60,7 @@ Query: retry http requests
 
  1  hynek/stamina  ★ 1,482 · MIT · pushed 2026-12-14
     Production-grade retries
-    7,048,593/month · 4 dependents · 2 lists · released 2026-11-02
+    7.0M/month · 4 dependents · 2 lists · released 2026-11-02
     stamina (pypi, its own manifest)
  2  tool           stars ? · license unclear · push ?
     description ?
@@ -72,8 +73,7 @@ Named by the model, not among the candidates (not checked; look one up: builtalr
 
 Unavailable: npm (HTTP 502)
 ?: not checked, or the source does not say
-Data: OSSInsight (ODC-BY), awesome.ecosyste.ms and Stack Exchange (CC BY-SA 4.0), tldr-pages (CC BY
-4.0), Debian, GitHub; details and licenses: --table"""
+Data: OSSInsight, ecosyste.ms, Stack Exchange, tldr-pages, Debian, GitHub (see --table)"""
     )
 
 
@@ -230,3 +230,22 @@ def test_a_long_description_gets_a_second_line_and_no_third():
         len(rows) == 2 and rows[1].endswith("…") and all(terminal.cells(row) <= 40 for row in rows)
     )
     assert terminal._shortened("short", 40) == [terminal.INDENT + "short"]
+
+
+@pytest.mark.parametrize(
+    ("text", "short"),
+    [("3,559,974/month · 1,259 dependents", "3.6M/month · 1.3k dependents"), ("999", "999")],
+)
+def test_long_numbers_are_short_in_the_list(text, short):
+    assert terminal.short_numbers(text) == short
+
+
+def test_the_end_says_which_model_read_the_need_and_why_a_tool_is_gone():
+    families = {"suggestion": "claude", "judge": "claude", "failed": {"search": "codex: limit"}}
+    assert render.readers_line(families) == (
+        "Your need was read by the model claude (--no-model: by none). "
+        "Without an answer: codex: limit"
+    )
+    assert render.readers_line({}) == ""
+    rows = [candidate(judge="eliminated: needs MongoDB"), candidate("o/b", judge="fit: ok")]
+    assert summary.eliminated_line(result(*rows)) == "Eliminated: o/a (needs MongoDB)"

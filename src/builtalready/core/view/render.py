@@ -16,7 +16,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
-from builtalready.core.judgment.summary import coverage_line, summary_lines
+from builtalready.core.judgment.summary import coverage_line, eliminated_line, summary_lines
 from builtalready.core.need import defaults, query_conditions
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
@@ -120,7 +120,13 @@ def no_whole_line(result: Result) -> str:
     """Return the line that says that no candidate does the whole job, else "". After the relevance
     check only: a judge has its verdict."""
     matches = {candidate["match"] for candidate in result["candidates"] if "match" in candidate}
-    return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
+    if not matches or "judge" in result:
+        return ""
+    whole = [row for row in result["candidates"] if row.get("match") == "yes"]
+    if whole and all(row.get("license") == "none" for row in whole):
+        names = ", ".join(row["name"] for row in whole[:3])
+        return f"Only tools without a license do the whole job, so nobody may reuse them: {names}."
+    return "" if whole else NO_WHOLE
 
 
 def is_well_known(row: Candidate) -> bool:
@@ -307,6 +313,18 @@ def models_line(families: Models) -> str:
     return cell(row)
 
 
+def readers_line(families: Models) -> str:
+    """Which model families read the need, and why others did not answer; the steps are for the
+    table."""
+    read = dict.fromkeys(str(families[step]) for step, _ in STEPS if step in families)
+    who = ", ".join(name for name in read if name != "-")
+    said = f"Your need was read by the model {who} (--no-model: by none). " if who else ""
+    failed = families.get("failed") or {}
+    reasons = dict.fromkeys(part for said in failed.values() for part in str(said).split("; "))
+    said += f"Without an answer: {'; '.join(reasons)}" if reasons else ""
+    return cell(said.strip())
+
+
 def evidence_lines(result: Result) -> list[str]:
     """Return the quotes behind the verdict on the first judged candidate."""
     name = ((result.get("judge") or {}).get("details") or {}).get("candidate")
@@ -332,7 +350,8 @@ def table(
     rows += ownership.lines(candidates)
     rows += _candidate_rows(candidates, "judge" in result)
     rows += _after_table(result, len(candidates))
-    rows += ["", coverage_line(result["judge"])] if "judge" in result else []
+    if "judge" in result:
+        rows += ["", *filter(None, (eliminated_line(result), coverage_line(result["judge"])))]
     web = [f"\n{table_section(result['web'])}"] if "web" in result else []  # web candidates
     return "\n".join(rows + _footer(result, attributions) + web)
 

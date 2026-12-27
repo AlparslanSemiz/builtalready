@@ -77,6 +77,17 @@ UNPUBLISHED = re.compile(
     rf"|\bno\s+(?:official\s+)?{ANY_REGISTRY}\s+(?:package|release)|\bno\s+(?:official\s+)?(?:package|release)\s+(?:yet\s+)?on\s+{ANY_REGISTRY}",
     re.IGNORECASE,
 )
+# next to the name of a registry these words leave no doubt; "an unofficial client" is not one
+HELD = re.compile(
+    r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+else|strangers?"
+    r"|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
+    r"|(?:has|have)\s+no\s+(?:official\s+)?(?:package|release)\b|nothing\s+to\s+do\s+with)",
+    re.IGNORECASE,
+)
+PLACE = re.compile(  # the registry as a place, not `npm install` or `cargo build`
+    r"\b(?:pypi|npmjs\S*|on\s+npm|npm\s+package|crates\.io|rubygems|nuget|packagist|hex\.pm|pub\.dev)\b",
+    re.IGNORECASE,
+)
 PACKAGE = re.compile(rf"\bpackages?\b|\bcop(?:y|ies)\b|{ANY_REGISTRY}", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?][)*_\"'`]*(?=\s)|\n\s*(?:\n|[-*+#|>]|\d+\.|```|~~~)")
 # "adapted from github.com/a/b (not on npm)" speaks of the other project
@@ -108,7 +119,8 @@ def _warnings(readme: str) -> list[str]:
     found, before = [], ""
     for sentence in SENTENCE_END.split(SCRIPT.sub(" ", readme)):
         speaks_of_other = OTHER_PROJECT.search(sentence) or VERSION.search(sentence)
-        if UNPUBLISHED.search(sentence) and not speaks_of_other:
+        is_held = HELD.search(sentence) and PLACE.search(sentence)
+        if (UNPUBLISHED.search(sentence) or is_held) and not speaks_of_other:
             found.append(sentence)
         elif STRANGE.search(sentence):
             said = sentence if PACKAGE.search(sentence) else f"{before} {sentence}"

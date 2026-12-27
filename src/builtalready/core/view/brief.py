@@ -65,6 +65,8 @@ def start(result: Result) -> Start | None:
         helpful.sort(key=lambda row: not str(row.get("judge")).startswith("fit"))  # stable
     if chosen is None or chosen.get("archived"):
         return None
+    if judge is None and chosen.get("license") == "none":
+        return None  # `render.no_whole_line` says why
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
     return _of(chosen, points, [row["name"] for row in others])

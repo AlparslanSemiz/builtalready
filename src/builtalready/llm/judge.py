@@ -14,7 +14,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.judgment import judging, open_points, services, verdict
+from builtalready.core.judgment import evidence, judging, open_points, services, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
@@ -58,7 +58,7 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
     screened = relevance.screen(result, candidates) if deep else candidates
     pool = judging.numbered(screened)
     progress.progress(f"reading: READMEs of {len(screened)} candidates")
-    unreadable = read_readmes(screened, deep)
+    unreadable = read_readmes(screened, conditions if deep else None)
     progress.progress(f"judging: {len(pool)} candidates")
     try:
         judge, model, family_note = _ask(result, conditions, pool, ask)
@@ -239,9 +239,13 @@ def _add_admitted(
             found.append(candidate["name"])
 
 
-def read_readmes(candidates: list[Candidate], deep: bool = False) -> int:
+def read_readmes(
+    candidates: list[Candidate], deep_conditions: list[spec_rules.Condition] | None = None
+) -> int:
     """Read the README intro (`judge_readme`, at most `judging.README_MAX` characters) and the
     README's own limitation sentences (`judging.limitations`) of the pool's repos, concurrently.
+    In a deep search the paragraphs that name the words of a condition come too: "not proven" about
+    a thing that the README states further down sent the reader away from a good tool.
     Short READMEs get extra evidence (`extra_evidence`; also the home page in a deep search).
     A missing README (404) is not a gap; return the count of other errors (for coverage)."""
     missing = [
@@ -254,16 +258,22 @@ def read_readmes(candidates: list[Candidate], deep: bool = False) -> int:
         functools.partial(remote_search.read_github, f"repos/{candidate['name']}/readme", raw=True)
         for candidate in missing
     ]
+    conditions = deep_conditions or []
+    terms = {word for entry in conditions for word in evidence.meaningful(entry["text"])}
     unreadable = 0
     futures = concurrency.run_concurrently(reads, "reading")
     for candidate, future in zip(missing, futures, strict=True):
         try:
             text = future.result()
             intro, limit = readme_intro(text, judging.README_MAX), judging.limitations(text)
+            if terms:
+                most, start = judging.CONDITIONS_README, judging.README_MAX
+                intro = judging.focused_text(text, terms, most, start) or intro
+                candidate["readme_max"] = most
             candidate["judge_readme"] = (
                 f"{intro} {limit}" if limit and limit not in intro else intro
             )
         except errors.ERRORS as error:
             unreadable += not enrich.is_not_found(error)
-    extra_evidence.add(candidates, page=deep)
+    extra_evidence.add(candidates, page=deep_conditions is not None)
     return unreadable

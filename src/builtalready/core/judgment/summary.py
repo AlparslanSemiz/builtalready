@@ -1,8 +1,11 @@
 """The verdict as the lines above the list (pure). `verdict` decides; this only words it."""
 
 from builtalready.core.output_types import Coverage, Details, Judge, Label
-from builtalready.core.safe_text import cell
+from builtalready.core.result import Result
+from builtalready.core.safe_text import cell, free_text
 from builtalready.core.wording import counted
+
+NAMED = 5  # eliminated tools that the output names
 
 
 def summary_lines(judge: Judge) -> list[str]:
@@ -88,6 +91,18 @@ def _verify_head(detail: Details | None) -> str:
         f"CANDIDATE FOUND, VERIFY: {detail['candidate']}: "
         f"{', '.join(detail['verify'])}{full_note}{neglected}"
     )
+
+
+def eliminated_line(result: Result) -> str:
+    """The tools that break a condition, with the judge's reason: a known one that is missing from
+    the list would look as if nobody had found it."""
+    said = [
+        f"{row['name']} ({free_text(str(row.get('judge')).partition(': ')[2])})"
+        for row in result["candidates"]
+        if str(row.get("judge") or "").startswith("eliminated")
+    ]
+    more = f", and {len(said) - NAMED} more" if len(said) > NAMED else ""
+    return f"Eliminated: {'; '.join(said[:NAMED])}{more}" if said else ""
 
 
 def _coverage_text(judge: Judge) -> str:
