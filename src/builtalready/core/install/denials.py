@@ -118,7 +118,9 @@ PACKAGE = re.compile(rf"\bpackages?\b|\bcop(?:y|ies)\b|{ANY_REGISTRY}", re.IGNOR
 SENTENCE_END = re.compile(r"[.!?][)*_\"'`]*(?=\s)|\n\s*(?:\n|[-*+#|>]|\d+\.|```|~~~)")
 # "adapted from github.com/a/b (not on npm)" speaks of the other project
 OTHER_PROJECT = re.compile(
-    r"\b(?:adapted|taken|borrowed|copied|forked|ported|derived|based|inspired)\s[^.]{0,200}github\.com/",
+    r"\b(?:adapted|taken|borrowed|copied|forked|ported|derived|based|inspired)\s[^.]{0,200}github\.com/"
+    # "First install Detectron2 separately as it is not distributed via PyPI"
+    r"|\binstall\s+\S+\s+(?:separately|yourself|manually|first)\b",
     re.IGNORECASE,
 )
 # `npm run test:edge` starts a script and names no package; "9.0.0-beta.0 is not on npm yet"

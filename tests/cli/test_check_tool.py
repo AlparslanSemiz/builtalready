@@ -83,12 +83,12 @@ def test_a_fork_and_a_new_name_are_said_first(github, monkeypatch, capsys):
 @pytest.mark.parametrize(
     ("given", "expected"),
     [
-        ("https://github.com/o/a/issues?q=1", "o/a"),
-        ("git@github.com:o/a.git", "o/a"),
-        ("https://www.npmjs.com/package/@s/a/v/1.0.0", "@s/a"),
-        ("https://pypi.org/project/a/", "a"),
-        ("npm:a", "a"),
-        ("a/b/c", "a/b/c"),
+        ("https://github.com/o/a/issues?q=1", ("", "o/a")),
+        ("git@github.com:o/a.git", ("", "o/a")),
+        ("https://www.npmjs.com/package/@s/a/v/1.0.0", ("npm", "@s/a")),
+        ("https://pypi.org/project/a/", ("PyPI", "a")),
+        ("npm:a", ("npm", "a")),
+        ("a/b/c", ("", "a/b/c")),
     ],
 )
 def test_any_address_at_hand_is_read(given, expected):
@@ -125,3 +125,31 @@ def test_without_a_model_no_page_is_read_for_the_conditions(github, monkeypatch,
         check_tool.main(["o/tool", "--must", "works without a database"])
     assert stop.value.code == 3 and read == []
     assert "BUILTALREADY_NO_MODEL" in capsys.readouterr().out
+
+
+def test_a_named_registry_is_asked_and_no_repository_of_the_same_name(monkeypatch, capsys):
+    """npm:react-dom was read as hot-loader/react-dom, with its command."""
+    found = {"f/react": "the source of the npm package", "p/x": "the source of the PyPI package"}
+    monkeypatch.setattr(check_tool, "_repos_called", lambda _: ["hot/react-dom"])
+    monkeypatch.setattr(check_tool.named, "repositories_of", lambda _: dict(found))
+    read = check_tool._arguments(["npm:react-dom"])
+    assert (read.name, read.package) == ("f/react", "react-dom")
+    assert check_tool._arguments(["https://pypi.org/project/react-dom"]).name == "p/x"
+    bare = check_tool._arguments(["react-dom"])
+    assert (bare.name, bare.package) == ("hot/react-dom", "react-dom")
+    assert "f/react is the source of the npm package react-dom" in bare.read_as
+    found.clear()
+    alone = check_tool._arguments(["react-dom"])
+    assert (alone.package, alone.read_as) == (
+        "",
+        "react-dom is read as hot/react-dom (a well-known repository)",
+    )
+    capsys.readouterr()
+
+
+def test_the_json_says_which_repository_a_name_was_read_as(github, monkeypatch, capsys):
+    monkeypatch.setattr(check_tool, "_repos_called", lambda _: ["o/tool"])
+    monkeypatch.setattr(check_tool.named, "repositories_of", lambda _: {})
+    check_tool.main(["tool", "--json"])
+    hints = json.loads(capsys.readouterr().out)["hints"]
+    assert hints[0].startswith("tool is read as o/tool")

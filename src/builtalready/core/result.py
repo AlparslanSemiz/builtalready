@@ -76,6 +76,7 @@ class Findings(TypedDict):
     unresolved_names: NotRequired[list[str]]  # model names that no candidate stands for
     extra_incomplete: NotRequired[list[str]]  # reasons for incompleteness that steps added
     only_one: NotRequired[bool]  # `builtalready check`: one tool, nothing to compare
+    read_as: NotRequired[str]  # `check` with a package or a bare name: which repository was read
     conditions_checked: NotRequired[bool]  # False: the need states conditions nobody checked
     incomplete: NotRequired[bool]
     incomplete_reasons: NotRequired[list[str]]

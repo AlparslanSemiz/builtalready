@@ -30,9 +30,7 @@ def is_new_and_unknown(first: Candidate, others: list[Candidate]) -> bool:
 def is_obscure(first: Candidate, others: list[Candidate]) -> bool:
     """Does hardly anybody use it, while another tool whose texts name the whole need is used far
     more? A limiter with 53 stars stood before `limits`, 40 million downloads a month."""
-    stars, uses = first.get("stars"), first.get("monthly_downloads") or 0
-    is_known = not isinstance(stars, int) or stars >= OBSCURE_STARS or uses >= OBSCURE_USES
-    return not is_known and any(
+    return _is_little_known(first) and any(
         _is_known_better(row, first) and not row.get("not_named") for row in others[:SHOWN]
     )
 
@@ -100,3 +98,26 @@ def _far_less_known(first: Candidate, others: list[Candidate]) -> list[str]:
     if most < max(KNOWN, stars * LESS_KNOWN):
         return []
     return [f"far less known than {name} ({most:,} stars): does it do more than that one?"]
+
+
+def better_known_parts(first: Candidate, rows: list[Candidate]) -> list[str]:
+    """A line if hardly anybody uses the first tool, while far better known ones do a part of the
+    job: a program with 43 stars, last released in 2020, stood alone before tabula and camelot."""
+    if not _is_little_known(first):
+        return []
+    least = max(KNOWN, int(first.get("stars") or 0) * LESS_KNOWN)
+    known = [
+        row["name"]
+        for row in rows[:SHOWN]
+        if row.get("match") == "part"
+        and not row.get("archived")
+        and isinstance(stars := row.get("stars"), int)
+        and stars >= least
+    ]
+    names = " and ".join(known[:2])
+    return [f"hardly known; far better known for a part of the job: {names}"] if known else []
+
+
+def _is_little_known(row: Candidate) -> bool:
+    stars, uses = row.get("stars"), row.get("monthly_downloads") or 0
+    return isinstance(stars, int) and stars < OBSCURE_STARS and uses < OBSCURE_USES

@@ -36,6 +36,8 @@ def main(argv: Sequence[str]) -> None:
         result = _look(args.name)
         if args.package:
             result["candidates"][0]["asked_package"] = args.package
+        if args.read_as:
+            result["read_as"] = args.read_as
         _add_facts(result)  # first: the judge asks whether it is a library
         if args.must or args.must_not:
             _prove(result, args)
@@ -70,10 +72,10 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true", help="the result as JSON")
     args = parser.parse_args(argv)
     config.refuse_private([args.name, *(args.must or []), *(args.must_not or [])])
-    given = _name_in(args.name)
-    args.package = ""
-    if not is_repo(given):
-        args.name, args.package = _repository_of(given, parser)
+    registry, given = _name_in(args.name)
+    args.package = args.read_as = ""
+    if registry or not is_repo(given):
+        args.name, args.package, args.read_as = _repository_of(given, registry, parser)
     else:
         args.name = given
     return args
@@ -87,40 +89,56 @@ ON_REGISTRY = re.compile(
 )
 
 
-def _name_in(text: str) -> str:
-    """The repository or the package in what somebody has at hand: a name or an address."""
+def _name_in(text: str) -> tuple[str, str]:
+    """(registry, name) in what somebody has at hand, a name or an address: "npm" or "PyPI" if it
+    says so, else "" for a repository or a bare name."""
     text = re.split(r"[?#]", text.strip())[0].strip("/")
-    is_package = ON_REGISTRY.match(text) is not None
-    is_address = is_package or ON_GITHUB.match(text) is not None
+    package = ON_REGISTRY.match(text)
+    registry = "" if not package else "PyPI" if "pypi" in package[0] else "npm"
+    is_address = bool(registry) or ON_GITHUB.match(text) is not None
     text = ON_REGISTRY.sub("", ON_GITHUB.sub("", text)).removesuffix(".git")
     if not is_address:
-        return text
-    parts = 1 if is_package and not text.startswith("@") else 2
-    return "/".join(text.split("/")[:parts])
+        return "", text
+    parts = 1 if registry and not text.startswith("@") else 2
+    return registry, "/".join(text.split("/")[:parts])
 
 
-def _repository_of(name: str, parser: argparse.ArgumentParser) -> tuple[str, str]:
-    """The repository of a bare name: the one well-known repository called so, else the one that
-    the npm or PyPI package of this name gives as its source, then with the name of the package.
-    Says which one was read."""
-    known = [] if name.startswith("@") else _repos_called(name)
+def _repository_of(
+    name: str, registry: str, parser: argparse.ArgumentParser
+) -> tuple[str, str, str]:
+    """(repository, package, how the name was read). A bare name is the one well-known repository
+    called so, else the source that the npm or PyPI package of this name gives; with a registry
+    only the package counts. If a package of the name belongs to another project, the answer says
+    so, and the name counts as the package: no other package gets a command."""
+    known = [] if registry or name.startswith("@") else _repos_called(name)
     is_bare = "/" not in name or name.startswith("@")
     if not is_bare:  # "acme:tools/bat" is no other project with the same last word
         found: dict[str, str] = {}
     elif len(known) == 1:
         found = {known[0]: "a well-known repository"}
     else:
-        found = {} if known else named.repositories_of(name)
+        found = {} if known else _sources(name, registry)
     if len(found) == 1:
         repo, reason = next(iter(found.items()))
-        print(f"builtalready check: {name} is read as {repo} ({reason})", file=sys.stderr)
-        return repo, name if repo not in known else ""
+        others = _sources(name, "") if known else {}
+        others = {one: why for one, why in others.items() if one.lower() != repo.lower()}
+        said = f"{name} is read as {repo} ({reason})"
+        said += "".join(f"; {one} is {why} {name}" for one, why in others.items())
+        print(f"builtalready check: {said}", file=sys.stderr)
+        return repo, name if others or not known else "", said
     said = [*known, *(f"{repo} ({reason})" for repo, reason in found.items())]
     hint = f"; did you mean {' or '.join(said)}?" if said else ""
     return parser.error(
         f"give the repository as owner/name, for example: sharkdp/bat{hint}; to look a name up: "
         f"builtalready {name}"
     )
+
+
+def _sources(name: str, registry: str) -> dict[str, str]:
+    """The repositories that the packages of this name give as their source, each with the
+    registry that says so; only of the given registry if there is one."""
+    found = named.repositories_of(name)
+    return {repo: reason for repo, reason in found.items() if registry in reason}
 
 
 def _repos_called(name: str) -> list[str]:

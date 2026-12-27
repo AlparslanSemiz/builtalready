@@ -49,7 +49,7 @@ class Stated(NamedTuple):
 
     ecosystem: Manager
     name: str
-    source: Literal["manifest", "readme"]
+    source: Literal["manifest", "readme", "attestation"]  # the last: only a signed origin
 
 
 def normal(ecosystem: str, name: str) -> str:

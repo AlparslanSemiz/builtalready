@@ -201,6 +201,7 @@ def not_asked_line(result: Result) -> str:
 def hints(result: Result) -> list[str]:
     """Return what the reader should know before the list."""
     lines = (
+        sanitize(result.get("read_as", "")),
         no_catalog_line(result),
         no_model_line(result),
         not_asked_line(result),
@@ -244,12 +245,18 @@ def _row(candidate: Candidate, judged: bool, checked: bool) -> str:
         *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
         free_text(short_description(candidate)),
         *(cell(metric(candidate, field)) for field in METRIC_COLUMNS),
-        cell(candidate.get("quality_notes", "")),
+        cell(
+            ", ".join(filter(None, [_fork(candidate), str(candidate.get("quality_notes") or "")]))
+        ),
         free_text(", ".join(candidate["sources"])),
         free_text(candidate.get("in_registry", "")),  # a note of the project's files
         *([free_text(candidate.get("judge", ""))] if judged else []),
     )
     return "| " + " | ".join(values) + " |"
+
+
+def _fork(candidate: Candidate) -> str:
+    return f"fork of {parent}" if (parent := candidate.get("fork_of")) else ""
 
 
 def _link(name: str, link: str) -> str:

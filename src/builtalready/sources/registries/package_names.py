@@ -331,6 +331,8 @@ def _confirmed(
     unread: set[str] = set()  # the next name there may be a side package (`tool-eslint-plugin`)
     asked = candidate.get("asked_package", "").lower()
     names = ownership.stated(manifests, readme, repo)
+    if asked and asked not in {item.name.lower() for item in names}:
+        names += [Stated("npm", asked, "attestation"), Stated("pypi", asked, "attestation")]
     for item in sorted(names, key=lambda item: item.name.lower() != asked):
         if item.ecosystem in confirmed or item.ecosystem in unread:
             continue
@@ -338,6 +340,8 @@ def _confirmed(
         record = reads.record(item.ecosystem, item.name)
         is_module = ownership.is_module_of(item, repo)
         origin = is_module or package_claims.names_repository(record, repo, reads)
+        if item.source == "attestation" and not origin:  # react-dom: no text of react names it
+            continue
         if origin is not None:
             if not origin and denials.warns_of_copies(readme, item.ecosystem):
                 candidate["copy_warning"] = True  # it may be the copy that the README speaks of

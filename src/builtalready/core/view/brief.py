@@ -49,6 +49,7 @@ UNNAMED = (
     "so look at its registry page first"
 )
 ASKED_OLD = "you asked for the package {}: its last release was on {}, the project has moved on"
+OTHER_PACKAGE = "no command here: the packages of this project have other names than you asked for"
 NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
 ELSEWHERE = {"npm", "pypi", "cargo", "nuget"}  # registries that also carry programs for Windows
@@ -238,12 +239,17 @@ def _by_description(result: Result, helpful: list[Candidate]) -> Points:
     unchecked = render.unchecked_line(result)
     why = [f"{'may do' if unchecked else 'does'} the job, going by its name and description"]
     check = compared.doubts(helpful)
+    check += compared.better_known_parts(helpful[0], result["candidates"]) if helpful else []
     first = helpful[0] if helpful else {}
     if line := first.get("readme_line"):
         more = "" if line.rstrip('*_`"').endswith((".", "!", "?")) else " …"  # cut by the README
         why.append(f'its README says: "{free_text(line)}{more}"')
     if absent := first.get("not_named"):
         check.append(f"not mentioned in its description or README: {', '.join(absent)}")
+    elif absent := first.get("unsaid"):
+        check.append(
+            f"its description and README do not say: {', '.join(absent)}; most of the others do"
+        )
     return why, check + ([f"nobody checked {render.unchecked(result)}"] if unchecked else [])
 
 
@@ -334,15 +340,14 @@ def use(row: Candidate) -> str:
 
 def install(row: Candidate) -> tuple[str, str]:
     """(the command, what is in doubt about it), each empty if there is none."""
-    if against := _breaks(row):
+    if against := _breaks(row) or _gone(row):
         return "", against
-    if home := row.get("new_home"):
-        return "", MOVED.format(home)
-    if row.get("package_status") == "withdrawn":
-        return "", WITHDRAWN
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
     if not packages:
         return "", LEFT_BEHIND if row.get("packages") else NOT_FOUND
+    asked = row.get("asked_package", "").lower()
+    if asked and asked not in {one["name"].lower() for one in packages}:
+        return "", OTHER_PACKAGE
     if ON_WINDOWS and packages[0]["manager"].startswith("brew"):
         return _without_brew(packages, row)
     # the next one is of another registry: a client in Python for a service in Go
@@ -373,6 +378,12 @@ def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
     return "", NO_BREW + (UNSIGNED if is_doubtful else NAMED_TOO).format(
         named
     ) if named else NO_BREW
+
+
+def _gone(row: Candidate) -> str:
+    if home := row.get("new_home"):
+        return MOVED.format(home)
+    return WITHDRAWN if row.get("package_status") == "withdrawn" else ""
 
 
 def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
@@ -459,8 +470,9 @@ def _is_safe(package: Package, row: Candidate) -> bool:
         return True
     if package.get("signed") or package["confirmed_by"] == "attestation":
         return not _is_new(package, row)
-    if package["manager"] == "go":  # its path is an address of the project, no free name
-        return bool(package["confirmed_by"])
+    # the path is an address of the project, no free name, which proves the origin and no more
+    if package["manager"] == "go":
+        return bool(package["confirmed_by"]) and not _is_hardly_used(row)
     if _is_new(package, row):
         return False
     return package.get("much_used", False) and "first_published" in package  # its age is known
@@ -512,5 +524,8 @@ def named_in_need(result: Result) -> str:
         own = row["name"].rsplit("/", 1)[-1].lower()
         names = {own, own.removesuffix(".js"), f"{own}.js"}
         if names & words and row.get("match") in ("yes", "part") and render.is_well_known(row):
-            return f"You name {row['name']}: see first whether it does this itself."
+            return (
+                f"The need has the name of {row['name']} in it: if you use that, see first whether "
+                "it does this itself."
+            )
     return ""

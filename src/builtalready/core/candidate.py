@@ -107,6 +107,7 @@ class Candidate(TextRow):
     only_package: NotRequired[bool]  # internal: a registry row without a GitHub repository
     readme_line: NotRequired[str]  # internal: the README line that names the thing in the need
     main_package: NotRequired[str]  # internal: the one that the README calls the preferred one
+    unsaid: NotRequired[list[str]]  # internal: words of the need that only the others' texts have
     not_named: NotRequired[list[str]]  # internal: words of the need that its texts do not have
     continued_at: NotRequired[str]  # internal: the repository that its package names today
     windows_said: NotRequired[list[str]]  # internal: winget and Scoop commands of its README

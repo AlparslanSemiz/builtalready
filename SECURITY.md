@@ -13,21 +13,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.45.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.45.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.45.0-py3-none-any.whl
+gh release download v0.46.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.46.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.46.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.46.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.46.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.45.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.45.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.46.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.46.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.46.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.46.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.45.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.46.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -50,7 +50,7 @@ and `readme` mean that the repository names the package and the package names th
 that is still free; `established` means that a much used package has had the project's own name for years. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package (if it is
 less than 90 days old, only if the project is older and has 100 stars, or has 20,000 downloads a month: a hostile repository can sign too), one
 that Homebrew checked, or an unsigned one that is not new and that itself has many users (at least 10,000 downloads a month or 100,000 in total, and 20 dependent repositories; such numbers can be
-made, so read the name before you run the command). A Go module needs no such count: its path is the repository itself. If the README warns of copies or says that the
+made, so read the name before you run the command). A Go module needs no signature: its path is an address of the repository (or of its former owner, whom GitHub forwards), but the project needs 100 stars or 20,000 downloads a month. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 A release stops if a dependency has a known vulnerability. One exception is written into `release.yml`: CVE-2026-137940 in Pillow, which
@@ -103,6 +103,9 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
 
 Every address that the code requests is in the table "Addresses" of [docs/data-sources.md](docs/data-sources.md#addresses).
 
+The CLIs of Codex and Claude add to every question what they always add: the working folder (a new empty one below the
+temporary folder, whose path on Windows usually has your account name in it), the operating system and the shell.
+
 There is no telemetry, and `gh` is called with its own telemetry off (`GH_TELEMETRY=false`, unless you set it). The user agent
 is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG`, `USER`, the
 folders `CLAUDE_CONFIG_DIR` and `CODEX_HOME` the proxy variables and your switches against telemetry (`DO_NOT_TRACK`, `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`,
@@ -152,6 +155,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 
 - **before 0.39.0:** with `--no-model` and a condition option (`--must`, `--job` …), a name that the need excludes ("not Acme-internal")
   was still sent to GitHub, npm, crates.io and Hacker News, although the output showed it as excluded. Now every search passes one check.
+- **before 0.46.0:** `check` with the address or the name of a package could read a well-known repository of the same name and show its command:
+  `check npm:react-dom` answered with `npm install @hot-loader/react-dom`. The line that said so was not in the JSON.
 - **before 0.45.0:** a tool name that the need excludes in plain small letters ("not zod") stayed in the search words although this page said that the
   name of a well-known tool does not; the output said so. A name written as one ("not AcmeVault") was left out.
 - **only 0.44.0:** a command was shown for an unsigned package with a million downloads a month whose dependents nobody had counted. This page asks for both.
