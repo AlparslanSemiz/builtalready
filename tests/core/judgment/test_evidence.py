@@ -467,3 +467,15 @@ def test_no_longer_supported_breaks_every_wording_of_works_on(wish):
 def test_the_wordings_of_no_dependencies(wish, quote, proven):
     condition, check = {"kind": "must", "text": wish}, {"s": "met", "q": quote}
     assert evidence.directed(condition, check, evidence.text(f"A tool. {quote}."), "a") is proven
+
+
+def test_not_exactly_the_same_denies_nothing():
+    """qarmin/czkawka, 36,000 stars, stood 14th: the proof of the judge was refused twice."""
+    said = "Similar Images - Finds images which are not exactly the same (different resolution)."
+    job = [{"kind": "job", "text": "near-duplicate photo detection", "origin": "stated"}]
+    row = {"name": "o/x", "description": "", "judge_readme": said}
+    quote = "Finds images which are not exactly the same"
+    assert judging.proven(row, job, [{"c": 1, "s": "met", "q": quote}])[1] == "met"
+    refused = row | {"judge_readme": "It does not find images which are the same."}
+    check = {"c": 1, "s": "met", "q": "does not find images which are the same"}
+    assert judging.proven(refused, job, [check])[1] == "unknown"

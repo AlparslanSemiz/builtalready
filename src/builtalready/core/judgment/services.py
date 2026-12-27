@@ -12,6 +12,12 @@ COMPOSE: EvidenceSource = "compose file"
 BLOCK = re.compile(r"```[^\n`]*\n([^`]{1,20000})```")
 IMAGE = re.compile(r"^[ \t-]{0,40}image:[ \t]{0,20}[\"']?([^\s\"'#]{1,300})", re.MULTILINE)
 WORD = re.compile(r"[a-z][a-z0-9]+")
+FILE_DEFAULT = re.compile(
+    r"\b(?:by default|default (?:configuration|database|storage|backend)|defaults? to)\b[^.]{0,80}"
+    r"\b(?:sqlite|duckdb|in-memory|flat files?)\b"
+    r"|\bsqlite\b[^.]{0,40}\b(?:by default|is the default)\b",
+    re.IGNORECASE,
+)
 SHORT_NAMES = {"postgresql": "postgres", "mongodb": "mongo", "elastic": "elasticsearch"}
 
 
@@ -58,6 +64,12 @@ def open_exclusions(conditions: list[Condition], states: States) -> list[int]:
         if (condition["kind"], condition["origin"]) == ("must_not", "stated")
         and states[i] == "unknown"
     ]
+
+
+def has_other_default(readme: str) -> bool:
+    """Does the README say that it stores its data without a server unless told otherwise? Then an
+    example that starts PostgreSQL says little (healthchecks)."""
+    return FILE_DEFAULT.search(" ".join(re.sub(r"[*_`]", "", readme).split())) is not None
 
 
 def suspect(

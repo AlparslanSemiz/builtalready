@@ -621,7 +621,26 @@ def test_more_words_for_the_package_of_a_stranger(text):
     assert denials.warns_of_copies(f"# Widget\n\n{text}\n", "pypi")
 
 
-def test_a_million_downloads_say_enough_if_nobody_counted_the_dependents():
-    assert ownership.is_much_used({"monthly_downloads": 3_849_910, "dependents": None})
+def test_downloads_alone_never_say_enough():
+    """Downloads can be made by robots; SECURITY.md promises that dependents count too."""
+    assert not ownership.is_much_used({"monthly_downloads": 3_849_910, "dependents": None})
     assert not ownership.is_much_used({"monthly_downloads": 3_849_910, "dependents": 0})
-    assert not ownership.is_much_used({"monthly_downloads": 90_000, "dependents": None})
+    assert ownership.is_much_used({"monthly_downloads": 10_000, "dependents": 20})
+
+
+def test_the_package_that_was_asked_for_stands_first_and_alone():
+    """`check vite-imagetools` showed only imagetools-core, "may be one of several"."""
+    other = {"manager": "npm", "name": "imagetools-core", "confirmed_by": "readme"}
+    asked = {"manager": "npm", "name": "vite-imagetools", "confirmed_by": "readme"}
+    row = {
+        "asked_package": "Vite-Imagetools",
+        "packages": [other, asked | {"one_of_several": True}],
+    }
+    ownership.prefer_asked(row)
+    assert row["packages"] == [asked, other] and row["main_package"] == "vite-imagetools"
+    unproven = {
+        "asked_package": "x",
+        "packages": [other, asked | {"name": "x", "confirmed_by": None}],
+    }
+    ownership.prefer_asked(unproven)
+    assert unproven["packages"][0] == other and "main_package" not in unproven

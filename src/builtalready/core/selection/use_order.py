@@ -7,8 +7,8 @@ Registry searches bring in packages with a few stars whose small download counts
 and robots; the relevance check reads only names and descriptions, so they could stand between
 tools that thousands use. Measured on 207 recorded quick searches: no accepted tool left the top 3,
 none lost its first place, and the mean reciprocal rank went from 0.904 to 0.905. `yes` stays
-before `part`, and unknown stars ("?": a package without a repository, another forge) are no
-penalty. Only the order changes; the row's own stars and usage show why it stands lower."""
+before `part`, and unknown stars ("?": another forge) are no penalty by
+themselves. Only the order changes; the row's own stars and usage show why it stands lower."""
 
 from datetime import date
 
@@ -42,7 +42,8 @@ def is_little_used(candidate: Candidate) -> bool:
     PyPI (`package_names` keeps the larger number); that errs on the side of "used", as does a
     row whose use could not be read."""
     stars = _number(candidate.get("stars"))
-    if stars is None or stars >= STARS:
+    is_only_a_package = stars is None and bool(candidate.get("package"))
+    if not is_only_a_package and (stars is None or stars >= STARS):
         return False
     least = CRATE_DOWNLOADS if candidate.get("ecosystem") == "cargo" else DOWNLOADS
     is_used = (

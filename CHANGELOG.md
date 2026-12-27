@@ -5,6 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-27
+
+In short: `check` answers about the package you typed, the first pick is no longer an obscure tool beside a standard one, and proofs that the judge gave are no longer refused for the words "not exactly the same".
+
+### Security
+- An unsigned package gets a command only with downloads and dependents, as SECURITY.md says; 0.44.0 let a million downloads alone suffice. A test compares the page with the code.
+- An excluded well-known tool in small letters ("without clap") leaves the search words, also without a model.
+- Blunt warnings about a copy are recognized ("contains malware", "steals credentials", "lookalike", "knock-off").
+- SECURITY.md names pypi.org and says that one search often asks both OpenAI and Anthropic.
+
+### Changed
+- `check vite-imagetools` shows that package first, with its use and its command; if the project does not confirm it or has left it, it says so.
+- A tool that hardly anybody uses is not the first pick if another one whose texts name the whole need is used far more.
+- An example with PostgreSQL does not count against a tool whose README names SQLite as the default (healthchecks).
+- "Its text says nothing about" is now "not settled by its text": the text may name an alternative.
+- A package without a known repository and without use stands with the little-used tools.
+- For a need on Android or iOS no `pip install` of another tool is offered.
+
+### Fixed
+- "Finds images which are not exactly the same" was read as a denial; czkawka stood 14th of a deep search and is first now.
+- PyPI is asked for the source of a package if deps.dev knows only a sponsors page (asyncio-redis-rate-limit).
+- `vosk` of vosk-api is shown, with the note that it is old, instead of "no package was found".
+- "No license detected" and "unclear license" stay out of the risks if the package record settled it, and what a single option needs is no need of the tool (imgdupes and a GPU).
+- `status` shows no path for a history that is switched off.
+
 ## [0.44.0] - 2026-12-27
 
 In short: `use` no longer rests on the README of a version that is not released, more given-up projects are recognized, and the use of a renamed package is counted right.
@@ -1528,7 +1553,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...v0.42.0

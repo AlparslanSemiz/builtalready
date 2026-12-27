@@ -23,7 +23,7 @@ COMPONENTS = {  # shown name: how a README writes it
     "Kubernetes": r"kubernetes|k8s",
     "Java": r"java|jvm|jre|jdk|openjdk",
     "a GPU": r"gpu|cuda|nvidia",
-    "an API key": r"api[ -]keys?",
+    "an API key": r"api[ -]keys?|access ?keys?",
 }
 WORDS = {
     name: re.compile(rf"(?<![\w.-])(?:{pattern})(?![\w-])", re.I)
@@ -43,6 +43,7 @@ REQUIREMENTS = re.compile(
     r"^\W*(?:system |minimum |runtime )?(?:requirements?|prerequisites?|dependencies)\W*$", re.I
 )
 LINK = "]("
+OPTION = re.compile(r"^\W*--?\w[\w-]*(?:[ =]\S+)?\W*$")  # a line with nothing but a flag
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 SENTENCE = re.compile(r"(?<=[.;!?])\s")
 README_MAX = 60_000  # characters that are looked at
@@ -86,7 +87,14 @@ def heavy(readme: str) -> list[str]:
     stands under a heading about the component itself ("Docker" > "Requirements") belongs to that
     way of running the tool and does not count."""
     found: set[str] = set()
+    option = False  # does the line describe an option (`--faiss-cuda`) that stands before it?
     for headings, line in _lines(without_comments(readme)[:README_MAX]):
+        if OPTION.match(line):
+            option = True
+            continue
+        if option and line.strip():
+            option = False
+            continue
         listed = bool(headings and REQUIREMENTS.match(headings[-1][1]) and ITEM.match(line))
         if ITEM.match(line) and LINK in line and not listed:
             continue  # an entry about another page or product: "[Desktop app](…) (needs Docker)"

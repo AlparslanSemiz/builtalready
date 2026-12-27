@@ -35,7 +35,7 @@ def _points(detail: Details) -> list[str]:
     """What is proven and what is open about the first candidate."""
     open_ones = detail["exclusions_unknown"]
     points = {
-        "its text says nothing about": [text.removeprefix("not: ") for text in open_ones],
+        "not settled by its text": [text.removeprefix("not: ") for text in open_ones],
         "not proven": [text for text in detail["unknown"] if text not in open_ones],
         "broken": detail["violated"],
         "caution": detail.get("risks") or [],

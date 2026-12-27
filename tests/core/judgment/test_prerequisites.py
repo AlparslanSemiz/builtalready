@@ -73,3 +73,10 @@ def test_a_status_line_says_how_finished_it_is(text, said):
 )
 def test_a_readme_that_is_ahead_of_the_release_says_so(text, said):
     assert prerequisites.unfinished(text) == said
+
+
+def test_what_an_option_requires_is_no_requirement_of_the_tool():
+    """knjcode/imgdupes: only `--faiss-cuda` needs a GPU."""
+    option = "`--faiss-cuda`\n\nuses a CUDA device (requires an Nvidia GPU)\n"
+    assert prerequisites.heavy(option) == []
+    assert prerequisites.heavy(f"{option}\nIt requires an Nvidia GPU.") == ["a GPU"]

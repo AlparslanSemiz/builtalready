@@ -241,7 +241,9 @@ def _is_known_tool(word: str) -> bool:
         found = catalog_names.resolve_names([word], fresh=False)
     except NotApplicable:
         return False
-    return any(isinstance(row["stars"], int) and row["stars"] >= KNOWN_TOOL for row in found)
+    # a row of the local catalog has its stars there; the live ones ("?") are read much later
+    counts = [(row.get("catalog") or {}).get("stars") for row in found]
+    return any(isinstance(stars, int) and stars >= KNOWN_TOOL for stars in counts)
 
 
 def without_model(

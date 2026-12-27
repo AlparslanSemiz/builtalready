@@ -13,6 +13,7 @@ from builtalready.core.need import spec_rules
 from builtalready.core.view import render
 from builtalready.llm import expansion, need_spec
 from builtalready.search import one_query, pipeline
+from builtalready.sources.local import catalog
 from tests import factories
 from tests.llm.helpers import SENTENCE, candidate, counting, result
 
@@ -317,12 +318,19 @@ def test_the_extra_channels_get_the_first_model_query(empty_network, monkeypatch
 
 
 def test_without_a_model_a_known_tool_that_the_need_refuses_is_left_out(monkeypatch):
-    """The first result of "… without zod" was zod."""
+    """The first result of "… without zod" was zod. The rows are real ones of the catalog: a made-up
+    row with live stars hid for 25 releases that these have none."""
     known = {"zod": 44_000, "downtime": 3}
     monkeypatch.setattr(
         need_spec.catalog_names,
         "resolve_names",
-        lambda names, **_: [{"stars": known[name]} for name in names if name in known],
+        lambda names, **_: [
+            catalog.catalog_candidate(
+                (f"o/{name}", "", "", "", known[name], "MIT", "Go", "2026-01-01", 0), 1
+            )
+            for name in names
+            if name in known
+        ],
     )
     searched = []
 

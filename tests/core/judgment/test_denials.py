@@ -292,3 +292,17 @@ def test_more_wordings_of_a_warning(said):
 )
 def test_a_publisher_whom_the_authors_do_not_know_is_a_stranger(text):
     assert denials.warns_of_copies(text, "pypi")
+
+
+@pytest.mark.parametrize(
+    ("text", "warns"),
+    [
+        ("The package on PyPI contains malware.", True),
+        ("The widget on PyPI steals credentials.", True),
+        ("There is a lookalike on PyPI, do not install it.", True),
+        ("The PyPI release is a knock-off.", True),
+        ("This tool finds malware on PyPI.", False),
+    ],
+)
+def test_blunt_words_about_a_copy(text, warns):
+    assert denials.warns_of_copies(text, "pypi") is warns

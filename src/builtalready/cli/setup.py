@@ -268,7 +268,8 @@ def _print_file(file: dict[str, object]) -> None:
         has_data_age = "data_age_days" in file
         age = f"data {file['data_age_days']}" if has_data_age else file.get("age_days")
         detail = f"{file['megabytes']} MB, {age} days old"
-    print(f"{file['name']:<14} {detail:<26} {_short(file['path'])}")
+    where = "" if detail == "switched off" else _short(file["path"])
+    print(f"{file['name']:<14} {detail:<26} {where}".rstrip())
 
 
 def _advice() -> str:

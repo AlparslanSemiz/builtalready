@@ -28,7 +28,7 @@ def view(result: Result, today: date) -> str:
     rows += [f"{name:<11}{value}" for name, value in _facts(row) if value not in ("", "?")]
     rows += _conditions(result)
     _, warnings = quality.split_notes(row)
-    warnings = [*warnings, *filter(None, [brief.maturity(row)])]
+    warnings = [*warnings, *filter(None, [brief.maturity(row), brief.unnamed(row)])]
     command, doubt = brief.install(row)
     rows += [f"! {warning}" for warning in [*warnings, *([doubt] if doubt else [])]]
     rows += [f"install:   {command}"] if command else []
@@ -82,7 +82,8 @@ def _summary(row: Candidate, today: date) -> str:
         else "not updated for years",
         "well known or much used" if render.is_well_known(row) else "not widely known",
     ]
-    count = len(quality.split_notes(row)[1])
+    own = filter(None, [brief.maturity(row), brief.unnamed(row)])
+    count = len([*quality.split_notes(row)[1], *own])
     return ", ".join([*words, "no warnings" if not count else counted(count, "warning")])
 
 

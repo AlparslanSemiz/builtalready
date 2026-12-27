@@ -59,7 +59,7 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
   value and does the work), it is NOT met: s="unknown", and q is that passage.
 - type "must_not" (an exclusion): s="violated" only if the text shows the excluded thing is
   required, is the only way, or is what the candidate is built on; merely mentioning, supporting or
-  also offering it (for example a Docker image, or just a Docker quick start) is NOT a violation:
+  also offering it (a Docker image, a Docker quick start, a GUI beside a CLI) is NOT a violation:
   then "unknown". "met" if the text says it is not needed; otherwise "unknown". q must contain the
   excluded thing, and for "met" the negation too. Also "met" if the text calls it optional, names a
   built-in or default alternative ("requires Redis": q "comes with a built-in memory store",

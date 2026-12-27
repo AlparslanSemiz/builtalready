@@ -96,6 +96,7 @@ class Candidate(TextRow):
     # internal: excluded thing → "needed" or "optional" by its README (`selection.exclusions`)
     readme_exclusions: NotRequired[dict[str, str]]
     job_gap: NotRequired[str]  # internal: a word of the job that the judge did not find
+    asked_package: NotRequired[str]  # internal: the package name that `check` was given
     copy_warning: NotRequired[bool]  # internal: its README speaks of copies (`install.denials`)
     given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
