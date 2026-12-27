@@ -24,7 +24,14 @@ from builtalready.sources.github import live_names
 from builtalready.sources.github.live_names import Checked
 from builtalready.sources.local import catalog_names
 
-SCOPED = re.compile(r"@[a-z0-9][\w.-]*/[a-z0-9][\w.-]*", re.IGNORECASE)
+# "@scope/name", or a name that says what it plugs into (`vite-imagetools`, `embla-carousel-react`)
+SCOPED = re.compile(
+    r"@[a-z0-9][\w.-]*/[a-z0-9][\w.-]*"
+    r"|(?:react|vue|svelte|angular|vite|rollup|webpack|eslint|postcss|babel|express|fastify)"
+    r"-[a-z0-9][a-z0-9.-]*"
+    r"|[a-z0-9][a-z0-9.-]*-(?:react|vue|svelte|angular|vite|webpack)",
+    re.IGNORECASE,
+)
 
 
 def unmatched(names: Sequence[str]) -> list[str]:
@@ -64,8 +71,9 @@ class _Repository(NamedTuple):
 
 
 def _npm_repositories(names: Sequence[str]) -> dict[str, _Repository]:
-    """Scoped npm package → the GitHub repository in its record. Only "@scope/name" says by its
-    form where it lives; a bare word could be a package of any registry, also a stranger's."""
+    """Scoped npm package → the GitHub repository in its record. Only such a name (`SCOPED`)
+    says by its form where it lives; a bare word could be a package of any registry, also a
+    stranger's."""
     packages = [name for name in names if SCOPED.fullmatch(name)]
     reads = [functools.partial(_npm_repository, name) for name in packages]
     answers = zip(packages, concurrency.run_concurrently(reads), strict=True)

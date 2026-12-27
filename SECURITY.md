@@ -10,6 +10,8 @@ Only the latest version gets fixes. Known problems of earlier versions:
 - **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
   copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
 - **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
+- **before 0.28.0:** an install command for an unsigned package could rest on the downloads of another package of the same
+  repository.
 - **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
@@ -19,10 +21,21 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.27.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.27.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
+gh release download v0.28.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.28.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
 gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
-uv tool install --constraints constraints.txt ./builtalready-0.27.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.28.0-py3-none-any.whl
+```
+
+With the hash of every dependency checked too, in an environment of its own:
+
+```sh
+gh release download v0.28.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
+gh attestation verify builtalready-0.28.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready
+python -m venv builtalready-env   # then activate it
+pip install --require-hashes -r requirements.txt
+pip install --no-deps ./builtalready-0.28.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -41,7 +54,7 @@ warning, and none is confirmed if the repository was then already more than 180 
 `signed` and `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
 that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package, one
-that Homebrew checked, or an unsigned one that is not new and that many use. If the README warns of copies or says that the
+that Homebrew checked, or an unsigned one that is not new and that itself has many users. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 A release stops if a dependency has a known vulnerability. One exception is written into `release.yml`: CVE-2026-137940 in Pillow, which

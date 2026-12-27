@@ -10,7 +10,7 @@ builtalready "<need>" --json
 ```
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). Without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.27.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.28.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -43,7 +43,7 @@ project names or secrets.
 
 - **Quick** (usually 20-60 s): `builtalready "<need>" --json`. Describe the need, not the solution you have in mind.
 - **Deep** (usually 2-4 min): `builtalready --deep "<need with conditions>" --json`, or name the conditions yourself:
-  `--job "<job>" --must "<condition>" --must-not "<exclusion>"`. Allow the command 10 minutes, or run it in the
+  `--job "<job>" --must "<condition>" --must-not "<exclusion>"`, one short fact per condition. Allow the command 10 minutes, or run it in the
   background.
 - **One tool in mind** (the user named it, or you know it): `builtalready check owner/name --json`, with `--must "<condition>"` or
   `--must-not "<exclusion>"` if something must hold. It checks that tool and compares nothing.
@@ -76,7 +76,7 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 **Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
 means that nothing on the repository's side names it; look at the project's own install instructions first. Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
-`uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
+`uvx guarddog@3.2.0 <pypi|npm|go|crates|rubygems> scan <name>`.
 
 `manifest` and `readme` mean that repository and package name each other. With `signed: false` that is no signature: before a first
 install of a little-known package look at `first_published` and at who published it.

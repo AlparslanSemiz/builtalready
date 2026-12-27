@@ -40,13 +40,14 @@ STRANGE = re.compile(
     r"|(?:\w+\s+)?(?:maintained|published|owned|made|created|built|run|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
     r"|related\s+to\s+(?:us|this\s+(?:project|repo\w*))\b)|nothing\s+to\s+do\s+with\s+(?:us|this\s+(?:project|repo\w*))\b"
     r"|(?:not|n['\u2019]t)\s+(?:own|control)\s+(?:the|this|that)\s+(?:\w+\s+)?(?:name|package)\b"
-    r"|(?:taken|registered|claimed|published)\s+by\s+(?:an?\s+attacker|someone\s+else|somebody\s+else|an?\s+stranger|a\s+third\s+party)\b"
+    r"|(?:taken|registered|claimed|published|grabbed|owned)\s+by\s+(?:an?\s+attacker|someone\s+else|somebody\s+else|an?\s+stranger|a\s+third\s+party)\b"
     r"|(?:no\s+(?:connection|relation)|not\s+(?:connected|affiliated|associated))\s+(?:to|with)\s+(?:us|this)\b"
     r"|(?:is|are)\s+not\s+from\s+(?:us|this)\b|beware\s+of\s+(?:the|a|any)\b|steals?\s+your\b"
     r"|squatt(?:ed|er|ers)\b|counterfeit\b|copycats?\b|scam\b|fake\s+(?:\w+\s+)?(?:packages?|cop(?:y|ies))\b"
     # a security tool speaks of these too
     r"|(?:beware\b|careful\b|caution:|warning:|attention:).{0,80}?\b(?:malicious|typo-?squat|impersonat|impost[eo]r)\w*"
     r"|stranger['\u2019]?s?\s+(?:copy|package)\b"
+    r"|no\s+(?:control|influence)\s+over\b"
     r"|(?:not|n['\u2019]t)\s+(?:come|came)\s+from\s+us\b|is\s+an?\s+(?:trojan|malicious|fake)\b"
     rf"|(?:not|n['\u2019]t)\s+own\s+\S+\s+on\s+{ANY_REGISTRY}"
     r"|is\s+(?:unrelated|malware|malicious|fake|(?:a\s+)?hijacked|someone\s+else['\u2019]?s|somebody\s+else['\u2019]?s"
@@ -58,6 +59,8 @@ STRANGE = re.compile(
 UNPUBLISHED = re.compile(
     # "do not install widget from PyPI"; "do not install from PyPI with sudo" is none
     rf"\b(?:do\s+not|don['\u2019]t|never)\s+(?:use|install)\s+(?!it\b|from\b)\S+\s+from\s+(?:the\s+)?{ANY_REGISTRY}"
+    rf"|\bignore\s+(?:the\s+)?(?:\S+\s+)?package\s+on\s+{ANY_REGISTRY}"
+    rf"|{ANY_REGISTRY}['\u2019]s\s+\S+\s+is\s+(?:not|an?\s+(?:different|unrelated))\b"
     # "The package on PyPI is not official"
     rf"|\bpackage\s+(?:\S+\s+)?on\s+(?:the\s+)?{ANY_REGISTRY}\s+(?:is\s+not|isn['\u2019]t)\s+(?:an?\s+|the\s+)?official"
     rf"|{ANY_REGISTRY}\s+package\s+(?:is\s+not|isn['\u2019]t)\s+(?:an?\s+|the\s+)?official"

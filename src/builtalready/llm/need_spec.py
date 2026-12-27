@@ -79,7 +79,7 @@ def parse_input(data: object) -> spec_rules.Spec:
     known = set(spec_rules.empty())
     if extra := set(data) - known:  # no names: input text never reaches the message
         raise ValueError(f"unknown fields: {len(extra)}")
-    spec = spec_rules.from_input(data)
+    spec = spec_rules.split_absences(spec_rules.from_input(data), _limits()["must"])
     for field in spec_rules.LISTS:
         if any(condition["text"] == "" for condition in spec[field]):
             raise ValueError(f"{field}: a condition is empty")

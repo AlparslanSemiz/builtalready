@@ -441,3 +441,14 @@ def test_offline_and_without_internet_say_the_same(kind, text, quote, proven):
     condition, check = {"kind": kind, "text": text}, {"s": "met", "q": quote}
     haystack = evidence.text(f"The tool {quote}. It finds songs.")
     assert evidence.directed(condition, check, haystack, "tool") is proven
+
+
+@pytest.mark.parametrize("wish", ["supports", "works on", "runs on", "compatible with"])
+def test_no_longer_supported_breaks_every_wording_of_works_on(wish):
+    quote = "Python 3.9 and 3.10 are no longer supported"
+    condition = {"kind": "must", "text": f"{wish} Python 3.10"}
+    check = {"s": "violated", "q": quote}
+    assert evidence.directed(condition, check, evidence.text(f"A tool. {quote}."), "a")
+    other = {"s": "violated", "q": "Windows is no longer supported"}
+    seen = evidence.text("A tool. Windows is no longer supported.")
+    assert wish == "supports" or not evidence.directed(condition, other, seen, "a")

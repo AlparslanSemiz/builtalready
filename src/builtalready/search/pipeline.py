@@ -44,7 +44,7 @@ from builtalready.search import (
 from builtalready.sources import enrich, license_files, own_registry
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import hub_index
-from builtalready.sources.registries import ecosystems
+from builtalready.sources.registries import ecosystems, fitting_packages, package_use
 
 NON_ENGLISH_WARNING = (
     "a non-English query is weak without a model, ask in English (the model is off or unavailable)"
@@ -95,6 +95,8 @@ def scan(
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, depsdev)
         license_files.add(result)
+        fitting_packages.choose(result["candidates"], query)
+        package_use.note(result["candidates"])
         own_registry_match.mark(data, result)
         _list_made_up_names(result)
     return _note_incompleteness(result, query, budget)

@@ -27,12 +27,11 @@ NO_PACKAGE = "no package is proven to be its own: follow its own install instruc
 LITTLE_USED = (
     "the package is unsigned and new or little used: is it the one its README tells you to install?"
 )
-# use that no copy under a free name has
-MUCH = {"monthly_downloads": 10_000, "dependents": 20, "total_downloads": 100_000}
 # registries whose command depends on the use
 IN_WORDS = {
     "cargo": "a Rust crate: `cargo add {0}` for your code, `cargo install {0}` if it is a program",
     "go": "a Go module: `go get {0}` for your code",
+    "maven": "a Maven artifact: `{0}`",
 }
 SEVERAL = "it has several packages: see in its README which one you need"
 
@@ -60,8 +59,13 @@ def start(result: Result) -> Start | None:
     if chosen is None or chosen.get("archived"):
         return None
     # one with a warning ("not an open-source license") is no advice without the warning
-    others = [row for row in helpful if row is not chosen and not quality.split_notes(row)[1]]
+    others = [row for row in helpful if row is not chosen and _is_advice(row)]
     return _of(chosen, (why, check), [row["name"] for row in others])
+
+
+def _is_advice(row: Candidate) -> bool:
+    """Is enough known to name it without a word more? Not for an npm name without a repository."""
+    return isinstance(row.get("stars"), int) and not quality.split_notes(row)[1]
 
 
 def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) -> Start:
@@ -71,6 +75,8 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     facts = [str(fact) for fact in facts if fact not in ("", "?", "none")]
     facts += [f"last push {pushed}"] if pushed != "?" else []
     command, doubt = install(row)
+    if not command and not _breaks(row) and (image := _own_image(row)):
+        why, doubt = [*why, f"its own container image: {image}"], ""
     _, warnings = quality.split_notes(row)
     found: Start = {
         "name": row["name"],
@@ -93,18 +99,45 @@ def use(row: Candidate) -> str:
 
 def install(row: Candidate) -> tuple[str, str]:
     """(the command, what is in doubt about it), each empty if there is none."""
+    if against := _breaks(row):
+        return "", against
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
-    proven = [package for package in packages if package["confirmed_by"]]
-    if not proven:
-        return "", (NO_PACKAGE if packages else "")
-    whole = [package for package in proven if not package.get("one_of_several")]
-    if not whole:
+    if not packages:
+        return "", ""
+    # the next one is of another registry: a client in Python for a service in Go
+    first = _in_its_language(packages)
+    if not first["confirmed_by"]:
+        return "", NO_PACKAGE
+    if first.get("one_of_several"):
         return "", SEVERAL
-    first = whole[0]  # the next one is of another registry: a client in Python for a service in Go
     if not _is_safe(first, row):
         return "", LITTLE_USED
     said = IN_WORDS.get(first["manager"], "").format(first["name"]) if _is_plain(first) else ""
     return _command(first), said
+
+
+def _breaks(row: Candidate) -> str:
+    """Why no command is in order: a condition is broken, or the judge read the opposite of it but
+    its quote is no proof. Empty without either."""
+    if any(entry["state"] == "violated" for entry in row.get("evidence") or []):
+        return "it breaks a condition"
+    return f"the judge doubts a condition: {row.get('judge')}" if row.get("disputed") else ""
+
+
+def _own_image(row: Candidate) -> str:
+    """The image that a server is run from; its Go module or crate is not what anybody installs."""
+    own = (image for image in row.get("images") or [] if image["confirmed_by"])
+    return next((f"{image['name']}:{image.get('tag') or 'latest'}" for image in own), "")
+
+
+def _in_its_language(packages: list[Package]) -> Package:
+    """The first package; for a formula the package of the same name in a language's registry
+    (`typescript`), which a project can depend on and which installs on Windows too."""
+    first = packages[0]
+    if not first["manager"].startswith("brew"):
+        return first
+    same = (one for one in packages[1:] if one["name"].lower() == first["name"].lower())
+    return next((one for one in same if one["confirmed_by"] and one["manager"] in COMMANDS), first)
 
 
 def _is_safe(package: Package, row: Candidate) -> bool:
@@ -115,8 +148,7 @@ def _is_safe(package: Package, row: Candidate) -> bool:
         return True
     if f"{NEW_PACKAGE} {package['name']} " in str(row.get("quality_notes") or ""):
         return False
-    counts = [(row.get(field), least) for field, least in MUCH.items()]
-    return bool(use(row)) and any(isinstance(n, int) and n >= least for n, least in counts)
+    return package.get("much_used", False)
 
 
 def _command(package: Package) -> str:

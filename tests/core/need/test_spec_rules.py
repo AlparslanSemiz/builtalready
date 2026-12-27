@@ -146,3 +146,11 @@ def test_an_assumed_language_that_is_also_excluded_is_dropped():
     }
     texts = [entry["text"] for entry in spec_rules.conditions(spec_rules.merge(model, None))]
     assert "anything written in Python" in texts and "written in Python" not in texts
+
+
+def test_a_must_with_an_absence_after_the_comma_becomes_two():
+    given = {"must": ["can run with SQLite, without a database server", "works on Windows"]}
+    spec = spec_rules.from_input(given)
+    texts = [item["text"] for item in spec_rules.split_absences(spec, 5)["must"]]
+    assert texts == ["can run with SQLite", "without a database server", "works on Windows"]
+    assert spec_rules.split_absences(spec, 2) == spec  # the schema allows no more

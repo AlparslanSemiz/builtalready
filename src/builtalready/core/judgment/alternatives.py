@@ -9,7 +9,7 @@ from builtalready.core.need import query_conditions
 STORES = frozenset({
     "redis", "valkey", "memcached", "postgres", "postgresql", "mysql", "mariadb", "mongodb",
     "mongo", "elasticsearch", "opensearch", "clickhouse", "cassandra", "kafka", "rabbitmq",
-    "nats", "sqs",
+    "nats", "sqs", "firebase", "firestore", "supabase", "dynamodb", "couchdb",
 })  # fmt: skip
 PLATFORMS = frozenset({
     "docker", "kubernetes", "node", "node.js", "nodejs", "python", "java", "jvm", "php", "ruby",

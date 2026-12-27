@@ -97,6 +97,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `unsigned package widget was first published 12 days ago`
 - `last release 8 years ago`: from 3 years on, if the repository itself is newer
 - `no update for 2 years`
+- `its model weights have a license of their own`: read it before commercial use; `license` is that of the code
 - `no license detected`, or `no license file (the README says MIT)`
 - `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either
 - `its topics name what you exclude: redis (it may be optional)`, the same with `its description names`: only without a verdict; the tool stands behind the others that do the job, unless it names another store too
@@ -226,7 +227,7 @@ The fields of the objects inside the result (the schema has their types).
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
 | `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
-| `packages` | `manager`, `name`, `confirmed_by`, `signed`, `first_published`, `one_of_several` (maybe one part of the project), `outdated` |
+| `packages` | `manager`, `name`, `confirmed_by`, `signed`, `first_published`, `much_used` (unsigned packages: its own counts, not those of another package of the project), `one_of_several` (maybe one part of the project), `outdated` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
 | `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |

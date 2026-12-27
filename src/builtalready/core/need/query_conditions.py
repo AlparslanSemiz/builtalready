@@ -57,7 +57,13 @@ STATED = re.compile(
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
     re.IGNORECASE,
 )
-WITH_SUPPORT = re.compile(r"\bwith\s+(?:[\w./+#-]+\s+){1,4}support\b", re.IGNORECASE)
+# "cron parser with time zones", "that runs on Windows", "MIT-licensed", "for Python 3.10"
+DEMANDED = re.compile(
+    r"\bwith\s+\w|\b(?:works?|working|runs?|running)\s+(?:on|with|under|in|offline|without)\b"
+    r"|\b(?:mit|apache|bsd|gpl|permissive(?:ly)?)(?:[\s-]+(?:2\.0\s+)?licen[cs]ed?)\b"
+    r"|\b[a-z]+\s+\d+\.\d+\b",
+    re.IGNORECASE,
+)
 # "without", "no", "must" in the languages that `is_non_english` knows; read only in such a need
 FOREIGN_NO = frozenset(
     {"nicht", "ohne", "kein", "keine", "keinen", "nur", "muss", "sans", "pas", "sauf", "sin", "no",
@@ -149,7 +155,7 @@ def is_conditional(text: str) -> bool:
 
 def states_condition(text: str) -> bool:
     """Tell whether the need states a condition that name and description cannot prove."""
-    if STATED.search(text) or WITH_SUPPORT.search(text):
+    if STATED.search(text) or DEMANDED.search(text):
         return True
     return is_non_english(text) and any(
         _base_word(word) in FOREIGN_NO for word in WORD.findall(text)

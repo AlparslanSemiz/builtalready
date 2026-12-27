@@ -73,3 +73,16 @@ def _cut_lines(block: str, longest: int) -> Iterator[str]:
     for line in block.splitlines():
         for start in range(0, len(line), longest):
             yield line[start : start + longest]
+
+
+# a sentence such as "the model weights use a modified OpenRAIL-M license"
+WEIGHTS = re.compile(
+    r"\bweights?\b[^.\n]{0,100}\blicen[cs]ed?\b|\blicen[cs]ed?\b[^.\n]{0,60}\bweights\b|\bopenrail",
+    re.IGNORECASE,
+)
+
+
+def has_weights_license(readme: str) -> bool:
+    """Does the README name a license of the model weights? The license that GitHub shows is that of
+    the code, and the weights often forbid some commercial use."""
+    return WEIGHTS.search(readme) is not None
