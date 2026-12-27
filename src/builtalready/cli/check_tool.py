@@ -1,0 +1,105 @@
+"""`builtalready check owner/name`: the facts about one tool that somebody already has in mind, and
+with `--must` or `--must-not` the proof of each condition. It looks for no other tool."""
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from typing import cast
+
+from builtalready.cli import find
+from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.output_types import Spec
+from builtalready.core.result import Result, reasons_of
+from builtalready.core.view import json_view, tool_view
+from builtalready.infra import command_line, errors
+from builtalready.infra.disk_cache import run_scope
+from builtalready.llm import judge, need_spec
+from builtalready.search import last_order, own_registry_match, scoring
+from builtalready.sources import enrich, license_files, own_registry
+from builtalready.sources.local import hub_index
+
+
+def main(argv: Sequence[str]) -> None:
+    """Check one repository and print what is known, proven and open."""
+    args = _arguments(argv)
+    find.enable_speedups()
+    with run_scope():  # what one step reads the next ones take from memory
+        result = _look(args.name)
+        _add_facts(result)  # first: the judge asks whether it is a library
+        if args.must or args.must_not:
+            _prove(result, args)
+    result["incomplete_reasons"] = reasons_of(result)
+    result["incomplete"] = bool(result["incomplete_reasons"])
+    if args.json:
+        print(json.dumps(json_view.build(result), ensure_ascii=False, indent=1))
+    else:
+        print(tool_view.view(result))
+    if result["incomplete"]:
+        print("builtalready: INCOMPLETE RESULT (exit 3)", file=sys.stderr)
+        sys.exit(find.INCOMPLETE_EXIT)
+
+
+def _arguments(argv: Sequence[str]) -> argparse.Namespace:
+    parser = command_line.Parser(
+        prog="builtalready check",
+        description="Check one tool that you already have in mind: is it alive, who uses it, which "
+        "package is its own, and with conditions what its own text proves. It compares nothing.",
+    )
+    parser.add_argument("name", help="the repository on GitHub, owner/name")
+    parser.add_argument("--must", action="append", metavar="TEXT", help="a condition (repeatable)")
+    parser.add_argument(
+        "--must-not", action="append", metavar="TEXT", help="what rules it out (repeatable)"
+    )
+    parser.add_argument("--json", action="store_true", help="the result as JSON")
+    args = parser.parse_args(argv)
+    args.name = args.name.removeprefix("https://github.com/").strip("/")
+    if not is_repo(args.name):
+        parser.error("give the repository as owner/name, for example: sharkdp/bat")
+    return args
+
+
+def _look(name: str) -> Result:
+    """The result with this one repository as GitHub has it today; ends if GitHub has none."""
+    result: Result = {
+        "query": name,
+        "registry_matches": [],
+        "candidates": [empty_candidate(name, f"https://github.com/{name}")],
+        "sources_checked": ["github"],
+        "unavailable": {},
+        "not_applicable": {},
+        "not_found": [],
+        "neighbors": [],
+        "model": "",
+    }
+    enrich.refresh(result, [name])
+    if not result["candidates"]:
+        errors.stop(f"GitHub has no public repository {name}", "failed")
+    return result
+
+
+def _prove(result: Result, args: argparse.Namespace) -> None:
+    """The judge of a deep search, for this one tool. Its job is what it says about itself."""
+    row = result["candidates"][0]
+    said = " ".join(str(row.get("description") or "?").split())
+    job = said[:200] if said != "?" else row["name"]
+    try:
+        given = {"job": job, "must": args.must or [], "must_not": args.must_not or []}
+        result["spec"] = cast("Spec", need_spec.parse_input(given))
+    except ValueError as error:
+        errors.stop(str(error), "usage")
+    try:
+        judge.evaluate(result, deep=True)
+    except errors.ERRORS as error:
+        result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
+    if not result.get("judge", {}).get("verdict"):
+        result["extra_incomplete"] = ["the conditions were not checked"]
+
+
+def _add_facts(result: Result) -> None:
+    """Lists, use, packages, Scorecard, license and warnings, as for a row of a search."""
+    hub_index.count_awesome_lists(result["candidates"])
+    last_order.count_use(result)
+    scoring.add_scorecard_and_packages(result)
+    license_files.add(result)
+    own_registry_match.mark(own_registry.load(), result)

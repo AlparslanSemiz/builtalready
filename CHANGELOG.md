@@ -5,6 +5,37 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-27
+
+In short: the answer starts with one tool, its install command and what to check first, and `builtalready check owner/name` looks at a
+tool that you already have in mind.
+
+### Added
+- "Start here": the first tool to look at, the command that installs it (only for a package that is proven to be its own), why, and
+  what to check before. In the list, in the table and in the JSON (`start_here`).
+- `builtalready check owner/name`: the facts about one tool in seconds; with `--must` and `--must-not` a model looks for the proof of
+  each condition in the tool's own text and the answer quotes it.
+- If the need names a well-known tool ("a sitemap for my Next.js site"), the answer says to look first whether it does this itself.
+- A release has `requirements-all.txt` too: the hashed versions with all extras. `requirements.txt` holds only what the command needs.
+
+### Security
+- The age of a package is read for Packagist, Hex and pub.dev too, and the label says "unsigned" where a signature could be and is not.
+- More warnings against a copy are recognized in a README.
+- Your switches against telemetry (`DO_NOT_TRACK`, `DISABLE_TELEMETRY` and two more) reach the model programs.
+- A release is not published if a dependency has a known vulnerability; the one exception (Pillow, extra `embeddings`) is explained in
+  SECURITY.md.
+
+### Changed
+- A quick search reads the READMEs of the first tools for what you exclude: one that asks for Docker under "Prerequisites" stands
+  behind the others, one that calls it optional gets no warning.
+- In a terminal the credits of the data sources take one line; `--table` has them in full.
+
+### Fixed
+- A quick search understands "must not need Docker", "doesn't require Redis" and ", not Matomo" as exclusions, not only "without".
+- "Works on Windows without WSL" needs a proof for both parts, and "No Docker or WSL required" in a README about Windows is one.
+- A package with the repository's own name, years of age and more than 100,000 downloads a month is no longer "not confirmed" (Swiper).
+- A name that is only reserved in a registry (version 0.0.0) is not shown as a package.
+
 ## [0.25.0] - 2026-12-27
 
 In short: every package says whether it is signed and how old it is, "must not require X" can be proven by a built-in alternative, and
@@ -1029,7 +1060,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...v0.23.0

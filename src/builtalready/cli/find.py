@@ -15,7 +15,7 @@ from builtalready.core.need.spec_rules import CHOICES, Spec, is_given
 from builtalready.core.output_types import Defaults, Scope
 from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
-from builtalready.core.view import json_view, render, terminal
+from builtalready.core.view import brief, json_view, render, terminal
 from builtalready.core.wording import INTERRUPTED
 from builtalready.eval import exam
 from builtalready.infra import config, errors, github_quota, paths, progress
@@ -46,7 +46,7 @@ def _attributions(result: Result) -> list[str]:
 
 def table(result: Result, everything: bool = False) -> str:
     """The Markdown table (`render.table`) and the attributions of the data sources."""
-    return render.table(result, _attributions(result), everything)
+    return render.table(result, _attributions(result), everything, brief.lines(result))
 
 
 def _screen() -> terminal.Screen:
@@ -118,7 +118,7 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         progress.progress(f"started: {sanitize(args.query or args.in_house)[:60]}")
         if args.deep and not args.no_model:
             _warn_without_judge()
-        _enable_speedups()
+        enable_speedups()
         search_options = SearchOptions(args.area, args.starred)
         model = _model_input(args, given)
         queries = in_house_queries(args.in_house) if args.in_house else [args.query]
@@ -211,7 +211,7 @@ def _print(results: list[Result], args: argparse.Namespace) -> None:
         sys.exit(INCOMPLETE_EXIT)
 
 
-def _enable_speedups() -> None:
+def enable_speedups() -> None:
     """At the start of a command run: turn on the persistent caches (repository measures and READMEs
     with their batched reads, ecosyste.ms, container images) and read the core GitHub allowance. If
     it is low, throttled mode and a single line (`github_allowance`)."""

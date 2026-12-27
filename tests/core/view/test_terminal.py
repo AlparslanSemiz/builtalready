@@ -73,7 +73,8 @@ Named by the model, not among the candidates (not checked; look one up: builtalr
 Unavailable: npm (HTTP 502)
 Sources checked: 2 · related topics: 0 · sources not used: 0 (which and why: --table)
 ?: not checked, or the source does not say
-Data: X"""
+Data: OSSInsight (ODC-BY), awesome.ecosyste.ms and Stack Exchange (CC BY-SA 4.0), tldr-pages (CC BY
+4.0), Debian, GitHub; details and licenses: --table"""
     )
 
 
@@ -148,6 +149,7 @@ def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through(
     for row, match in zip(rows, ("yes", "yes", "part", "no"), strict=False):
         row["match"] = match
     text = terminal.view(result(*rows), [], PLAIN).splitlines()
+    text = text[text.index("Does the job, by its name and description:") :]
     kept = [
         line if line.endswith(":") else line.split()[0]
         for line in text
@@ -193,17 +195,17 @@ def test_a_very_narrow_terminal_gets_the_view_of_the_smallest_width():
 def test_wide_and_unbroken_text_stays_inside_the_width():
     assert terminal.cells("\u2764\ufe0f") == terminal.cells("1\ufe0f\u20e3") == 2
     assert terminal.cells("\u2764") == 1
-    hearts, long_name = "\u2764\ufe0f" * 30, "github.com/owner/" + "n" * 40
+    hearts = "\u2764\ufe0f" * 30
     data = result(candidate(description=hearts, quality_notes=hearts), query="界" * 30 + " end")
     data["model"] = "x" * 150
-    rows = terminal.view(data, [long_name], terminal.Screen(40)).splitlines()
-    assert max(terminal.cells(row) for row in rows[:-1]) <= 40 and rows[-1] == long_name
+    rows = terminal.view(data, ["X"], terminal.Screen(40)).splitlines()
+    assert max(terminal.cells(row) for row in rows) <= 40
     assert "界" * 20 in rows and "界" * 10 + " end" in rows
 
 
 def test_unchecked_conditions_are_named_under_the_query_in_list_and_table():
     data = result(candidate(), conditions_checked=False)
-    for text in (terminal.view(data, [], terminal.Screen(120)), render.table(data, [])):
+    for text in (terminal.view(data, [], terminal.Screen(130)), render.table(data, [])):
         assert text.splitlines()[1] == render.UNCHECKED
     data = result(candidate())
     assert "not checked (a quick" not in terminal.view(data, [], PLAIN) + render.table(data, [])

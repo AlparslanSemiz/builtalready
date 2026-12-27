@@ -6,11 +6,29 @@ looked at the exclusions itself."""
 import re
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.judgment.alternatives import STORES
+from builtalready.core.judgment.alternatives import STORES, is_optional
 from builtalready.core.need import query_conditions
 from builtalready.core.result import Result
 
 OWN = frozenset({"sqlite", "memory", "in-memory", "sql"})  # needs no service
+README_MAX = 60_000  # characters
+LINE_MAX = 400
+PREREQUISITES = 15  # lines below the heading
+HEADING = re.compile(r"\s{0,3}#{1,6}\s|\s*\*\*[^*]+\*\*:?\s*$")
+PREREQUISITE = re.compile(r"\b(?:pre-?requisites?|requirements?)\b", re.IGNORECASE)
+ASKED_BEFORE = re.compile(
+    r"\b(?:requires?|prerequisites?:?|you(?:['\u2019]ll)?\s+(?:will\s+)?need|depends\s+on|must\s+have)\s[^.;]*$",
+    re.IGNORECASE,
+)
+ASKED_AFTER = re.compile(
+    r"[^.;]{0,40}\b(?:is|are|be)\s+(?:required|needed|installed)\b", re.IGNORECASE
+)
+# a way without it, or a sentence about a part
+CHOICE = re.compile(
+    r"\b(?:no|not|without|optional(?:ly)?|or|either|alternatively|if|instead|recommended|only|tests?|develop\w*|contribut\w*)\b"
+    r"|n['\u2019]t\b",
+    re.IGNORECASE,
+)
 # "no Redis", "without needing Redis", "instead of Redis", "a Redis alternative", "Redis-free"
 DENIED_BEFORE = re.compile(
     r"\b(?:no|not|non|never|without|instead\s+of|replac\w+|alternatives?\s+(?:to|for)|zero|n['\u2019]t"
@@ -38,8 +56,15 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
     topics = {str(topic).lower() for topic in candidate.get("topics") or []}
     description = str(candidate.get("description") or "")
     found = []
+    read = candidate.get("readme_exclusions") or {}
     for name in sorted(names):
-        if name in topics:
+        if name == candidate["name"].rsplit("/", 1)[-1].lower():
+            found.append(f"it is what you exclude: {name}")
+        elif read.get(name) == "needed":
+            found.append(f"its README asks for what you exclude: {name} (maybe for one way only)")
+        elif read.get(name) == "optional":
+            continue
+        elif name in topics:
             found.append(f"its topics name what you exclude: {name} (it may be optional)")
         elif _is_named(description, name):
             found.append(f"its description names what you exclude: {name} (it may be optional)")
@@ -51,10 +76,48 @@ def counts_against(candidate: Candidate, names: frozenset[str]) -> bool:
     Memcached or memory": rate-limiter-flexible): then the excluded one is a choice."""
     if not warnings(candidate, names):
         return False
+    if "needed" in (candidate.get("readme_exclusions") or {}).values() or not names <= STORES:
+        return True
     topics = " ".join(str(topic) for topic in candidate.get("topics") or [])
     said = f"{candidate.get('description') or ''} {topics}".lower()
     others = (STORES | OWN) - names
     return not any(re.search(rf"(?<!\w){re.escape(other)}(?!\w)", said) for other in others)
+
+
+def in_readme(readme: str, names: frozenset[str]) -> dict[str, str]:
+    """What the README says about each excluded thing: "needed" (a sentence asks for it, or it
+    stands under "Prerequisites") or "optional"; a name that is missing here is open."""
+    said = {}
+    lines = readme[:README_MAX].splitlines()
+    for name in names:
+        word = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
+        close = [line[:LINE_MAX] for line in lines if word.search(line)]
+        if any(is_optional(name, line) for line in lines if len(line) <= LINE_MAX):
+            said[name] = "optional"
+        elif any(_asks_for(line, word) for line in close) or _is_prerequisite(lines, word):
+            said[name] = "needed"
+    return said
+
+
+def _asks_for(line: str, word: re.Pattern[str]) -> bool:
+    place = word.search(line)
+    if not place or CHOICE.search(line):
+        return False
+    before, after = line[: place.start()][-60:], line[place.end() :][:60]
+    return bool(ASKED_BEFORE.search(before) or ASKED_AFTER.match(after))
+
+
+def _is_prerequisite(lines: list[str], word: re.Pattern[str]) -> bool:
+    """Does it stand in the list under a heading "Prerequisites" or "Requirements"?"""
+    left = 0
+    for line in lines:
+        if HEADING.match(line):
+            left = PREREQUISITES if PREREQUISITE.search(line) else 0
+        elif left:
+            left -= 1
+            if word.search(line) and not CHOICE.search(line):
+                return True
+    return False
 
 
 def _is_named(text: str, name: str) -> bool:

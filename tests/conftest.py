@@ -138,7 +138,7 @@ def offline(
     ):  # off by default
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(
-        find, "_enable_speedups", lambda: None
+        find, "enable_speedups", lambda: None
     )  # persistent cache and allowance read: they have their own test
 
 

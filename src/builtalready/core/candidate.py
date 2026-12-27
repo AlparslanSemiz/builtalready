@@ -93,6 +93,8 @@ class Candidate(TextRow):
     top_packages: NotRequired[list[str]]  # internal: its most used packages, the first is `package`
     # internal: the package of the downloads, if not `package`; with its registry if that differs
     downloads_of: NotRequired[str]
+    # internal: excluded thing → "needed" or "optional" by its README (`selection.exclusions`)
+    readme_exclusions: NotRequired[dict[str, str]]
     copy_warning: NotRequired[bool]  # internal: its README speaks of copies (`install.denials`)
     given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none

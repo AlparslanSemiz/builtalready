@@ -22,6 +22,7 @@ examples:
 commands (`builtalready help <command>` explains one):
   setup              build or update the local data files
   status             show the data files and the access to GitHub and the model CLIs
+  check owner/name   the facts about one tool you have in mind; --must: is it proven?
   find "<need>"      search, as without a command, also for a word that is a command
   chose <name>       note which tool you took, as the result names it (`none`: built yourself)
   history            your searches and choices; they stay on this machine

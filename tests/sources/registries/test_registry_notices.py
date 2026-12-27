@@ -12,7 +12,13 @@ from builtalready.core.texts import package_records
 from builtalready.core.view import render
 from builtalready.search import own_registry_match
 from builtalready.sources import enrich, remote_search
-from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
+from builtalready.sources.registries import (
+    deps_dev,
+    ecosystems,
+    homebrew,
+    package_names,
+    registry_records,
+)
 from tests import factories
 
 
@@ -295,3 +301,33 @@ def test_an_unsigned_package_that_came_long_after_the_repository_is_not_confirme
     row["packages"] = [package]
     warned = ownership.young(row, today)
     assert bool(warned) == (first == 5 and not is_signed)
+
+
+@pytest.mark.parametrize(
+    ("name", "use", "first", "expected"),
+    [
+        ("swiper", ("swiper", 10_000_000), "2014-12-10", True),
+        ("@swiper/core", ("@swiper/utilities", 10_000_000), "2021-01-02", True),
+        ("swiper", ("swiper", 5_000), "2014-12-10", False),
+        ("swiper", ("swiper", 10_000_000), "", False),
+        ("swiper", ("swiper-angular", 10_000_000), "2014-12-10", False),  # another one's use
+        ("swiper-pro", ("swiper-pro", 10_000_000), "2014-12-10", False),
+    ],
+)
+def test_the_long_used_package_of_the_same_name_is_established(name, use, first, expected):
+    row = factories.candidate("o/swiper", package=(use[0], "1"), monthly_downloads=use[1])
+    record = {"firstPublishedAt": first}
+    assert package_names.package_claims._is_established(row, name, record) is expected
+
+
+def test_a_reserved_name_without_content_is_no_package(monkeypatch):
+    versions = [{"versionKey": {"version": "0.0.0"}, "isDefault": True}]
+    monkeypatch.setattr(deps_dev, "_package", lambda *_: {"versions": versions})
+    assert deps_dev.latest("pypi", "inkstitch") == {}
+
+
+def test_the_other_registries_give_the_first_date_too():
+    assert registry_records._first(["2020-01-02", None, "2019-05-01"]) == {
+        "firstPublishedAt": "2019-05-01"
+    }
+    assert registry_records._first([None]) == {}

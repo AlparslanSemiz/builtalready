@@ -12,7 +12,7 @@ from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
 from builtalready.core.result import FIRST_ROWS, Result, listed
 from builtalready.core.safe_text import sanitize, sanitize_data
-from builtalready.core.view import render
+from builtalready.core.view import brief, render
 from builtalready.core.view.render import METRIC_COLUMNS
 
 SCHEMA_VERSION = 2  # grows when a field is removed, renamed or changes its meaning
@@ -26,8 +26,9 @@ NOTICE = (
 RESULT_FIELDS = (
     # before the candidates: what a reader must know even if the output is cut
     "schema_version", "query", "incomplete", "incomplete_reasons", "conditions_checked", "hints",
-    "notice", "judge", "candidates_total", "candidates", "sources_checked", "unavailable",
-    "not_applicable", "not_found", "unverified", "neighbors", "registry_matches", "model", "models",
+    "notice", "start_here", "judge", "candidates_total", "candidates", "sources_checked",
+    "unavailable", "not_applicable", "not_found", "unverified", "neighbors", "registry_matches",
+    "model", "models",
     "searches", "spec", "assumptions", "web", "defaults",
 )  # fmt: skip
 FIELDS = (
@@ -62,6 +63,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
         **({"hints": hints} if (hints := _hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "notice": NOTICE,
+        **({"start_here": first} if (first := brief.start(result)) else {}),
         "candidates": candidates,
         "unavailable": failures.shown(result["unavailable"]),
         **({"registry_matches": matches} if "registry_matches" in result else {}),
@@ -75,7 +77,8 @@ def build(result: Result, everything: bool = False) -> ResultView:
 
 def _hints(result: Result) -> list[str]:
     unchecked = render.unchecked_line(result)
-    return [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result)]
+    named = filter(None, [brief.named_in_need(result)])
+    return [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result), *named]
 
 
 def _open_use(result: Result) -> list[str]:

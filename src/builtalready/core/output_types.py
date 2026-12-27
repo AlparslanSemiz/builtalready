@@ -22,7 +22,7 @@ EvidenceState = Literal["met", "violated", "suspect", "conflict"]
 EvidenceSource = Literal[
     "readme", "description", "documentation", "homepage or list", "github", "compose file"
 ]
-PackageProof = Literal["manifest", "readme", "homebrew", "attestation"]
+PackageProof = Literal["manifest", "readme", "established", "homebrew", "attestation"]
 ImageProof = Literal["owner"]
 StatedIn = Literal["readme", "compose"]
 Scope = Literal["user", "project", "variable"]
@@ -270,6 +270,17 @@ class Web(TypedDict):
     candidates: NotRequired[list[WebCandidate]]
 
 
+class Start(TypedDict):
+    """The tool to look at first (`view.brief`)."""
+
+    name: str
+    url: str
+    install: NotRequired[str]  # the command, only for a package that is proven to be its own
+    why: list[str]
+    check: list[str]
+    otherwise: list[str]  # the next tools
+
+
 class ResultView(TypedDict):
     """The printed result (`json_view.RESULT_FIELDS`)."""
 
@@ -280,6 +291,7 @@ class ResultView(TypedDict):
     conditions_checked: NotRequired[bool]
     hints: NotRequired[list[str]]
     notice: NotRequired[str]  # always there since 0.25.0
+    start_here: NotRequired[Start]
     candidates_total: int
     candidates: list[CandidateView]
     sources_checked: list[str]

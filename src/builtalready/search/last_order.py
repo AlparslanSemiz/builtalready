@@ -2,6 +2,7 @@
 after the package facts are read, so it sees the final measures (`pipeline` calls `apply`); a
 formula's own row leaves when a repository row installs with it (`brew_search.one_row`)."""
 
+import contextlib
 import functools
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -15,7 +16,7 @@ from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich, remote_search
-from builtalready.sources.registries import deps_dev, ecosystems, package_names
+from builtalready.sources.registries import deps_dev, ecosystems, package_claims, package_names
 
 
 def apply(result: Result, depsdev: bool) -> None:
@@ -34,6 +35,7 @@ def apply(result: Result, depsdev: bool) -> None:
         language=language,
         excluded=exclusions.excluded(result),
     )
+    _read_exclusions(result, exclusions.excluded(result))
     result["candidates"] = order(before)
     built = package_names.built_from()
     while True:
@@ -44,6 +46,22 @@ def apply(result: Result, depsdev: bool) -> None:
         if len(joined) == len(result["candidates"]):
             return
         before, result["candidates"] = result["candidates"], joined
+
+
+def _read_exclusions(result: Result, excluded: frozenset[str]) -> None:
+    """What the READMEs of the first rows say about the things that the need excludes. The package
+    step has read most of these READMEs already."""
+    rows = [
+        row
+        for row in result["candidates"][:FIRST_ROWS]
+        if candidate_rows.is_repo(row["name"]) and row.get("match") in use_order.HELPFUL
+    ]
+    if not excluded or not rows:
+        return
+    reads = [functools.partial(package_claims.readme_of, row["name"]) for row in rows]
+    for row, answer in zip(rows, concurrency.run_concurrently(reads), strict=True):
+        with contextlib.suppress(*errors.ERRORS):  # not read: the general line says "not checked"
+            row["readme_exclusions"] = exclusions.in_readme(answer.result(), excluded)
 
 
 def count_use(result: Result) -> None:
