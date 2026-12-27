@@ -126,3 +126,12 @@ def test_a_dead_row_keeps_the_place_that_the_demotion_gave_it():
 def test_one_homebrew_install_is_already_a_sign_of_use():
     assert not use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=1))
     assert use_order.is_little_used(_row("o/a", "yes", 3, brew_installs=0))
+
+
+def test_a_small_repository_with_the_name_of_a_known_one_goes_after_the_others():
+    rows = [
+        _row("x/search", "yes", 421),
+        _row("known/search", "yes", 60_000),
+        _row("o/other", "yes", 500),
+    ]
+    assert _names(rows) == ["known/search", "o/other", "x/search"]

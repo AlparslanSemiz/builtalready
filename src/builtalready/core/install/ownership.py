@@ -168,6 +168,26 @@ def in_order(packages: list[Package], repo: str) -> list[Package]:
     return sorted(packages, key=is_side)
 
 
+MAJOR = re.compile(r"/v\d+$")  # of a Go module path
+
+
+def is_same_package(manager: str, one: str, other: str) -> bool:
+    """Do both names mean one package? Go gives each major version a path of its own, and the
+    newest one has few users yet."""
+    names = [normal(manager, name) for name in (one, other)]
+    if manager == "go":
+        names = [MAJOR.sub("", name) for name in names]
+    return names[0] == names[1]
+
+
+def is_other_name(formula: str, repo: str) -> bool:
+    """Does the formula have nothing of the repository's or its owner's name? `mmctl` is the client
+    of mattermost/mattermost, not the server. (`gh` of cli/cli is one too: a hint, no proof.)"""
+    name = re.sub(r"[^a-z0-9]", "", formula.lower())
+    parts = [re.sub(r"[^a-z0-9]", "", part) for part in repo.lower().split("/")]
+    return not any(part and (part in name or name in part) for part in parts)
+
+
 SHORT_REPOSITORY = re.compile(r"(?:github:)?([\w.-]+/[\w.-]+)")
 HOMEPAGE = re.compile(r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git|#readme)?/?")
 

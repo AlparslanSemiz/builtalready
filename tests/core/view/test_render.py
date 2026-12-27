@@ -256,3 +256,10 @@ def test_rows_that_do_not_help_are_left_out_and_counted():
     assert [row["name"] for row in json_view.build(found)["candidates"]] == ["o/a0", "o/a1"]
     nothing = factories.result(*rows[2:])  # an empty list would say less
     assert "o/a2" in render.table(nothing, [])
+
+
+def test_a_slow_service_gets_one_line_for_all_candidates():
+    slow = {Side("ecosyste.ms", f"o/a{i}"): "timed out" for i in range(18)}
+    assert render.unavailable_lines(result(1, slow)) == [
+        "Unavailable: ecosyste.ms/o/a0 and 17 more (timed out)"
+    ]

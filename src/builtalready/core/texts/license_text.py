@@ -29,6 +29,7 @@ OPEN = {
 PARTS = re.compile(
     r"portions of this (?:software|repository) are licensed"
     r"|(?:content|files?|code|software)[^.]{0,80}(?:under|in|resides?)[^.]{0,40}\bee/"
+    r"|\bparts? of this (?:work|project|repository|software)[^.]{0,120}licen[cs]ed"
     r"|dual[- ]licen[cs]ed|licensed under (?:multiple|several)"
 )
 SEVERAL = "several licenses, see its LICENSE"

@@ -78,9 +78,11 @@ def _summary(row: Candidate, today: date) -> str:
 
 
 def _said(condition: str) -> str:
-    """The condition; an exclusion as it was given: "not: requires Redis" is `--must-not`."""
+    """The condition; an exclusion ("not: requires Redis") says that it is one."""
     return (
-        f"must not: {rest}" if (rest := condition.removeprefix("not: ")) != condition else condition
+        f"{rest} (you do not want this)"
+        if (rest := condition.removeprefix("not: ")) != condition
+        else condition
     )
 
 
@@ -103,7 +105,7 @@ def _conditions(result: Result) -> list[str]:
     for state, texts in (
         ("met", details["proven"]),
         ("BROKEN", details["violated"]),
-        ("not said", [*details["exclusions_unknown"], *details["unknown"]]),
+        ("not mentioned", [*details["exclusions_unknown"], *details["unknown"]]),
     ):
         stated = [text for text in dict.fromkeys(texts) if text not in own]
         rows += [f"- {state}: {_said(text)}{quotes.get(text, '')}" for text in stated]

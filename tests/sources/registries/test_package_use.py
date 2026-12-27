@@ -1,5 +1,7 @@
 """`much_used` rests on the counts of the package itself."""
 
+import pytest
+
 from builtalready.core.view import render
 from builtalready.sources.registries import package_use
 from tests.factories import candidate
@@ -74,3 +76,14 @@ def test_a_side_package_does_not_speak_for_the_project(monkeypatch):
     row = candidate("pqina/filepond", packages=[own], last_release="2022-09-22", **side)
     package_use.count_installed([row])
     assert (render.usage(row), row["last_release"]) == ("?", "?")
+
+
+def test_a_go_module_keeps_the_count_of_its_most_used_major_version(monkeypatch):
+    """cenkalti/backoff: 67,625 repositories use v4, 324 the new v7."""
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: pytest.fail("asked again"))
+    package = {"manager": "go", "name": "github.com/o/a/v7", "confirmed_by": "manifest"}
+    row = candidate("o/a", dependents=67_625, ecosystem="go", packages=[package])
+    row["package"] = ("github.com/o/a/v4", "4.3.0")
+    package_use.count_installed([row])
+    assert row["dependents"] == 67_625
+    assert render.usage(row) == "67,625 dependents (of github.com/o/a/v4)"

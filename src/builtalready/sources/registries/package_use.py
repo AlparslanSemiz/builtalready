@@ -80,9 +80,10 @@ def _drop_side_package(row: Candidate) -> None:
 def _is_counted(row: Candidate, package: Package) -> bool:
     """Are the row's counts there, and of this very package?"""
     counted = str((row.get("package") or ("",))[0])
-    is_same = row.get("ecosystem") == package["manager"] and ownership.normal(
-        package["manager"], counted
-    ) == ownership.normal(package["manager"], package["name"])
+    manager = package["manager"]
+    is_same = row.get("ecosystem") == manager and ownership.is_same_package(
+        manager, counted, package["name"]
+    )
     known = row.get("monthly_downloads") is not None or row.get("dependents") is not None
     return is_same and known and " " not in (row.get("downloads_of") or "")
 

@@ -62,6 +62,7 @@ STRANGE = re.compile(
 UNPUBLISHED = re.compile(
     # "do not install widget from PyPI"; "do not install from PyPI with sudo" is none
     rf"\b(?:do\s+not|don['\u2019]t|never)\s+(?:use|install)\s+(?!it\b|from\b)\S+\s+from\s+(?:the\s+)?{ANY_REGISTRY}"
+    r"|\b(?:do\s+not|don['\u2019]t|never)\s+install\s+(?!it\b|with\b)\S+\s+(?:with|using|via|through)\s+(?:pip|npm|cargo|gem)\b"
     rf"|\b(?:ignore|avoid)\s+(?:the\s+)?(?:\S+\s+)?package\s+on\s+{ANY_REGISTRY}"
     rf"|\b(?:(?:not|n['\u2019]t|never)\s+(?:trust|use|install)|avoid|ignore)\s+the\s+{ANY_REGISTRY}\s+(?:version|package|one)\b"
     rf"|{ANY_REGISTRY}['\u2019]s\s+\S+\s+is\s+(?:not|an?\s+(?:different|unrelated))\b"
@@ -81,6 +82,9 @@ UNPUBLISHED = re.compile(
 HELD = re.compile(
     r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+else|strangers?"
     r"|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
+    # "has been hijacked", "was compromised": a tool that looks for such packages says it otherwise
+    r"|(?:has\s+been|have\s+been|was|were|got)\s+(?:hijacked|compromised|taken\s+over|stolen)\b"
+    r"|(?:lost|no\s+longer\s+have)\s+(?:access|control)\b"
     r"|(?:has|have)\s+no\s+(?:official\s+)?(?:package|release)\b|nothing\s+to\s+do\s+with)",
     re.IGNORECASE,
 )

@@ -18,6 +18,11 @@ APACHE = 'Copyright 2017 X\n\n\tLicensed under the Apache License, Version 2.0 (
         (APACHE, "Apache-2.0"),
         ("# Fair Core License, Version 1.0, MIT Future License", "Fair Core License"),
         ('License text copyright (c) 2020. "Business Source License" is a trademark.', "BUSL-1.1"),
+        (
+            "Part of this work are licensed under the Business Source License 1.1. "
+            "The other parts of this work are licensed under the MIT license.",
+            license_text.SEVERAL,
+        ),  # Meilisearch
         ("Portions of this software are licensed as follows:\n* ee/ ...", license_text.SEVERAL),
         (f"{MIT}\n\n{APACHE}", ""),  # which one counts?
         ("under the terms of the GNU General Public License, version 2 or 3", ""),

@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-27
+
+In short: conditions that a README lists are proven, and use and license of the first pick are right in more cases.
+
+### Security
+- The verified installation in SECURITY.md stops at the first command that fails; before, a pasted block went on to install.
+- More warnings about a hijacked package are understood ("has been hijacked", "we lost access to the PyPI package").
+- A formula with a name of its own (`mmctl` for Mattermost) says that it may be only a part of the project.
+
+### Changed
+- On Windows no `brew install` is shown: another package of the project, or a hint to its own instructions.
+- In a terminal the first pick stands once more at the end, and large numbers are short everywhere.
+- Lookups that fail for many candidates take one line per source.
+- A small repository with the name of a much larger one (a copy?) goes after the others.
+- Open conditions read "its text says nothing about: ..." and the judge's reason is cut after a whole word.
+
+### Fixed
+- The items of a list in a README were read as one sentence, so "Add missing brackets" denied "Repair truncated JSON" below it.
+- Go modules show the use of their most used major version, not of the newest one (cenkalti/backoff: 67,625, not 324).
+- Meilisearch was called "not an open-source license"; only a part of it is under the BUSL.
+- "X is now replaced by Y" at the top of a README counts as given up.
+- The note about unconfirmed packages names them, and appears only if one is shown.
+
 ## [0.32.0] - 2026-12-27
 
 In short: a deep search finds what a README states further down, and the list in a terminal is shorter.
@@ -1225,7 +1248,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...v0.30.0

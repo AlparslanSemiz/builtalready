@@ -18,7 +18,8 @@ GENERAL = frozenset(
      "javascript", "typescript", "react", "angular", "svelte", "rust", "golang", "java", "kotlin",
      "swift", "ruby", "node", "nodejs", "project", "website", "existing", "make", "makes",
      "side", "server", "client", "generation", "based", "support", "system", "service",
-     "using", "work", "works", "working", "handle", "handling", "accessible", "browser"}
+     "using", "generate", "generates", "generator", "create", "creates", "convert",
+     "work", "works", "working", "handle", "handling", "accessible", "browser"}
 )  # fmt: skip
 LINE_MIN, LINE_MAX = 12, 220  # characters of a line that is quoted
 LINES = 400  # of the README

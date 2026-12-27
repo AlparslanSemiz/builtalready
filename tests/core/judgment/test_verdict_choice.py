@@ -383,10 +383,10 @@ def test_a_well_used_tool_with_at_most_one_open_condition_passes_a_neglected_fit
 
 def test_the_judges_reason_is_shown_as_one_line_of_at_most_100_characters():
     made = candidate("o/a", TEXT)
-    answer = {"items": [{"id": 1, "checks": [], "why": "too \n long " + "x" * 200}]}
+    answer = {"items": [{"id": 1, "checks": [], "why": "too \n long " + "word " * 50}]}
     verdict.judge_all([(1, made)], CONDITION, answer)
     shown = made["judge"].split(": ", 1)[1]
-    assert shown.startswith("too long xxx") and len(shown) == 100
+    assert shown.startswith("too long word") and shown.endswith("word…") and len(shown) <= 100
 
 
 def test_a_readme_that_was_read_in_part_carries_no_use():

@@ -65,7 +65,7 @@ UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no
 NO_CATALOG = "no catalog on this machine"  # the start of what a source without its file says
 MISSING_CATALOG = (
     "There is no local catalog on this machine, so good tools can be missing here. Build it once "
-    "(about 1 GB): builtalready setup"
+    "(about 1.3 GB): builtalready setup"
 )
 WELL_KNOWN = 5000  # stars
 DEPENDED_ON = 5_000
@@ -232,8 +232,7 @@ def usage(candidate: Candidate) -> str:
     counted_name = str((candidate.get("package") or ("",))[0])
     listed = candidate.get("packages") or []
     same = any(
-        ownership.normal(package["manager"], package["name"])
-        == ownership.normal(package["manager"], counted_name)
+        ownership.is_same_package(package["manager"], package["name"], counted_name)
         for package in listed
     )
     text = usage_text(
@@ -250,6 +249,7 @@ def usage(candidate: Candidate) -> str:
     if same or not counted_name or text == "?":
         first = listed[0] if listed and text != "?" else None
         is_part = first and first.get("one_of_several") and first["name"] == counted_name
+        is_part = is_part or (system == "go" and first and first["name"] != counted_name)
         # `@dnd-kit/react`, not all of dnd-kit
         return f"{text} (of {sanitize(counted_name)})" if is_part else text
     if not listed and _is_main(counted_name, candidate["name"]):
@@ -273,10 +273,7 @@ def _footer(result: Result, attributions: list[str]) -> list[str]:
     rows += [cell(result["model"])] if result.get("model") and not not_asked_line(result) else []
     rows += [models_line(families)] if (families := models(result)) else []
     rows += [cell(searches["summary"])] if (searches := result.get("searches")) else []
-    rows += [
-        f"Unavailable: {cell(name)} ({cell(reason)})"
-        for name, reason in unavailable(result).items()
-    ]
+    rows += [cell(line) for line in unavailable_lines(result)]
     rows += [f"Candidates not found on GitHub (404), dropped: {len(absent)}"] if absent else []
     return rows + [
         "Not applicable (the source rejected the query or is not installed here): "
@@ -299,6 +296,20 @@ def unavailable(result: Result) -> dict[str, str]:
             )
         }
     )
+
+
+def unavailable_lines(result: Result) -> list[str]:
+    """One line per source and reason: a slow service fails for many candidates at once."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for name, reason in unavailable(result).items():
+        source, _, subject = name.partition("/")
+        groups.setdefault((source, str(reason)), []).append(subject)
+    lines = []
+    for (source, reason), subjects in groups.items():
+        about = f"/{subjects[0]}" if subjects[0] else ""
+        more = f" and {len(subjects) - 1} more" if len(subjects) > 1 else ""
+        lines.append(f"Unavailable: {source}{about}{more} ({reason})")
+    return lines
 
 
 def models_line(families: Models) -> str:
