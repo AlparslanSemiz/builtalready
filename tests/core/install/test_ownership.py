@@ -619,3 +619,9 @@ def test_the_readme_can_say_which_package_is_the_main_one():
 )
 def test_more_words_for_the_package_of_a_stranger(text):
     assert denials.warns_of_copies(f"# Widget\n\n{text}\n", "pypi")
+
+
+def test_a_million_downloads_say_enough_if_nobody_counted_the_dependents():
+    assert ownership.is_much_used({"monthly_downloads": 3_849_910, "dependents": None})
+    assert not ownership.is_much_used({"monthly_downloads": 3_849_910, "dependents": 0})
+    assert not ownership.is_much_used({"monthly_downloads": 90_000, "dependents": None})

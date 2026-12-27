@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.43.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.44.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -66,11 +66,11 @@ No uv yet? macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`; W
 Only the first line above is needed; without `setup` a search is slower and finds less. builtalready is not on PyPI yet: a package with this
 name there is not ours.
 
-- **For a team:** install the signed file with the tested dependency versions instead,
+- **For a team:** the command above is not covered by the signature of a release; install the signed file with the tested dependency versions instead,
   [four commands](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md#install-the-checked-file)
-- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.43.0 builtalready "…"`
+- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.44.0 builtalready "…"`
 - **Update:** run the first line again with the number of the newest [release](https://github.com/AlparslanSemiz/builtalready/releases), and in
-  Claude Code `claude plugin update builtalready@builtalready`. Use 0.43.0 or later: earlier versions have
+  Claude Code `claude plugin update builtalready@builtalready`. Use 0.44.0 or later: earlier versions have
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently

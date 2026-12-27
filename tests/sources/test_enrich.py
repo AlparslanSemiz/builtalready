@@ -297,3 +297,14 @@ def test_a_web_candidate_behind_the_first_rows_gets_todays_name(tmp_path, monkey
         enrich.refresh(result, first=1)
     assert [row["name"] for row in result["candidates"]] == ["tool", "o/new"]
     assert result["web"]["candidates"] == [{"name": "o/new"}]
+
+
+def test_a_row_without_a_language_gets_the_one_of_github(monkeypatch):
+    live = {"name": "o/cron", "language": "Rust", "stars": 5, "sources": []}
+    monkeypatch.setattr(enrich, "_live", lambda _: dict(live))
+    monkeypatch.setattr(enrich.github_batch, "prefetch", lambda _: set())
+    for known, expected in (("?", "Rust"), ("Go", "Go")):
+        row = {"name": "o/cron", "language": known, "sources": ["crates"]}
+        s = {"candidates": [row], "unavailable": {}, "not_found": []}
+        enrich.refresh(s, ["o/cron"])
+        assert s["candidates"][0]["language"] == expected

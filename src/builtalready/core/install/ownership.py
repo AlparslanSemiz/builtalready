@@ -37,6 +37,7 @@ NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
 # scripts can make downloads, and a few repositories dependents: both are asked for
 MUCH = {"monthly_downloads": 10_000, "total_downloads": 100_000}
 MUCH_DEPENDED_ON = 20
+UNCOUNTED = 1_000_000  # downloads a month that say enough if nobody counted the dependents
 FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
 KNOWN_STARS, KNOWN_USES = 100, 20_000  # of a project that others know; uses are downloads a month
@@ -261,6 +262,9 @@ def _is_part(package: Package, repo: str) -> bool:
 def is_much_used(counts: Mapping[str, object]) -> bool:
     """Do these counts of one package show a use that no copy under a free name has?"""
     known = [(counts.get(field), least) for field, least in MUCH.items()]
+    monthly = counts.get("monthly_downloads")
+    if counts.get("dependents") is None and isinstance(monthly, int) and monthly >= UNCOUNTED:
+        return True  # nobody counted the dependents of rapidfuzz, 3.8 million downloads
     dependents = counts.get("dependents")
     return (
         isinstance(dependents, int)

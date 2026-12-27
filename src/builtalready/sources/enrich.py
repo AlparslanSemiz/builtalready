@@ -131,6 +131,8 @@ def _renewed_rows(
                 candidate.pop("usage_unread", None)  # `last_order.count_use` counts again
             today = {key: value for key, value in live.items() if key not in NOT_RENEWED}
             by_name(candidate).update({key: value for key, value in today.items() if value != "?"})
+            if str(candidate.get("language") or "?") == "?":  # a row from crates.io has none
+                candidate["language"] = live.get("language", "?")
             releases.from_github(candidate, live.get("github_release"))
             candidate.pop("catalog_stale", None)
         kept = rows.setdefault(candidate["name"].lower(), candidate)

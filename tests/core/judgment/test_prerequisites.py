@@ -60,3 +60,16 @@ def test_an_experimental_project_is_unfinished(text, said):
 )
 def test_a_status_line_says_how_finished_it_is(text, said):
     assert prerequisites.unfinished(text) == said
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("The v4.0 series is provided as a **pre-release** and may change.", "pre-release"),
+        ("Do NOT use this release in production!", "not ready for production"),
+        ("Do not use the debug server in production.", ""),
+        ("Install a pre-release with --pre.", ""),
+    ],
+)
+def test_a_readme_that_is_ahead_of_the_release_says_so(text, said):
+    assert prerequisites.unfinished(text) == said

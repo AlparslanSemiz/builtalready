@@ -476,3 +476,17 @@ def test_a_word_of_the_job_that_the_text_lacks_is_no_proof(why):
     detail = judge.get("details")
     assert judge["verdict"] == "verify" and detail and not detail["proven"]
     assert "pandas" in detail["verify"][0] or "panda" in detail["verify"][0]
+
+
+def test_a_tool_that_breaks_a_stated_condition_is_named_with_the_condition():
+    rows = [candidate("o/a", TEXT), candidate("o/node", f"{TEXT} It requires Node.js.")]
+    node = check(4, "violated", "requires Node.js")
+    judge = _apply(_result(rows), [("o/a", [IS, LINT]), ("o/node", [IS, LINT, node])])
+    assert len(judge["ruled_out"]) == 1
+    assert judge["ruled_out"][0].startswith("o/node: breaks `not: ")
+
+
+def test_a_readme_of_a_pre_release_carries_no_use_however_known_the_tool_is():
+    text = f"The v4.0 series is provided as a pre-release. {TEXT}"
+    judge = _apply(_result([candidate("o/a", text, stars=7000)]), [("o/a", [IS, LINT])])
+    assert judge["verdict"] == "verify" and verdict.AHEAD in judge["details"]["verify"]

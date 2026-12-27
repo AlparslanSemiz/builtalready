@@ -79,7 +79,7 @@ Changes of `schema_version`:
 | `in_registry` | its status in your registry; with "(in the project's registry)" if a file of the project names the registry |
 | `match` | quick search with a model, up to 85 candidates (the first 25 and up to 60 from the extra channels): does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at. Without `--all`, rows with `no` are left out if any other row is there. The list shows `yes` before `part`; inside each, neglected tools and repositories with under 50 stars and no other sign of use come last |
 | `judge` | label and one line from the judge |
-| `evidence` | list of `{condition, kind, state, quote, source}`: `kind` is `job`, `must` or `must_not`, and the `condition` of a `must_not` starts with `not: ` (`not: GPL-licensed` is `met` by an MIT tool); what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language, or the project's compose file starts an excluded service, which can be optional; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list` `compose file` (an image it starts) or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
+| `evidence` | list of `{condition, kind, state, quote, source}`: `kind` is `job`, `must` or `must_not`, and the `condition` of a `must_not` starts with `not: ` (`not: GPL-licensed` is `met` by an MIT tool); what proves (`met`) or breaks (`violated`) a condition, or may break it (`suspect`: GitHub's language field names an excluded language, or the project's compose file starts an excluded service, which can be optional; `conflict`: the first look proved it and the full README says the opposite); `source` is `readme`, `description`, `documentation`, `homepage or list`, `compose file` (an image it starts), `package registry` (its dependencies), `its manifest` or `github` (language, license or topics, no quote). A license condition comes from GitHub's license field only; when GitHub does not know the license it has no entry and stays open |
 
 A value that is not known is `?` or missing. Nothing is made up. `name`, `description`, `stars`, `last_push`,
 `last_release`, `license`, `usage`, `open_issues`, `owner` and `scorecard` are always there and `?` when not known; every other
@@ -211,6 +211,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `fit_unfinished` | how many of them call themselves alpha, beta, experimental or not ready for production |
 | `fit_with_open_assumption` | how many of them lack proof of a requirement that the model read into the need (`assumptions`) |
 | `all_proven` | up to 3 tools with every condition proven that the need states, the exclusions too (not what the model only assumed) |
+| `ruled_out` | up to 10 tools that break a condition the need states, with that condition: a known tool that is missing in `candidates` may stand here |
 
 ## Defaults
 

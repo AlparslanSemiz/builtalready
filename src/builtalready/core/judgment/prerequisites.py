@@ -55,9 +55,14 @@ MATURITY = re.compile(
     r"|\b(?:not (?:yet )?(?:ready for production|production[- ]ready))\b"
     r"|\bstatus\s?[:\u2013-]\s?(?:[\w.-]+ ){0,2}(alpha|beta)\b(?! channel)"  # office-kit/xlsx
     r"|(?:^|\.\s)(experimental)\b(?! support)"
-    r"|\b(?:is|still|currently) (?:highly |very )?(experimental)\b",
+    r"|\b(?:is|still|currently) (?:highly |very )?(experimental)\b"
+    # "The v4.0 series is provided as a pre-release": the README is ahead of what gets installed
+    r"|\b(?:is|are) (?:still |currently )?(?:(?:provided|available) as |in )?"
+    r"(?:an? )?(pre-?release)\b"
+    r"|\b(?:do not|don['\u2019]t) use (?:it|this(?: \w+)?|v?\d[\w.]*) in production\b",
     re.I,
 )
+AHEAD = "its README describes a pre-release: the version that gets installed may lack what it says"
 NOTICE_MAX = 3000  # characters: such a notice stands near the top
 
 
@@ -68,6 +73,12 @@ def unfinished(text: str) -> str:
     if not (found := MATURITY.search(plain)):
         return ""
     return (next(filter(None, found.groups()), "") or "not ready for production").lower()
+
+
+def maturity_note(said: str) -> str:
+    """`unfinished` as a sentence. A README of 4.0 proves nothing about the 3.11 that `pip install
+    APScheduler` brings, however well known the project is."""
+    return AHEAD if said.replace("-", "") == "prerelease" else f"the project calls itself {said}"
 
 
 def heavy(readme: str) -> list[str]:

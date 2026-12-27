@@ -495,7 +495,7 @@ def test_a_deprecated_tool_gives_way_to_a_solid_one():
 def test_a_package_that_only_the_project_names_is_told_apart_from_a_strangers():
     package = {"manager": "npm", "name": "filepond", "confirmed_by": None, "one_sided": True}
     command, doubt = brief.install(_row("pqina/filepond", packages=[package]))
-    assert command == "" and doubt.startswith("the project names the package filepond (npm), but")
+    assert command == "" and doubt.startswith("the project uses the name filepond (npm), but")
     assert "NOT confirmed" not in ownership._proof(package)
 
 
@@ -505,3 +505,11 @@ def test_the_preferred_package_is_whole_and_the_use_of_the_own_name_counts():
     row = _row(packages=[package], main_package="@d/react", **used)
     assert brief.install(row) == ("npm install @d/react", "")
     assert brief.use(row).startswith("230,000,000 downloads/month") and "(of a)" in brief.use(row)
+
+
+@pytest.mark.parametrize(("use", "warns"), [({}, True), ({"dependents": 40}, False)])
+def test_a_signed_package_whose_use_is_unknown_gets_a_caution(use, warns):
+    package = {"manager": "npm", "name": "widget", "confirmed_by": "readme", "signed": True}
+    command, doubt = brief.install(_row(name="o/widget", packages=[package], stars=0, **use))
+    assert command == "npm install widget"
+    assert (brief.SIGNED_UNUSED in doubt) is warns

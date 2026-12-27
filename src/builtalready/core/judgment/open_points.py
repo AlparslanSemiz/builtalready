@@ -10,6 +10,8 @@ from builtalready.core.judgment.evidence import States
 from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import Label
 
+RULED_OUT = 10  # tools that are named
+
 MISSING = re.compile(
     r"([^,;.()]{2,40}?)\s+(?:is\s+|are\s+)?not\s+(?:\w+ly\s+)?(?:mentioned|named|stated|shown)\b"
     r"|(?:\bno\s+mention\s+of|(?:\bnot|n['\u2019]t)\s+(?:mention|name|state))\s+([^,;.()]{2,40})",
@@ -82,3 +84,19 @@ def is_all_proven(label: Label, conditions: list[Condition], states: States) -> 
     """Is every stated condition proven, the exclusions too? What the model only assumed does not
     count: the user never said it."""
     return label == "fit" and not services.open_exclusions(conditions, states)
+
+
+def ruled_out(
+    names: Iterable[str],
+    conditions: list[Condition],
+    labels: dict[str, tuple[Label, int]],
+    states: dict[str, States],
+) -> list[str]:
+    """Which tools break a stated condition, and which one: "o/a: breaks `not: requires Redis`"."""
+    return [
+        f"{name}: breaks `{shown(conditions[i - 1])}`"
+        for name in names
+        if name in states and labels[name][0] == "eliminated"
+        for i, state in list(states[name].items())
+        if state == "violated" and conditions[i - 1]["origin"] == "stated"
+    ][:RULED_OUT]

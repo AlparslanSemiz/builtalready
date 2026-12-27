@@ -412,7 +412,8 @@
         "fit_with_open_exclusion": {"description": "fitting tools whose text says nothing about an exclusion", "$ref": "#/$defs/count"},
         "fit_unfinished": {"description": "fitting tools that call themselves alpha, beta or not ready for production", "$ref": "#/$defs/count"},
         "fit_with_open_assumption": {"description": "fitting tools without proof of what the model read into the need", "$ref": "#/$defs/count"},
-        "all_proven": {"description": "up to 3 tools with every stated condition proven", "$ref": "#/$defs/texts"}
+        "all_proven": {"description": "up to 3 tools with every stated condition proven", "$ref": "#/$defs/texts"},
+        "ruled_out": {"description": "up to 10 tools that break a stated condition, and which one", "$ref": "#/$defs/texts"}
       },
       "if": {"properties": {"verdict": {"type": "string"}}},
       "then": {

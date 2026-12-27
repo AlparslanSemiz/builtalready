@@ -106,3 +106,22 @@ def test_a_package_name_leads_to_the_repository_that_it_names(monkeypatch, capsy
         check_tool._arguments(["vite-imagetools"])
     said = capsys.readouterr().err
     assert "did you mean o/imagetools (the source of the npm package) or p/other" in said
+
+
+def test_an_invalid_owner_is_no_other_project_of_the_same_name(github, monkeypatch, capsys):
+    monkeypatch.setattr(check_tool, "_repos_called", lambda name: ["o/tool"])
+    with pytest.raises(SystemExit) as stop:
+        check_tool.main(["acme:x/tool"])
+    said = capsys.readouterr()
+    assert stop.value.code == 2 and said.out == ""
+    assert "did you mean o/tool?" in said.err
+
+
+def test_without_a_model_no_page_is_read_for_the_conditions(github, monkeypatch, capsys):
+    read = []
+    monkeypatch.setenv("BUILTALREADY_NO_MODEL", "1")
+    monkeypatch.setattr(check_tool.judge, "read_readmes", lambda *given: read.append(given) or [])
+    with pytest.raises(SystemExit) as stop:
+        check_tool.main(["o/tool", "--must", "works without a database"])
+    assert stop.value.code == 3 and read == []
+    assert "BUILTALREADY_NO_MODEL" in capsys.readouterr().out
