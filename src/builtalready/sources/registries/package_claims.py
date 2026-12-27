@@ -22,6 +22,8 @@ from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import deps_dev
 
 LEFT_BEHIND = 365  # days
+ESTABLISHED = 2 * 365  # days since its first version
+ESTABLISHED_USE = 100_000  # downloads a month
 LATE = 180  # days between the repository and its first package
 COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
 
@@ -110,6 +112,9 @@ def _claim(
             proof: PackageProof | None = "attestation" if signed else None
             if not signed and _is_named_in_readme(candidate["name"], name, reads):
                 proof = "readme"
+            is_part = "/" in name and claims  # `@orval/core` beside `orval`
+            if not proof and not is_part and _is_established(candidate, name, record):
+                proof = "established"
             if not proof and name not in likely:
                 continue  # some package of the repository (`@hasura/dc-api-types`), not the tool
             claims.append((package_row(candidate, record, system, name, proof), record))
@@ -226,6 +231,22 @@ def package_row(  # noqa: PLR0913, PLR0917
     if day := outdated(candidate, record):
         package["outdated"] = day
     return package
+
+
+def _is_established(candidate: Candidate, name: str, record: dict[str, Any]) -> bool:
+    """Is it the package of the repository's own name (`swiper`, `@dnd-kit/core`), at least
+    `ESTABLISHED` days old, and is it, or another one of its npm scope, the repository's most used
+    package with `ESTABLISHED_USE`? A copy is not used by so many for so long."""
+    repo = candidate["name"].rsplit("/", 1)[-1].lower()
+    known = known_name(candidate) or ""
+    if name.lower() not in (repo, f"@{repo}/core", f"@{repo}/{repo}"):
+        return False
+    is_same = known == name or (
+        "/" in name and known.split("/")[0] == name.split("/", maxsplit=1)[0]
+    )
+    first = releases.as_date(str(record.get("firstPublishedAt") or "")[:10])
+    is_old = first is not None and (datetime.now(UTC).date() - first).days >= ESTABLISHED
+    return is_same and is_old and (candidate.get("monthly_downloads") or 0) >= ESTABLISHED_USE
 
 
 def _came_late(candidate: Candidate, first_published: str) -> bool:

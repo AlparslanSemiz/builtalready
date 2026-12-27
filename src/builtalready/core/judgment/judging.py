@@ -61,6 +61,8 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
   excluded thing, and for "met" the negation too. Also "met" if the text calls it optional, names a
   built-in or default alternative ("requires Redis": q "comes with a built-in memory store",
   "SQLite is the default") or says that there are no dependencies: then q is that text.
+- A condition of two parts ("works on Windows without WSL"): "met" if the text states both; q is the
+  part about what is not needed ("No Docker or WSL required").
 - q: for met/violated, an exact substring (at least two words) copied verbatim from THAT
   candidate's text; else "".
 - why: one short line.

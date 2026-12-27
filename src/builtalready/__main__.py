@@ -19,6 +19,7 @@ COMMANDS = {  # name: (module, function)
     "find": FIND,
     "exam": FIND,  # `builtalready exam <file>` is `builtalready find --exam <file>`
     "setup": ("builtalready.cli.setup", "setup"),
+    "check": ("builtalready.cli.check_tool", "main"),
     "status": ("builtalready.cli.setup", "status"),
     "init": ("builtalready.cli.init", "main"),
     "chose": ("builtalready.cli.history", "chose"),
@@ -107,10 +108,16 @@ def spell_out_help(argv: list[str]) -> list[str]:
     )
 
 
+def _is_need(rest: list[str]) -> bool:
+    """Is `check links in markdown` a need? The command takes one name, owner/name."""
+    words = rest[:2]
+    return len(words) == 2 and not any(word.startswith("-") or "/" in word for word in words)
+
+
 def route(argv: list[str]) -> tuple[str, str, list[str]]:
     """(module, function, arguments) of a command line."""
     first, rest = (argv[0], argv[1:]) if argv else ("", [])
-    if first not in COMMANDS:
+    if first not in COMMANDS or (first == "check" and _is_need(rest)):
         return *FIND, argv
     if first == "exam":
         if not rest:

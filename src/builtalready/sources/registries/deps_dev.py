@@ -23,6 +23,9 @@ PREVIEW = re.compile(  # 2.0.0.dev6, 1.0rc1, 1.0b2, 2.0-b1, 7.0.0-M3, 1.0-SNAPSH
 )
 
 
+EMPTY = "0.0.0"  # the version of a reserved name without content (`inkstitch` on PyPI)
+
+
 def scorecard(repo: str) -> str:
     """The OpenSSF Scorecard score in the deps.dev project record; "none" if there is no record."""
     try:
@@ -60,6 +63,8 @@ def latest(system: str, name: str) -> dict[str, Any]:
             entry for entry in versions if not is_preview(system, entry["versionKey"]["version"])
         ]
         default = max(stable, key=lambda entry: entry.get("publishedAt") or "", default=default)
+    if default["versionKey"]["version"] == EMPTY:
+        return {}
     record = _package(system, name, default["versionKey"]["version"])
     first = min(
         (entry["publishedAt"] for entry in versions if entry.get("publishedAt")), default=""

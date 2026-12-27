@@ -39,3 +39,17 @@ def test_the_quote_must_stand_in_the_text():
     text = evidence.text("A rate limiter. It comes with a built-in memory store and more.")
     assert evidence.directed(condition, check, text, "o/a")
     assert not evidence.directed(condition, check, evidence.text("A rate limiter."), "o/a")
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "expected"),
+    [
+        ("A sandbox for Windows. No Docker or WSL required.", "No Docker or WSL required", True),
+        ("A sandbox for Linux. No Docker or WSL required.", "No Docker or WSL required", False),
+        ("A sandbox for Windows. It requires WSL.", "It requires WSL", False),
+    ],
+)
+def test_a_condition_of_two_parts_needs_both(text, quote, expected):
+    condition = {"kind": "must", "text": "works on Windows without WSL"}
+    check = {"s": "met", "q": quote}
+    assert evidence.directed(condition, check, evidence.text(text), "o/a") is expected

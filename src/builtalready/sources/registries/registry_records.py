@@ -2,7 +2,8 @@
 
 Each reader returns the newest version in the shape of a deps.dev version record, so the rules of
 `ownership` work unchanged: `publishedAt`, `relatedProjects` (the GitHub repositories the
-record names, never signed) and `status` (`retired` or `discontinued`, if the registry says so).
+record names, never signed),
+`firstPublishedAt` and `status` (`retired` or `discontinued`, if the registry says so).
 An unknown package, or one without a release, gives an empty record; an answer of another shape
 is `Unavailable`. Every address is read once per run."""
 
@@ -20,8 +21,10 @@ def packagist(name: str) -> dict[str, Any]:
     """The newest version of a PHP package (Packagist answers with the name in lower case)."""
     name = name.lower()
     data = _read(f"https://repo.packagist.org/p2/{name}.json")
-    newest = next(iter(_dicts(_shape(data.get("packages"), dict).get(name))), {})
-    return _record(newest.get("time"), [_shape(newest.get("source"), dict).get("url")])
+    versions = _dicts(_shape(data.get("packages"), dict).get(name))
+    newest = next(iter(versions), {})
+    record = _record(newest.get("time"), [_shape(newest.get("source"), dict).get("url")])
+    return record | _first(version.get("time") for version in versions)
 
 
 def hex_package(name: str) -> dict[str, Any]:
@@ -37,7 +40,8 @@ def hex_package(name: str) -> dict[str, Any]:
         return {}  # nothing to install
     links = _shape(_shape(data.get("meta"), dict).get("links"), dict).values()
     retired = version in _shape(data.get("retirements"), dict)
-    return _record(release.get("inserted_at"), links, "retired" if retired else None)
+    record = _record(release.get("inserted_at"), links, "retired" if retired else None)
+    return record | _first(entry.get("inserted_at") for entry in releases)
 
 
 def pub_package(name: str) -> dict[str, Any]:
@@ -51,7 +55,16 @@ def pub_package(name: str) -> dict[str, Any]:
     if not latest.get("version"):
         return {}  # nothing to install
     status = "discontinued" if data.get("isDiscontinued") is True else None
-    return _record(latest.get("published"), [spec.get("repository"), spec.get("homepage")], status)
+    record = _record(
+        latest.get("published"), [spec.get("repository"), spec.get("homepage")], status
+    )
+    return record | _first(entry.get("published") for entry in _dicts(data.get("versions")))
+
+
+def _first(dates: Iterable[object]) -> dict[str, str]:
+    """`firstPublishedAt`, the oldest of the dates (ISO texts); empty without one."""
+    known = [date for date in dates if isinstance(date, str) and date]
+    return {"firstPublishedAt": min(known)} if known else {}
 
 
 def _named(registry: str, reader: Callable[[str], dict[str, Any]]) -> Callable[[str], dict]:

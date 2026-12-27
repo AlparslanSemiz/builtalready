@@ -1,0 +1,63 @@
+"""`builtalready check owner/name`: one tool, without a search for others."""
+
+import json
+
+import pytest
+
+from builtalready import __main__
+from builtalready.cli import check_tool
+
+
+@pytest.fixture
+def github(monkeypatch):
+    """GitHub has `o/tool` and nothing else; nothing else is asked."""
+
+    def refresh(result, names):
+        if names != ["o/tool"]:
+            result["candidates"] = []
+        for row in result["candidates"]:
+            row.update(stars=120, license="MIT", last_push="2026-12-01", description="A tool")
+
+    monkeypatch.setattr(check_tool.find, "enable_speedups", lambda: None)
+    monkeypatch.setattr(check_tool.enrich, "refresh", refresh)
+    monkeypatch.setattr(check_tool, "_add_facts", lambda result: None)
+
+
+def test_the_facts_of_one_tool(github, capsys):
+    check_tool.main(["https://github.com/o/tool/"])
+    text = capsys.readouterr().out
+    assert text.startswith("o/tool  https://github.com/o/tool\nA tool\n")
+    assert "license    MIT" in text and "Conditions" not in text
+
+
+def test_conditions_go_to_the_judge_and_a_failure_is_incomplete(github, monkeypatch, capsys):
+    asked = []
+
+    def evaluate(result, deep):
+        asked.append((result["spec"]["job"], result["spec"]["must_not"][0]["text"], deep))
+        raise OSError("no model")
+
+    monkeypatch.setattr(check_tool.judge, "evaluate", evaluate)
+    with pytest.raises(SystemExit) as stop:
+        check_tool.main(["o/tool", "--must-not", "requires Redis", "--json"])
+    assert asked == [("A tool", "requires Redis", True)]
+    data = json.loads(capsys.readouterr().out)
+    assert stop.value.code == 3 and data["incomplete"]
+    assert "the conditions were not checked" in data["incomplete_reasons"]
+
+
+@pytest.mark.parametrize("name", ["o/none", "tool", "a/b/c"])
+def test_an_unknown_repository_or_no_repository_ends_with_a_reason(github, capsys, name):
+    with pytest.raises(SystemExit) as stop:
+        check_tool.main([name])
+    assert stop.value.code
+    assert "o/none" in (said := capsys.readouterr().err) or "owner/name" in said
+
+
+def test_a_need_that_starts_with_check_is_searched():
+    assert __main__.route(["check", "links", "in", "markdown"])[1:] == (
+        "main",
+        ["check", "links", "in", "markdown"],
+    )
+    assert __main__.route(["check", "o/tool", "--json"])[0] == "builtalready.cli.check_tool"
+    assert __main__.route(["check", "tool"])[0] == "builtalready.cli.check_tool"

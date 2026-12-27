@@ -58,8 +58,14 @@ STATED = re.compile(
     re.IGNORECASE,
 )
 REFUSED = re.compile(
-    r"(?<![\w-])(?:without|except|excluding)\s+"
+    r"(?<![\w-])(?:without|except|excluding"
+    r"|(?:must|should|does|may)(?:\s+not|n['\u2019]t)\s+(?:need|require|use|depend\s+on|rely\s+on))\s+"
     r"(?:(?:using|requiring|needing|running|installing|a|an|any|the)\s+){0,3}([\w.+#-]+)",
+    re.IGNORECASE,
+)
+# "date library, not moment": only a single word that ends its clause
+REFUSED_NAME = re.compile(
+    r"(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily)\b)([\w.+#-]+)(?=\s*(?:[,;]|$))",
     re.IGNORECASE,
 )
 EXCLUDED_NAME = re.compile(
@@ -152,9 +158,11 @@ def excluded_phrases(excluded: Iterable[str]) -> set[str]:
 
 
 def refused_words(text: str) -> list[str]:
-    """The word after "without", "except" or "excluding" ("env validation without using zod" →
-    zod). It can be a tool or anything else ("without downtime"): the caller looks it up."""
-    return [_base_word(word) for word in REFUSED.findall(text)]
+    """The word after "without", "except", "excluding", "must not need" or ", not" ("env
+    validation without using zod" → zod). It can be a tool or anything else ("without
+    downtime"): the caller looks it up."""
+    found = [*REFUSED.findall(text), *REFUSED_NAME.findall(text)]
+    return [_base_word(word) for word in found]
 
 
 def excluded_names(conditions: Iterable[str]) -> set[str]:

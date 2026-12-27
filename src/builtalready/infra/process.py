@@ -20,6 +20,9 @@ ProcessTimeout = subprocess.TimeoutExpired
 ENV_NAMES = (
     "PATH", "HOME", "LANG", "USER", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
     "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy",
+    # the user's own switches against telemetry of these programs
+    "DO_NOT_TRACK", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 )  # fmt: skip
 # Windows also needs these to start a program at all (system folder, `cmd.exe` for npm shims,
 # PATHEXT) and to find the CLI's own login and temporary folder in the user profile.

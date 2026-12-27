@@ -10,6 +10,7 @@ the notes in `unavailable`. Order and candidate set come from `search/pipeline.p
 not change here."""
 
 import re
+from collections.abc import Sequence
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Side, shown
@@ -57,7 +58,7 @@ STEPS = (  # model steps, in order
 )
 UNCHECKED = (
     "Conditions in the need were not checked (a quick search reads names and descriptions); "
-    "--deep proves them."
+    "a deep search (`--deep`) proves them."
 )
 UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
 NO_CATALOG = "no catalog on this machine"  # the start of what a source without its file says
@@ -114,7 +115,8 @@ def no_whole_line(result: Result) -> str:
     return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
 
 
-def _is_well_known(row: Candidate) -> bool:
+def is_well_known(row: Candidate) -> bool:
+    """Tell whether many know the tool: `WELL_KNOWN` stars or `MUCH_USED` downloads."""
     stars, downloads = row.get("stars"), row.get("monthly_downloads")
     return (isinstance(stars, int) and stars >= WELL_KNOWN) or (downloads or 0) >= MUCH_USED
 
@@ -125,7 +127,7 @@ def archived_line(result: Result) -> str:
     hidden = [
         f"{sanitize(row['name'])} ({row['stars']:,} stars)"
         for row in result["candidates"][FIRST_ROWS:]
-        if row.get("archived") and row.get("match") in ("yes", "part") and _is_well_known(row)
+        if row.get("archived") and row.get("match") in ("yes", "part") and is_well_known(row)
     ]
     return f"Archived, so not among the first: {', '.join(hidden[:3])}" if hidden else ""
 
@@ -290,16 +292,19 @@ def evidence_lines(result: Result) -> list[str]:
     return ["", f"Evidence for {cell(name)}:", *proof.lines(entries)] if entries else []
 
 
-def table(result: Result, attributions: list[str], everything: bool = False) -> str:
+def table(
+    result: Result, attributions: list[str], everything: bool = False, start: Sequence[str] = ()
+) -> str:
     """Return the Markdown table (first `TABLE_ROWS` candidates, all with `everything`) with checked
-    and unavailable sources below; `attributions` are data source credit lines. An incomplete
-    result starts with "INCOMPLETE RESULT: …"."""
+    and unavailable sources below; `attributions` are data source credit lines, `start` the lines of
+    `brief`. An incomplete result starts with "INCOMPLETE RESULT: …"."""
     candidates = (
         result["candidates"]
         if everything
         else listed(result["candidates"], TABLE_ROWS, "judge" in result)
     )
     rows = _above(result)
+    rows += ["", *map(cell, start)] if start else []
     rows += ownership.lines(candidates)
     rows += _candidate_rows(candidates, "judge" in result)
     rows += _after_table(result, len(candidates))

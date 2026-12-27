@@ -156,3 +156,19 @@ def test_a_word_of_six_letters_with_a_turkish_suffix_is_not_english():
 def test_only_an_exclusion_of_one_thing_names_it():
     texts = ["requires Redis", "Docker", "needs a GPU", "macOS only", "requires a paid account"]
     assert query_conditions.excluded_names(texts) == {"redis", "docker", "gpu"}
+
+
+@pytest.mark.parametrize(
+    ("need", "refused"),
+    [
+        ("web analytics, not Matomo, must not need Docker", ["docker", "matomo"]),
+        ("cache that doesn't require Redis", ["redis"]),
+        ("queue, should not depend on a Redis server", ["redis"]),
+        ("env validation without using zod", ["zod"]),
+        ("I do not need docker images", []),
+        ("date library, not only for browsers", []),
+        ("find imports that are not declared", []),
+    ],
+)
+def test_what_a_need_refuses_in_plain_words(need, refused):
+    assert query_conditions.refused_words(need) == refused

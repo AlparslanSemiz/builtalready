@@ -51,6 +51,9 @@ SHORT_FILLER = frozenset({"an", "the", "for", "and", "or", "in", "on", "of", "to
                          "over", "a", "i", "s"})  # fmt: skip
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 NO_INTERNET = "no internet"
+WITHOUT = re.compile(
+    r"(.+?)\s+without\s+(?:(?:an?|any|the|needing|using)\s+)?([\w.+#-]+)", re.IGNORECASE
+)
 # a list under one "no": "No account, API key or internet access", and no second denial before it
 NOT_NEEDED = re.compile(
     r"^(?:(?!\b(?:not?|never|without)\b)[^.;])*\b(?:no|without)\s+(?:(?!no\b|not\b|without\b)[\w-]+,?\s+){0,6}internet\b",
@@ -259,6 +262,8 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         wanted, quote = condition["text"], check["q"]
         if alternatives.is_optional(wanted, quote) and is_valid(quote, haystack, name):
             return True
+    if check["s"] == "met" and _directed_parts(condition, check, haystack, name):
+        return True
     same = _in_opposite_words(condition) if check["s"] == "met" else None
     if same is None or mention(same["text"], check["q"], helps=True) is None:
         return _directed(condition, check, haystack, name)
@@ -266,6 +271,27 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         return True
     listed = same["text"] == NO_INTERNET and NOT_NEEDED.search(check["q"]) is not None
     return listed and _places(check["q"], view(haystack, NONE)) is not None
+
+
+def _directed_parts(
+    condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str
+) -> bool:
+    """A must of two parts, "works on Windows without WSL": the quote proves the absence ("No Docker
+    or WSL required"), and the words of the other part stand undenied in the text."""
+    parts = WITHOUT.fullmatch(condition["text"]) if condition["kind"] == "must" else None
+    if not parts or not (wanted := set(meaningful(parts[1])) - {"works", "work"}):
+        return False
+    absence = {**condition, "text": f"no {parts[2]}"}
+    if not _directed(absence, check, haystack, name):
+        return False
+    seen = view(haystack, careful(parts[1]))
+    return all(
+        any(
+            same_stem(word, _stem(said)) and not _is_negated(seen, i)
+            for i, said in enumerate(haystack.phrases)
+        )
+        for word in wanted
+    )
 
 
 def _in_opposite_words(condition: dict[str, str]) -> dict[str, str] | None:

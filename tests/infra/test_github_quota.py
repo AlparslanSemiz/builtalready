@@ -149,7 +149,7 @@ def test_a_nested_budget_gives_the_outer_one_back(github):
 
 def test_the_search_command_limits_its_waits_and_an_exam_does_not(monkeypatch):
     seen = []
-    monkeypatch.setattr(find, "_enable_speedups", lambda: None)
+    monkeypatch.setattr(find, "enable_speedups", lambda: None)
     monkeypatch.setattr(find.history, "add_search", lambda *_: None)
     monkeypatch.setattr(pipeline, "scan", lambda *a, **k: seen.append(github_quota.BUDGET.left) or {
         "query": a[0], "registry_matches": [], "sources_checked": ["hn"], "unavailable": {},

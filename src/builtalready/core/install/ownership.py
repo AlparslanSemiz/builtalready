@@ -27,6 +27,7 @@ PROOF: dict[PackageProof | None, str] = {
     "attestation": "signed origin",
     "manifest": "its own manifest",
     "readme": "its README",
+    "established": "its own name, used for years",
 }
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
@@ -206,6 +207,8 @@ def _proof(package: Package, repo: str) -> str:
     the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
     chakra-ui/zag) or only by the signed origin."""
     proof = PROOF.get(package["confirmed_by"]) or "NOT confirmed"
+    if package.get("signed") is False and package["confirmed_by"] not in (None, "homebrew"):
+        proof += ", unsigned"
     return f"{proof}, may be one of several" if _is_part(package, repo) else proof
 
 

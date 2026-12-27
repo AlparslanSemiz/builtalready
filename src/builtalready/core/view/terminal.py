@@ -18,9 +18,16 @@ from builtalready.core.judgment.summary import summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
-from builtalready.core.result import FIRST_ROWS, Result, count_line, listed, reasons_of
+from builtalready.core.result import (
+    FIRST_ROWS,
+    Result,
+    count_line,
+    listed,
+    model_answered,
+    reasons_of,
+)
 from builtalready.core.safe_text import sanitize
-from builtalready.core.view import render
+from builtalready.core.view import brief, render
 
 INDENT = "    "
 # the columns of the table that the list shows too (`_key_facts`, `_more`)
@@ -202,6 +209,8 @@ def _above(result: Result, width: int) -> list[str]:
             f"{render.registry_heading(result)}: {entry['status']}: {_named(entry)} {entry['note']}"
         )
         rows += _wrap(sanitize(text), width)
+    if "judge" not in result:
+        rows += _start(result, width)
     lines = [defaults.line(result["defaults"])] if "defaults" in result else []
     lines.append(assumptions_line(result.get("assumptions") or []))
     for line in filter(None, lines):
@@ -209,10 +218,23 @@ def _above(result: Result, width: int) -> list[str]:
     for line in summary_lines(result["judge"]) if "judge" in result else []:
         mark = "- " if line.startswith("- ") else ""
         rows += _wrap(sanitize(_plain(line.removeprefix(mark))), width, mark=mark)
+    rows += _start(result, width) if "judge" in result else []
     for line in filter(None, render.evidence_lines(result)):
         mark = "- " if line.startswith("- ") else ""
         rows += _wrap(_plain(line.removeprefix(mark)), width, mark=mark)
     return [*rows, ""]
+
+
+def _start(result: Result, width: int) -> list[str]:
+    """Where to start (`brief`), as a block of its own."""
+    lines = [*brief.lines(result), *filter(None, [brief.named_in_need(result)])]
+    if "judge" not in result and lines:
+        lines = ["", *lines]
+    rows = []
+    for line in lines:
+        mark = "- " if line.startswith("- ") else ""
+        rows += _wrap(sanitize(_plain(line.removeprefix(mark))), width, mark=mark)
+    return rows
 
 
 def _web(web: Web, width: int) -> list[str]:
@@ -250,12 +272,16 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
         f"Sources checked: {len(result['sources_checked'])} · related topics: "
         f"{len(result.get('neighbors', []))} · sources not used: "
         f"{len(result.get('not_applicable', {}))} (which and why: --table)",
-        "" if render.not_asked_line(result) else result.get("model"),
+        "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
         _plain(render.models_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
 
+DATA = (
+    "Data: OSSInsight (ODC-BY), awesome.ecosyste.ms and Stack Exchange (CC BY-SA 4.0), tldr-pages "
+    "(CC BY 4.0), Debian, GitHub; details and licenses: --table"
+)
 UNCONFIRMED = (
     "NOT confirmed: no proof found that this package belongs to the repository (often its registry "
     "page just names none); compare it with the project's own install instructions."
@@ -279,6 +305,6 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     if any("NOT confirmed" in name for row in candidates for name in ownership.names(row)):
         rows += _wrap(UNCONFIRMED, screen.width)
     unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)
-    for line in [*([UNKNOWN] if unknown else []), *attributions]:
+    for line in [*([UNKNOWN] if unknown else []), *([DATA] if attributions else [])]:
         rows += _wrap(sanitize(line), screen.width)
     return "\n".join(rows + warning)

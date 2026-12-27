@@ -19,14 +19,15 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-*.whl --repo AlparslanSemiz/builtalready
+gh release download v0.26.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.26.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
 gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
-uv tool install --constraints constraints.txt ./builtalready-*.whl
+uv tool install --constraints constraints.txt ./builtalready-0.26.0-py3-none-any.whl
 ```
 
-`requirements.txt` (from 0.25.0 on) holds the same versions with their hashes, for `pip install --require-hashes -r requirements.txt`
-before the wheel (`pip install --no-deps ./builtalready-*.whl`). `constraints.txt` (from 0.20.0 on) names the dependency versions that the checks of the release ran with. It fixes versions, not
+`requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
+all extras (from 0.26.0 on), for `pip install --require-hashes -r requirements.txt`
+before the wheel (`pip install --no-deps` with the wheel's name). `constraints.txt` (from 0.20.0 on) names the dependency versions that the checks of the release ran with. It fixes versions, not
 hashes. Without it you get the newest versions that `pyproject.toml` allows.
 
 The Claude Code plugin installs the files of the last release tag. `npx skills add` follows the main branch, not a release.
@@ -42,13 +43,16 @@ and `readme` mean that the repository names the package and the package names th
 that is still free. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
+A release stops if a dependency has a known vulnerability. One exception is written into `release.yml`: CVE-2026-137940 in Pillow, which
+only the extra `embeddings` installs. It has no fix yet and needs arithmetic on a crafted image; builtalready opens no images.
+
 ## For companies
 
 - Install the checked file (above) instead of the git address.
 - `BUILTALREADY_NO_MODEL=1` keeps every need away from the model providers, `BUILTALREADY_RESERVE=0` only from the reserve model
   (Google). More: [configuration](docs/configuration.md).
 - The reserve model's program takes the prompt as a command argument, so other programs of the same computer can see it while
-  it runs. Codex and Claude get it through standard input.
+  it runs. Codex and Claude get it through standard input. The search words of a GitHub search are arguments of `gh` in the same way.
 
 ## What builtalready does on your machine
 
@@ -68,7 +72,7 @@ project is not in a registry, only a signed origin counts there, but not every w
   and itself in a second process (the semantic index, a search over MCP); always with an argument list,
   never through a shell (on Windows a `.cmd` file runs in `cmd.exe` and only gets arguments that it cannot read as commands).
 - It downloads data and parses it. It runs no downloaded code, with one exception: `build-repositories`, which `setup` never
-  calls, lets DuckDB download and load its extension `httpfs`.
+  calls, lets DuckDB download and load its extension `httpfs` (from extensions.duckdb.org).
 
 ## What it sends
 
@@ -86,7 +90,8 @@ Every address that the code requests is in the table "Addresses" of [docs/data-s
 
 There is no telemetry, and `gh` is called with its own telemetry off (`GH_TELEMETRY=false`, unless you set it). The user agent
 is neutral; GitHub sees your `gh` login. Only `PATH`, `HOME`, `LANG`, `USER`, the
-folders `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and the proxy variables are passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and
+folders `CLAUDE_CONFIG_DIR` and `CODEX_HOME` the proxy variables and your switches against telemetry (`DO_NOT_TRACK`, `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`) are passed to a model CLI, on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and
 `TMP`. Logins stay in the official CLIs; builtalready never reads or stores a login token. The only token it handles is ghcr.io's
 anonymous pull token for a public image: it is kept in memory for the one request that lists the image's tags, and never
 stored, logged or cached. Registry requests connect to public addresses only and treat a redirect to another host as an

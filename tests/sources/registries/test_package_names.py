@@ -147,7 +147,9 @@ def test_a_package_that_the_project_left_behind_is_marked_and_gives_no_facts(wor
     row = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "outdated": "2026-12-01"}
     assert _run(one)[0] == [row]
     assert not one.get("advisories") and one["monthly_downloads"] is one["dependents"] is None
-    assert ownership.names(one) == ["a (npm, its own manifest, OUTDATED: last release 2026-12-01)"]
+    assert ownership.names(one) == [
+        "a (npm, its own manifest, unsigned, OUTDATED: last release 2026-12-01)"
+    ]
     near = _candidate(github_release="2027-06-01", monthly_downloads=464)
     _run(near)
     assert near["advisories"] == ["GHSA-1"] and near["monthly_downloads"] == 464

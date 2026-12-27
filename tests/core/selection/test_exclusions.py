@@ -54,3 +54,34 @@ def test_what_counts_as_excluded():
     }
     assert exclusions.excluded(result(spec=spec)) == REDIS
     assert not exclusions.excluded(result(spec=spec, judge={"verdict": "use"}))
+
+
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        ("## Prerequisites\n\n- Docker\n- Node", {"docker": "needed"}),
+        ("**Requirements**\n- Docker Compose must be installed", {"docker": "needed"}),
+        ("Docker must be installed first.", {"docker": "needed"}),
+        ("This tool requires Docker.", {"docker": "needed"}),
+        ("## Requirements\n- Docker or Podman", {}),
+        ("Docker is optional.", {"docker": "optional"}),
+        ("The tests require Docker.", {}),
+        ("If you use Docker you need Docker Compose.", {}),
+        ("## Install\n`docker run x`", {}),
+        ("It does not require Docker.", {}),
+        ("requires docker-machine", {}),
+    ],
+)
+def test_the_readme_says_whether_it_needs_what_is_excluded(readme, expected):
+    assert exclusions.in_readme(readme, frozenset({"docker"})) == expected
+
+
+def test_a_needed_service_counts_against_the_tool_and_an_optional_one_does_not():
+    docker = frozenset({"docker"})
+    needed = candidate("o/a", readme_exclusions={"docker": "needed"})
+    assert exclusions.counts_against(needed, docker)
+    assert "asks for what you exclude: docker" in exclusions.warnings(needed, docker)[0]
+    free = candidate("o/a", topics=["docker"], readme_exclusions={"docker": "optional"})
+    assert not exclusions.warnings(free, docker)
+    # another store is a choice only between stores
+    assert exclusions.counts_against(candidate("o/a", topics=["docker", "sqlite"]), docker)

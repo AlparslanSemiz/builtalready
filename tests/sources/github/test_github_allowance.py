@@ -14,7 +14,7 @@ from builtalready.sources import remote_search
 from builtalready.sources.github import github_allowance, github_batch
 
 # conftest turns this off; the test of its own calls the real function
-ENABLE_SPEEDUPS = find._enable_speedups
+ENABLE_SPEEDUPS = find.enable_speedups
 
 
 QUOTA = "gh: API rate limit exceeded for user ID 1. (HTTP 403)"
