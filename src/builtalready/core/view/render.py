@@ -17,7 +17,7 @@ from builtalready.core.failures import Side, shown
 from builtalready.core.install import ownership
 from builtalready.core.judgment import proof
 from builtalready.core.judgment.summary import summary_lines
-from builtalready.core.need import defaults
+from builtalready.core.need import defaults, query_conditions
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Models
 from builtalready.core.result import (
@@ -57,8 +57,8 @@ STEPS = (  # model steps, in order
     ("judge", "judge"),
 )
 UNCHECKED = (
-    "Conditions in the need were not checked (a quick search reads names and descriptions); "
-    "a deep search (`--deep`) proves them."
+    "Not checked: {0} (a quick search reads names and descriptions); a deep search (`--deep`) "
+    "looks for proof."
 )
 UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
 NO_CATALOG = "no catalog on this machine"  # the start of what a source without its file says
@@ -94,7 +94,13 @@ def unchecked_line(result: Result) -> str:
     checked or there are none."""
     if "conditions_checked" not in result:
         return ""
-    return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED
+    return UNCHECKED_BY_JUDGE if "judge" in result else UNCHECKED.format(unchecked(result))
+
+
+def unchecked(result: Result) -> str:
+    """What nobody checked, in the words of the need."""
+    phrases = query_conditions.stated(result.get("query", ""))
+    return ", ".join(f'"{free_text(phrase)}"' for phrase in phrases) or "the conditions in the need"
 
 
 def no_catalog_line(result: Result) -> str:

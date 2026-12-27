@@ -18,6 +18,7 @@ def test_the_counts_of_the_crate_do_not_speak_for_the_name_on_pypi(monkeypatch):
         ecosystem="cargo",
         package=("widget", "1"),
         monthly_downloads=5_000_000,
+        dependents=400,
         packages=[_package("pypi", "widget"), _package("cargo", "widget")],
     )
     package_use.note([row])

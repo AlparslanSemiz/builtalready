@@ -104,6 +104,7 @@ def test_every_enumeration_is_the_set_of_the_code():
     assert set(types.EVIDENCE_STATES) == set(get_args(types.EvidenceState)) == states
     assert set(get_args(types.EvidenceSource)) == {
         *proof.SOURCES.values(),
+        "package registry",
         services.COMPOSE,
         "github",
     }

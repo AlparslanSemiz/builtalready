@@ -452,3 +452,18 @@ def test_no_longer_supported_breaks_every_wording_of_works_on(wish):
     other = {"s": "violated", "q": "Windows is no longer supported"}
     seen = evidence.text("A tool. Windows is no longer supported.")
     assert wish == "supports" or not evidence.directed(condition, other, seen, "a")
+
+
+@pytest.mark.parametrize(
+    ("wish", "quote", "proven"),
+    [
+        ("no dependencies", "Zero external dependencies", True),
+        ("has no runtime dependencies", "Zero dependencies", True),
+        ("no dependencies", "It is dependency-free", True),
+        ("no dependencies", "No dependencies except lodash", False),
+        ("no dependencies", "Few dependencies are needed", False),
+    ],
+)
+def test_the_wordings_of_no_dependencies(wish, quote, proven):
+    condition, check = {"kind": "must", "text": wish}, {"s": "met", "q": quote}
+    assert evidence.directed(condition, check, evidence.text(f"A tool. {quote}."), "a") is proven

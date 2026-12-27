@@ -51,7 +51,10 @@ STRANGE = re.compile(
     r"|(?:not|n['\u2019]t)\s+(?:come|came)\s+from\s+us\b|is\s+an?\s+(?:trojan|malicious|fake)\b"
     rf"|(?:not|n['\u2019]t)\s+own\s+\S+\s+on\s+{ANY_REGISTRY}"
     r"|is\s+(?:unrelated|malware|malicious|fake|(?:a\s+)?hijacked|someone\s+else['\u2019]?s|somebody\s+else['\u2019]?s"
-    r"|an?\s+(?:different|unrelated)\s+(?:project|package))\b"
+    r"|an?\s+(?:different|unrelated)\s+(?:project|package|tool|library|program|thing|one))\b"
+    r"|no\s+longer\s+(?:ours\b|our\s+(?:package|project)\b)"
+    r"|\b(?:fork|copy|package|one)\s+(?:made\s+)?(?:by|of|from)\s+some(?:one|body)\s+else\b"
+    r"|\binstalls?\s+(?:something\s+else|an?\s+(?:different|unrelated|other))\b"
     r"|belongs?\s+to\s+(?:some(?:one|body)\s+else|an?(?:other)?\s+(?:different\s+|unrelated\s+)?(?:project|person|author)))",
     re.IGNORECASE,
 )
@@ -59,11 +62,14 @@ STRANGE = re.compile(
 UNPUBLISHED = re.compile(
     # "do not install widget from PyPI"; "do not install from PyPI with sudo" is none
     rf"\b(?:do\s+not|don['\u2019]t|never)\s+(?:use|install)\s+(?!it\b|from\b)\S+\s+from\s+(?:the\s+)?{ANY_REGISTRY}"
-    rf"|\bignore\s+(?:the\s+)?(?:\S+\s+)?package\s+on\s+{ANY_REGISTRY}"
+    rf"|\b(?:ignore|avoid)\s+(?:the\s+)?(?:\S+\s+)?package\s+on\s+{ANY_REGISTRY}"
+    rf"|\b(?:(?:not|n['\u2019]t|never)\s+(?:trust|use|install)|avoid|ignore)\s+the\s+{ANY_REGISTRY}\s+(?:version|package|one)\b"
     rf"|{ANY_REGISTRY}['\u2019]s\s+\S+\s+is\s+(?:not|an?\s+(?:different|unrelated))\b"
     # "The package on PyPI is not official"
     rf"|\bpackage\s+(?:\S+\s+)?on\s+(?:the\s+)?{ANY_REGISTRY}\s+(?:is\s+not|isn['\u2019]t)\s+(?:an?\s+|the\s+)?official"
     rf"|{ANY_REGISTRY}\s+package\s+(?:is\s+not|isn['\u2019]t)\s+(?:an?\s+|the\s+)?official"
+    # "we have not uploaded this"; "these artifacts cannot be uploaded" speaks of some files
+    rf"|\b(?:we|i)\s+(?:have\s+|did\s+|do\s+)?(?:not|never)\s+upload(?:ed)?\s[^.]{{0,40}}{ANY_REGISTRY}"
     # "we did not publish the PyPI package"
     rf"|\b(?:not|n['\u2019]t|never)\s+publish(?:ed)?\s+(?:the|this|that|any)\s+{ANY_REGISTRY}\s+package"
     rf"|(?:\b(?:not|never|no\s+longer|cannot\s+be)|n['\u2019]t)\s+(?:(?:yet|currently|be|been|officially|be\s+found|any\s+\w+)\s+)*"

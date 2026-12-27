@@ -50,4 +50,6 @@ def name_of(text: str) -> str:
     if restricted := _found(RESTRICTED, head):
         return restricted[0]
     found = _found(OPEN, whole)
+    if "AGPL-3.0" in _found(OPEN, head) and set(found) == {"AGPL-3.0", "GPL"}:
+        return "AGPL-3.0"  # its own text names the GPL, which it may be linked with
     return found[0] if len(found) == 1 and found[0] not in {"GPL", "LGPL"} else ""

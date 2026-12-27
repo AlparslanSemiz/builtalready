@@ -54,8 +54,9 @@ def _conditions(result: Result) -> list[str]:
     evidence = result["candidates"][0].get("evidence") or []
     quotes = {
         entry["condition"]: f': "{entry["quote"]}" ({entry["source"]})'
-        for entry in evidence
         if entry["quote"]
+        else f" ({entry['source']})"
+        for entry in evidence
     }
     own = {entry["condition"] for entry in evidence if entry["kind"] == "job"}
     rows = ["", "Conditions, by its own text:"]

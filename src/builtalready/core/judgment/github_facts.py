@@ -97,6 +97,13 @@ def weaker_state(
 
 
 # "actively maintained": the dates decide, not a README that calls itself so
+KINDS = r"(?:(?:external|runtime|third-party|npm|other|python)[\s-]+)*"
+NO_DEPENDENCIES = re.compile(
+    rf"\W*(?:has\s+|with\s+)?(?:no|zero|0)[\s-]+{KINDS}dependenc(?:y|ies)\W*", re.I
+)
+HAS_DEPENDENCIES = re.compile(
+    rf"\W*(?:has|have|requires?|needs?|with)?\s*(?:any\s+)?{KINDS}dependenc(?:y|ies)\W*", re.I
+)
 MAINTAINED = re.compile(
     r"\W*(?:(?:must be|is|still|being|currently|recently|actively|regularly|well)\s+)*"
     r"(?:maintained|developed|updated|active(?:ly)?(?: (?:development|maintenance|project))?)\W*",
@@ -277,6 +284,16 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
         return "unknown"
     # BSL-1.0, CC-BY-4.0: another license
     return _decided([part[0] if part else None for part in given], requested, refusing)
+
+
+def dependencies_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:
+    """Decide "no dependencies" from what the registry says about the project's own package; None
+    if the condition is about something else or nobody counted."""
+    count = candidate.get("runtime_dependencies")
+    wants_none = NO_DEPENDENCIES if condition["kind"] == "must" else HAS_DEPENDENCIES
+    if count is None or condition["kind"] == "job" or not wants_none.fullmatch(condition["text"]):
+        return None
+    return "met" if count == 0 else "violated"
 
 
 def by_field(candidate: Mapping[str, Any], condition: Mapping[str, str]) -> bool:

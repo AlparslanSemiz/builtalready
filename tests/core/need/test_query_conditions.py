@@ -202,3 +202,22 @@ def test_a_condition_is_seen_in_other_wordings_and_languages(need, stated):
 )
 def test_more_wordings_of_a_condition(need, stated):
     assert query_conditions.states_condition(need) is stated
+
+
+def test_the_conditions_are_named_in_the_words_of_the_need():
+    need = "resumable file upload with progress bar, must not need a server"
+    assert query_conditions.stated(need) == ["with progress bar", "must not need a server"]
+    assert query_conditions.stated("carousel for React") == []
+
+
+@pytest.mark.parametrize(
+    ("need", "stated"),
+    [
+        ("ses kayd\u0131n\u0131 yaz\u0131ya dök, bulutsuz", True),
+        ("monitor de contenedores sin docker", True),
+        ("fast sin and cos approximation", False),
+        ("sin(x) lookup table", False),
+    ],
+)
+def test_without_in_turkish_and_spanish(need, stated):
+    assert query_conditions.states_condition(need) is stated

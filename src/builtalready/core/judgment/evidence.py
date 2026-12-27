@@ -65,6 +65,11 @@ WORKS_ON = re.compile(
     r"|(?:is\s+)?compatible\s+with)\s+(.+)",
     re.IGNORECASE,
 )
+NO_DEPENDENCIES = re.compile(
+    r"\b(?:no|zero|0)[\s-]+(?:(?:external|runtime|third-party|npm|other)[\s-]+)*dependenc(?:y|ies)\b"
+    r"(?!\s+(?:except|besides|but|other|beyond|apart))|\bdependency[\s-]free\b",
+    re.IGNORECASE,
+)
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
 # "- [ ] offline mode": a plan, not a feature
 UNTICKED = re.compile(r"^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ \t]\][ \t]*", re.M)
@@ -268,15 +273,13 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         wanted, quote = condition["text"], check["q"]
         if alternatives.is_optional(wanted, quote) and is_valid(quote, haystack, name):
             return True
-    if check["s"] == "met" and _directed_parts(condition, check, haystack, name):
+    wants_none = condition["kind"] == "must" and NO_DEPENDENCIES.search(condition["text"])
+    if check["s"] == "met" and wants_none and "dependenc" in check["q"].lower():
+        says_none = NO_DEPENDENCIES.search(check["q"]) is not None
+        return says_none and is_valid(check["q"], haystack, name, conditional=True)
+    has_parts = check["s"] == "met" and _directed_parts(condition, check, haystack, name)
+    if has_parts or _breaks_support(condition, check, haystack, name):
         return True
-    if (condition["kind"], check["s"]) == ("must", "violated"):
-        asked = WORKS_ON.fullmatch(condition["text"])
-        if asked and mention(asked[1], check["q"], helps=False) is not None:
-            wanted = {**condition, "text": f"supports {asked[1]}"}
-            return _directed(condition, check, haystack, name) or _directed(
-                wanted, check, haystack, name
-            )
     same = _in_opposite_words(condition) if check["s"] == "met" else None
     if same is None or mention(same["text"], check["q"], helps=True) is None:
         return _directed(condition, check, haystack, name)
@@ -284,6 +287,18 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
         return True
     listed = same["text"] == NO_INTERNET and NOT_NEEDED.search(check["q"]) is not None
     return listed and _places(check["q"], view(haystack, NONE)) is not None
+
+
+def _breaks_support(
+    condition: dict[str, str], check: dict[str, str], haystack: Tokens, name: str
+) -> bool:
+    """Is a must "works on X" broken by "X is no longer supported"?"""
+    asked = WORKS_ON.fullmatch(condition["text"])
+    if (condition["kind"], check["s"]) != ("must", "violated") or not asked:
+        return False
+    wanted = {**condition, "text": f"supports {asked[1]}"}
+    is_named = mention(asked[1], check["q"], helps=False) is not None
+    return is_named and _directed(wanted, check, haystack, name)
 
 
 def _directed_parts(

@@ -10,7 +10,7 @@ from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
 from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
-from builtalready.sources.registries import ecosystems
+from builtalready.sources.registries import deps_dev, ecosystems
 
 LOOKED_AT = 2  # the first packages of a row: one of them gives the command
 
@@ -41,3 +41,16 @@ def _counts(row: Candidate, package: Package) -> Mapping[str, object]:
         row.get("downloads_of") or ""
     )
     return row if is_same else ecosystems.facts_of(package["manager"], package["name"])
+
+
+def count_dependencies(row: Candidate) -> None:
+    """`runtime_dependencies` of the project's own package, if the registry tells."""
+    package = next(iter(row.get("packages") or []), None)
+    if not package or not package["confirmed_by"] or "one_of_several" in package:
+        return
+    try:
+        count = deps_dev.direct_dependencies(package["manager"], package["name"])
+    except errors.ERRORS:
+        return
+    if count is not None:
+        row["runtime_dependencies"] = count

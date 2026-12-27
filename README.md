@@ -11,24 +11,24 @@ a good tool from an abandoned one. So the same parts are written again and again
 builtalready is the step before you write code. Say what you need:
 
 ```console
-$ builtalready "parse human readable dates in python"
-Does the job, by its name and description:
- 1  scrapinghub/dateparser     ★ 2,869 · BSD-3-Clause · pushed 2026-12-23
-    python parser for human readable dates
-    47,228,100/month · 4,343 dependents · 3 lists · released 2026-11-17 · described in debian
-    dateparser (pypi, its own manifest)
- 2  bear/parsedatetime         ★ 712 · Apache-2.0 · pushed 2026-12-25
-    Parse human-readable date/time strings
-    25,560,073/month · 9,677 dependents · 1 list · released 2026-12-22 · described in debian
-    parsedatetime (pypi, its own manifest)
- …
- 5  KoffeinFlummi/Chronyk      ★ 337 · MIT · pushed 2019-12-08
-    A Python 3 library for parsing human-written times and dates
-    150/month · 13 dependents · 1 list · released 2015-08-02
-    ! no update for 2 years
-```
+$ builtalready "carousel component for React"
+Start here: davidjerleke/embla-carousel
+- install: npm install embla-carousel-react
+- why: does the job, going by its name and description; 134,954,242 downloads/month · 504,100 dependents · 2 lists · MIT · last push 2026-12-25
+- if it does not fit: nolimits4web/swiper, akiran/react-slick
 
-For a web page the same: `builtalready "carousel component for React"` starts with `npm install embla-carousel-react`.
+Does the job, by its name and description:
+ 1  davidjerleke/embla-carousel   ★ 8,708 · TypeScript · MIT · pushed 2026-12-25
+    A lightweight carousel library with fluid motion and great swipe precision.
+    134,954,242/month · 504,100 dependents · 2 lists · released 2025-04-04
+    embla-carousel-react (npm, its own manifest) · embla-carousel (npm, its README)
+ …
+ 4  rcbyr/keen-slider             ★ 5,011 · TypeScript · MIT · pushed 2026-01-22
+    The HTML touch slider carousel with the most native feeling you will get.
+    1,329,074/month · 11,785 dependents · 3 lists · released 2023-07-05
+    keen-slider (npm, its own manifest)
+    ! last release 3 years ago
+```
 
 Stars, license and last push; downloads a month and repositories that depend on it; curated lists that name it; then the package
 to install and what proves that it belongs to the project.
@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.28.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.29.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -64,13 +64,13 @@ builtalready "csv diff viewer for the terminal"
 
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
-there is not ours. To install the signed file with the tested dependency versions instead:
+there is not ours. For a team, install the signed file with the tested dependency versions instead, four commands in
 [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.28.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.29.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.28.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
+0.29.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 

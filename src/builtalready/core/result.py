@@ -73,6 +73,7 @@ class Findings(TypedDict):
     searches: NotRequired[Searches]  # GitHub searches used and skipped
     unresolved_names: NotRequired[list[str]]  # model names that no candidate stands for
     extra_incomplete: NotRequired[list[str]]  # reasons for incompleteness that steps added
+    only_one: NotRequired[bool]  # `builtalready check`: one tool, nothing to compare
     conditions_checked: NotRequired[bool]  # False: the need states conditions nobody checked
     incomplete: NotRequired[bool]
     incomplete_reasons: NotRequired[list[str]]

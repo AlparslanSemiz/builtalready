@@ -20,7 +20,13 @@ AssumptionField = Literal["job", "form", "language", "platform", "must", "must_n
 EvidenceKind = Literal["job", "must", "must_not"]
 EvidenceState = Literal["met", "violated", "suspect", "conflict"]
 EvidenceSource = Literal[
-    "readme", "description", "documentation", "homepage or list", "github", "compose file"
+    "readme",
+    "description",
+    "documentation",
+    "homepage or list",
+    "github",
+    "compose file",
+    "package registry",
 ]
 PackageProof = Literal["manifest", "readme", "established", "homebrew", "attestation"]
 ImageProof = Literal["owner"]

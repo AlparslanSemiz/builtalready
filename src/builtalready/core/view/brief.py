@@ -22,6 +22,9 @@ COMMANDS = {
     "brew --cask": "brew install --cask",
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*")  # safe to type into any shell
+LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
+FEW_STARS, FEW_USES = 20, 1_000
+BREW = "Homebrew is for macOS and Linux"
 OTHERS = 2  # names for "if it does not fit"
 NO_PACKAGE = "no package is proven to be its own: follow its own install instructions"
 LITTLE_USED = (
@@ -33,6 +36,7 @@ IN_WORDS = {
     "go": "a Go module: `go get {0}` for your code",
     "maven": "a Maven artifact: `{0}`",
 }
+LEFT_BEHIND = "its package was left behind: see in its README what to install today"
 SEVERAL = "it has several packages: see in its README which one you need"
 
 
@@ -40,6 +44,8 @@ def start(result: Result) -> Start | None:
     """The first tool to look at; None if nothing does the job or nobody looked."""
     rows = result["candidates"]
     judge = result.get("judge")
+    if judge is None and result.get("only_one"):  # `builtalready check` compares nothing
+        return _of(rows[0], ([], []), [])
     if judge is not None:
         details = judge.get("details")
         if judge.get("verdict") not in ("use", "verify") or not details:
@@ -48,19 +54,50 @@ def start(result: Result) -> Start | None:
         why = [f"proven by its own text: {'; '.join(details['proven'])}"]
         why = why if details["proven"] else []
         open_ones = details["exclusions_unknown"]
-        check = [f"its text does not say: {text}" for text in open_ones]
+        check = [f"not found in the text that was read: {text}" for text in open_ones]
         check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
+        whole = [name for name in judge.get("all_proven", []) if name != details["candidate"]]
+        if check and whole:
+            check.append(f"every condition is proven for {', '.join(whole[:OTHERS])}")
         helpful = [row for row in rows if str(row.get("judge") or "").startswith(("fit", "job_"))]
     else:
         helpful = [row for row in rows if row.get("match") == "yes"]
+        helpful = sorted(helpful, key=lambda row: not _is_solid(row))  # stable: else as ranked
         chosen = next(iter(helpful), None)
         why = ["does the job, going by its name and description"]
-        check = ["your conditions: nobody checked them"] if render.unchecked_line(result) else []
+        check = _far_less_used(helpful)
+        check += (
+            [f"nobody checked {render.unchecked(result)}"] if render.unchecked_line(result) else []
+        )
     if chosen is None or chosen.get("archived"):
         return None
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
     return _of(chosen, (why, check), [row["name"] for row in others])
+
+
+def _far_less_used(helpful: list[Candidate]) -> list[str]:
+    """A line if the first tool has a small part of the use of the next one: it fits the words of
+    the need better, but it can be a thin layer over the other (retryhttp and tenacity)."""
+    first, second = (*helpful[:2], None, None)[:2]
+    if first is None or second is None:
+        return []
+    stars, others = first.get("stars"), second.get("stars")
+    if not isinstance(stars, int) or not isinstance(others, int) or stars >= others:
+        return []  # known better: uppy has fewer downloads than its part tus-js-client
+    few, many = first.get("monthly_downloads"), second.get("monthly_downloads")
+    if few is None or many is None or many < LARGE or few * MUCH_LESS > many:
+        return []
+    return [f"far less used than {second['name']}, the next one: does it do more than that?"]
+
+
+def _is_solid(row: Candidate) -> bool:
+    """May it stand first? Code without a license cannot be reused, and a tool with a handful of
+    stars that nobody uses is a try-out; if nothing else does the job, it still stands there."""
+    stars = row.get("stars")
+    has_stars = isinstance(stars, int) and stars >= FEW_STARS
+    known = has_stars or (row.get("monthly_downloads") or 0) >= FEW_USES
+    return known and row.get("license") not in ("none", None)
 
 
 def _is_advice(row: Candidate) -> bool:
@@ -103,7 +140,7 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", against
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
     if not packages:
-        return "", ""
+        return "", LEFT_BEHIND if row.get("packages") else ""
     # the next one is of another registry: a client in Python for a service in Go
     first = _in_its_language(packages)
     if not first["confirmed_by"]:
@@ -112,8 +149,11 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", SEVERAL
     if not _is_safe(first, row):
         return "", LITTLE_USED
-    said = IN_WORDS.get(first["manager"], "").format(first["name"]) if _is_plain(first) else ""
-    return _command(first), said
+    said = [IN_WORDS.get(first["manager"], "").format(first["name"])] if _is_plain(first) else []
+    if first["manager"].startswith("brew"):
+        code = (one for one in packages if one["manager"] in IN_WORDS and one["confirmed_by"])
+        said = [BREW, *(IN_WORDS[one["manager"]].format(one["name"]) for one in code)]
+    return _command(first), "; ".join(filter(None, said))
 
 
 def _breaks(row: Candidate) -> str:
@@ -148,7 +188,7 @@ def _is_safe(package: Package, row: Candidate) -> bool:
         return True
     if f"{NEW_PACKAGE} {package['name']} " in str(row.get("quality_notes") or ""):
         return False
-    return package.get("much_used", False)
+    return package.get("much_used", False) and "first_published" in package  # its age is known
 
 
 def _command(package: Package) -> str:

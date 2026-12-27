@@ -142,14 +142,12 @@ def _usage(candidate: Candidate) -> str:
 
 
 def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
-    """Use and last release, and what to install: one line if both fit, else each its own."""
+    """Use and last release, then what to install on a line of its own: it is what most look for."""
     release = candidate.get("last_release", "?")
     released = "" if release == "?" else f"released {release}"
     use = sanitize(" · ".join(filter(None, [_usage(candidate), released, *facts])))
     install = _plain(" · ".join(packages))
-    both = " · ".join(filter(None, (use, install)))
-    lines = [both] if len(INDENT) + cells(both) <= width else [use, install]
-    return [row for line in lines if line for row in _wrap(line, width, INDENT)]
+    return [row for line in (use, install) if line for row in _wrap(line, width, INDENT)]
 
 
 def _shortened(text: str, width: int) -> list[str]:

@@ -58,6 +58,7 @@ STATED = re.compile(
     re.IGNORECASE,
 )
 # "cron parser with time zones", "that runs on Windows", "MIT-licensed", "for Python 3.10"
+PHRASE = 8  # words of a condition that are repeated
 DEMANDED = re.compile(
     r"\bwith\s+\w|\b(?:works?|working|runs?|running)\s+(?:on|with|under|in|offline|without)\b"
     r"|\b(?:mit|apache|bsd|gpl|permissive(?:ly)?)(?:[\s-]+(?:2\.0\s+)?licen[cs]ed?)\b"
@@ -153,13 +154,28 @@ def is_conditional(text: str) -> bool:
     return False
 
 
+def stated(text: str) -> list[str]:
+    """The conditions as the need words them, each from its first word to the end of its clause:
+    "with progress bar". Empty if none is recognized, also in another language."""
+    found: list[str] = []
+    for clause in re.split(r"[,;]\s*", text):
+        places = [match.start() for rule in (STATED, DEMANDED) if (match := rule.search(clause))]
+        if places:
+            found.append(" ".join(clause[min(places) :].split()[:PHRASE]))
+    return found
+
+
 def states_condition(text: str) -> bool:
     """Tell whether the need states a condition that name and description cannot prove."""
     if STATED.search(text) or DEMANDED.search(text):
         return True
-    return is_non_english(text) and any(
-        _base_word(word) in FOREIGN_NO for word in WORD.findall(text)
-    )
+    words = [(_base_word(word), _fold(word)) for word in WORD.findall(text)]
+    if any(len(word) >= 6 and word.endswith(NEGATING_SUFFIX) for _, word in words):
+        return is_non_english(text)  # Turkish "bulutsuz": without a cloud
+    bases = {base for base, _ in words}
+    if "sin" in bases and bases & (WITH_REQUEST | AMBIGUOUS):  # alone it is the sine
+        return True
+    return is_non_english(text) and any(base in FOREIGN_NO for base, _ in words)
 
 
 def excluded_phrases(excluded: Iterable[str]) -> set[str]:

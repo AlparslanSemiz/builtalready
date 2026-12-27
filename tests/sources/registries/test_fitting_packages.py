@@ -33,6 +33,8 @@ def _registry(monkeypatch, repo, readme, *names):
     )
     monkeypatch.setattr(package_claims, "readme_of", lambda _repo: readme)
     monkeypatch.setattr(package_claims, "_in_workspace", lambda *_: False)
+    facts = {"monthly_downloads": 7, "dependents": 3, "package": ("x", "1")}
+    monkeypatch.setattr(fitting_packages.ecosystems, "facts_of", lambda *_: facts)
 
 
 @pytest.mark.parametrize(
@@ -63,3 +65,23 @@ def test_a_package_that_the_repository_does_not_name_is_not_taken(monkeypatch):
 def test_a_package_that_already_fits_stays(monkeypatch):
     monkeypatch.setattr(package_claims, "sibling", lambda *_: pytest.fail("asked"))
     fitting_packages.choose([_row("o/react-slick", "react-slick")], "carousel for React")
+
+
+def test_a_part_left_behind_gives_way_to_the_new_package_with_its_use(monkeypatch):
+    _registry(monkeypatch, "o/kit", "npm install @kit/react", "@kit/react")
+    row = _row("o/kit", "@kit/core")
+    row["packages"][0]["outdated"] = "2024-12-05"
+    fitting_packages.choose([row], "drag and drop for React")
+    assert row["packages"][0]["name"] == "@kit/react"
+    assert (row["monthly_downloads"], row["downloads_of"]) == (7, "@kit/react")
+
+
+def test_without_a_need_the_adapters_are_listed_behind_the_core(monkeypatch):
+    readme = "npm install @tanstack/react-query or @tanstack/vue-query"
+    _registry(monkeypatch, "o/query", readme, "@tanstack/react-query", "@tanstack/vue-query")
+    row = _row("o/query", "@tanstack/query-core")
+    row["packages"][0]["one_of_several"] = True
+    fitting_packages.add_adapters(row)
+    names = [one["name"] for one in row["packages"]]
+    assert names == ["@tanstack/query-core", "@tanstack/react-query", "@tanstack/vue-query"]
+    assert all(one["one_of_several"] for one in row["packages"])

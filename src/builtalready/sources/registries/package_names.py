@@ -185,6 +185,8 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     if not confirmed:
         found = [] if reads.unread else package_claims.claimed(candidate, reads)
         found = found or _silent(candidate, (manifests, readme), reads)
+        if not found and (elsewhere := package_claims.continued_at(candidate, reads)):
+            candidate["continued_at"] = elsewhere
         return found or ownership.main_part(candidate), reads.unread
     current = [
         pair for pair in confirmed.values() if not package_claims.outdated(candidate, pair[1])
@@ -232,7 +234,9 @@ def _silent(
     confirmed: Mapping[str, tuple[Stated, dict[str, Any]]] = MappingProxyType({}),
 ) -> list[Package]:
     """A stated package called like the repository whose registry record names no repository at all
-    (filepond): not confirmed, but better than no word about the name. With packages `confirmed` in
+    (filepond): not confirmed, but better than no word about the name. Its dates and its use say
+    nothing about the project (CLIP: a clipboard manager of 2013 has the name on PyPI). With
+    packages `confirmed` in
     other registries (PdfItDown: cargo and npm, and `uv add pdfitdown`) it only adds the name; there
     a name that is confirmed elsewhere counts too (`squawk-cli` on npm and PyPI)."""
     repo = candidate["name"]
@@ -243,10 +247,10 @@ def _silent(
             continue
         record = reads.record(item.ecosystem, item.name)
         if record and not _named_repositories(record):
-            if package_claims.outdated(candidate, record):
+            if package_claims.outdated(candidate, record) or package_claims.is_older(
+                candidate, record
+            ):
                 continue  # an old package of the same name, most likely somebody else's (linkding)
-            if not confirmed:
-                _renew(candidate, item, record)
             return [package_claims.package_row(candidate, record, item.ecosystem, item.name, None)]
     return []
 
