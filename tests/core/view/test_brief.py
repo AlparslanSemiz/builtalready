@@ -537,3 +537,31 @@ def test_a_license_that_was_found_later_is_no_risk():
     details |= {"candidate": "o/a", "risks": ["no license detected", "needs Redis"]}
     assert brief._by_proof(details, [], {"license": "MIT"})[1] == ["needs Redis"]
     assert len(brief._by_proof(details, [], {"license": "none"})[1]) == 2
+
+
+def test_a_package_that_was_asked_for_gets_no_command_of_another_one():
+    signed = {"manager": "npm", "name": "@hot/dom", "confirmed_by": "manifest", "signed": True}
+    row = _row(packages=[signed])
+    assert brief.install(row)[0] == "npm install @hot/dom"
+    assert brief.install(row | {"asked_package": "dom"}) == ("", brief.OTHER_PACKAGE)
+
+
+def test_a_go_module_that_nobody_uses_gets_no_command():
+    module = {"manager": "go", "name": "github.com/o/a", "confirmed_by": "manifest"}
+    assert "go get" not in brief.install(_row(packages=[module], stars=1))[1]
+
+
+def test_a_hardly_known_pick_names_the_better_known_parts():
+    """PDF2Excel, 43 stars, stood alone before tabula and camelot."""
+    first = _row("o/small", stars=43)
+    part = _row("o/tabula", stars=7507, match="part")
+    start = brief.start(_result(part, first, _row("o/tiny", stars=60, match="part")))
+    assert start and start["name"] == "o/small"
+    assert "hardly known; far better known for a part of the job: o/tabula" in start["check"]
+    alone = brief.start(_result(part, _row("o/big", stars=900)))
+    assert alone and not any("hardly known" in line for line in alone["check"])
+
+
+def test_words_of_the_need_that_only_the_others_say_are_named():
+    start = brief.start(_result(_row(unsaid=["webp"])))
+    assert start and any("do not say: webp" in line for line in start["check"])

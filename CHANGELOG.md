@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-27
+
+In short: `check` asks the registry that you name and never shows the command of another package than the one you asked for.
+
+### Security
+- `check npm:react-dom` read hot-loader/react-dom and showed its command. A named registry or its address is now asked and nothing else; the JSON says in `hints` which repository a name was read as, and which project has the package of that name.
+- A Go module of a project that hardly anybody uses gets no command.
+- SECURITY.md says that the CLIs of the models add the working folder, the system and the shell to a question.
+
+### Added
+- `check npm:react-dom` finds the package by its signed origin, although no text of react names it.
+- A first pick that hardly anybody uses names the far better known tools that do a part of the job (PDF2Excel beside tabula and camelot).
+- Words of the need that the first pick never says, but most of the others do, stand in "check first".
+- The table marks a fork.
+
+### Changed
+- "You name X" is now "The need has the name of X in it".
+- An open exclusion of a deep search says whether the package installs the thing.
+
+### Fixed
+- "Install Detectron2 separately, it is not distributed via PyPI" is no warning about the package of deepdoctection.
+- The hook that `init` writes no longer speaks of a plugin.
+
 ## [0.45.0] - 2026-12-27
 
 In short: `check` answers about the package you typed, the first pick is no longer an obscure tool beside a standard one, and proofs that the judge gave are no longer refused for the words "not exactly the same".
@@ -1553,7 +1576,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...v0.43.0

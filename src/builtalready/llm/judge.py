@@ -29,7 +29,12 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import enrich, extra_evidence, remote_search
 from builtalready.sources.github import github_batch, live_names, search_budget
-from builtalready.sources.registries import container_images, package_claims, package_names
+from builtalready.sources.registries import (
+    container_images,
+    package_claims,
+    package_names,
+    package_use,
+)
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
 COMPOSE_MAX = 20  # tools whose compose files are read for an open exclusion
@@ -209,6 +214,7 @@ def _risk(result: Result) -> None:
         try:
             package_names.add([leading], result["unavailable"])  # with its known vulnerabilities
             readme = second_look.full_readme(leading)
+            package_use.count_dependencies(leading)  # "its package does not install it"
             details["risks"] = verdict.risks(leading, datetime.now(UTC).date(), readme)
         except errors.ERRORS as error:  # the verdict stands without them
             result["unavailable"][Side("judge", "risks")] = errors.reason_of(error)[:120]

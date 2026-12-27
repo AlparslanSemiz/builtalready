@@ -821,3 +821,18 @@ def test_a_package_that_became_a_product_of_its_own_is_not_confirmed(world):
     }
     world({}, "npm install b", pages)
     assert _run(_candidate())[0] is None
+
+
+@pytest.mark.parametrize(("signed", "expected"), [(True, ["dom"]), (False, [])])
+def test_a_package_that_was_asked_for_needs_a_signed_origin_if_no_text_names_it(
+    world, monkeypatch, signed, expected
+):
+    """react-dom: npm signs that it comes from react/react, whose README does not name it."""
+    world({}, "", {})
+    record = {"publishedAt": "2026-01-01T00:00:00Z"}
+    monkeypatch.setattr(package_names.Reads, "record", lambda *_: record)
+    monkeypatch.setattr(package_names.package_claims, "names_repository", lambda *_: signed)
+    row = factories.candidate("o/react", asked_package="dom")
+    package_names.add([row], {})
+    found = [one for one in row.get("packages") or [] if one["confirmed_by"] == "attestation"]
+    assert [one["name"] for one in found][:1] == expected

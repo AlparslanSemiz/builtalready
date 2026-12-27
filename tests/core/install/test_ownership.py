@@ -644,3 +644,10 @@ def test_the_package_that_was_asked_for_stands_first_and_alone():
     }
     ownership.prefer_asked(unproven)
     assert unproven["packages"][0] == other and "main_package" not in unproven
+
+
+def test_a_dependency_that_is_installed_separately_is_no_copy():
+    """deepdoctection lost its command for a sentence about Detectron2."""
+    text = "First install **Detectron2** separately as it is not distributed via PyPi."
+    assert not denials.warns_of_copies(text, "pypi")
+    assert denials.warns_of_copies("Widget is not distributed via PyPI.", "pypi")
