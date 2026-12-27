@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-27
+
+In short: a name you exclude stays out of the searches in many more wordings, with a model too.
+
+### Security
+- A name that the need excludes is no search word in 15 tested wordings ("not X" without a comma, "other than X", "unlike X", "without our internal X"), with and without a model. SECURITY.md says what is still not recognized and what to use for a secret name.
+- The doubt about an unsigned package stays in `start_here.check` when the project also has a container image.
+- The terminal list says "unsigned and little used" where it said only "confirmed".
+- More warnings about copied packages are recognized ("unauthorized", "phishing", "held by another person").
+
+### Added
+- A warning if the README forbids commercial use of the tool or of a part of it (snaphu-py).
+- The schema describes the error object of a failed call (`#/$defs/error`).
+- `check` reads the compose files in a folder that the README links to, and counts Valkey as Redis (paperless-ngx).
+
+### Changed
+- "in Rust or C++" is no filter for one of the languages any more.
+- `judge.details.verify` always names the open exclusions too, not only with the verdict `use`.
+- In a terminal: an empty line between the groups, "downloads/month", and "ok, not the case" for an exclusion that a tool keeps.
+- The install part of the README is a list.
+- For a Go module: a program is installed as its README says.
+
+### Fixed
+- "needs a dependency at runtime" is settled by the package registry.
+- The WTFPL is recognized in a license file that GitHub calls unclear.
+- A side clause of the need does not name the thing that is searched for.
+
 ## [0.36.0] - 2026-12-27
 
 In short: a "proven" needs every word of the job, and an excluded name no longer leaves the machine in a search.
@@ -1329,7 +1356,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...v0.34.0

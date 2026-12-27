@@ -128,7 +128,8 @@ def _print_plan(steps: list[Step]) -> None:
             f"\nalready there, left as it is: {', '.join(step.file for step in kept)} ({size} MB)"
         )
     there = " if built anew" if any(paths.FILES[s.file].path().exists() for s in steps) else ""
-    print(f"\nin all about {sum(step.megabytes for step in steps)} MB{there}; nothing was built")
+    size = sum(step.megabytes for step in steps)
+    print(f"\nthe {len(steps)} steps above: about {size} MB{there}; nothing was built")
 
 
 def _check_extra(step: Step) -> None:

@@ -5,6 +5,8 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
+- **before 0.37.0:** a name that the need excludes was left out of the searches only after a comma or "but" and only with `--no-model`.
+  "log viewer not Acme-internal" and "other than AcmeVault" still sent it to GitHub, Hacker News and the package registries.
 - **before 0.36.0:** with `--no-model`, a name that the need excludes ("not Acme-internal") was shown as excluded but still sent to
   GitHub and Hacker News as a search word.
 - **before 0.35.0:** the package of another project of the same owner could be confirmed for a repository that it was once released from
@@ -34,21 +36,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.36.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.36.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.36.0-py3-none-any.whl
+gh release download v0.37.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.37.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.37.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.36.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.36.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.36.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.37.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.37.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.36.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.37.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -144,6 +146,10 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   your `config.toml` (`--ignore-user-config`), so your MCP servers, plugins and hooks do not exist for it; a few built-in tools
   cannot be switched off, so an answer is dropped if any tool ran. Codex still adds your global `AGENTS.md`
   (`~/.codex/AGENTS.md`), if you have one, to what it sends to OpenAI.
+- A name that your need excludes is left out of the searches if it is written as a name ("not Acme-internal", "other than AcmeVault") or belongs
+  to a well-known tool. Not every wording is recognized, and "alternative to X" or "instead of X" searches for X: the line "Read as excluded" shows what was. For a name that must not leave your machine
+  use `--must-not` with `--no-model`, or leave it out; with a model it goes to the model provider like the rest of the need.
+- The model of the optional extra `embeddings` is loaded by the package fastembed from Hugging Face; builtalready does not pin its hash.
 - Private repositories that your `gh` login can see are treated as if they did not exist: their texts are not read. A name that a public package or link gave may already have
   been asked for.
   `gh` is always asked about github.com, also if you use a GitHub Enterprise server (`GH_HOST` is ignored).

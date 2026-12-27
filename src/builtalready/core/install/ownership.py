@@ -145,7 +145,9 @@ def likely_names(ecosystem: str, repo: str) -> list[str]:
     """Names a package of `owner/name` may have if the repository does not say it: `next` for
     vercel/next.js, `vue` for vuejs/core, `@scope/name`; Hex and pub.dev names use `_`."""
     owner, name = repo.lower().split("/")
-    return REGISTRIES[ecosystem].likely(owner, name)
+    names = REGISTRIES[ecosystem].likely(owner, name)
+    short = name.removesuffix("-api")  # `vosk` of alphacep/vosk-api
+    return [*names, short] if short != name and ecosystem in ("npm", "pypi", "cargo") else names
 
 
 def is_module_of(item: Stated, repo: str) -> bool:
@@ -334,9 +336,19 @@ def plain_names(candidate: Candidate) -> list[str]:
     """`names` for a reader who only wants to know whether the package is the project's own; what
     proves it is for the table."""
     rows = names(candidate)
+    doubtful = {
+        f"{free_text(package['name'])} ({package['manager']}, "
+        for package in candidate.get("packages", [])
+        if package.get("signed") is False and not package.get("much_used")
+    }
     for proof in PROOF.values():
         rows = [row.replace(f", {proof}", ", confirmed") for row in rows]
-    return [row.replace(", unsigned", "") for row in rows]
+    return [
+        row.replace(", unsigned", ", unsigned and little used")
+        if any(row.startswith(start) for start in doubtful)
+        else row.replace(", unsigned", "")
+        for row in rows
+    ]
 
 
 def names(candidate: Candidate) -> list[str]:

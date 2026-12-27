@@ -104,6 +104,10 @@ def _conditions(result: Result) -> list[str]:
         if (entry["state"], entry["source"]) == ("suspect", "github")
     }
     quotes |= doubtful
+    started = {
+        e["condition"] for e in evidence if (e["state"], e["source"]) == ("suspect", "compose file")
+    }
+    doubtful |= {text: quotes[text] for text in started if text in quotes}  # it starts the thing
     quotes |= {
         text: github_facts.dependency_note(text, row) for text in details["exclusions_unknown"]
     }

@@ -427,3 +427,22 @@ def test_a_missing_image_is_asked_again_after_a_day_a_known_one_after_a_week(tmp
 
     assert exists("1") == (True, 0)
     assert exists("0") == (True, 1)
+
+
+def test_the_linked_compose_folder_is_read(monkeypatch):
+    listed = [
+        {"type": "file", "path": f"docker/compose/{name}"}
+        for name in ("docker-compose.sqlite.yml", "docker-compose.yml", "notes.md")
+    ]
+
+    def read(path, **_):
+        return json.dumps(listed) if path.endswith("/compose") else path
+
+    monkeypatch.setattr(container_images.remote_search, "read_github", read)
+    readme = "[files](https://github.com/o/r/tree/main/docker/compose)"
+    found = container_images.linked_compose_files("o/r", readme)
+    assert [text.rsplit("/", 1)[-1] for text in found] == [
+        "docker-compose.yml",
+        "docker-compose.sqlite.yml",
+    ]
+    assert container_images.linked_compose_files("o/r", "no link") == []

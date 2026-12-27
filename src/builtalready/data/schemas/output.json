@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "builtalready/schemas/output/2",
-  "title": "What `builtalready \"<need>\" --json` prints: one result (docs/json-output.md), in the short form: the first 10 candidates, the first 8 topics, evidence for the first 5, no long lists. `#/$defs/all` is `--json --all`; `#/$defs/in_house` and `#/$defs/in_house_all` are the lists of `--in-house`. The last part of `$id` is `schema_version`. Objects allow fields that are not listed: adding a field is compatible, so a reader must ignore what it does not know. A value that is not known is `?` or the field is missing; each field says which, and where `--all` keeps an empty value (`\"\"`, null) that the short form leaves out",
+  "title": "What `builtalready \"<need>\" --json` prints: one result (docs/json-output.md), in the short form: the first 10 candidates, the first 8 topics, evidence for the first 5, no long lists. `#/$defs/all` is `--json --all`; `#/$defs/in_house` and `#/$defs/in_house_all` are the lists of `--in-house`; `#/$defs/error` is what a failed call prints instead. The last part of `$id` is `schema_version`. Objects allow fields that are not listed: adding a field is compatible, so a reader must ignore what it does not know. A value that is not known is `?` or the field is missing; each field says which, and where `--all` keeps an empty value (`\"\"`, null) that the short form leaves out",
   "$ref": "#/$defs/result",
   "properties": {
     "candidates": {
@@ -16,6 +16,19 @@
     "judge": {"properties": {"labels": false}}
   },
   "$defs": {
+    "error": {
+      "type": "object",
+      "description": "what a call that ends with exit code 2 prints in place of a result",
+      "required": ["schema_version", "error"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {"code": {"type": "string"}, "message": {"type": "string"}}
+        }
+      }
+    },
     "result": {
       "type": "object",
       "description": "one result, in both forms",

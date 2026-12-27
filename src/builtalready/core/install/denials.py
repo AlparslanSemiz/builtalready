@@ -82,6 +82,7 @@ UNPUBLISHED = re.compile(
 # next to the name of a registry these words leave no doubt; "an unofficial client" is not one
 HELD = re.compile(
     r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
+    r"|another\s+(?:person|author|developer|company)|unauthori[sz]ed|phishing|without\s+our\s+(?:permission|consent)"
     r"|strangers?|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
     # "has been hijacked", "was compromised": a tool that looks for such packages says it otherwise
     r"|(?:has\s+been|have\s+been|was|were|got)\s+(?:hijacked|compromised|taken\s+over|stolen)\b"

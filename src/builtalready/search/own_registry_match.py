@@ -120,6 +120,7 @@ def _found_out(candidate: Candidate) -> list[str]:
         f"continued at {elsewhere}": "continued_at",
         "in maintenance mode by its README": "in_maintenance",
         "no GitHub repository known": "only_package",
+        "its README forbids commercial use of it or of a part": "no_commerce",
         "its model weights have a license of their own": "weights_license",
     }
     return [note for note, field in notes.items() if by_name(candidate).get(field)]

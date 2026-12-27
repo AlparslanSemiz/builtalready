@@ -60,7 +60,7 @@ Query: retry http requests
 
  1  hynek/stamina  ★ 1,482 · MIT · pushed 2026-12-14
     Production-grade retries
-    7.0M/month · 4 dependents · 2 lists · released 2026-11-02
+    7.0M downloads/month · 4 dependents · 2 lists · released 2026-11-02
     stamina (pypi, confirmed)
  2  tool           stars ? · license unclear · push ?
     no description
@@ -136,11 +136,12 @@ def test_only_warnings_get_the_mark_and_other_notes_are_facts():
     notes = ["archived", *brew_search.package_note(row), *needs.recipe_note(row), "mirror"]
     row["quality_notes"] = ", ".join(notes)
     rows = terminal.view(result(row), [], PLAIN).splitlines()
-    facts = "    3 lists · brew formula · brew cask: 848 installs/30 days · mirror · "
-    assert facts + "described in tldr, debian" in rows and "    ! archived" in rows
+    facts = "3 lists · brew formula · brew cask: 848 installs/30 days · mirror · also described by"
+    assert f"{facts} tldr, debian" in " ".join(" ".join(rows).split())
+    assert "    ! archived" in rows
     unlisted = candidate(recipes=["awesome"], quality_notes="need texts: awesome")
     text = terminal.view(result(unlisted), [], PLAIN)
-    assert "    described in awesome" in text and "!" not in text
+    assert "    also described by awesome" in text and "!" not in text
 
 
 def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through():
@@ -243,8 +244,7 @@ def test_long_numbers_are_short_in_the_list(text, short):
 def test_the_end_says_which_model_read_the_need_and_why_a_tool_is_gone():
     families = {"suggestion": "claude", "judge": "claude", "failed": {"search": "codex: limit"}}
     assert render.readers_line(families) == (
-        "Your need was read by the model claude (--no-model: by none). "
-        "Without an answer: codex: limit"
+        "A model read your need: claude (off with --no-model). Without an answer: codex: limit"
     )
     assert render.readers_line({}) == ""
     rows = [candidate(judge="eliminated: needs MongoDB"), candidate("o/b", judge="fit: ok")]

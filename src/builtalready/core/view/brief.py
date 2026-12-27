@@ -50,7 +50,7 @@ AGELESS = (
 # registries whose command depends on the use
 IN_WORDS = {
     "cargo": "a Rust crate: `cargo add {0}` for your code, `cargo install {0}` if it is a program",
-    "go": "a Go module: `go get {0}` for your code",
+    "go": "a Go module: `go get {0}` for your code; a program is installed as its README says",
     "maven": "a Maven artifact: `{0}`",
 }
 WITHDRAWN = "no command: look in its README for what follows the deprecated package"
@@ -143,7 +143,8 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     facts += [f"last push {pushed}"] if pushed != "?" else []
     command, doubt = install(row)
     if not command and not _breaks(row) and (image := _own_image(row)):
-        why, doubt = [*why, f"its own container image: {image}"], ""
+        why = [*why, f"its own container image: {image}"]
+        doubt = "" if doubt in (NOT_FOUND, NO_PACKAGE) else doubt  # a server needs no package
     _, warnings = quality.split_notes(row)
     more = [fork(row), doubt, _young_successor(row)]
     found: Start = {

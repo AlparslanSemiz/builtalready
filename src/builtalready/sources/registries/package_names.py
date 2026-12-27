@@ -173,18 +173,24 @@ def _checked(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     return answer
 
 
+def _read_notices(candidate: Candidate, readme: str) -> None:
+    """What the README says about the state of the project and about its license."""
+    if given_up.readme_says_so(readme):
+        candidate["given_up"] = True
+    candidate["in_maintenance"] = given_up.is_in_maintenance(readme)
+    candidate["weights_license"] = readme_text.has_weights_license(readme)
+    candidate["no_commerce"] = readme_text.restricts_commerce(readme)
+    if candidate.get("license") == "none":
+        candidate["readme_license"] = readme_text.stated_license(readme)
+
+
 def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     """One package per ecosystem that the repository states and its registry confirms; without
     any, the best package that claims the repository (`package_claims.claimed`), unless a stated
     one could not be read. With it, the errors of the reads."""
     reads = Reads()
     readme = reads.attempt(functools.partial(package_claims.readme_of, candidate["name"]), "")
-    if given_up.readme_says_so(readme):
-        candidate["given_up"] = True
-    candidate["in_maintenance"] = given_up.is_in_maintenance(readme)
-    candidate["weights_license"] = readme_text.has_weights_license(readme)
-    if candidate.get("license") == "none":
-        candidate["readme_license"] = readme_text.stated_license(readme)
+    _read_notices(candidate, readme)
     confirmed = _confirmed(candidate, manifests, readme, reads)
     if not confirmed:
         found = [] if reads.unread else package_claims.claimed(candidate, reads)

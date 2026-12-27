@@ -131,3 +131,11 @@ def test_turkish_capital_dotted_i_does_not_break_search_terms():
 def test_singular_leaves_words_of_four_letters_or_less():
     words = ("apis", "logs", "bus", "tools")
     assert [search_terms.singular(s) for s in words] == ["apis", "logs", "bus", "tool"]
+
+
+def test_a_choice_of_languages_is_no_filter():
+    dictionary = {"filler": ["in"], "languages": {"rust": "rust", "python": "python"}}
+    for need in ("speech to text in Rust or C++", "speech to text in Python/Rust"):
+        terms, language = search_terms.parse_terms(need, dictionary)
+        assert language is None and "rust" not in terms and "c" not in terms
+    assert search_terms.parse_terms("speech in Rust", dictionary)[1] == "rust"

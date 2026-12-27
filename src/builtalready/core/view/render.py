@@ -394,11 +394,11 @@ def readers_line(families: Models) -> str:
     table."""
     read = dict.fromkeys(str(families[step]) for step, _ in STEPS if step in families)
     who = ", ".join(name for name in read if name != "-")
-    said = f"Your need was read by the model {who} (--no-model: by none). " if who else ""
+    said = f"A model read your need: {who} (off with --no-model). " if who else ""
     failed = families.get("failed") or {}
     replaced = all(families.get(step, "-") != "-" for step in failed)
     reasons = dict.fromkeys(part for said in failed.values() for part in str(said).split("; "))
-    lead = "Another model stood in for" if replaced else "Without an answer"
+    lead = "It stood in for" if replaced else "Without an answer"
     said += f"{lead}: {'; '.join(reasons)}" if reasons else ""
     return cell(said.strip())
 

@@ -102,7 +102,9 @@ NO_DEPENDENCIES = re.compile(
     rf"\W*(?:has\s+|with\s+)?(?:no|zero|0)[\s-]+{KINDS}dependenc(?:y|ies)\W*", re.I
 )
 HAS_DEPENDENCIES = re.compile(
-    rf"\W*(?:has|have|requires?|needs?|with)?\s*(?:any\s+)?{KINDS}dependenc(?:y|ies)\W*", re.I
+    rf"\W*(?:has|have|requires?|needs?|with)?\s*(?:any\s+|an?\s+)?{KINDS}dependenc(?:y|ies)"
+    r"(?:\s+(?:at|on|during)\s+(?:runtime|installation|install))?\W*",
+    re.I,
 )
 MAINTAINED = re.compile(
     r"\W*(?:(?:must be|is|still|being|currently|recently|actively|regularly|well)\s+)*"

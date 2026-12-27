@@ -14,7 +14,7 @@ import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.need import defaults, query_conditions, spec_rules
@@ -196,31 +196,40 @@ def _limits() -> dict[str, int]:
 KNOWN_TOOL = 1000  # stars: "without zod" names a tool, "without downtime" does not
 
 
-def _without_refused_tools(query: str, scan: Callable[[str], Result]) -> Result:
-    """The scan of "x without zod": what is written as a name ("not Acme-internal") or is the name
-    of a well-known repository in the local catalog is not searched for and leaves the machine in
-    no query, and that repository is no candidate. A plain word ("without downtime") says what is
-    wanted and stays; the result names it (`still_searched`)."""
+class SearchText(NamedTuple):
+    """What may be searched for: `text` without the `refused` names, and the plain words that the
+    need refuses but that stay in it (`kept`: "without downtime")."""
+
+    text: str
+    refused: set[str]
+    kept: list[str]
+
+
+def search_text(query: str) -> SearchText:
+    """The need without the names it refuses. What is written as a name ("not Acme-internal") or is
+    the name of a well-known repository in the local catalog leaves the machine in no search; a
+    plain word says what is wanted and stays."""
     things = query_conditions.refused_things(query)
     written = query_conditions.written_as_names(query)
     refused = {
         thing for thing in things if " " in thing or thing in written or _is_known_tool(thing)
     }
-    kept = [thing for thing in things if thing not in refused]
-    if not refused:
-        plain = scan(query)
-        if kept:
-            plain["still_searched"] = kept
-        return plain
-    result: Result = {
-        **scan(query_conditions.without_exclusions(query, refused) or query),
-        "query": query,
-        "still_searched": kept,
-    }
+    text = query_conditions.without_exclusions(query, refused) if refused else query
+    return SearchText(text or query, refused, [one for one in things if one not in refused])
+
+
+def scan_without_refused(query: str, scan: Callable[[str], Result]) -> Result:
+    """The scan of `search_text`. A refused repository is no candidate; the result names the words
+    that stayed (`still_searched`)."""
+    searched = search_text(query)
+    result = scan(searched.text)
+    result["query"] = query
+    if searched.kept:
+        result["still_searched"] = searched.kept
     result["candidates"] = [
         candidate
         for candidate in result["candidates"]
-        if candidate["name"].rsplit("/", 1)[-1].lower() not in refused
+        if candidate["name"].rsplit("/", 1)[-1].lower() not in searched.refused
     ]
     return result
 
@@ -239,7 +248,7 @@ def without_model(
     """Model path off: with a caller's spec, exclusions stay out of the search and the spec
     goes to the result. Without one, a known tool that the need refuses in plain words does."""
     if given is None:
-        return _without_refused_tools(query, scan)
+        return scan_without_refused(query, scan)
     result: Result = {**scan(query_for(query, given)), "query": query}
     write(result, spec_rules.merge(None, given), given)
     return result

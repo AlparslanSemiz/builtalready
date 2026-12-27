@@ -125,7 +125,7 @@ def test_verify_names_the_candidate_and_unknown_stated_musts():
         "proven": ["Lint markdown."],
         "violated": [],
         "unknown": ["lint markdown", "is a command-line tool", "not: Node.js", "not: GUI"],
-        "verify": ["lint markdown"],
+        "verify": ["lint markdown", "not: Node.js"],
         "exclusions_unknown": ["not: Node.js"],
         "full_readme": False,
     }

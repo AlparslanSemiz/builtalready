@@ -24,6 +24,16 @@ ADVERB = re.compile(
 )
 
 
+def _without_choice(text: str, dictionary: Dictionary) -> tuple[str, bool]:
+    """The text without a choice of languages ("in Rust or C++"), and whether it had one: then no
+    language is a filter, and a tool in either is as good."""
+    names = "|".join(map(re.escape, [*dictionary["languages"], "c++", "c#", "c"]))
+    one = rf"(?<![\w-])(?:{names})(?![\w+#-])"
+    choice = rf"{one}(?:\s*(?:,|/|\bor\b|\band\b|\boder\b|\bveya\b)\s*{one})+"
+    rest, found = re.subn(choice, " ", text)
+    return rest, bool(found)
+
+
 def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | None]:
     """Return the words to search for and a language filter. Filler words and adverbs are dropped,
     phrases are written as one word ("command line" → cli; "open source" → nothing). The first
@@ -34,11 +44,12 @@ def parse_terms(query: str, dictionary: Dictionary) -> tuple[list[str], str | No
     text = small(query)
     for phrase, word in dictionary.get("phrases", {}).items():
         text = re.sub(rf"\b{re.escape(phrase)}\b", word, text)
+    text, is_choice = _without_choice(text, dictionary)
     words = re.findall(r"[\w-]+", text)
     for place, word in enumerate(words):
         is_known = word in dictionary["languages"]
         sense = language_words.sense(words, place, names) if is_known else "word"
-        if sense == "language" and language is None:
+        if sense == "language" and language is None and not is_choice:
             language = dictionary["languages"][word]
             continue
         says_nothing = {word, singular(word)} & filler or ADVERB.fullmatch(word) or sense == "verb"
