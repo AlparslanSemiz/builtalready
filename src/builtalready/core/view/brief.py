@@ -15,7 +15,7 @@ from builtalready.core.judgment import github_facts
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
 from builtalready.core.safe_text import free_text
-from builtalready.core.view import render
+from builtalready.core.view import compared, render
 
 COMMANDS = {
     "npm": "npm install",
@@ -28,19 +28,20 @@ COMMANDS = {
     "brew --cask": "brew install --cask",
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*")  # safe to type into any shell
-LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
 KNOWN_STARS, KNOWN_USES = 100, 20_000  # one of them, for "if it does not fit"
 OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
 PART = "this installs `{}`, by its name maybe only a part of the project"
 NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
+ELSEWHERE = {"npm", "pypi", "cargo", "nuget"}  # registries that also carry programs for Windows
+UNSIGNED = "; it also names {}: unsigned and little used, so compare it with its README first"
 ON_WINDOWS = sys.platform == "win32"
 OTHERS = 2  # names for "if it does not fit"
 NO_PACKAGE = "no package is proven to be its own: follow its own install instructions"
-SHOWN = 10  # rows that the first one is compared with
 LITTLE_USED = (
-    "the package is unsigned and new or little used: is it the one its README tells you to install?"
+    "the package is unsigned, and new, little used or not counted: is it the one its README tells "
+    "you to install?"
 )
 # registries whose command depends on the use
 IN_WORDS = {
@@ -48,10 +49,13 @@ IN_WORDS = {
     "go": "a Go module: `go get {0}` for your code",
     "maven": "a Maven artifact: `{0}`",
 }
+WITHDRAWN = "no command: look in its README for what follows the deprecated package"
 LEFT_BEHIND = "its package was left behind: see in its README what to install today"
 SEVERAL = "it has several packages: see in its README which one you need"
 
 
+# "0 dependents" beside downloads: nothing depends on a program, and it reads like "nobody uses it"
+NO_DEPENDENTS = re.compile(r" · 0 dependents\b")
 Points = tuple[list[str], list[str]]  # why it is first, and what to check
 
 
@@ -59,7 +63,7 @@ def start(result: Result) -> Start | None:
     """The first tool to look at; None if nothing does the job or nobody looked."""
     rows, judge = result["candidates"], result.get("judge")
     if judge is None and result.get("only_one"):  # `builtalready check` compares nothing
-        return _of(rows[0], ([], []), [])
+        return _of(rows[0], ([], compared.short_lived(rows[0])), [])
     if judge is None:
         helpful = [row for row in rows if row.get("match") == "yes"]
         # stable: else as ranked
@@ -93,6 +97,9 @@ def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -
         for text in open_ones
     ]
     check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
+    # what the judge warns of stands beside the tool, not only in its details
+    warned = [text for text in details["verify"] if text not in details["unknown"]]
+    check += [text for text in warned if text not in open_ones] + details.get("risks", [])
     whole = [name for name in all_proven if name != details["candidate"]]
     if check and whole:
         check.append(f"every condition is proven for {', '.join(whole[:OTHERS])}")
@@ -104,40 +111,13 @@ def _by_description(result: Result, helpful: list[Candidate]) -> Points:
     thing says more, and that none does is a reason to look."""
     unchecked = render.unchecked_line(result)
     why = [f"{'may do' if unchecked else 'does'} the job, going by its name and description"]
-    check = _far_less_used(helpful)
+    check = compared.doubts(helpful)
     first = helpful[0] if helpful else {}
     if line := first.get("readme_line"):
         why.append(f'its README says: "{free_text(line)}"')
     if absent := first.get("not_named"):
         check.append(f"not mentioned in its description or README: {', '.join(absent)}")
     return why, check + ([f"nobody checked {render.unchecked(result)}"] if unchecked else [])
-
-
-def _far_less_used(helpful: list[Candidate]) -> list[str]:
-    """A line if the first tool has a small part of the use of another one that does the job: it
-    fits the words of the need better, but it can be a thin layer over the other (retryhttp and
-    tenacity) or hardly known (13 stars before jsdiff)."""
-    if not helpful:
-        return []
-    first, others = helpful[0], helpful[1:SHOWN]
-    better = [row for row in others if _is_known_better(row, first)]
-    if not better:
-        return []
-    most = max(better, key=lambda row: row.get("monthly_downloads") or 0)
-    return [f"far less used than {most['name']} ({_count(most)}): does it do more than that one?"]
-
-
-def _is_known_better(other: Candidate, first: Candidate) -> bool:
-    stars, more = first.get("stars"), other.get("stars")
-    if not isinstance(stars, int) or not isinstance(more, int) or stars >= more:
-        return False  # known better: uppy has fewer downloads than its part tus-js-client
-    few, many = first.get("monthly_downloads"), other.get("monthly_downloads")
-    return few is not None and many is not None and many >= LARGE and few * MUCH_LESS <= many
-
-
-def _count(row: Candidate) -> str:
-    """Its downloads as the reason to compare."""
-    return f"{row.get('monthly_downloads') or 0:,} downloads/month"
 
 
 def _is_advice(row: Candidate) -> bool:
@@ -159,11 +139,12 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     if not command and not _breaks(row) and (image := _own_image(row)):
         why, doubt = [*why, f"its own container image: {image}"], ""
     _, warnings = quality.split_notes(row)
+    more = [fork(row), doubt, _young_successor(row)]
     found: Start = {
         "name": row["name"],
         "url": row["url"],
         "why": [*why, *([" · ".join(facts)] if facts else [])],
-        "check": [*check, *warnings, *filter(None, [fork(row), doubt, _young_successor(row)])],
+        "check": list(dict.fromkeys([*check, *warnings, *filter(None, more)])),
         "otherwise": others[:OTHERS],
     }
     if command:
@@ -184,20 +165,27 @@ def _young_successor(row: Candidate) -> str:
     first = ownership.installed(row)
     if not left or not first or first["name"] != name or not str(version).startswith("0."):
         return ""
-    return f"version {version} is young and follows {left[0]}, which the project left behind"
+    return f"version {version} is an early one; it replaces {left[0]}, which gets no new releases"
 
 
 def use(row: Candidate) -> str:
     """The use in words; empty if it was counted for another package than the ones shown (the
     downloads of `@internationalized/number` say nothing about a date picker)."""
     text = str(render.metric(row, "usage")).removeprefix("? · ")
-    return "" if "counted for" in text else text.replace("/month", " downloads/month")
+    text = NO_DEPENDENTS.sub("", text)
+    return (
+        ""
+        if "counted for" in text or "an outdated package" in text
+        else text.replace("/month", " downloads/month")
+    )
 
 
 def install(row: Candidate) -> tuple[str, str]:
     """(the command, what is in doubt about it), each empty if there is none."""
     if against := _breaks(row):
         return "", against
+    if row.get("package_status") == "withdrawn":
+        return "", WITHDRAWN
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
     if not packages:
         return "", LEFT_BEHIND if row.get("packages") else NOT_FOUND
@@ -215,7 +203,9 @@ def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
         command, doubt = _install_first([package], row)
         if command or doubt.startswith("a "):  # a sentence of `IN_WORDS`
             return command, doubt
-    return "", NO_BREW
+    others = [one for one in packages if one["confirmed_by"] and _is_plain(one)]
+    named = [f"{one['name']} ({one['manager']})" for one in others if one["manager"] in ELSEWHERE]
+    return "", f"{NO_BREW}{UNSIGNED.format(', '.join(named))}" if named else NO_BREW
 
 
 def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:

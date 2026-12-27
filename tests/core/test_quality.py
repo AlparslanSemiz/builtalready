@@ -24,6 +24,7 @@ GOOD = {"stars": 500, "last_push": "2026-11-01", "license": "MIT"}
         ({"stars": 19}, "no sign of use", True),
         ({"package_status": "retired"}, "the latest version is retired", False),
         ({"package_status": "discontinued"}, "the package is discontinued", False),
+        ({"package_status": "withdrawn"}, "its authors deprecated the package", True),
     ],
 )
 def test_each_sign_gives_its_own_warning(fields, note, neglected):

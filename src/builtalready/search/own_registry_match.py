@@ -16,7 +16,7 @@ from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import old_release, quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
-from builtalready.core.texts import forge_home
+from builtalready.core.texts import forge_home, package_records
 from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
@@ -139,6 +139,8 @@ def _package_license(candidate: Candidate) -> str:
         return ""
     unclear = candidate["license"] in ("NOASSERTION", "none")
     named = candidate.get("package_license") or ""
+    if named == package_records.CUSTOM or not package_records.is_license_name(named):
+        return ""  # "SEE LICENSE IN README.md": as unclear as what GitHub says
     if candidate["license"] in named.split(" OR ")[:9] and " OR " in named:
         return named  # GitHub shows one file of a project that lets you choose (clap)
     # "UNKNOWN" and "Other" say no more than GitHub does, and would hide the warning

@@ -113,6 +113,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `many downloads but no dependents and hardly a star`: scripts can make downloads
 - `the latest version is retired`
 - `the package is discontinued`
+- `its authors deprecated the package`
 - `deprecated in Homebrew`
 - `unmaintained (RustSec notice)`
 - `N known vulnerabilities in <registry> <package> <version>`

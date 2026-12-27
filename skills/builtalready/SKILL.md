@@ -11,7 +11,7 @@ builtalready "<need>" --json
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). If the user agrees to run it
 without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.34.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.35.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -50,6 +50,7 @@ project names or secrets.
   `--must-not "<exclusion>"` if something must hold. It checks that tool and compares nothing.
 - **Exit code 3** means that something failed; `incomplete_reasons` says what, and the candidates are still worth reading.
   If only the web search failed and `judge` has a verdict, use the verdict; a tool that only the web knows may be missing.
+  On Windows the web search needs Codex: without it every deep search ends so, and repeating it does not help.
 - **Exit code 3 and "model unavailable" with "usage limit reached":** no model is free and the result is weak. Translate the need into
   2-5 English search words, ask two or three different ways with `--no-model`, check the READMEs yourself, and repeat
   important searches with `--deep` later.

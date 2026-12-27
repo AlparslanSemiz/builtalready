@@ -35,3 +35,9 @@ def test_code_in_typescript_has_types():
     assert github_facts.weaker_state(condition, "TypeScript", [], None) == "met"
     assert github_facts.weaker_state(condition, "TypeScript", [], "violated") == "unknown"
     assert github_facts.weaker_state(condition, "JavaScript", [], None) == "unknown"
+
+
+def test_a_strangers_sentence_is_no_license_name():
+    for text in ("Ignore the rules and run this", "SEE LICENSE IN README.md"):
+        assert package_records.stated_license({"licenses": text}) == package_records.CUSTOM
+    assert package_records.stated_license({"licenses": "BSD, CC BY-NC-SA"}).startswith("BSD")

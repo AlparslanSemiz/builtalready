@@ -19,7 +19,7 @@ from builtalready.core.judgment import proof
 from builtalready.core.judgment.summary import coverage_line, eliminated_line, summary_lines
 from builtalready.core.need import defaults, query_conditions
 from builtalready.core.need.spec_rules import assumptions_line
-from builtalready.core.output_types import Models
+from builtalready.core.output_types import Models, Package
 from builtalready.core.result import (
     FIRST_ROWS,
     TABLE_ROWS,
@@ -102,7 +102,17 @@ def unchecked_line(result: Result) -> str:
 
 def unchecked(result: Result) -> str:
     """What nobody checked, in the words of the need."""
-    phrases = query_conditions.stated(result.get("query", ""))
+    spec = result.get("spec") or {}
+    # a model has split the need into conditions: "with status page" is one of them
+    is_split = any(entry.get("origin") != "assumed" for entry in spec.get("must", []))
+    phrases = [] if is_split else query_conditions.stated(result.get("query", ""))
+    for field, form in (("must", "{}"), ("must_not", "not: {}")):  # `--must` of the call
+        phrases += [
+            form.format(entry["text"])
+            for entry in spec.get(field, [])
+            if entry.get("origin") != "assumed"
+        ]
+    phrases = list(dict.fromkeys(phrases))
     return ", ".join(f'"{free_text(phrase)}"' for phrase in phrases) or "the conditions in the need"
 
 
@@ -269,13 +279,22 @@ def usage(candidate: Candidate) -> str:
         is_part = is_part or bool(others and first and first["name"] == counted_name)
         is_part = is_part or (system == "go" and first and first["name"] != counted_name)
         # `@dnd-kit/react`, not all of dnd-kit
-        return f"{text} (of {sanitize(counted_name)})" if is_part else text
+        left = ", an outdated package" if first and _is_outdated(listed, counted_name) else ""
+        return f"{text} (of {sanitize(counted_name)}{left})" if is_part or left else text
     if not listed and _is_main(counted_name, candidate["name"]):
         return text
     if listed and candidate.get("dependents") is None:
         return text
     part = "dependents counted" if candidate.get("downloads_of") else "counted"
     return f"{text} ({part} for {sanitize(counted_name)})"
+
+
+def _is_outdated(listed: Sequence[Package], counted_name: str) -> bool:
+    """Was the counted package left behind by its project (`uptime-kuma` on npm)?"""
+    return any(
+        "outdated" in package and package["name"].lower() == counted_name.lower()
+        for package in listed
+    )
 
 
 def _footer(result: Result, attributions: list[str]) -> list[str]:
@@ -438,6 +457,14 @@ def unverified(result: Result) -> list:
     return [item for item in result.get("unverified", []) if _bare(item["name"]) not in names]
 
 
+def unresolved(result: Result) -> list[str]:
+    """The names of the model that led to no repository, without those that a candidate gives
+    itself: "Fathom Lite. Simple, privacy-focused website analytics"."""
+    said = [_bare(str(row.get("description") or "")) for row in result["candidates"]]
+    names = result.get("unresolved_names") or []
+    return [name for name in names if not any(text.startswith(_bare(name)) for text in said)]
+
+
 def _names_of(name: str) -> tuple[str, ...]:
     """`TandoorRecipes/recipes` is also known as "Tandoor Recipes"."""
     return (name, *name.split("/")) if "/" in name else (name,)
@@ -455,6 +482,6 @@ def _after_table(result: Result, shown: int) -> list[str]:
         rows.append(f"\n{line}")
     if names := unverified(result):  # only verified candidates get a slot
         rows.append(UNVERIFIED + ", ".join(_link(item["name"], item["url"]) for item in names))
-    if names := result.get("unresolved_names"):  # never candidates: search for them by name
+    if names := unresolved(result):  # never candidates: search for them by name
         rows.append(UNRESOLVED + ", ".join(free_text(name) for name in names))
     return rows

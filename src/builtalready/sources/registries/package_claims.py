@@ -355,3 +355,5 @@ def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     add_advisories(candidate, record)
     if status := record.get("status"):
         candidate["package_status"] = status
+    elif record.get("isDeprecated"):  # npm `request`: "has been deprecated"
+        candidate["package_status"] = "withdrawn"

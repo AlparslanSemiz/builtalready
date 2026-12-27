@@ -270,3 +270,17 @@ def test_a_scoped_npm_name_stands_for_the_repository_in_its_record(graphql, monk
 def test_only_a_not_found_of_the_alias_itself_means_missing(graphql, monkeypatch, answer):
     monkeypatch.setattr(github_batch, "answer", lambda _: answer)
     assert check(["o/a"]).settled() == set() and not disk("o/a", ".missing").exists()
+
+
+def test_a_python_package_leads_to_its_repository(graphql, monkeypatch):
+    nodes, _ = graphql
+    nodes["conan-io/python-patch-ng"] = node("conan-io/python-patch-ng")
+    project = {
+        "projectKey": {"id": "github.com/conan-io/python-patch-ng"},
+        "relationType": "SOURCE_REPO",
+    }
+    monkeypatch.setattr(named.deps_dev, "latest", lambda *_: {"relatedProjects": [project]})
+    with disk_cache.run_scope():
+        checked = named.check(["patch-ng"], "python")
+        assert named.check(["patch-ng"]) == named.live_names.NONE
+    assert names(named.resolve(["patch-ng"], [], False, checked)) == ["conan-io/python-patch-ng"]

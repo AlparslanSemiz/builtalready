@@ -93,6 +93,11 @@ EXCLUDED_NAME = re.compile(
     r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,
 )
+# "Uptime Kuma", "requires Google Cloud": each word with a capital letter
+WHOLE_NAME = re.compile(
+    r"(?:(?:requires|needs|uses|(?:depends|based|built)\s+on|is)\s+)?"
+    r"([A-Z][\w.+#-]*(?:\s+[A-Z0-9][\w.+#-]*){1,2})"
+)
 WORD = re.compile(r"[\w.+#'\u2019-]+")
 
 
@@ -223,9 +228,11 @@ def refused_things(text: str) -> list[str]:
 
 def excluded_names(conditions: Iterable[str]) -> set[str]:
     """What the exclusions name as a thing: "requires Redis" and "Redis" → redis. "macOS only" and
-    longer phrases name none."""
-    found = (EXCLUDED_NAME.fullmatch(" ".join(text.split())) for text in conditions)
-    return {_base_word(match[1]) for match in found if match}
+    longer phrases name none, but a name of two or three words does: "Uptime Kuma"."""
+    texts = [" ".join(text.split()) for text in conditions]
+    found = (EXCLUDED_NAME.fullmatch(text) for text in texts)
+    whole = {_fold(match[1]) for text in texts if (match := WHOLE_NAME.fullmatch(text))}
+    return {_base_word(match[1]) for match in found if match} | whole
 
 
 def without_exclusions(text: str, excluded: Iterable[str]) -> str:

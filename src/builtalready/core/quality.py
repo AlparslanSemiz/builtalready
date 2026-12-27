@@ -129,6 +129,7 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         (ONLY_DOWNLOADED, _is_only_downloaded(candidate)),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
+        ("its authors deprecated the package", candidate.get("package_status") == "withdrawn"),
         ("deprecated in Homebrew", candidate.get("package_status") == "deprecated"),
         ("unmaintained (RustSec notice)", candidate.get("package_status") == "unmaintained"),
     ]
@@ -164,6 +165,7 @@ NEGLECTED = {
     "given up by the project",
     "no update for 2 years",
     "no sign of use",
+    "its authors deprecated the package",
     "unmaintained (RustSec notice)",
 }
 

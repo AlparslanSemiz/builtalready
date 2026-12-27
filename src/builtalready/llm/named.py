@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
+from builtalready.core.install import ownership
 from builtalready.core.selection import ranking
 from builtalready.core.texts import github_urls
 from builtalready.infra import concurrency, errors, net
@@ -23,6 +24,7 @@ from builtalready.sources import remote_search
 from builtalready.sources.github import live_names
 from builtalready.sources.github.live_names import Checked
 from builtalready.sources.local import catalog_names
+from builtalready.sources.registries import deps_dev
 
 # "@scope/name", or a name that says what it plugs into (`vite-imagetools`, `embla-carousel-react`)
 SCOPED = re.compile(
@@ -32,6 +34,10 @@ SCOPED = re.compile(
     r"|[a-z0-9][a-z0-9.-]*-(?:react|vue|svelte|angular|vite|webpack)",
     re.IGNORECASE,
 )
+
+
+PYTHON_NAME = re.compile(r"[a-z0-9]+(?:[-_.][a-z0-9]+)*", re.IGNORECASE)
+PYTHON_NAMES = 6  # looked up at most
 
 
 def unmatched(names: Sequence[str]) -> list[str]:
@@ -48,11 +54,14 @@ def unmatched(names: Sequence[str]) -> list[str]:
         return []
 
 
-def check(names: Sequence[str]) -> Checked:
+def check(names: Sequence[str], language: str | None = None) -> Checked:
     """Live check of the unmatched `owner/name` guesses, and of the repositories that npm records
-    for the guesses that are scoped packages; a failure checks nothing."""
+    for the guesses that are scoped packages, or PyPI for bare names in a Python need; a failure
+    checks nothing."""
     try:
         packages = _npm_repositories(names)
+        if (language or "").casefold() == "python":
+            packages |= _python_repositories(names)
         wanted = [*unmatched(names), *(found.name for found in packages.values())]
         checked = live_names.check(wanted) if wanted else live_names.NONE
     except errors.ERRORS:
@@ -78,6 +87,27 @@ def _npm_repositories(names: Sequence[str]) -> dict[str, _Repository]:
     reads = [functools.partial(_npm_repository, name) for name in packages]
     answers = zip(packages, concurrency.run_concurrently(reads), strict=True)
     return {name: repo for name, answer in answers if (repo := answer.result())}
+
+
+def _python_repositories(names: Sequence[str]) -> dict[str, _Repository]:
+    """A name that no local catalog has, as a PyPI package: `patch-ng` is
+    conan-io/python-patch-ng. Its repository still has to pass the gate and the check against the
+    need, so a stranger's package of that name does no harm."""
+    unknown = [
+        name
+        for name in names
+        if PYTHON_NAME.fullmatch(name) and not catalog_names.resolve_names([name])
+    ][:PYTHON_NAMES]
+    reads = [functools.partial(deps_dev.latest, "pypi", name) for name in unknown]
+    found = {}
+    for name, answer in zip(unknown, concurrency.run_concurrently(reads), strict=True):
+        try:
+            repositories = list(ownership.origins(answer.result()))
+        except errors.ERRORS:
+            continue
+        if len(repositories) == 1:
+            found[name] = _Repository(repositories[0], "?")
+    return found
 
 
 def _npm_repository(package: str) -> _Repository | None:
