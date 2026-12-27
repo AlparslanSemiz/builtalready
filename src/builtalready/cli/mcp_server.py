@@ -36,6 +36,8 @@ TIMEOUT = 900  # seconds: one search at most
 PULSE = 10  # seconds between progress messages
 TIMED_OUT = f"no result within {TIMEOUT} s; ask again later, or without `deep`"
 # how a message of the command line starts, and what it calls the need
+OPTION = re.compile(r"`?--([a-z-]+)`?")
+ARGUMENTS = {"deep": "`deep: true`", "must": "`must`", "must-not": "`must_not`"}
 PREFIX = re.compile(r"^builtalready[\w ]*: (?:error: )?")
 LOOK_UP = re.compile(r"to look a name up: builtalready .*")
 QUERY = re.compile(r"\b(?:a|the) query\b")
@@ -120,9 +122,17 @@ def call(command: Sequence[str]) -> str:
 def _compact(output: str) -> str:
     """JSON without its indentation, a fifth shorter; the text itself if it is something else."""
     try:
-        return json.dumps(json.loads(output), ensure_ascii=False, separators=(",", ":"))
+        data = json.loads(output)
     except ValueError:
         return output
+    if isinstance(data, dict) and isinstance(data.get("hints"), list):
+        data["hints"] = [_for_client(str(hint)) for hint in data["hints"]]
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def _for_client(hint: str) -> str:
+    """The options of the command line as the arguments of the tool."""
+    return OPTION.sub(lambda found: ARGUMENTS.get(found[1], found[0]), hint)
 
 
 def _failure(message: str) -> "ToolError":

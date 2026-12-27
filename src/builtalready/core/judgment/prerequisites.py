@@ -53,6 +53,7 @@ MATURITY = re.compile(
     r"\b(?:is|in|still|currently|now) (?:in )?(?:an? )?(?:early |active |public |private )?"
     r"(alpha|beta)\b(?! channel)|\b(?:pre-)?(alpha|beta) (?:software|stage|quality|state|status)\b"
     r"|\b(?:not (?:yet )?(?:ready for production|production[- ]ready))\b"
+    r"|\bstatus\s?[:\u2013-]\s?(?:[\w.-]+ ){0,2}(alpha|beta)\b(?! channel)"  # office-kit/xlsx
     r"|(?:^|\.\s)(experimental)\b(?! support)"
     r"|\b(?:is|still|currently) (?:highly |very )?(experimental)\b",
     re.I,

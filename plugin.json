@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "builtalready",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "description": "Find existing open-source tools before writing code; combine good ones and write only what does not exist.",
   "author": {
     "name": "AlparslanSemiz",

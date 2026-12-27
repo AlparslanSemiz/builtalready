@@ -28,6 +28,7 @@ def view(result: Result, today: date) -> str:
     rows += [f"{name:<11}{value}" for name, value in _facts(row) if value not in ("", "?")]
     rows += _conditions(result)
     _, warnings = quality.split_notes(row)
+    warnings = [*warnings, *filter(None, [brief.maturity(row)])]
     command, doubt = brief.install(row)
     rows += [f"! {warning}" for warning in [*warnings, *([doubt] if doubt else [])]]
     rows += [f"install:   {command}"] if command else []

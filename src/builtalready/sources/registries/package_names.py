@@ -16,11 +16,11 @@ from typing import Any
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
-from builtalready.core.install import denials, ownership, package_mentions, runtimes
+from builtalready.core.install import denials, ownership, package_mentions, runtimes, windows
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.judgment import github_facts
+from builtalready.core.judgment import github_facts, prerequisites
 from builtalready.core.result import FIRST_ROWS
 from builtalready.core.texts import given_up, readme_text
 from builtalready.infra import concurrency, errors
@@ -178,9 +178,14 @@ def _read_notices(candidate: Candidate, readme: str) -> None:
     """What the README says about the state of the project and about its license."""
     if given_up.readme_says_so(readme):
         candidate["given_up"] = True
+    home = given_up.new_home(readme)
+    if not home.lower().startswith(f"https://github.com/{candidate['name'].lower()}"):
+        candidate["new_home"] = home
+    candidate["maturity"] = prerequisites.unfinished(readme)
     candidate["in_maintenance"] = given_up.is_in_maintenance(readme)
     candidate["weights_license"] = readme_text.has_weights_license(readme)
     candidate["no_commerce"] = readme_text.restricts_commerce(readme)
+    candidate["windows_command"] = windows.command(readme, candidate["name"])
     is_unclear = str(candidate.get("license")).lower() in github_facts.UNKNOWN_LICENSE
     candidate["is_sold"] = is_unclear and readme_text.is_sold(readme)
     if candidate.get("license") == "none":

@@ -81,7 +81,9 @@ def split_absences(spec: Spec, limit: int) -> Spec:
     for condition in spec["must"]:
         text = condition["text"]
         if isinstance(text, str) and (lacks := WORKS_WITHOUT.fullmatch(text)):
-            refused.append({**condition, "text": f"requires {lacks[1]}"})
+            same = norm(f"requires {lacks[1]}")
+            if all(norm(entry["text"]) != same for entry in [*spec["must_not"], *refused]):
+                refused.append({**condition, "text": f"requires {lacks[1]}"})
             continue
         parts = ABSENCE_PART.fullmatch(text) if isinstance(text, str) else None
         texts = [parts[1], parts[2]] if parts else [text]

@@ -78,8 +78,12 @@ def scan(
     same network request goes out once."""
     data, plan = own_registry.load(), expansion.ModelPlan.build(model)
 
+    refused = need_spec.search_text(query).refused
+
     def search_variant(variant: str) -> Result:
-        return one_query.search_one_query(data, variant, options)
+        # every search passes here: what the need refuses by name leaves the machine on no path
+        text = query_conditions.without_exclusions(variant, refused) if refused else variant
+        return one_query.search_one_query(data, text, options)
 
     mode = RunMode.of(plan)
     # a quick search with the relevance check: the keyword channels read every query of the run

@@ -275,7 +275,7 @@ def test_a_program_without_a_safe_command_on_windows_names_its_packages(monkeypa
     monkeypatch.setattr(brief, "ON_WINDOWS", True)
     formula = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
     wheel = {"manager": "pypi", "name": "lychee-bin", "confirmed_by": "manifest", "signed": False}
-    command, doubt = brief.install(_row(packages=[formula, wheel]))
+    command, doubt = brief.install(_row("lycheeverse/lychee", packages=[formula, wheel]))
     assert not command and "it also names lychee-bin (pypi): unsigned" in doubt
 
 
@@ -374,3 +374,57 @@ def test_a_new_signed_package_needs_an_established_project(created, stars, downl
     row["quality_notes"] = ", ".join(ownership.young(row, date(2026, 12, 27)))
     command, doubt = brief.install(row)
     assert (command, doubt) == (("pip install a", "") if is_shown else ("", brief.NEW_AND_SIGNED))
+
+
+def test_the_readmes_command_for_windows_stands_in_for_homebrew(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    brew = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
+    crate = {"manager": "cargo", "name": "lychee", "confirmed_by": "manifest", "signed": True}
+    row = _row(
+        "o/lychee", packages=[brew, crate], windows_command="winget install lycheeverse.lychee"
+    )
+    assert brief.install(row) == ("winget install lycheeverse.lychee", "")
+    npm = {"manager": "npm", "name": "lychee", "confirmed_by": "manifest", "signed": True}
+    both = _row(
+        "o/lychee", packages=[brew, npm], windows_command="winget install lycheeverse.lychee"
+    )
+    assert brief.install(both)[0] == "npm install lychee"
+
+
+def test_a_new_and_unknown_tool_is_not_the_first_advice():
+    """uptimy/agent (80 stars, three months old) stood before Uptime Kuma."""
+    new = _row("o/new", stars=80, created="2026-10-01", last_push="2026-12-20")
+    known = _row("o/known", stars=95_000, created="2021-07-03")
+    found = brief.start(_result(new, known))
+    assert found and found["name"] == "o/known"
+    old = _row("o/old", stars=80, created="2021-01-01")
+    assert (found := brief.start(_result(old, known))) and found["name"] == "o/old"
+
+
+def test_a_binding_is_not_the_program_on_windows(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    brew = {"manager": "brew", "name": "minimap2", "confirmed_by": "homebrew"}
+    binding = {"manager": "pypi", "name": "mappy", "confirmed_by": "manifest", "signed": True}
+    command, doubt = brief.install(_row("lh3/minimap2", packages=[brew, binding]))
+    assert not command and "pip install mappy is by its name maybe only a part" in doubt
+
+
+def test_a_project_that_moved_gets_no_command():
+    """`npm install xlsx` is the old one: SheetJS publishes on its own site."""
+    command, doubt = brief.install(_row(new_home="https://git.sheetjs.com/sheetjs/sheetjs"))
+    assert not command and "moved" in doubt and "https://git.sheetjs.com/sheetjs/sheetjs" in doubt
+
+
+def test_the_first_pick_says_that_it_is_an_alpha():
+    found = brief.start(_result(_row(maturity="alpha")))
+    assert found and "the project calls itself alpha" in found["check"]
+
+
+def test_an_image_is_no_reason_for_somebody_without_docker():
+    image = {"name": "ghcr.io/o/a", "confirmed_by": "owner"}
+    row = _row(images=[image], packages=[], readme_exclusions={"docker": "optional"})
+    wanted = brief.start(_result(row, query="uptime monitor"))
+    refused = brief.start(_result(row, query="uptime monitor without Docker"))
+    assert wanted and any("container image" in line for line in wanted["why"])
+    assert refused and not any("container image" in line for line in refused["why"])
+    assert "its README shows a way without docker" in refused["why"]

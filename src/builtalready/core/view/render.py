@@ -276,6 +276,16 @@ def _short_number(number: int) -> str:
 
 
 def usage(candidate: Candidate) -> str:
+    """The use as text (`_counted`); "0 dependents" of one registry says nothing about a project
+    that publishes in eight (Packagist, while PyPI has a million downloads)."""
+    text = _counted(candidate)
+    registries = {package["manager"] for package in candidate.get("packages") or []}
+    if text.startswith("0 dependents") and len(registries) > 1:
+        return "? (only one of its packages was counted)"
+    return text
+
+
+def _counted(candidate: Candidate) -> str:
     """Return the downloads and dependents as text. It is made from the counts each time, so it
     always agrees with them, whichever source gave them. It names the package that was counted if
     `packages` does not list it (another module of a large project, or an older name), or if no

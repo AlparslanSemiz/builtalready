@@ -46,6 +46,14 @@ MAINTENANCE = re.compile(
     r"|\bnew features (?:are not being|will not be|are no longer(?: being)?) (?:accepted|added)\b",
     re.I,
 )
+# SheetJS moved to a server of its own and says so in the first lines
+NEW_HOME = re.compile(
+    r"\b(?:new (?:source )?(?:repo(?:sitory)?|home|location)(?: url)? is(?: now)?(?: at)?"
+    r"|(?:this|the) (?:project|repo(?:sitory)?|development|source code) (?:has|have|is|was)"
+    r"(?: been)?(?: now)? (?:moved|migrated) to)"
+    r"\W{1,4}(?:\[[^\]]{0,60}\]\()?(https://[A-Za-z0-9.-]+/[A-Za-z0-9._/~-]{1,100})",
+    re.I,
+)
 CAPITALS = re.compile(r"^\W*(?:DEPRECATED|UNMAINTAINED|ABANDONED|DISCONTINUED)\b")
 
 
@@ -68,3 +76,9 @@ def readme_says_so(readme: str) -> bool:
 def is_in_maintenance(readme: str) -> bool:
     """Does the start of the README say that the project is only maintained?"""
     return bool(MAINTENANCE.search(_start(readme)))
+
+
+def new_home(readme: str) -> str:
+    """The address to which the project moved by the first lines of its README; empty if none."""
+    found = NEW_HOME.search(QUOTED.sub("", _start(readme)))
+    return found[1].rstrip("./") if found else ""

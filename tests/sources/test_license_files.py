@@ -6,6 +6,7 @@ from builtalready.core import quality
 from builtalready.infra.net import Unavailable
 from builtalready.sources import license_files, remote_search
 from tests import factories
+from tests.core.texts.test_license_text import MIT
 
 
 def test_an_unclear_license_is_named_from_its_file(monkeypatch):
@@ -34,3 +35,12 @@ def test_an_unclear_license_is_named_from_its_file(monkeypatch):
     today = datetime.date(2026, 12, 27)
     assert "not an open-source license" in quality.quality_notes(rows[0], today)
     assert "not an open-source license" not in quality.quality_notes(rows[3], today)
+
+
+def test_the_judges_warning_goes_when_the_file_names_the_license(monkeypatch):
+    """minimap2: "unclear license" stood beside "MIT (license file)"."""
+    monkeypatch.setattr(remote_search, "read_github", lambda *_, **__: MIT)
+    details = {"candidate": "o/a", "risks": ["unclear license", "no update for 2 years"]}
+    row = factories.candidate("o/a", license="NOASSERTION")
+    license_files.add(factories.result(row, judge={"verdict": "use", "details": details}))
+    assert row["license"].startswith("MIT") and details["risks"] == ["no update for 2 years"]

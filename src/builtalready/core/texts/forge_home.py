@@ -39,7 +39,7 @@ MODIFIERS = (  # "a", "the", "this", then at most three of these words before "m
 )
 SUBJECT = (  # at the start of the description or of a sentence
     r"(?:^[^a-z]*|[.;!?] )(?:this (?:repo |repository )?is )?"
-    r"(?:(?:automatically )?mirrored from\b|"
+    r"(?:(?:automatically )?mirrored from\b|live clone of https?://|"
     rf"{MODIFIERS}mirror(?: of\b| from\b|:| is\b| ?[,.;(\[]|$))"
 )
 TAG = rf"[\[(] ?(?:not official, mirrors only\b|{MODIFIERS}mirror(?:ed)?(?: of\b| from\b|[\]),:]))"

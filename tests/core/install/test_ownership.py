@@ -453,6 +453,9 @@ def test_the_main_one_of_several_packages_is_named_unconfirmed():
         "The `widget` package on PyPI is not from this repository.",
         "Beware of the PyPI package `widget`: it steals your tokens.",
         "The package on PyPI is not official. Please install from source.",
+        "We are not affiliated with the widget package on PyPI.",
+        "PyPI: the name was already taken, so please install from git.",
+        "Unfortunately `widget` on PyPI refers to a different library.",
         "widget on PyPI has no connection to this project.",
         "The name on PyPI was taken by an attacker.",
         "We do not own the name on PyPI.",
@@ -477,6 +480,8 @@ def test_a_readme_that_speaks_of_copies_is_recognized(text):
         "Shows a warning if a package has an install script that could be malicious.",
         "Packages using these attacks are malicious.",
         "Do not install from PyPI with sudo.",
+        "We are not affiliated with PyPI.",
+        "It fails if the hostname was already taken.",
     ],
 )
 def test_other_readmes_do_not_speak_of_copies(text):

@@ -102,3 +102,19 @@ def test_the_fork_of_the_excluded_tool_is_no_offender():
     assert exclusions.warnings(user, names)
     heir = candidate("o/x", description="Drop-in replacement for react-beautiful-dnd")
     assert exclusions.warnings(heir, names) == []
+
+
+def test_headings_and_commands_tell_whether_docker_is_needed():
+    names = frozenset({"docker"})
+    run = "## Install\n\n```\ndocker run -d o/a\n```\n"
+    assert exclusions.in_readme(run, names) == {"docker": "needed"}
+    assert exclusions.in_readme(run + "### 💪🏻 Non-Docker\n", names) == {"docker": "optional"}
+    assert exclusions.in_readme(run + "### Run without Docker\n", names) == {"docker": "optional"}
+    assert exclusions.in_readme(run + "```\npip install a\n```\n", names) == {}
+
+
+def test_a_container_for_the_tests_or_one_way_of_many_is_no_need():
+    names, run = frozenset({"docker"}), "```\ndocker compose up\n```\n"
+    assert exclusions.in_readme("## Contributing\n" + run, names) == {}
+    assert exclusions.in_readme("## Quick start\n```\nnpx n8n\n```\n" + run, names) == {}
+    assert exclusions.in_readme("## Quick start\n" + run, names) == {"docker": "needed"}
