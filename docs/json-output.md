@@ -98,6 +98,8 @@ Warnings (`warnings`, and in `quality_notes`):
 - `last release 8 years ago`: from 3 years on, if the repository itself is newer
 - `no update for 2 years`
 - `continued at groodt/retrying (pypi: retrying)`: the package of its name was released from here once and names that repository today
+- `in maintenance mode by its README`: it gets no new features (moment)
+- `no GitHub repository known`: a package whose registry page names none; look at its source before you use it
 - `its model weights have a license of their own`: read it before commercial use; `license` is that of the code
 - `no license detected`, or `no license file (the README says MIT)`
 - `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either

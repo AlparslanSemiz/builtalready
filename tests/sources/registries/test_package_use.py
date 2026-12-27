@@ -1,5 +1,6 @@
 """`much_used` rests on the counts of the package itself."""
 
+from builtalready.core.view import render
 from builtalready.sources.registries import package_use
 from tests.factories import candidate
 
@@ -34,3 +35,33 @@ def test_no_answer_and_a_signed_package_get_no_mark(monkeypatch):
     row = candidate("o/a", packages=[_package("npm", "a"), _package("npm", "b", signed=True)])
     package_use.note([row])
     assert not any("much_used" in package for package in row["packages"])
+
+
+def _jiter(**fields):
+    packages = [_package("pypi", "jiter"), _package("cargo", "jiter")]
+    counted = {"ecosystem": "cargo", "package": ("jiter", "1"), "monthly_downloads": 2_096_669}
+    return candidate("pydantic/jiter", packages=packages, **counted, **fields)
+
+
+def test_the_use_is_that_of_the_package_that_is_installed(monkeypatch):
+    facts = {"monthly_downloads": 469_315_017, "dependents": 9, "package": ("jiter", "1")}
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: facts)
+    row = _jiter()
+    package_use.count_installed([row])
+    assert render.usage(row) == "469,315,017/month · 9 dependents"
+
+
+def test_a_count_that_stays_says_whose_it_is(monkeypatch):
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: {})
+    row = _jiter()
+    package_use.count_installed([row])
+    assert render.usage(row).endswith("(counted for cargo jiter)")
+
+
+def test_a_package_without_a_repository_gets_the_facts_of_its_registry(monkeypatch):
+    facts = {"package_license": "MIT", "last_release": "2026-12-09"}
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: facts)
+    row = candidate("kit", ecosystem="npm", license="?", last_release="?")
+    row["url"] = "https://www.npmjs.com/package/kit"
+    package_use.add_registry_facts([row])
+    assert (row["license"], row["last_release"], row["only_package"]) == ("MIT", "2026-12-09", True)

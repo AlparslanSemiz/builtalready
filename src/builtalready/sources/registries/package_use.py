@@ -12,6 +12,7 @@ from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
 from builtalready.sources.registries import deps_dev, ecosystems
 
+PAGES = ("https://www.npmjs.com/package/", "https://crates.io/crates/")  # of a registry row
 LOOKED_AT = 2  # the first packages of a row: one of them gives the command
 
 
@@ -34,13 +35,70 @@ def note(candidates: list[Candidate]) -> None:
             continue
 
 
+def count_installed(candidates: list[Candidate]) -> None:
+    """The use of the package that a reader installs, in the first rows: the crate `jiter` was
+    counted, `pip install jiter` was the command. Without an answer the other count stays, and
+    `view.render.usage` says whose it is."""
+    wrong = [
+        (row, package)
+        for row in candidates[:FIRST_ROWS]
+        if (package := ownership.installed(row)) and not _is_counted(row, package)
+    ]
+    answers = concurrency.run_concurrently(
+        [functools.partial(ecosystems.facts_of, one["manager"], one["name"]) for _, one in wrong]
+    )
+    for (row, package), answer in zip(wrong, answers, strict=True):
+        try:
+            facts = answer.result()
+        except errors.ERRORS:
+            continue
+        if facts.get("monthly_downloads") is None and facts.get("dependents") is None:
+            continue
+        row["monthly_downloads"] = facts.get("monthly_downloads")
+        row["dependents"] = facts.get("dependents")
+        row["package"], row["ecosystem"] = facts["package"], package["manager"]
+        row.pop("total_downloads", None)
+        row["downloads_of"] = package["name"]
+
+
+def _is_counted(row: Candidate, package: Package) -> bool:
+    """Are the row's counts there, and of this very package?"""
+    counted = str((row.get("package") or ("",))[0])
+    is_same = row.get("ecosystem") == package["manager"] and ownership.normal(
+        package["manager"], counted
+    ) == ownership.normal(package["manager"], package["name"])
+    known = row.get("monthly_downloads") is not None or row.get("dependents") is not None
+    return is_same and known and " " not in (row.get("downloads_of") or "")
+
+
+def add_registry_facts(candidates: list[Candidate]) -> None:
+    """License and last release of the first rows that are a package without a GitHub repository."""
+    rows = [
+        row
+        for row in candidates[:FIRST_ROWS]
+        if row["url"].startswith(PAGES) and row.get("ecosystem")
+    ]
+    reads = [
+        functools.partial(ecosystems.facts_of, str(row.get("ecosystem")), row["name"])
+        for row in rows
+    ]
+    for row, answer in zip(rows, concurrency.run_concurrently(reads), strict=True):
+        row["only_package"] = True
+        try:
+            facts = answer.result()
+        except errors.ERRORS:
+            continue
+        if row.get("license", "?") == "?" and facts.get("package_license"):
+            row["license"] = facts["package_license"]
+        if row.get("last_release", "?") == "?" and facts.get("last_release"):
+            row["last_release"] = facts["last_release"]
+
+
 def _counts(row: Candidate, package: Package) -> Mapping[str, object]:
     """The row's own counts if they are of this package, else what ecosyste.ms has for it."""
-    counted = (row.get("ecosystem"), str((row.get("package") or ("",))[0]))
-    is_same = counted == (package["manager"], package["name"]) and " " not in (
-        row.get("downloads_of") or ""
-    )
-    return row if is_same else ecosystems.facts_of(package["manager"], package["name"])
+    if _is_counted(row, package):
+        return row
+    return ecosystems.facts_of(package["manager"], package["name"])
 
 
 def count_dependencies(row: Candidate) -> None:

@@ -5,18 +5,19 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
-- **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
-  project.
-- **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
-  copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
-- **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
 - **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
   only as not confirmed.
+- **before 0.30.0:** next to a Homebrew command stood the `cargo add` of an unsigned crate without a check of its age and use.
 - **before 0.28.0:** an install command for an unsigned package could rest on the downloads of another package of the same
   repository.
+- **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
+- **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
+  copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
 - **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
+- **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
+  project.
 
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
 `gh attestation verify <file> --repo AlparslanSemiz/builtalready`. The options below also bind the version and the workflow; exit
@@ -24,25 +25,25 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.29.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.29.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.29.0 \
+gh release download v0.30.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.30.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.29.0 \
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-uv tool install --constraints constraints.txt ./builtalready-0.29.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.30.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.29.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
-gh attestation verify builtalready-0.29.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.29.0 \
+gh release download v0.30.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
+gh attestation verify builtalready-0.30.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.29.0 \
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
 python -m venv builtalready-env   # then activate it
 pip install --require-hashes -r requirements.txt
-pip install --no-deps ./builtalready-0.29.0-py3-none-any.whl
+pip install --no-deps ./builtalready-0.30.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -77,8 +78,10 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
   (Google). More: [configuration](docs/configuration.md).
 - The reserve model's program takes the prompt as a command argument, so other programs of the same computer can see it while
   it runs. Codex and Claude get it through standard input. The search words of a GitHub search are arguments of `gh` in the same way.
-- `builtalready check owner/name` asks about that repository and its packages only. With `--must` or `--must-not` the conditions and the
-  repository's texts go to a model; `--no-model` and `BUILTALREADY_NO_MODEL=1` hold there too.
+- `builtalready check owner/name` asks about that repository and its packages only. With `--must` or `--must-not` it does what a deep
+  search does with one candidate: the conditions and the repository's texts go to a model, names in the conditions go to GitHub's
+  code search under your login, and documentation pages that the README links to are read, also on other sites. So write no internal
+  names into conditions. With `--no-model` or `BUILTALREADY_NO_MODEL=1` none of this happens.
 
 ## What builtalready does on your machine
 
@@ -104,7 +107,7 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
 
 | To | What |
 |---|---|
-| GitHub, Hacker News, npm, crates.io | the query or search terms made from it; a deep search asks GitHub also for names in your conditions, those of your configuration file included |
+| GitHub, Hacker News, npm, crates.io | the query or search terms made from it; a deep search and `check` with conditions ask GitHub also for names in your conditions, those of your configuration file included |
 | GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, crates.io, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |

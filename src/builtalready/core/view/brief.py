@@ -61,6 +61,7 @@ def start(result: Result) -> Start | None:
         chosen = next((row for row in rows if row["name"] == details["candidate"]), None)
         points = _by_proof(details, judge.get("all_proven", []))
         helpful = [row for row in rows if str(row.get("judge") or "").startswith(("fit", "job_"))]
+        helpful.sort(key=lambda row: not str(row.get("judge")).startswith("fit"))  # stable
     if chosen is None or chosen.get("archived"):
         return None
     # one with a warning ("not an open-source license") is no advice without the warning
@@ -160,17 +161,23 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", LEFT_BEHIND if row.get("packages") else ""
     # the next one is of another registry: a client in Python for a service in Go
     first = _in_its_language(packages)
-    if not first["confirmed_by"]:
-        return "", NO_PACKAGE
-    if first.get("one_of_several"):
-        return "", SEVERAL
+    if not first["confirmed_by"] or first.get("one_of_several"):
+        return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
     if not _is_safe(first, row):
         return "", LITTLE_USED
-    said = [IN_WORDS.get(first["manager"], "").format(first["name"])] if _is_plain(first) else []
-    if first["manager"].startswith("brew"):
-        code = (one for one in packages if one["manager"] in IN_WORDS and one["confirmed_by"])
-        said = [BREW, *(IN_WORDS[one["manager"]].format(one["name"]) for one in code)]
+    if not first["manager"].startswith("brew"):
+        return _command(first), _in_words(first, row)
+    said = [BREW, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
+
+
+def _in_words(package: Package, row: Candidate) -> str:
+    """The sentence for a registry whose command depends on the use. It holds a command to copy, so
+    the same proof is asked for as for any other one."""
+    text = IN_WORDS.get(package["manager"], "")
+    if not text or not package["confirmed_by"] or package.get("one_of_several"):
+        return ""
+    return text.format(package["name"]) if _is_plain(package) and _is_safe(package, row) else ""
 
 
 def _breaks(row: Candidate) -> str:
@@ -203,6 +210,8 @@ def _is_safe(package: Package, row: Candidate) -> bool:
     not young and many use it."""
     if package.get("signed") or package["confirmed_by"] in ("attestation", "homebrew"):
         return True
+    if package["manager"] == "go":  # its path is an address of the project, no free name
+        return bool(package["confirmed_by"])
     if f"{NEW_PACKAGE} {package['name']} " in str(row.get("quality_notes") or ""):
         return False
     return package.get("much_used", False) and "first_published" in package  # its age is known

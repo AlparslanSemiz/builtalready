@@ -29,15 +29,16 @@ def apply(result: Result, depsdev: bool) -> None:
     of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
-    if language_words.is_of_a_client(result.get("query", ""), language):
+    excluded = exclusions.excluded(result)
+    if language in excluded or language_words.is_of_a_client(result.get("query", ""), language):
         language = None
     order = functools.partial(
         use_order.little_used_last,
         today=today,
         language=language,
-        excluded=exclusions.excluded(result),
+        excluded=excluded,
     )
-    _read_exclusions(result, exclusions.excluded(result))
+    _read_exclusions(result, excluded)
     result["candidates"] = order(before)
     built = package_names.built_from()
     while True:

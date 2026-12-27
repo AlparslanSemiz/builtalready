@@ -31,6 +31,7 @@ from builtalready.core.result import (
     without_model,
 )
 from builtalready.core.safe_text import cell, free_text, sanitize
+from builtalready.core.selection import exclusions
 from builtalready.core.selection.web_candidates import table_section
 from builtalready.core.texts.package_records import usage_text
 from builtalready.core.wording import counted
@@ -67,6 +68,7 @@ MISSING_CATALOG = (
     "(about 1 GB): builtalready setup"
 )
 WELL_KNOWN = 5000  # stars
+DEPENDED_ON = 5_000
 MUCH_USED = 1_000_000  # downloads a month
 NO_MODEL = (
     "No model took part, so this list is much weaker, above all for a whole sentence: try two or "
@@ -122,7 +124,10 @@ def no_whole_line(result: Result) -> str:
 
 
 def is_well_known(row: Candidate) -> bool:
-    """Tell whether many know the tool: `WELL_KNOWN` stars or `MUCH_USED` downloads."""
+    """Tell whether many know the tool: `WELL_KNOWN` stars, `MUCH_USED` downloads or as many
+    `DEPENDED_ON` dependents (a Go module has no count of downloads)."""
+    if (row.get("dependents") or 0) >= DEPENDED_ON:
+        return True
     stars, downloads = row.get("stars"), row.get("monthly_downloads")
     return (isinstance(stars, int) and stars >= WELL_KNOWN) or (downloads or 0) >= MUCH_USED
 
@@ -152,8 +157,15 @@ def hints(result: Result) -> list[str]:
         not_asked_line(result),
         no_whole_line(result),
         archived_line(result),
+        excluded_line(result),
     )
     return [line for line in lines if line]
+
+
+def excluded_line(result: Result) -> str:
+    """Return what was read as excluded: a tool that is missing for this reason was not missed."""
+    names = sorted(exclusions.excluded(result))
+    return f"Read as excluded: {sanitize(', '.join(names))}" if names else ""
 
 
 def models(result: Result) -> Models | None:
@@ -226,6 +238,9 @@ def usage(candidate: Candidate) -> str:
     owner = candidate.get("downloads_of") or ""
     if " " in owner and candidate.get("monthly_downloads") is not None:
         return f"{text} (downloads counted for {sanitize(owner)})"  # `ecosystems`: "npm esbuild"
+    system, main = candidate.get("ecosystem"), ownership.installed(candidate)
+    if same and main and system and main["manager"] != system:
+        return f"{text} (counted for {sanitize(f'{system} {counted_name}')})"  # crate, not PyPI
     if same or not counted_name or text == "?":
         return text
     if not listed and _is_main(counted_name, candidate["name"]):

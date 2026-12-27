@@ -6,7 +6,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.result import Result, reasons_of
-from builtalready.core.safe_text import sanitize
+from builtalready.core.safe_text import free_text, sanitize
 from builtalready.core.view import brief, render
 from builtalready.core.wording import counted
 
@@ -18,7 +18,7 @@ def view(result: Result, today: date) -> str:
     """The text of the result with its one candidate."""
     row = result["candidates"][0]
     rows = [f"INCOMPLETE: {'; '.join(reasons)}"] if (reasons := reasons_of(result)) else []
-    rows += [f"{row['name']}  {row['url']}", str(row.get("description") or "?"), ""]
+    rows += [f"{row['name']}  {row['url']}", _description(row), ""]
     rows += [f"In short: {_summary(row, today)}"]
     rows += [f"{name:<11}{value}" for name, value in _facts(row) if value not in ("", "?")]
     rows += _conditions(result)
@@ -40,6 +40,12 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
         ("scorecard", _scorecard(row)),
         ("packages", "; ".join(ownership.names(row))),
     ]
+
+
+def _description(row: Candidate) -> str:
+    """Its own words, marked as such: a reader may be an agent."""
+    said = free_text(str(row.get("description") or ""))
+    return f'says of itself: "{said}"' if said else "no description"
 
 
 def _scorecard(row: Candidate) -> str:

@@ -30,7 +30,7 @@ def github(monkeypatch):
 def test_the_facts_of_one_tool(github, capsys):
     check_tool.main(["https://github.com/o/tool/"])
     text = capsys.readouterr().out
-    assert text.startswith("o/tool  https://github.com/o/tool\nA tool\n")
+    assert text.startswith('o/tool  https://github.com/o/tool\nsays of itself: "A tool"\n')
     assert "license    MIT" in text and "Conditions" not in text
 
 

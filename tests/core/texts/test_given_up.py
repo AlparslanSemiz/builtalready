@@ -71,3 +71,16 @@ def test_a_rule_in_quotation_marks_is_no_notice():
 )
 def test_a_readme_that_ends_its_support_says_so(start, expected):
     assert given_up.readme_says_so(start) is expected
+
+
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        ("Moment.js is a legacy project, now in **maintenance mode**.", True),
+        ("New features are not being accepted.", True),
+        ("Has a maintenance mode page for your site.", False),
+        ("A legacy project importer.", False),
+    ],
+)
+def test_a_project_that_is_only_maintained(readme, expected):
+    assert given_up.is_in_maintenance(readme) is expected

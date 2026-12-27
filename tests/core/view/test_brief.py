@@ -191,3 +191,16 @@ def test_one_checked_tool_has_a_summary_too():
     del row["match"]
     found = brief.start({"candidates": [row], "only_one": True})
     assert found and found.get("install") == "npm install a"
+
+
+def test_no_sentence_with_a_command_for_a_crate_that_is_not_safe():
+    formula = {"manager": "brew", "name": "widget", "confirmed_by": "homebrew"}
+    crate = {"manager": "cargo", "name": "widget", "confirmed_by": "manifest", "signed": False}
+    assert brief.install(_row(packages=[formula, crate]))[1] == brief.BREW
+    used = crate | {"much_used": True, "first_published": "2020-01-01"}
+    assert "cargo add widget" in brief.install(_row(packages=[formula, used]))[1]
+
+
+def test_a_go_module_needs_no_count():
+    module = {"manager": "go", "name": "github.com/o/a", "confirmed_by": "manifest"}
+    assert "go get github.com/o/a" in brief.install(_row(packages=[module]))[1]
