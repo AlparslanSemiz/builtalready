@@ -42,6 +42,8 @@ def of(
             continue
         quotes = [check["q"] for check in checks if (check["c"], check["s"]) == (i, state)]
         found = None if github_facts.by_field(candidate, condition) else _source(quotes, data)
+        counted = github_facts.dependencies_state(condition, candidate) is not None
+        found = ("", "package registry") if counted else found
         quote, source = found or ("", "github")
         entries.append(
             {

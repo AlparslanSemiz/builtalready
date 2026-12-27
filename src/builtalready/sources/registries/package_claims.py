@@ -24,6 +24,7 @@ from builtalready.sources.registries import deps_dev
 LEFT_BEHIND = 365  # days
 ESTABLISHED = 2 * 365  # days since its first version
 ESTABLISHED_USE = 100_000  # downloads a month
+BEFORE = 365  # days: `is_older`
 LATE = 180  # days between the repository and its first package
 COMMON: tuple[Manager, ...] = ("npm", "pypi")  # tools in any language are published there too
 
@@ -229,6 +230,37 @@ def outdated(candidate: Candidate, record: dict[str, Any]) -> str:
     if not published or not released or (released - published).days <= LEFT_BEHIND:
         return ""
     return published.isoformat()
+
+
+def is_older(candidate: Candidate, record: dict[str, Any]) -> bool:
+    """Was the package there more than `BEFORE` days before the repository? Then somebody else has
+    the name; a project that moved to GitHub is named in the record of its package."""
+    first = releases.as_date(str(record.get("firstPublishedAt") or "")[:10])
+    created = releases.as_date(candidate.get("created"))
+    return bool(first and created and (created - first).days > BEFORE)
+
+
+def continued_at(candidate: Candidate, reads: Reads) -> str:
+    """Where a project without updates went on, else empty: the package of its name was once
+    released from here and its newest version names another repository of the same name
+    (rholder/retrying -> groodt/retrying)."""
+    system = OF_LANGUAGE.get(str(candidate.get("language")))
+    repo = candidate["name"].lower()
+    own = repo.rsplit("/", 1)[-1]
+    record = reads.record(system, own) if system else {}
+    pushed = releases.as_date(candidate.get("last_push"))
+    published = releases.as_date(str(record.get("publishedAt") or "")[:10]) if record else None
+    if not system or not pushed or not published or published <= pushed:
+        return ""
+    others = [name for name in ownership.origins(record) if name.rsplit("/", 1)[-1] == own]
+    if len(others) != 1 or others[0] == repo:
+        return ""
+
+    def was_here() -> bool:
+        older = deps_dev.earlier(system, own)
+        return any(repo in ownership.origins(one) for one in older)
+
+    return f"{others[0]} ({system}: {own})" if reads.attempt(was_here, False) else ""
 
 
 def package_row(  # noqa: PLR0913, PLR0917

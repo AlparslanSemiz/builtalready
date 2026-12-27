@@ -10,7 +10,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Package
 from builtalready.core.result import FIRST_ROWS
 from builtalready.infra import concurrency, errors
-from builtalready.sources.registries import package_claims
+from builtalready.sources.registries import ecosystems, package_claims
 from builtalready.sources.registries.package_claims import Reads
 
 FRAMEWORKS = frozenset(
@@ -18,6 +18,7 @@ FRAMEWORKS = frozenset(
      "rollup", "webpack", "esbuild", "express", "fastify"}
 )  # fmt: skip
 WORDS = frozenset({"solid", "lit"})  # English words too: only with a capital letter
+USUAL = ("react", "vue", "svelte", "angular", "solid")
 NOT_ASKED = re.compile(r"\b(?:not|no|without|except|ohne|nicht)\s+(?:using\s+)?$", re.IGNORECASE)
 
 
@@ -38,8 +39,29 @@ def choose(candidates: list[Candidate], need: str) -> None:
         except errors.ERRORS:
             continue  # the package that is there stays, with what is known about it
         if found:
+            _count(row, found)
             others = [one for one in row.get("packages") or [] if one["name"] != found["name"]]
             row["packages"] = [found, *others]
+
+
+def add_adapters(row: Candidate) -> None:
+    """Without a need: the packages for the usual frameworks, if the first one is a part of the
+    project (`@tanstack/query-core`) or was left behind."""
+    main = next(iter(row.get("packages") or []), None)
+    if not main or main["manager"] != "npm" or not ("outdated" in main or "one_of_several" in main):
+        return
+    jobs = [functools.partial(_fitting, row, [framework]) for framework in USUAL]
+    found = []
+    for answer in concurrency.run_concurrently(jobs):
+        try:
+            found.append(answer.result())
+        except errors.ERRORS:
+            continue
+    known = {one["name"] for one in row.get("packages") or []}
+    adapters = [one for one in found if one and one["name"] not in known]
+    for one in adapters if len(adapters) > 1 else []:
+        one["one_of_several"] = True
+    row["packages"] = [*(row.get("packages") or []), *adapters]
 
 
 def frameworks(need: str) -> list[str]:
@@ -53,9 +75,25 @@ def frameworks(need: str) -> list[str]:
 
 
 def _main(row: Candidate) -> str | None:
-    """The first npm package of the row, if it was not left behind."""
+    """The first npm package of the row. It may be one that the project left behind for the package
+    looked for here (`@dnd-kit/core` for `@dnd-kit/react`)."""
     packages = [one for one in row.get("packages") or [] if one["manager"] == "npm"]
-    return packages[0]["name"] if packages and "outdated" not in packages[0] else None
+    return packages[0]["name"] if packages else None
+
+
+def _count(row: Candidate, package: Package) -> None:
+    """The use of this package, if nothing is known about the use of the project."""
+    if row.get("monthly_downloads") is not None or row.get("dependents") is not None:
+        return
+    try:
+        facts = ecosystems.facts_of(package["manager"], package["name"])
+    except errors.ERRORS:
+        return
+    if facts:
+        row["monthly_downloads"] = facts.get("monthly_downloads")
+        row["dependents"] = facts.get("dependents")
+        row["package"], row["ecosystem"] = facts["package"], package["manager"]
+        row["downloads_of"] = package["name"]
 
 
 def names(row: Candidate, framework: str) -> list[str]:

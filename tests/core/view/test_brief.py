@@ -37,11 +37,11 @@ def test_nothing_to_start_with_if_none_does_the_job():
     [
         ({"confirmed_by": None}, ("", brief.NO_PACKAGE)),
         ({"one_of_several": True}, ("", brief.SEVERAL)),
-        ({"outdated": "2019-01-01"}, ("", "")),
+        ({"outdated": "2019-01-01"}, ("", brief.LEFT_BEHIND)),
         ({"manager": "cargo"}, ("", brief.IN_WORDS["cargo"].format("a"))),
         ({"name": "a; rm -rf x"}, ("", "")),
         ({"name": "--index-url=x"}, ("", "")),
-        ({"manager": "brew --cask"}, ("brew install --cask a", "")),
+        ({"manager": "brew --cask"}, ("brew install --cask a", brief.BREW)),
     ],
 )
 def test_a_command_only_for_a_proven_package_with_a_plain_name(package, expected):
@@ -93,7 +93,12 @@ def test_the_use_of_another_package_is_no_reason():
 @pytest.mark.parametrize(
     ("package", "downloads", "expected"),
     [
-        ({"signed": False, "much_used": True}, 50_000, "npm install a"),
+        (
+            {"signed": False, "much_used": True, "first_published": "2020-01-01"},
+            50_000,
+            "npm install a",
+        ),
+        ({"signed": False, "much_used": True}, 50_000, ""),
         ({"signed": False, "much_used": False}, 50_000, ""),
         ({"signed": False}, 50_000, ""),  # the count may be of another package
         ({"signed": True}, 0, "npm install a"),
@@ -154,3 +159,30 @@ def test_a_server_names_its_image_and_a_doubt_of_the_judge_takes_the_command_awa
         "",
         "it breaks a condition",
     )
+
+
+def test_a_demo_without_a_license_gives_way_and_little_use_is_named():
+    demo = _row("o/demo", license="none")
+    thin = _row("o/thin", stars=30, license="MIT", monthly_downloads=300_000)
+    base = _row("o/base", license="MIT", monthly_downloads=400_000_000)
+    found = brief.start({"candidates": [demo, thin, base]})
+    assert found and found["name"] == "o/thin"
+    assert found["check"] == ["far less used than o/base, the next one: does it do more than that?"]
+    alone = brief.start({"candidates": [demo]})
+    assert alone and alone["name"] == "o/demo"
+
+
+def test_a_formula_says_where_it_runs_and_names_the_module():
+    formula = {"manager": "brew", "name": "goose", "confirmed_by": "homebrew"}
+    module = {"manager": "go", "name": "github.com/pressly/goose/v3", "confirmed_by": "manifest"}
+    command, said = brief.install(_row(packages=[formula, module]))
+    assert command == "brew install goose"
+    assert said.startswith(brief.BREW) and "go get github.com/pressly/goose/v3" in said
+
+
+def test_one_checked_tool_has_a_summary_too():
+    signed = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "signed": True}
+    row = _row(packages=[signed])
+    del row["match"]
+    found = brief.start({"candidates": [row], "only_one": True})
+    assert found and found.get("install") == "npm install a"

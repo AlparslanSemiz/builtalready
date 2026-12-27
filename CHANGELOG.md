@@ -5,6 +5,35 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-27
+
+In short: only a project's own package speaks for it, and "Start here" is stricter about what it puts first.
+
+### Security
+- The dates, downloads and dependents of an unconfirmed package are no longer shown as the project's (openai/CLIP had those of a
+  clipboard manager of 2013), and a package that is more than a year older than the repository is not named at all.
+- An unsigned package gets an install command only with downloads and dependents together and a known age. SECURITY.md has the numbers.
+- More plain warnings against a copy are recognized ("do not trust the npm version", "is a different tool", "a fork by someone else").
+- SECURITY.md binds the check of a release file to its version and workflow.
+
+### Added
+- If a package was left behind, the project's package for the framework in the need takes its place (`@dnd-kit/react` for
+  `@dnd-kit/core`), with its use. `check` lists the packages for React, Vue, Svelte, Angular and Solid (TanStack/query).
+- `continued at groodt/retrying`: a repository without updates whose package went on elsewhere.
+- `check` answers "no dependencies" from the registry, and its JSON has `start_here` without conditions too.
+- "Start here" says when the first tool is far less used than the better known next one, and names the tools with every condition proven.
+
+### Changed
+- "Start here" prefers a tool with a license and some use, if one does the job.
+- The line about unchecked conditions repeats them: `Not checked: "with progress bar"`.
+- "Its text does not say" is now "not found in the text that was read". The package has a line of its own in the list.
+- Next to a Homebrew command stands where it runs, and the Go module or crate for your code.
+
+### Fixed
+- "Zero external dependencies" proves "no dependencies".
+- "Without" in short Spanish needs and as a Turkish ending (`bulutsuz`) counts as a condition.
+- The full text of the AGPL is recognized as a license file.
+
 ## [0.28.0] - 2026-12-27
 
 In short: the package fits the framework in your need, and an install command rests on the use of that very package.
@@ -1114,7 +1143,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...v0.26.0

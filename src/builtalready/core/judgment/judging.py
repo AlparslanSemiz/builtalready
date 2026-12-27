@@ -201,6 +201,8 @@ def proven(
             states[i] = github_facts.language_state(entry["value"], data["language"])
         elif from_dates := github_facts.maintenance_state(entry, candidate, today):
             states[i] = from_dates
+        elif from_registry := github_facts.dependencies_state(entry, candidate):
+            states[i] = from_registry
         elif entry["kind"] != "job" and (
             from_license := github_facts.license_state(
                 entry["text"], entry["kind"], candidate.get("license")

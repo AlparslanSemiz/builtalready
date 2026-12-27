@@ -20,7 +20,7 @@ from builtalready.llm import judge, need_spec
 from builtalready.search import last_order, own_registry_match, scoring
 from builtalready.sources import enrich, license_files, own_registry, remote_search
 from builtalready.sources.local import catalog_names, hub_index
-from builtalready.sources.registries import package_use
+from builtalready.sources.registries import fitting_packages, package_use
 
 
 def main(argv: Sequence[str]) -> None:
@@ -91,6 +91,7 @@ def _look(name: str) -> Result:
         "not_found": [],
         "neighbors": [],
         "model": "",
+        "only_one": True,
     }
     enrich.refresh(result, [result["candidates"][0]["name"]])
     if not result["candidates"]:
@@ -132,6 +133,8 @@ def _add_facts(result: Result) -> None:
     hub_index.count_awesome_lists(result["candidates"])
     last_order.count_use(result)
     scoring.add_scorecard_and_packages(result)
+    fitting_packages.add_adapters(result["candidates"][0])
     package_use.note(result["candidates"])
+    package_use.count_dependencies(result["candidates"][0])
     license_files.add(result)
     own_registry_match.mark(own_registry.load(), result)

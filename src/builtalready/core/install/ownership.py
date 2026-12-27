@@ -33,7 +33,9 @@ PROOF: dict[PackageProof | None, str] = {
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
 NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
-MUCH = {"monthly_downloads": 10_000, "dependents": 20, "total_downloads": 100_000}
+# scripts can make downloads, and a few repositories dependents: both are asked for
+MUCH = {"monthly_downloads": 10_000, "total_downloads": 100_000}
+MUCH_DEPENDED_ON = 20
 FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
 SHOWN = 3  # candidates in the table's package lines
@@ -231,7 +233,12 @@ def _is_part(package: Package, repo: str) -> bool:
 def is_much_used(counts: Mapping[str, object]) -> bool:
     """Do these counts of one package show a use that no copy under a free name has?"""
     known = [(counts.get(field), least) for field, least in MUCH.items()]
-    return any(isinstance(number, int) and number >= least for number, least in known)
+    dependents = counts.get("dependents")
+    return (
+        isinstance(dependents, int)
+        and dependents >= MUCH_DEPENDED_ON
+        and any(isinstance(number, int) and number >= least for number, least in known)
+    )
 
 
 def has_sibling(item: Stated, names: list[Stated], repo: str) -> bool:

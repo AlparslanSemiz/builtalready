@@ -134,3 +134,19 @@ def test_a_choice_of_licenses_meets_a_wish_but_leaves_a_refusal_open():
     choice = "MIT OR GPL-3.0 (package record)"
     assert github_facts.license_state("MIT license", "must", choice) == "met"
     assert github_facts.license_state("GPL license", "must_not", choice) == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "count", "state"),
+    [
+        ("must", "no runtime dependencies", 0, "met"),
+        ("must", "zero dependencies", 3, "violated"),
+        ("must_not", "requires runtime dependencies", 0, "met"),
+        ("must_not", "requires Redis", 0, None),
+        ("must", "no dependencies", None, None),
+    ],
+)
+def test_the_registry_decides_about_dependencies(kind, text, count, state):
+    row = {} if count is None else {"runtime_dependencies": count}
+    condition = {"kind": kind, "text": text}
+    assert github_facts.dependencies_state(condition, row) == state
