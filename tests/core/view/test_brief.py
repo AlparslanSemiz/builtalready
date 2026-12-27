@@ -344,3 +344,15 @@ def test_the_doubt_about_a_package_stays_beside_an_image():
     found = brief.start(_result(row))
     assert found and brief.LITTLE_USED in found["check"]
     assert "unsigned and little used" in ownership.plain_names(row)[0]
+
+
+def test_a_first_pick_without_a_command_names_one_that_has_it(monkeypatch):
+    """lychee on Windows: only on Homebrew, while linkinator is on npm."""
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    brew = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
+    npm = {"manager": "npm", "name": "linkinator", "confirmed_by": "attestation", "signed": True}
+    first = _row("o/lychee", packages=[brew], match="yes")
+    second = _row("o/linkinator", packages=[npm], match="yes", stars=1300)
+    found = brief.start(_result(first, second))
+    assert found and "install" not in found
+    assert "no command for it here; o/linkinator has one: npm install linkinator" in found["check"]

@@ -20,13 +20,13 @@ Start here: davidjerleke/embla-carousel
 Does the job, by its name and description:
  1  davidjerleke/embla-carousel   ★ 8,708 · TypeScript · MIT · pushed 2026-12-25
     A lightweight carousel library with fluid motion and great swipe precision.
-    135M/month · 504k dependents · 2 lists · released 2025-04-04
-    embla-carousel-react (npm, confirmed) · embla-carousel (npm, confirmed)
+    135M downloads/month · 504k dependents · in 2 curated lists · released 2025-04-04
+    package: embla-carousel-react (npm, confirmed) · embla-carousel (npm, confirmed)
  …
  4  rcbyr/keen-slider             ★ 5,011 · TypeScript · MIT · pushed 2026-01-22
     The HTML touch slider carousel with the most native feeling you will get.
-    1.3M/month · 12k dependents · 3 lists · released 2023-07-05
-    keen-slider (npm, confirmed)
+    1.3M downloads/month · 12k dependents · in 3 curated lists · released 2023-07-05
+    package: keen-slider (npm, confirmed)
     ! last release 3 years ago
 ```
 
@@ -71,6 +71,7 @@ name there is not ours.
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **For a team:** the signed file with the tested dependency versions, four commands in
   [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md)
+- **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently
 - **Remove it with its data:** [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it)
 

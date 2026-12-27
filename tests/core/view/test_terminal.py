@@ -60,8 +60,8 @@ Query: retry http requests
 
  1  hynek/stamina  ★ 1,482 · MIT · pushed 2026-12-14
     Production-grade retries
-    7.0M downloads/month · 4 dependents · 2 lists · released 2026-11-02
-    stamina (pypi, confirmed)
+    7.0M downloads/month · 4 dependents · in 2 curated lists · released 2026-11-02
+    package: stamina (pypi, confirmed)
  2  tool           stars ? · license unclear · push ?
     no description
     ! unclear license
@@ -69,7 +69,6 @@ Query: retry http requests
     https://codeberg.org/o/tool
 
 --table: also open issues + PRs, owner, scorecard and sources
-Named by the model, not among the candidates (not checked; look one up: builtalready NAME): other
 
 Unavailable: npm (HTTP 502)
 ?: not checked, or the source does not say
@@ -136,12 +135,13 @@ def test_only_warnings_get_the_mark_and_other_notes_are_facts():
     notes = ["archived", *brew_search.package_note(row), *needs.recipe_note(row), "mirror"]
     row["quality_notes"] = ", ".join(notes)
     rows = terminal.view(result(row), [], PLAIN).splitlines()
-    facts = "3 lists · brew formula · brew cask: 848 installs/30 days · mirror · also described by"
-    assert f"{facts} tldr, debian" in " ".join(" ".join(rows).split())
+    facts = "in 3 curated lists · brew formula · brew cask: 848 installs/30 days · mirror"
+    text = " ".join(" ".join(rows).split())
+    assert facts in text and "described by" not in text  # that is for the table
     assert "    ! archived" in rows
     unlisted = candidate(recipes=["awesome"], quality_notes="need texts: awesome")
     text = terminal.view(result(unlisted), [], PLAIN)
-    assert "    also described by awesome" in text and "!" not in text
+    assert "described by" not in text and "!" not in text
 
 
 def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through():

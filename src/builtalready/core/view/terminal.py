@@ -5,6 +5,7 @@ and its use, last release and packages; then only what applies: warnings, the ju
 your registry's status, an address other than `https://github.com/<name>`. Only descriptions are
 cut; long texts wrap, names and addresses stay whole. The caller gives width and colour."""
 
+import re
 import unicodedata
 from collections.abc import Mapping
 from typing import NamedTuple
@@ -132,12 +133,11 @@ def _key_facts(candidate: Candidate) -> str:
 def _usage(candidate: Candidate) -> str:
     """Downloads, dependents and lists; empty when nothing is known."""
     usage = sanitize(render.metric(candidate, "usage"))
-    usage = brief.NO_DEPENDENTS.sub("", usage)
-    return (
-        ""
-        if usage == "?"
-        else render.short_numbers(usage.removeprefix("? · ")).replace("/month", " downloads/month")
-    )
+    usage = brief.NO_DEPENDENTS.sub("", usage).removeprefix("? · ")
+    if usage == "?":
+        return ""
+    words = render.short_numbers(usage).replace("/month", " downloads/month")
+    return re.sub(r"(?<![\w.])([\d,.]+[kM]?) (lists?)\b", r"in \1 curated \2", words)
 
 
 def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
@@ -145,7 +145,7 @@ def _more(candidate: Candidate, facts: list[str], packages: list[str], width: in
     release = candidate.get("last_release", "?")
     released = "" if release == "?" else f"released {release}"
     use = sanitize(" · ".join(filter(None, [_usage(candidate), released, *facts])))
-    install = plain(" · ".join(packages))
+    install = f"package: {plain(' · '.join(packages))}" if packages else ""
     return [row for line in (use, install) if line for row in _wrap(line, width, INDENT)]
 
 
@@ -171,7 +171,8 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     rows += _shortened(description, width)
     more, warnings = quality.split_notes(candidate)
     names = ownership.plain_names(candidate)
-    rows += _more(candidate, more, names, width)
+    facts_shown = [fact for fact in more if not fact.startswith("also described by")]
+    rows += _more(candidate, facts_shown, names, width)
     if warnings:
         marked = _wrap(sanitize(", ".join(warnings)), width, INDENT, "! ")
         rows += [_paint(row, YELLOW, screen) for row in marked]
@@ -285,7 +286,7 @@ def _web(web: Web, width: int) -> list[str]:
     return rows
 
 
-def _below(result: Result, shown: int, width: int) -> list[str]:
+def _below(result: Result, shown: int, width: int, everything: bool) -> list[str]:
     """What stands below the list: names that are not candidates, then what was not looked at."""
     total = len(result["candidates"])
     count = count_line(shown, total, FIRST_ROWS)
@@ -294,7 +295,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
     if unverified := render.unverified(result):
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
-    if names := render.unresolved(result):
+    if everything and (names := render.unresolved(result)):  # nothing to act on for most
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
     rows += _web(result["web"], width) if "web" in result else []
     families = render.models(result)
@@ -331,7 +332,7 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
         else listed(result["candidates"], FIRST_ROWS, "judge" in result)
     )
     rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
-    rows += _below(result, len(candidates), screen.width)
+    rows += _below(result, len(candidates), screen.width, everything)
     in_full = candidates[:IN_FULL] if _is_shortened(result, candidates) else candidates
     doubtful = [
         package["name"]

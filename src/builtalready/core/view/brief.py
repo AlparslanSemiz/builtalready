@@ -90,7 +90,19 @@ def start(result: Result) -> Start | None:
         return None  # `render.no_whole_line` says why
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
-    return _of(chosen, points, [row["name"] for row in others])
+    found = _of(chosen, points, [row["name"] for row in others])
+    if "install" not in found and not _own_image(chosen) and (ready := _ready(others)):
+        found["check"].append(ready)
+    return found
+
+
+def _ready(others: list[Candidate]) -> str:
+    """The first of the shown others that a command installs here: a first pick without one
+    (lychee on Windows) left the reader with homework only."""
+    for row in others[:OTHERS]:
+        if command := install(row)[0]:
+            return f"no command for it here; {row['name']} has one: {command}"
+    return ""
 
 
 def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -> Points:

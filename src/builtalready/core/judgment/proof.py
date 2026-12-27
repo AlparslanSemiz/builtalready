@@ -108,6 +108,7 @@ def said(state: str, condition: str) -> str:
     words = {
         "suspect": "doubtful, it may do this",
         "met": "ok, not the case",
+        "not mentioned": "open, its text does not say",
         "violated": "BROKEN, it does this",
         "BROKEN": "BROKEN, it does this",
     }
