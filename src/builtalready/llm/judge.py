@@ -139,6 +139,8 @@ def _check_compose_files(
         _, files = texts.get(name, (None, []))
         if _is_library(candidate):
             files = []  # they start what its own tests need
+        elif services.has_other_default(_readme(name)):
+            continue  # healthchecks: SQLite, and an example file with PostgreSQL
         elif not files:
             files = container_images.linked_compose_files(name, _readme(name))
         proofs = services.suspect(conditions, states[name], files)

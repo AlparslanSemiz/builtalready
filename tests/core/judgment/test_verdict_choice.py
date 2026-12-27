@@ -251,7 +251,7 @@ def test_an_exclusion_that_no_text_mentions_is_to_verify():
     assert h["verdict"] == "verify" and h["details"]["verify"] == ["not: Node.js"]
     lines = summary.summary_lines(h)
     assert lines[0].startswith("Verdict: CANDIDATE FOUND, VERIFY: o/a: not: Node.js")
-    assert "- its text says nothing about: Node.js" in lines
+    assert "- not settled by its text: Node.js" in lines
     assert (
         "1 candidate proven for the job and every requirement, 1 with an exclusion open, "
         "1 without proof of what was assumed"

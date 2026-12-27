@@ -56,3 +56,16 @@ def test_compose_places_that_the_readme_links_to_and_valkey_for_redis():
     assert services.compose_paths(readme, "o/r") == ["docker/compose", "deploy/compose.yaml"]
     image = "docker.io/valkey/valkey:9"
     assert services.image_of("requires Redis", [f"services:\n  b:\n    image: {image}\n"]) == image
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("With the default configuration, Healthchecks stores data in a **SQLite** file.", True),
+        ("SQLite is used by default.", True),
+        ("Data is stored in PostgreSQL by default.", False),
+        ("SQLite is supported.", False),
+    ],
+)
+def test_a_default_without_a_server(text, said):
+    assert services.has_other_default(text) is said

@@ -32,7 +32,10 @@ ANSWER = re.compile(
     r"ready|possible)\b|\s*(?:[\n.,;)]|$))", re.I)  # fmt: skip
 FIXES = ((ANSWER, " not"), (re.compile(r"n['\u2019]t\b"), " not"),
          (re.compile(r"\bnot only\b"), "only"), (re.compile(r"\bfree of\b"), "without"),
-         (re.compile(r"\bno-(?=frills|nonsense|fuss|hassle)"), ""))  # fmt: skip
+         (re.compile(r"\bno-(?=frills|nonsense|fuss|hassle)"), ""),
+         # "finds images which are not exactly the same" (czkawka) says what is found
+         (re.compile(r"\bnot (?:exactly|quite|entirely|completely|fully) "
+                     r"(?=(?:the )?(?:same|identical|equal)\b)"), "nearly "))  # fmt: skip
 WORD = re.compile(r"[^\W_]+")
 READINGS = {
     ("coming", "soon"): PLANNED, ("yet", "to"): PLANNED, ("under", "development"): PLANNED,

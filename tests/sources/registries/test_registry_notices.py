@@ -385,6 +385,18 @@ def test_pypi_itself_is_asked_for_the_links_that_deps_dev_lacks(monkeypatch):
     assert ownership.origins(deps_dev.latest("pypi", "box")) == {}
 
 
+def test_a_sponsors_link_alone_is_no_word_about_the_source(monkeypatch):
+    """deps.dev names only the sponsors page of asyncio-redis-rate-limit; PyPI names the project."""
+    sponsors = {"links": [{"label": "SOURCE_REPO", "url": "https://github.com/sponsors/o"}]}
+    versions = [{"versionKey": {"version": "1.1.0"}, "isDefault": True}]
+    monkeypatch.setattr(
+        deps_dev, "_package", lambda _s, _n, v=None: dict(sponsors) if v else {"versions": versions}
+    )
+    page = {"info": {"project_urls": {"Homepage": "https://github.com/o/limit"}}, "urls": []}
+    monkeypatch.setattr(deps_dev.remote_search, "read_https", lambda _: json.dumps(page))
+    assert ownership.origins(deps_dev.latest("pypi", "limit")) == {"o/limit": False}
+
+
 def test_the_record_of_a_package_does_not_hide_a_license_file_with_terms_of_its_own():
     package = {"manager": "pypi", "name": "a", "confirmed_by": "manifest"}
     row = factories.candidate(

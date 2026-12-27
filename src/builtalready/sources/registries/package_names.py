@@ -329,7 +329,9 @@ def _confirmed(
     repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
     unread: set[str] = set()  # the next name there may be a side package (`tool-eslint-plugin`)
-    for item in ownership.stated(manifests, readme, repo):
+    asked = candidate.get("asked_package", "").lower()
+    names = ownership.stated(manifests, readme, repo)
+    for item in sorted(names, key=lambda item: item.name.lower() != asked):
         if item.ecosystem in confirmed or item.ecosystem in unread:
             continue
         failed = len(reads.unread)

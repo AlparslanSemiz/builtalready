@@ -46,6 +46,9 @@ def is_preview(system: str, version: str) -> bool:
     return hyphen or PREVIEW.search(version) is not None
 
 
+SPONSORS = "github.com/sponsors/"  # a link that says nothing about the source
+
+
 def latest(system: str, name: str) -> dict[str, Any]:
     """The deps.dev record of the version an installer takes: the default one, or the newest
     stable one if the default is a preview (not for npm, which installs its tag `latest` whatever it
@@ -72,8 +75,8 @@ def latest(system: str, name: str) -> dict[str, Any]:
     if (
         system == "pypi"
         and record
-        and not record.get("links")
-        and not record.get("relatedProjects")
+        and all(SPONSORS in str(one.get("url")) for one in record.get("links") or [])
+        and all(SPONSORS in str(one) for one in record.get("relatedProjects") or [])
     ):
         record |= _of_pypi(name)
     return record | ({"firstPublishedAt": first} if record and first else {})

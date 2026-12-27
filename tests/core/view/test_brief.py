@@ -510,6 +510,30 @@ def test_the_preferred_package_is_whole_and_the_use_of_the_own_name_counts():
 @pytest.mark.parametrize(("use", "warns"), [({}, True), ({"dependents": 40}, False)])
 def test_a_signed_package_whose_use_is_unknown_gets_a_caution(use, warns):
     package = {"manager": "npm", "name": "widget", "confirmed_by": "readme", "signed": True}
-    command, doubt = brief.install(_row(name="o/widget", packages=[package], stars=0, **use))
+    command, doubt = brief.install(_row("o/widget", packages=[package], stars=0, **use))
     assert command == "npm install widget"
     assert (brief.SIGNED_UNUSED in doubt) is warns
+
+
+def test_a_package_that_the_project_does_not_confirm_is_said():
+    package = {"manager": "npm", "name": "@d/react", "confirmed_by": "attestation"}
+    row = _row(packages=[package], asked_package="@d/core")
+    assert brief.unnamed(row) == brief.UNNAMED.format("@d/core")
+    assert brief.unnamed(row | {"asked_package": "@d/React"}) == brief.unnamed(_row()) == ""
+
+
+def test_a_tool_that_hardly_anybody_uses_is_not_the_first_advice():
+    known = {"stars": 2_000, "monthly_downloads": 40_000_000, "match": "yes", "license": "MIT"}
+    first = _row("o/thin", stars=53, monthly_downloads=5_000, match="yes")
+    found = brief.start(_result(first, _row("o/limits", **known)))
+    assert found and found["name"] == "o/limits"
+    assert "o/thin is first in the list, but hardly anybody uses it" in " ".join(found["why"])
+    vague = _row("o/limits", not_named=["redis"], **known)
+    assert (found := brief.start(_result(first, vague))) and found["name"] == "o/thin"
+
+
+def test_a_license_that_was_found_later_is_no_risk():
+    details = {"proven": [], "exclusions_unknown": [], "unknown": [], "verify": []}
+    details |= {"candidate": "o/a", "risks": ["no license detected", "needs Redis"]}
+    assert brief._by_proof(details, [], {"license": "MIT"})[1] == ["needs Redis"]
+    assert len(brief._by_proof(details, [], {"license": "none"})[1]) == 2

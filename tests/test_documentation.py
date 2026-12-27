@@ -11,6 +11,7 @@ import pytest
 from builtalready.__main__ import COMMANDS
 from builtalready.cli import options
 from builtalready.core import quality
+from builtalready.core.install import ownership
 
 ROOT = Path(__file__).parents[1]
 PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
@@ -125,3 +126,10 @@ def test_the_marketplace_installs_the_tag_of_this_version():
     assert marketplace["plugins"][0]["source"]["ref"] == f"v{version['version']}", (
         "set `ref` in .claude-plugin/marketplace.json to the new tag"
     )
+
+
+def test_the_use_that_security_md_promises_is_the_one_of_the_code():
+    promised = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    month, total = ownership.MUCH["monthly_downloads"], ownership.MUCH["total_downloads"]
+    assert f"at least {month:,} downloads a month or {total:,} in total" in promised
+    assert f"and {ownership.MUCH_DEPENDED_ON} dependent repositories" in promised

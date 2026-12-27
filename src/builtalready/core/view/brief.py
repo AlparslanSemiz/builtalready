@@ -35,6 +35,7 @@ COMMANDS = {
     "brew --cask": "brew install --cask",
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*", re.ASCII)  # safe to type into any shell
+MOBILE = re.compile(r"\b(?:android|ios|iphone|ipad)\b", re.IGNORECASE)
 ENDED = ("deprecated", "withdrawn", "discontinued", "retired", "unmaintained")
 OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
@@ -43,6 +44,11 @@ ONE_SIDED = (
     "the project uses the name {} ({}), but its registry page does not point back, so nothing "
     "proves that the package is its own: compare it with the README before you install it"
 )
+UNNAMED = (
+    "you asked for the package {}: nothing here proves that it is still a package of this project, "
+    "so look at its registry page first"
+)
+ASKED_OLD = "you asked for the package {}: its last release was on {}, the project has moved on"
 NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
 ELSEWHERE = {"npm", "pypi", "cargo", "nuget"}  # registries that also carry programs for Windows
@@ -100,6 +106,7 @@ def start(result: Result) -> Start | None:
                 not render.is_solid(row),
                 row.get("package_status") in ENDED,
                 compared.is_new_and_unknown(row, helpful),
+                compared.is_obscure(row, helpful),
                 compared.is_less_precise(row, helpful),
             ),
         )
@@ -128,7 +135,9 @@ def start(result: Result) -> Start | None:
     if "docker" in exclusions.excluded(result):
         chosen = _without_image(chosen, points[0])
     found = _of(chosen, points, [row["name"] for row in others])
-    if "install" not in found and not _own_image(chosen) and (ready := _ready(others)):
+    is_mobile = MOBILE.search(str(result.get("query", ""))) is not None  # `pip install` is no help
+    needs_other = "install" not in found and not _own_image(chosen) and not is_mobile
+    if needs_other and (ready := _ready(others)):
         found["check"].append(ready)
     return found
 
@@ -143,6 +152,7 @@ def _passed_over(chosen: Candidate, rows: list[Candidate], helpful: list[Candida
         ("it has no license or hardly any users", not render.is_solid(first)),
         ("its package was deprecated", first.get("package_status") in ENDED),
         ("it is new and far less known", compared.is_new_and_unknown(first, helpful)),
+        ("hardly anybody uses it", compared.is_obscure(first, helpful)),
         (
             f"its texts do not name: {', '.join(first.get('not_named') or [])}",
             compared.is_less_precise(first, helpful),
@@ -195,23 +205,31 @@ def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -
     proven, open_ones = details["proven"], details["exclusions_unknown"]
     proven = [text for text in proven if text != OWN_JOB]  # says nothing about the tool
     check = [
-        f"its text says nothing about: {text.removeprefix('not: ')}"
+        f"not settled by its text: {text.removeprefix('not: ')}"
         f"{github_facts.dependency_note(text, row)}"
         for text in open_ones
     ]
     # what the judge warns of stands beside the tool, not only in its details
     warned = [text for text in details["verify"] if text not in details["unknown"]]
+    risks = [text for text in details.get("risks", []) if not _is_settled(text, row)]
     open_musts = [text for text in details["unknown"] if text not in open_ones]
     check += [  # "X (the judge reported …)" says it already
         f"not proven: {text}{OWN_CODE if text in row.get('own_code', []) else ''}"
         for text in open_musts
         if not any(line.startswith(f"{text} (") for line in warned)
     ]
-    check += [text for text in warned if text not in open_ones] + details.get("risks", [])
+    check += [text for text in warned if text not in open_ones] + risks
     whole = [name for name in all_proven if name != details["candidate"]]
     if check and whole:
         check.append(f"every condition is proven for {', '.join(whole[:OTHERS])}")
     return [f"proven by its own text: {'; '.join(proven)}"] if proven else [], check
+
+
+def _is_settled(risk: str, row: Mapping[str, Any]) -> bool:
+    """Did a later step find what the judge missed? The package record of imgdupes says MIT."""
+    is_open = str(row.get("license") or "none") in ("none", "NOASSERTION")
+    in_record = bool(row.get("package_license")) and not row.get("odd_license")
+    return risk in ("no license detected", "unclear license") and (in_record or not is_open)
 
 
 def _by_description(result: Result, helpful: list[Candidate]) -> Points:
@@ -251,12 +269,14 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     command, doubt = install(row)
     if not command and not _breaks(row) and (image := _own_image(row)):
         why = [*why, f"its own container image: {image}"]
-        is_open = doubt in (NOT_FOUND, NO_PACKAGE) or doubt.startswith("the project names the")
+        is_open = doubt in (NOT_FOUND, NO_PACKAGE) or doubt.startswith(
+            ONE_SIDED.split("{", maxsplit=1)[0]
+        )
         doubt = "" if is_open else doubt  # a server needs no package
     _, warnings = quality.split_notes(row)
     own = maturity(row)
-    own = "" if any(line.startswith("the project calls itself") for line in check) else own
-    more = [fork(row), own, doubt, _young_successor(row)]
+    own = "" if any("calls itself" in line for line in check) else own
+    more = [fork(row), own, unnamed(row), doubt, _young_successor(row)]
     found: Start = {
         "name": row["name"],
         "url": row["url"],
@@ -272,6 +292,16 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
 def maturity(row: Candidate) -> str:
     """What the README says of its own state; a `check` had said "no warnings" of an alpha."""
     return prerequisites.maturity_note(said) if (said := row.get("maturity")) else ""
+
+
+def unnamed(row: Candidate) -> str:
+    """The package that `check` was asked for, if it is none of the project's proven ones."""
+    asked = row.get("asked_package", "")
+    for one in row.get("packages") or []:
+        if one["name"].lower() == asked.lower() and "outdated" in one:
+            return ASKED_OLD.format(asked, one["outdated"])
+    own = {one["name"].lower() for one in row.get("packages") or [] if one["confirmed_by"]}
+    return UNNAMED.format(asked) if asked and asked.lower() not in own else ""
 
 
 def fork(row: Candidate) -> str:

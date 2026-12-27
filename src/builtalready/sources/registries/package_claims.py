@@ -19,7 +19,7 @@ from builtalready.core.output_types import Manager, PackageProof
 from builtalready.infra import errors
 from builtalready.infra.net import Unavailable
 from builtalready.sources import enrich, remote_search
-from builtalready.sources.registries import deps_dev
+from builtalready.sources.registries import deps_dev, ecosystems
 
 LEFT_BEHIND = 365  # days
 ESTABLISHED = 2 * 365  # days since its first version
@@ -84,7 +84,16 @@ def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
         forget_use(candidate)
     # neither proven nor current: somebody's old trial, no help to anybody
     kept = [package for package in found if package["confirmed_by"] or "outdated" not in package]
+    if not kept:  # unless many use it: `vosk` of vosk-api, 1.7 million downloads a month
+        kept = [one for one in found if one["name"].lower() in (same, short) and _is_used(one)]
     return sorted(kept, key=lambda p: ("outdated" in p, p["confirmed_by"] is None))
+
+
+def _is_used(package: Package) -> bool:
+    try:
+        return ownership.is_much_used(ecosystems.facts_of(package["manager"], package["name"]))
+    except errors.ERRORS:
+        return False
 
 
 def _warn(candidate: Candidate, claims: list[tuple[Package, dict[str, Any]]]) -> None:

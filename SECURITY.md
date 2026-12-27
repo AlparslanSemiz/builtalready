@@ -13,21 +13,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.44.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.44.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.44.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.44.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.44.0-py3-none-any.whl
+gh release download v0.45.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.45.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.45.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.44.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.44.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.44.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.44.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.45.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.45.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.45.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.44.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.45.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -47,7 +47,7 @@ project can confirm its own package. An unsigned package that was first publishe
 warning, and none is confirmed if the repository was then already more than 180 days old. How strong the proof is depends on
 `signed` and `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
-that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package (if it is
+that is still free; `established` means that a much used package has had the project's own name for years. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package (if it is
 less than 90 days old, only if the project is older and has 100 stars, or has 20,000 downloads a month: a hostile repository can sign too), one
 that Homebrew checked, or an unsigned one that is not new and that itself has many users (at least 10,000 downloads a month or 100,000 in total, and 20 dependent repositories; such numbers can be
 made, so read the name before you run the command). A Go module needs no such count: its path is the repository itself. If the README warns of copies or says that the
@@ -93,11 +93,11 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
 | To | What |
 |---|---|
 | GitHub, Hacker News, npm, crates.io | the query or search terms made from it; a deep search and `check` with conditions ask GitHub also for names in your conditions, those of your configuration file included |
-| GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, crates.io, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
+| GitHub, ecosyste.ms, deps.dev, npm, pypi.org, pypistats.org, crates.io, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
 | pages that the model opens in a web search (deep mode) | requests by the model's own CLI or its provider, for addresses that the model chooses |
-| OpenAI or Anthropic, through their CLI, if it is logged in and you do not say `--no-model` | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
+| OpenAI and Anthropic (often both in one search), through their CLIs, if they are logged in and you do not say `--no-model` | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
 | the hosts that `setup` downloads from (Homebrew, Hugging Face, Debian and others) | nothing about you; each is in the table named below |
 
@@ -152,6 +152,9 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 
 - **before 0.39.0:** with `--no-model` and a condition option (`--must`, `--job` …), a name that the need excludes ("not Acme-internal")
   was still sent to GitHub, npm, crates.io and Hacker News, although the output showed it as excluded. Now every search passes one check.
+- **before 0.45.0:** a tool name that the need excludes in plain small letters ("not zod") stayed in the search words although this page said that the
+  name of a well-known tool does not; the output said so. A name written as one ("not AcmeVault") was left out.
+- **only 0.44.0:** a command was shown for an unsigned package with a million downloads a month whose dependents nobody had counted. This page asks for both.
 - **before 0.44.0:** `BUILTALREADY_NO_MODEL=1` did not stop `check` with conditions from reading documentation pages of other sites, although this
   page said so (`--no-model` did). The conditions themselves were not sent.
 - **before 0.43.0:** `BUILTALREADY_CONFIG=/dev/null`, which a line of the output suggests in a project with its own defaults, turned the `private` words of

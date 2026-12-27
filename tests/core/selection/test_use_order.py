@@ -143,3 +143,10 @@ def test_a_package_with_a_million_downloads_passes_the_hardly_used_ones():
     rows.append(candidate("o/known", match="yes", stars=900, monthly_downloads=2_500_000))
     names = [row["name"] for row in use_order.little_used_last(rows, date(2026, 12, 27))]
     assert names.index("o/known") == use_order.KEPT
+
+
+def test_a_package_without_a_repository_and_without_use_is_little_used():
+    row = candidate("@o/plugin", stars="?", package=("@o/plugin", "1.0"), monthly_downloads=40)
+    assert use_order.is_little_used(row)
+    assert not use_order.is_little_used(row | {"monthly_downloads": 90_000})
+    assert not use_order.is_little_used(candidate("forge/tool", stars="?"))

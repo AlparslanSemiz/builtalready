@@ -12,6 +12,7 @@ from typing import cast
 from builtalready.cli import find
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import candidate_from_repo, empty_candidate, is_repo
+from builtalready.core.install import ownership
 from builtalready.core.output_types import Spec
 from builtalready.core.result import ModelState, Result, reasons_of
 from builtalready.core.view import brief, json_view, tool_view
@@ -33,6 +34,8 @@ def main(argv: Sequence[str]) -> None:
     find.enable_speedups()
     with run_scope():  # what one step reads the next ones take from memory
         result = _look(args.name)
+        if args.package:
+            result["candidates"][0]["asked_package"] = args.package
         _add_facts(result)  # first: the judge asks whether it is a library
         if args.must or args.must_not:
             _prove(result, args)
@@ -68,7 +71,11 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     config.refuse_private([args.name, *(args.must or []), *(args.must_not or [])])
     given = _name_in(args.name)
-    args.name = given if is_repo(given) else _repository_of(given, parser)
+    args.package = ""
+    if not is_repo(given):
+        args.name, args.package = _repository_of(given, parser)
+    else:
+        args.name = given
     return args
 
 
@@ -92,9 +99,10 @@ def _name_in(text: str) -> str:
     return "/".join(text.split("/")[:parts])
 
 
-def _repository_of(name: str, parser: argparse.ArgumentParser) -> str:
+def _repository_of(name: str, parser: argparse.ArgumentParser) -> tuple[str, str]:
     """The repository of a bare name: the one well-known repository called so, else the one that
-    the npm or PyPI package of this name gives as its source. Says which one was read."""
+    the npm or PyPI package of this name gives as its source, then with the name of the package.
+    Says which one was read."""
     known = [] if name.startswith("@") else _repos_called(name)
     is_bare = "/" not in name or name.startswith("@")
     if not is_bare:  # "acme:tools/bat" is no other project with the same last word
@@ -106,7 +114,7 @@ def _repository_of(name: str, parser: argparse.ArgumentParser) -> str:
     if len(found) == 1:
         repo, reason = next(iter(found.items()))
         print(f"builtalready check: {name} is read as {repo} ({reason})", file=sys.stderr)
-        return repo
+        return repo, name if repo not in known else ""
     said = [*known, *(f"{repo} ({reason})" for repo, reason in found.items())]
     hint = f"; did you mean {' or '.join(said)}?" if said else ""
     return parser.error(
@@ -184,6 +192,7 @@ def _add_facts(result: Result) -> None:
     last_order.count_use(result)
     scoring.add_scorecard_and_packages(result)
     fitting_packages.add_adapters(result["candidates"][0])
+    ownership.prefer_asked(result["candidates"][0])
     package_use.count_installed(result["candidates"])
     package_use.note(result["candidates"])
     windows_packages.add(result["candidates"])

@@ -83,7 +83,10 @@ UNPUBLISHED = re.compile(
 )
 # next to the name of a registry these words leave no doubt; "an unofficial client" is not one
 HELD = re.compile(
-    r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
+    # "contains malware", "steals credentials"; a scanner "finds malware on PyPI"
+    r"\b(?:(?:contains?|is|has|ships?)\s+(?:\w+\s+)?(?:malware|bogus|rogue|dangerous)|steals?\s+\S+"
+    r"|look-?alikes?|knock-?offs?|(?:not|n['\u2019]t)\s+legit(?:imate)?"
+    r"|impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
     r"|another\s+(?:person|author|developer|company)|unauthori[sz]ed|phishing|without\s+our\s+(?:permission|consent)"
     r"|\bsome(?:one|body)\s+(?:that\s+|whom?\s+)?(?:we|i)\s+(?:do\s+not|don['\u2019]t)\s+know\b"
     r"|\bno\s+(?:link|ties?|association)\s+(?:with|to)\b|\bre-?upload(?:ed)?\b"

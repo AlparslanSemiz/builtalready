@@ -11,7 +11,7 @@ builtalready "<need>" --json
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). If the user agrees to run it
 without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.44.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.45.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.

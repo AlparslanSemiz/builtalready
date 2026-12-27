@@ -10,6 +10,7 @@ NEW = 180  # days
 PRECISE_STARS = 200
 LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
 KNOWN, LESS_KNOWN = 1_000, 10  # stars of the next tool; times as many
+OBSCURE_STARS, OBSCURE_USES = 100, 20_000  # fewer than both: hardly anybody uses it
 SHOWN = 10  # rows that the first one is compared with
 
 
@@ -24,6 +25,16 @@ def is_new_and_unknown(first: Candidate, others: list[Candidate]) -> bool:
     created, pushed = as_date(first.get("created")), as_date(first.get("last_push"))
     is_new = created is not None and pushed is not None and (pushed - created).days < NEW
     return is_new and bool(_far_less_known(first, others))
+
+
+def is_obscure(first: Candidate, others: list[Candidate]) -> bool:
+    """Does hardly anybody use it, while another tool whose texts name the whole need is used far
+    more? A limiter with 53 stars stood before `limits`, 40 million downloads a month."""
+    stars, uses = first.get("stars"), first.get("monthly_downloads") or 0
+    is_known = not isinstance(stars, int) or stars >= OBSCURE_STARS or uses >= OBSCURE_USES
+    return not is_known and any(
+        _is_known_better(row, first) and not row.get("not_named") for row in others[:SHOWN]
+    )
 
 
 def is_less_precise(first: Candidate, others: list[Candidate]) -> bool:
