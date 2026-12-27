@@ -115,6 +115,7 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     given, defaults_view = _with_defaults(parser, args, given)
     # after the merge: a word can come from the call, `--spec-json` or a condition of your file
     said = [args.query, args.in_house, args.job, *(args.must or []), *(args.must_not or [])]
+    said += in_house_queries(args.in_house) if args.in_house else []
     merged = json.dumps(given or {}, ensure_ascii=False)
     config.refuse_private([str(text) for text in said if text] + [merged])
     # stage lines for a person; `2>&1` in a script stays clean

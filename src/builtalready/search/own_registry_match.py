@@ -88,9 +88,11 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         if candidate.get("match") in use_order.HELPFUL and use_order.is_other_language(
             candidate, language
         ):
-            _note(
-                candidate, [f"written in {candidate.get('language')} (the need names {language})"]
+            written = candidate.get("language")
+            what = (
+                f"written in {written}" if written else f"a package of {candidate.get('ecosystem')}"
             )
+            _note(candidate, [f"{what} (the need names {language})"])
         key = next(iter(_matching(candidate, state)), None)
         candidate["in_registry"] = f"{state[key]}{whose}" if key else ""
         if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:

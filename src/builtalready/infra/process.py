@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from builtalready.infra import process_tree, windows_job
+from builtalready.infra import outgoing, process_tree, windows_job
 
 ProcessError = subprocess.CalledProcessError  # callers catch these without importing subprocess
 ProcessTimeout = subprocess.TimeoutExpired
@@ -223,6 +223,7 @@ def _run_in_group(
     On timeout or interrupt the whole group is closed, then TimeoutExpired (or the interrupt) is
     raised again. Starting and registering happen in `_start`: once shutdown began, no process
     starts, or the one that started late is closed (`ShuttingDown`)."""
+    outgoing.check_process(command, given)
     process = _start(command, given, env)
     with process:
         try:

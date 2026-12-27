@@ -146,7 +146,11 @@ def no_whole_line(result: Result) -> str:
     matches = {candidate["match"] for candidate in result["candidates"] if "match" in candidate}
     if not matches or "judge" in result:
         return ""
-    whole = [row for row in result["candidates"] if row.get("match") == "yes"]
+    found = [row for row in result["candidates"] if row.get("match") == "yes"]
+    whole = [row for row in found if not row.get("archived")]
+    if found and not whole:
+        names = ", ".join(row["name"] for row in found[:3])
+        return f"Only archived tools do the whole job: {names}. The ones shown do a part of it."
     first = next(iter(whole), {})
     if first.get("license") == "none" and not any(map(is_solid, whole)):
         if licensed := [row["name"] for row in whole if row.get("license") != "none"]:
@@ -211,12 +215,10 @@ def excluded_line(result: Result) -> str:
     """Return what was read as excluded: a tool that is missing for this reason was not missed."""
     names = sorted(exclusions.excluded(result))
     kept = [name for name in names if name in result.get("still_searched", [])]
-    still = (
-        f" (still a search word, as it is not recognized as the name of a tool: {', '.join(kept)})"
-        if kept
-        else ""
+    still = f". Still a search word, as no known tool has this name: {', '.join(kept)}"
+    return (
+        f"Read as excluded: {sanitize(', '.join(names) + (still if kept else ''))}" if names else ""
     )
-    return f"Read as excluded: {sanitize(', '.join(names) + still)}" if names else ""
 
 
 def models(result: Result) -> Models | None:
@@ -322,6 +324,7 @@ def _counted(candidate: Candidate) -> str:
         is_part = is_part or bool(
             first and ownership.is_other_name(counted_name, candidate["name"])
         )
+        is_part = is_part or _says_little(candidate)
         is_part = is_part or (system == "go" and first and first["name"] != counted_name)
         # `@dnd-kit/react`, not all of dnd-kit
         left = ", an outdated package" if first and _is_outdated(listed, counted_name) else ""
@@ -332,6 +335,12 @@ def _counted(candidate: Candidate) -> str:
         return text
     part = "dependents counted" if candidate.get("downloads_of") else "counted"
     return f"{text} ({part} for {sanitize(counted_name)})"
+
+
+def _says_little(candidate: Candidate) -> bool:
+    """163 downloads a month of czkawka's crate, and 36,000 stars: most get it another way."""
+    stars, uses = candidate.get("stars"), candidate.get("monthly_downloads")
+    return isinstance(stars, int) and uses is not None and uses * 10 < stars
 
 
 def _is_outdated(listed: Sequence[Package], counted_name: str) -> bool:

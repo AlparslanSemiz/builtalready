@@ -37,6 +37,11 @@ NATIVE = re.compile(
     r"(?:binar(?:y|ies)|bare[- ]metal))\W*$",
     re.IGNORECASE,
 )
+SOURCE = re.compile(
+    r"\s{0,3}(#{1,6})\s[^\w]*((?:run\w*|install\w*|deploy\w*|build\w*|set\w*\s?up)\s+"
+    r"(?:(?:it|the|app|server|and|run|install)\s+)*from\s+(?:the\s+)?source(?:\s+code)?)\W*$",
+    re.IGNORECASE,
+)
 NO_DEPENDENCIES = re.compile(
     r"\b(?:zero|no|without(?:\s+any)?)[\s-]+"
     r"(?:(?:external|runtime|third[- ]party|other)\s+)?dependenc(?:y|ies)\b",
@@ -73,12 +78,28 @@ def heading_without(name: str, readme: str) -> str:
     """The README's heading for a way without the thing: "Non-Docker" (Uptime Kuma), "Run without
     Docker" (Kener). "Why it cannot run without Docker" and questions are none."""
     pattern = rf"\s{{0,3}}#{{1,6}}\s[^\w]*({_WAY}(?:non[- ]|without\s+){re.escape(name)})\W*$"
+    if name == "docker" and (heading := _from_source(readme)):
+        return heading
     for line in readme.splitlines():
         if (found := re.match(pattern, line, re.IGNORECASE)) and "?" not in line:
             return found[1]
         if name == "docker" and (found := NATIVE.match(line)):
             return found[1]
     return ""
+
+
+def _from_source(readme: str) -> str:
+    """The heading of a section that installs from source and does not use Docker for it."""
+    lines, heading, level = readme.splitlines(), "", 0
+    for line in lines:
+        depth = len(mark[1]) if (mark := re.match(r"\s{0,3}(#{1,6})\s", line)) else 0
+        if heading and depth and depth <= level:
+            return heading
+        if found := SOURCE.match(line):
+            heading, level = found[2], len(found[1])
+        elif heading and _has("docker", line):
+            heading = ""
+    return heading
 
 
 def _has(name: str, text: str) -> bool:

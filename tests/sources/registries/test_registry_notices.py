@@ -10,6 +10,7 @@ from builtalready.core.install import brew_search, ownership, package_mentions
 from builtalready.core.selection import ranking
 from builtalready.core.texts import package_records
 from builtalready.core.view import render
+from builtalready.infra import net_errors
 from builtalready.search import own_registry_match
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import (
@@ -174,6 +175,7 @@ def test_npm_installs_the_preview_that_its_tag_names(monkeypatch):
         return {"version": version} if version else {"versions": versions}
 
     monkeypatch.setattr(deps_dev, "_package", package)
+    monkeypatch.setattr(deps_dev, "_of_pypi", lambda _: {})
     first = {"firstPublishedAt": "2019-04-03"}
     assert deps_dev.latest("npm", "react-data-grid") == {"version": "7.0.0-beta.64"} | first
     assert deps_dev.latest("pypi", "x") == {"version": "6.1.0"} | first
@@ -359,3 +361,24 @@ def test_the_time_of_a_look_is_no_release_date():
     assert package_records.package_summary([empty])["last_release"] == "?"
     real = empty | {"latest_release_number": "1.0"}
     assert package_records.package_summary([real])["last_release"] == "2026-12-06"
+
+
+def test_pypi_itself_is_asked_for_the_links_that_deps_dev_lacks(monkeypatch):
+    page = {
+        "info": {"project_urls": {"Homepage": "https://github.com/o/box"}, "home_page": None},
+        "urls": [{"upload_time_iso_8601": "2026-12-19T08:00:00Z"}],
+    }
+    versions = [{"versionKey": {"version": "0.8.7"}, "isDefault": True}]
+    monkeypatch.setattr(
+        deps_dev, "_package", lambda _s, _n, v=None: {"version": v} if v else {"versions": versions}
+    )
+    monkeypatch.setattr(deps_dev.remote_search, "read_https", lambda _: json.dumps(page))
+    record = deps_dev.latest("pypi", "box")
+    assert ownership.origins(record) == {"o/box": False}  # named, not signed
+    assert record["publishedAt"] == "2026-12-19T08:00:00Z"
+
+    def fail(_):
+        raise net_errors.Unavailable("timeout")
+
+    monkeypatch.setattr(deps_dev.remote_search, "read_https", fail)
+    assert ownership.origins(deps_dev.latest("pypi", "box")) == {}

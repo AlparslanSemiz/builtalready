@@ -51,7 +51,10 @@ def test_conditions_go_to_the_judge_and_a_failure_is_incomplete(github, monkeypa
 
 
 @pytest.mark.parametrize("name", ["o/none", "tool", "a/b/c"])
-def test_an_unknown_repository_or_no_repository_ends_with_a_reason(github, capsys, name):
+def test_an_unknown_repository_or_no_repository_ends_with_a_reason(
+    github, capsys, name, monkeypatch
+):
+    monkeypatch.setattr(check_tool.named, "repositories_of", lambda _: {})
     with pytest.raises(SystemExit) as stop:
         check_tool.main([name])
     assert stop.value.code
@@ -75,3 +78,31 @@ def test_a_fork_and_a_new_name_are_said_first(github, monkeypatch, capsys):
     check_tool.main(["o/tool"])
     before = capsys.readouterr().out.partition("In short")[0]
     assert "it is a fork of big/tool" in before and "you asked for o/tool" in before
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("https://github.com/o/a/issues?q=1", "o/a"),
+        ("git@github.com:o/a.git", "o/a"),
+        ("https://www.npmjs.com/package/@s/a/v/1.0.0", "@s/a"),
+        ("https://pypi.org/project/a/", "a"),
+        ("npm:a", "a"),
+        ("a/b/c", "a/b/c"),
+    ],
+)
+def test_any_address_at_hand_is_read(given, expected):
+    assert check_tool._name_in(given) == expected
+
+
+def test_a_package_name_leads_to_the_repository_that_it_names(monkeypatch, capsys):
+    found = {"o/imagetools": "the source of the npm package"}
+    monkeypatch.setattr(check_tool, "_repos_called", lambda _: [])
+    monkeypatch.setattr(check_tool.named, "repositories_of", lambda _: found)
+    assert check_tool._arguments(["vite-imagetools"]).name == "o/imagetools"
+    assert "vite-imagetools is read as o/imagetools (the source" in capsys.readouterr().err
+    found["p/other"] = "the source of the PyPI package"
+    with pytest.raises(SystemExit):
+        check_tool._arguments(["vite-imagetools"])
+    said = capsys.readouterr().err
+    assert "did you mean o/imagetools (the source of the npm package) or p/other" in said

@@ -599,3 +599,10 @@ def test_an_example_beside_another_part_is_a_part_too():
     assert all(package.get("one_of_several") for package in marked)
     alone = {"manager": "pypi", "name": "mcp-server-git", "confirmed_by": "readme"}
     assert "one_of_several" not in ownership.mark_parts([alone], "o/servers")[0]
+
+
+def test_the_readme_can_say_which_package_is_the_main_one():
+    said = "`@daypicker/react` is the preferred package name for DayPicker v10."
+    assert ownership.is_called_main("@daypicker/react", said)
+    assert not ownership.is_called_main("react", said)
+    assert not ownership.is_called_main("@daypicker/react", "Install `@daypicker/react`.")

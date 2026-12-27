@@ -35,8 +35,9 @@ FIELDS = (
     "isPrivate isFork parent { nameWithOwner pushedAt isArchived } owner { __typename } "
     "licenseInfo { spdxId } primaryLanguage { name } repositoryTopics(first: 20) { nodes { topic "
     "{ name } } } issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } "
-    "latestRelease { publishedAt }"
+    "latestRelease { publishedAt tagName }"
 )
+UPLOAD = re.compile(r"(?i)^(?!v?\d)(?=.*(?:checkpoint|weights|dataset|models?\b|assets\b))")
 # Every record names the query that wrote it. One of REST or of an earlier `FIELDS` lacks facts that
 # the search shows, so it is read again (`is_current`), also after an upgrade.
 QUERY = "batched_query"
@@ -121,9 +122,14 @@ def rest_shape(repo: dict) -> dict:
         "language": (repo.get("primaryLanguage") or {}).get("name"),
         "topics": sorted(topics),
         "open_issues_count": repo["issues"]["totalCount"] + repo["pullRequests"]["totalCount"],
-        "latest_release_at": (repo.get("latestRelease") or {}).get("publishedAt"),
+        "latest_release_at": _released(repo.get("latestRelease") or {}),
         QUERY: QUERY_ID,
     }
+
+
+def _released(release: dict) -> str | None:
+    """The date of the latest release; None for an upload of data (`onnx_checkpoints` of homr)."""
+    return None if UPLOAD.search(str(release.get("tagName") or "")) else release.get("publishedAt")
 
 
 def _rest_parent(parent: object) -> dict | None:

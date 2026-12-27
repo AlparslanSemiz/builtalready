@@ -4,11 +4,10 @@ The judge's answer becomes evidence (`judging`), candidates are ranked again and
 from code, not from what the model says:
 - `use`: one candidate has proof for the job AND every stated must, and no stated violation,
   not even one that the judge reports without proof (`disputes`).
-  An exclusion that a text never mentions stays open, so the line says "every stated
-  requirement", never "condition", and names the open exclusions of the first candidate;
-- `verify`: a candidate is proven to do the job but a stated must is unknown (the header names the
-  candidate and the conditions to check); also when only neglected or unused tools have proof for
-  everything and a well-used one does the job;
+- `verify`: a candidate is proven to do the job but a stated must or exclusion is open (the
+  header names the candidate and the conditions to check; a text rarely says what a tool does
+  without); also when only neglected or unused tools have proof for everything and a well-used
+  one does the job;
 - `partial`: no candidate is proven to do the job, but one (not eliminated) proves a must;
 - `no-strong-candidate`: no judged candidate is proven to do the job and coverage is sound. A
   search cannot prove absence; this is the honest answer. The line gives the judged, unproven
@@ -294,6 +293,8 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         summary["verdict"] = "verify"
     # what is left to check, for a reader of `verify` alone
     open_ones = first["exclusions_unknown"]
+    if summary["verdict"] == "use" and open_ones:
+        summary["verdict"] = "verify"
     first["verify"] += [text for text in open_ones if text not in first["verify"]]
     summary["fit_with_open_exclusion"] = sum(
         label == "fit" and bool(services.open_exclusions(conditions, states[tool]))

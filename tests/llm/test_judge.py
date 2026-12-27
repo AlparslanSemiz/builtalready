@@ -81,7 +81,7 @@ def test_readmes_are_read_violator_goes_last_cached_answer_not_asked_again(judge
     judge.evaluate(s, fake_ask(asked))
     assert set(judged) == {"repos/o/good/readme", "repos/o/node/readme"}
     assert [a["name"] for a in s["candidates"]] == ["o/good", "o/node"]
-    assert s["judge"]["verdict"] == "use" and s["judge"]["adapter"] == "claude/sonnet"
+    assert s["judge"]["verdict"] == "verify" and s["judge"]["adapter"] == "claude/sonnet"
     assert "Uses Node.js runtime." in asked[0]  # the README goes to the judge, stars do not
     judge.evaluate(result(), fake_ask(asked))
     assert len(asked) == 1  # same prompt: from cache

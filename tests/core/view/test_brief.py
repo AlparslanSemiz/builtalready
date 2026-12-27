@@ -438,3 +438,39 @@ def test_the_tool_that_names_the_thing_comes_before_one_that_does_not():
     assert (found := brief.start(_result(whole, other))) and found["name"] == whole["name"]
     hardly_known = {**exact, "stars": 40}
     assert (found := brief.start(_result(whole, hardly_known))) and found["name"] == whole["name"]
+
+
+def test_the_package_of_the_language_that_was_asked_for_comes_first():
+    crate = {"manager": "cargo", "name": "a", "confirmed_by": "manifest", "signed": True}
+    wheel = {"manager": "pypi", "name": "a", "confirmed_by": "readme", "signed": True}
+    row = _row(packages=[crate, wheel])
+    found = brief.start(_result(row, query="a library for Python that applies patches"))
+    assert found is not None and found.get("install") == "pip install a"
+    for need in ("a library that applies patches", "a patch tool without Python"):
+        found = brief.start(_result(row, query=need))
+        assert found is not None and "cargo add a" in str(found["check"])
+    unproven = _row(packages=[crate, wheel | {"confirmed_by": None}])
+    found = brief.start(_result(unproven, query="patches in Python"))
+    assert found is not None and "install" not in found
+
+
+def test_an_archived_tool_neither_starts_nor_hides_the_reason():
+    old = _row("o/old", archived=True)
+    found = brief.start(_result(old, _row("o/b")))
+    assert found is not None and found["name"] == "o/b"
+    data = _result(old, _row("o/c", match="part"))
+    assert brief.start(data) is None
+    assert render.no_whole_line(data).startswith("Only archived tools do the whole job: o/old.")
+
+
+def test_a_lesser_known_tool_with_a_proven_and_used_package_is_an_alternative():
+    zeyrek = _row("o/zeyrek", 73, monthly_downloads=15_000)
+    found = brief.start(_result(_row(), zeyrek, _row("o/c", 73, monthly_downloads=100)))
+    assert found is not None and found["otherwise"] == ["o/zeyrek"]
+
+
+def test_few_downloads_beside_many_stars_say_what_was_counted():
+    package = {"manager": "cargo", "name": "a", "confirmed_by": "manifest"}
+    counted = {"package": ("a", "1"), "ecosystem": "cargo", "monthly_downloads": 163}
+    assert "(of a)" in render.usage(_row(stars=36_000, packages=[package], **counted))
+    assert "(of a)" not in render.usage(_row(stars=900, packages=[package], **counted))

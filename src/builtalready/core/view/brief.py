@@ -16,6 +16,7 @@ from builtalready.core.install.ownership import (
     NEW_PACKAGE,
     NEW_SIGNED,
 )
+from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.judgment import github_facts, license_notes
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
@@ -54,6 +55,10 @@ NEW_AND_SIGNED = (
     "the package is signed, but new, and hardly anybody knows the project yet: look at it before "
     "you install"
 )
+SIGNED_UNUSED = (
+    "the package is signed, which proves where it comes from, but hardly anybody uses it: look at "
+    "the project first"
+)
 AGELESS = (
     "many use the package, but it is unsigned and its age could not be read: is it the one its "
     "README tells you to install?"
@@ -81,7 +86,7 @@ def start(result: Result) -> Start | None:
     if judge is None and result.get("only_one"):  # `builtalready check` compares nothing
         return _of(rows[0], ([], compared.short_lived(rows[0])), [])
     if judge is None:
-        helpful = [row for row in rows if row.get("match") == "yes"]
+        helpful = [row for row in rows if row.get("match") == "yes" and not row.get("archived")]
         # stable: else as ranked
         helpful = sorted(
             helpful,
@@ -94,6 +99,8 @@ def start(result: Result) -> Start | None:
         )
         chosen = next(iter(helpful), None)
         points = _by_description(result, helpful)
+        if chosen and (passed := _passed_over(chosen, rows, helpful)):
+            points[0].append(passed)
     else:
         details = judge.get("details")
         if judge.get("verdict") not in ("use", "verify") or not details:
@@ -101,19 +108,63 @@ def start(result: Result) -> Start | None:
         chosen = next((row for row in rows if row["name"] == details["candidate"]), None)
         points = _by_proof(details, judge.get("all_proven", []), chosen or {})
         helpful = [row for row in rows if str(row.get("judge") or "").startswith(("fit", "job_"))]
-        helpful.sort(key=lambda row: not str(row.get("judge")).startswith("fit"))  # stable
+        proven = judge.get("all_proven", [])
+        helpful.sort(  # stable
+            key=lambda row: (row["name"] not in proven, not str(row.get("judge")).startswith("fit"))
+        )
     if chosen is None or chosen.get("archived"):
         return None
     if judge is None and chosen.get("license") == "none":
         return None  # `render.no_whole_line` says why
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
+    chosen = _for_language(chosen, asked_registries(result))
     if "docker" in exclusions.excluded(result):
         chosen = _without_image(chosen, points[0])
     found = _of(chosen, points, [row["name"] for row in others])
     if "install" not in found and not _own_image(chosen) and (ready := _ready(others)):
         found["check"].append(ready)
     return found
+
+
+def _passed_over(chosen: Candidate, rows: list[Candidate], helpful: list[Candidate]) -> str:
+    """Why the list begins with another tool than the one to start with."""
+    first = rows[0]
+    if first is chosen or first.get("match") != "yes":
+        return ""
+    reasons = [
+        ("its license breaks your rules", license_notes.contradicts(first)),
+        ("it has no license or hardly any users", not render.is_solid(first)),
+        ("it is new and far less known", compared.is_new_and_unknown(first, helpful)),
+        (
+            f"its texts do not name: {', '.join(first.get('not_named') or [])}",
+            compared.is_less_precise(first, helpful),
+        ),
+    ]
+    reason = next((text for text, applies in reasons if applies), "")
+    return f"{first['name']} is first in the list, but {reason}" if reason else ""
+
+
+def asked_registries(result: Result) -> frozenset[str]:
+    """The registries of the languages that the need or a condition names: who asks for a Python
+    library is not helped by `cargo add`, although the project is written in Rust."""
+    spec = result.get("spec") or {}
+    needed = [value["text"] for value in spec.get("must", [])]
+    language = str((spec.get("language") or {}).get("value", ""))
+    said = " ".join([str(result.get("query", "")), language, *needed]).casefold()
+    words = set(re.findall(r"[a-z#]+", said)) - exclusions.excluded(result) - {"go", "c", "r"}
+    return frozenset(
+        manager for language, manager in OF_LANGUAGE.items() if language.casefold() in words
+    )
+
+
+def _for_language(row: Candidate, wanted: frozenset[str]) -> Candidate:
+    """The tool with its proven package of an asked registry first, if it has one there."""
+    packages = row.get("packages") or []
+    if not packages or not wanted or packages[0]["manager"] in wanted:
+        return row
+    ahead = [one for one in packages if one["manager"] in wanted and one["confirmed_by"]]
+    return {**row, "packages": [*ahead, *(one for one in packages if one not in ahead)]}
 
 
 def _without_image(row: Candidate, why: list[str]) -> Candidate:
@@ -164,7 +215,8 @@ def _by_description(result: Result, helpful: list[Candidate]) -> Points:
     check = compared.doubts(helpful)
     first = helpful[0] if helpful else {}
     if line := first.get("readme_line"):
-        why.append(f'its README says: "{free_text(line)}"')
+        more = "" if line.rstrip('*_`"').endswith((".", "!", "?")) else " …"  # cut by the README
+        why.append(f'its README says: "{free_text(line)}{more}"')
     if absent := first.get("not_named"):
         check.append(f"not mentioned in its description or README: {', '.join(absent)}")
     return why, check + ([f"nobody checked {render.unchecked(result)}"] if unchecked else [])
@@ -176,7 +228,11 @@ def _is_advice(row: Candidate) -> bool:
     if not isinstance(stars, int) or quality.split_notes(row)[1]:
         return False
     # a hardly known one would look recommended
-    return stars >= KNOWN_STARS or (row.get("monthly_downloads") or 0) >= KNOWN_USES
+    uses = row.get("monthly_downloads") or 0
+    if stars >= KNOWN_STARS or uses >= KNOWN_USES:
+        return True
+    is_own = any(package["confirmed_by"] for package in row.get("packages") or [])
+    return is_own and stars >= KNOWN_STARS / 2 and uses >= KNOWN_USES / 4  # zeyrek: 73 stars
 
 
 def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) -> Start:
@@ -290,13 +346,20 @@ def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
             return "", NEW_AND_SIGNED
         is_ageless = first.get("much_used", False) and "first_published" not in first
         return "", AGELESS if is_ageless and not _is_new(first, row) else LITTLE_USED
+    hardly = SIGNED_UNUSED if first.get("signed") and _is_hardly_used(row) else ""
     part = PART.format(first["name"]) if ownership.is_other_name(first["name"], row["name"]) else ""
     if not first["manager"].startswith("brew"):
         command = _command(first)
-        said = [part if command else "", _in_words(first, row)]
+        said = [part if command else "", hardly if command else "", _in_words(first, row)]
         return command, "; ".join(filter(None, said))
     said = [BREW, part, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
+
+
+def _is_hardly_used(row: Candidate) -> bool:
+    stars, uses = row.get("stars"), row.get("monthly_downloads")
+    is_known = isinstance(stars, int) and stars >= KNOWN_STARS
+    return not is_known and uses is not None and uses < KNOWN_USES
 
 
 def _in_words(package: Package, row: Candidate) -> str:

@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-27
+
+In short: a `private` word is checked again right before anything leaves the machine, and `use` now means that your exclusions are proven too.
+
+### Security
+- Every address, every request of `gh` and every prompt is checked for `private` words right before it is sent, whatever step wrote it. 0.40.0 and 0.41.0 still sent one that stood in a stored query of `--in-house`, or whose letters were written in another Unicode form.
+- More warnings about copied packages are recognized ("we never registered it", "belongs to a different team").
+- A signed package that hardly anybody uses gets a caution beside its command.
+
+### Changed
+- **`use` only if every exclusion is proven too.** If no text says anything about "without X", the verdict is `verify` and names it. Before, the verdict was `use` with a note.
+- `start_here`: the package of the language that you ask for comes first (mpatch: `pip install`, not `cargo add`); fully proven tools stand first in `otherwise`; it says why the first tool of the list is not the one to start with.
+- If only archived tools do the whole job, the output says so.
+- SECURITY.md: how to install the checked file has its own section, and the problems of earlier versions stand at the end.
+
+### Added
+- `builtalready check` takes a package name or an address too (`check vite-imagetools`, an npm or PyPI page).
+- A README section "Installing from source" counts as a way without Docker (umami), and the package that the README calls the preferred one gets the command (react-day-picker).
+
+### Fixed
+- Packages whose links deps.dev lacks are confirmed with PyPI's own record (microsandbox).
+- An upload of model weights was shown as the last release (homr).
+- "written in None" beside a package of unknown language.
+- Few downloads beside many stars name the package that was counted (czkawka).
+- The reminder of the plugin for subagents stays silent if the command is not installed.
+
 ## [0.41.0] - 2026-12-27
 
 In short: `private` words are found wherever they stand, documentation in `.rst` is read, and "you can build it with this" no longer counts as "it does this".
@@ -1453,7 +1479,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...v0.39.0

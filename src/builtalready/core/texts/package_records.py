@@ -76,7 +76,7 @@ def usage_text(monthly: int | None, dependents: int | None, total: int | None = 
     if monthly is not None:
         parts.append(f"{monthly:,}/month")
     elif total is not None:
-        parts.append(f"{total:,} in total")
+        parts.append(f"{total:,} downloads in total")
     if dependents is not None:
         parts.append(counted(dependents, "dependent"))
     return " · ".join(parts)

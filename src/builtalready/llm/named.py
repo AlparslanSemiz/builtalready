@@ -110,6 +110,27 @@ def _python_repositories(names: Sequence[str]) -> dict[str, _Repository]:
     return found
 
 
+def repositories_of(package: str) -> dict[str, str]:
+    """The repositories that the npm and the PyPI package of this name give as their source, each
+    with the registry that says so. Anybody can name any repository: it is a way to find it, no
+    proof that the package is its own."""
+    found = {}
+    npm = _npm_repository(package) if NPM_NAME.fullmatch(package) else None
+    if npm:
+        found[npm.name] = "the source of the npm package"
+    if PYTHON_NAME.fullmatch(package):
+        try:
+            origins = list(ownership.origins(deps_dev.latest("pypi", package)))
+        except errors.ERRORS:
+            origins = []
+        if len(origins) == 1 and origins[0].lower() not in {name.lower() for name in found}:
+            found[origins[0]] = "the source of the PyPI package"
+    return found
+
+
+NPM_NAME = re.compile(r"(?:@[a-z0-9][\w.-]*/)?[a-z0-9][\w.-]*", re.IGNORECASE)
+
+
 def _npm_repository(package: str) -> _Repository | None:
     address = f"https://registry.npmjs.org/{urllib.parse.quote(package, safe='@')}/latest"
     try:

@@ -651,6 +651,7 @@ def test_the_newest_stable_version_goes_by_its_date_not_by_its_text(monkeypatch)
     monkeypatch.setattr(
         deps_dev, "_package", lambda _s, _n, version=None: {"got": version, "versions": versions}
     )
+    monkeypatch.setattr(deps_dev, "_of_pypi", lambda _: {})
     assert deps_dev.latest("pypi", "a")["got"] == "0.10.0"
 
 

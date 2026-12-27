@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.41.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.42.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -66,11 +66,11 @@ No uv yet? macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`; W
 Only the first line above is needed; without `setup` a search is slower and finds less. builtalready is not on PyPI yet: a package with this
 name there is not ours.
 
-- **Checked, not only installed:** the signed file with the tested dependency versions, four commands in
-  [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md); right for a team
-- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.41.0 builtalready "…"`
+- **For a team:** install the signed file with the tested dependency versions instead,
+  [four commands](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md#install-the-checked-file)
+- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.42.0 builtalready "…"`
 - **Update:** run the first line again with the number of the newest [release](https://github.com/AlparslanSemiz/builtalready/releases), and in
-  Claude Code `claude plugin update builtalready@builtalready`. Use 0.41.0 or later: earlier versions have
+  Claude Code `claude plugin update builtalready@builtalready`. Use 0.42.0 or later: earlier versions have
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently
@@ -121,7 +121,7 @@ is signed or much used, otherwise the reason why there is none), why, and what t
 **One tool that you already have in mind** (a few seconds; with conditions about a minute):
 
 ```sh
-builtalready check sharkdp/bat
+builtalready check sharkdp/bat       # or a package: check vite-imagetools
 builtalready check animir/node-rate-limiter-flexible --must-not "requires Redis"
 ```
 
@@ -153,8 +153,8 @@ packages   pdfplumber (pypi, its README, unsigned)
 install:   pip install pdfplumber
 ```
 
-`use` can still leave an exclusion open ("without X" that no text mentions); the line below the verdict then says
-what to check yourself.
+What you exclude ("without X") is often not mentioned in any text. The verdict is then `verify` and names what to check
+yourself.
 
 **The right package name.** A package can claim any repository. builtalready asks the repository first (its manifest, the install
 commands in its README) and then checks that the registry points back. This proves that both belong together, not that the
