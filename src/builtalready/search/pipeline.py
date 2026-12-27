@@ -37,6 +37,7 @@ from builtalready.search import (
     one_query,
     own_registry_match,
     prescan,
+    readme_proof,
     scoring,
     semantic,
     slots,
@@ -95,6 +96,8 @@ def scan(
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, depsdev)
         license_files.add(result)
+        if not _has_verdict(result):
+            readme_proof.add(result, query)
         fitting_packages.choose(result["candidates"], query)
         package_use.note(result["candidates"])
         own_registry_match.mark(data, result)

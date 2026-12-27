@@ -1,9 +1,13 @@
 """Where to start: one tool, its command, why, and what to check."""
 
+from datetime import date
+
 import pytest
 
 from builtalready.core.view import brief, json_view, tool_view
 from tests import factories
+
+TODAY = date(2026, 12, 27)
 
 
 def _row(name="o/a", stars=900, **fields):
@@ -77,7 +81,8 @@ def test_one_checked_tool_shows_each_condition_with_its_quote():
         "unknown": ["is fast"],
         "exclusions_unknown": [],
     }
-    text = tool_view.view(_result(row, judge={"verdict": "verify", "details": details}))
+    text = tool_view.view(_result(row, judge={"verdict": "verify", "details": details}), TODAY)
+    assert "In short: activity unknown, not widely known" in text
     assert '- met: must not: requires Redis: "a built-in memory store" (readme)' in text
     assert "- BROKEN: works offline" in text and "- not said: is fast" in text
     assert "install:   npm install a" in text and text.endswith(tool_view.ONE_ONLY)

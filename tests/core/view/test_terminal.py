@@ -71,7 +71,6 @@ Query: retry http requests
 Named by the model, not among the candidates (not checked; look one up: builtalready NAME): other
 
 Unavailable: npm (HTTP 502)
-Sources checked: 2 · related topics: 0 · sources not used: 0 (which and why: --table)
 ?: not checked, or the source does not say
 Data: OSSInsight (ODC-BY), awesome.ecosyste.ms and Stack Exchange (CC BY-SA 4.0), tldr-pages (CC BY
 4.0), Debian, GitHub; details and licenses: --table"""
@@ -214,7 +213,7 @@ def test_unchecked_conditions_are_named_under_the_query_in_list_and_table():
 def test_unchecked_conditions_take_the_promise_out_of_the_heading():
     row = candidate("o/a", match="yes")
     shown = terminal.view(result(row, conditions_checked=False), [], PLAIN)
-    assert "May do the job, but your conditions are not checked:" in shown
+    assert "May do the job (what is not checked stands above):" in shown
     assert "Does the job" not in shown
 
 

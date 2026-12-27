@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import cast
 
 from builtalready.cli import find
@@ -37,7 +38,7 @@ def main(argv: Sequence[str]) -> None:
     if args.json:
         print(json.dumps(json_view.build(result), ensure_ascii=False, indent=1))
     else:
-        print(tool_view.view(result))
+        print(tool_view.view(result, datetime.now(UTC).date()))
     if result["incomplete"]:
         print("builtalready: INCOMPLETE RESULT (exit 3)", file=sys.stderr)
         sys.exit(find.INCOMPLETE_EXIT)

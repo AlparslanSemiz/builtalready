@@ -1,20 +1,25 @@
 """One tool as text (pure), for `builtalready check`: facts, then what is proven, broken, open."""
 
+from datetime import date
+
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
-from builtalready.core.view import brief
+from builtalready.core.view import brief, render
+from builtalready.core.wording import counted
 
+ACTIVE, STALE = 365, 2 * 365  # days since the last push or release
 ONE_ONLY = 'Only this tool was looked at. To compare: builtalready "what you need"'
 
 
-def view(result: Result) -> str:
+def view(result: Result, today: date) -> str:
     """The text of the result with its one candidate."""
     row = result["candidates"][0]
     rows = [f"INCOMPLETE: {'; '.join(reasons)}"] if (reasons := reasons_of(result)) else []
     rows += [f"{row['name']}  {row['url']}", str(row.get("description") or "?"), ""]
+    rows += [f"In short: {_summary(row, today)}"]
     rows += [f"{name:<11}{value}" for name, value in _facts(row) if value not in ("", "?")]
     rows += _conditions(result)
     _, warnings = quality.split_notes(row)
@@ -32,9 +37,34 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
         ("last push", str(row.get("last_push", "?"))),
         ("released", str(row.get("last_release", "?"))),
         ("use", brief.use(row)),
-        ("scorecard", str(row.get("scorecard", "?"))),
+        ("scorecard", _scorecard(row)),
         ("packages", "; ".join(ownership.names(row))),
     ]
+
+
+def _scorecard(row: Candidate) -> str:
+    score = str(row.get("scorecard", "?"))
+    return (
+        f"{score} of 10 (OpenSSF: how the project guards its code)" if score[:1].isdigit() else ""
+    )
+
+
+def _summary(row: Candidate, today: date) -> str:
+    """The answer in one line: is it alive, do many use it, is there a warning?"""
+    last = quality.last_date(row)
+    days = (today - last).days if last else None
+    words = [
+        "activity unknown"
+        if days is None
+        else "active"
+        if days <= ACTIVE
+        else "quiet"
+        if days <= STALE
+        else "not updated for years",
+        "well known or much used" if render.is_well_known(row) else "not widely known",
+    ]
+    count = len(quality.split_notes(row)[1])
+    return ", ".join([*words, "no warnings" if not count else counted(count, "warning")])
 
 
 def _said(condition: str) -> str:
