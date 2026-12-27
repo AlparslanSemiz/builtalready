@@ -112,7 +112,8 @@ It says whether the tool is alive, who uses it and which package is its own, and
 condition. It compares nothing.
 
 **How to read the list.** In a terminal you get the first 10 candidates as a list. The headings
-("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
+("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning. Under a heading the best match for your
+words comes first, hardly used tools come last.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
 ("3 lists"), whether Debian describes it, and the package to install ("confirmed": the
 repository names it and the registry points back; `--table` says how it was proven).

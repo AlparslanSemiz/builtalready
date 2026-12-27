@@ -496,4 +496,12 @@ def test_a_package_that_only_the_project_names_is_told_apart_from_a_strangers():
     package = {"manager": "npm", "name": "filepond", "confirmed_by": None, "one_sided": True}
     command, doubt = brief.install(_row("pqina/filepond", packages=[package]))
     assert command == "" and doubt.startswith("the project names the package filepond (npm), but")
-    assert "NOT confirmed" not in ownership._proof(package, "pqina/filepond")
+    assert "NOT confirmed" not in ownership._proof(package)
+
+
+def test_the_preferred_package_is_whole_and_the_use_of_the_own_name_counts():
+    package = {"manager": "npm", "name": "@d/react", "confirmed_by": "readme", "signed": True}
+    used = {"package": ("a", "1"), "ecosystem": "npm", "monthly_downloads": 230_000_000}
+    row = _row(packages=[package], main_package="@d/react", **used)
+    assert brief.install(row) == ("npm install @d/react", "")
+    assert brief.use(row).startswith("230,000,000 downloads/month") and "(of a)" in brief.use(row)

@@ -370,6 +370,8 @@ def _is_maybe_a_part(package: Package, row: Candidate) -> bool:
     """`kubernetes-cli` is the client of kubernetes/kubernetes, not all of it."""
     is_client = package["manager"].startswith("brew") and package["name"].endswith("-cli")
     is_client = is_client and "cli" not in row["name"].rsplit("/", 1)[-1].lower()
+    if row.get("main_package") == package["name"]:
+        return False
     return is_client or ownership.is_other_name(package["name"], row["name"])
 
 

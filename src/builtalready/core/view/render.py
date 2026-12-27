@@ -329,8 +329,9 @@ def _counted(candidate: Candidate) -> str:
         # `@dnd-kit/react`, not all of dnd-kit
         left = ", an outdated package" if first and _is_outdated(listed, counted_name) else ""
         return f"{text} (of {sanitize(counted_name)}{left})" if is_part or left else text
-    if not listed and _is_main(counted_name, candidate["name"]):
-        return text
+    if _is_main(counted_name, candidate["name"]):
+        is_plain = not listed or not main or main["manager"] != system
+        return text if is_plain else f"{text} (of {sanitize(counted_name)})"
     if listed and candidate.get("dependents") is None:
         return text
     part = "dependents counted" if candidate.get("downloads_of") else "counted"

@@ -232,7 +232,7 @@ def on_other_forge(record: dict[str, Any], repo: str) -> bool:
     return not ids.isdisjoint(f"{host}/{repo.lower()}" for host in ("gitlab.com", "bitbucket.org"))
 
 
-def _proof(package: Package, repo: str) -> str:
+def _proof(package: Package) -> str:
     """What confirms the name, with a caution if it may be one part of several: another name than
     the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
     chakra-ui/zag) or only by the signed origin."""
@@ -243,7 +243,7 @@ def _proof(package: Package, repo: str) -> str:
     )
     if package.get("signed") is False and package["confirmed_by"] not in (None, "homebrew"):
         proof += ", unsigned"
-    is_part = package.get("one_of_several") or _is_part(package, repo)
+    is_part = package.get("one_of_several")  # `mark_parts`
     return f"{proof}, may be one of several" if is_part else proof
 
 
@@ -382,16 +382,14 @@ def names(candidate: Candidate) -> list[str]:
     """The package names and container images of a candidate, each with its proof (Markdown);
     an outdated one comes last."""
     packages = candidate.get("packages", [])
-    current = [
-        _named(package, candidate["name"]) for package in packages if "outdated" not in package
-    ]
-    left = [_named(package, candidate["name"]) for package in packages if "outdated" in package]
+    current = [_named(package) for package in packages if "outdated" not in package]
+    left = [_named(package) for package in packages if "outdated" in package]
     return current + images.labels(candidate) + left
 
 
-def _named(package: Package, repo: str) -> str:
+def _named(package: Package) -> str:
     old = f", OUTDATED: last release {package['outdated']}" if "outdated" in package else ""
-    return f"{free_text(package['name'])} ({package['manager']}, {_proof(package, repo)}{old})"
+    return f"{free_text(package['name'])} ({package['manager']}, {_proof(package)}{old})"
 
 
 def lines(candidates: list[Candidate]) -> list[str]:
