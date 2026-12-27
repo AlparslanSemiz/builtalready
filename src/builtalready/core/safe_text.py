@@ -18,6 +18,7 @@ SELECTORS = frozenset(map(chr, (*range(0xFE00, 0xFE10), 0x180B, 0x180C, 0x180D, 
 # inherent vowels, empty Braille cell
 BLANK = frozenset(map(chr, (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0)))
 SUPPLEMENT = ("\U000e0100", "\U000e01ef")
+ESCAPED = re.compile(r"\\([\\|\[\]()<>`])")  # what `free_text` and `cell` add
 FREE = re.compile(r"[\\|\[\]()<>`]")  # Markdown and HTML marks in free text
 
 
@@ -68,6 +69,11 @@ def free_text(text: object) -> str:
     `[ ] ( ) < >` and backticks escaped, so that it cannot be a link, image, HTML or code. `cell`
     leaves brackets alone in structured text such as the verdict line."""
     return FREE.sub(r"\\\g<0>", sanitize(text))
+
+
+def plain(markdown: str) -> str:
+    """Take the Markdown escapes out of a line, for a terminal or JSON."""
+    return ESCAPED.sub(r"\1", markdown)
 
 
 def sanitize_data(data: Any) -> Any:  # JSON-like data (dict, list, number, text)

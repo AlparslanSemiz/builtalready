@@ -443,3 +443,36 @@ def test_a_component_that_is_proven_optional_is_no_risk():
     met = {"condition": "not: requires Redis", "state": "met", "kind": "must_not"}
     said = verdict.risks(candidate("o/a", "x") | {"evidence": [met]}, TODAY, readme)
     assert "needs PostgreSQL" in said and "needs Redis" not in said
+
+
+@pytest.mark.parametrize("why", ["tables from PDFs; pandas not mentioned", "tables from PDFs"])
+def test_a_word_of_the_job_that_the_text_lacks_is_no_proof(why):
+    """pdfplumber was "proven" for "into pandas" by "easily extract text and tables"."""
+    spec = spec_rules.from_input({"job": "extract tables from PDF files into pandas"})
+    conditions = [judging.job_condition(spec, "need", job_assumed=False)]
+    rows = [
+        factories.candidate(name, description=text, stars=9000, monthly_downloads=10**6)
+        for name, text in (
+            ("o/plumber", "easily extract text and tables from PDF files"),
+            ("o/camelot", "extract tables from PDF files into pandas"),
+        )
+    ]
+    whys = (why, "tables into pandas")
+    items = [
+        {"id": i, "checks": [check(1, "met", str(row["description"]))], "why": why}
+        for (i, row), why in zip(judging.numbered(rows), whys, strict=True)
+    ]
+    result = factories.result(*rows, model_state=ModelState("answered"))
+    judge = apply_answer(
+        result, judging.numbered(rows), conditions, verdict.Answer({"items": items}, 0, 0, 0)
+    )
+    assert result["candidates"][0]["name"] == "o/camelot"
+    assert (judge.get("labels") or {})["o/plumber"] == "job_proven"
+    if "not mentioned" not in why:
+        return  # alone, only the judge can say it
+    alone = factories.result(rows[0], model_state=ModelState("answered"))
+    answer = verdict.Answer({"items": items[:1]}, 0, 0, 0)
+    judge = apply_answer(alone, judging.numbered(rows[:1]), conditions, answer)
+    detail = judge.get("details")
+    assert judge["verdict"] == "verify" and detail and not detail["proven"]
+    assert "pandas" in detail["verify"][0] or "panda" in detail["verify"][0]

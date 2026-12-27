@@ -41,7 +41,7 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
         ("license", str(row.get("license", "?"))),
         ("last push", str(row.get("last_push", "?"))),
         ("released", str(row.get("last_release", "?"))),
-        ("use", brief.use(row)),
+        ("use", render.short_numbers(brief.use(row))),
         ("scorecard", _scorecard(row)),
         ("packages", "; ".join(ownership.names(row))),
     ]
@@ -49,8 +49,8 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
 
 def _description(row: Candidate) -> str:
     """Its own words, marked as such: a reader may be an agent."""
-    said = " ".join(sanitize(str(row.get("description") or "")).split())
-    return f'says of itself: "{said}"' if said else "no description"
+    said = " ".join(sanitize(str(row.get("description") or "")).split()).replace('"', "'")
+    return f'says of itself: "{said}"' if said not in ("", "?") else "no description"
 
 
 def _scorecard(row: Candidate) -> str:
@@ -65,7 +65,7 @@ def _summary(row: Candidate, today: date) -> str:
     last = quality.last_date(row)
     days = (today - last).days if last else None
     words = [
-        "only maintained, the project says"
+        "in maintenance mode (fixes only, says the project)"
         if row.get("in_maintenance")
         else "given up by the project"
         if quality.is_given_up(row)

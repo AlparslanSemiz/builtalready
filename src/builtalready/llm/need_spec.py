@@ -197,15 +197,25 @@ KNOWN_TOOL = 1000  # stars: "without zod" names a tool, "without downtime" does 
 
 
 def _without_refused_tools(query: str, scan: Callable[[str], Result]) -> Result:
-    """The scan of "x without zod": the words of `query_conditions.refused_words` that are the name
-    of a well-known repository in the local catalog are not searched for, and that repository is no
-    candidate. Without the catalog nothing is known, and the need is searched as it stands."""
-    refused = {word for word in query_conditions.refused_words(query) if _is_known_tool(word)}
+    """The scan of "x without zod": what is written as a name ("not Acme-internal") or is the name
+    of a well-known repository in the local catalog is not searched for and leaves the machine in
+    no query, and that repository is no candidate. A plain word ("without downtime") says what is
+    wanted and stays; the result names it (`still_searched`)."""
+    things = query_conditions.refused_things(query)
+    written = query_conditions.written_as_names(query)
+    refused = {
+        thing for thing in things if " " in thing or thing in written or _is_known_tool(thing)
+    }
+    kept = [thing for thing in things if thing not in refused]
     if not refused:
-        return scan(query)
+        plain = scan(query)
+        if kept:
+            plain["still_searched"] = kept
+        return plain
     result: Result = {
         **scan(query_conditions.without_exclusions(query, refused) or query),
         "query": query,
+        "still_searched": kept,
     }
     result["candidates"] = [
         candidate

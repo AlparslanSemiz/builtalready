@@ -5,6 +5,7 @@ for the package that it names (`view.brief`)."""
 import functools
 from collections.abc import Mapping
 
+from builtalready.core import releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
@@ -12,6 +13,8 @@ from builtalready.core.result import FIRST_ROWS
 from builtalready.core.view import render
 from builtalready.infra import concurrency, errors
 from builtalready.sources.registries import deps_dev, ecosystems
+
+STILL_WRITTEN = 365  # days between the last release and the last push
 
 PAGES = ("https://www.npmjs.com/package/", "https://crates.io/crates/")  # of a registry row
 LOOKED_AT = 2  # the first packages of a row: one of them gives the command
@@ -79,7 +82,14 @@ def _drop_side_package(row: Candidate) -> None:
     if package["name"].lower() == repo != counted and row.get("ecosystem") == package["manager"]:
         row["monthly_downloads"] = row["dependents"] = None
         row.pop("total_downloads", None)
-        row["last_release"] = "?"  # GitHub's own can be years old too: many stop to write them
+        # GitHub's own can be years old too: many stop to write them
+        row["last_release"] = _recent(row.get("github_release", "?"), row["last_push"])
+
+
+def _recent(released: str, pushed: str) -> str:
+    """GitHub's release date if the project still writes releases, else "?"."""
+    release, push = releases.as_date(released), releases.as_date(pushed)
+    return released if release and push and (push - release).days <= STILL_WRITTEN else "?"
 
 
 def _is_counted(row: Candidate, package: Package) -> bool:

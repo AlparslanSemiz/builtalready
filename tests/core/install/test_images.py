@@ -385,7 +385,13 @@ def test_a_later_mention_with_a_tag_completes_an_image_named_without_one():
 
 @pytest.mark.parametrize(
     ("text", "tag"),
-    [("v5.6.19-arm", None), ("1.2-linux-amd64", None), ("arm64v8", None), ("v2-alarm", "v2-alarm")],
+    [
+        ("v5.6.19-arm", None),
+        ("1.2-linux-amd64", None),
+        ("arm64v8", None),
+        ("v2-alarm", "v2-alarm"),
+        ("dev", None),
+    ],
 )
 def test_the_tag_of_one_processor_is_not_given(text, tag):
     assert image_text._tag(text) == (True, tag)

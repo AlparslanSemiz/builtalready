@@ -59,6 +59,8 @@ class Findings(TypedDict):
     spec: NotRequired[Spec]  # the spec of the need (`need_spec.write`)
     assumptions: NotRequired[list[Assumption]]  # what the model assumed in the spec
 
+    still_searched: NotRequired[list[str]]  # excluded words that stayed in the search text
+
     # --- later steps ---
 
     web: NotRequired[Web]

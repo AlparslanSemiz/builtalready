@@ -55,12 +55,16 @@ def says_so(description: str) -> bool:
     return bool(IN_DESCRIPTION.search(description) or CAPITALS.search(description))
 
 
+def _start(readme: str) -> str:
+    """The first lines as plain words: "is **no longer maintained**"."""
+    return " ".join(re.sub(r"\*+|(?<!\w)_+|_+(?!\w)", "", readme[:README_START]).split())
+
+
 def readme_says_so(readme: str) -> bool:
     """Does the start of the README say "this project is no longer maintained"?"""
-    start = QUOTED.sub("", " ".join(readme[:README_START].split()))
-    return bool(NOTICE.search(start))
+    return bool(NOTICE.search(QUOTED.sub("", _start(readme))))
 
 
 def is_in_maintenance(readme: str) -> bool:
     """Does the start of the README say that the project is only maintained?"""
-    return bool(MAINTENANCE.search(" ".join(re.sub(r"[*_]", "", readme[:README_START]).split())))
+    return bool(MAINTENANCE.search(_start(readme)))

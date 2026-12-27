@@ -101,3 +101,13 @@ def test_the_release_of_a_side_package_is_not_that_of_the_project(monkeypatch):
     )
     package_use.count_installed([row])
     assert row["last_release"] == "?"
+
+
+def test_githubs_release_stays_if_the_project_still_writes_them(monkeypatch):
+    """rustfs/rustfs: a crate of a stranger with its name took the date away."""
+    monkeypatch.setattr(package_use.ecosystems, "facts_of", lambda *_: {})
+    row = candidate("rustfs/rustfs", packages=[_package("cargo", "rustfs", confirmed_by=None)])
+    row |= {"ecosystem": "cargo", "package": ("rustfs-utils", "1"), "github_release": "2026-12-18"}
+    package_use.count_installed([row | {"last_push": "2026-12-27"}])
+    dates = [package_use._recent("2026-12-18", day) for day in ("2026-12-27", "2030-01-01")]
+    assert dates == ["2026-12-18", "?"]

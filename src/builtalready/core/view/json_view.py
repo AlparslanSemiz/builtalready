@@ -11,7 +11,7 @@ from builtalready.core import failures, quality
 from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.output_types import ResultView
 from builtalready.core.result import FIRST_ROWS, Result, listed
-from builtalready.core.safe_text import sanitize, sanitize_data
+from builtalready.core.safe_text import plain, sanitize, sanitize_data
 from builtalready.core.view import brief, render
 from builtalready.core.view.render import METRIC_COLUMNS
 
@@ -80,7 +80,8 @@ def build(result: Result, everything: bool = False) -> ResultView:
 def _hints(result: Result) -> list[str]:
     unchecked = render.unchecked_line(result)
     named = filter(None, [brief.named_in_need(result)])
-    return [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result), *named]
+    hints = [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result), *named]
+    return [plain(hint) for hint in hints]
 
 
 def _open_use(result: Result) -> list[str]:

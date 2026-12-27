@@ -63,7 +63,7 @@ Query: retry http requests
     7.0M/month · 4 dependents · 2 lists · released 2026-11-02
     stamina (pypi, confirmed)
  2  tool           stars ? · license unclear · push ?
-    description ?
+    no description
     ! unclear license
     in the registry: in_use
     https://codeberg.org/o/tool
@@ -237,7 +237,7 @@ def test_a_long_description_gets_a_second_line_and_no_third():
     [("3,559,974/month · 1,259 dependents", "3.6M/month · 1.3k dependents"), ("999", "999")],
 )
 def test_long_numbers_are_short_in_the_list(text, short):
-    assert terminal.short_numbers(text) == short
+    assert render.short_numbers(text) == short
 
 
 def test_the_end_says_which_model_read_the_need_and_why_a_tool_is_gone():

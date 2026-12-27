@@ -35,3 +35,15 @@ def test_only_clear_requirements_count(readme, expected):
 def test_a_heading_ends_the_requirements_list():
     readme = "## Requirements\n- Linux\n## Features\n- Kafka output"
     assert prerequisites.heavy(readme) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Experimental, partially S3-compatible object storage", "experimental"),
+        ("This project is still experimental.", "experimental"),
+        ("Fast. Experimental support for Windows", ""),
+    ],
+)
+def test_an_experimental_project_is_unfinished(text, said):
+    assert prerequisites.unfinished(text) == said

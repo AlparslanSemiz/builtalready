@@ -235,7 +235,7 @@ def test_a_repository_that_does_not_exist_is_counted_once_whatever_its_spelling(
 )
 def test_the_usage_names_the_counted_package_only_if_it_is_another_one(counted, text):
     listed = [{"manager": "pypi", "name": "aiohttp_retry", "confirmed_by": "manifest"}]
-    row: Any = {"package": (counted, "pypi"), "packages": listed}
+    row: Any = {"name": "o/aiohttp_retry", "package": (counted, "pypi"), "packages": listed}
     assert render.usage(row | {"monthly_downloads": 5, "dependents": 3}) == text
 
 

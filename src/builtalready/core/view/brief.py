@@ -11,7 +11,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.ownership import NEW_PACKAGE
-from builtalready.core.judgment import github_facts
+from builtalready.core.judgment import github_facts, license_notes
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
 from builtalready.core.safe_text import free_text
@@ -27,7 +27,7 @@ COMMANDS = {
     "brew": "brew install",
     "brew --cask": "brew install --cask",
 }
-PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*")  # safe to type into any shell
+PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*", re.ASCII)  # safe to type into any shell
 KNOWN_STARS, KNOWN_USES = 100, 20_000  # one of them, for "if it does not fit"
 OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
@@ -42,6 +42,10 @@ NO_PACKAGE = "no package is proven to be its own: follow its own install instruc
 LITTLE_USED = (
     "the package is unsigned, and new, little used or not counted: is it the one its README tells "
     "you to install?"
+)
+AGELESS = (
+    "many use the package, but it is unsigned and its age could not be read: is it the one its "
+    "README tells you to install?"
 )
 # registries whose command depends on the use
 IN_WORDS = {
@@ -67,7 +71,9 @@ def start(result: Result) -> Start | None:
     if judge is None:
         helpful = [row for row in rows if row.get("match") == "yes"]
         # stable: else as ranked
-        helpful = sorted(helpful, key=lambda row: not render.is_solid(row))
+        helpful = sorted(
+            helpful, key=lambda row: (license_notes.contradicts(row), not render.is_solid(row))
+        )
         chosen = next(iter(helpful), None)
         points = _by_description(result, helpful)
     else:
@@ -213,10 +219,13 @@ def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
     if not first["confirmed_by"] or first.get("one_of_several"):
         return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
     if not _is_safe(first, row):
-        return "", LITTLE_USED
-    if not first["manager"].startswith("brew"):
-        return _command(first), _in_words(first, row)
+        is_ageless = first.get("much_used", False) and "first_published" not in first
+        return "", AGELESS if is_ageless and not _is_new(first, row) else LITTLE_USED
     part = PART.format(first["name"]) if ownership.is_other_name(first["name"], row["name"]) else ""
+    if not first["manager"].startswith("brew"):
+        command = _command(first)
+        said = [part if command else "", _in_words(first, row)]
+        return command, "; ".join(filter(None, said))
     said = [BREW, part, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
 
@@ -262,11 +271,14 @@ def _is_safe(package: Package, row: Candidate) -> bool:
         return True
     if package["manager"] == "go":  # its path is an address of the project, no free name
         return bool(package["confirmed_by"])
-    if f"{NEW_PACKAGE} {package['name']} ({package['manager']})" in str(
-        row.get("quality_notes") or ""
-    ):
+    if _is_new(package, row):
         return False
     return package.get("much_used", False) and "first_published" in package  # its age is known
+
+
+def _is_new(package: Package, row: Candidate) -> bool:
+    warning = f"{NEW_PACKAGE} {package['name']} ({package['manager']})"
+    return warning in str(row.get("quality_notes") or "")
 
 
 def _command(package: Package) -> str:

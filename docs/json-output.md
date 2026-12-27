@@ -206,6 +206,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 | `fit_with_open_exclusion` | how many of the tools that count as `fit` say nothing about an exclusion of the need: they may break it |
+| `fit_unfinished` | how many of them call themselves alpha, beta, experimental or not ready for production |
 | `fit_with_open_assumption` | how many of them lack proof of a requirement that the model read into the need (`assumptions`) |
 | `all_proven` | up to 3 tools with every condition proven that the need states, the exclusions too (not what the model only assumed) |
 

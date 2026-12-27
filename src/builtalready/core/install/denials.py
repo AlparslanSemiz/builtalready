@@ -81,10 +81,15 @@ UNPUBLISHED = re.compile(
 )
 # next to the name of a registry these words leave no doubt; "an unofficial client" is not one
 HELD = re.compile(
-    r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+else|strangers?"
-    r"|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
+    r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
+    r"|strangers?|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
     # "has been hijacked", "was compromised": a tool that looks for such packages says it otherwise
     r"|(?:has\s+been|have\s+been|was|were|got)\s+(?:hijacked|compromised|taken\s+over|stolen)\b"
+    r"|(?:run|owned|held|controlled|maintained|published)\s+by\s+(?:an?\s+)?third\s+part(?:y|ies)\b"
+    r"|(?:grabbed|registered|claimed|taken)\s+by\b|is\s+a\s+clone\b|(?:is|are)\s+not\s+(?:us|me|mine)\b"
+    r"|no\s+(?:connection|relation|affiliation)\s+(?:with|to)\b"
+    r"|nicht\s+von\s+uns\b|geh\u00f6rt\s+nicht\s+(?:zu\s+)?uns\b|n['\u2019]est\s+pas\s+(?:de\s+nous|le\s+n\u00f4tre)\b"
+    r"|no\s+es\s+(?:nuestro|oficial)\b|bize\s+ait\s+de\u011fil\b|bizim\s+de\u011fil\b"
     r"|(?:lost|no\s+longer\s+have)\s+(?:access|control)\b"
     r"|(?:has|have)\s+no\s+(?:official\s+)?(?:package|release)\b|nothing\s+to\s+do\s+with)",
     re.IGNORECASE,
