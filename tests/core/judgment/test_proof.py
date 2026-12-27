@@ -108,6 +108,7 @@ def test_the_table_shows_the_quotes_of_the_first_candidate_and_escapes_them():
     counted = ("sources", "candidate", "pool", "judged", "conditions", "unproven", "not_judged")
     judge |= {"coverage": dict.fromkeys(counted, 1) | {"unproven_names": []}}
     judge |= {"details": {"candidate": "o/a", "proven": ["x"], "unknown": [], "violated": []}}
+    judge["details"]["exclusions_unknown"] = []
     candidate = empty_candidate("o/a", "https://github.com/o/a") | {"evidence": [entry]}
     result = {"query": "q", "candidates": [candidate], "registry_matches": [], "judge": judge}
     result |= {"sources_checked": ["hn"], "unavailable": {}, "not_applicable": {}}

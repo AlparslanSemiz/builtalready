@@ -249,7 +249,6 @@ def _confirmed(
     module path of the repository (Go) needs no other proof; its record is read for the warnings."""
     repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
-    warned = denials.warns_of_copies(readme)
     unread: set[str] = set()  # the next name there may be a side package (`tool-eslint-plugin`)
     for item in ownership.stated(manifests, readme, repo):
         if item.ecosystem in confirmed or item.ecosystem in unread:
@@ -259,8 +258,9 @@ def _confirmed(
         is_module = ownership.is_module_of(item, repo)
         origin = is_module or package_claims.names_repository(record, repo, reads)
         if origin is not None:
-            if item.source == "readme" and warned and not origin:
-                continue  # it may be the copy that the README warns against
+            if not origin and denials.warns_of_copies(readme, item.ecosystem):
+                candidate["copy_warning"] = True  # it may be the copy that the README speaks of
+                continue
             confirmed[item.ecosystem] = (item, record)
         elif _moved(item, record, repo, reads):
             confirmed[item.ecosystem] = (item, record)

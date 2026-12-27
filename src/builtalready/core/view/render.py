@@ -168,13 +168,13 @@ def _row(candidate: Candidate, judged: bool, checked: bool) -> str:
     other cells go through `cell`."""
     values = (
         _link(candidate["name"], candidate["url"]),
+        *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
         free_text(short_description(candidate)),
         *(cell(metric(candidate, field)) for field in METRIC_COLUMNS),
         cell(candidate.get("quality_notes", "")),
         free_text(", ".join(candidate["sources"])),
         free_text(candidate.get("in_registry", "")),  # a note of the project's files
         *([free_text(candidate.get("judge", ""))] if judged else []),
-        *([FITS.get(candidate.get("match", ""), "?")] if checked else []),
     )
     return "| " + " | ".join(values) + " |"
 
@@ -346,7 +346,9 @@ def _candidate_rows(candidates: list[Candidate], judged: bool) -> list[str]:
     """The table itself; a judged result has the judge's column, else one that went through the
     relevance check says whether each candidate does the job."""
     checked = not judged and any("match" in candidate for candidate in candidates)
-    columns = (*COLUMNS, *(["judge"] if judged else []), *(["does the job"] if checked else []))
+    name, *others = COLUMNS
+    columns = (name, *(["does the job"] if checked else []), *others)
+    columns += ("judge",) if judged else ()
     header = ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     empty = "| (no candidates) |" + " |" * (len(columns) - 1)
     return header + ([_row(candidate, judged, checked) for candidate in candidates] or [empty])

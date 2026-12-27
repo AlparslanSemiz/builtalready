@@ -1,36 +1,37 @@
-"""The verdict as the one line above the table (pure). `verdict` decides; this only words it."""
-
-from typing import Literal
+"""The verdict as the lines above the list (pure). `verdict` decides; this only words it."""
 
 from builtalready.core.output_types import Coverage, Details, Judge, Label
 from builtalready.core.safe_text import cell
 from builtalready.core.wording import counted
 
 
-def summary_line(judge: Judge) -> str:
-    """Return the verdict and coverage line above the table (one line)."""
-    if not judge.get("verdict"):
-        return f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"
-    detail = judge.get("details")
-    return cell(f"Verdict: {_head(judge, detail)} · {_coverage_text(judge)}{_details_text(detail)}")
-
-
 def summary_lines(judge: Judge) -> list[str]:
-    """The same for a terminal: the verdict first, what is proven and what is open about the first
-    candidate, then the numbers of the search."""
+    """The answer first (which tool, what to check), then what it rests on and the numbers."""
     if not judge.get("verdict"):
-        return [summary_line(judge)]
-    lines = [f"Verdict: {_head(judge, detail := judge.get('details'))}"]
-    if detail:
-        lines.append(f"First: {detail['candidate']}")
-        facts = {
-            "proven": detail["proven"],
-            "not proven": detail["unknown"],
-            "broken": detail["violated"],
-            "caution": detail.get("risks") or [],
-        }
-        lines += [f"- {name}: {'; '.join(texts)}" for name, texts in facts.items() if texts]
+        return [f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"]
+    detail = judge.get("details")
+    if judge["verdict"] == "use" and detail:
+        lines = [f"Verdict: USE {detail['candidate']}"]
+    else:
+        lines = [f"Verdict: {_head(judge, detail)}"]
+        lines += [f"First: {detail['candidate']}"] if detail else []
+    lines += _points(detail) if detail else []
+    if judge["verdict"] == "use":
+        lines += _other_fits(judge)
     return [*lines, _coverage_text(judge).capitalize()]
+
+
+def _points(detail: Details) -> list[str]:
+    """What is proven and what is open about the first candidate."""
+    open_ones = detail["exclusions_unknown"]
+    points = {
+        "check yourself, its text does not say": open_ones,
+        "not proven": [text for text in detail["unknown"] if text not in open_ones],
+        "broken": detail["violated"],
+        "caution": detail.get("risks") or [],
+        "proven by its own text": detail["proven"],
+    }
+    return [f"- {name}: {'; '.join(texts)}" for name, texts in points.items() if texts]
 
 
 def _counts(judge: Judge) -> tuple[dict[Label, int], Coverage]:
@@ -43,12 +44,6 @@ def _counts(judge: Judge) -> tuple[dict[Label, int], Coverage]:
 def _head(judge: Judge, detail: Details | None) -> str:
     """The verdict in words, with what it rests on."""
     verdict, (count, cover) = judge["verdict"], _counts(judge)
-    if verdict == "use":
-        return (
-            f"USE{_open_exclusions_count(detail)} ({count.get('fit', 0)} candidate(s) proven for "
-            f"the job and every stated requirement{_open_fits(judge)}"
-            f"{_open_exclusions_note(detail)})"
-        )
     if verdict == "verify":
         return _verify_head(detail)
     if verdict == "partial":
@@ -62,35 +57,20 @@ def _head(judge: Judge, detail: Details | None) -> str:
     return f"INCONCLUSIVE ({'; '.join(judge['reason'])})"
 
 
-def _open_exclusions_count(detail: Details | None) -> str:
-    count = len(detail["exclusions_unknown"]) if detail else 0
-    return f", {counted(count, 'exclusion')} NOT PROVEN" if count else ""
-
-
-def _open_fits(judge: Judge) -> str:
-    """How many of the proven ones say nothing about an exclusion, or about what was only assumed:
-    they may well break it. Then also the tools with every point proven, if the first is not one."""
-    parts = []
-    if count := judge.get("fit_with_open_exclusion", 0):
-        parts.append(f"{count} of them with an exclusion open")
-    if count := judge.get("fit_with_open_assumption", 0):
-        parts.append(f"{count} of them without proof of what was assumed")
+def _other_fits(judge: Judge) -> list[str]:
+    """The tools with every stated condition proven, if the first is not one, and how many of the
+    proven ones say nothing about an exclusion or about what was only assumed."""
     detail, proven = judge.get("details"), judge.get("all_proven", [])
+    lines = []
     if proven and detail and detail["candidate"] not in proven:
-        parts.append(f"every point proven: {', '.join(proven)}")
-    return "".join(f", {part}" for part in parts)
-
-
-def _open_exclusions_note(detail: Details | None) -> str:
-    """Name the exclusions that stay open for the first candidate: the user has to check them."""
-    open_exclusions = detail["exclusions_unknown"] if detail else []
-    if not open_exclusions:
-        return ""
-    noun = "exclusion" if len(open_exclusions) == 1 else "exclusions"
-    return (
-        f"; {noun} that the first one's text does not mention, check yourself: "
-        f"{', '.join(open_exclusions)}"
-    )
+        lines.append(f"Every stated condition proven: {', '.join(proven)}")
+    fits, _ = _counts(judge)
+    line = f"{counted(fits.get('fit', 0), 'candidate')} proven for the job and every requirement"
+    if count := judge.get("fit_with_open_exclusion", 0):
+        line += f", {count} with an exclusion open"
+    if count := judge.get("fit_with_open_assumption", 0):
+        line += f", {count} without proof of what was assumed"
+    return [*lines, line]
 
 
 def _verify_head(detail: Details | None) -> str:
@@ -116,17 +96,3 @@ def _coverage_text(judge: Judge) -> str:
     if over_budget := judge.get("over_budget"):
         text += f"; searches over budget {over_budget}"
     return text + "".join(f"; {note}" for note in judge.get("notes", []))
-
-
-def _details_text(detail: Details | None) -> str:
-    if not detail:
-        return ""
-    columns: tuple[Literal["proven", "unknown", "violated"], ...] = (
-        "proven",
-        "unknown",
-        "violated",
-    )
-    parts = [f"{column}: {', '.join(detail[column]) or '-'}" for column in columns]
-    if risks := detail.get("risks"):
-        parts.append(f"caution: {', '.join(risks)}")
-    return f" · first: {detail['candidate']}: " + "; ".join(parts)

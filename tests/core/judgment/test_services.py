@@ -37,3 +37,11 @@ def test_a_settled_exclusion_stays_as_it_is():
     states = {1: "met", 2: "met"}  # "ClickHouse is optional", says the README
     assert not services.suspect(CONDITIONS, states, ["image: clickhouse/clickhouse-server"])
     assert states[2] == "met"
+
+
+def test_a_compose_example_in_the_readme_counts_too():
+    """Seen in a real run: norish starts PostgreSQL, but only its README has the compose file."""
+    block = "```yaml\nservices:\n  db:\n    image: postgres:17-alpine\n```"
+    examples = services.compose_examples(f"# tool\n{block}\n```sh\nimage: redis\n```")
+    assert services.image_of("requires PostgreSQL", examples) == "postgres:17-alpine"
+    assert not services.image_of("requires Redis", examples)

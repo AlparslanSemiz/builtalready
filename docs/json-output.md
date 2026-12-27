@@ -62,7 +62,7 @@ Changes of `schema_version`:
 | `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` and not `one_of_several`; `<name> (license file)` when GitHub says `NOASSERTION` and the file itself is clear |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
-| `usage`, `monthly_downloads`, `dependents` | how much it is used (for crates.io a third of its recent downloads, which cover 90 days; the total if that is missing) |
+| `usage`, `monthly_downloads`, `dependents` | how much it is used (for crates.io a third of its recent downloads, which cover 90 days; the total if that is missing); `dependents` are repositories, for NuGet packages |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
@@ -91,9 +91,11 @@ Warnings (`warnings`, and in `quality_notes`):
 
 - `archived`
 - `given up by the project`: in its description or at the top of its README
+- `its README warns that a package with its name is not its own`, or says that it is not in the registry: such a package is unconfirmed
 - `no update for 2 years`
 - `no license detected`, or `no license file (the README says MIT)`
 - `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either
+- `its topics name what you exclude: redis`, `its description names what you exclude: redis`: only without a verdict; the tool stands behind the others that do the job
 - `unclear license`
 - `not an open-source license`: its license file forbids some uses (BUSL, Fair Core License, SSPL …)
 - `no source repository found`: a Homebrew app that names none; it may be closed source
@@ -189,7 +191,7 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 | `fit_with_open_exclusion` | how many of the tools that count as `fit` say nothing about an exclusion of the need: they may break it |
 | `fit_with_open_assumption` | how many of them lack proof of a requirement that the model read into the need (`assumptions`) |
-| `all_proven` | up to 3 tools with every point proven, the exclusions and the assumptions too |
+| `all_proven` | up to 3 tools with every condition proven that the need states, the exclusions too (not what the model only assumed) |
 
 ## Defaults
 

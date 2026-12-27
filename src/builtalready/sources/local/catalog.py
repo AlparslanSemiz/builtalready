@@ -27,9 +27,7 @@ from builtalready.sources import remote_search
 CATALOG_MAX = 10
 PAIR_MIN = 10  # a term pair must occur together in this many repositories (rare pairs are noise)
 ATTRIBUTION = "OSSInsight (PingCAP), ODC-BY"
-FRESH_ATTRIBUTION = (
-    "ClickHouse play github_repos_history (GitHub metadata; unclear license, demo service)"
-)
+FRESH_ATTRIBUTION = "ClickHouse play github_repos_history (GitHub metadata)"
 # the language filter: one parameter twice, `sql_languages` (`{}`: the table alias)
 LANGUAGE = "(? IS NULL OR lower({}.language) IN (SELECT value FROM json_each(?)))"
 COLUMNS = "r.name, r.description, r.topics, r.brew, r.stars, r.license, r.language, r.pushed_at"

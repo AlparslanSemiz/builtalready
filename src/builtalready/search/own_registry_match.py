@@ -9,12 +9,12 @@ from typing import Any
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.brew_search import advisory_note, package_note
 from builtalready.core.judgment import github_facts
-from builtalready.core.need import query_conditions, search_terms
+from builtalready.core.need import search_terms
 from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
-from builtalready.core.selection import use_order
+from builtalready.core.selection import exclusions, use_order
 from builtalready.core.texts import forge_home
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
@@ -69,7 +69,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     rows = {own_registry.key(entry["url"]): _row(entry) for entry in data["tools"]}
     _note_moves(result["candidates"][:TABLE_ROWS], state)
     today = datetime.now(UTC).date()
-    excluded = _excluded(result)
+    excluded = exclusions.excluded(result)
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
     seen = {row["url"] for row in result["registry_matches"]}
     own = own_registry.own_path()  # `result["defaults"]` is not there yet
@@ -78,7 +78,9 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         if named := _package_license(candidate):
             candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
-        _warn_of_topics(candidate, excluded)
+        _note(candidate, exclusions.warnings(candidate, excluded))
+        if candidate.get("copy_warning"):
+            _note(candidate, ["its README warns that a package with its name is not its own"])
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
             _note(
                 candidate, [f"written in {candidate.get('language')} (the need names {language})"]
@@ -88,26 +90,6 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         if key and rank < TABLE_ROWS and rows[key]["url"] not in seen:
             result["registry_matches"].append(rows[key])
             seen.add(rows[key]["url"])
-
-
-def _excluded(result: Result) -> set[str]:
-    """The things that the need excludes, for a search whose judge did not look at them."""
-    if (result.get("judge") or {}).get("verdict"):
-        return set()
-    stated = [
-        condition["text"]
-        for condition in (result.get("spec") or {}).get("must_not", [])
-        if condition.get("origin") != "assumed"
-    ]
-    return query_conditions.excluded_names(
-        [*stated, *query_conditions.refused_words(result.get("query", ""))]
-    )
-
-
-def _warn_of_topics(candidate: Candidate, excluded: set[str]) -> None:
-    """A tool can be tagged with what the need excludes (asynq: `redis`): a reason to look."""
-    tagged = excluded & {str(topic).lower() for topic in candidate.get("topics") or []}
-    _note(candidate, [f"its topics name what you exclude: {topic}" for topic in sorted(tagged)])
 
 
 def _note(candidate: Candidate, notes: list[str]) -> None:

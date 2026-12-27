@@ -165,7 +165,7 @@ def test_the_groups_of_the_relevance_check_are_headings_and_ranks_count_through(
 def test_the_legend_appears_only_with_an_unknown_value():
     known = candidate(stars=1, license="MIT", last_push="2026-12-01", description="Why?")
     assert terminal.UNKNOWN not in terminal.view(result(known), [], PLAIN)
-    known["monthly_downloads"] = 5
+    known["license"] = "?"
     assert terminal.UNKNOWN in terminal.view(result(known), [], PLAIN)
 
 

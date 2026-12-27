@@ -26,9 +26,9 @@ def _npm_row():
 
 def test_downloads_from_the_search_of_a_registry_are_shown():
     row = _npm_row()
-    assert render.metric(row, "usage") == "20,000/month · ? dependents"
+    assert render.metric(row, "usage") == "20,000/month"
     shown = json_view.build(result(row))["candidates"][0]
-    assert shown["usage"] == "20,000/month · ? dependents" and shown["monthly_downloads"] == 20_000
+    assert shown["usage"] == "20,000/month" and shown["monthly_downloads"] == 20_000
 
 
 def test_a_record_without_downloads_does_not_take_away_known_ones(monkeypatch):

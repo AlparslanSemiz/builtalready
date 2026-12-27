@@ -3,7 +3,8 @@ after the package facts are read, so it sees the final measures (`pipeline` call
 formula's own row leaves when a repository row installs with it (`brew_search.one_row`)."""
 
 import functools
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
@@ -11,7 +12,7 @@ from builtalready.core.failures import Failures, Side
 from builtalready.core.install import brew_search
 from builtalready.core.need import search_terms
 from builtalready.core.result import FIRST_ROWS, Result
-from builtalready.core.selection import use_order
+from builtalready.core.selection import exclusions, use_order
 from builtalready.infra import concurrency, errors
 from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import deps_dev, ecosystems, package_names
@@ -27,10 +28,16 @@ def apply(result: Result, depsdev: bool) -> None:
     of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
-    result["candidates"] = use_order.little_used_last(before, today, language)
+    order = functools.partial(
+        use_order.little_used_last,
+        today=today,
+        language=language,
+        excluded=exclusions.excluded(result),
+    )
+    result["candidates"] = order(before)
     built = package_names.built_from()
     while True:
-        _read_live(result, before, today, language)
+        _read_live(result, before, order)
         if depsdev:
             _facts(result, before)
         joined = brew_search.one_row(result["candidates"], built)
@@ -73,7 +80,9 @@ def _facts(result: Result, before: list[Candidate]) -> None:
     result["unavailable"] |= notes
 
 
-def _read_live(result: Result, before: list[Candidate], today: date, language: str | None) -> None:
+def _read_live(
+    result: Result, before: list[Candidate], order: Callable[[list[Candidate]], list[Candidate]]
+) -> None:
     """A repo row that the order moved into the `FIRST_ROWS` without a live read (it stood after the
     rows `enrich.refresh` reads) is read now: one batched request, only then. One that GitHub
     has not leaves and the order is made again, as the next row moves up."""
@@ -87,7 +96,7 @@ def _read_live(result: Result, before: list[Candidate], today: date, language: s
     ]:
         seen |= {id(row) for row in result["candidates"][:FIRST_ROWS]}
         enrich.refresh(result, names, first=0)
-        result["candidates"] = use_order.little_used_last(result["candidates"], today, language)
+        result["candidates"] = order(result["candidates"])
 
 
 def _newcomers(rows: list[Candidate], earlier: list[Candidate]) -> list[Candidate]:

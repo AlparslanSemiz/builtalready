@@ -91,8 +91,8 @@ def test_missing_github_repository_is_only_counted_other_errors_get_a_line():
     ("monthly", "dependents", "total", "text"),
     [
         (None, None, None, "?"),
-        (None, 2, None, "?/month · 2 dependents"),
-        (1500, None, 9, "1,500/month · ? dependents"),
+        (None, 2, None, "2 dependents"),
+        (1500, None, 9, "1,500/month"),
         (1, 1, None, "1/month · 1 dependent"),
         (None, 0, 263456, "263,456 in total · 0 dependents"),
     ],

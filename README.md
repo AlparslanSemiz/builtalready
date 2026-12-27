@@ -38,10 +38,10 @@ Then decide with facts:
 2. **Improve or adapt it** if it does most of the job: contribute the missing piece, or fork it if the license allows that.
 3. **Write only what is left.** If nothing fits, you know that you looked.
 
-**Why not just ask a model?** For most needs a good model already knows a fitting name: of 128 needs drafted for an exam, only 2
-stumped both models that were asked. What a model cannot know is today's state. builtalready checks that the project exists and is
-the one that was meant, whether it is alive and used, which package really installs it, under which license, and in deep mode it
-backs each condition with a quote from the tool's own text, for you to check. If you only want a famous name, a web search is faster.
+**Why not just ask a model?** Because a model knows names, not today's state. builtalready checks that the project exists and is the
+one that was meant, whether it is alive and used, which package really installs it and under which license. In deep mode it backs
+each condition with a quote from the tool's own text, for you to check. If you only want a famous name, a model or a web search is
+faster.
 
 It searches GitHub, package registries, a local catalog of 1.4 million repositories, about 900 curated lists and, in deep mode,
 the web. It is made for people and for [coding agents](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/agents.md), needs no API key and sends no telemetry of its own.
@@ -54,7 +54,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.23.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.24.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -64,11 +64,11 @@ Only the first line is needed. It installs this release; a newer one is listed u
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To install the signed file with the tested dependency versions instead:
 [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.23.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.24.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.23.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
+0.24.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 
@@ -80,10 +80,6 @@ Each of these makes the results better:
 | [Codex CLI](https://github.com/openai/codex) or [Claude Code](https://claude.com/claude-code), logged in | turns a sentence into good search terms, suggests tools, searches the web, judges candidates |
 | [Antigravity CLI](https://antigravity.google), logged in | suggests terms and tools when both others have reached their limits |
 | `builtalready setup` | finds tools that GitHub's own search misses. The index of curated lists takes another 30 minutes in the same run; you can search meanwhile |
-
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.23.0"`) and
-`builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check,
-and when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 
 builtalready works without any of them and says what is missing, but a login to Codex or Claude makes a clear difference: without a
 model, describe the need in a few keywords rather than in a sentence (see [how good it is](#how-good-is-it)). It never needs an API key and calls no paid service;
@@ -109,8 +105,10 @@ repository itself names this package).
 candidate. `NO_COLOR=1` turns bold and yellow off. `--starred` also looks through your own GitHub stars, `--area game` through
 the curated lists of one area of your [registry](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/registry.md).
 
-A quick search does not check conditions such as "without Docker"; it says so, and `--deep` looks for the proof. A language word
-(`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
+A quick search does not check conditions such as "without Docker"; it says so, warns if a tool's topics or description name what
+you exclude, and puts such a tool behind the others. `--deep` looks for the proof.
+
+A language word (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
 **Deep search** (usually 2-4 minutes; allow 10 on a busy machine), before you build on something:
@@ -124,8 +122,8 @@ Deep mode turns your sentence into a job, conditions and exclusions, searches th
 READMEs and lets a judge check every condition. (On Windows only Codex can search the web; without it the result says so.) A condition counts as met only if it can be quoted from the tool's
 README, its documentation or homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
-heavy prerequisites. `use` can still leave an exclusion open ("without X" that no text mentions); the first line then says
-"NOT PROVEN".
+heavy prerequisites. `use` can still leave an exclusion open ("without X" that no text mentions); the line below the verdict then says
+what to check yourself.
 
 **The right package name.** A package can claim any repository. builtalready asks the repository first (its manifest, the install
 commands in its README) and then checks that the registry points back. This proves that both belong together, not that the
@@ -170,25 +168,19 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 
 ## How good is it?
 
-Measured with sealed exams: questions by someone who had not seen the tool's output, limits written down before the run, most
-of them about lesser-known tools (everybody finds the famous ones). One author wrote each set; the notes do not record
-whether that was a person or a model, and needs worded by a model would favour a tool that asks one.
+Of 45 needs in a full sentence, the right tool was in the first ten for 43. Without a model it was 14 of 45.
 
-| Exam | Right tool in the top 10 | 95 % interval |
-|---|---|---|
-| Quick search, a full sentence (version 0.7.0) | 43 of 45, in the top 3: 40 | 85-99 % |
-| of these, the model itself had named the tool | 35 of 45 | 64-87 % |
-| The same sentences without any model (`--no-model`) | 14 of 45, in the top 3: 8 | 20-46 % |
-| Deep search with conditions (0.2.0), second set after a fix; the first set gave 18 of 20 and missed its limit for the top 3 | 20 of 20; no tool in the top 3 that breaks a condition | 84-100 % |
-| Deep search, obscure tools (0.2.0) | 29 of 40 | 57-84 % |
-| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 | 1-17 % |
+| Sealed exam (questions by someone who had not seen the output) | Result |
+|---|---|
+| Quick search, a full sentence (version 0.7.0) | 43 of 45 in the top 10, 40 in the top 3 |
+| The same sentences without any model (`--no-model`) | 14 of 45 in the top 10 |
+| Deep search with conditions (0.2.0), after a fix | 20 of 20; before it 18 of 20 |
+| Deep search, obscure tools (0.2.0) | 29 of 40 |
+| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
 
-Asked directly for other, lesser-known tools, two models named a fitting one for 30 and for 28 of 30 needs. So a model already
-knows most names. Not measured: builtalready against an agent that searches the web and GitHub by itself. What the search adds is whether the tool is alive and which package installs it. For 60
-well-known projects the right install name is shown for 55, a wrong or partial one for 3, none for 2 (our own list, not a
-sealed exam; before a fix in 0.14.0 it was 50, 10 and 0). The right name came first for 48; lesser-known projects were not measured.
-
-The version is the one that was measured; the sets are sealed, so a number is not measured again for every release.
+These are small sets, not measured again for every release. The model alone had named the right tool in 35 of the 45 needs, and nobody
+has compared builtalready with an agent that searches the web by itself. For 60 well-known projects the right install name is
+shown for 57 (our own list, not a sealed exam).
 
 It does not find everything: new tools that nobody has written about yet are the common misses. It never claims that a tool
 does not exist; the strongest negative answer is "no strong candidate".

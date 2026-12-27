@@ -180,9 +180,9 @@ def _to_verify(
         if states[i] == "unknown" and i not in disputed
     ]
     started = {
-        entry["condition"]: f"its compose file starts it, {entry['quote']}"
+        entry["condition"]: f"{services.place(entry['source'])} starts it, {entry['quote']}"
         for entry in entries
-        if entry["source"] == services.COMPOSE
+        if entry["state"] == "suspect" and entry["quote"].startswith("image: ")
     }
     contested = [f"{texts[i - 1]} ({disputes.NOTE})" for i in sorted(disputed)]
     suspects = [
