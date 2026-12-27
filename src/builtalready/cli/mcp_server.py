@@ -114,7 +114,9 @@ def call(command: Sequence[str]) -> str:
         raise _failure(
             QUERY.sub(
                 "`need`",
-                PREFIX.sub("", LOOK_UP.sub("`find_existing_tools` finds it by name", reason)),
+                PREFIX.sub(
+                    "", LOOK_UP.sub("try `find_existing_tools` with the name of the tool", reason)
+                ),
             )
         ) from None
 

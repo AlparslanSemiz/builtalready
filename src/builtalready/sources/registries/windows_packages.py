@@ -36,9 +36,10 @@ def _needs_one(row: Candidate) -> bool:
 def _proven(commands: list[str], repo: str) -> str:
     """The first command whose record belongs to the repository, else empty."""
     for command in commands[:3]:
-        manager, _, name = command.split(" ", 2)
+        named = windows.NAME.search(command)
+        is_ours = _is_in_winget if command.startswith("winget") else _is_in_scoop
         try:
-            if (_is_in_winget if manager == "winget" else _is_in_scoop)(name, repo):
+            if named and is_ours(named[1], repo):
                 return command
         except errors.ERRORS:
             continue

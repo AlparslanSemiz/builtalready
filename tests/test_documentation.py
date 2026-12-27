@@ -61,8 +61,12 @@ def test_plugin_files_have_the_version_of_the_package():
 def test_the_session_reminder_of_the_plugin_is_the_line_that_the_documentation_recommends():
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
     command = hooks["SessionStart"][0]["hooks"][0]["command"]
-    reminder = command.removeprefix("echo '").removesuffix("'")
-    assert "'" not in reminder  # one quoted argument, no shell syntax
+    # one quoted argument each, no other shell syntax: the reminder, or how to install the command
+    said = re.fullmatch(
+        r"command -v builtalready >/dev/null 2>&1 && echo '([^']+)' \|\| echo '[^']+'", command
+    )
+    assert said is not None
+    reminder = said[1]
     page = (ROOT / "docs/agents.md").read_text(encoding="utf-8")
     assert reminder in " ".join(page.split())
 

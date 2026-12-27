@@ -42,6 +42,8 @@ NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install 
 ELSEWHERE = {"npm", "pypi", "cargo", "nuget"}  # registries that also carry programs for Windows
 UNSIGNED = "; it also names {}: unsigned and little used, so compare it with its README first"
 ON_WINDOWS = sys.platform == "win32"
+OWN_CODE = " (its text shows only how your own code can do it)"
+NAMED_TOO = "; it also names {}: see in its README which one you need"
 OTHERS = 2  # names for "if it does not fit"
 NO_PACKAGE = "no package is proven to be its own: follow its own install instructions"
 LITTLE_USED = (
@@ -143,7 +145,7 @@ def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -
     warned = [text for text in details["verify"] if text not in details["unknown"]]
     open_musts = [text for text in details["unknown"] if text not in open_ones]
     check += [  # "X (the judge reported …)" says it already
-        f"not proven: {text}"
+        f"not proven: {text}{OWN_CODE if text in row.get('own_code', []) else ''}"
         for text in open_musts
         if not any(line.startswith(f"{text} (") for line in warned)
     ]
@@ -271,8 +273,12 @@ def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
         return said
     others = [one for one in packages if one["confirmed_by"] and _is_plain(one)]
     others = [one for one in others if not ownership.is_other_name(one["name"], row["name"])]
-    named = [f"{one['name']} ({one['manager']})" for one in others if one["manager"] in ELSEWHERE]
-    return "", f"{NO_BREW}{UNSIGNED.format(', '.join(named))}" if named else NO_BREW
+    others = [one for one in others if one["manager"] in ELSEWHERE]
+    named = ", ".join(f"{one['name']} ({one['manager']})" for one in others)
+    is_doubtful = any(not one.get("signed") and not one.get("much_used") for one in others)
+    return "", NO_BREW + (UNSIGNED if is_doubtful else NAMED_TOO).format(
+        named
+    ) if named else NO_BREW
 
 
 def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:

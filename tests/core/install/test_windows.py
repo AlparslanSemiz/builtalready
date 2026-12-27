@@ -10,6 +10,8 @@ from builtalready.sources import remote_search
 from builtalready.sources.registries import windows_packages
 from tests import factories
 
+LYCHEE = "winget install --id lycheeverse.lychee -e --source winget"
+BAT_COMMAND = "winget install --id sharkdp.bat -e --source winget"
 BAT = "https://github.com/sharkdp/bat/releases/download/v1/bat.zip"
 
 
@@ -19,9 +21,9 @@ BAT = "https://github.com/sharkdp/bat/releases/download/v1/bat.zip"
         (
             "scoop install lychee\n\nwinget install --id lycheeverse.lychee",
             "lycheeverse/lychee",
-            ["winget install lycheeverse.lychee", "scoop install lychee"],
+            [LYCHEE, "scoop install main/lychee"],
         ),
-        ("| Scoop | `scoop install zoxide` |", "ajeetdsouza/zoxide", ["scoop install zoxide"]),
+        ("| Scoop | `scoop install zoxide` |", "ajeetdsouza/zoxide", ["scoop install main/zoxide"]),
         ("First `winget install Git.Git`.", "o/tool", []),  # what it needs
         ("$ choco install ripgrep", "BurntSushi/ripgrep", []),  # no record that proves it
         ("Do not use `scoop install widget`, it is not ours.", "acme/widget", []),
@@ -64,11 +66,11 @@ def test_only_a_proven_command_reaches_the_row(monkeypatch):
     def row(command):
         return factories.candidate("sharkdp/bat", packages=brew, windows_said=[command])
 
-    proven, unknown = row("winget install sharkdp.bat"), row("scoop install bat")
+    proven, unknown = row(BAT_COMMAND), row("scoop install main/bat")
     monkeypatch.setattr(brief, "ON_WINDOWS", False)
     windows_packages.add([proven])
     assert "windows_command" not in proven
     monkeypatch.setattr(brief, "ON_WINDOWS", True)
     windows_packages.add([proven, unknown])
-    assert proven["windows_command"] == "winget install sharkdp.bat"
+    assert proven["windows_command"] == BAT_COMMAND
     assert "windows_command" not in unknown

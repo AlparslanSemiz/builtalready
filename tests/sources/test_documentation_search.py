@@ -45,7 +45,10 @@ def test_the_current_page_of_the_documentation_is_added(github):
     texts = {"o/a": "Intro."}
     documentation_search.add(texts, {"o/a": "Has SSO."}, ["supports OIDC"])
     assert texts == {"o/a": "Intro.\n\nOnly OIDC providers."}
-    assert asked == ['repo:o/a "OIDC" extension:md', "repos/o/a/contents/docs/docs/a%20b.md"]
+    assert asked == [
+        f'repo:o/a "OIDC" {documentation_search.PAGES}',
+        "repos/o/a/contents/docs/docs/a%20b.md",
+    ]
 
 
 def test_nothing_is_asked_when_the_readme_names_it_and_the_number_of_searches_is_limited(github):

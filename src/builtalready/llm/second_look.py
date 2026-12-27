@@ -130,6 +130,7 @@ def _take_answer(
         | {asked.numbers[i - 1] for i in disputed}
     )
     labels[name] = judging.label(asked.every, mine, original["disputed"])
+    original["own_code"] = proof.own_code(candidate, asked.conditions, item["checks"], fresh)
     why = cut(item["why"], verdict.WHY_MAX)
     original["judge"] = open_points.row_note(labels[name][0], asked.every, mine, why)
     original["full_readme"] = candidate.get("full_readme", False)

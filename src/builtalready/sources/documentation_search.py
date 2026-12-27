@@ -19,6 +19,7 @@ SEARCHES = 6  # at most, per deep search
 PAGE_MAX = 200_000  # characters of one page
 CAPITALS = re.compile(r"[A-Z0-9].*[A-Z]|[A-Z].*[0-9]")
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*[A-Za-z0-9+#]")
+PAGES = "extension:md extension:rst extension:mdx extension:adoc"  # any of them
 FOLDER = re.compile(r"(?i)^(?:[^/]+/){0,2}(?:docs?|documentation|website|wiki|manual)/")
 OLD = re.compile(r"(?i)version|release|changelog|news|blog|/i18n/|translat")
 
@@ -53,7 +54,7 @@ def add(texts: dict[str, str], readmes: dict[str, str], conditions: Sequence[str
 def _page(repo: str, name: str) -> str:
     """The best documentation page of the repository with this name in it; empty if there is none
     or GitHub did not answer (the condition then stays unproven)."""
-    query = {"q": f'repo:{repo} "{name}" extension:md', "per_page": 20}
+    query = {"q": f'repo:{repo} "{name}" {PAGES}', "per_page": 20}
     try:
         found = read_json(remote_search.read_github("search/code", query))["items"]
         paths = [str(entry["path"]) for entry in found]

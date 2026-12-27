@@ -115,6 +115,7 @@ def _conditions(result: Result) -> list[str]:
     quotes |= {
         text: github_facts.dependency_note(text, row) for text in details["exclusions_unknown"]
     }
+    quotes |= dict.fromkeys(row.get("own_code", []), brief.OWN_CODE)
     own = {entry["condition"] for entry in evidence if entry["kind"] == "job"}
     unknown = [*details["exclusions_unknown"], *details["unknown"]]
     rows = ["", "Conditions, by its own text:"]

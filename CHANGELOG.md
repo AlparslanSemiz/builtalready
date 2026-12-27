@@ -5,6 +5,30 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-27
+
+In short: `private` words are found wherever they stand, documentation in `.rst` is read, and "you can build it with this" no longer counts as "it does this".
+
+### Security
+- A `private` word in a condition of your own configuration file, or written with letters outside ASCII in `--spec-json`, stops the search too. 0.40.0 sent such a search.
+- The Windows commands name the exact package and the list that was read: `winget install --id X -e --source winget`, `scoop install main/X`.
+
+### Added
+- `builtalready check zod`: a well-known name alone is enough if only one repository has it; the output says which one was read.
+- The names that a model suggests are looked up on PyPI also if the need names no language (drafthorse).
+- An open exclusion such as "requires MongoDB" says which databases the text names instead.
+- Descriptions for the fields of `judge` and `details` in the JSON schema.
+
+### Changed
+- Deep search and `check`: a condition for which the text only shows what your own code can do stays open and says so (stamina and the `Retry-After` header).
+- In a terminal: web candidates that already stand in the list are left out, and the numbers at the end are shorter; `--table` has all of them.
+- The session reminder of the plugin says how to install the command if it is missing.
+
+### Fixed
+- The documentation search read only `.md` files; now `.rst`, `.mdx` and `.adoc` too (urllib3).
+- "Its authors deprecated the package" stood beside a package of which only the older release is deprecated (node-zugferd); now the release that they name is shown.
+- "Unsigned and little used" was said of packages that are signed or much used.
+
 ## [0.40.0] - 2026-12-27
 
 In short: a Windows command only with proof, words that never leave your computer, and exclusions that are read from the README.
@@ -1429,7 +1453,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...v0.38.0

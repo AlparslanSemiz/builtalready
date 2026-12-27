@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Before you write code for a general ability (one that other projects need too), or plan a project or feature, use the builtalready skill first, even if you already know a library or could write it quickly. Not for fixes, renaming, or logic that only this project has.'"
+            "command": "command -v builtalready >/dev/null 2>&1 && echo 'Before you write code for a general ability (one that other projects need too), or plan a project or feature, use the builtalready skill first, even if you already know a library or could write it quickly. Not for fixes, renaming, or logic that only this project has.' || echo 'The builtalready plugin is on, but its command is not installed (or not on the PATH), so its skill cannot search. Tell the user once: https://github.com/AlparslanSemiz/builtalready#install'"
           }
         ]
       }

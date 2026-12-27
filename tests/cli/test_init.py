@@ -210,4 +210,4 @@ def test_the_matcher_of_a_hook_is_written_too(tmp_path, capsys):
     assert "Explore" in group["matcher"]
     printed = group["hooks"][0]["command"].removeprefix("echo '").removesuffix("'")
     text = json.loads(printed)["hookSpecificOutput"]["additionalContext"]
-    assert _session() == f"echo '{text}'"  # the same words for the main agent and its subagents
+    assert f" echo '{text}' " in _session()  # the same words for the main agent and its subagents

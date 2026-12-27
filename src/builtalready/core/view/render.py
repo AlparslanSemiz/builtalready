@@ -211,7 +211,11 @@ def excluded_line(result: Result) -> str:
     """Return what was read as excluded: a tool that is missing for this reason was not missed."""
     names = sorted(exclusions.excluded(result))
     kept = [name for name in names if name in result.get("still_searched", [])]
-    still = f" (still a search word, as no tool is known by it: {', '.join(kept)})" if kept else ""
+    still = (
+        f" (still a search word, as it is not recognized as the name of a tool: {', '.join(kept)})"
+        if kept
+        else ""
+    )
     return f"Read as excluded: {sanitize(', '.join(names) + still)}" if names else ""
 
 

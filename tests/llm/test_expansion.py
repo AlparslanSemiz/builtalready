@@ -12,12 +12,17 @@ import pytest
 from builtalready.cli import find
 from builtalready.core.failures import Side
 from builtalready.infra import paths
-from builtalready.llm import calls, expansion, need_spec
+from builtalready.llm import calls, expansion, named, need_spec
 from builtalready.search import one_query, pipeline
 from tests import factories
 from tests.fake_web import NOTHING
 from tests.llm.helpers import SENTENCE, SUGGESTION, candidate, counting, result
 from tests.platforms import POSIX_MODES
+
+
+@pytest.fixture(autouse=True)
+def _nothing_on_pypi(monkeypatch):
+    monkeypatch.setattr(named.deps_dev, "latest", lambda *_: {})
 
 
 def test_cached_suggestion_is_not_asked_again_and_off_asks_nothing(with_model, monkeypatch):

@@ -53,7 +53,9 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
         "package is its own, and with conditions what its own text proves (a model reads it: your "
         "conditions and the README go to Codex or Claude). It compares nothing.",
     )
-    parser.add_argument("name", help="the repository on GitHub, owner/name")
+    parser.add_argument(
+        "name", help="the repository on GitHub, owner/name; a well-known name alone works too"
+    )
     parser.add_argument("--must", action="append", metavar="TEXT", help="a condition (repeatable)")
     parser.add_argument(
         "--must-not", action="append", metavar="TEXT", help="what rules it out (repeatable)"
@@ -65,6 +67,9 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     config.refuse_private([args.name, *(args.must or []), *(args.must_not or [])])
     args.name = args.name.removeprefix("https://github.com/").strip("/")
+    if "/" not in args.name and len(known := _repos_called(args.name)) == 1:
+        print(f"builtalready check: {args.name} is read as {known[0]}", file=sys.stderr)
+        args.name = known[0]
     if not is_repo(args.name):
         parser.error(
             f"give the repository as owner/name, for example: sharkdp/bat{_known(args.name)}"
@@ -72,13 +77,17 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     return args
 
 
-def _known(name: str) -> str:
-    """The well-known repositories of that name in the local catalog, as a hint."""
+def _repos_called(name: str) -> list[str]:
+    """The well-known repositories of that name in the local catalog."""
     try:
         found = catalog_names.resolve_names([name.rsplit("/", 1)[-1]], fresh=False)
     except errors.ERRORS:
-        found = []
-    names = [str(row["name"]) for row in found[:3]]
+        return []
+    return [str(row["name"]) for row in found[:3]]
+
+
+def _known(name: str) -> str:
+    names = _repos_called(name)
     said = f"; did you mean {' or '.join(names)}?" if names else ""
     return f"{said}; to look a name up: builtalready {name}"
 

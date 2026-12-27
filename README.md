@@ -56,20 +56,21 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.40.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.41.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
 ```
 
-Only the first line is needed; without `setup` a search is slower and finds less. builtalready is not on PyPI yet: a package with this
+No uv yet? macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`; Windows: `winget install --id=astral-sh.uv -e`.
+Only the first line above is needed; without `setup` a search is slower and finds less. builtalready is not on PyPI yet: a package with this
 name there is not ours.
 
 - **Checked, not only installed:** the signed file with the tested dependency versions, four commands in
   [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md); right for a team
-- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.40.0 builtalready "…"`
+- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.41.0 builtalready "…"`
 - **Update:** run the first line again with the number of the newest [release](https://github.com/AlparslanSemiz/builtalready/releases), and in
-  Claude Code `claude plugin update builtalready@builtalready`. Use 0.40.0 or later: earlier versions have
+  Claude Code `claude plugin update builtalready@builtalready`. Use 0.41.0 or later: earlier versions have
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently
@@ -97,8 +98,8 @@ builtalready "csv diff viewer for the terminal"
 builtalready "csv diff viewer for the terminal" --json
 ```
 
-Quotes are optional for a plain need of several words. A model helps with two or more search terms; one term (`tmux`, but
-also "retry library for python", where only "retry" says something) is a name search, and the result says so. In a terminal you get the first 10 candidates as a list. The headings
+Say what the tool should do in at least two specific words ("retry http requests", not only "retry"): then a model helps with the
+search. A single word is looked up as a name. In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
 ("3 lists"), whether Debian describes it, and the package to install ("confirmed": the
@@ -138,7 +139,21 @@ Deep mode turns your sentence into a job, conditions and exclusions, searches th
 READMEs and lets a judge check every condition. (On Windows only Codex can search the web; without it the result says so.) A condition counts as met only if it can be quoted from the tool's
 README, its documentation or homepage or a curated list, or read from GitHub's own fields. The verdict is one of `use`, `verify`, `partial`,
 `no-strong-candidate` or `inconclusive`, with the risks of the first candidate: known vulnerabilities, no license, archived,
-heavy prerequisites. `use` can still leave an exclusion open ("without X" that no text mentions); the line below the verdict then says
+heavy prerequisites. For one tool (`check`) it looks like this (shortened):
+
+```console
+$ builtalready check jsvine/pdfplumber --must "extracts tables from PDFs"
+jsvine/pdfplumber  https://github.com/jsvine/pdfplumber
+In short: active, well known or much used, no warnings
+license    MIT
+last push  2026-11-21
+use        76M downloads/month · 52k dependents · 1 list
+packages   pdfplumber (pypi, its README, unsigned)
+- met: extracts tables from PDFs: "Higher-level, customizable methods for extracting text and tables." (readme)
+install:   pip install pdfplumber
+```
+
+`use` can still leave an exclusion open ("without X" that no text mentions); the line below the verdict then says
 what to check yourself.
 
 **The right package name.** A package can claim any repository. builtalready asks the repository first (its manifest, the install
