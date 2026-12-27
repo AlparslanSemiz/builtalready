@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from builtalready.core.candidate_rows import empty_candidate
-from builtalready.core.judgment import evidence, judging, proof, verdict
+from builtalready.core.judgment import evidence, github_facts, judging, proof, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Evidence, EvidenceState
 from builtalready.core.view import render
@@ -184,3 +184,21 @@ def test_a_heading_for_a_way_without_docker_proves_the_exclusion():
     (entry,) = proof.of(tool, conditions, [], states)
     assert (entry["quote"], entry["source"]) == ("Non-Docker", "readme")
     assert judging.proven(factories.candidate("o/a"), conditions, [])[2] == "unknown"
+
+
+def test_an_example_of_the_readers_own_code_is_not_the_tools_ability():
+    """stamina: "honours Retry-After" was met by an example in which the caller reads the header."""
+    row = factories.candidate("o/a", judge_readme="Return the wait time from your own hook.")
+    condition = {"kind": "must", "text": "honours Retry-After", "origin": "stated"}
+    said = {"c": 1, "s": "unknown", "q": "wait time from your own hook"}
+    assert proof.own_code(row, [condition], [said], {1: "unknown"}) == ["honours Retry-After"]
+    assert proof.own_code(row, [condition], [said | {"q": ""}], {1: "unknown"}) == []
+    assert proof.own_code(row, [condition], [said | {"q": "not in it"}], {1: "unknown"}) == []
+
+
+def test_an_open_exclusion_names_the_databases_of_the_text():
+    row = {"judge_readme": "Needs MySQL 8, PostgreSQL 12 or MSSQL."}
+    note = github_facts.dependency_note("not: requires MongoDB", row)
+    assert note == " (its text names PostgreSQL, MySQL, MSSQL)"
+    assert github_facts.dependency_note("not: requires Java", row) == ""
+    assert github_facts.dependency_note("not: requires MySQL", row) == ""

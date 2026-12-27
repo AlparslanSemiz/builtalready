@@ -372,13 +372,14 @@
       "description": "missing when no judge was asked for. Without a verdict only `verdict` (null) and `reason` (text) are there; `labels` only with `--all`",
       "required": ["verdict", "reason"],
       "properties": {
-        "verdict": {"enum": ["use", "verify", "partial", "no-strong-candidate", "inconclusive", null]},
+        "verdict": {"description": "use: every stated requirement is proven; verify: likely, check the open points first; partial: only a part is done; no-strong-candidate: nothing fits; inconclusive: too much could not be read; null: no judge answered", "enum": ["use", "verify", "partial", "no-strong-candidate", "inconclusive", null]},
         "reason": {
           "anyOf": [{"type": "string"}, {"$ref": "#/$defs/texts"}],
           "description": "text: why there is no verdict; list: why it is inconclusive (empty otherwise)"
         },
         "incomplete": {"$ref": "#/$defs/texts", "description": "why coverage is broken"},
         "counts": {
+          "description": "candidates per label",
           "type": "object",
           "propertyNames": {"$ref": "#/$defs/label"},
           "additionalProperties": {"$ref": "#/$defs/count"}
@@ -389,6 +390,7 @@
           "description": "candidate name: label"
         },
         "coverage": {
+          "description": "how much was judged",
           "type": "object",
           "required": ["sources", "candidate", "pool", "judged", "conditions", "unproven", "unproven_names", "not_judged"],
           "properties": {
@@ -402,14 +404,14 @@
             "not_judged": {"$ref": "#/$defs/count"}
           }
         },
-        "details": {"$ref": "#/$defs/details"},
-        "notes": {"$ref": "#/$defs/texts"},
-        "adapter": {"type": "string"},
-        "over_budget": {"$ref": "#/$defs/count"},
-        "fit_with_open_exclusion": {"$ref": "#/$defs/count"},
-        "fit_unfinished": {"$ref": "#/$defs/count"},
-        "fit_with_open_assumption": {"$ref": "#/$defs/count"},
-        "all_proven": {"$ref": "#/$defs/texts"}
+        "details": {"description": "the first judged candidate", "$ref": "#/$defs/details"},
+        "notes": {"description": "about the second look", "$ref": "#/$defs/texts"},
+        "adapter": {"description": "the model family that judged", "type": "string"},
+        "over_budget": {"description": "GitHub searches skipped by the budget", "$ref": "#/$defs/count"},
+        "fit_with_open_exclusion": {"description": "fitting tools whose text says nothing about an exclusion", "$ref": "#/$defs/count"},
+        "fit_unfinished": {"description": "fitting tools that call themselves alpha, beta or not ready for production", "$ref": "#/$defs/count"},
+        "fit_with_open_assumption": {"description": "fitting tools without proof of what the model read into the need", "$ref": "#/$defs/count"},
+        "all_proven": {"description": "up to 3 tools with every stated condition proven", "$ref": "#/$defs/texts"}
       },
       "if": {"properties": {"verdict": {"type": "string"}}},
       "then": {
@@ -423,15 +425,15 @@
       "description": "the first judged candidate; missing when none was judged",
       "required": ["candidate", "proven", "unknown", "violated", "verify", "exclusions_unknown", "full_readme"],
       "properties": {
-        "candidate": {"type": "string"},
-        "proven": {"$ref": "#/$defs/texts"},
-        "unknown": {"$ref": "#/$defs/texts"},
-        "violated": {"$ref": "#/$defs/texts"},
-        "verify": {"$ref": "#/$defs/texts"},
-        "exclusions_unknown": {"$ref": "#/$defs/texts"},
-        "full_readme": {"type": "boolean"},
-        "risks": {"$ref": "#/$defs/texts"},
-        "fit_but_neglected": {"$ref": "#/$defs/texts"}
+        "candidate": {"description": "name of the first judged candidate", "type": "string"},
+        "proven": {"description": "conditions that a quote or a field of GitHub proves", "$ref": "#/$defs/texts"},
+        "unknown": {"description": "conditions that nothing proves or breaks", "$ref": "#/$defs/texts"},
+        "violated": {"description": "conditions that a quote shows broken", "$ref": "#/$defs/texts"},
+        "verify": {"description": "what to check yourself before you take it", "$ref": "#/$defs/texts"},
+        "exclusions_unknown": {"description": "exclusions (\"not: …\") that its text says nothing about", "$ref": "#/$defs/texts"},
+        "full_readme": {"description": "whether the judge read the whole README and the documentation, not only the start", "type": "boolean"},
+        "risks": {"description": "known vulnerabilities, a missing license, archived, heavy prerequisites and the like", "$ref": "#/$defs/texts"},
+        "fit_but_neglected": {"description": "tools that fit but that hardly anybody uses or maintains", "$ref": "#/$defs/texts"}
       }
     },
     "defaults": {

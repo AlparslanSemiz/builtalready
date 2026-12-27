@@ -131,6 +131,8 @@ def _found_out(candidate: Candidate) -> list[str]:
         "its model weights have a license of their own": "weights_license",
     }
     found = [note for note, field in notes.items() if by_name(candidate).get(field)]
+    if newer := candidate.get("newer_version"):
+        found.append(f"the release that an installer takes is deprecated: its authors name {newer}")
     if candidate.get("odd_license") and candidate["license"].endswith(github_facts.PACKAGE_RECORD):
         found.append(
             ODD_LICENSE

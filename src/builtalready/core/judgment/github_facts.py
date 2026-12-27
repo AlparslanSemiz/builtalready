@@ -321,8 +321,26 @@ def _depends_on(text: str, candidate: Mapping[str, Any]) -> bool | None:
 def dependency_note(condition: str, candidate: Mapping[str, Any]) -> str:
     """What the registry says about an exclusion that the text leaves open. It is no proof: a
     program can be needed without being a package."""
-    is_absent = _depends_on(condition.removeprefix("not: "), candidate) is False
-    return " (its package does not install it)" if is_absent else ""
+    text = condition.removeprefix("not: ")
+    notes = ["its package does not install it"] if _depends_on(text, candidate) is False else []
+    if others := _other_databases(text, candidate):
+        notes.append(f"its text names {', '.join(others)}")
+    return f" ({'; '.join(notes)})" if notes else ""
+
+
+DATABASES = {
+    "postgres": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "sqlite": "SQLite",
+    "mongo": "MongoDB", "mssql": "MSSQL", "redis": "Redis",
+}  # fmt: skip
+
+
+def _other_databases(condition: str, candidate: Mapping[str, Any]) -> list[str]:
+    """The databases that the text names if the exclusion is about another one, which it does not
+    name: "MySQL, PostgreSQL" beside "requires MongoDB" (LimeSurvey)."""
+    read = " ".join(str(candidate.get(field) or "") for field in ("judge_readme", "docs"))
+    found = [name for word, name in DATABASES.items() if re.search(rf"\b{word}", read, re.I)]
+    asked = [name for word, name in DATABASES.items() if re.search(rf"\b{word}", condition, re.I)]
+    return [] if not asked or set(asked) & set(found) or asked == ["Redis"] else found
 
 
 def written_state(text: str, language: str) -> State | None:

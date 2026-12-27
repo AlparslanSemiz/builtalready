@@ -56,11 +56,11 @@ def unmatched(names: Sequence[str]) -> list[str]:
 
 def check(names: Sequence[str], language: str | None = None) -> Checked:
     """Live check of the unmatched `owner/name` guesses, and of the repositories that npm records
-    for the guesses that are scoped packages, or PyPI for bare names in a Python need; a failure
-    checks nothing."""
+    for the guesses that are scoped packages, or PyPI for bare names if the need asks for Python or
+    for no language; a failure checks nothing."""
     try:
         packages = _npm_repositories(names)
-        if (language or "").casefold() == "python":
+        if (language or "python").casefold() == "python":  # drafthorse, for a need without one
             packages |= _python_repositories(names)
         wanted = [*unmatched(names), *(found.name for found in packages.values())]
         checked = live_names.check(wanted) if wanted else live_names.NONE

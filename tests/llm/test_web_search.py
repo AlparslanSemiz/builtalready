@@ -81,7 +81,7 @@ def test_claude_gets_only_web_tools_and_codex_runs_search_read_only(monkeypatch)
 
     monkeypatch.setattr(claude_cli, "execute", run_claude)
     monkeypatch.setattr(launcher, "select_wrapper", lambda *_, **__: None)  # no sandbox
-    with pytest.raises(web_search.WebUnavailable, match="sandbox off"):  # model is not called
+    with pytest.raises(web_search.WebUnavailable, match="without a sandbox"):  # model is not called
         web_search._claude("need", 5)
     assert commands == []
     selected = []

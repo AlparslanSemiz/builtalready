@@ -277,7 +277,10 @@ def _advice() -> str:
     if any(not paths.FILES[name].path().exists() for name in needed):
         return "to do: build the missing files with `builtalready setup`"
     more = "" if embeddings.is_enabled() else "; optional: `setup --embeddings` (search by meaning)"
-    return f"nothing to do: every file that a search needs is there{more}"
+    return (
+        "nothing to do: every file that a search needs is there; `setup` fetches newer data (once "
+        f"a month is enough){more}"
+    )
 
 
 def _print_status(

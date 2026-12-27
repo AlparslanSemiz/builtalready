@@ -133,6 +133,7 @@ def judge_all(
         candidate["disputed"] = proof.disputed(candidate, conditions, checks, proven)
         labels[name] = judging.label(conditions, proven, candidate["disputed"])
         candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
+        candidate["own_code"] = proof.own_code(candidate, conditions, checks, proven)
         why = cut(item["why"], WHY_MAX)
         candidate["judge"] = open_points.row_note(labels[name][0], conditions, proven, why)
     return Judgment(labels, states)

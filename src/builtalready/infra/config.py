@@ -146,6 +146,6 @@ def refuse_private(texts: list[str]) -> None:
     loaded = load()
     if loaded and (word := defaults.private_word(loaded.values, texts)):
         errors.stop(
-            f"nothing was sent: the text contains {sanitize(word)!r}, which your configuration "
-            "marks as private; say it without this word"
+            "nothing was sent: the need or a condition (of the call or your configuration file) "
+            f"contains {sanitize(word)!r}, which your configuration marks as private"
         )

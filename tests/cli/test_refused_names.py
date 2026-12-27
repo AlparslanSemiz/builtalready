@@ -58,3 +58,28 @@ def test_a_private_word_stops_the_run_before_anything_is_sent(command, web, tmp_
         run([*words, "a viewer like our acmevault one"])
     assert stopped.value.code == 2
     assert web.requests == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "call", "word"),
+    [
+        ('must_not = ["talks to acme vault"]', ["log viewer", "--deep"], "Acme-Vault"),
+        ("", ["--spec-json", "spec.json"], "Şirket"),
+    ],
+)
+def test_a_private_word_is_found_wherever_it_comes_from(request, condition, call, word):
+    """In a condition of the user's own file, and in a file of the caller."""
+    folder, patch = (request.getfixturevalue(name) for name in ("tmp_path", "monkeypatch"))
+    web, screen = (request.getfixturevalue(name) for name in ("web", "capsys"))
+    file = folder / "config.toml"
+    words = f'private = ["Acme-Vault", "Şirket"]\n{condition}\n'
+    file.write_text(words, encoding="utf-8")
+    spec = '{"job": "log viewer", "must": ["reads Şirket logs"]}'
+    (folder / "spec.json").write_text(spec, encoding="utf-8")
+    patch.setenv("BUILTALREADY_CONFIG", str(file))
+    patch.chdir(folder)
+    with pytest.raises(SystemExit) as stopped:
+        find.main(call)
+    said = screen.readouterr().err
+    assert stopped.value.code == 2 and "marks as private" in said and word in said
+    assert web.requests == []

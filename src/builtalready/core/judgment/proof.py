@@ -67,6 +67,24 @@ def of(
     return entries
 
 
+def own_code(
+    candidate: Candidate,
+    conditions: list[Condition],
+    checks: list[dict[str, Any]],
+    states: States,
+) -> list[str]:
+    """The open requirements for which the text shows only what the reader's own code can do: the
+    judge says "unknown" with a quote, and the quote stands in the text."""
+    data = judging.candidate_data(candidate)
+    return [
+        shown(condition)
+        for i, condition in enumerate(conditions, 1)
+        if condition["kind"] == "must"
+        and states[i] == "unknown"
+        and _source([c["q"] for c in checks if (c["c"], c["s"]) == (i, "unknown") and c["q"]], data)
+    ]
+
+
 def _kind(condition: Condition) -> EvidenceKind:
     return cast("EvidenceKind", condition["kind"])
 

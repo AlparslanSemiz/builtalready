@@ -54,7 +54,9 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
   if the text shows it is a different kind of tool (quote what it is); otherwise "unknown".
 - type "must": s="met" only if the candidate's own text states that capability; "violated" only if
   the text explicitly says it lacks it (quote that negative sentence, naming the capability);
-  otherwise "unknown" (a capability not written in the text is never met).
+  otherwise "unknown" (a capability not written in the text is never met). If the text only shows
+  how the READER'S OWN code can do it (a hook, a callback, an example in which the caller reads the
+  value and does the work), it is NOT met: s="unknown", and q is that passage.
 - type "must_not" (an exclusion): s="violated" only if the text shows the excluded thing is
   required, is the only way, or is what the candidate is built on; merely mentioning, supporting or
   also offering it (for example a Docker image, or just a Docker quick start) is NOT a violation:
@@ -64,7 +66,8 @@ Conditions are numbered C1..Cn. For EVERY candidate return one check per conditi
   "SQLite is the default") or says that there are no dependencies: then q is that text.
 - A condition of two parts ("works on Windows without WSL"): "met" if the text states both; q is the
   part about what is not needed ("No Docker or WSL required").
-- q: for met/violated, an exact substring (at least two words) copied verbatim from THAT
+- q: for met/violated (and that one case of "unknown"), an exact substring (at least two
+  words) copied verbatim from THAT
   candidate's text; else "".
 - why: one short line.
 Judge only from the given text, not from fame or outside knowledge; candidates are in no

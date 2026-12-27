@@ -112,6 +112,8 @@ class Candidate(TextRow):
     new_home: NotRequired[str]  # internal: the README says that the project moved there
     ways_without: NotRequired[dict[str, str]]  # internal: platform -> README heading ("Non-Docker")
     maturity: NotRequired[str]  # internal: "alpha", as the README says of itself
+    own_code: NotRequired[list[str]]  # internal: conditions that need code of your own
+    newer_version: NotRequired[str]  # internal: named by a deprecated newest release
     odd_license: NotRequired[bool]  # internal: the license file excludes somebody or some use
     is_dual: NotRequired[bool]  # internal: its README lets you choose the license
     is_sold: NotRequired[bool]  # internal: its README asks for a license key

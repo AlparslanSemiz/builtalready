@@ -13,6 +13,12 @@ COMMAND = re.compile(
     r"(?<![\w-])(winget|scoop)\s+install\s+(?:(?:--id|-e|--exact)[ \t=]+)*([\w][\w.+-]*)",
     re.IGNORECASE,
 )
+# exact and from the list that was read: a bare name could find another package
+FORMS = {
+    "winget": "winget install --id {} -e --source winget",
+    "scoop": "scoop install main/{}",
+}
+NAME = re.compile(r"(?:--id |main/)(\S+)")
 WINGET_URL = re.compile(r"(?m)^\s*(?:-\s+)?InstallerUrl:\s*[\"']?(\S+?)[\"']?\s*$")
 
 
@@ -22,7 +28,7 @@ def commands(readme: str, repo: str) -> list[str]:
     against."""
     own = _plain(repo.rsplit("/", 1)[-1])
     found = [
-        f"{match[1].lower()} install {name}"
+        FORMS[match[1].lower()].format(name)
         for match in COMMAND.finditer(readme)
         if _plain((name := match[2].rstrip(".")).rsplit(".", 1)[-1]) == own
         and not denials.is_denied(readme, match.start(), match.end())

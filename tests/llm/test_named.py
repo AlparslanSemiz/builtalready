@@ -24,6 +24,11 @@ NEED = "I need a web server that gets TLS certificates on its own"
 FORBIDDEN = "FORBIDDEN"  # a node value: null with a FORBIDDEN error
 
 
+@pytest.fixture(autouse=True)
+def _nothing_on_pypi(monkeypatch):
+    monkeypatch.setattr(named.deps_dev, "latest", lambda *_: {})
+
+
 def node(name, parent=None, stars=300, pushed=RECENT):
     """A GraphQL repository node; with `parent` a fork."""
     return {"nameWithOwner": name, "url": f"https://github.com/{name}", "description": "web server",
@@ -282,5 +287,6 @@ def test_a_python_package_leads_to_its_repository(graphql, monkeypatch):
     monkeypatch.setattr(named.deps_dev, "latest", lambda *_: {"relatedProjects": [project]})
     with disk_cache.run_scope():
         checked = named.check(["patch-ng"], "python")
-        assert named.check(["patch-ng"]) == named.live_names.NONE
+        assert named.check(["patch-ng"], "rust") == named.live_names.NONE
+        assert list(named.check(["patch-ng"]).admitted) == list(checked.admitted)
     assert names(named.resolve(["patch-ng"], [], False, checked)) == ["conan-io/python-patch-ng"]

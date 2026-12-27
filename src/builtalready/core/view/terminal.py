@@ -14,7 +14,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.install import ownership
-from builtalready.core.judgment.summary import coverage_line, eliminated_line, summary_lines
+from builtalready.core.judgment.summary import eliminated_line, summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
@@ -271,9 +271,17 @@ def _again(result: Result, shown: int) -> str:
     return f"Start here: {found['name']}{command}" if found else ""
 
 
-def _web(web: Web, width: int) -> list[str]:
+def _web(result: Result, web: Web, width: int) -> list[str]:
     title = f"Candidates from the web ({sanitize(web['note'])})"
-    candidates = web.get("candidates")
+    listed_above = {item["url"].rstrip("/").lower() for item in result["candidates"]}
+    found = web.get("candidates") or []
+    candidates = [
+        item
+        for item in found
+        if not {url.rstrip("/").lower() for url in item["urls"]} & listed_above
+    ]
+    if found and not candidates:
+        return ["", *_wrap(f"{title}: all of them stand in the list above", width)]
     if not candidates:
         return ["", *_wrap(f"{title}: no verified candidate", width)]
     rows = ["", *_wrap(f"{title}, the model's words (unverified):", width)]
@@ -299,21 +307,33 @@ def _below(result: Result, shown: int, width: int, everything: bool) -> list[str
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
     if everything and (names := render.unresolved(result)):  # nothing to act on for most
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
-    rows += _web(result["web"], width) if "web" in result else []
+    rows += _web(result, result["web"], width) if "web" in result else []
     families = result.get("models")  # one line, so that nobody misses that a model took part
     # "off" stands above the list already
     is_off = (state := result.get("model_state")) is not None and state.outcome == "off"
     is_known = model_answered(result) or render.not_asked_line(result) or is_off
     lines = [
-        *render.unavailable_lines(result),
+        *(
+            OUT_OF_TIME if row.startswith(IMAGES) else row
+            for row in render.unavailable_lines(result)
+        ),
         eliminated_line(result) if "judge" in result else "",
-        coverage_line(result["judge"]) if "judge" in result else "",
+        _judged(result),
         "" if is_known else result.get("model"),
         plain(render.readers_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
 
+def _judged(result: Result) -> str:
+    """How many were judged; the table has the other numbers and notes."""
+    if not (cover := (result.get("judge") or {}).get("coverage")):
+        return ""
+    return f"Judged {cover['judged']} of {cover['candidate']} candidates (numbers: --table)."
+
+
+IMAGES = "Unavailable: images/time "
+OUT_OF_TIME = "Not looked at, to save time: container images of some tools (--table)"
 DATA = "Data: OSSInsight, ecosyste.ms, Stack Exchange, tldr-pages, Debian, GitHub (see --table)"
 UNCONFIRMED = (
     "NOT confirmed: no proof found that this package belongs to the repository (often its registry "

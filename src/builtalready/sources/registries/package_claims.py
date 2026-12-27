@@ -347,6 +347,11 @@ def add_advisories(candidate: Candidate, record: dict[str, Any]) -> None:
     candidate["advisories_of"] = " and ".join(name for name in places if name)
 
 
+UPGRADE = re.compile(
+    r"\bth(?:is|at) version\b.{0,60}\b(?:upgrade|update) to v?(\d+\.[\w.-]*\w)", re.I | re.S
+)
+
+
 def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     """Ids of the known vulnerabilities in this version (deps.dev, from OSV), whether the registry
     has retired the version or discontinued the package (`status`), and its license."""
@@ -359,4 +364,8 @@ def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     if status := record.get("status"):
         candidate["package_status"] = status
     elif record.get("isDeprecated"):  # npm `request`: "has been deprecated"
-        candidate["package_status"] = "withdrawn"
+        # node-zugferd: "This version has been deprecated. Please upgrade to 1.0.0-beta.1"
+        if newer := UPGRADE.search(str(record.get("deprecatedReason") or "")):
+            candidate["newer_version"] = newer[1]
+        else:
+            candidate["package_status"] = "withdrawn"

@@ -22,6 +22,7 @@ import functools
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import time
 from collections.abc import Callable
@@ -88,7 +89,8 @@ def _claude(prompt: str, seconds: float) -> dict:
             )
         except SandboxError as error:
             raise WebUnavailable(
-                "sandbox off: web tools are never allowed without a sandbox"
+                "no web tools without a sandbox"
+                + (" (Windows has none)" if sys.platform == "win32" else "")
             ) from error
         permission = runner.settings["permissions"] | {"allow": list(WEB_TOOLS)}
         runner = dataclasses.replace(
