@@ -236,7 +236,11 @@ def _proof(package: Package, repo: str) -> str:
     """What confirms the name, with a caution if it may be one part of several: another name than
     the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
     chakra-ui/zag) or only by the signed origin."""
-    proof = PROOF.get(package["confirmed_by"]) or "NOT confirmed"
+    proof = PROOF.get(package["confirmed_by"]) or (
+        "named by the project, its registry page does not point back"
+        if package.get("one_sided")
+        else "NOT confirmed"
+    )
     if package.get("signed") is False and package["confirmed_by"] not in (None, "homebrew"):
         proof += ", unsigned"
     is_part = package.get("one_of_several") or _is_part(package, repo)

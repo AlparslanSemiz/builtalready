@@ -252,3 +252,23 @@ def test_zero_is_a_condition_and_the_next_run_is_none():
     need = "parse cron expressions and compute the next run in a time zone, zero dependencies"
     assert query_conditions.stated(need) == ["zero dependencies"]
     assert query_conditions.stated("a viewer that runs in the terminal")
+
+
+@pytest.mark.parametrize(
+    ("need", "name"),
+    [
+        ("PDF faturalardan tablo veren kütüphane, Java gerektirmesin", "java"),
+        ("Webanalyse zum selbst hosten ohne Docker", "docker"),
+        ("file d'attente de tâches pour Node, sans Redis", "redis"),
+    ],
+)
+def test_an_exclusion_in_another_language_is_named(need, name):
+    assert name in query_conditions.refused_things(need)
+    assert "function" not in query_conditions.refused_things(
+        "fast sin function for microcontrollers"
+    )
+
+
+def test_what_a_tool_must_tolerate_is_a_condition():
+    need = "apply unified diff patches in Python, tolerant to wrong line numbers"
+    assert query_conditions.states_condition(need)

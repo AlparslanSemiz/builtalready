@@ -8,6 +8,7 @@ from pathlib import PurePath
 
 from builtalready.core.need import private_words
 
+PROMPT = "-p="  # Antigravity takes its prompt as an argument, the others from stdin
 REASON = "not sent: it contains a word that your configuration marks as private"
 _STATE: dict[str, re.Pattern[str] | None] = {"words": None}
 
@@ -31,12 +32,11 @@ def is_refused(address: str) -> bool:
 
 
 def check_process(command: list[str], given: str | None) -> None:
-    """Raises `NotSent` for a request of `gh` or a prompt with a private word. The arguments of a
-    model CLI are paths and settings of this machine."""
+    """Raises `NotSent` for a request of `gh` or a prompt with a private word. The other arguments
+    of a model CLI are paths and settings of this machine."""
     if (words := _STATE["words"]) is None:
         return
-    texts = [given or ""]
-    if PurePath(command[0]).stem.lower() == "gh":
-        texts += command[1:]
+    is_gh = PurePath(command[0]).stem.lower() == "gh"
+    texts = [given or "", *(text for text in command[1:] if is_gh or text.startswith(PROMPT))]
     if any(private_words.is_in(words, text) for text in texts):
         raise NotSent

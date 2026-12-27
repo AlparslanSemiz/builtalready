@@ -213,12 +213,13 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
     rows, group, shortened = [], "", _is_shortened(result, candidates)
     for rank, candidate in enumerate(candidates, 1):
         heading = groups.get(candidate.get("match", ""), OTHERS)
-        if grouped and heading != group:
+        is_new_group = grouped and heading != group
+        if rank == IN_FULL + 1 and shortened and not is_new_group:
+            rows += ["", _paint("More, in short:", BOLD, screen)]
+        if is_new_group:  # rows in short need no word of their own under a new heading
             rows += [""] if rows else []
             rows.append(_paint(heading, BOLD, screen))
             group = heading
-        if rank == IN_FULL + 1 and shortened:
-            rows += ["", _paint("More, in short:", BOLD, screen)]
         block = _short_block if rank > IN_FULL and shortened else _block
         rows += block(rank, candidate, column, screen)
     return rows or ["(no candidates)"]

@@ -19,6 +19,7 @@ from builtalready.core.failures import Failures, Side
 from builtalready.core.install import denials, ownership, package_mentions, runtimes, windows
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package, Stated
+from builtalready.core.install.project_files import GO_MODULE
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import github_facts, prerequisites
 from builtalready.core.result import FIRST_ROWS
@@ -220,6 +221,7 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     confirmed = _confirmed(candidate, manifests, readme, reads)
     if not confirmed:
         found = [] if reads.unread else package_claims.claimed(candidate, reads)
+        found = _with_own_path(candidate, found, manifests, reads)
         found = found or _silent(candidate, (manifests, readme), reads)
         if not found and (elsewhere := package_claims.continued_at(candidate, reads)):
             candidate["continued_at"] = elsewhere
@@ -250,6 +252,27 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         packages = newer + packages
     packages += _silent(candidate, (manifests, readme), reads, confirmed)
     return sorted(packages, key=lambda package: "outdated" in package), reads.unread
+
+
+def _with_own_path(
+    candidate: Candidate, found: list[Package], manifests: dict[str, str], reads: Reads
+) -> list[Package]:
+    """`go get` takes a module only by the path in its go.mod: modernc-org/sqlite, a mirror, says
+    `modernc.org/sqlite`. That one is named, unproven, and the use of the other is dropped."""
+    stated = next(iter(GO_MODULE.findall(manifests.get("go.mod", ""))), "")
+    wrong = [
+        package
+        for package in found
+        if package["manager"] == "go" and _base("go", package["name"]) != _base("go", stated)
+    ]
+    if not stated or not wrong:
+        return found
+    package_claims.forget_use(candidate)
+    record = reads.record("go", stated)
+    row = package_claims.package_row(candidate, record, "go", stated, None)
+    row["one_sided"] = True
+    own = [row] if record else []
+    return [*own, *(package for package in found if package not in wrong)]
 
 
 def _mark_families(
@@ -287,7 +310,10 @@ def _silent(
                 candidate, record
             ):
                 continue  # an old package of the same name, most likely somebody else's (linkding)
-            return [package_claims.package_row(candidate, record, item.ecosystem, item.name, None)]
+            row = package_claims.package_row(candidate, record, item.ecosystem, item.name, None)
+            if not denials.warns_of_copies(texts[1], item.ecosystem):
+                row["one_sided"] = True
+            return [row]
     return []
 
 

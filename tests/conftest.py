@@ -106,6 +106,7 @@ def offline(
     directory and the in-process mark is empty. A `live` test keeps the network."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("BUILTALREADY_CONFIG", os.devnull)  # no configuration file of this machine
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "no-config"))  # nor its private words
     # the install hint names the extras of this environment: in a test there are none
     monkeypatch.setattr(errors, "find_spec", lambda _module: None)
     if request.node.get_closest_marker("live"):

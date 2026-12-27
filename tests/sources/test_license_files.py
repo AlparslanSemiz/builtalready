@@ -59,5 +59,5 @@ def test_an_unknown_license_file_beside_the_packages_license_is_said(monkeypatch
     result = factories.result(row)
     license_files.add(result)
     own_registry_match.mark({"tools": [], "sources": []}, result)
-    assert row["license"] == "Apache-2.0 (package record)"
+    assert row["license"] == "NOASSERTION"  # the friendlier value would be believed
     assert own_registry_match.ODD_LICENSE in row["quality_notes"]

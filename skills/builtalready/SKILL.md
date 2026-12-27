@@ -11,7 +11,7 @@ builtalready "<need>" --json
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). If the user agrees to run it
 without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.42.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.43.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -78,7 +78,7 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 After `check owner/name` the verdict is about that one tool: `no-strong-candidate` means that it breaks a condition
 (`judge.details.violated`), `verify` that a condition is open; do not search again for that reason.
 
-**Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
+**Install by the name in `packages`** or with the command in `start_here.install` (on Windows it can be the winget or Scoop command of the project's own README), not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
 means that the proof has a gap (the repository does not name it, the registry does not point back, or the name is very new); look at the project's own install instructions first. The same if `start_here` has no `install`: `check` says why.
 Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):

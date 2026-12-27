@@ -17,6 +17,7 @@ from builtalready.sources.registries import (
     deps_dev,
     ecosystems,
     homebrew,
+    package_claims,
     package_names,
     registry_records,
 )
@@ -382,3 +383,31 @@ def test_pypi_itself_is_asked_for_the_links_that_deps_dev_lacks(monkeypatch):
 
     monkeypatch.setattr(deps_dev.remote_search, "read_https", fail)
     assert ownership.origins(deps_dev.latest("pypi", "box")) == {}
+
+
+def test_the_record_of_a_package_does_not_hide_a_license_file_with_terms_of_its_own():
+    package = {"manager": "pypi", "name": "a", "confirmed_by": "manifest"}
+    row = factories.candidate(
+        "o/a", license="NOASSERTION", packages=[package], package_license="Apache-2.0"
+    )
+    assert own_registry_match._package_license(row) == "Apache-2.0"
+    assert own_registry_match._package_license(row | {"odd_license": True}) == ""
+
+
+def test_go_get_needs_the_path_of_go_mod(monkeypatch):
+    wrong = {
+        "manager": "go",
+        "name": "github.com/modernc-org/sqlite",
+        "confirmed_by": "attestation",
+    }
+    row = factories.candidate("modernc-org/sqlite", dependents=0)
+    reads = package_claims.Reads()
+    monkeypatch.setattr(reads, "record", lambda *_: {"versionKey": {"version": "v1.64.0"}})
+    path = package_names._with_own_path
+    found = path(row, [wrong], {"go.mod": "module modernc.org/sqlite\n\ngo 1.26\n"}, reads)
+    assert found == [
+        {"manager": "go", "name": "modernc.org/sqlite", "confirmed_by": None, "one_sided": True}
+    ]
+    assert row["dependents"] is None
+    same = {"go.mod": "module github.com/modernc-org/sqlite/v2\n"}
+    assert path(row, [wrong], same, reads) == [wrong] == path(row, [wrong], {}, reads)

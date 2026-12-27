@@ -474,3 +474,26 @@ def test_few_downloads_beside_many_stars_say_what_was_counted():
     counted = {"package": ("a", "1"), "ecosystem": "cargo", "monthly_downloads": 163}
     assert "(of a)" in render.usage(_row(stars=36_000, packages=[package], **counted))
     assert "(of a)" not in render.usage(_row(stars=900, packages=[package], **counted))
+
+
+def test_the_client_of_a_server_is_maybe_a_part():
+    formula = {"manager": "brew", "name": "kubernetes-cli", "confirmed_by": "homebrew"}
+    assert "maybe only a part" in brief.install(_row("k8s/kubernetes", packages=[formula]))[1]
+    formula["name"] = "acme-cli"
+    assert "maybe only a part" not in brief.install(_row("o/acme-cli", packages=[formula]))[1]
+
+
+def test_a_deprecated_tool_gives_way_to_a_solid_one():
+    old = _row("o/old", 186, package_status="deprecated")
+    found = brief.start(_result(old, _row("o/odiff", 3_332)))
+    assert found is not None and found["name"] == "o/odiff"
+    assert "o/old is first in the list, but its package was deprecated" in found["why"]
+    alone = brief.start(_result(old))
+    assert alone is not None and alone["name"] == "o/old"
+
+
+def test_a_package_that_only_the_project_names_is_told_apart_from_a_strangers():
+    package = {"manager": "npm", "name": "filepond", "confirmed_by": None, "one_sided": True}
+    command, doubt = brief.install(_row("pqina/filepond", packages=[package]))
+    assert command == "" and doubt.startswith("the project names the package filepond (npm), but")
+    assert "NOT confirmed" not in ownership._proof(package, "pqina/filepond")

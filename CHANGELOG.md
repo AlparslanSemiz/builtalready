@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-27
+
+In short: `private` words cannot be turned off by accident, a license file with terms of its own is no longer called Apache or MIT, and a deprecated tool does not start the list.
+
+### Security
+- The `private` words of your user file count always, also with `BUILTALREADY_CONFIG=/dev/null` or another file.
+- The last check before sending reads the prompt of the reserve model (Antigravity) too.
+- More warnings about copied packages are recognized ("has no link with", "an outdated reupload", "owned by a different person", "not from the authors").
+
+### Changed
+- If the license file has terms of its own, `license` stays `NOASSERTION` and a license condition stays open, whatever the package record says (fastapi-limiter had `use` for "MIT, BSD or Apache").
+- "Start here" passes over a tool whose package was deprecated if another solid one does the job (odiff instead of perceptualdiff), and says so.
+- A package that the project names, but whose registry page does not point back, says exactly that instead of "NOT confirmed" (filepond). New field `one_sided` in `packages`.
+- README: `check` stands before the details of the list.
+
+### Fixed
+- `go get` with the path of the repository although its `go.mod` has another one (modernc.org/sqlite).
+- "Its description names what you exclude: cgo" beside a tool that calls itself cgo-free.
+- An exclusion in a German, French, Spanish, Italian, Portuguese or Turkish need is named in the output ("Java gerektirmesin").
+- "Tolerant to X" and "even if X" are conditions that a quick search says it did not check.
+- An empty group heading in the terminal.
+- `brew install kubernetes-cli` for kubernetes says that it is maybe only a part.
+
 ## [0.42.0] - 2026-12-27
 
 In short: a `private` word is checked again right before anything leaves the machine, and `use` now means that your exclusions are proven too.
@@ -1479,7 +1502,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...v0.40.0

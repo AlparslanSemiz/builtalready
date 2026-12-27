@@ -35,9 +35,14 @@ COMMANDS = {
     "brew --cask": "brew install --cask",
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*", re.ASCII)  # safe to type into any shell
+ENDED = ("deprecated", "withdrawn", "discontinued", "retired", "unmaintained")
 OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
 PART = "this installs `{}`, by its name maybe only a part of the project"
+ONE_SIDED = (
+    "the project names the package {} ({}), but its registry page does not point back: compare it "
+    "with the README before you install it"
+)
 NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
 ELSEWHERE = {"npm", "pypi", "cargo", "nuget"}  # registries that also carry programs for Windows
@@ -93,6 +98,7 @@ def start(result: Result) -> Start | None:
             key=lambda row: (
                 license_notes.contradicts(row),
                 not render.is_solid(row),
+                row.get("package_status") in ENDED,
                 compared.is_new_and_unknown(row, helpful),
                 compared.is_less_precise(row, helpful),
             ),
@@ -135,6 +141,7 @@ def _passed_over(chosen: Candidate, rows: list[Candidate], helpful: list[Candida
     reasons = [
         ("its license breaks your rules", license_notes.contradicts(first)),
         ("it has no license or hardly any users", not render.is_solid(first)),
+        ("its package was deprecated", first.get("package_status") in ENDED),
         ("it is new and far less known", compared.is_new_and_unknown(first, helpful)),
         (
             f"its texts do not name: {', '.join(first.get('not_named') or [])}",
@@ -244,7 +251,8 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     command, doubt = install(row)
     if not command and not _breaks(row) and (image := _own_image(row)):
         why = [*why, f"its own container image: {image}"]
-        doubt = "" if doubt in (NOT_FOUND, NO_PACKAGE) else doubt  # a server needs no package
+        is_open = doubt in (NOT_FOUND, NO_PACKAGE) or doubt.startswith("the project names the")
+        doubt = "" if is_open else doubt  # a server needs no package
     _, warnings = quality.split_notes(row)
     own = maturity(row)
     own = "" if any(line.startswith("the project calls itself") for line in check) else own
@@ -340,6 +348,8 @@ def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
 def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
     first = _in_its_language(packages)
     if not first["confirmed_by"] or first.get("one_of_several"):
+        if first.get("one_sided"):
+            return "", ONE_SIDED.format(first["name"], first["manager"])
         return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
     if not _is_safe(first, row):
         if first.get("signed"):
@@ -347,13 +357,20 @@ def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
         is_ageless = first.get("much_used", False) and "first_published" not in first
         return "", AGELESS if is_ageless and not _is_new(first, row) else LITTLE_USED
     hardly = SIGNED_UNUSED if first.get("signed") and _is_hardly_used(row) else ""
-    part = PART.format(first["name"]) if ownership.is_other_name(first["name"], row["name"]) else ""
+    part = PART.format(first["name"]) if _is_maybe_a_part(first, row) else ""
     if not first["manager"].startswith("brew"):
         command = _command(first)
         said = [part if command else "", hardly if command else "", _in_words(first, row)]
         return command, "; ".join(filter(None, said))
     said = [BREW, part, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
+
+
+def _is_maybe_a_part(package: Package, row: Candidate) -> bool:
+    """`kubernetes-cli` is the client of kubernetes/kubernetes, not all of it."""
+    is_client = package["manager"].startswith("brew") and package["name"].endswith("-cli")
+    is_client = is_client and "cli" not in row["name"].rsplit("/", 1)[-1].lower()
+    return is_client or ownership.is_other_name(package["name"], row["name"])
 
 
 def _is_hardly_used(row: Candidate) -> bool:

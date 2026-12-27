@@ -24,6 +24,7 @@ def test_no_address_with_a_private_word_is_opened(monkeypatch):
         (["gh", "api", "-f", "q=acme vault in:name"], None),
         (["C:/tools/gh.exe", "api"], '{"q": "acme_vault"}'),
         (["codex", "exec"], "Need: a viewer for AcmeVault"),
+        (["agy", "--sandbox", "-p=Need: a viewer for AcmeVault"], ""),
     ],
 )
 def test_no_process_gets_a_private_word(command, given, monkeypatch):

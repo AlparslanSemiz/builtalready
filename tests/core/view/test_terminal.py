@@ -251,3 +251,13 @@ def test_the_end_says_which_model_read_the_need_and_why_a_tool_is_gone():
     assert render.readers_line({}) == ""
     rows = [candidate(judge="eliminated: needs MongoDB"), candidate("o/b", judge="fit: ok")]
     assert summary.eliminated_line(result(*rows)) == "Eliminated: o/a (needs MongoDB)"
+
+
+def test_no_heading_stands_empty_when_a_group_begins_with_the_short_rows():
+    rows = [candidate(f"o/a{i}", match="yes" if i < 5 else "part") for i in range(8)]
+    text = terminal.view(result(*rows), [], PLAIN).splitlines()
+    assert "More, in short:" not in text
+    after = text[text.index("Does a part of it:") + 1]
+    assert "o/a5" in after
+    same = [candidate(f"o/a{i}", match="yes") for i in range(8)]
+    assert "More, in short:" in terminal.view(result(*same), [], PLAIN).splitlines()

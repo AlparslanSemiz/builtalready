@@ -85,6 +85,9 @@ UNPUBLISHED = re.compile(
 HELD = re.compile(
     r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
     r"|another\s+(?:person|author|developer|company)|unauthori[sz]ed|phishing|without\s+our\s+(?:permission|consent)"
+    r"|\bno\s+(?:link|ties?|association)\s+(?:with|to)\b|\bre-?upload(?:ed)?\b"
+    r"|(?:owned|held|published|run|maintained)\s+by\s+an?\s*(?:other|different|unrelated)\b"
+    r"|(?:not|n['\u2019]t)\s+(?:from|by)\s+(?:the|its)\s+(?:original\s+|real\s+)?(?:authors?|maintainers?|developers?)\b"
     r"|(?:never|not)\s+registered\b|belongs?\s+to\s+(?:an?\s+)?(?:different|another|other|unrelated)\b"
     r"|scammers?|(?:not|n['\u2019]t)\s+the\s+owners?\s+of|without\s+(?:us|our)\s+(?:knowing|knowledge)"
     r"|strangers?|(?:do\s+not|don['\u2019]t|does\s+not|doesn['\u2019]t)\s+have\s+an?(?:y)?\b"
@@ -104,7 +107,7 @@ HELD = re.compile(
     re.IGNORECASE,
 )
 PLACE = re.compile(  # the registry as a place, not `npm install` or `cargo build`
-    r"\b(?:pypi|npmjs\S*|on\s+npm|npm\s+package|crates\.io|rubygems|nuget|packagist|hex\.pm|pub\.dev)\b",
+    r"\b(?:not\s+(?:pip|npm)\s+install\b|pip\s+package|pypi|npmjs\S*|on\s+npm|npm\s+package|crates\.io|rubygems|nuget|packagist|hex\.pm|pub\.dev)\b",
     re.IGNORECASE,
 )
 PACKAGE = re.compile(rf"\bpackages?\b|\bcop(?:y|ies)\b|{ANY_REGISTRY}", re.IGNORECASE)

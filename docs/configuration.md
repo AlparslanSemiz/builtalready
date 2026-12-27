@@ -30,7 +30,7 @@ must_not = ["requires Docker"]
 | project | `builtalready.toml`: inside a git repository in the working directory or above it, up to the repository root (a directory with `.git`); outside any repository only in the working directory itself |
 | user | `$XDG_CONFIG_HOME/builtalready/config.toml`, else `~/.config/builtalready/config.toml` |
 
-`BUILTALREADY_CONFIG` names one file that replaces both; `BUILTALREADY_CONFIG=/dev/null` turns all files off. `builtalready status`
+`BUILTALREADY_CONFIG` names one file that replaces both; `BUILTALREADY_CONFIG=/dev/null` turns all files off. The `private` words of your user file count in every case. `builtalready status`
 shows the files that take part.
 
 **Order.** An option of the call beats an environment variable, which beats the project file, which beats the user file, which
@@ -62,8 +62,8 @@ list) or `copyleft` (GPL, LGPL, AGPL, EUPL). A family covers every version (`GPL
 Refusing `GPL` refuses `AGPL` too; allowing `GPL` does not allow `AGPL`. Anything else (`GPL-2.0`, `MIT-0`, `BSL-1.0`) is an
 error, so that no rule pretends to be more exact than the check. A tool with a license outside the families (BSL-1.0,
 CC-BY-4.0) meets a refusal and breaks an allow list. A license condition, from a file or typed in a call ("MIT license", "not
-GPL"), is decided from GitHub's license field only: no README quote and no topic proves or breaks it. When
-GitHub does not know the license (`NOASSERTION`, none), the condition stays open and is listed among the points to check; it
+GPL"), is decided from GitHub's license field; where GitHub names none, from the record of the tool's own confirmed package, unless the
+license file has terms of its own. No README quote and no topic proves or breaks it. Without either, the condition stays open and is listed among the points to check; it
 never eliminates the tool. A condition that only mentions a license ("detects GPL dependencies") is proven like any other,
 by the tool's text.
 
@@ -124,7 +124,7 @@ adds a web arm to exams.
 
 ## Search by meaning
 
-With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.42.0"`)
+With the extra `embeddings` (`uv tool install "builtalready[embeddings] @ git+https://github.com/AlparslanSemiz/builtalready@v0.43.0"`)
 and `builtalready setup --embeddings` it also searches by meaning: a quick search gets more candidates for the model to check, and
 when no model is free the index takes its place. `builtalready status` says when the index is there but the extra is not.
 

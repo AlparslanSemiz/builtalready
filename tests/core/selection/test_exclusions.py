@@ -118,3 +118,11 @@ def test_a_container_for_the_tests_or_one_way_of_many_is_no_need():
     assert exclusions.in_readme("## Contributing\n" + run, names) == {}
     assert exclusions.in_readme("## Quick start\n```\nnpx n8n\n```\n" + run, names) == {}
     assert exclusions.in_readme("## Quick start\n" + run, names) == {"docker": "needed"}
+
+
+def test_a_description_that_denies_the_thing_once_does_not_name_it():
+    text = "The fastest cgo-free SQLite driver. On most workloads it beats the cgo driver too."
+    row = candidate("o/a", description=text)
+    assert exclusions.warnings(row, frozenset({"cgo"})) == []
+    row = candidate("o/a", description="A SQLite driver that uses cgo")
+    assert exclusions.warnings(row, frozenset({"cgo"}))

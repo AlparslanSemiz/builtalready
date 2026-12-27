@@ -53,6 +53,7 @@ NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "depende
 STATED = re.compile(
     r"(?<![\w-])(?:must|without|only|except|excluding|never|no|zero|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
     r"|(?:(?<=, )|(?<=,)|but\s+)not(?!\s+(?:only|just|necessarily))"
+    r"|toleran(?:t\s+(?:to|of)|ce\s+for)|tolerat(?:es|ing)|robust\s+(?:to|against)|even\s+(?:if|when|with)"
     r"|supports|supporting|honou?rs|honou?ring|respects|respecting|compatible\s+with"
     r"|in\s+(?:node|node\.js|deno|bun|the\s+browser)"
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
@@ -74,6 +75,12 @@ FOREIGN_NO = frozenset(
      "solo", "excepto", "senza", "non", "sem", "não", "nao", "olmas\u0131n", "olmasin", "olmadan",
      "gerektirmeyen", "gerektirmesin", "hariç", "haric", "değil", "degil", "sadece", "yaln\u0131z"}
 )  # fmt: skip
+# "ohne Docker", "sans Redis", "Java gerektirmesin"
+REFUSED_ABROAD = re.compile(
+    r"\b(?:ohne|sans|sin|senza|sem|zonder)\s+([\w.+#-]+)"
+    r"|([\w.+#-]+)\s+(?:gerektirme|kullanma|isteme|olmadan\b|olmas[\u0131i]n\b)",
+    re.IGNORECASE,
+)
 REFUSED = re.compile(
     r"(?<![\w-])(?:without|except(?:\s+for)?|excluding|other\s+than|anything\s+but|apart\s+from|aside\s+from|unlike"
     # "alternative to Notion" and "instead of Notion" need the name to search
@@ -264,6 +271,8 @@ def refused_things(text: str) -> list[str]:
         whole = f"{match[1]} {more}".strip() if len(more.split()) < NAME_WORDS else match[1]
         things.append(whole.lower() if " " in whole else _base_word(whole))
     things += [" ".join(name.lower().split()) for name in REFUSED_PHRASE.findall(text)]
+    if is_non_english(text):
+        things += [_base_word(one or two) for one, two in REFUSED_ABROAD.findall(text)]
     return list(dict.fromkeys(things))
 
 

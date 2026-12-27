@@ -61,7 +61,7 @@ Changes of `schema_version`:
 | `stars`, `last_push`, `open_issues`, `archived` | activity; `open_issues` counts open issues and open pull requests together, as GitHub does |
 | `created` | day the repository was created; absent if no source gave it |
 | `last_release` | the later of the latest release in the package registries and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the rows whose measures come from the batched live read (the first 40, the web candidates and the judge's pool; a name the judge adds after that read is read by REST and gets GitHub's date from the next run on), never in an exam |
-| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` and not `one_of_several`; `<name> (license file)` when GitHub says `NOASSERTION` and the file itself is clear |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package, and not if the license file has terms of its own (a warning says so) that is not `outdated` and not `one_of_several`; `<name> (license file)` when GitHub says `NOASSERTION` and the file itself is clear |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (for crates.io a third of its recent downloads, which cover 90 days; the total if that is missing); `dependents` are repositories, for NuGet packages |
@@ -235,7 +235,7 @@ The fields of the objects inside the result (the schema has their types).
 | `assumptions` | `field`, `text` |
 | `web` | `family`, `note`, `incomplete`; with `--all` also `candidates` (`{name, urls, reason, flag}`) |
 | `evidence` | `condition`, `kind`, `state`, `quote`, `source` |
-| `packages` | `manager`, `name`, `confirmed_by`, `signed`, `first_published`, `much_used` (unsigned packages: its own counts, not those of another package of the project), `one_of_several` (maybe one part of the project), `outdated` |
+| `packages` | `manager`, `name`, `confirmed_by`, `signed`, `first_published`, `much_used` (unsigned packages: its own counts, not those of another package of the project), `one_sided` (the repository names it, its registry page does not point back), `one_of_several` (maybe one part of the project), `outdated` |
 | `images` | `name`, `tag`, `confirmed_by`, `stated_in` |
 | `coverage` | `sources`, `candidate`, `pool`, `judged`, `conditions`, `unproven`, `unproven_names`, `not_judged` |
 | `details` | `candidate`, `proven`, `unknown`, `violated`, `verify`, `exclusions_unknown`, `full_readme`, `risks`, `fit_but_neglected` |
