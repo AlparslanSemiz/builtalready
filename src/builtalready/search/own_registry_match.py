@@ -7,12 +7,13 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.install import ownership
 from builtalready.core.install.brew_search import advisory_note, package_note
 from builtalready.core.judgment import github_facts
 from builtalready.core.need import search_terms
 from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
-from builtalready.core.quality import quality_notes
+from builtalready.core.quality import old_release, quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
 from builtalready.core.texts import forge_home
@@ -79,6 +80,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
             candidate["license"] = named + github_facts.PACKAGE_RECORD
         _add_notes(candidate, today)
         _note(candidate, exclusions.warnings(candidate, excluded))
+        _note(candidate, [*ownership.young(candidate, today), *old_release(candidate, today)])
         if candidate.get("copy_warning"):
             _note(candidate, ["its README warns that a package with its name is not its own"])
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):

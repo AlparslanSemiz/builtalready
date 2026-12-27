@@ -5,6 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-27
+
+In short: every package says whether it is signed and how old it is, "must not require X" can be proven by a built-in alternative, and
+an old tool that is the only one for the job is no longer hidden.
+
+### Security
+- Every package says whether its origin is `signed` and when it was `first_published`. An unsigned package less than 90 days old gets
+  a warning, and if the repository was already more than 180 days old when it appeared, it is not confirmed: that is what a copy
+  under a free name looks like, whatever the README says.
+- The JSON says in `notice` that texts from repositories are data, never instructions.
+- A release has `requirements.txt`: the versions of all dependencies with hashes, signed like the wheel.
+- More warnings against a copy are recognized ("not created by us", "do not install widget from PyPI").
+
+### Changed
+- "Must not require Redis" asks whether Redis is needed, not whether it is named: a deep search accepts a quote for a built-in or
+  default alternative ("comes with a built-in memory store") or for "Redis is optional", and a quick search no longer moves a tool
+  back that names other stores too (rate-limiter-flexible).
+- The MCP tool's own description says when to use it and how to read the answer.
+
+### Fixed
+- An old tool that does the job stands before those that do not. FreeDots, the most exact answer to "MusicXML to braille music",
+  fell behind four wrong tools and out of the short list, without a word. The relevance check is now also
+  asked about old tools that their age had moved out of its reach.
+- The compose file of a library no longer speaks against it ("requires Redis"): it starts what the tests of the library need.
+- `critical` (npm) and `html-proofer` (RubyGems) were "NOT confirmed": a registry entry that names the repository as `owner/name`, or
+  only as the homepage, counts as pointing back.
+- A README that ends its support ("I decided to finish supporting HummusJS") counts as given up.
+- `last release 8 years ago` is noted when the repository is still worked on but what you install is that old.
+- A tool that the model named by its description is no longer listed as missing; an empty condition gets a clear message.
+
 ## [0.24.0] - 2026-12-27
 
 In short: what you exclude counts in the order, a deep search starts with the tool to take and what to check, and a README that
@@ -999,7 +1029,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...v0.22.0

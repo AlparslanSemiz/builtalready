@@ -92,7 +92,12 @@ def _hex(link, released=True):
 def _run(candidate):
     notes: dict[str, str] = {}
     package_names.add([candidate], notes)
-    return candidate.get("packages"), notes
+    return _proofs(candidate), notes
+
+
+def _proofs(candidate):
+    """The packages without their age and signature (tested in test_registry_notices.py)."""
+    return factories.without_facts(candidate.get("packages"))
 
 
 def test_the_repository_names_the_package_not_the_most_downloaded_part(world):
@@ -352,7 +357,7 @@ def test_a_project_that_moved_to_gitlab_keeps_its_package_and_has_one_row(world)
     result = {"candidates": rows, "unavailable": {}}
     last_order.apply(result, depsdev=False)
     assert result["candidates"] == [repo]
-    assert repo["packages"] == [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+    assert _proofs(repo) == [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
     assert (repo["sources"], repo["dependents"]) == (["github-search", "npm"], None)
 
 
@@ -380,7 +385,7 @@ def test_the_package_step_of_a_judged_search_adds_no_formula_from_a_source_packa
           [["likec4", "", None, 70, "formula", "npm:likec4"]])  # fmt: skip
     repo = _candidate()
     package_names.add([repo], {})
-    assert repo["packages"] == [{"manager": "npm", "name": "likec4", "confirmed_by": "manifest"}]
+    assert _proofs(repo) == [{"manager": "npm", "name": "likec4", "confirmed_by": "manifest"}]
 
 
 def test_a_repository_row_that_moves_into_the_first_ten_late_still_takes_its_formula(monkeypatch):
@@ -570,7 +575,9 @@ def test_a_malformed_hex_answer_does_not_stop_pub_dev(world, broken):
     }
     world({"mix.exs": MIX.format("a"), "pubspec.yaml": "name: a\n"}, "", pages)
     found, notes = _run(_candidate())
-    assert found == [{"manager": "pub", "name": "a", "confirmed_by": "manifest"}]
+    assert factories.without_facts(found) == [
+        {"manager": "pub", "name": "a", "confirmed_by": "manifest"}
+    ]
     assert notes[Side("packages", "o/a")].startswith("hex.pm: unexpected answer")  # not silent
     world({"mix.exs": MIX.format("a")}, "", pages)
     _, notes = _run(_candidate())
@@ -680,7 +687,9 @@ def test_what_was_found_stays_when_another_registry_cannot_be_read(world, monkey
     cargo = _registry({"cargo/a": "o/a"}, "SLSA_ATTESTATION")
     _down(world, monkeypatch, ({}, "", cargo), "npm")
     found, notes = _run(_candidate(language="Rust"))
-    assert found == [{"manager": "cargo", "name": "a", "confirmed_by": "attestation"}]
+    assert factories.without_facts(found) == [
+        {"manager": "cargo", "name": "a", "confirmed_by": "attestation"}
+    ]
     assert "503" in notes[Side("packages", "o/a")]
     manifests = {"package.json": '{"name": "a"}', "pyproject.toml": '[project]\nname = "a"'}
     _down(world, monkeypatch, (manifests, "", _registry({"npm/a": "o/a"})), "pypi")
@@ -722,7 +731,9 @@ def test_an_npm_name_is_proven_by_its_manifest_in_the_workspace(world, monkeypat
 
     monkeypatch.setattr(remote_search, "read_github", read)
     found, _ = _run(_candidate(language="TypeScript"))
-    assert found == [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+    assert factories.without_facts(found) == [
+        {"manager": "npm", "name": "a", "confirmed_by": "manifest"}
+    ]
 
 
 def test_an_abandoned_package_without_proof_is_not_shown(world):

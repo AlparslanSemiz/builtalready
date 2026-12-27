@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
+from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import judging, open_points, services, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
@@ -122,6 +123,8 @@ def _check_compose_files(
     for candidate in doubtful:
         name = candidate["name"]
         _, files = texts.get(name, (None, []))
+        if _is_library(candidate):
+            files = []  # they start what its own tests need
         proofs = services.suspect(conditions, states[name], files)
         if not proofs and not files:
             proofs = services.suspect(conditions, states[name], _compose_examples(name), "readme")
@@ -135,6 +138,15 @@ def _check_compose_files(
         candidate["judge"] = open_points.row_note(
             labels[name][0], conditions, states[name], started
         )
+
+
+def _is_library(candidate: Candidate) -> bool:
+    """Is it a package that code imports (rate-limiter-flexible)? Known by its registry; a service
+    is seldom found as one."""
+    systems = {candidate.get("ecosystem")} | {
+        package["manager"] for package in candidate.get("packages") or []
+    }
+    return not systems.isdisjoint(REGISTRIES)
 
 
 def _compose_examples(repo: str) -> list[str]:

@@ -14,12 +14,13 @@ import functools
 import hashlib
 import json
 import os
-from datetime import date
+from datetime import UTC, date, datetime
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Match
 from builtalready.core.result import Result
+from builtalready.core.selection.ranking import is_dead
 from builtalready.core.selection.use_order import HELPFUL
 from builtalready.llm import calls, routing
 
@@ -27,6 +28,7 @@ CHECKED = 25  # first candidates of the list
 DESCRIPTION = 160  # characters of a description
 # rows of the extra channels after the first `CHECKED` (today's pool, then the other queries')
 EXTRA = 60
+DEAD = 8
 TIMEOUT = 25  # seconds per family
 # candidates for the judge of a deep search
 JUDGED_MIN = 8
@@ -69,9 +71,13 @@ def build_prompt(need: str, candidates: list[Candidate]) -> str:
 def pool(result: Result) -> list[Candidate]:
     """The first `CHECKED` candidates, then in list order those of the extra channels
     (`channel_pool`) and those that the channels found for the other queries of the run
-    (`channel_others`): each once, at most `EXTRA`."""
+    (`channel_others`): each once, at most `EXTRA`. Before these the first `DEAD` ones among the
+    next `CHECKED` that the age moved down (`ranking.demote_dead`): for a rare need the only tool
+    is often old."""
     first, others = result["candidates"][:CHECKED], result["candidates"][CHECKED:]
-    seen: set[str] = set()
+    today = datetime.now(UTC).date()
+    dead = [candidate for candidate in others[:CHECKED] if is_dead(candidate, today)][:DEAD]
+    seen = {candidate["name"].lower() for candidate in dead}
     extra = []
     for key in ("channel_pool", "channel_others"):
         wanted = {name.lower() for name in result.get(key, [])}
@@ -80,7 +86,7 @@ def pool(result: Result) -> list[Candidate]:
             if name in wanted and name not in seen:
                 seen.add(name)
                 extra.append(candidate)
-    return [*first, *extra[:EXTRA]]
+    return [*first, *dead, *extra[:EXTRA]]
 
 
 def sort(result: Result, today: date, ask: calls.Asker | None = None) -> None:

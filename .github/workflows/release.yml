@@ -60,6 +60,8 @@ jobs:
       - run: uv build --out-dir dist --build-constraints .github/build-constraints.txt --require-hashes
       - name: The dependency versions that the checks ran with
         run: uv export --locked --no-dev --no-emit-project --all-extras --no-hashes -q -o constraints.txt
+      - name: The same with hashes, for `pip install --require-hashes`
+        run: uv export --locked --no-dev --no-emit-project --all-extras -q -o requirements.txt
       - name: The changelog section of this version
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
@@ -75,6 +77,7 @@ jobs:
           path: |
             notes.md
             constraints.txt
+            requirements.txt
           if-no-files-found: error
   release:
     needs: [test, checked, build]
@@ -97,11 +100,12 @@ jobs:
           subject-path: |
             dist/*
             constraints.txt
+            requirements.txt
       - name: Publish a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* constraints.txt --title "$GITHUB_REF_NAME" --notes-file notes.md --latest --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* constraints.txt requirements.txt --title "$GITHUB_REF_NAME" --notes-file notes.md --latest --verify-tag
   pypi:
     # A job of its own: it can be run again alone, and only it may ask PyPI for a token. Off until
     # the publisher (this workflow, environment `pypi`) is registered on PyPI: ROADMAP.md.

@@ -17,7 +17,15 @@ THIS = (
     r"\b(?:this|the) (?:project|repo(?:sitory)?|package|library|plugin|module|tool|app|sdk) "
     rf"(?:is|has been) (?:now |officially |currently )?{WORD}"
 )
-NOTICE = re.compile(THIS, re.I)
+NOTICE = re.compile(
+    rf"{THIS}"
+    # "I decided to finish supporting HummusJS", not "to end support for Node 12"
+    r"|\bdecided to (?:finish|stop|end|discontinue) "
+    r"(?:supporting|maintaining|developing|support|maintenance|development)\b"
+    r"(?! (?:for|of|\S+ v?\d))"
+    r"|\blooking for a maintained (?:version|fork|alternative)\b",
+    re.I,
+)
 IN_DESCRIPTION = re.compile(
     rf"^\W*(?:{WORD}|archived){END}"  # at the start
     rf"|[\[(*]\s*{WORD}\b[^\])*]*[\])*]"  # in brackets

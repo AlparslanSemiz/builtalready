@@ -38,11 +38,13 @@ PREFIX = re.compile(r"^builtalready[\w ]*: (?:error: )?")
 QUERY = re.compile(r"\b(?:a|the) query\b")
 COMPLETE = (0, 3)  # exit codes that come with a result; 3: incomplete, the reasons are in it
 INSTRUCTIONS = """Find existing open-source tools before you write code. Search for the whole
-first, then for every part; use quick searches for small helpers and deep ones for what you will
-build on. Read `candidates` (ranked), `match` (quick search: does it do the job, judged by name and
-description alone: `yes`, `part`), `packages` (what to install; `confirmed_by: null` means that
-nothing proves the name: read the project's own instructions first; `one_of_several`: check that it
-is the part you need; `outdated`: do not install it), `warnings` and, after
+first, then for every part, but not for what the standard library does in a line or two; use quick
+searches for small helpers and deep ones for what you will build on. Read `candidates` (ranked),
+`match` (quick search: does it do the job, judged by name and description alone: `yes`, `part`),
+`packages` (what to install; `confirmed_by: null` means that nothing proves the name: read the
+project's own instructions first; `signed: false` with a young `first_published`: look who published
+it; `one_of_several`: check that it is the part you need;
+`outdated`: do not install it), `warnings` and, after
 a deep search, `judge.verdict`: `use` (the job and every stated requirement are proven by the first
 tool's own text; what you exclude is often not mentioned: check `judge.details.exclusions_unknown`),
 `verify` (check what `judge.details.verify` names first), `partial` (take a part or fork),
@@ -139,7 +141,12 @@ def build() -> "MCPServer":
         must: Annotated[list[str] | None, Field(description=MUST)] = None,
         must_not: Annotated[list[str] | None, Field(description=MUST_NOT)] = None,
     ) -> str:
-        """Find existing open-source tools or libraries for a need, before writing code."""
+        """Find existing open-source tools or libraries for a need, before writing code. Use it
+        before you add a general ability (retry, parsing, export, search, login, charts ...), add a
+        dependency or plan a project. Not for bug fixes, renaming, logic that only this project has,
+        or what the standard library does in a line or two. The result is JSON: `candidates` in
+        order, each with `match` or `judge`, `packages` (what to install, and whether it is proven
+        to belong to the project) and `warnings`; after a deep search `judge.verdict`."""
         _check("need", need, "one line with the job and its conditions")
         command = arguments(need, deep, must or (), must_not or ())
         token = threading.Event()

@@ -6,9 +6,11 @@ looked at the exclusions itself."""
 import re
 
 from builtalready.core.candidate import Candidate
+from builtalready.core.judgment.alternatives import STORES
 from builtalready.core.need import query_conditions
 from builtalready.core.result import Result
 
+OWN = frozenset({"sqlite", "memory", "in-memory", "sql"})  # needs no service
 # "no Redis", "without needing Redis", "instead of Redis", "a Redis alternative", "Redis-free"
 DENIED_BEFORE = re.compile(
     r"\b(?:no|not|non|never|without|instead\s+of|replac\w+|alternatives?\s+(?:to|for)|zero|n['\u2019]t"
@@ -38,10 +40,21 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
     found = []
     for name in sorted(names):
         if name in topics:
-            found.append(f"its topics name what you exclude: {name}")
+            found.append(f"its topics name what you exclude: {name} (it may be optional)")
         elif _is_named(description, name):
-            found.append(f"its description names what you exclude: {name}")
+            found.append(f"its description names what you exclude: {name} (it may be optional)")
     return found
+
+
+def counts_against(candidate: Candidate, names: frozenset[str]) -> bool:
+    """Does what it names speak against the tool? Not if it names another store too ("Redis,
+    Memcached or memory": rate-limiter-flexible): then the excluded one is a choice."""
+    if not warnings(candidate, names):
+        return False
+    topics = " ".join(str(topic) for topic in candidate.get("topics") or [])
+    said = f"{candidate.get('description') or ''} {topics}".lower()
+    others = (STORES | OWN) - names
+    return not any(re.search(rf"(?<!\w){re.escape(other)}(?!\w)", said) for other in others)
 
 
 def _is_named(text: str, name: str) -> bool:

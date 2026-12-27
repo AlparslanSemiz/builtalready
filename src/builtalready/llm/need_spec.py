@@ -80,6 +80,9 @@ def parse_input(data: object) -> spec_rules.Spec:
     if extra := set(data) - known:  # no names: input text never reaches the message
         raise ValueError(f"unknown fields: {len(extra)}")
     spec = spec_rules.from_input(data)
+    for field in spec_rules.LISTS:
+        if any(condition["text"] == "" for condition in spec[field]):
+            raise ValueError(f"{field}: a condition is empty")
     for field, limit in _limits().items():
         if len(spec[field]) > limit:  # the caller's conditions are never cut: too many is an error
             kind = "conditions" if field in spec_rules.LISTS else "items"

@@ -27,6 +27,7 @@ from builtalready.sources.registries import (
     image_registries,
     package_names,
 )
+from tests import factories
 
 RECORDED = Path(__file__).parents[2] / "data" / "images" / "registries.json"
 ANSWERS = json.loads(RECORDED.read_text(encoding="utf-8"))
@@ -235,7 +236,9 @@ def test_images_never_hold_up_the_package_names(registries, monkeypatch):
     candidate = {"name": "o/xtool", "stars": 9, "last_release": "?"}
     notes: dict[str, str] = {}
     package_names.add([candidate], notes)
-    assert candidate["packages"] == [{"manager": "npm", "name": "xtool", "confirmed_by": "readme"}]
+    assert factories.without_facts(candidate["packages"]) == [
+        {"manager": "npm", "name": "xtool", "confirmed_by": "readme"}
+    ]
     assert candidate["images"] == [{"name": "ghcr.io/o/xtool", "confirmed_by": "owner"}]
     assert list(notes) == [Side("images", "docker hub")]
 

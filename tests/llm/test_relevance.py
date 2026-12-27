@@ -6,8 +6,9 @@ from datetime import date
 import pytest
 
 from builtalready.core.result import incomplete_reasons
-from builtalready.llm import calls, need_spec, relevance
+from builtalready.llm import calls, judge, need_spec, relevance
 from builtalready.search import one_query, pipeline, scoring
+from tests import factories
 
 TODAY = date(2026, 12, 17)
 
@@ -227,3 +228,18 @@ def test_a_name_that_a_package_a_new_name_or_the_unverified_line_already_holds_i
               "model_names": ["tool", "renamed", "Cactus", "unsure"]}  # fmt: skip
     pipeline._list_made_up_names(result)  # pyright: ignore[reportPrivateUsage]
     assert result["unresolved_names"] == ["unsure"]  # an unconfirmed package is not the tool
+
+
+def test_the_pool_asks_about_an_old_tool_that_its_age_moved_down():
+    result = _result(*[f"o/a{i}" for i in range(relevance.CHECKED + 5)])
+    old = result["candidates"][relevance.CHECKED + 3]
+    old |= {"archived": True}
+    pool = [candidate["name"] for candidate in relevance.pool(result)]
+    assert pool[relevance.CHECKED :] == [old["name"]]
+
+
+def test_the_compose_file_of_a_library_is_for_its_tests():
+    assert judge._is_library(factories.candidate("o/a", ecosystem="npm"))
+    npm = [{"manager": "npm", "name": "a", "confirmed_by": "manifest"}]
+    assert judge._is_library(factories.candidate("o/a", packages=npm))
+    assert not judge._is_library(factories.candidate("o/a"))

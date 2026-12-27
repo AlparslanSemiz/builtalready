@@ -1,6 +1,7 @@
 """What a registry says about a package is told as what it is."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -167,8 +168,9 @@ def test_npm_installs_the_preview_that_its_tag_names(monkeypatch):
         return {"version": version} if version else {"versions": versions}
 
     monkeypatch.setattr(deps_dev, "_package", package)
-    assert deps_dev.latest("npm", "react-data-grid") == {"version": "7.0.0-beta.64"}
-    assert deps_dev.latest("pypi", "x") == {"version": "6.1.0"}
+    first = {"firstPublishedAt": "2019-04-03"}
+    assert deps_dev.latest("npm", "react-data-grid") == {"version": "7.0.0-beta.64"} | first
+    assert deps_dev.latest("pypi", "x") == {"version": "6.1.0"} | first
 
 
 def test_the_vulnerabilities_of_every_named_package_count(monkeypatch):
@@ -268,3 +270,28 @@ def test_a_warning_anywhere_leaves_only_strong_proof(monkeypatch):
     assert confirmed("UNVERIFIED_METADATA", manifest) == []
     readme = "`pip install widget`"
     assert confirmed("UNVERIFIED_METADATA", manifest) == ["manifest"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "first", "created", "confirmed"),
+    [
+        ("UNVERIFIED_METADATA", 5, 900, None),  # a free name taken lately, or a late first release
+        ("PYPI_PUBLISH_ATTESTATION", 5, 900, "readme"),
+        ("UNVERIFIED_METADATA", 5, 40, "readme"),  # a young project with its package
+        ("UNVERIFIED_METADATA", 400, 900, "readme"),
+    ],
+)
+def test_an_unsigned_package_that_came_long_after_the_repository_is_not_confirmed(
+    kind, first, created, confirmed
+):
+    today = datetime.now(UTC).date()
+    row = factories.candidate("acme/widget", created=str(today - timedelta(days=created)))
+    project = {"projectKey": {"id": "github.com/acme/widget"}, "relationProvenance": kind}
+    record = {"relatedProjects": [project]}
+    record["firstPublishedAt"] = f"{today - timedelta(days=first)}T00:00:00Z"
+    package = package_names.package_claims.package_row(row, record, "pypi", "widget", "readme")
+    is_signed = kind != "UNVERIFIED_METADATA"
+    assert (package["confirmed_by"], package["signed"]) == (confirmed, is_signed)
+    row["packages"] = [package]
+    warned = ownership.young(row, today)
+    assert bool(warned) == (first == 5 and not is_signed)

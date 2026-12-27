@@ -13,6 +13,7 @@ FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
 DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
 MANY_DOWNLOADS = 10_000  # a month
 SHELL_AGE, SHELL_STARS = 90, 50  # days; `_is_a_shell`
+OLD_RELEASE = 3  # years
 VOUCHERS = 3  # packages that depend on it
 TRIED_STARS, TRIED_DOWNLOADS = 100, 1000  # downloads a month
 SHELL = "new and starred but without a release or package: look closely"
@@ -132,6 +133,16 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("unmaintained (RustSec notice)", candidate.get("package_status") == "unmaintained"),
     ]
     return [note for note, applies in checks if applies]
+
+
+def old_release(candidate: Candidate, today: date) -> list[str]:
+    """A note on a tool that is still worked on but was not released for years: what an installer
+    gets is that old (broken-link-checker). It does not change the order."""
+    released, last = latest(candidate.get("last_release")), last_date(candidate)
+    if not released or not last or (today - last).days > 2 * 365:
+        return []  # "no update for 2 years" says it already
+    years = (today - released).days // 365
+    return [f"last release {years} years ago"] if years >= OLD_RELEASE else []
 
 
 def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:

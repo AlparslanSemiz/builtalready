@@ -441,6 +441,11 @@ def test_the_main_one_of_several_packages_is_named_unconfirmed():
         "builtalready is not on PyPI yet: a package with this name there is not ours.",
         "The npm package has nothing to do with this project.",
         "It isn't available on PyPI.",
+        "The PyPI package was not created by us.",
+        "We did not publish the PyPI package.",
+        "Do not install widget from PyPI.",
+        "The name on PyPI was taken by an attacker.",
+        "We do not own the name on PyPI.",
     ],
 )
 def test_a_readme_that_speaks_of_copies_is_recognized(text):
@@ -476,3 +481,18 @@ def test_the_artifact_with_the_name_of_the_repository_stands_first():
     main = side | {"name": "com.x.moshi:moshi"}
     marked = ownership.mark_parts([side, main], "square/moshi")
     assert ["one_of_several" in package for package in marked] == [True, False]
+
+
+@pytest.mark.parametrize(
+    ("label", "url", "expected"),
+    [
+        ("SOURCE_REPO", "addyosmani/critical", True),  # npm's short form without "github:"
+        ("HOMEPAGE", "https://github.com/addyosmani/critical", True),
+        ("HOMEPAGE", "https://github.com/addyosmani/critical#readme", True),
+        ("HOMEPAGE", "https://example.org/addyosmani/critical", False),
+        ("ISSUE_TRACKER", "addyosmani/critical", False),
+    ],
+)
+def test_a_link_that_deps_dev_does_not_resolve_names_the_repository(label, url, expected):
+    record = {"links": [{"label": label, "url": url}]}
+    assert (ownership.origins(record) == {"addyosmani/critical": False}) is expected

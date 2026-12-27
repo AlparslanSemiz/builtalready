@@ -47,6 +47,10 @@ class Package(TypedDict):
     manager: Manager
     name: str
     confirmed_by: PackageProof | None
+    # does the registry hold a signed origin that names the repository? missing for Go, whose module
+    # path is the repository, and for Homebrew
+    signed: NotRequired[bool]
+    first_published: NotRequired[str]  # date of its oldest version
     one_of_several: NotRequired[bool]  # maybe one part of the project, not the one you need
     outdated: NotRequired[str]  # its last release, if the project has moved on without it
 
@@ -275,6 +279,7 @@ class ResultView(TypedDict):
     incomplete_reasons: list[str]
     conditions_checked: NotRequired[bool]
     hints: NotRequired[list[str]]
+    notice: NotRequired[str]  # always there since 0.25.0
     candidates_total: int
     candidates: list[CandidateView]
     sources_checked: list[str]

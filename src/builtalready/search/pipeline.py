@@ -233,6 +233,7 @@ def _list_made_up_names(result: Result) -> None:
             candidate["name"].split("/")[0],
             *packages,
             *filter(None, [candidate.get("moved_to")]),
+            str(candidate.get("description") or ""),  # mlang/bmc is "Braille Music Compiler"
         ]
     if names := name_guesses.unresolved(result.get("model_names", []), known):
         result["unresolved_names"] = names

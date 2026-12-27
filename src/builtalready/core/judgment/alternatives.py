@@ -1,0 +1,63 @@
+"""Is an excluded thing optional (pure)? "Must not require Redis" asks whether Redis is needed, not
+whether it is named. A README hardly ever says "no Redis needed", but it says "comes with a built-in
+memory store", "SQLite (default)" or "Redis is optional"."""
+
+import re
+
+from builtalready.core.need import query_conditions
+
+STORES = frozenset({
+    "redis", "valkey", "memcached", "postgres", "postgresql", "mysql", "mariadb", "mongodb",
+    "mongo", "elasticsearch", "opensearch", "clickhouse", "cassandra", "kafka", "rabbitmq",
+    "nats", "sqs",
+})  # fmt: skip
+PLATFORMS = frozenset({
+    "docker", "kubernetes", "node", "node.js", "nodejs", "python", "java", "jvm", "php", "ruby",
+    "go", "rust", "internet", "browser", "gpu", "cuda", "linux", "windows", "macos",
+})  # fmt: skip
+_OWN = r"(?:built[- ]?in|embedded|in[- ]?(?:memory|process)|default)"
+_STORE = r"(?:store|storage|database|db|backend|queue|broker|cache|memory|sqlite|file\s?system)"
+OWN_STORE = re.compile(
+    rf"\b{_OWN}\b(?:\W+\w+){{0,3}}?\W+{_STORE}\b"
+    rf"|\bsqlite\b\W+(?:\w+\W+){{0,3}}?(?:default|embedded|built[- ]?in)\b"
+    r"|\b(?:default|defaults)\W+(?:\w+\W+){0,3}?sqlite\b",
+    re.IGNORECASE,
+)
+NO_DEPENDENCIES = re.compile(
+    r"\b(?:zero|no|without(?:\s+any)?)[\s-]+"
+    r"(?:(?:external|runtime|third[- ]party|other)\s+)?dependenc(?:y|ies)\b",
+    re.IGNORECASE,
+)
+# "requires Redis, an in-memory store", "Redis is the default store"
+NEEDED = re.compile(r"\b(?:requir\w*|needs?|must|depends?|is)\b", re.IGNORECASE)
+DENIAL = re.compile(r"\b(?:no|not|without|lacks?|instead\s+of)\b|n['\u2019]t\b", re.IGNORECASE)
+
+
+def is_optional(condition: str, quote: str) -> bool:
+    """Does the quote show that what the condition excludes ("requires Redis") is not needed? Only
+    for one named thing; a store of its own replaces other stores, no dependencies replace any
+    library, and "optional" next to the name speaks for itself."""
+    names = query_conditions.excluded_names([condition])
+    if len(names) != 1:
+        return False
+    name = next(iter(names))
+    if _is_called_optional(name, quote):
+        return True
+    if name in STORES and (own := OWN_STORE.search(quote)):
+        is_named = _has(name, own[0]) or (_has(name, quote) and NEEDED.search(quote) is not None)
+        return not is_named and not DENIAL.search(quote)
+    return name not in STORES | PLATFORMS and NO_DEPENDENCIES.search(quote) is not None
+
+
+def _has(name: str, text: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def _is_called_optional(name: str, quote: str) -> bool:
+    word = rf"(?<!\w){re.escape(name)}(?!\w)"
+    near = re.search(
+        rf"{word}\W+(?:(?:is|are|\w+)\W+){{0,3}}?optional(?:ly)?\b|\boptional(?:ly)?\W+(?:\w+\W+){{0,3}}?{word}",
+        quote,
+        re.IGNORECASE,
+    )
+    return near is not None and not DENIAL.search(near[0])
