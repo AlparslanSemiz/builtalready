@@ -20,14 +20,21 @@ TO_INSTALL = re.compile(
 )
 # what `install_commands` does not know: n8n, gtfs-validator, a program to download
 OTHER_WAY = re.compile(
-    r"\b(?:npx|bunx|uvx|pipx|java\s+-jar|make\s+install|git\s+clone)\b|/releases\b", re.I
+    r"\b(?:npx|bunx|uvx|pipx|java\s+-jar|make\s+install|go\s+install)\b|/releases/(?:latest|download)\b",
+    re.I,
+)
+# "Use Git, Make, OpenSSL and Docker Engine with the Compose plugin."
+DOCKER_TOOLS = re.compile(
+    r"\s*(?:[-*]\s+)?(?:use|install|have|get)\s[^.]*\bdocker\s+(?:engine|desktop|compose)\b"
+    r"(?!.*\b(?:or|optional\w*|if)\b)",
+    re.IGNORECASE,
 )
 DOCKER_RUN = re.compile(r"\s*(?:\$\s*)?(?:sudo\s+)?docker(?:\s+compose|-compose)?\s+(?:run|up)\b")
 PREREQUISITES = 15  # lines below the heading
 HEADING = re.compile(r"\s{0,3}#{1,6}\s|\s*\*\*[^*]+\*\*:?\s*$")
 PREREQUISITE = re.compile(r"\b(?:pre-?requisites?|requirements?)\b", re.IGNORECASE)
 ASKED_BEFORE = re.compile(
-    r"\b(?:requires?|prerequisites?:?|you(?:['\u2019]ll)?\s+(?:will\s+)?need|depends\s+on|must\s+have)\s[^.;]*$",
+    r"\b(?:requires?[*_]*:?[*_]*|requirements:|prerequisites?:?|you(?:['\u2019]ll)?\s+(?:will\s+)?need|depends\s+on|must\s+have)\s[^.;]*$",
     re.IGNORECASE,
 )
 ASKED_AFTER = re.compile(
@@ -68,6 +75,9 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
     description = str(candidate.get("description") or "")
     found = []
     read = candidate.get("readme_exclusions") or {}
+    looked = "its README does not say whether it is required"
+    if "readme_exclusions" not in candidate:
+        looked = "nobody checked whether it is required"
     for name in sorted(names):
         if name.replace(" ", "-") == candidate["name"].rsplit("/", 1)[-1].lower():
             found.append(f"it is what you exclude: {name}")
@@ -78,9 +88,9 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
         ):
             continue
         elif name in topics:
-            found.append(f"its topics name what you exclude: {name} (it may be optional)")
+            found.append(f"its topics name what you exclude: {name} ({looked})")
         elif _is_named(description, name):
-            found.append(f"its description names what you exclude: {name} (it may be optional)")
+            found.append(f"its description names what you exclude: {name} ({looked})")
     return found
 
 
@@ -117,7 +127,7 @@ def in_readme(readme: str, names: frozenset[str]) -> dict[str, str]:
     for name in names:
         word = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
         close = [line[:LINE_MAX] for line in lines if word.search(line)]
-        if heading_without(name, readme[:README_MAX]) or any(
+        if heading_without(name, readme) or any(
             is_optional(name, line) for line in lines if len(line) <= LINE_MAX
         ):
             said[name] = "optional"
@@ -134,13 +144,13 @@ def _is_run_in_docker(readme: str) -> bool:
     """Is a container the only way to run it that the README shows? A command under "Contributing"
     starts what the tests need (pg-boss)."""
     text = readme[:README_MAX]
-    if OTHER_WAY.search(text) or next(iter(install_commands(text)), None):
+    if OTHER_WAY.search(readme) or next(iter(install_commands(text)), None):
         return False
     heading = ""
     for line in text.splitlines():
         if HEADING.match(line):
             heading = line
-        elif DOCKER_RUN.match(line) and TO_INSTALL.search(heading):
+        elif TO_INSTALL.search(heading) and (DOCKER_RUN.match(line) or DOCKER_TOOLS.match(line)):
             return True
     return False
 

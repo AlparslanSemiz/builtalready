@@ -29,6 +29,14 @@ _WAY = (
     r"(?:(?:run\w*|install\w*|setup|set\s+up|us(?:e|ing|age)|deploy\w*|build\w*|start\w*|manual\w*"
     r"|it|the|app|server|locally|from|source|quick)\W+)*"
 )
+# headings such as "Installing as binary" (Gatus) or "Bare metal"
+NATIVE = re.compile(
+    r"\s{0,3}#{1,6}\s[^\w]*((?:(?:run\w*|install\w*|deploy\w*|using)\s+)?"
+    r"(?:(?:as|from|with|on|via|the)\s+)*(?:an?\s+)?"
+    r"(?:(?:standalone|native|prebuilt|pre-built|static|single)\s+)?"
+    r"(?:binar(?:y|ies)|bare[- ]metal))\W*$",
+    re.IGNORECASE,
+)
 NO_DEPENDENCIES = re.compile(
     r"\b(?:zero|no|without(?:\s+any)?)[\s-]+"
     r"(?:(?:external|runtime|third[- ]party|other)\s+)?dependenc(?:y|ies)\b",
@@ -67,6 +75,8 @@ def heading_without(name: str, readme: str) -> str:
     pattern = rf"\s{{0,3}}#{{1,6}}\s[^\w]*({_WAY}(?:non[- ]|without\s+){re.escape(name)})\W*$"
     for line in readme.splitlines():
         if (found := re.match(pattern, line, re.IGNORECASE)) and "?" not in line:
+            return found[1]
+        if name == "docker" and (found := NATIVE.match(line)):
             return found[1]
     return ""
 

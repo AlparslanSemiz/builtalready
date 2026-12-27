@@ -246,3 +246,9 @@ def test_a_refused_clause_is_named_beside_another_condition():
     need = "scanned PDF to searchable PDF with OCR on the command line, not a cloud service"
     assert query_conditions.stated(need) == ["with OCR on the command line", "not a cloud service"]
     assert query_conditions.stated("date library, not just browsers") == []
+
+
+def test_zero_is_a_condition_and_the_next_run_is_none():
+    need = "parse cron expressions and compute the next run in a time zone, zero dependencies"
+    assert query_conditions.stated(need) == ["zero dependencies"]
+    assert query_conditions.stated("a viewer that runs in the terminal")

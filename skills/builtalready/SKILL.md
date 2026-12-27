@@ -11,7 +11,7 @@ builtalready "<need>" --json
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). If the user agrees to run it
 without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.39.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.40.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -57,7 +57,7 @@ project names or secrets.
 
 ## Reading the result
 
-`start_here` is the tool to look at first, with the command that installs it and what to `check` before. `candidates` are ranked; look at the first three. `match` (quick search) says whether a tool does the job (`yes`) or a `part`
+`start_here` is the tool to look at first, with the command that installs it and what to `check` before. Compare it with its `otherwise`, then with the first three of the ranked `candidates`. `match` (quick search) says whether a tool does the job (`yes`) or a `part`
 of it, judged by its name and description alone: read the README before you rely on it. Stars alone decide nothing: read `last_push`, `license`, `usage`,
 `language`, `listed_in` and `warnings` together. A package with `outdated` was left behind by its project: do not install it. `one_of_several`: check in the README that it is
 the part you need. A tool that you know and miss in the list deserves its own search by name.

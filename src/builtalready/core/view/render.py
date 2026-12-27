@@ -58,7 +58,7 @@ STEPS = (  # model steps, in order
     ("judge", "judge"),
 )
 UNCHECKED = (
-    "Not checked: {0} (a quick search reads names and descriptions); a deep search (`--deep`) "
+    "Not checked{1}: {0} (a quick search reads names and descriptions); a deep search (`--deep`) "
     "looks for proof."
 )
 UNCHECKED_BY_JUDGE = "Conditions in the need were not checked (the judge gave no verdict)."
@@ -101,7 +101,10 @@ def unchecked_line(result: Result) -> str:
         return ""
     if "judge" in result:
         return UNCHECKED_BY_JUDGE
-    return UNCHECKED.format(phrases) if (phrases := unchecked(result)) else ""
+    if not (phrases := unchecked(result)):
+        return ""
+    # read from the wording of the need: there can be more
+    return UNCHECKED.format(phrases, "" if result.get("spec") else ", for example")
 
 
 def unchecked(result: Result) -> str:

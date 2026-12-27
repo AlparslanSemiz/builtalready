@@ -55,3 +55,14 @@ def name_of(text: str) -> str:
     if "AGPL-3.0" in _found(OPEN, head) and set(found) == {"AGPL-3.0", "GPL"}:
         return "AGPL-3.0"  # its own text names the GPL, which it may be linked with
     return found[0] if len(found) == 1 and found[0] not in {"GPL", "LGPL"} else ""
+
+
+OWN_TERMS = re.compile(
+    r"\bLicenseRef-|\bexcluded part(?:y|ies)\b|\bexcept any\b|\bnon-?commercial\b", re.IGNORECASE
+)
+
+
+def has_own_terms(text: str) -> bool:
+    """Does the file exclude somebody or some use (fastapi-limiter)? Most files that GitHub does not
+    recognize are usual ones with a sentence more (joi, mypy, tqdm)."""
+    return OWN_TERMS.search(text) is not None

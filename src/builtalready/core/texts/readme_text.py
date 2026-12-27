@@ -144,3 +144,14 @@ def has_weights_license(readme: str) -> bool:
     """Does the README name a license of the model weights? The license that GitHub shows is that of
     the code, and the weights often forbid some commercial use."""
     return WEIGHTS.search(readme) is not None
+
+
+DUAL = re.compile(
+    r"\b(?:dual|double|multi)[- ]licen[sc]ed\b|\blicen[sc]ed\s+under\s+either\b", re.IGNORECASE
+)
+
+
+def is_dual_licensed(readme: str) -> bool:
+    """Does the README let you choose between licenses? GitHub names one file of them (RocksDB:
+    GPL-2.0, with Apache-2.0 beside it)."""
+    return DUAL.search(readme) is not None

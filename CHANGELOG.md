@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-27
+
+In short: a Windows command only with proof, words that never leave your computer, and exclusions that are read from the README.
+
+### Security
+- 0.39.0 showed the `winget`, `scoop` or `choco` command of a README without proof. Now the record in the winget or Scoop list must download from the project's own releases; else no command is shown. Chocolatey commands are no longer shown.
+- New key `private` in your configuration file: a search or `check` whose text contains one of these words is refused before anything is sent, also to a model.
+- "We already have X and do not want it" and "X is out of the question" are read as exclusions.
+
+### Added
+- A warning if the license file of the repository has terms of its own beside the license of the package (fastapi-limiter), and a note if a project under the GPL is dual-licensed (RocksDB).
+- The licenses of the alternatives stand in "if it does not fit".
+
+### Changed
+- An excluded thing: the README is read for all 15 rows of the table, "**Requires**: Java 11+" and "Use … Docker Engine" count as needed, "Installing as binary" as a way without Docker. If the README does not say it, the warning says so instead of "it may be optional".
+- The first pick: a tool whose texts lack words of the need stands behind a known one that names them (react-day-picker before react-spectrum for a date range picker).
+- "Not checked, for example: …" where the conditions are read from the wording of the need; "zero dependencies" is one, "the next run in a time zone" is none.
+
+### Fixed
+- "Has runtime dependencies" stayed open for npm packages on the day of a release (axios, cron-parser); the names of the dependencies are shown as the proof.
+- The license of a scoped main package counts in a search too, not only in `check` (ariakit).
+- The downloads of somebody's copy are not shown for a project (react-phone-number-input).
+
 ## [0.39.0] - 2026-12-27
 
 In short: a name that you exclude is in no search on any path, a command for Windows, and "without Docker" is answered.
@@ -1406,7 +1429,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...v0.37.0

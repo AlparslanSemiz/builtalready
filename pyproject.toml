@@ -1,6 +1,6 @@
 [project]
 name = "builtalready"
-version = "0.39.0"
+version = "0.40.0"
 description = "Find the existing open-source tool before you write your own."
 readme = "README.md"
 requires-python = ">=3.12"

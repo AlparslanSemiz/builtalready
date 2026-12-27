@@ -114,6 +114,9 @@ def _old_release(candidate: Candidate, today: date) -> list[str]:
     return old_release(candidate, today)
 
 
+ODD_LICENSE = "the license file of the repository has terms of its own: read it"
+
+
 def _found_out(candidate: Candidate) -> list[str]:
     """What the reads for the package names brought to light about the project."""
     elsewhere = candidate.get("continued_at")
@@ -124,9 +127,15 @@ def _found_out(candidate: Candidate) -> list[str]:
         "no GitHub repository known": "only_package",
         "its README asks for a commercial license": "is_sold",
         "its README forbids commercial use of it or of a part": "no_commerce",
+        "dual-licensed: its README names a second license to choose": "is_dual",
         "its model weights have a license of their own": "weights_license",
     }
-    return [note for note, field in notes.items() if by_name(candidate).get(field)]
+    found = [note for note, field in notes.items() if by_name(candidate).get(field)]
+    if candidate.get("odd_license") and candidate["license"].endswith(github_facts.PACKAGE_RECORD):
+        found.append(
+            ODD_LICENSE
+        )  # fastapi-limiter: Apache-2.0 on PyPI, a new one in the repository
+    return found
 
 
 def _package_license(candidate: Candidate) -> str:
@@ -137,7 +146,13 @@ def _package_license(candidate: Candidate) -> str:
     license since) speaks for the tool."""
     packages = candidate.get("packages") or []
     if not any(
-        package["confirmed_by"] and "outdated" not in package and "one_of_several" not in package
+        package["confirmed_by"]
+        and "outdated" not in package
+        # `@ariakit/react` speaks for ariakit
+        and not (
+            "one_of_several" in package
+            and ownership.is_other_name(package["name"], candidate["name"])
+        )
         for package in packages
     ):
         return ""

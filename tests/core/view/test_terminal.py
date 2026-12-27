@@ -205,8 +205,10 @@ def test_wide_and_unbroken_text_stays_inside_the_width():
 
 def test_unchecked_conditions_are_named_under_the_query_in_list_and_table():
     data = result(candidate(), conditions_checked=False)
-    for text in (terminal.view(data, [], terminal.Screen(130)), render.table(data, [])):
-        assert text.splitlines()[1] == render.UNCHECKED.format("the conditions in the need")
+    for text in (terminal.view(data, [], terminal.Screen(150)), render.table(data, [])):
+        assert text.splitlines()[1] == render.UNCHECKED.format(
+            "the conditions in the need", ", for example"
+        )
     data = result(candidate())
     assert "not checked (a quick" not in terminal.view(data, [], PLAIN) + render.table(data, [])
 

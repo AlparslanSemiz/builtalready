@@ -24,7 +24,7 @@ REDIS = frozenset({"redis"})
 )
 def test_a_description_that_names_the_excluded_thing_is_a_warning(description, is_named):
     row = candidate(description=description)
-    note = "its description names what you exclude: redis (it may be optional)"
+    note = "its description names what you exclude: redis (nobody checked whether it is required)"
     assert exclusions.warnings(row, REDIS) == ([note] if is_named else [])
 
 

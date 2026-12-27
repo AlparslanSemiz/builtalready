@@ -110,14 +110,25 @@ def direct_dependencies(system: str, name: str) -> list[str] | None:
     version = urllib.parse.quote(record["versionKey"]["version"], safe="")
     package = urllib.parse.quote(name, safe="")
     url = f"https://api.deps.dev/v3/systems/{system}/packages/{package}/versions/{version}"
-    graph = read_json(remote_search.read_https(f"{url}:dependencies"))
+    try:
+        graph = read_json(remote_search.read_https(f"{url}:dependencies"))
+    except errors.ERRORS:
+        if system != "npm":
+            raise
+        graph = {}  # axios on the day of its release
     if graph.get("error") or not graph.get("nodes"):
-        return None
+        return _stated_by_npm(name) if system == "npm" else None
     return [
         str((node.get("versionKey") or {}).get("name", ""))
         for node in graph["nodes"]
         if node.get("relation") == "DIRECT"
     ]
+
+
+def _stated_by_npm(name: str) -> list[str]:
+    """The dependencies in the newest manifest on npm."""
+    address = f"https://registry.npmjs.org/{urllib.parse.quote(name, safe='@')}/latest"
+    return list(read_json(remote_search.read_https(address)).get("dependencies") or {})
 
 
 def advisory_title(advisory: str) -> str:

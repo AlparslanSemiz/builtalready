@@ -87,6 +87,7 @@ def start(result: Result) -> Start | None:
                 license_notes.contradicts(row),
                 not render.is_solid(row),
                 compared.is_new_and_unknown(row, helpful),
+                compared.is_less_precise(row, helpful),
             ),
         )
         chosen = next(iter(helpful), None)
@@ -373,7 +374,11 @@ def lines(result: Result) -> list[str]:
     said = [f"Start here: {found['name']}", *command, f"- why: {'; '.join(found['why'])}"]
     said += [f"- check first: {'; '.join(found['check'])}"] if found["check"] else []
     if found["otherwise"]:
-        said.append(f"- if it does not fit: {', '.join(found['otherwise'])}")
+        licenses = {row["name"]: str(row.get("license", "?")) for row in result["candidates"]}
+        others = [  # without "(license file)": where it comes from stands in the list
+            f"{name} ({licenses.get(name, '?').split(' (')[0]})" for name in found["otherwise"]
+        ]
+        said.append(f"- if it does not fit: {', '.join(others)}")
     return said
 
 

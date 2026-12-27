@@ -33,6 +33,10 @@
     "must_not": {
       "$ref": "#/$defs/texts"
     },
+    "private": {
+      "$ref": "#/$defs/texts",
+      "description": "words that must never leave the computer: a need that contains one is refused before anything is sent"
+    },
     "allow_licenses": {
       "$ref": "#/$defs/licenses"
     },

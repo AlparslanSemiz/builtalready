@@ -21,6 +21,7 @@ from typing import NamedTuple
 from builtalready.core.judgment import judging
 from builtalready.core.need import query_conditions
 from builtalready.core.result import (
+    FIRST_ROWS,
     Result,
     incomplete_reasons,
     model_answered,
@@ -45,7 +46,12 @@ from builtalready.search import (
 from builtalready.sources import enrich, license_files, own_registry
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import hub_index
-from builtalready.sources.registries import ecosystems, fitting_packages, package_use
+from builtalready.sources.registries import (
+    ecosystems,
+    fitting_packages,
+    package_use,
+    windows_packages,
+)
 
 NON_ENGLISH_WARNING = (
     "a non-English query is weak without a model, ask in English (the model is off or unavailable)"
@@ -105,6 +111,7 @@ def scan(
         fitting_packages.choose(result["candidates"], query)
         package_use.count_installed(result["candidates"])  # `choose` can name another one
         package_use.add_registry_facts(result["candidates"])
+        windows_packages.add(result["candidates"][:FIRST_ROWS])
         package_use.note(result["candidates"])
         own_registry_match.mark(data, result)
         _list_made_up_names(result)

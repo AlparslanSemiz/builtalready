@@ -112,6 +112,8 @@ def _search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     # The spec from the caller (without a query, its job becomes the query).
     given = need_spec.from_arguments(parser, args)
     checks.verify(parser, args)
+    said = [args.query, args.in_house, args.job, *(args.must or []), *(args.must_not or [])]
+    config.refuse_private([str(text) for text in said if text] + [json.dumps(given or {})])
     given, defaults_view = _with_defaults(parser, args, given)
     # stage lines for a person; `2>&1` in a script stays clean
     with progress.shown(sys.stderr.isatty()):

@@ -74,6 +74,11 @@ def _drop_side_package(row: Candidate) -> None:
     counted = str((row.get("package") or ("",))[0]).lower()
     repo = row["name"].rsplit("/", 1)[-1].lower()
     if not package and counted and counted != repo and row.get("github_release", "?") == "?":
+        stars, downloads = row.get("stars"), row.get("monthly_downloads")
+        if isinstance(stars, int) and downloads is not None and downloads < stars:
+            # `zop-react-phone-number-input`, somebody's copy: 104 downloads beside 977 stars
+            row["monthly_downloads"] = row["dependents"] = None
+            row["last_release"] = "?"
         if "counted for" in render.usage(row):
             row["last_release"] = "?"  # that of `@openstatus/react`, not of openstatus
         return
