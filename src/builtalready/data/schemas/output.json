@@ -224,8 +224,8 @@
         "match": {"enum": ["yes", "part", "no"]},
         "judge": {
           "type": "string",
-          "pattern": "^(fit|job_proven|partial|unknown|assumption_violated|eliminated): ",
-          "description": "label and one line from the judge"
+          "pattern": "^(fit|job_proven|partial|unknown|assumption_violated|eliminated)( \\(.+\\))?: ",
+          "description": "label, for a tool that does the job the points that stay open in parentheses, and one line from the judge"
         },
         "evidence": {
           "type": "array",

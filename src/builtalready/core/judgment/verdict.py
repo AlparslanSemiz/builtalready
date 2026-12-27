@@ -46,7 +46,14 @@ from builtalready.core.output_types import (
     LeadingConditions,
     Verdict,
 )
-from builtalready.core.quality import is_established, is_neglected, is_use_unknown, quality_notes
+from builtalready.core.quality import (
+    SHELL_AGE,
+    SUSPICIOUS,
+    is_established,
+    is_neglected,
+    is_use_unknown,
+    quality_notes,
+)
 from builtalready.core.releases import as_date
 from builtalready.core.result import REQUIRED, Result, judge_gap, missing_sources, model_answered
 from builtalready.core.wording import counted
@@ -328,8 +335,8 @@ def _is_only_to_verify(
         fits = [name for name, (label, _) in labels.items() if label == "fit"]
         first["fit_but_neglected"] = fits
         return True
-    if is_neglected(leading, today):
-        first["verify"].append(UNTRIED)
+    if untested := UNTRIED if is_neglected(leading, today) else _untested(leading, today):
+        first["verify"].append(untested)
         return True
     said = unfinished(_own_words(leading))
     if said and not is_established(leading, today):
@@ -342,6 +349,18 @@ def _is_only_to_verify(
         first["verify"].append(USE_UNREAD)
         return True
     return False
+
+
+def _untested(candidate: Candidate, today: date) -> str:
+    """Why a README alone cannot carry a "use": the repository is a few weeks old, or its signs of
+    use are ones that can be bought or made by a script (`quality.SUSPICIOUS`)."""
+    notes = [note for note in quality_notes(candidate, today) if note in SUSPICIOUS]
+    if notes:
+        return notes[0]
+    created = as_date(candidate.get("created"))
+    if created and (today - created).days < SHELL_AGE and not is_established(candidate, today):
+        return f"{(today - created).days}-day-old repository that few people use yet"
+    return ""
 
 
 def _own_words(candidate: Candidate) -> str:

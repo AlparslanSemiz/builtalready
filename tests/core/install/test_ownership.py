@@ -228,8 +228,8 @@ def test_the_name_of_the_repository_goes_first_among_the_readme_names_of_its_eco
 
 
 def test_only_the_name_of_the_repository_in_the_readme_goes_before_a_manifest_name():
-    found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add bloc", "o/bloc")
-    assert found == [Stated("pub", "bloc", "readme"), Stated("pub", "root", "manifest")]
+    found = ownership.stated({"pubspec.yaml": "name: bloc_web\n"}, "flutter pub add bloc", "o/bloc")
+    assert found == [Stated("pub", "bloc", "readme"), Stated("pub", "bloc_web", "manifest")]
     found = ownership.stated({"pubspec.yaml": "name: root\n"}, "flutter pub add other", "o/bloc")
     assert found == [Stated("pub", "root", "manifest"), Stated("pub", "other", "readme")]
 
@@ -371,3 +371,54 @@ def test_the_one_badge_of_a_scope_names_the_package_not_the_example():
     readme = f"{badge}\n```\nnpm i @t3-oss/env-nuxt\n```"
     found = ownership.stated({}, readme, "t3-oss/t3-env")
     assert [item.name for item in found] == ["@t3-oss/env-core", "@t3-oss/env-nuxt"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do not use `pip install widget`, it copies us.",
+        "The PyPI name `pip install widget` is not ours!",
+        "Don't run `pip install widget`.",
+        "Use this instead of `pip install widget`.",
+        "This one is malware:\n\n```sh\npip install widget\n```",
+        "[widget](https://pypi.org/project/widget) on PyPI is an unrelated project.",
+    ],
+)
+def test_a_warning_against_a_package_does_not_state_it(text):
+    readme = f"## Install\n\n```sh\npip install acmewidget\n```\n\n{text}\n"
+    assert list(package_mentions.readme_names(readme)) == [("pypi", "acmewidget")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "If you do not use uv, run `pip install widget`.",
+        "This does not need Java. Run `pip install widget`.",
+        "```sh\npip install widget\n```\n\nThis is not the official client of ACME.",
+        "Not sure? Try `pip install widget`.",
+    ],
+)
+def test_a_denial_of_something_else_leaves_the_package(text):
+    assert list(package_mentions.readme_names(text)) == [("pypi", "widget")]
+
+
+def test_only_a_part_in_the_manifest_gives_way_to_the_name_of_the_repository():
+    def order(name):
+        manifest = {"pyproject.toml": f'[project]\nname = "{name}"\n'}
+        return [
+            item.name for item in ownership.stated(manifest, "pip install widget", "acme/widget")
+        ]
+
+    assert order("widget-slim") == ["widget", "widget-slim"]
+    assert order("acmewidget") == ["acmewidget", "widget"]
+
+
+def test_the_main_one_of_several_packages_is_named_unconfirmed():
+    def part(repo, packages, downloads=50_000):
+        facts = {"ecosystem": "npm", "top_packages": packages, "monthly_downloads": downloads}
+        return [p["name"] for p in ownership.main_part(factories.candidate(repo, **facts))]
+
+    assert part("c/dnd-kit", ["@dnd-kit/utilities", "@dnd-kit/core"]) == ["@dnd-kit/core"]
+    assert part("a/drag", ["@kit/drag-hitbox", "@kit/drag"]) == ["@kit/drag"]
+    assert part("c/dnd-kit", ["@dnd-kit/core"], 9_000) == []
+    assert part("c/dnd-kit", ["dnd-kit-helpers"]) == []

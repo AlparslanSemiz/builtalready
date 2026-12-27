@@ -1,0 +1,35 @@
+"""The license files of the shown tools whose license GitHub does not recognize (network)."""
+
+import functools
+
+from builtalready.core import candidate_rows
+from builtalready.core.candidate import Candidate
+from builtalready.core.judgment.github_facts import LICENSE_FILE
+from builtalready.core.result import FIRST_ROWS, Result
+from builtalready.core.texts import license_text
+from builtalready.infra import concurrency, errors
+from builtalready.sources import remote_search
+
+
+def add(result: Result) -> None:
+    """Name the license from its own file. One that cannot be read stays "unclear": that is what
+    the row says already, so a failure is no gap in the result."""
+    unclear = [
+        row
+        for row in result["candidates"][:FIRST_ROWS]
+        if row.get("license") == "NOASSERTION" and candidate_rows.is_repo(row["name"])
+    ]
+    if not unclear:
+        return
+    jobs = [functools.partial(_name, row) for row in unclear]
+    for row, job in zip(unclear, concurrency.run_concurrently(jobs), strict=True):
+        try:
+            name = job.result()
+        except errors.ERRORS:
+            continue
+        if name:
+            row["license"] = name + LICENSE_FILE
+
+
+def _name(row: Candidate) -> str:
+    return license_text.name_of(remote_search.read_github(f"repos/{row['name']}/license", raw=True))

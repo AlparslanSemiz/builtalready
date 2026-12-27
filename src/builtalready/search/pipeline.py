@@ -41,7 +41,7 @@ from builtalready.search import (
     semantic,
     slots,
 )
-from builtalready.sources import enrich, own_registry
+from builtalready.sources import enrich, license_files, own_registry
 from builtalready.sources.github import github_allowance, search_budget
 from builtalready.sources.local import hub_index
 from builtalready.sources.registries import ecosystems
@@ -94,6 +94,7 @@ def scan(
         _add_extra_channels(result, mode, ahead)
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, depsdev)
+        license_files.add(result)
         own_registry_match.mark(data, result)
         _list_made_up_names(result)
     return _note_incompleteness(result, query, budget)
@@ -174,6 +175,8 @@ def _check_against_the_need(result: Result, mode: RunMode, modelled: bool) -> No
     """Step 5, the check against the need: the judge, else the short relevance check."""
     if mode.judged:
         _judge(result, mode.plan.deep)
+    elif mode.plan.deep:  # `--no-model`
+        result["judge"] = {"verdict": None, "reason": "a deep search needs a model, and it is off"}
     elif modelled:
         _check_relevance(result)
 

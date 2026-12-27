@@ -128,6 +128,7 @@ LICENSE = re.compile(  # "Apache-2.0", "apache license 2", "3-clause BSD", "GPLv
 )
 COMPOUND = re.compile(r"\b(?:AND|WITH)\b")  # SPDX operators, always in capitals
 PACKAGE_RECORD = " (package record)"  # the license comes from the package, not from GitHub
+LICENSE_FILE = " (license file)"  # read from the file, which GitHub does not recognize
 FREE = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
 COPYLEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
 OPEN_SOURCE = re.compile(r"\b(?:open[- ]source|foss|libre)\b", re.I)
@@ -251,7 +252,8 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
     quote and no topic decides a license condition. A version that the condition names must be the
     same ("Apache-2.0" is not Apache-1.1). None if it is not a license statement: the
     tool's own text decides "detects GPL dependencies"."""
-    name, refusing = str(license_ or "").removesuffix(PACKAGE_RECORD), _refusing(text, kind)
+    name = str(license_ or "").removesuffix(PACKAGE_RECORD).removesuffix(LICENSE_FILE)
+    refusing = _refusing(text, kind)
     if not _is_statement(text):
         return None
     given = [_named(part)[:1] for part in name.split(" OR ")]
