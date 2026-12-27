@@ -3,6 +3,7 @@ with `--must` or `--must-not` the proof of each condition. It looks for no other
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -17,7 +18,7 @@ from builtalready.core.view import brief, json_view, tool_view
 from builtalready.infra import command_line, config, errors
 from builtalready.infra.disk_cache import run_scope
 from builtalready.infra.net_errors import NotApplicable
-from builtalready.llm import judge, need_spec
+from builtalready.llm import judge, named, need_spec
 from builtalready.search import last_order, own_registry_match, scoring
 from builtalready.sources import enrich, license_files, own_registry, remote_search
 from builtalready.sources.local import catalog_names, hub_index
@@ -66,15 +67,49 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true", help="the result as JSON")
     args = parser.parse_args(argv)
     config.refuse_private([args.name, *(args.must or []), *(args.must_not or [])])
-    args.name = args.name.removeprefix("https://github.com/").strip("/")
-    if "/" not in args.name and len(known := _repos_called(args.name)) == 1:
-        print(f"builtalready check: {args.name} is read as {known[0]}", file=sys.stderr)
-        args.name = known[0]
-    if not is_repo(args.name):
-        parser.error(
-            f"give the repository as owner/name, for example: sharkdp/bat{_known(args.name)}"
-        )
+    given = _name_in(args.name)
+    args.name = given if is_repo(given) else _repository_of(given, parser)
     return args
+
+
+# https://github.com/o/a/issues, git@github.com:o/a.git
+ON_GITHUB = re.compile(r"^(?:git\+)?(?:https?://|git@)?(?:www\.)?github\.com[/:]")
+# https://www.npmjs.com/package/a, npm:a
+ON_REGISTRY = re.compile(
+    r"^(?:(?:https?://)?(?:www\.)?(?:npmjs\.com/package|pypi\.org/project)/|npm:|pypi:)"
+)
+
+
+def _name_in(text: str) -> str:
+    """The repository or the package in what somebody has at hand: a name or an address."""
+    text = re.split(r"[?#]", text.strip())[0].strip("/")
+    is_package = ON_REGISTRY.match(text) is not None
+    is_address = is_package or ON_GITHUB.match(text) is not None
+    text = ON_REGISTRY.sub("", ON_GITHUB.sub("", text)).removesuffix(".git")
+    if not is_address:
+        return text
+    parts = 1 if is_package and not text.startswith("@") else 2
+    return "/".join(text.split("/")[:parts])
+
+
+def _repository_of(name: str, parser: argparse.ArgumentParser) -> str:
+    """The repository of a bare name: the one well-known repository called so, else the one that
+    the npm or PyPI package of this name gives as its source. Says which one was read."""
+    known = [] if name.startswith("@") else _repos_called(name)
+    if len(known) == 1:
+        found = {known[0]: "a well-known repository"}
+    else:
+        found = {} if known else named.repositories_of(name)
+    if len(found) == 1:
+        repo, reason = next(iter(found.items()))
+        print(f"builtalready check: {name} is read as {repo} ({reason})", file=sys.stderr)
+        return repo
+    said = [*known, *(f"{repo} ({reason})" for repo, reason in found.items())]
+    hint = f"; did you mean {' or '.join(said)}?" if said else ""
+    return parser.error(
+        f"give the repository as owner/name, for example: sharkdp/bat{hint}; to look a name up: "
+        f"builtalready {name}"
+    )
 
 
 def _repos_called(name: str) -> list[str]:
@@ -136,9 +171,6 @@ def _prove(result: Result, args: argparse.Namespace) -> None:
     except errors.ERRORS as error:
         result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
     judged = result.get("judge") or {}
-    details = judged.get("details") or {}
-    if judged.get("verdict") == "use" and details.get("exclusions_unknown"):
-        judged["verdict"] = "verify"  # one tool was asked about: an open condition is the answer
     if not judged.get("verdict"):
         result["extra_incomplete"] = ["the conditions were not checked"]
 

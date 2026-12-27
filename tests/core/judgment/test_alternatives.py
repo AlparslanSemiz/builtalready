@@ -69,3 +69,18 @@ def test_a_condition_of_two_parts_needs_both(text, quote, expected):
 )
 def test_a_heading_for_a_way_without_it(line, found):
     assert alternatives.heading_without("docker", f"# Tool\n\n{line}\n") == found
+
+
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        (
+            "## Installing from Source\n### Needs\npnpm i\n## With Docker\ndocker up",
+            "Installing from Source",
+        ),
+        ("## Install from source\ndocker build .\n## Usage\n", ""),  # still a container
+        ("## Usage\nBuild it from source.\n", ""),
+    ],
+)
+def test_a_section_that_installs_from_source_is_a_way_without_docker(readme, expected):
+    assert alternatives.heading_without("docker", readme) == expected

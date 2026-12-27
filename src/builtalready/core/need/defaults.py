@@ -125,11 +125,3 @@ def line(view: Defaults) -> str:
     )
     checked = "checked by the judge" if view["judged"] else "not checked (no verdict: use --deep)"
     return f"{text}. Conditions, {checked}: {listed}"
-
-
-def private_word(values: dict[str, Any], texts: list[str]) -> str:
-    """The first `private` word of the user that one of the texts contains, else empty. "Acme-Vault"
-    is found in "acme vault" and "AcmeVaults" too."""
-    said = " ".join(re.sub(r"[\W_]+", "", text.casefold()) for text in texts)
-    words = [str(word) for word in values.get("private", [])]
-    return next((w for w in words if (p := re.sub(r"[\W_]+", "", w.casefold())) and p in said), "")

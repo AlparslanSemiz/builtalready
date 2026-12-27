@@ -277,6 +277,15 @@ def has_sibling(item: Stated, names: list[Stated], repo: str) -> bool:
     return main in own and main not in family and any(main in other for other in family - {own})
 
 
+def is_called_main(name: str, readme: str) -> bool:
+    """Does the README say which package to take? "`@daypicker/react` is the preferred package"."""
+    said = (
+        rf"(?<![\w@/-])[`*\"]*{re.escape(name)}[`*\"]*\s+is\s+(?:now\s+)?the\s+"
+        r"(?:preferred|main|recommended|official|primary)\s+(?:npm\s+)?package\b"
+    )
+    return re.search(said, readme, re.IGNORECASE) is not None
+
+
 def mark_parts(packages: list[Package], repo: str) -> list[Package]:
     """The packages; one that may be a part of several says so also to a program."""
     main = repo.rsplit("/", 1)[-1].lower()

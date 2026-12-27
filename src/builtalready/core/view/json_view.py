@@ -80,21 +80,8 @@ def build(result: Result, everything: bool = False) -> ResultView:
 def _hints(result: Result) -> list[str]:
     unchecked = render.unchecked_line(result)
     named = filter(None, [brief.named_in_need(result)])
-    hints = [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result), *named]
+    hints = [*([unchecked] if unchecked else []), *render.hints(result), *named]
     return [plain(hint) for hint in hints]
-
-
-def _open_use(result: Result) -> list[str]:
-    """A "use" with an exclusion that no text settles, for a reader who takes only the verdict; the
-    text views say it in the verdict's own line."""
-    judge = result.get("judge") or {}
-    details = judge.get("details") or {}
-    if judge.get("verdict") != "use" or not (points := details.get("exclusions_unknown")):
-        return []
-    return [
-        f"`use`, but the texts of {details['candidate']} do not say whether it keeps these "
-        f"exclusions, check them: {'; '.join(points)}"
-    ]
 
 
 def _description(candidate: Candidate) -> str:

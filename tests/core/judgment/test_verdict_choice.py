@@ -96,6 +96,8 @@ def _apply(result, items, unreadable=(0, 0, 0)):
 TEXT = "a markdown linter cli"
 IS = check(1, "met", "a markdown linter")
 LINT = check(2, "met", "a markdown linter")
+WHOLE = f"{TEXT} that works without Node.js"
+NO_NODE = check(4, "met", "works without Node.js")
 
 
 def _line(judge):
@@ -103,15 +105,12 @@ def _line(judge):
 
 
 def test_use_needs_the_job_and_every_stated_must_proven():
-    s = _result([candidate("o/a", TEXT), candidate("o/b", "other thing entirely")])
-    h = _apply(s, [("o/a", [IS, LINT]), ("o/b", [])])
+    s = _result([candidate("o/a", WHOLE), candidate("o/b", "other thing entirely")])
+    h = _apply(s, [("o/a", [IS, LINT, NO_NODE]), ("o/b", [])])
     assert h["verdict"] == "use" and s["candidates"][0]["name"] == "o/a"
-    assert h["details"]["verify"] == ["not: Node.js"]  # an open exclusion is left to check
+    assert h["details"]["verify"] == []
     assert h["labels"] == {"o/a": "fit", "o/b": "unknown"}
-    lines = summary.summary_lines(h)
-    # the answer first, with what is left to check
-    assert lines[0] == "Verdict: USE o/a, BUT CHECK FIRST what you excluded: Node.js"
-    assert lines[1] == "- its text says nothing about: Node.js"
+    assert summary.summary_lines(h)[0] == "Verdict: USE o/a"
 
 
 def test_verify_names_the_candidate_and_unknown_stated_musts():
@@ -245,12 +244,13 @@ def test_verify_line_says_when_the_full_readme_has_no_proof_either():
     assert "o/x: Matrix (no proof in the full README)" in _line(h)
 
 
-def test_use_line_says_when_nothing_is_known_about_an_exclusion():
-    """When "every condition is proven" but an exclusion is never mentioned, say so."""
+def test_an_exclusion_that_no_text_mentions_is_to_verify():
+    """The user said "without Node.js"; a "use" would sound as if somebody had looked."""
     s = _result([candidate("o/a", TEXT)])
     h = _apply(s, [("o/a", [IS, LINT])])
-    assert h["verdict"] == "use"
+    assert h["verdict"] == "verify" and h["details"]["verify"] == ["not: Node.js"]
     lines = summary.summary_lines(h)
+    assert lines[0].startswith("Verdict: CANDIDATE FOUND, VERIFY: o/a: not: Node.js")
     assert "- its text says nothing about: Node.js" in lines
     assert (
         "1 candidate proven for the job and every requirement, 1 with an exclusion open, "
@@ -427,8 +427,8 @@ def test_the_verdict_says_what_was_only_assumed_and_names_the_tool_with_every_po
     ],
 )
 def test_a_new_tool_or_one_with_cheap_signs_is_only_to_verify(facts, verdict_):
-    row = candidate("o/a", TEXT) | facts
-    judge = _apply(_result([row]), [("o/a", [IS, LINT])])
+    row = candidate("o/a", WHOLE) | facts
+    judge = _apply(_result([row]), [("o/a", [IS, LINT, NO_NODE])])
     assert judge["verdict"] == verdict_, judge["details"]["verify"]
 
 

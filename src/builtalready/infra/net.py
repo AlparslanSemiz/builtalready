@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from builtalready.core.safe_text import well_formed
-from builtalready.infra import github_quota
+from builtalready.infra import github_quota, outgoing
 from builtalready.infra.github_cli import gh, is_installed
 from builtalready.infra.net_errors import (
     FORMAT_ERRORS,
@@ -72,6 +72,8 @@ def fetch_bytes(
     """`fetch` with the raw body (for example a compressed archive); same limits and errors."""
     if not url.startswith("https://"):
         raise Unavailable("https only")
+    if outgoing.is_refused(url):
+        raise Unavailable(outgoing.REASON)
     headers = {"User-Agent": USER_AGENT, **(headers or {})}
     request = urllib.request.Request(url, headers=headers)  # noqa: S310  # https only (checked above)
     try:

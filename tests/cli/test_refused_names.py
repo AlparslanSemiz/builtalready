@@ -83,3 +83,14 @@ def test_a_private_word_is_found_wherever_it_comes_from(request, condition, call
     said = screen.readouterr().err
     assert stopped.value.code == 2 and "marks as private" in said and word in said
     assert web.requests == []
+
+
+def test_a_stored_query_with_a_private_word_is_not_sent(web, tmp_path, monkeypatch, capsys):
+    file = tmp_path / "config.toml"
+    file.write_text('private = ["Acme-Vault"]\n', encoding="utf-8")
+    monkeypatch.setenv("BUILTALREADY_CONFIG", str(file))
+    monkeypatch.setattr(find, "in_house_queries", lambda _: ["acme vault log viewer"])
+    with pytest.raises(SystemExit) as stopped:
+        find.main(["--in-house", "viewer", "--no-model"])
+    assert stopped.value.code == 2 and "marks as private" in capsys.readouterr().err
+    assert web.requests == []

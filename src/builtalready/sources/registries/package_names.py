@@ -101,6 +101,21 @@ def _write(
             candidate["packages"] = ownership.mark_parts(
                 ownership.in_order(found, candidate["name"]), candidate["name"]
             )
+            _unmark_main(candidate["packages"], candidate["name"])
+
+
+def _unmark_main(packages: list[Package], repo: str) -> None:
+    """The one that the README calls the preferred package is no part among several."""
+    parts = [package for package in packages if package.get("one_of_several")]
+    if not parts:
+        return
+    try:
+        readme = package_claims.readme_of(repo)  # from memory
+    except errors.ERRORS:
+        return
+    for package in parts:
+        if ownership.is_called_main(package["name"], readme):
+            del package["one_of_several"]
 
 
 def _with_formula(candidate: Candidate, formula: BrewRecord, found: list[Package]) -> list[Package]:

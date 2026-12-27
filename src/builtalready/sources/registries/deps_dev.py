@@ -69,7 +69,32 @@ def latest(system: str, name: str) -> dict[str, Any]:
     first = min(
         (entry["publishedAt"] for entry in versions if entry.get("publishedAt")), default=""
     )
+    if (
+        system == "pypi"
+        and record
+        and not record.get("links")
+        and not record.get("relatedProjects")
+    ):
+        record |= _of_pypi(name)
     return record | ({"firstPublishedAt": first} if record and first else {})
+
+
+def _of_pypi(name: str) -> dict[str, Any]:
+    """The links and the date that deps.dev lacks for some packages (microsandbox, homr) and PyPI
+    has. Nothing if PyPI gives no answer: the package then stays unproven, as before."""
+    try:
+        page = read_json(
+            remote_search.read_https(f"https://pypi.org/pypi/{urllib.parse.quote(name)}/json")
+        )
+    except Unavailable:
+        return {}
+    info, files = page.get("info") or {}, page.get("urls") or []
+    addresses = [*(info.get("project_urls") or {}).values(), info.get("home_page")]
+    found: dict[str, Any] = {
+        "links": [{"label": "HOMEPAGE", "url": address} for address in addresses if address]
+    }
+    published = files[0].get("upload_time_iso_8601") if files else None
+    return found | ({"publishedAt": published} if published else {})
 
 
 def earlier(system: str, name: str) -> Iterator[dict[str, Any]]:

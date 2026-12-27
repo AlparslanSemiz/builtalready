@@ -305,3 +305,17 @@ def test_a_readme_has_line_feeds_only_from_the_network_and_from_disk(persistent)
     disk_cache.write(file.with_suffix(".txt"), "stored by\r\nan earlier version")
     unread = pytest.fail
     assert github_batch.persistent(path, True, unread) == "stored by\nan earlier version"
+
+
+@pytest.mark.parametrize(
+    ("tag", "expected"),
+    [
+        ("onnx_checkpoints", None),
+        ("v1.0.0", "D"),
+        ("2.0-models", "D"),
+        ("nightly", "D"),
+        (None, "D"),
+    ],
+)
+def test_an_upload_of_model_weights_is_no_release(tag, expected):
+    assert github_batch._released({"tagName": tag, "publishedAt": "D"}) == expected

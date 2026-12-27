@@ -3,40 +3,9 @@
 ## Report a problem
 
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
-Only the latest version gets fixes. Known problems of earlier versions:
+Only the latest version gets fixes; [what was wrong in earlier ones](#known-problems-of-earlier-versions) stands at the end.
 
-- **before 0.39.0:** with `--no-model` and a condition option (`--must`, `--job` …), a name that the need excludes ("not Acme-internal")
-  was still sent to GitHub, npm, crates.io and Hacker News, although the output showed it as excluded. Now every search passes one check.
-- **0.40.0 only:** a `private` word was looked for in what you typed, but not in the conditions of your own configuration file, and not if
-  a `--spec-json` spelled it with letters outside ASCII ("Şirket"): such a search was sent.
-- **0.39.0 only:** on Windows, the `winget`, `scoop` or `choco` command of a README was shown without any proof that the package is the
-  project's own, even if the README warned against it.
-- **before 0.38.0:** a signed package got an install command even if it was hours old and nobody used it. A signature proves which
-  repository built a package, not that the repository is honest.
-- **before 0.37.0:** a name that the need excludes was left out of the searches only after a comma or "but" and only with `--no-model`.
-  "log viewer not Acme-internal" and "other than AcmeVault" still sent it to GitHub, Hacker News and the package registries.
-- **before 0.36.0:** with `--no-model`, a name that the need excludes ("not Acme-internal") was shown as excluded but still sent to
-  GitHub and Hacker News as a search word.
-- **before 0.35.0:** the package of another project of the same owner could be confirmed for a repository that it was once released from
-  (`ultralytics` for ultralytics/yolov5), and a package that its authors deprecated on npm got an install command.
-- **before 0.34.0:** `check` did not say that a repository is a fork, although it shows the description and license of the original; and
-  a package that a README names as one example of several could be given as the install command.
-- **before 0.32.0:** a crate with `publish = false`, or a Python project that PyPI refuses by its classifier, confirmed a stranger's
-  package of the same name. No install command was printed for it.
-- **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
-  only as not confirmed.
-- **before 0.31.0:** `check` with conditions put the repository's description into the part of the prompt that is not marked as data.
-- **before 0.30.0:** next to a Homebrew command stood the `cargo add` of an unsigned crate without a check of its age and use.
-- **before 0.28.0:** an install command for an unsigned package could rest on the downloads of another package of the same
-  repository.
-- **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
-- **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
-  copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
-- **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
-  send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
-  it, at most a week earlier, and was made private since.
-- **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
-  project.
+## Install the checked file
 
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
 `gh attestation verify <file> --repo AlparslanSemiz/builtalready`. The options below also bind the version and the workflow; exit
@@ -44,21 +13,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.41.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.41.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.41.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.41.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.41.0-py3-none-any.whl
+gh release download v0.42.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.42.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.42.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.41.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.41.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.41.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.41.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.42.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.42.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.41.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.42.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -94,7 +63,7 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
   (Google). More: [configuration](docs/configuration.md).
 - The reserve model's program takes the prompt as a command argument, so other programs of the same computer can see it while
   it runs. Codex and Claude get it through standard input. The search words of a GitHub search are arguments of `gh` in the same way.
-- `builtalready check owner/name` asks about that repository and its packages only. With `--must` or `--must-not` it does what a deep
+- `builtalready check owner/name` asks about that repository and its packages only (a name without an owner is asked for at GitHub, npm and PyPI). With `--must` or `--must-not` it does what a deep
   search does with one candidate: the conditions and the repository's texts go to a model, names in the conditions go to GitHub's
   code search under your login, and documentation pages that the README links to are read, also on other sites. So write no internal
   names into conditions. With `--no-model` or `BUILTALREADY_NO_MODEL=1` none of this happens.
@@ -156,7 +125,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   cannot be switched off, so an answer is dropped if any tool ran. Codex still adds your global `AGENTS.md`
   (`~/.codex/AGENTS.md`), if you have one, to what it sends to OpenAI.
 - **Words that must never leave your computer** belong into `private = ["Acme-Vault"]` in your configuration file: a search or `check` that contains one
-  is refused before anything is sent, also to a model ([configuration](docs/configuration.md)).
+  is refused before anything is sent, also to a model ([configuration](docs/configuration.md)). A second check stands where requests and
+  prompts leave the program; it stops a single one that contains such a word, whatever step wrote it. Another spelling is another word.
 - A name that your need excludes is left out of the searches if it is written as a name ("not Acme-internal", "other than AcmeVault") or belongs
   to a well-known tool. Not every wording is recognized, and "alternative to X" or "instead of X" searches for X: the line "Read as excluded" shows what was. For a name that must not leave your machine
   use `--must-not` with `--no-model`, or leave it out; with a model it goes to the model provider like the rest of the need.
@@ -176,3 +146,40 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   the linked host allows it (a redirect to another host is followed without asking there). Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
 - Text from outside loses its control characters before it is printed; Markdown that can hide or fake something (Markdown links, tables, code) is escaped or removed in the tables and
   lists, but stays in the JSON. The registry of a project that you search in is shown as the project's, not as yours.
+
+## Known problems of earlier versions
+
+- **before 0.39.0:** with `--no-model` and a condition option (`--must`, `--job` …), a name that the need excludes ("not Acme-internal")
+  was still sent to GitHub, npm, crates.io and Hacker News, although the output showed it as excluded. Now every search passes one check.
+- **before 0.42.0:** a `private` word (0.40.0 and 0.41.0) was still sent by `--in-house` if a stored query of your registry has it, and if its letters
+  were written in another Unicode form ("Ş" as two characters). Now every address and every prompt is checked right before it is sent.
+- **0.40.0 only:** a `private` word was looked for in what you typed, but not in the conditions of your own configuration file, and not if
+  a `--spec-json` spelled it with letters outside ASCII ("Şirket"): such a search was sent.
+- **0.39.0 only:** on Windows, the `winget`, `scoop` or `choco` command of a README was shown without any proof that the package is the
+  project's own, even if the README warned against it.
+- **before 0.38.0:** a signed package got an install command even if it was hours old and nobody used it. A signature proves which
+  repository built a package, not that the repository is honest.
+- **before 0.37.0:** a name that the need excludes was left out of the searches only after a comma or "but" and only with `--no-model`.
+  "log viewer not Acme-internal" and "other than AcmeVault" still sent it to GitHub, Hacker News and the package registries.
+- **before 0.36.0:** with `--no-model`, a name that the need excludes ("not Acme-internal") was shown as excluded but still sent to
+  GitHub and Hacker News as a search word.
+- **before 0.35.0:** the package of another project of the same owner could be confirmed for a repository that it was once released from
+  (`ultralytics` for ultralytics/yolov5), and a package that its authors deprecated on npm got an install command.
+- **before 0.34.0:** `check` did not say that a repository is a fork, although it shows the description and license of the original; and
+  a package that a README names as one example of several could be given as the install command.
+- **before 0.32.0:** a crate with `publish = false`, or a Python project that PyPI refuses by its classifier, confirmed a stranger's
+  package of the same name. No install command was printed for it.
+- **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
+  only as not confirmed.
+- **before 0.31.0:** `check` with conditions put the repository's description into the part of the prompt that is not marked as data.
+- **before 0.30.0:** next to a Homebrew command stood the `cargo add` of an unsigned crate without a check of its age and use.
+- **before 0.28.0:** an install command for an unsigned package could rest on the downloads of another package of the same
+  repository.
+- **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
+- **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
+  copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
+- **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
+  send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
+  it, at most a week earlier, and was made private since.
+- **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
+  project.

@@ -32,7 +32,7 @@ programs and DuckDB (its extension site, only in `build-repositories`) contact t
 |---|---|---|
 | `api.github.com`, `github.com` | search, `setup`, `news` | search terms, repository names; downloads of public files |
 | `hn.algolia.com` | search, `news` | search terms |
-| `registry.npmjs.org`, `crates.io` | search | search terms, package names |
+| `registry.npmjs.org`, `crates.io`, `pypi.org` | search | search terms, package names |
 | `api.npmjs.org`, `pypistats.org`, `crates.io`, `pub.dev`, `hex.pm`, `repo.packagist.org` | search | package names |
 | `api.deps.dev`, `deps.dev` | search | names of repositories and packages |
 | `ecosyste.ms`, `packages.ecosyste.ms`, `awesome.ecosyste.ms` | search, `setup` | names of repositories and packages |

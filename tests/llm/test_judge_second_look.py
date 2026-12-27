@@ -58,7 +58,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
     s = result()
     judge.evaluate(s, _fake_second(asked), deep=True)
     assert "It can lint markdown deeply." in asked[-1]  # first look from cache
-    assert s["judge"]["verdict"] == "use" and s["candidates"][0]["name"] == "o/good"
+    assert s["judge"]["verdict"] == "verify" and s["candidates"][0]["name"] == "o/good"
     assert any(
         n.startswith("second look: 2 candidates, 1 conditions settled") for n in s["judge"]["notes"]
     )
@@ -238,7 +238,7 @@ def test_the_second_look_reads_the_documentation_when_the_readme_names_no_featur
     monkeypatch.setattr(extra_evidence.github_files, "read_files", lambda *_: pages)
     s = result()
     judge.evaluate(s, _fake_second([]), deep=True)
-    assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] == "use"
+    assert s["candidates"][0]["name"] == "o/good" and s["judge"]["verdict"] == "verify"
     assert "documentation" in {entry["source"] for entry in s["candidates"][0]["evidence"]}
 
 

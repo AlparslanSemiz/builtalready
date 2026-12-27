@@ -351,4 +351,4 @@ def test_an_excluded_name_leaves_the_machine_in_no_query(monkeypatch):
         assert "zebrafinch" not in searched[-1].lower()
         assert "zebrafinch" in render.excluded_line(result)
     plain = need_spec.without_model("deploy without downtime", scan, None)
-    assert "still a search word" in render.excluded_line(plain)
+    assert "Still a search word" in render.excluded_line(plain)

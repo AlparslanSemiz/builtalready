@@ -94,7 +94,7 @@ def test_missing_github_repository_is_only_counted_other_errors_get_a_line():
         (None, 2, None, "2 dependents"),
         (1500, None, 9, "1,500/month"),
         (1, 1, None, "1/month · 1 dependent"),
-        (None, 0, 263456, "263,456 in total · 0 dependents"),
+        (None, 0, 263456, "263,456 downloads in total · 0 dependents"),
     ],
 )
 def test_usage_says_whether_downloads_are_of_a_month_or_in_total(monthly, dependents, total, text):

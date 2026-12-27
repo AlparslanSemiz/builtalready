@@ -105,7 +105,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `no GitHub repository known`: a package whose registry page names none; look at its source before you use it
 - `its model weights have a license of their own`: read it before commercial use; `license` is that of the code
 - `no license detected`, or `no license file (the README says MIT)`
-- `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either
+- `written in Rust (the need names typescript)`: only for a tool with `match: yes` or `part` that is not in that language's registry either; `a package of npm (…)` if its language is not known
 - `its topics name what you exclude: redis (it may be optional)`, the same with `its description names`: only without a verdict; the tool stands behind the others that do the job, unless it names another store too
 - `unclear license`
 - `not an open-source license`: its license file forbids some uses (BUSL, Fair Core License, SSPL …)
@@ -171,7 +171,7 @@ where they say nothing (Go modules, Homebrew) or are not known.
 | `homebrew` | the formula or cask is in the reviewed Homebrew index |
 | `attestation` | the registry has a signed origin, but the repository does not name the package: it may be one of several of a larger project |
 | `established` | the package has the repository's own name, points to it, is more than 2 years old and has more than 100,000 downloads a month; the repository's texts do not name it where builtalready looks |
-| null | nothing on the repository's side names it; check before you install it |
+| null | nothing proves that it is the project's own: the repository does not name it, the registry does not point back, or the name was free until lately (`first_published`); follow the install instructions of the README |
 
 A manifest that GitHub gave no answer for is a line in `unavailable` (`packages/manifests`). Several npm packages of one
 scope that the README only lists, with links or badges, do not count as named: which one to install stays open.

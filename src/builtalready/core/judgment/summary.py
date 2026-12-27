@@ -14,14 +14,14 @@ def summary_lines(judge: Judge) -> list[str]:
         return [f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"]
     detail = judge.get("details")
     if judge["verdict"] == "use" and detail:
-        unproven = [text.removeprefix("not: ") for text in detail["exclusions_unknown"]]
-        first = f", BUT CHECK FIRST what you excluded: {'; '.join(unproven)}" if unproven else ""
-        lines = [f"Verdict: USE {detail['candidate']}{first}"]
+        lines = [f"Verdict: USE {detail['candidate']}"]
     else:
         lines = [f"Verdict: {_head(judge, detail)}"]
         lines += [f"First: {detail['candidate']}"] if detail else []
     lines += _points(detail) if detail else []
-    if judge["verdict"] == "use":
+    if judge["verdict"] == "use" or (
+        detail and judge.get("labels", {}).get(detail["candidate"]) == "fit"
+    ):
         lines += _other_fits(judge)
     return lines
 

@@ -11,7 +11,7 @@ builtalready "<need>" --json
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). If the user agrees to run it
 without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.41.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.42.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -57,7 +57,7 @@ project names or secrets.
 
 ## Reading the result
 
-`start_here` is the tool to look at first, with the command that installs it and what to `check` before. Compare it with its `otherwise`, then with the first three of the ranked `candidates`. `match` (quick search) says whether a tool does the job (`yes`) or a `part`
+`start_here` is the tool to look at first, with the command that installs it and what to `check` before. If it is missing, nothing found does the whole job and `hints` says why. Compare it with its `otherwise`, then with the first three of the ranked `candidates`. `match` (quick search) says whether a tool does the job (`yes`) or a `part`
 of it, judged by its name and description alone: read the README before you rely on it. Stars alone decide nothing: read `last_push`, `license`, `usage`,
 `language`, `listed_in` and `warnings` together. A package with `outdated` was left behind by its project: do not install it. `one_of_several`: check in the README that it is
 the part you need. A tool that you know and miss in the list deserves its own search by name.
@@ -69,8 +69,8 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 
 | `judge.verdict` (deep) | What to do |
 |---|---|
-| `use` | The job and every stated requirement are proven by the tool's own text (`evidence`). What you excluded ("without X") is often not mentioned at all: check `judge.details.exclusions_unknown` and `risks`, then try it. |
-| `verify` | It does the job; check the open points in `judge.details.verify` yourself. |
+| `use` | The job, every stated requirement and every exclusion are proven by the tool's own text (`evidence`). Read `risks`, then try it. |
+| `verify` | It does the job; check the open points in `judge.details.verify` yourself. Common after "without X": a text rarely says what a tool does without. |
 | `partial` | Nothing proven does the whole job. Take a part, fork, or contribute the missing piece if the project is alive and one small feature is all that is missing. |
 | `no-strong-candidate` | Nothing proven among what was checked. Ask once more in other words before you build. |
 | `inconclusive` or null | The search or the judge was incomplete (`reason`). Run it again; do not decide on this. |
@@ -79,7 +79,7 @@ After `check owner/name` the verdict is about that one tool: `no-strong-candidat
 (`judge.details.violated`), `verify` that a condition is open; do not search again for that reason.
 
 **Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
-means that nothing on the repository's side names it; look at the project's own install instructions first. The same if `start_here` has no `install`: `check` says why.
+means that the proof has a gap (the repository does not name it, the registry does not point back, or the name is very new); look at the project's own install instructions first. The same if `start_here` has no `install`: `check` says why.
 Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog@3.2.0 <pypi|npm|go|crates|rubygems> scan <name>`.

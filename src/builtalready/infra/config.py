@@ -15,10 +15,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
 
-from builtalready.core.need import defaults, spec_rules
+from builtalready.core.need import defaults, private_words, spec_rules
 from builtalready.core.output_types import Scope
 from builtalready.core.safe_text import sanitize
-from builtalready.infra import errors, json_schema, paths
+from builtalready.infra import errors, json_schema, outgoing, paths
 from builtalready.infra.files import parse_toml, read_regular
 
 LIMIT = 64 * 1024  # bytes of one file
@@ -67,8 +67,10 @@ def locate() -> list[tuple[Scope, Path]]:
 def load() -> Loaded | None:
     """The merged defaults, or None if no file takes part (or inside `ignored`)."""
     if _STATE["ignored"] or not (files := locate()):
+        outgoing.guard([])
         return None
     values, origin = defaults.merge([(scope, _read(scope, path)) for scope, path in files])
+    outgoing.guard([str(word) for word in values.get("private", [])])
     spec = spec_rules.from_input(defaults.spec_input(values))
     if problems := json_schema.validator("spec")(spec):
         _stop(files[-1][1], f"its conditions do not fit a spec: {'; '.join(problems[:3])}")
@@ -144,7 +146,8 @@ def refuse_private(texts: list[str]) -> None:
     """End the run before anything is sent if a text has a word that the user's file marks as
     private: no wording of an exclusion has to be understood for that."""
     loaded = load()
-    if loaded and (word := defaults.private_word(loaded.values, texts)):
+    words = [str(word) for word in loaded.values.get("private", [])] if loaded else []
+    if word := private_words.first(words, texts):
         errors.stop(
             "nothing was sent: the need or a condition (of the call or your configuration file) "
             f"contains {sanitize(word)!r}, which your configuration marks as private"
