@@ -8,7 +8,8 @@ from collections.abc import Sequence
 from typing import cast
 
 from builtalready.cli import find
-from builtalready.core.candidate_rows import empty_candidate, is_repo
+from builtalready.core.candidate import Candidate
+from builtalready.core.candidate_rows import candidate_from_repo, empty_candidate, is_repo
 from builtalready.core.output_types import Spec
 from builtalready.core.result import ModelState, Result, reasons_of
 from builtalready.core.view import json_view, tool_view
@@ -17,8 +18,9 @@ from builtalready.infra.disk_cache import run_scope
 from builtalready.infra.net_errors import NotApplicable
 from builtalready.llm import judge, need_spec
 from builtalready.search import last_order, own_registry_match, scoring
-from builtalready.sources import enrich, license_files, own_registry
+from builtalready.sources import enrich, license_files, own_registry, remote_search
 from builtalready.sources.local import catalog_names, hub_index
+from builtalready.sources.registries import package_use
 
 
 def main(argv: Sequence[str]) -> None:
@@ -82,7 +84,7 @@ def _look(name: str) -> Result:
     result: Result = {
         "query": name,
         "registry_matches": [],
-        "candidates": [empty_candidate(name, f"https://github.com/{name}")],
+        "candidates": [_row(name)],
         "sources_checked": ["github"],
         "unavailable": {},
         "not_applicable": {},
@@ -90,10 +92,18 @@ def _look(name: str) -> Result:
         "neighbors": [],
         "model": "",
     }
-    enrich.refresh(result, [name])
+    enrich.refresh(result, [result["candidates"][0]["name"]])
     if not result["candidates"]:
         errors.stop(f"GitHub has no public repository {name}{_known(name)}", "failed")
     return result
+
+
+def _row(name: str) -> Candidate:
+    """The row as a search has it: with the language, which leads to the packages."""
+    try:
+        return candidate_from_repo(json.loads(remote_search.read_github(f"repos/{name}")))
+    except errors.ERRORS:  # `enrich.refresh` finds out whether it exists
+        return empty_candidate(name, f"https://github.com/{name}")
 
 
 def _prove(result: Result, args: argparse.Namespace) -> None:
@@ -122,5 +132,6 @@ def _add_facts(result: Result) -> None:
     hub_index.count_awesome_lists(result["candidates"])
     last_order.count_use(result)
     scoring.add_scorecard_and_packages(result)
+    package_use.note(result["candidates"])
     license_files.add(result)
     own_registry_match.mark(own_registry.load(), result)

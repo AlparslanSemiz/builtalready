@@ -6,9 +6,11 @@ from builtalready.core.view import brief, json_view, tool_view
 from tests import factories
 
 
-def _row(name="o/a", **fields):
+def _row(name="o/a", stars=900, **fields):
     package = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "signed": True}
-    return factories.candidate(name, **({"match": "yes", "packages": [package]} | fields))
+    return factories.candidate(
+        name, **({"match": "yes", "packages": [package], "stars": stars} | fields)
+    )
 
 
 def _result(*rows, **fields):
@@ -91,8 +93,9 @@ def test_the_use_of_another_package_is_no_reason():
 @pytest.mark.parametrize(
     ("package", "downloads", "expected"),
     [
-        ({"signed": False, "first_published": "2020-01-01"}, 50_000, "npm install a"),
-        ({"signed": False, "first_published": "2020-01-01"}, 300, ""),
+        ({"signed": False, "much_used": True}, 50_000, "npm install a"),
+        ({"signed": False, "much_used": False}, 50_000, ""),
+        ({"signed": False}, 50_000, ""),  # the count may be of another package
         ({"signed": True}, 0, "npm install a"),
     ],
 )
@@ -117,3 +120,37 @@ def test_a_tool_with_a_warning_is_no_alternative():
     warned = _row("o/b", quality_notes="not an open-source license")
     start = brief.start(_result(_row(), warned, _row("o/c")))
     assert start is not None and start["otherwise"] == ["o/c"]
+
+
+def test_a_formula_gives_way_to_the_same_package_in_the_languages_registry():
+    formula = {"manager": "brew", "name": "typescript", "confirmed_by": "homebrew"}
+    npm = {"manager": "npm", "name": "typescript", "confirmed_by": "manifest", "signed": True}
+    side = {"manager": "brew", "name": "libtensorflow", "confirmed_by": "homebrew"}
+    open_one = {"manager": "pypi", "name": "tensorflow", "confirmed_by": None}
+    assert brief.install(_row(packages=[formula, npm]))[0] == "npm install typescript"
+    assert brief.install(_row(packages=[formula]))[0] == "brew install typescript"
+    assert brief.install(_row(packages=[open_one, side])) == ("", brief.NO_PACKAGE)
+
+
+def test_a_server_names_its_image_and_a_doubt_of_the_judge_takes_the_command_away():
+    module = {"manager": "go", "name": "github.com/o/a", "confirmed_by": None}
+    image = {"name": "ghcr.io/o/a", "tag": "1.2", "confirmed_by": "owner"}
+    server = brief.start({"candidates": [_row(packages=[module], images=[image])]})
+    assert server and "its own container image: ghcr.io/o/a:1.2" in server["why"]
+    assert not server["check"]
+    signed = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "signed": True}
+    row = _row(packages=[signed], disputed=[1], judge="fit: says 3.10 is gone")
+    doubted = brief.start({"candidates": [row]})
+    assert doubted and "install" not in doubted
+    assert doubted["check"] == ["the judge doubts a condition: fit: says 3.10 is gone"]
+    broken = {
+        "condition": "offline",
+        "kind": "must",
+        "state": "violated",
+        "quote": "",
+        "source": "",
+    }
+    assert brief.install(_row(packages=[signed], evidence=[broken])) == (
+        "",
+        "it breaks a condition",
+    )

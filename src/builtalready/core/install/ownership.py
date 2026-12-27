@@ -10,6 +10,7 @@ confirmed only by a signed origin; the Homebrew index is reviewed by its maintai
 Which names a text states at all is in `package_mentions`."""
 
 import re
+from collections.abc import Mapping
 from datetime import date
 from typing import Any, Literal, NamedTuple
 
@@ -32,6 +33,7 @@ PROOF: dict[PackageProof | None, str] = {
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
 NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
+MUCH = {"monthly_downloads": 10_000, "dependents": 20, "total_downloads": 100_000}
 FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
 SHOWN = 3  # candidates in the table's package lines
@@ -224,6 +226,12 @@ def _is_part(package: Package, repo: str) -> bool:
         package["confirmed_by"] == "readme" and is_scoped
     )
     return unsure and last != main
+
+
+def is_much_used(counts: Mapping[str, object]) -> bool:
+    """Do these counts of one package show a use that no copy under a free name has?"""
+    known = [(counts.get(field), least) for field, least in MUCH.items()]
+    return any(isinstance(number, int) and number >= least for number, least in known)
 
 
 def has_sibling(item: Stated, names: list[Stated], repo: str) -> bool:

@@ -5,6 +5,34 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-27
+
+In short: the package fits the framework in your need, and an install command rests on the use of that very package.
+
+### Security
+- An unsigned package gets an install command only if its own downloads or dependents show the use (`much_used` in the JSON). Until
+  now the numbers of another package of the same repository could speak for it (the crate `safetensors` for the one on PyPI).
+- A tool that breaks one of your conditions, or whose conditions the judge doubts, gets no install command.
+- More warnings against a copy are recognized ("was grabbed by a third party", "no control over", "PyPI's widget is a different tool").
+- SECURITY.md shows the installation with the hash of every dependency; the skill names a fixed version of guarddog.
+
+### Added
+- "Carousel for React" leads to `embla-carousel-react`, not to its core, and "fetching for Vue" to `@tanstack/vue-query`: the package
+  for the framework in the need goes first, if the project and the registry name each other.
+- A warning if the README names a license of the model weights: the license in the row is that of the code.
+- "Start here" names a server's own container image.
+- `check_tool` over MCP reports progress and ends when the client cancels.
+
+### Fixed
+- "Works on Python 3.10" is broken by "3.10 is no longer supported", as "supports Python 3.10" was.
+- "Runs with SQLite, without a database server" is checked as two conditions; as one it stayed open for every tool.
+- "With time zones", "MIT-licensed", "works on Windows" and "for Python 3.10" count as conditions that a quick search did not check.
+- A tool with several backends is not pushed back because one of them is excluded (RxDB for "not Firebase").
+- `check` shows the packages and the use of repositories where only a search did (mui/mui-x).
+- A package of a language's registry goes before the Homebrew formula of the same name (`typescript`), and a side formula
+  (`libtensorflow`) is no install command for the project.
+- npm names without a known repository are no alternatives in "Start here".
+
 ## [0.27.0] - 2026-12-27
 
 In short: an install command is only shown when it is safe to copy, and `check` works over MCP too.
@@ -1086,7 +1114,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...v0.25.0

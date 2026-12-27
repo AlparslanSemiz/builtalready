@@ -178,6 +178,7 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     readme = reads.attempt(functools.partial(package_claims.readme_of, candidate["name"]), "")
     if given_up.readme_says_so(readme):
         candidate["given_up"] = True
+    candidate["weights_license"] = readme_text.has_weights_license(readme)
     if candidate.get("license") == "none":
         candidate["readme_license"] = readme_text.stated_license(readme)
     confirmed = _confirmed(candidate, manifests, readme, reads)

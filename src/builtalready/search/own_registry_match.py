@@ -85,6 +85,8 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         _note(candidate, [*ownership.young(candidate, today), *old_release(candidate, today)])
         if candidate.get("copy_warning"):
             _note(candidate, ["its README may warn that a package with its name is not its own"])
+        if candidate.get("weights_license"):
+            _note(candidate, ["its model weights have a license of their own"])
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
             _note(
                 candidate, [f"written in {candidate.get('language')} (the need names {language})"]

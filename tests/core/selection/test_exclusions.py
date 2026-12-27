@@ -85,3 +85,9 @@ def test_a_needed_service_counts_against_the_tool_and_an_optional_one_does_not()
     assert not exclusions.warnings(free, docker)
     # another store is a choice only between stores
     assert exclusions.counts_against(candidate("o/a", topics=["docker", "sqlite"]), docker)
+
+
+def test_one_of_several_backends_does_not_push_a_tool_back():
+    row = candidate("pubkey/rxdb", topics=["couchdb", "firebase", "postgres", "sqlite"])
+    names = frozenset({"firebase"})
+    assert exclusions.warnings(row, names) and not exclusions.counts_against(row, names)

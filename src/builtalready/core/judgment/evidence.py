@@ -59,6 +59,12 @@ NOT_NEEDED = re.compile(
     r"^(?:(?!\b(?:not?|never|without)\b)[^.;])*\b(?:no|without)\s+(?:(?!no\b|not\b|without\b)[\w-]+,?\s+){0,6}internet\b",
     re.IGNORECASE,
 )
+# "works on Python 3.10" asks for the same as "supports Python 3.10"
+WORKS_ON = re.compile(
+    r"(?:it\s+)?(?:(?:must|can|should)\s+)?(?:(?:works?|runs?|working|running)\s+(?:on|with|under|in)"
+    r"|(?:is\s+)?compatible\s+with)\s+(.+)",
+    re.IGNORECASE,
+)
 SEPARATOR = "\x00"  # between description and README: a quote cannot span both
 # "- [ ] offline mode": a plan, not a feature
 UNTICKED = re.compile(r"^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ \t]\][ \t]*", re.M)
@@ -264,6 +270,13 @@ def directed(condition: dict[str, str], check: dict[str, str], haystack: Tokens,
             return True
     if check["s"] == "met" and _directed_parts(condition, check, haystack, name):
         return True
+    if (condition["kind"], check["s"]) == ("must", "violated"):
+        asked = WORKS_ON.fullmatch(condition["text"])
+        if asked and mention(asked[1], check["q"], helps=False) is not None:
+            wanted = {**condition, "text": f"supports {asked[1]}"}
+            return _directed(condition, check, haystack, name) or _directed(
+                wanted, check, haystack, name
+            )
     same = _in_opposite_words(condition) if check["s"] == "met" else None
     if same is None or mention(same["text"], check["q"], helps=True) is None:
         return _directed(condition, check, haystack, name)

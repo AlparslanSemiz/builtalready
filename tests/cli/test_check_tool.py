@@ -6,6 +6,7 @@ import pytest
 
 from builtalready import __main__
 from builtalready.cli import check_tool
+from builtalready.core.candidate_rows import empty_candidate
 
 
 @pytest.fixture
@@ -20,6 +21,9 @@ def github(monkeypatch):
 
     monkeypatch.setattr(check_tool.find, "enable_speedups", lambda: None)
     monkeypatch.setattr(check_tool.enrich, "refresh", refresh)
+    monkeypatch.setattr(
+        check_tool, "_row", lambda name: empty_candidate(name, f"https://github.com/{name}")
+    )
     monkeypatch.setattr(check_tool, "_add_facts", lambda result: None)
 
 

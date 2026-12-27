@@ -129,6 +129,22 @@ def _claim(
     return package, record
 
 
+def sibling(candidate: Candidate, name: str, reads: Reads) -> Package | None:
+    """Another npm package of the repository, if both sides name each other: its record names the
+    repository, and the README, the repository's own manifest or a signed origin names it."""
+    record = reads.record("npm", name)
+    signed = names_repository(record, candidate["name"], reads) if record else None
+    if signed is None or outdated(candidate, record):
+        return None
+    readme = reads.attempt(functools.partial(readme_of, candidate["name"]), "")
+    places = re.finditer(rf"(?<![\w/@.-]){re.escape(name)}(?![\w/-])", readme)
+    said = any(not denials.is_denied(readme, *place.span()) for place in places)
+    proof: PackageProof | None = "attestation" if signed else "readme" if said else None
+    package = package_row(candidate, record, "npm", name, proof)
+    package["confirmed_by"] = _proof(candidate, package, reads)
+    return package if package["confirmed_by"] else None
+
+
 def _proof(candidate: Candidate, package: Package, reads: Reads) -> PackageProof | None:
     """What still proves the package after a look at the README and at its age."""
     if package["confirmed_by"] == "attestation":

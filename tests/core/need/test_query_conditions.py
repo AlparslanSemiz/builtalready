@@ -187,3 +187,18 @@ def test_what_a_need_refuses_in_plain_words(need, refused):
 )
 def test_a_condition_is_seen_in_other_wordings_and_languages(need, stated):
     assert query_conditions.states_condition(need) is stated
+
+
+@pytest.mark.parametrize(
+    ("need", "stated"),
+    [
+        ("cron parser with time zones", True),
+        ("MIT-licensed PDF text extractor", True),
+        ("job queue that works on Windows", True),
+        ("PDF text extraction for Python 3.10", True),
+        ("retry library for python", False),
+        ("carousel component for React", False),
+    ],
+)
+def test_more_wordings_of_a_condition(need, stated):
+    assert query_conditions.states_condition(need) is stated

@@ -32,6 +32,8 @@ LISTS: tuple[ConditionKind, ConditionKind] = ("must", "must_not")
 CHOICES: tuple[Literal["language"], Literal["platform"]] = ("language", "platform")
 Spec = dict[str, Any]  # while it is put together, field by field; when done `output_types.Spec`
 Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin
+# "works offline, without an account"; no other comma, which would be a list
+ABSENCE_PART = re.compile(r"\s*([^,]+?)\s*,\s*(?:and\s+)?(without\s+[^,]+?)\s*", re.IGNORECASE)
 NOT = "not: "  # how an exclusion starts where a person or an agent reads it
 
 
@@ -64,6 +66,18 @@ def from_input(data: dict[str, Any]) -> Spec:
     for field in ("anchors", "queries", "names"):
         result[field] = list(data.get(field) or [])
     return result
+
+
+def split_absences(spec: Spec, limit: int) -> Spec:
+    """ "runs with SQLite, without a database server" as two musts: a text proves each in another
+    sentence, and one quote for both is rare. Only as many as the schema allows."""
+    musts: list[Condition] = []
+    for condition in spec["must"]:
+        text = condition["text"]
+        parts = ABSENCE_PART.fullmatch(text) if isinstance(text, str) else None
+        texts = [parts[1], parts[2]] if parts else [text]
+        musts += [{**condition, "text": part} for part in texts]
+    return {**spec, "must": musts} if len(musts) <= limit else spec
 
 
 def is_given(given: Spec, field: str) -> bool:

@@ -98,6 +98,7 @@ class Candidate(TextRow):
     copy_warning: NotRequired[bool]  # internal: its README speaks of copies (`install.denials`)
     given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
+    weights_license: NotRequired[bool]  # internal: its README names a license of model weights
     package_license: NotRequired[str]  # license of that package, for display only
     awesome: NotRequired[int]  # number of awesome list sections that name it
     listed_in: NotRequired[int]  # number of independent lists in the hub index

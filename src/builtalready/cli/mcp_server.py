@@ -26,6 +26,7 @@ from builtalready.infra.process import (
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
+    from mcp.server.mcpserver import Context
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.server.mcpserver.tools import Tool
     from mcp.types import ToolAnnotations
@@ -63,13 +64,13 @@ Matrix, must not need Docker". It is sent to GitHub, package registries and a mo
 secrets, no internal names."""
 DEEP = """Also search the web and let a judge prove every condition with quotes (usually 2-4
 minutes, allow 10; a quick search takes usually 20-60 seconds)."""
-MUST = (
-    """Conditions that must hold, one per entry, e.g. "works offline". Proven only with `deep`."""
-)
+MUST = """Conditions that must hold, one short fact per entry, e.g. "works
+offline". Proven only with `deep`."""
 MUST_NOT = """What rules a tool out, one per entry, e.g. "requires Kafka". Proven only with
 `deep`."""
 
-CHECK_MUST = """Conditions that must hold, one per entry, e.g. "works offline"; a model looks for
+CHECK_MUST = """Conditions that must hold, one short fact per entry, e.g. "works
+offline"; a model looks for
 the proof in the tool's own text."""
 CHECK_MUST_NOT = """What rules it out, one per entry, e.g. "requires Kafka"."""
 
@@ -134,7 +135,25 @@ def _strict(function: Callable[..., Any], annotations: "ToolAnnotations") -> "To
     return tool
 
 
-def build() -> "MCPServer":  # noqa: PLR0915  # the tools are functions in it
+async def _run(command: list[str], context: "Context[Any, Any]", doing: str) -> str:
+    """Run one command, with a sign of life every `PULSE` seconds, until it is done or the client
+    cancels."""
+    token = threading.Event()
+    with cancellable(token):  # the task copies the context
+        search = asyncio.create_task(asyncio.to_thread(call, command))
+    seconds = 0
+    try:
+        while not (await asyncio.wait([search], timeout=PULSE))[0]:
+            seconds += PULSE  # keeps clients from giving up on a long search
+            await context.report_progress(seconds, None, f"{doing} for {seconds} s")
+        return search.result()
+    finally:  # the SDK cancels this coroutine when the client cancels the call or is gone
+        if not search.done():
+            search.cancel()  # nobody reads the result
+            threading.Thread(target=cancel, args=(token,)).start()  # it waits
+
+
+def build() -> "MCPServer":  # the tools are functions in it
     """The server with its three tools."""
     try:
         from mcp.server import MCPServer  # noqa: PLC0415  # an optional extra
@@ -159,22 +178,11 @@ def build() -> "MCPServer":  # noqa: PLR0915  # the tools are functions in it
         to belong to the project) and `warnings`; after a deep search `judge.verdict`."""
         _check("need", need, "one line with the job and its conditions")
         command = arguments(need, deep, must or (), must_not or ())
-        token = threading.Event()
-        with cancellable(token):  # the task copies the context
-            search = asyncio.create_task(asyncio.to_thread(call, command))
-        seconds = 0
-        try:
-            while not (await asyncio.wait([search], timeout=PULSE))[0]:
-                seconds += PULSE  # keeps clients from giving up on a long search
-                await context.report_progress(seconds, None, f"searching for {seconds} s")
-            return search.result()
-        finally:  # the SDK cancels this coroutine when the client cancels the call or is gone
-            if not search.done():
-                search.cancel()  # nobody reads the result
-                threading.Thread(target=cancel, args=(token,)).start()  # it waits
+        return await _run(command, context, "searching")
 
     async def check_tool(
         name: Annotated[str, Field(description="The repository on GitHub, `owner/name`.")],
+        context: Context[Any, Any],
         must: Annotated[list[str] | None, Field(description=CHECK_MUST)] = None,
         must_not: Annotated[list[str] | None, Field(description=CHECK_MUST_NOT)] = None,
     ) -> str:
@@ -182,7 +190,8 @@ def build() -> "MCPServer":  # noqa: PLR0915  # the tools are functions in it
         is it alive, who uses it, which package is its own, and what its own text says about each
         condition. It compares nothing. The result has the form of a search with one candidate."""
         _check("name", name, "the repository as owner/name")
-        return await asyncio.to_thread(call, check_arguments(name, must or (), must_not or ()))
+        command = check_arguments(name, must or (), must_not or ())
+        return await _run(command, context, "checking")
 
     async def note_choice(
         tool: Annotated[str, Field(description=TOOL)],

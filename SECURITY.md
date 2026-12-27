@@ -19,10 +19,21 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.27.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.27.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
+gh release download v0.28.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.28.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
 gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
-uv tool install --constraints constraints.txt ./builtalready-0.27.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.28.0-py3-none-any.whl
+```
+
+With the hash of every dependency checked too, in an environment of its own:
+
+```sh
+gh release download v0.28.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
+gh attestation verify builtalready-0.28.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready
+python -m venv builtalready-env   # then activate it
+pip install --require-hashes -r requirements.txt
+pip install --no-deps ./builtalready-0.28.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
