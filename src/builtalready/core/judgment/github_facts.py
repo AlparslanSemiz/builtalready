@@ -24,7 +24,10 @@ def _language(name: str) -> object:
 
 def language_state(requested: str, language: object) -> State:
     """Decide a language condition from GitHub's `language`: only "met" (same language or alias)
-    or "unknown", so a Python tool written in Rust is not eliminated."""
+    or "unknown", so a Python tool written in Rust is not eliminated. TypeScript serves a JavaScript
+    need, not the other way round (`language_filter`)."""
+    if requested.strip().casefold() == "typescript" and str(language).casefold() != "typescript":
+        return "unknown"
     return "met" if _language(str(language or "")) == _language(requested) else "unknown"
 
 
@@ -131,6 +134,7 @@ PACKAGE_RECORD = " (package record)"  # the license comes from the package, not 
 LICENSE_FILE = " (license file)"  # read from the file, which GitHub does not recognize
 FREE = frozenset({"mit", "apache", "bsd", "isc", "unlicense", "zlib", "0bsd", "cc0", "wtfpl"})
 COPYLEFT = frozenset({"agpl", "gpl", "lgpl", "eupl"})
+WEAK_COPYLEFT = re.compile(r"\b(?:mpl|epl|cddl|osl|ms-rl|cecill)\b", re.I)  # copyleft for some
 OPEN_SOURCE = re.compile(r"\b(?:open[- ]source|foss|libre)\b", re.I)
 CLOSED_SOURCE = re.compile(r"\b(?:proprietary|closed[- ]source)\b", re.I)
 # A condition is a license statement only if it has no other words: "supports open source models",
@@ -256,6 +260,8 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
     refusing = _refusing(text, kind)
     if not _is_statement(text):
         return None
+    if "copyleft" in text.casefold() and WEAK_COPYLEFT.search(name):
+        return "unknown"
     given = [_named(part)[:1] for part in name.split(" OR ")]
     if all(given) and (CLOSED_SOURCE if refusing else OPEN_SOURCE).search(text):
         return "met"  # a known open license, even if the README does not say "open source"

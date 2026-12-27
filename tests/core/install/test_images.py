@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.install import images, ownership
+from builtalready.core.install import image_text, images, ownership
 from builtalready.core.install.image_text import Image, compose_references, parse, readme_references
 
 IMMICH_COMPOSE = """name: immich
@@ -381,3 +381,11 @@ def test_a_later_mention_with_a_tag_completes_an_image_named_without_one():
     compose = ["services:\n  a:\n    image: ghcr.io/o/tool:2.1\n"]
     ((image, where),) = images.stated(readme, compose, "o/tool", False)
     assert (image.tag, where) == ("2.1", "readme")
+
+
+@pytest.mark.parametrize(
+    ("text", "tag"),
+    [("v5.6.19-arm", None), ("1.2-linux-amd64", None), ("arm64v8", None), ("v2-alarm", "v2-alarm")],
+)
+def test_the_tag_of_one_processor_is_not_given(text, tag):
+    assert image_text._tag(text) == (True, tag)

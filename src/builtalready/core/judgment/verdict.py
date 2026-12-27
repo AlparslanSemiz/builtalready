@@ -51,7 +51,10 @@ from builtalready.core.quality import (
     SUSPICIOUS,
     is_established,
     is_neglected,
+    is_tried,
+    is_usage_unread,
     is_use_unknown,
+    is_vouched_for,
     quality_notes,
 )
 from builtalready.core.releases import as_date
@@ -64,12 +67,14 @@ READ_IN_PART = "the rest of its README was not read"
 LANGUAGE_FIELD = "GitHub's language field names it"
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
+OLD_RELEASE = 2  # years
 NEW = 180  # days: a younger repository is shown with a warning
 BURST = 60  # days: a repository with changes in no longer time than this was hardly tried
 UNTRIED = (
     "hardly used or no longer maintained: scan it (guarddog), try it and read its code before you "
     "rely on it"
 )
+FEW_USERS = "few people use it yet: try it before you rely on it"
 USE_UNREAD = "it has few stars, and its use could not be read: check that somebody uses it"
 SCORING = ("deps.dev", "ecosyste.ms")  # they score but find nothing: failing breaks no coverage
 # where `details` lists a condition
@@ -254,6 +259,8 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
     )
     if summary["verdict"] == "use" and _is_only_to_verify(leading, labels, first, today):
         summary["verdict"] = "verify"
+    if summary["verdict"] == "use":  # what is left to check, for a reader of `verify` alone
+        first["verify"] += first["exclusions_unknown"]
     summary["fit_with_open_exclusion"] = sum(
         label == "fit" and bool(services.open_exclusions(conditions, states[tool]))
         for tool, (label, _) in labels.items()
@@ -352,15 +359,16 @@ def _is_only_to_verify(
 
 
 def _untested(candidate: Candidate, today: date) -> str:
-    """Why a README alone cannot carry a "use": the repository is a few weeks old, or its signs of
-    use are ones that can be bought or made by a script (`quality.SUSPICIOUS`)."""
+    """Why a README alone cannot carry a "use": hardly anybody uses the tool, the repository is a
+    few weeks old, or its signs of use are ones that can be bought or made by a script
+    (`quality.SUSPICIOUS`)."""
     notes = [note for note in quality_notes(candidate, today) if note in SUSPICIOUS]
     if notes:
         return notes[0]
     created = as_date(candidate.get("created"))
-    if created and (today - created).days < SHELL_AGE and not is_established(candidate, today):
-        return f"{(today - created).days}-day-old repository that few people use yet"
-    return ""
+    if created and (today - created).days < SHELL_AGE and not is_vouched_for(candidate):
+        return f"{(today - created).days}-day-old repository: stars and downloads prove little yet"
+    return "" if is_tried(candidate) or is_usage_unread(candidate) else FEW_USERS
 
 
 def _own_words(candidate: Candidate) -> str:
@@ -377,6 +385,9 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     notes += [f"needs {name}" for name in heavy(readme)]
     if said := unfinished(f"{_own_words(candidate)}\n{readme}"):
         notes.append(f"calls itself {said}")
+    released = as_date(candidate.get("last_release"))
+    if released and (years := (today - released).days // 365) >= OLD_RELEASE:
+        notes.append(f"last release {years} years ago")  # a push alone hides it (failsafe)
     if age < NEW:
         notes.append(f"{age}-day-old repository")
     pushed = as_date(candidate.get("last_push"))

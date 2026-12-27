@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from builtalready.core.install import install_options, ownership, package_mentions
+from builtalready.core.install import denials, install_options, ownership, package_mentions
 from builtalready.core.install.ownership import Stated
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import prerequisites
@@ -422,3 +422,41 @@ def test_the_main_one_of_several_packages_is_named_unconfirmed():
     assert part("a/drag", ["@kit/drag-hitbox", "@kit/drag"]) == ["@kit/drag"]
     assert part("c/dnd-kit", ["@dnd-kit/core"], 9_000) == []
     assert part("c/dnd-kit", ["dnd-kit-helpers"]) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We are not on PyPI. `pip install widget` gives you a stranger's copy.",
+        "There is a package on PyPI (`pip install widget`). It is not ours.",
+        "## Fake packages\n\n`pip install widget`",
+        "This is not published on npm yet.",
+        "The package on PyPI is unrelated.",
+        "Beware of typosquatting.",
+    ],
+)
+def test_a_readme_that_speaks_of_copies_is_recognized(text):
+    assert denials.warns_of_copies(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Generate fake data. `pip install widget`",
+        "Finds malware in packages.",
+        "This is not an official Google product.",
+        "It is on PyPI: `pip install widget`. Do not use Python 2.",
+    ],
+)
+def test_other_readmes_do_not_speak_of_copies(text):
+    assert not denials.warns_of_copies(text)
+
+
+def test_the_artifact_with_the_name_of_the_repository_stands_first():
+    readme = "implementation 'com.x.moshi:moshi-kotlin:1.0'\nimplementation 'com.x.moshi:moshi:1.0'"
+    names = [item.name for item in ownership.stated({}, readme, "square/moshi")]
+    assert names == ["com.x.moshi:moshi", "com.x.moshi:moshi-kotlin"]
+    side = {"manager": "maven", "name": "com.x.moshi:moshi-kotlin", "confirmed_by": "readme"}
+    main = side | {"name": "com.x.moshi:moshi"}
+    marked = ownership.mark_parts([side, main], "square/moshi")
+    assert ["one_of_several" in package for package in marked] == [True, False]

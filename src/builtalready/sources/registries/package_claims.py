@@ -11,7 +11,7 @@ from typing import Any
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
-from builtalready.core.install import ownership, package_mentions
+from builtalready.core.install import denials, ownership, package_mentions
 from builtalready.core.install.ownership import Package
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.output_types import Manager, PackageProof
@@ -129,7 +129,10 @@ def _is_named_in_readme(repo: str, package: str, reads: Reads) -> bool:
     if not package.startswith("@"):
         return False
     readme = reads.attempt(functools.partial(readme_of, repo), "")
-    return re.search(rf"(?<![\w/@.-]){re.escape(package)}(?![\w/-])", readme) is not None
+    if denials.warns_of_copies(readme):
+        return False
+    places = re.finditer(rf"(?<![\w/@.-]){re.escape(package)}(?![\w/-])", readme)
+    return any(not denials.is_denied(readme, *place.span()) for place in places)
 
 
 def _in_workspace(repo: str, package: Package) -> bool:

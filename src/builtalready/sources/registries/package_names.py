@@ -16,7 +16,7 @@ from typing import Any
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
-from builtalready.core.install import ownership, package_mentions
+from builtalready.core.install import denials, ownership, package_mentions
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import REGISTRIES
@@ -249,16 +249,18 @@ def _confirmed(
     module path of the repository (Go) needs no other proof; its record is read for the warnings."""
     repo = candidate["name"]
     confirmed: dict[str, tuple[Stated, dict[str, Any]]] = {}
+    warned = denials.warns_of_copies(readme)
     unread: set[str] = set()  # the next name there may be a side package (`tool-eslint-plugin`)
     for item in ownership.stated(manifests, readme, repo):
         if item.ecosystem in confirmed or item.ecosystem in unread:
             continue
         failed = len(reads.unread)
         record = reads.record(item.ecosystem, item.name)
-        if (
-            ownership.is_module_of(item, repo)
-            or package_claims.names_repository(record, repo, reads) is not None
-        ):
+        is_module = ownership.is_module_of(item, repo)
+        origin = is_module or package_claims.names_repository(record, repo, reads)
+        if origin is not None:
+            if item.source == "readme" and warned and not origin:
+                continue  # it may be the copy that the README warns against
             confirmed[item.ecosystem] = (item, record)
         elif _moved(item, record, repo, reads):
             confirmed[item.ecosystem] = (item, record)
@@ -295,6 +297,14 @@ def _main(
     )
 
 
+def _change_registry(candidate: Candidate, item: Stated) -> None:
+    if (known := candidate.get("ecosystem")) == item.ecosystem:
+        return
+    if known:
+        package_claims.forget_use(candidate)  # of a package in another registry
+    candidate["ecosystem"], candidate["package"] = item.ecosystem, (item.name, None)
+
+
 def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     """Facts of the confirmed package. Its counts are asked only if the known ones are missing or
     belong to another package of the repository (rrule: a fork's); the larger number stays."""
@@ -315,9 +325,7 @@ def _renew(candidate: Candidate, item: Stated, record: dict[str, Any]) -> None:
     ):
         return  # react-day-picker: its README installs the new name, but the use is that of the old
     if not same:
-        if candidate.get("ecosystem") not in (None, item.ecosystem):
-            package_claims.forget_use(candidate)  # of a package in another registry
-            candidate["ecosystem"], candidate["package"] = item.ecosystem, (item.name, None)
+        _change_registry(candidate, item)
         _count_by_name(candidate, item)
     try:
         count = _downloads(item)

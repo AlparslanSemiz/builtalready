@@ -188,6 +188,7 @@ def test_language_condition_uses_github_language_only_for_met_and_matches_aliase
     aliases = (
         ("Golang", "Go"),
         ("Node.js", "TypeScript"),
+        ("JavaScript", "TypeScript"),
         ("javascript", "Node.js"),
         ("Python", "Jupyter Notebook"),
         ("Bash", "Shell"),
@@ -196,6 +197,7 @@ def test_language_condition_uses_github_language_only_for_met_and_matches_aliase
         assert github_facts.language_state(requested, language) == "met", (requested, language)
     assert (
         github_facts.language_state("Go", "Rust")
+        == github_facts.language_state("TypeScript", "JavaScript")
         == github_facts.language_state("Python", "Shell")
         == "unknown"
     )

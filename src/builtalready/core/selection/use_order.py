@@ -83,17 +83,22 @@ def little_used_last(
             is_other_language(row, language),
         )
     )
-    reordered = iter(_well_known_up(live))
+    reordered = iter(_well_known_up(live, language))
     return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
 
 
-def _well_known_up(rows: list[Candidate]) -> list[Candidate]:
+def _well_known_up(rows: list[Candidate], language: str | None) -> list[Candidate]:
     """After the first `KEPT` rows: the well-known tools that do the job before the other ones that
     do, so that none of them falls out of the rows that are shown (czkawka, 36,000 stars, stood
-    13th behind tools with 70)."""
+    13th behind tools with 70). One in another language than the need names stays last."""
+
+    def is_known(row: Candidate) -> bool:
+        stars = _number(row.get("stars")) or 0
+        return stars >= WELL_KNOWN and not is_other_language(row, language)
+
     helpful = [row for row in rows if row.get("match") == "yes"]
     others = rows[len(helpful) :]
-    tail = sorted(helpful[KEPT:], key=lambda row: (_number(row.get("stars")) or 0) < WELL_KNOWN)
+    tail = sorted(helpful[KEPT:], key=lambda row: not is_known(row))
     return [*helpful[:KEPT], *tail, *others]
 
 

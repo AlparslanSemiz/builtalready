@@ -124,7 +124,8 @@ def _main_first(names: list[Stated], repo: str) -> list[Stated]:
     main = repo.rsplit("/", 1)[-1]
 
     def is_side(item: Stated) -> bool:
-        return normal(item.ecosystem, item.name) != normal(item.ecosystem, main)
+        own = REGISTRIES[item.ecosystem].own_part(item.name)
+        return normal(item.ecosystem, own) != normal(item.ecosystem, main)
 
     places = {ecosystem: iter(sorted(items, key=is_side)) for ecosystem, items in groups.items()}
     return [next(places[item.ecosystem]) for item in names]
@@ -202,8 +203,10 @@ def _proof(package: Package, repo: str) -> str:
 
 
 def _is_part(package: Package, repo: str) -> bool:
-    last, main = (part.rsplit("/", 1)[-1].lower() for part in (str(package["name"]), repo))
-    is_scoped = package["manager"] == "npm" and str(package["name"]).startswith("@")
+    name = str(package["name"])
+    last, main = (part.rsplit("/", 1)[-1].rsplit(":", 1)[-1].lower() for part in (name, repo))
+    has_owner = {"npm": name.startswith("@"), "maven": True, "packagist": True}
+    is_scoped = has_owner.get(package["manager"], False)
     unsure = package["confirmed_by"] == "attestation" or (
         package["confirmed_by"] == "readme" and is_scoped
     )

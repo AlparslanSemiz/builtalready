@@ -75,14 +75,20 @@ class Image(NamedTuple):
         return f"{self.host}/{self.namespace}/{self.repository}"
 
 
+ONE_PROCESSOR = re.compile(
+    r"(?:^|[-_.])(?:arm|arm64|arm64v8|armv[678]l?|armhf|aarch64|amd64|x86_64|i386)$"
+)
+
+
 def _tag(text: str) -> tuple[bool, str | None]:
     """(valid, tag) of a tag whose defaults are filled in: a whole variable gives no tag, a
-    variable in a part of it is not valid; `latest` gives no tag (it is what a bare name pulls)."""
+    variable in a part of it is not valid; `latest` gives no tag (it is what a bare name pulls),
+    and so does the tag of one processor (`v5.6.19-arm`): it would not start on another."""
     if VARIABLE.fullmatch(text):
         return True, None
     if not TAG.fullmatch(text):
         return False, None
-    return True, None if text == "latest" else text
+    return True, None if text == "latest" or ONE_PROCESSOR.search(text) else text
 
 
 def _split(reference: str) -> tuple[list[str], str | None] | None:

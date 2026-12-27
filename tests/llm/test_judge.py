@@ -32,7 +32,7 @@ ANSWER = {"items": []}
 
 def result() -> dict[str, Any]:
     candidates = [
-        factories.candidate(name, description="markdown linter", stars=50, sources=["hn"])
+        factories.candidate(name, description="markdown linter", stars=500, sources=["hn"])
         for name in ("o/node", "o/good")
     ]
     made = factories.result(

@@ -205,10 +205,11 @@ def drop_not_found(result: Findings) -> None:
 def listed[T: Mapping[str, Any]](rows: list[T], limit: int, judged: bool) -> list[T]:
     """The rows of the short output: the first `limit`, without those that the relevance check
     found no help for the need (`match: no`). If none helps, all of them: a list that says "no" in
-    every row tells more than an empty one. A judge's order and labels stand as they are."""
+    every row tells more than an empty one. A judge's order and labels stand as they are; rows that
+    it did not look at are left out."""
     first = rows[:limit]
     if judged:
-        return first
+        return [row for row in first if row.get("judge")] or first
     return [row for row in first if row.get("match") != "no"] or first
 
 
@@ -217,5 +218,5 @@ def count_line(shown: int, total: int, limit: int) -> str:
     if shown >= total:
         return ""
     first = min(limit, total)
-    why = f"; {first - shown} of the first {first} left out, no help for the need"
+    why = f"; {first - shown} of the first {first} left out, no help for the need or not judged"
     return f"Top {shown} of {total} candidates{why if first > shown else ''} (--all: every one)"

@@ -243,3 +243,26 @@ def test_a_stated_package_without_a_word_of_its_origin_is_named_unconfirmed(monk
         ("cargo", "readme"),
         ("pypi", None),
     ]
+
+
+def test_a_warning_anywhere_leaves_only_strong_proof(monkeypatch):
+    def record(kind):
+        project = {"projectKey": {"id": "github.com/acme/widget"}, "relationProvenance": kind}
+        return {"relatedProjects": [project]}
+
+    readme = "We are not on PyPI.\n\n```sh\npip install widget\n```"
+    monkeypatch.setattr(package_names.package_claims, "readme_of", lambda _: readme)
+    monkeypatch.setattr(package_names, "_renew", lambda *_: None)
+
+    def confirmed(kind, manifests):
+        monkeypatch.setattr(deps_dev, "latest", lambda *_: record(kind))
+        reads = package_names.package_claims.Reads()
+        found = package_names._confirmed(
+            factories.candidate("acme/widget"), manifests, readme, reads
+        )
+        return [item.source for item, _ in found.values()]
+
+    assert confirmed("UNVERIFIED_METADATA", {}) == []
+    assert confirmed("PYPI_PUBLISH_ATTESTATION", {}) == ["readme"]
+    manifest = {"pyproject.toml": '[project]\nname = "widget"\n'}
+    assert confirmed("UNVERIFIED_METADATA", manifest) == ["manifest"]
