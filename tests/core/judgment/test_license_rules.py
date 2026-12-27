@@ -147,6 +147,27 @@ def test_a_choice_of_licenses_meets_a_wish_but_leaves_a_refusal_open():
     ],
 )
 def test_the_registry_decides_about_dependencies(kind, text, count, state):
-    row = {} if count is None else {"runtime_dependencies": count}
+    row = {} if count is None else {"runtime_dependencies": ["left-pad"] * count}
     condition = {"kind": kind, "text": text}
     assert github_facts.dependencies_state(condition, row) == state
+
+
+@pytest.mark.parametrize(
+    ("text", "names", "state", "note"),
+    [
+        ("requires PyTorch", ["torch"], "violated", ""),
+        ("requires Redis", ["ioredis"], "suspect", ""),  # only the client
+        ("requires PyTorch", ["regex"], None, " (its package does not install it)"),
+        ("requires a database", None, None, ""),
+    ],
+)
+def test_the_package_tells_what_it_installs(text, names, state, note):
+    row = {} if names is None else {"runtime_dependencies": names}
+    assert github_facts.dependencies_state({"kind": "must_not", "text": text}, row) == state
+    assert github_facts.dependency_note(f"not: {text}", row) == note
+
+
+def test_written_in_another_language_is_doubtful():
+    assert github_facts.written_state("written in Go", "Rust") == "suspect"
+    assert github_facts.written_state("written in Go", "Go") == "met"
+    assert github_facts.written_state("written in Go", "HTML") is None

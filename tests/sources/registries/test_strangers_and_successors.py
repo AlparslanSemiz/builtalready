@@ -33,8 +33,9 @@ def test_a_package_that_went_on_elsewhere_must_once_have_come_from_here(
 
 
 def test_only_direct_dependencies_count(monkeypatch):
-    graph = {"nodes": [{"relation": kind} for kind in ("SELF", "DIRECT", "INDIRECT")]}
+    kinds = ("SELF", "DIRECT", "INDIRECT")
+    graph = {"nodes": [{"relation": kind, "versionKey": {"name": kind}} for kind in kinds]}
     monkeypatch.setattr(deps_dev, "latest", lambda *_: {"versionKey": {"version": "1.0"}})
     monkeypatch.setattr(deps_dev.remote_search, "read_https", lambda _: json.dumps(graph))
-    assert deps_dev.direct_dependencies("npm", "a") == 1
+    assert deps_dev.direct_dependencies("npm", "a") == ["DIRECT"]
     assert deps_dev.direct_dependencies("rubygems", "a") is None

@@ -5,6 +5,8 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
+- **before 0.34.0:** `check` did not say that a repository is a fork, although it shows the description and license of the original; and
+  a package that a README names as one example of several could be given as the install command.
 - **before 0.32.0:** a crate with `publish = false`, or a Python project that PyPI refuses by its classifier, confirmed a stranger's
   package of the same name. No install command was printed for it.
 - **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
@@ -28,25 +30,25 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.33.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.33.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+gh release download v0.34.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.34.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.34.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.34.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.33.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.34.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.33.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.33.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+gh release download v0.34.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.34.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.34.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.34.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.33.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.34.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -68,7 +70,7 @@ warning, and none is confirmed if the repository was then already more than 180 
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
 that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package, one
 that Homebrew checked, or an unsigned one that is not new and that itself has many users (at least 10,000 downloads a month or 100,000 in total, and 20 dependent repositories; such numbers can be
-made, so read the name before you run the command). If the README warns of copies or says that the
+made, so read the name before you run the command). A Go module needs no such count: its path is the repository itself. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 A release stops if a dependency has a known vulnerability. One exception is written into `release.yml`: CVE-2026-137940 in Pillow, which
@@ -155,5 +157,5 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   shell switched off.
 - Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if the robots.txt of
   the linked host allows it (a redirect to another host is followed without asking there). Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
-- Text from outside loses its control characters before it is printed; Markdown that can hide or fake something (links, tables, code) is escaped or removed in the tables and
+- Text from outside loses its control characters before it is printed; Markdown that can hide or fake something (Markdown links, tables, code) is escaped or removed in the tables and
   lists, but stays in the JSON. The registry of a project that you search in is shown as the project's, not as yours.

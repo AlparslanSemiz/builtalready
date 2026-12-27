@@ -109,8 +109,9 @@ def test_use_needs_the_job_and_every_stated_must_proven():
     assert h["details"]["verify"] == ["not: Node.js"]  # an open exclusion is left to check
     assert h["labels"] == {"o/a": "fit", "o/b": "unknown"}
     lines = summary.summary_lines(h)
-    assert lines[0] == "Verdict: USE o/a"  # the answer first, then what is left to check
-    assert lines[1] == "- check yourself, not found in the text that was read: not: Node.js"
+    # the answer first, with what is left to check
+    assert lines[0] == "Verdict: USE o/a, BUT CHECK FIRST what you excluded: Node.js"
+    assert lines[1] == "- its text says nothing about: Node.js"
 
 
 def test_verify_names_the_candidate_and_unknown_stated_musts():
@@ -250,7 +251,7 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
     lines = summary.summary_lines(h)
-    assert "- check yourself, not found in the text that was read: not: Node.js" in lines
+    assert "- its text says nothing about: Node.js" in lines
     assert (
         "1 candidate proven for the job and every requirement, 1 with an exclusion open, "
         "1 without proof of what was assumed"

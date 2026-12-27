@@ -568,3 +568,29 @@ def test_a_stranger_who_holds_the_name_is_seen_in_many_wordings(text, warns):
 def test_a_package_that_is_never_published_has_no_name_in_a_registry(text):
     assert project_files.toml_names(text) == []
     assert project_files.toml_names('[project]\nname = "a"') == ["a"]
+
+
+@pytest.mark.parametrize(
+    "readme",
+    [
+        "The PyPI package is maintained by the community, not by the authors.",
+        "`pip install widget` will get you a different tool; download the release instead.",
+    ],
+)
+def test_a_stranger_behind_the_name_in_other_words(readme):
+    assert denials.warns_of_copies(readme, "pypi")
+    assert not denials.warns_of_copies("The PyPI package is maintained by the authors.", "pypi")
+
+
+def test_an_example_beside_another_part_is_a_part_too():
+    """modelcontextprotocol/servers: `pip install mcp-server-git` is one server of many."""
+    example = {"manager": "pypi", "name": "mcp-server-git", "confirmed_by": "readme"}
+    part = {
+        "manager": "npm",
+        "name": "@modelcontextprotocol/server-memory",
+        "confirmed_by": "readme",
+    }
+    marked = ownership.mark_parts([example, part], "modelcontextprotocol/servers")
+    assert all(package.get("one_of_several") for package in marked)
+    alone = {"manager": "pypi", "name": "mcp-server-git", "confirmed_by": "readme"}
+    assert "one_of_several" not in ownership.mark_parts([alone], "o/servers")[0]

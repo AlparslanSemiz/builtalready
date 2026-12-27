@@ -187,8 +187,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     description = "description ?" if description in {"", "?"} else description
     rows += _shortened(description, width)
     more, warnings = quality.split_notes(candidate)
-    # nearly every package is unsigned, and the install line above has weighed it
-    names = [name.replace(", unsigned", "") for name in ownership.names(candidate)]
+    names = ownership.plain_names(candidate)
     rows += _more(candidate, more, names, width)
     if warnings:
         marked = _wrap(sanitize(", ".join(warnings)), width, INDENT, "! ")

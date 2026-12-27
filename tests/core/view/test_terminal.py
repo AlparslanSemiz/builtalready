@@ -61,7 +61,7 @@ Query: retry http requests
  1  hynek/stamina  ★ 1,482 · MIT · pushed 2026-12-14
     Production-grade retries
     7.0M/month · 4 dependents · 2 lists · released 2026-11-02
-    stamina (pypi, its own manifest)
+    stamina (pypi, confirmed)
  2  tool           stars ? · license unclear · push ?
     description ?
     ! unclear license

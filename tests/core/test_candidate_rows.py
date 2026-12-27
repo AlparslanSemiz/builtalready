@@ -127,3 +127,11 @@ def test_merging_two_rows_of_one_tool_keeps_what_each_knows():
     assert kept["monthly_downloads"] == 2_000_000 and kept["packaged_in"] == ["debian"]
     assert kept["recipes"] == ["tldr", "debian"] and kept["sources"] == ["catalog", "npm"]
     assert (kept["awesome"], kept["listed_in"], kept["ecosystem"]) == (1, 4, "npm")
+
+
+def test_a_fork_names_its_original():
+    fork = {"full_name": "o/zod", "fork": True, "parent": {"full_name": "colinhacks/zod"}}
+    assert candidate_rows.candidate_from_repo(fork)["fork_of"] == "colinhacks/zod"
+    assert "fork_of" not in candidate_rows.candidate_from_repo(
+        {"full_name": "o/zod", "fork": False}
+    )

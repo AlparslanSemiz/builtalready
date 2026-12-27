@@ -218,6 +218,7 @@
           "description": "null (`--all`) or missing when not known"
         },
         "moved_to": {"type": "string"},
+        "fork_of": {"type": "string", "description": "the repository it was forked from; missing for one that is no fork"},
         "home": {
           "type": "string",
           "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+){2,}$",

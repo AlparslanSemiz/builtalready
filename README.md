@@ -21,12 +21,12 @@ Does the job, by its name and description:
  1  davidjerleke/embla-carousel   ★ 8,708 · TypeScript · MIT · pushed 2026-12-25
     A lightweight carousel library with fluid motion and great swipe precision.
     135M/month · 504k dependents · 2 lists · released 2025-04-04
-    embla-carousel-react (npm, its own manifest) · embla-carousel (npm, its README)
+    embla-carousel-react (npm, confirmed) · embla-carousel (npm, confirmed)
  …
  4  rcbyr/keen-slider             ★ 5,011 · TypeScript · MIT · pushed 2026-01-22
     The HTML touch slider carousel with the most native feeling you will get.
     1.3M/month · 12k dependents · 3 lists · released 2023-07-05
-    keen-slider (npm, its own manifest)
+    keen-slider (npm, confirmed)
     ! last release 3 years ago
 ```
 
@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.33.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.34.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -66,11 +66,11 @@ Only the first line is needed; without `setup` a search is slower and finds less
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. For a team, install the signed file with the tested dependency versions instead, four commands in
 [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.33.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.34.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.33.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
+0.34.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 
@@ -100,8 +100,8 @@ Quotes are optional for a plain need of several words. A model helps with two or
 also "retry library for python", where only "retry" says something) is a name search, and the result says so. In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
-("3 lists"), whether Debian describes it, and the package to install with what confirms it ("its own manifest": the
-repository itself names this package).
+("3 lists"), whether Debian describes it, and the package to install ("confirmed": the
+repository names it and the registry points back; `--table` says how it was proven).
 
 `--table` prints the Markdown table with every column there too; a pipe or a file always gets it. `--all` shows every
 candidate. `NO_COLOR=1` turns bold and yellow off. `--starred` also looks through your own GitHub stars, `--area game` through
@@ -183,15 +183,8 @@ For Codex, Cursor and others: `npx skills add AlparslanSemiz/builtalready -g`. F
 
 ## How good is it?
 
-Of 45 needs in a full sentence, the right tool was in the first ten for 43. Without a model it was 14 of 45.
-
-| Sealed exam (questions by someone who had not seen the output) | Result |
-|---|---|
-| Quick search, a full sentence (version 0.7.0) | 43 of 45 in the top 10, 40 in the top 3 |
-| The same sentences without any model (`--no-model`) | 14 of 45 in the top 10 |
-| Deep search with conditions (0.2.0), after a fix | 20 of 20; before it 18 of 20 |
-| Deep search, obscure tools (0.2.0) | 29 of 40 |
-| Needs believed to have no tool (0.2.0) | wrongly said "use" in 1 of 30 |
+Of 45 needs in a full sentence, the right tool was in the first ten for 43. Without a model it was 14 of 45. In a deep search with conditions it was right in 20
+of 20 after a fix (18 before it), and it wrongly said "use" in 1 of 30 needs that are believed to have no tool.
 
 These are small sets, not measured again for every release. The model alone had named the right tool in 35 of the 45 needs, and nobody
 has compared builtalready with an agent that searches the web by itself. For 60 well-known projects the right install name is

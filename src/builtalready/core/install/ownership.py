@@ -275,9 +275,16 @@ def has_sibling(item: Stated, names: list[Stated], repo: str) -> bool:
 
 def mark_parts(packages: list[Package], repo: str) -> list[Package]:
     """The packages; one that may be a part of several says so also to a program."""
+    main = repo.rsplit("/", 1)[-1].lower()
     for package in packages:
         if _is_part(package, repo):
             package["one_of_several"] = True
+    if any(package.get("one_of_several") for package in packages):
+        # an example of the README beside another part: `mcp-server-git` in the repository servers
+        for package in packages:
+            name = package["name"].lower()
+            if package["confirmed_by"] == "readme" and main not in name:
+                package["one_of_several"] = True
     return packages
 
 
@@ -321,6 +328,15 @@ def main_part(candidate: Candidate) -> list[Package]:
                 part["one_of_several"] = True
                 return [part]
     return []
+
+
+def plain_names(candidate: Candidate) -> list[str]:
+    """`names` for a reader who only wants to know whether the package is the project's own; what
+    proves it is for the table."""
+    rows = names(candidate)
+    for proof in PROOF.values():
+        rows = [row.replace(f", {proof}", ", confirmed") for row in rows]
+    return [row.replace(", unsigned", "") for row in rows]
 
 
 def names(candidate: Candidate) -> list[str]:

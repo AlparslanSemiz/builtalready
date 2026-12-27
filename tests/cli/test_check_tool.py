@@ -65,3 +65,13 @@ def test_a_need_that_starts_with_check_is_searched():
     )
     assert __main__.route(["check", "o/tool", "--json"])[0] == "builtalready.cli.check_tool"
     assert __main__.route(["check", "tool"])[0] == "builtalready.cli.check_tool"
+
+
+def test_a_fork_and_a_new_name_are_said_first(github, monkeypatch, capsys):
+    def refresh(result, names):
+        result["candidates"][0].update(name="n/tool", stars=14, fork_of="big/tool")
+
+    monkeypatch.setattr(check_tool.enrich, "refresh", refresh)
+    check_tool.main(["o/tool"])
+    before = capsys.readouterr().out.partition("In short")[0]
+    assert "it is a fork of big/tool" in before and "you asked for o/tool" in before

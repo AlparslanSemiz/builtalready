@@ -74,6 +74,7 @@ Changes of `schema_version`:
 | `sources` | who found it |
 | `recipes` | which need texts describe it (lists, tldr, Debian) |
 | `moved_to` | the new name, if the repository moved |
+| `fork_of` | the repository it was forked from; absent for one that is no fork |
 | `home` | where the project says it lives now: the GitHub `homepage` of an archived or mirror repository when it is a project on one of these hosts: gitlab.com, gitlab.gnome.org, gitlab.freedesktop.org, gitlab.torproject.org, gitlab.archlinux.org, gitlab.alpinelinux.org, gitlab.xfce.org, invent.kde.org, salsa.debian.org, framagit.org, codeberg.org, sr.ht, git.sr.ht, hg.sr.ht. The list is short on purpose: a host that merely starts with `gitlab.` can belong to anybody, and other Gitea, Forgejo or GitLab hosts are not recognised. Taken from the repository's GitHub page and not checked (the quality note says so); https, letters, digits and `. : / _ ~ -` only, never requested |
 | `in_registry` | its status in your registry; with "(in the project's registry)" if a file of the project names the registry |
 | `match` | quick search with a model, up to 85 candidates (the first 25 and up to 60 from the extra channels): does the model think it does the job (`yes`), a part of it (`part`) or neither (`no`)? Only name and description were looked at. Without `--all`, rows with `no` are left out if any other row is there. The list shows `yes` before `part`; inside each, neglected tools and repositories with under 50 stars and no other sign of use come last |

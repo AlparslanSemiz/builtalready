@@ -98,8 +98,8 @@ class Candidate(TextRow):
     copy_warning: NotRequired[bool]  # internal: its README speaks of copies (`install.denials`)
     given_up: NotRequired[bool]  # internal: the top of the README says so (`texts.given_up`)
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
-    # internal: what its own package installs with it (`check` only); extras do not count
-    runtime_dependencies: NotRequired[int]
+    # internal: names of what its own package installs with it (`check` only); extras do not count
+    runtime_dependencies: NotRequired[list[str]]
     in_maintenance: NotRequired[bool]  # internal: the top of its README says so
     only_package: NotRequired[bool]  # internal: a registry row without a GitHub repository
     readme_line: NotRequired[str]  # internal: the README line that names the thing in the need
@@ -143,6 +143,7 @@ class Candidate(TextRow):
     quality_notes: NotRequired[str]  # notes joined with ", "
     in_registry: NotRequired[str]  # status in your registry, or empty
     moved_to: NotRequired[str]  # new `owner/name` of a row with stale catalog data
+    fork_of: NotRequired[str]  # `owner/name` of the repository it was forked from
     home: NotRequired[str]  # the forge an archived or mirror repository names as its home
 
 

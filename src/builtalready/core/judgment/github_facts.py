@@ -286,14 +286,60 @@ def license_state(text: str, kind: str, license_: object) -> State | None:
     return _decided([part[0] if part else None for part in given], requested, refusing)
 
 
-def dependencies_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:
-    """Decide "no dependencies" from what the registry says about the project's own package; None
-    if the condition is about something else or nobody counted."""
-    count = candidate.get("runtime_dependencies")
-    wants_none = NO_DEPENDENCIES if condition["kind"] == "must" else HAS_DEPENDENCIES
-    if count is None or condition["kind"] == "job" or not wants_none.fullmatch(condition["text"]):
+REQUIRED = re.compile(
+    r"(?:requires?|needs?|depends\s+on)\s+(?:(?:an?|the)\s+)?([\w.+-]+)(?:\s+(?:package|library))?",
+    re.I,
+)
+PACKAGES = {  # how a thing is called as a package, if not like itself
+    "pytorch": {"torch"},
+    "redis": {"redis", "ioredis"},
+    "postgres": {"pg", "psycopg", "psycopg2", "psycopg2-binary", "asyncpg"},
+    "postgresql": {"pg", "psycopg", "psycopg2", "psycopg2-binary", "asyncpg"},
+    "mongodb": {"mongodb", "pymongo", "mongoose"},
+    "docker": {"docker", "dockerode"},
+}
+# the package is only the client: a tool that installs it may still run without the service
+CLIENTS = frozenset(PACKAGES) - {"pytorch"}
+
+
+def _depends_on(text: str, candidate: Mapping[str, Any]) -> bool | None:
+    """Does the project's own package install the thing of "requires X"? None: not such a
+    condition, or nobody read the list."""
+    asked, names = REQUIRED.fullmatch(text.strip()), candidate.get("runtime_dependencies")
+    if not asked or names is None:
         return None
-    return "met" if count == 0 else "violated"
+    wanted = PACKAGES.get(asked[1].casefold(), {asked[1].casefold()})
+    return not wanted.isdisjoint(name.casefold() for name in names)
+
+
+def dependency_note(condition: str, candidate: Mapping[str, Any]) -> str:
+    """What the registry says about an exclusion that the text leaves open. It is no proof: a
+    program can be needed without being a package."""
+    is_absent = _depends_on(condition.removeprefix("not: "), candidate) is False
+    return " (its package does not install it)" if is_absent else ""
+
+
+def written_state(text: str, language: str) -> State | None:
+    """Decide "written in Go" from GitHub's language. Another one is only `SUSPECT`: GitHub says
+    Python for ty, which is written in Rust."""
+    found = re.fullmatch(r"(?:is\s+)?(?:written|implemented|coded)\s+in\s+([\w+#.]+)", text, re.I)
+    known = LANGUAGES & {language.casefold()}
+    if not found or not known or found[1].casefold() not in LANGUAGES:
+        return None
+    return "met" if _language(found[1]) == _language(language) else SUSPECT
+
+
+def dependencies_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:
+    """Decide "no dependencies" and "must not require X" from what the project's
+    own package installs; None if the condition is about something else or nobody counted."""
+    names = candidate.get("runtime_dependencies")
+    if condition["kind"] == "must_not" and _depends_on(condition["text"], candidate):
+        thing = REQUIRED.fullmatch(condition["text"].strip())
+        return SUSPECT if thing and thing[1].casefold() in CLIENTS else "violated"
+    wants_none = NO_DEPENDENCIES if condition["kind"] == "must" else HAS_DEPENDENCIES
+    if names is None or condition["kind"] == "job" or not wants_none.fullmatch(condition["text"]):
+        return None
+    return "violated" if names else "met"
 
 
 def by_field(candidate: Mapping[str, Any], condition: Mapping[str, str]) -> bool:

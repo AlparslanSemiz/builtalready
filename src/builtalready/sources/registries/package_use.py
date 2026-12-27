@@ -9,6 +9,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.output_types import Package
 from builtalready.core.result import FIRST_ROWS
+from builtalready.core.view import render
 from builtalready.infra import concurrency, errors
 from builtalready.sources.registries import deps_dev, ecosystems
 
@@ -69,6 +70,10 @@ def _drop_side_package(row: Candidate) -> None:
     package = next(iter(row.get("packages") or []), None)
     counted = str((row.get("package") or ("",))[0]).lower()
     repo = row["name"].rsplit("/", 1)[-1].lower()
+    if not package and counted and counted != repo and row.get("github_release", "?") == "?":
+        if "counted for" in render.usage(row):
+            row["last_release"] = "?"  # that of `@openstatus/react`, not of openstatus
+        return
     if not package or package["confirmed_by"] or not counted:
         return
     if package["name"].lower() == repo != counted and row.get("ecosystem") == package["manager"]:
@@ -120,12 +125,18 @@ def _counts(row: Candidate, package: Package) -> Mapping[str, object]:
 
 def count_dependencies(row: Candidate) -> None:
     """`runtime_dependencies` of the project's own package, if the registry tells."""
-    package = next(iter(row.get("packages") or []), None)
-    if not package or not package["confirmed_by"] or "one_of_several" in package:
+    own = (
+        package
+        for package in row.get("packages") or []
+        if package["confirmed_by"]
+        and package["manager"] in deps_dev.RESOLVED
+        and not {"one_of_several", "outdated"} & set(package)
+    )
+    if (package := next(own, None)) is None:
         return
     try:
-        count = deps_dev.direct_dependencies(package["manager"], package["name"])
+        names = deps_dev.direct_dependencies(package["manager"], package["name"])
     except errors.ERRORS:
         return
-    if count is not None:
-        row["runtime_dependencies"] = count
+    if names is not None:
+        row["runtime_dependencies"] = names
