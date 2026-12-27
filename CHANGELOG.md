@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+- A deep search could say "use" although its second look, which reads the whole README, had failed. It now says "verify", and
+  the result counts as incomplete.
+- Known vulnerabilities of every package that the output names are shown, not only those of the main one.
+- Two packages of one name in different registries no longer share facts when the results of several queries are merged.
+- One malformed item in a registry's answer no longer removes the whole registry.
+- Searches that wait for GitHub's quota no longer hold up all other sources.
+
 ## [0.20.0] - 2026-12-27
 
 In short: downloads and Homebrew installs are now those of the package that is named, an odd address in one README no longer

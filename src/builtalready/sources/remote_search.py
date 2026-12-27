@@ -266,6 +266,19 @@ PACKAGE_SEARCHES = {  # by `scanner` in `data/sources.toml`
 }
 
 
+def _package_rows(found: list[Any], registry: PackageSearch) -> list[Candidate]:
+    """The rows of the items; a malformed item drops only itself, unless all of them are."""
+    rows, broken = [], None
+    for package in found:
+        try:
+            rows.append(registry.row(package, github_urls.github_repo))
+        except (KeyError, ValueError, AttributeError, TypeError) as error:
+            broken = error
+    if broken and not rows:
+        raise broken
+    return rows
+
+
 def search_packages(query: str, scanner: str) -> list[Candidate]:
     """Search one package registry (`PACKAGE_SEARCHES`); empty if the need names a language that it
     does not serve."""
@@ -276,7 +289,7 @@ def search_packages(query: str, scanner: str) -> list[Candidate]:
     text = urllib.parse.quote(search_terms.fit_within(terms or [query], PACKAGE_TEXT))
     address = registry.address.format(text=text, most=PACKAGE_MAX)
     found = read_list(read_https(address), registry.field)
-    candidates = [registry.row(package, github_urls.github_repo) for package in found]
+    candidates = _package_rows(found, registry)
     return [{**candidate, "rrf": ranking.rrf(rank)} for rank, candidate in enumerate(candidates, 1)]
 
 

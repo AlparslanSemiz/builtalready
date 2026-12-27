@@ -62,7 +62,8 @@ builtalready "csv diff viewer for the terminal"
 
 Only the first line is needed. It installs this release; a newer one is listed under
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
-there is not ours. To try it without installing:
+there is not ours. To install the signed file with the tested dependency versions instead:
+[SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
 `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.20.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 

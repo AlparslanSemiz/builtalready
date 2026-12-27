@@ -60,7 +60,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
     assert "It can lint markdown deeply." in asked[-1]  # first look from cache
     assert s["judge"]["verdict"] == "use" and s["candidates"][0]["name"] == "o/good"
     assert any(
-        n.startswith("second look: 2 candidates, 1 conditions proven") for n in s["judge"]["notes"]
+        n.startswith("second look: 2 candidates, 1 conditions settled") for n in s["judge"]["notes"]
     )
     assert s["candidates"][0]["judge"].startswith("fit:")  # the note follows the second look
     assert s["judge"]["details"]["full_readme"] is True
@@ -71,6 +71,7 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
     judge.evaluate(s, _fake_second([], fail_second=True), deep=True)
     assert s["judge"]["verdict"] == "verify"
     assert any("second look failed" in n for n in s["judge"]["notes"])
+    assert "second look" in s["judge"]["incomplete"]
 
 
 def test_focused_readme_keeps_the_head_and_condition_paragraphs():
@@ -354,7 +355,7 @@ def test_the_note_counts_only_the_conditions_that_the_second_look_proved(with_mo
     monkeypatch.setattr(one_query.remote_search, "read_github", lambda *a, **k: "Readme.")
     answer = {"items": [{"id": 1, "checks": [], "why": "w"}]}
     _, note = second_look.run(s, conditions_, judgment, lambda _prompt: answer)
-    assert note.startswith("second look: 1 candidates, 0 conditions proven")
+    assert note.startswith("second look: 1 candidates, 0 conditions settled")
 
 
 _NO_PROOF = {"checks": [], "why": ""}

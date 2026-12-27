@@ -377,3 +377,9 @@ def test_the_judges_reason_is_shown_as_one_line_of_at_most_100_characters():
     verdict.judge_all([(1, made)], CONDITION, answer)
     shown = made["judge"].split(": ", 1)[1]
     assert shown.startswith("too long xxx") and len(shown) == 100
+
+
+def test_a_readme_that_was_read_in_part_carries_no_use():
+    s = _result([candidate("o/a", TEXT) | {"full_readme": False}])
+    h = _apply(s, [("o/a", [IS, LINT])])
+    assert h["verdict"] == "verify" and verdict.READ_IN_PART in h["details"]["verify"]

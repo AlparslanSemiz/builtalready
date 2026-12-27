@@ -6,10 +6,11 @@ import pytest
 
 from builtalready.core import candidate_rows
 from builtalready.core.install import brew_search, ownership
+from builtalready.core.selection import ranking
 from builtalready.core.texts import package_records
 from builtalready.core.view import render
 from builtalready.search import own_registry_match
-from builtalready.sources import remote_search
+from builtalready.sources import enrich, remote_search
 from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
 from tests import factories
 
@@ -168,3 +169,49 @@ def test_npm_installs_the_preview_that_its_tag_names(monkeypatch):
     monkeypatch.setattr(deps_dev, "_package", package)
     assert deps_dev.latest("npm", "react-data-grid") == {"version": "7.0.0-beta.64"}
     assert deps_dev.latest("pypi", "x") == {"version": "6.1.0"}
+
+
+def test_the_vulnerabilities_of_every_named_package_count(monkeypatch):
+    def latest(system, name):
+        advisories = [{"id": "GHSA-bad"}] if system == "npm" else []
+        version = {"system": system, "name": name, "version": "1.0"}
+        project = {"projectKey": {"id": "github.com/acme/tool"}}
+        return {"relatedProjects": [project], "versionKey": version, "advisoryKeys": advisories}
+
+    monkeypatch.setattr(deps_dev, "latest", latest)
+    readme = "```sh\npip install tool\n```\n```sh\nnpm install tool\n```"
+    monkeypatch.setattr(package_names.package_claims, "readme_of", lambda _: readme)
+    use = {"package": ("tool", "1.0"), "monthly_downloads": 5}
+    row = factories.candidate("acme/tool", language="Python", ecosystem="pypi", **use)
+    packages, _ = package_names._registered(row, {})
+    assert {package["manager"] for package in packages} == {"pypi", "npm"}
+    assert (row["advisories"], row["advisories_of"]) == (["GHSA-bad"], "npm tool 1.0")
+
+
+def test_packages_of_two_registries_stay_apart_between_queries():
+    npm = package_records.npm_candidate({"package": {"name": "slugify"}}, lambda _: None)
+    crate = {"name": "slugify", "recent_downloads": 90_000}
+    cargo = package_records.crate_candidate(crate, lambda _: None)
+    rows = ranking.fuse([npm], [[cargo]], [])
+    assert [(row["ecosystem"], row["monthly_downloads"]) for row in rows] == [("npm", None)]
+
+
+def test_one_malformed_package_drops_only_itself(monkeypatch):
+    good, odd = {"package": {"name": "ok"}}, {"package": {"description": "no name"}}
+    answers = iter([[good, odd], [odd]])
+    monkeypatch.setattr(
+        remote_search, "read_https", lambda _: json.dumps({"objects": next(answers)})
+    )
+    assert [row["name"] for row in remote_search.search_packages("job queue", "npm")] == ["ok"]
+    with pytest.raises(KeyError):
+        remote_search.search_packages("job queue", "npm")
+
+
+def test_a_renamed_row_takes_the_counts_with_their_owner(monkeypatch):
+    old = factories.candidate(
+        "a/old", downloads_of="npm old", monthly_downloads=900, ecosystem="go"
+    )
+    new = factories.candidate("a/new", monthly_downloads=70, ecosystem="npm", package=("new", None))
+    monkeypatch.setattr(enrich, "_live", lambda _: factories.candidate("a/new"))
+    (row,) = enrich._renewed_rows([old, new], {"a/old", "a/new"}, set())
+    assert row["monthly_downloads"] == 70 and "downloads_of" not in row

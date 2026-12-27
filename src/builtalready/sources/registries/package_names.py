@@ -187,7 +187,11 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         pair for pair in confirmed.values() if not package_claims.outdated(candidate, pair[1])
     ]
     if current:
-        _renew(candidate, *_main(candidate, current))
+        main = _main(candidate, current)
+        _renew(candidate, *main)
+        for pair in current:
+            if pair is not main:
+                package_claims.add_advisories(candidate, pair[1])
     packages = [
         package_claims.package_row(candidate, record, item.ecosystem, item.name, item.source)
         for item, record in confirmed.values()
