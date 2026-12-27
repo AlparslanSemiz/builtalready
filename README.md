@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.26.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.27.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -66,11 +66,11 @@ Only the first line is needed. It installs this release; a newer one is listed u
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. To install the signed file with the tested dependency versions instead:
 [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.26.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.27.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.26.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
+0.27.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 
@@ -113,7 +113,8 @@ you exclude, and puts such a tool behind the others. `--deep` looks for the proo
 A language word (`python`, `rust`, `go`, …) limits the searches with your own words, on GitHub and in the catalogs, to that language
 (`javascript` also keeps TypeScript); the other sources and the model's queries can still bring tools in another one.
 
-The block "Start here" names the first tool to look at, the command that installs it, why, and what to check first.
+The block "Start here" names the first tool to look at, the command that installs it (only if the package
+is signed or much used, otherwise the reason why there is none), why, and what to check first.
 
 **One tool that you already have in mind** (a few seconds; with conditions about a minute):
 

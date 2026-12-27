@@ -10,7 +10,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.install.brew_search import advisory_note, package_note
 from builtalready.core.judgment import github_facts
-from builtalready.core.need import search_terms
+from builtalready.core.need import language_words, search_terms
 from builtalready.core.need.search_terms import singular
 from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import old_release, quality_notes
@@ -72,6 +72,8 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     today = datetime.now(UTC).date()
     excluded = exclusions.excluded(result)
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
+    if language_words.is_of_a_client(result.get("query", ""), language):
+        language = None
     seen = {row["url"] for row in result["registry_matches"]}
     own = own_registry.own_path()  # `result["defaults"]` is not there yet
     whose = " (in the project's registry)" if own and own[1] else ""
@@ -82,7 +84,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         _note(candidate, exclusions.warnings(candidate, excluded))
         _note(candidate, [*ownership.young(candidate, today), *old_release(candidate, today)])
         if candidate.get("copy_warning"):
-            _note(candidate, ["its README warns that a package with its name is not its own"])
+            _note(candidate, ["its README may warn that a package with its name is not its own"])
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
             _note(
                 candidate, [f"written in {candidate.get('language')} (the need names {language})"]

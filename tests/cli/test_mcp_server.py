@@ -29,10 +29,12 @@ def test_a_search_runs_the_command_line_and_returns_its_json(monkeypatch):
     commands = []
     monkeypatch.setattr(mcp_server, "run", lambda cmd, **_: commands.append(cmd) or '{"query": 1}')
     names, text = _ask("find_existing_tools", {"need": "--help me", "deep": True})
-    assert names == {"find_existing_tools", "note_choice"} and text == '{"query": 1}'
+    assert names == {"find_existing_tools", "check_tool", "note_choice"} and text == '{"query": 1}'
     assert commands[0][1:] == ["-P", "-m", "builtalready", "--json", "--deep", "--", "--help me"]
     _ask("note_choice", {"tool": "o/a", "part": "login"})
     assert commands[1][4:] == ["chose", "--for=login", "--why=", "--", "o/a"]
+    _ask("check_tool", {"name": "o/a", "must_not": ["requires Redis"]})
+    assert commands[2][4:] == ["check", "--json", "--must-not=requires Redis", "--", "o/a"]
     assert "note_choice" in mcp_server.INSTRUCTIONS  # an agent records only what it is told of
 
 

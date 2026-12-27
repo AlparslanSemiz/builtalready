@@ -124,7 +124,12 @@ def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     downloads in total, not per month (`total_downloads`). Empty input gives an empty dict."""
     if not packages:
         return {}
-    dates = [package.get("latest_release_published_at") for package in packages]
+    # without a version the date is the one of the last look, not of a release
+    dates = [
+        package.get("latest_release_published_at")
+        for package in packages
+        if package.get("latest_release_number") or "latest_release_number" not in package
+    ]
     download = _top(packages, "downloads")
     # hardly any repository counts for NuGet (QRCoder: 10 repositories, 698 packages)
     is_nuget = packages[0].get("ecosystem") == "nuget"

@@ -5,7 +5,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
 from builtalready.core.result import Result, reasons_of
 from builtalready.core.safe_text import sanitize
-from builtalready.core.view import brief, render
+from builtalready.core.view import brief
 
 ONE_ONLY = 'Only this tool was looked at. To compare: builtalready "what you need"'
 
@@ -31,7 +31,7 @@ def _facts(row: Candidate) -> list[tuple[str, str]]:
         ("license", str(row.get("license", "?"))),
         ("last push", str(row.get("last_push", "?"))),
         ("released", str(row.get("last_release", "?"))),
-        ("use", str(render.metric(row, "usage")).removeprefix("? · ")),
+        ("use", brief.use(row)),
         ("scorecard", str(row.get("scorecard", "?"))),
         ("packages", "; ".join(ownership.names(row))),
     ]

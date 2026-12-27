@@ -19,10 +19,10 @@ The files of a release are built by the public workflow `release.yml`. From 0.13
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.26.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.26.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
+gh release download v0.27.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.27.0-py3-none-any.whl --repo AlparslanSemiz/builtalready
 gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready
-uv tool install --constraints constraints.txt ./builtalready-0.26.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.27.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -40,7 +40,8 @@ project can confirm its own package. An unsigned package that was first publishe
 warning, and none is confirmed if the repository was then already more than 180 days old. How strong the proof is depends on
 `signed` and `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
-that is still free. If the README warns of copies or says that the
+that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package, one
+that Homebrew checked, or an unsigned one that is not new and that many use. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 A release stops if a dependency has a known vulnerability. One exception is written into `release.yml`: CVE-2026-137940 in Pillow, which
@@ -53,6 +54,8 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
   (Google). More: [configuration](docs/configuration.md).
 - The reserve model's program takes the prompt as a command argument, so other programs of the same computer can see it while
   it runs. Codex and Claude get it through standard input. The search words of a GitHub search are arguments of `gh` in the same way.
+- `builtalready check owner/name` asks about that repository and its packages only. With `--must` or `--must-not` the conditions and the
+  repository's texts go to a model; `--no-model` and `BUILTALREADY_NO_MODEL=1` hold there too.
 
 ## What builtalready does on your machine
 

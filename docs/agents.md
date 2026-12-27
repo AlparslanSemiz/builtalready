@@ -8,7 +8,7 @@ The plugin and the skill call the `builtalready` command. Install it, and build 
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.26.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.27.0"
 builtalready setup
 ```
 
@@ -78,11 +78,11 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.26.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.27.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 
-It has two tools. `find_existing_tools` takes the `need` in one line, `deep` (off unless given: also search the web and prove
+It has three tools. `check_tool` looks at one repository (`name`, with `must` and `must_not`), like `builtalready check`. `find_existing_tools` takes the `need` in one line, `deep` (off unless given: also search the web and prove
 the conditions) and the lists `must` and `must_not`, and returns the same JSON; a failed call is a tool error (`isError`). `note_choice` notes the `tool` that was
 taken, for which `part`, and `why`.
 
