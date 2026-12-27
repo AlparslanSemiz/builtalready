@@ -7,8 +7,9 @@ import re
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install.ownership import NEW_PACKAGE
-from builtalready.core.output_types import Package, Start
+from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
+from builtalready.core.safe_text import free_text
 from builtalready.core.view import render
 
 COMMANDS = {
@@ -40,40 +41,57 @@ LEFT_BEHIND = "its package was left behind: see in its README what to install to
 SEVERAL = "it has several packages: see in its README which one you need"
 
 
+Points = tuple[list[str], list[str]]  # why it is first, and what to check
+
+
 def start(result: Result) -> Start | None:
     """The first tool to look at; None if nothing does the job or nobody looked."""
-    rows = result["candidates"]
-    judge = result.get("judge")
+    rows, judge = result["candidates"], result.get("judge")
     if judge is None and result.get("only_one"):  # `builtalready check` compares nothing
         return _of(rows[0], ([], []), [])
-    if judge is not None:
+    if judge is None:
+        helpful = [row for row in rows if row.get("match") == "yes"]
+        helpful = sorted(helpful, key=lambda row: not _is_solid(row))  # stable: else as ranked
+        chosen = next(iter(helpful), None)
+        points = _by_description(result, helpful)
+    else:
         details = judge.get("details")
         if judge.get("verdict") not in ("use", "verify") or not details:
             return None
         chosen = next((row for row in rows if row["name"] == details["candidate"]), None)
-        why = [f"proven by its own text: {'; '.join(details['proven'])}"]
-        why = why if details["proven"] else []
-        open_ones = details["exclusions_unknown"]
-        check = [f"not found in the text that was read: {text}" for text in open_ones]
-        check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
-        whole = [name for name in judge.get("all_proven", []) if name != details["candidate"]]
-        if check and whole:
-            check.append(f"every condition is proven for {', '.join(whole[:OTHERS])}")
+        points = _by_proof(details, judge.get("all_proven", []))
         helpful = [row for row in rows if str(row.get("judge") or "").startswith(("fit", "job_"))]
-    else:
-        helpful = [row for row in rows if row.get("match") == "yes"]
-        helpful = sorted(helpful, key=lambda row: not _is_solid(row))  # stable: else as ranked
-        chosen = next(iter(helpful), None)
-        why = ["does the job, going by its name and description"]
-        check = _far_less_used(helpful)
-        check += (
-            [f"nobody checked {render.unchecked(result)}"] if render.unchecked_line(result) else []
-        )
+        helpful.sort(key=lambda row: not str(row.get("judge")).startswith("fit"))  # stable
     if chosen is None or chosen.get("archived"):
         return None
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
-    return _of(chosen, (why, check), [row["name"] for row in others])
+    return _of(chosen, points, [row["name"] for row in others])
+
+
+def _by_proof(details: Details, all_proven: list[str]) -> Points:
+    """After a verdict: what the judge proved, and what stayed open."""
+    proven, open_ones = details["proven"], details["exclusions_unknown"]
+    check = [f"not found in the text that was read: {text}" for text in open_ones]
+    check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
+    whole = [name for name in all_proven if name != details["candidate"]]
+    if check and whole:
+        check.append(f"every condition is proven for {', '.join(whole[:OTHERS])}")
+    return [f"proven by its own text: {'; '.join(proven)}"] if proven else [], check
+
+
+def _by_description(result: Result, helpful: list[Candidate]) -> Points:
+    """After a quick search: a model read names and descriptions; the README line that names the
+    thing says more, and that none does is a reason to look."""
+    unchecked = render.unchecked_line(result)
+    why = [f"{'may do' if unchecked else 'does'} the job, going by its name and description"]
+    check = _far_less_used(helpful)
+    first = helpful[0] if helpful else {}
+    if line := first.get("readme_line"):
+        why.append(f'its README says: "{free_text(line)}"')
+    if absent := first.get("not_named"):
+        check.append(f"neither its description nor its README names: {', '.join(absent)}")
+    return why, check + ([f"nobody checked {render.unchecked(result)}"] if unchecked else [])
 
 
 def _far_less_used(helpful: list[Candidate]) -> list[str]:
@@ -143,17 +161,23 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", LEFT_BEHIND if row.get("packages") else ""
     # the next one is of another registry: a client in Python for a service in Go
     first = _in_its_language(packages)
-    if not first["confirmed_by"]:
-        return "", NO_PACKAGE
-    if first.get("one_of_several"):
-        return "", SEVERAL
+    if not first["confirmed_by"] or first.get("one_of_several"):
+        return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
     if not _is_safe(first, row):
         return "", LITTLE_USED
-    said = [IN_WORDS.get(first["manager"], "").format(first["name"])] if _is_plain(first) else []
-    if first["manager"].startswith("brew"):
-        code = (one for one in packages if one["manager"] in IN_WORDS and one["confirmed_by"])
-        said = [BREW, *(IN_WORDS[one["manager"]].format(one["name"]) for one in code)]
+    if not first["manager"].startswith("brew"):
+        return _command(first), _in_words(first, row)
+    said = [BREW, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
+
+
+def _in_words(package: Package, row: Candidate) -> str:
+    """The sentence for a registry whose command depends on the use. It holds a command to copy, so
+    the same proof is asked for as for any other one."""
+    text = IN_WORDS.get(package["manager"], "")
+    if not text or not package["confirmed_by"] or package.get("one_of_several"):
+        return ""
+    return text.format(package["name"]) if _is_plain(package) and _is_safe(package, row) else ""
 
 
 def _breaks(row: Candidate) -> str:
@@ -186,6 +210,8 @@ def _is_safe(package: Package, row: Candidate) -> bool:
     not young and many use it."""
     if package.get("signed") or package["confirmed_by"] in ("attestation", "homebrew"):
         return True
+    if package["manager"] == "go":  # its path is an address of the project, no free name
+        return bool(package["confirmed_by"])
     if f"{NEW_PACKAGE} {package['name']} " in str(row.get("quality_notes") or ""):
         return False
     return package.get("much_used", False) and "first_published" in package  # its age is known

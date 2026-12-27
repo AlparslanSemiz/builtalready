@@ -7,6 +7,7 @@ server belongs to the protocol, and one contract (docs/json-output.md) is enough
 import argparse
 import asyncio
 import importlib.metadata
+import json
 import re
 import sys
 import threading
@@ -36,6 +37,7 @@ PULSE = 10  # seconds between progress messages
 TIMED_OUT = f"no result within {TIMEOUT} s; ask again later, or without `deep`"
 # how a message of the command line starts, and what it calls the need
 PREFIX = re.compile(r"^builtalready[\w ]*: (?:error: )?")
+LOOK_UP = re.compile(r"to look a name up: builtalready .*")
 QUERY = re.compile(r"\b(?:a|the) query\b")
 COMPLETE = (0, 3)  # exit codes that come with a result; 3: incomplete, the reasons are in it
 INSTRUCTIONS = """Find existing open-source tools before you write code. Search for the whole
@@ -49,7 +51,8 @@ it; `one_of_several`: check that it is the part you need;
 a deep search, `judge.verdict`: `use` (the job and every stated requirement are proven by the first
 tool's own text; what you exclude is often not mentioned: check `judge.details.exclusions_unknown`),
 `verify` (check what `judge.details.verify` names first), `partial` (take a part or fork),
-`no-strong-candidate` (nothing fits), `inconclusive` or null (not known).
+`no-strong-candidate` (nothing fits; after `check_tool`: this tool breaks a condition),
+`inconclusive` or null (not known).
 `conditions_checked: false`: nobody checked the conditions of the need.
 `incomplete: true`: something failed, `incomplete_reasons` says what; the list is still usable, but
 "nothing found" is not proven then.
@@ -98,15 +101,28 @@ def call(command: Sequence[str]) -> str:
     try:
         # -P: a folder `builtalready` in the project that is searched in must not run instead
         own = [sys.executable, "-P", "-m", "builtalready"]
-        return run([*own, *command], timeout=TIMEOUT, given="")
+        return _compact(run([*own, *command], timeout=TIMEOUT, given=""))
     except ProcessTimeout:
         raise _failure(TIMED_OUT) from None
     except ProcessError as error:
         if error.returncode in COMPLETE and error.output:
-            return str(error.output)
+            return _compact(error.output)
         said = str(error.stderr or "").strip().splitlines()
         reason = said[-1] if said else f"builtalready ended with exit code {error.returncode}"
-        raise _failure(QUERY.sub("`need`", PREFIX.sub("", reason))) from None
+        raise _failure(
+            QUERY.sub(
+                "`need`",
+                PREFIX.sub("", LOOK_UP.sub("`find_existing_tools` finds it by name", reason)),
+            )
+        ) from None
+
+
+def _compact(output: str) -> str:
+    """JSON without its indentation, a fifth shorter; the text itself if it is something else."""
+    try:
+        return json.dumps(json.loads(output), ensure_ascii=False, separators=(",", ":"))
+    except ValueError:
+        return output
 
 
 def _failure(message: str) -> "ToolError":

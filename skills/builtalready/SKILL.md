@@ -10,7 +10,7 @@ builtalready "<need>" --json
 ```
 
 Not installed? Ask the user to install it (the README of github.com/AlparslanSemiz/builtalready). Without an installation:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.29.0 builtalready "<need>" --json`
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.30.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -73,8 +73,12 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 | `no-strong-candidate` | Nothing proven among what was checked. Ask once more in other words before you build. |
 | `inconclusive` or null | The search or the judge was incomplete (`reason`). Run it again; do not decide on this. |
 
+After `check owner/name` the verdict is about that one tool: `no-strong-candidate` means that it breaks a condition
+(`judge.details.violated`), `verify` that a condition is open; do not search again for that reason.
+
 **Install by the name in `packages`**, not by a guess: a similar name can be somebody else's package. `confirmed_by: null`
-means that nothing on the repository's side names it; look at the project's own install instructions first. Scan such a
+means that nothing on the repository's side names it; look at the project's own install instructions first. The same if `start_here` has no `install`: `check` says why.
+Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog@3.2.0 <pypi|npm|go|crates|rubygems> scan <name>`.
 

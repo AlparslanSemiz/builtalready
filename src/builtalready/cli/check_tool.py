@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import cast
 
 from builtalready.cli import find
@@ -37,7 +38,7 @@ def main(argv: Sequence[str]) -> None:
     if args.json:
         print(json.dumps(json_view.build(result), ensure_ascii=False, indent=1))
     else:
-        print(tool_view.view(result))
+        print(tool_view.view(result, datetime.now(UTC).date()))
     if result["incomplete"]:
         print("builtalready: INCOMPLETE RESULT (exit 3)", file=sys.stderr)
         sys.exit(find.INCOMPLETE_EXIT)
@@ -124,7 +125,11 @@ def _prove(result: Result, args: argparse.Namespace) -> None:
         judge.evaluate(result, deep=True)
     except errors.ERRORS as error:
         result["judge"] = {"verdict": None, "reason": f"judge: {errors.reason_of(error)}"}
-    if not result.get("judge", {}).get("verdict"):
+    judged = result.get("judge") or {}
+    details = judged.get("details") or {}
+    if judged.get("verdict") == "use" and details.get("exclusions_unknown"):
+        judged["verdict"] = "verify"  # one tool was asked about: an open condition is the answer
+    if not judged.get("verdict"):
         result["extra_incomplete"] = ["the conditions were not checked"]
 
 
@@ -134,6 +139,7 @@ def _add_facts(result: Result) -> None:
     last_order.count_use(result)
     scoring.add_scorecard_and_packages(result)
     fitting_packages.add_adapters(result["candidates"][0])
+    package_use.count_installed(result["candidates"])
     package_use.note(result["candidates"])
     package_use.count_dependencies(result["candidates"][0])
     license_files.add(result)

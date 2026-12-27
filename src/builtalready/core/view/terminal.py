@@ -41,8 +41,8 @@ GROUPS = {  # `match` of the relevance check; it does not look at every candidat
     "part": "Does a part of it:",
 }
 WITH_CONDITIONS = {  # the need states conditions that nobody checked
-    "yes": "May do the job, but your conditions are not checked:",
-    "part": "May do a part of it, conditions not checked:",
+    "yes": "May do the job (what is not checked stands above):",
+    "part": "May do a part of it:",
 }
 OTHERS = "Does not fit, or not checked:"
 UNKNOWN = "?: not checked, or the source does not say"
@@ -269,9 +269,6 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     families = render.models(result)
     lines = [
         *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
-        f"Sources checked: {len(result['sources_checked'])} · related topics: "
-        f"{len(result.get('neighbors', []))} · sources not used: "
-        f"{len(result.get('not_applicable', {}))} (which and why: --table)",
         "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
         _plain(render.models_line(families)) if families else "",
     ]

@@ -273,6 +273,18 @@ def young(candidate: Candidate, today: date) -> list[str]:
     return found
 
 
+def installed(candidate: Mapping[str, Any]) -> Package | None:
+    """The proven package that a reader installs: the first one that is no formula (a formula has
+    no counts of this kind); None if it is open which one that is."""
+    packages = [one for one in candidate.get("packages") or [] if "outdated" not in one]
+    others = [one for one in packages if not one["manager"].startswith("brew")]
+    if not others:
+        return None
+    same = [one for one in others if one["name"].lower() == packages[0]["name"].lower()]
+    first = next((one for one in same if one["confirmed_by"]), others[0])  # as `view.brief` does
+    return first if first["confirmed_by"] and not first.get("one_of_several") else None
+
+
 def main_part(candidate: Candidate) -> list[Package]:
     """The much used package that carries the name of a repository of several packages, if nothing
     else is known: `@dnd-kit/core`, `@atlaskit/pragmatic-drag-and-drop`. Not confirmed."""

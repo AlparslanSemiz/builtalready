@@ -37,6 +37,7 @@ from builtalready.search import (
     one_query,
     own_registry_match,
     prescan,
+    readme_proof,
     scoring,
     semantic,
     slots,
@@ -95,7 +96,11 @@ def scan(
         _check_against_the_need(result, mode, modelled)
         _score_and_order(result, depsdev)
         license_files.add(result)
+        if not _has_verdict(result):
+            readme_proof.add(result, query)
         fitting_packages.choose(result["candidates"], query)
+        package_use.count_installed(result["candidates"])  # `choose` can name another one
+        package_use.add_registry_facts(result["candidates"])
         package_use.note(result["candidates"])
         own_registry_match.mark(data, result)
         _list_made_up_names(result)
@@ -216,6 +221,7 @@ def _score_and_order(result: Result, depsdev: bool) -> None:
     last_order.count_use(result)
     if depsdev:
         scoring.add_scorecard_and_packages(result)
+        package_use.count_installed(result["candidates"])
     if not _has_verdict(result):  # only now are stars, downloads and package facts final
         last_order.apply(result, depsdev)
 

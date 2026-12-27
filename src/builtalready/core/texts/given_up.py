@@ -38,6 +38,12 @@ IN_DESCRIPTION = re.compile(
 )
 # a list says when it drops a project: owner says "this library is not maintained"
 QUOTED = re.compile(r"\"[^\"]{0,200}\"|\u201c[^\u201d]{0,200}\u201d")
+# moment is a legacy project in maintenance mode; "a legacy project importer" is not
+MAINTENANCE = re.compile(
+    r"\bin \W{0,3}maintenance[ -](?:only[ -])?mode\b|\b(?:is|as) (?:now )?a legacy project\b"
+    r"|\bnew features (?:are not being|will not be|are no longer(?: being)?) (?:accepted|added)\b",
+    re.I,
+)
 CAPITALS = re.compile(r"^\W*(?:DEPRECATED|UNMAINTAINED|ABANDONED|DISCONTINUED)\b")
 
 
@@ -51,3 +57,8 @@ def readme_says_so(readme: str) -> bool:
     """Does the start of the README say "this project is no longer maintained"?"""
     start = QUOTED.sub("", " ".join(readme[:README_START].split()))
     return bool(NOTICE.search(start))
+
+
+def is_in_maintenance(readme: str) -> bool:
+    """Does the start of the README say that the project is only maintained?"""
+    return bool(MAINTENANCE.search(" ".join(re.sub(r"[*_]", "", readme[:README_START]).split())))

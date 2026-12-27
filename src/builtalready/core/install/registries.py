@@ -102,7 +102,7 @@ _ALL = (
         page=re.compile(r"(?:npmjs\.com/package|shields\.io/npm/v)/((?:@[\w.-]+/)?[\w.-]+)"),
         manifests=(("package.json", project_files.npm_names),),
         likely=_likely_npm,
-        languages=("JavaScript", "TypeScript"),
+        languages=("JavaScript", "TypeScript", "Vue", "Svelte", "Astro", "CoffeeScript"),
         downloads=("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     ),
     Registry(

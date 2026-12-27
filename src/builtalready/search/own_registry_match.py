@@ -6,7 +6,7 @@ candidate. The order and the set of candidates do not change."""
 from datetime import UTC, date, datetime
 from typing import Any
 
-from builtalready.core.candidate import Candidate
+from builtalready.core.candidate import Candidate, by_name
 from builtalready.core.install import ownership
 from builtalready.core.install.brew_search import advisory_note, package_note
 from builtalready.core.judgment import github_facts
@@ -72,7 +72,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     today = datetime.now(UTC).date()
     excluded = exclusions.excluded(result)
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
-    if language_words.is_of_a_client(result.get("query", ""), language):
+    if language in excluded or language_words.is_of_a_client(result.get("query", ""), language):
         language = None
     seen = {row["url"] for row in result["registry_matches"]}
     own = own_registry.own_path()  # `result["defaults"]` is not there yet
@@ -83,12 +83,7 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         _add_notes(candidate, today)
         _note(candidate, exclusions.warnings(candidate, excluded))
         _note(candidate, [*ownership.young(candidate, today), *old_release(candidate, today)])
-        if candidate.get("copy_warning"):
-            _note(candidate, ["its README may warn that a package with its name is not its own"])
-        if elsewhere := candidate.get("continued_at"):
-            _note(candidate, [f"continued at {elsewhere}"])
-        if candidate.get("weights_license"):
-            _note(candidate, ["its model weights have a license of their own"])
+        _note(candidate, _found_out(candidate))
         if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
             _note(
                 candidate, [f"written in {candidate.get('language')} (the need names {language})"]
@@ -104,6 +99,19 @@ def _note(candidate: Candidate, notes: list[str]) -> None:
     candidate["quality_notes"] = ", ".join(
         note for note in (candidate.get("quality_notes"), *notes) if note
     )
+
+
+def _found_out(candidate: Candidate) -> list[str]:
+    """What the reads for the package names brought to light about the project."""
+    elsewhere = candidate.get("continued_at")
+    notes = {
+        "its README may warn that a package with its name is not its own": "copy_warning",
+        f"continued at {elsewhere}": "continued_at",
+        "in maintenance mode by its README": "in_maintenance",
+        "no GitHub repository known": "only_package",
+        "its model weights have a license of their own": "weights_license",
+    }
+    return [note for note, field in notes.items() if by_name(candidate).get(field)]
 
 
 def _package_license(candidate: Candidate) -> str:

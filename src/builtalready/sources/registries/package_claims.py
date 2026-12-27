@@ -242,17 +242,23 @@ def is_older(candidate: Candidate, record: dict[str, Any]) -> bool:
 
 def continued_at(candidate: Candidate, reads: Reads) -> str:
     """Where a project without updates went on, else empty: the package of its name was once
-    released from here and its newest version names another repository of the same name
-    (rholder/retrying -> groodt/retrying)."""
+    released from here and its newest version names another repository: one of the same name if this
+    one stands still (rholder/retrying -> groodt/retrying), or another one of the same owner
+    (primevue -> primevue-nextchapter)."""
     system = OF_LANGUAGE.get(str(candidate.get("language")))
     repo = candidate["name"].lower()
     own = repo.rsplit("/", 1)[-1]
     record = reads.record(system, own) if system else {}
     pushed = releases.as_date(candidate.get("last_push"))
     published = releases.as_date(str(record.get("publishedAt") or "")[:10]) if record else None
-    if not system or not pushed or not published or published <= pushed:
+    if not system or not pushed or not published:
         return ""
-    others = [name for name in ownership.origins(record) if name.rsplit("/", 1)[-1] == own]
+    stands_still, owner = published > pushed, repo.split("/")[0]
+    others = [
+        name
+        for name in ownership.origins(record)
+        if name.startswith(f"{owner}/") or (stands_still and name.rsplit("/", 1)[-1] == own)
+    ]
     if len(others) != 1 or others[0] == repo:
         return ""
 

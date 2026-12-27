@@ -5,6 +5,35 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-27
+
+In short: the use that is shown is that of the package you install, and "Start here" quotes the README line that names the thing.
+
+### Security
+- Every sentence that holds an install command passes the same check as the command itself. 0.29.0 printed `cargo add` for an unsigned
+  crate next to a Homebrew command without it.
+- SECURITY.md says what `check` with conditions sends: names in them go to GitHub's code search, and linked documentation is read.
+
+### Added
+- "Start here" quotes the README line that names what you need, or says which words neither description nor README has.
+- `check` begins with one line: is it alive, is it well known, are there warnings?
+- Warnings `in maintenance mode by its README` (moment) and `no GitHub repository known`; a package without a repository gets the
+  license and the last release of its registry.
+- `continued at` also for a package that went on in another repository of the same owner (primevue).
+- `Read as excluded: ...` says which names were taken as exclusions.
+
+### Changed
+- Downloads and dependents are those of the package in the install command (jiter: the one on PyPI, not the crate). If its registry
+  has none, the line says whose count it is.
+- `check` answers `verify`, not `use`, while something you exclude is open.
+- The other tools under "Start here" begin with those that meet every condition.
+- MCP results come without indentation, a fifth shorter, and MCP errors name MCP tools.
+- `setup --dry-run` also lists the files that are already there. The list of a search ends with fewer lines.
+
+### Fixed
+- "Java gerektirmesin" (Turkish: must not need Java) was read as a wish for Java.
+- A Go module was called "little used" beside 67,453 dependents.
+
 ## [0.29.0] - 2026-12-27
 
 In short: only a project's own package speaks for it, and "Start here" is stricter about what it puts first.
@@ -1143,7 +1172,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...v0.27.0

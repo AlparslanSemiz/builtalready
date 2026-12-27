@@ -100,6 +100,10 @@ class Candidate(TextRow):
     readme_license: NotRequired[str]  # internal: the license the README names, if GitHub sees none
     # internal: what its own package installs with it (`check` only); extras do not count
     runtime_dependencies: NotRequired[int]
+    in_maintenance: NotRequired[bool]  # internal: the top of its README says so
+    only_package: NotRequired[bool]  # internal: a registry row without a GitHub repository
+    readme_line: NotRequired[str]  # internal: the README line that names the thing in the need
+    not_named: NotRequired[list[str]]  # internal: words of the need that its texts do not have
     continued_at: NotRequired[str]  # internal: the repository that its package names today
     weights_license: NotRequired[bool]  # internal: its README names a license of model weights
     package_license: NotRequired[str]  # license of that package, for display only

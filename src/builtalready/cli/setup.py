@@ -121,6 +121,12 @@ def _print_plan(steps: list[Step]) -> None:
         if file.path().exists():
             cost = "is there; only what is new is fetched"
         print(f"\n{step.file}: {file.description}\n  {cost}\n  {file.path()}")
+    kept = [step for step in STEPS if step not in steps and paths.FILES[step.file].path().exists()]
+    if kept:
+        size = sum(step.megabytes for step in kept)
+        print(
+            f"\nalready there, left as it is: {', '.join(step.file for step in kept)} ({size} MB)"
+        )
     there = " if built anew" if any(paths.FILES[s.file].path().exists() for s in steps) else ""
     print(f"\nin all about {sum(step.megabytes for step in steps)} MB{there}; nothing was built")
 

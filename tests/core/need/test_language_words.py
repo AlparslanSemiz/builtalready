@@ -100,6 +100,11 @@ def test_a_word_that_is_no_filter_is_searched_unless_it_is_a_verb(need, terms):
     assert search_terms.parse_terms(need, DICTIONARY)[0] == terms
 
 
+def test_a_negation_after_the_language_excludes_it_too():
+    need = "sql migration java gerektirmesin"  # Turkish: must not need Java
+    assert search_terms.parse_terms(need, DICTIONARY)[1] is None
+
+
 def test_a_verb_before_the_language_does_not_take_its_place():
     assert search_terms.parse_terms("go through python files", DICTIONARY)[1] == "python"
 

@@ -20,6 +20,10 @@ Sense = Literal[
 ]  # "verb": says nothing, or is excluded; "word": worth searching for
 
 NEGATIONS = frozenset({"no", "non", "not", "without"})
+NEGATIONS_AFTER = frozenset(
+    {"gerektirmesin", "gerektirmeyen", "olmas\u0131n", "olmasin", "olmadan", "istemeden",
+     "kullanmas\u0131n", "kullanmadan", "istemesin", "hariç", "değil"}
+)  # fmt: skip
 ARTICLES = frozenset({"a", "an", "any", "the"})
 MARKERS = frozenset({"in", "for", "using", "with"})
 CODE_THINGS = frozenset(
@@ -91,7 +95,10 @@ def is_of_a_client(need: str, language: str | None) -> bool:
 
 
 def _is_excluded(words: Sequence[str], place: int) -> bool:
-    """Tell whether a negation stands before the word: "without java", "not in java"."""
+    """Tell whether a negation stands before the word ("without java", "not in java") or, in
+    Turkish, after it ("java gerektirmesin")."""
+    if words[place + 1 : place + 2] and words[place + 1] in NEGATIONS_AFTER:
+        return True
     start = place - 1
     if start > 0 and words[start] in MARKERS | ARTICLES:
         start -= 1
