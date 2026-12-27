@@ -37,6 +37,7 @@ NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
 # scripts can make downloads, and a few repositories dependents: both are asked for
 MUCH = {"monthly_downloads": 10_000, "total_downloads": 100_000}
 MUCH_DEPENDED_ON = 20
+UNCOUNTED = 1_000_000  # downloads a month that say enough if nobody counted the dependents
 FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
 KNOWN_STARS, KNOWN_USES = 100, 20_000  # of a project that others know; uses are downloads a month
@@ -232,7 +233,7 @@ def on_other_forge(record: dict[str, Any], repo: str) -> bool:
     return not ids.isdisjoint(f"{host}/{repo.lower()}" for host in ("gitlab.com", "bitbucket.org"))
 
 
-def _proof(package: Package, repo: str) -> str:
+def _proof(package: Package) -> str:
     """What confirms the name, with a caution if it may be one part of several: another name than
     the repository's, stated only by an example of the README (`@zag-js/toggle-group` in
     chakra-ui/zag) or only by the signed origin."""
@@ -243,7 +244,7 @@ def _proof(package: Package, repo: str) -> str:
     )
     if package.get("signed") is False and package["confirmed_by"] not in (None, "homebrew"):
         proof += ", unsigned"
-    is_part = package.get("one_of_several") or _is_part(package, repo)
+    is_part = package.get("one_of_several")  # `mark_parts`
     return f"{proof}, may be one of several" if is_part else proof
 
 
@@ -261,6 +262,9 @@ def _is_part(package: Package, repo: str) -> bool:
 def is_much_used(counts: Mapping[str, object]) -> bool:
     """Do these counts of one package show a use that no copy under a free name has?"""
     known = [(counts.get(field), least) for field, least in MUCH.items()]
+    monthly = counts.get("monthly_downloads")
+    if counts.get("dependents") is None and isinstance(monthly, int) and monthly >= UNCOUNTED:
+        return True  # nobody counted the dependents of rapidfuzz, 3.8 million downloads
     dependents = counts.get("dependents")
     return (
         isinstance(dependents, int)
@@ -382,16 +386,14 @@ def names(candidate: Candidate) -> list[str]:
     """The package names and container images of a candidate, each with its proof (Markdown);
     an outdated one comes last."""
     packages = candidate.get("packages", [])
-    current = [
-        _named(package, candidate["name"]) for package in packages if "outdated" not in package
-    ]
-    left = [_named(package, candidate["name"]) for package in packages if "outdated" in package]
+    current = [_named(package) for package in packages if "outdated" not in package]
+    left = [_named(package) for package in packages if "outdated" in package]
     return current + images.labels(candidate) + left
 
 
-def _named(package: Package, repo: str) -> str:
+def _named(package: Package) -> str:
     old = f", OUTDATED: last release {package['outdated']}" if "outdated" in package else ""
-    return f"{free_text(package['name'])} ({package['manager']}, {_proof(package, repo)}{old})"
+    return f"{free_text(package['name'])} ({package['manager']}, {_proof(package)}{old})"
 
 
 def lines(candidates: list[Candidate]) -> list[str]:

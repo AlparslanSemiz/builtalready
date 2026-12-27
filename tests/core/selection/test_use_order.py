@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from builtalready.core.selection import use_order
+from tests.factories import candidate
 
 TODAY = date(2026, 12, 18)
 
@@ -135,3 +136,10 @@ def test_a_small_repository_with_the_name_of_a_known_one_goes_after_the_others()
         _row("o/other", "yes", 500),
     ]
     assert _names(rows) == ["known/search", "o/other", "x/search"]
+
+
+def test_a_package_with_a_million_downloads_passes_the_hardly_used_ones():
+    rows = [candidate(f"o/a{i}", match="yes", stars=60) for i in range(5)]
+    rows.append(candidate("o/known", match="yes", stars=900, monthly_downloads=2_500_000))
+    names = [row["name"] for row in use_order.little_used_last(rows, date(2026, 12, 27))]
+    assert names.index("o/known") == use_order.KEPT

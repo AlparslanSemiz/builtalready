@@ -57,8 +57,8 @@ def _ask(
 def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = False) -> None:
     """Ask the judge about the candidates, label and reorder them; summary in
     `result["judge"]`. With `deep` (`--deep`) a second look follows (`second_look.run`)."""
-    if not result.get("spec"):
-        result["judge"] = {"verdict": None, "reason": "no spec"}
+    if reason := _why_not(result, ask):
+        result["judge"] = {"verdict": None, "reason": reason}
         return
     conditions = _conditions(result)
     candidates, names_unreadable, names_tried = _pool(result)
@@ -93,6 +93,13 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         "notes": notes,
     }
     _risk(result)
+
+
+def _why_not(result: Result, ask: judge_calls.Asker | None) -> str:
+    """Why there is nothing to ask, before pages of other sites are read for the judge."""
+    if not result.get("spec"):
+        return "no spec"
+    return f"judge unavailable: {calls.ModelOff()}" if ask is None and calls.is_off() else ""
 
 
 def _look_again(

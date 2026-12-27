@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-27
+
+In short: `use` no longer rests on the README of a version that is not released, more given-up projects are recognized, and the use of a renamed package is counted right.
+
+### Security
+- `BUILTALREADY_NO_MODEL=1` stops `check` from reading pages of other sites for the conditions, as `--no-model` did and SECURITY.md said.
+- A signed package whose use is unknown gets the caution "hardly anybody uses it" too.
+- The program that builds the release files is pinned by version and checksum.
+- `check "acme:x/tool"` ends with an error instead of showing another project called `tool`.
+
+### Added
+- `judge.ruled_out`: the tools that break a condition, with the condition.
+
+### Changed
+- A README that describes a pre-release ("The v4.0 series is provided as a pre-release") allows at most `verify`: `pip install APScheduler` brings 3.11, the proof came from 4.0.
+- From the fourth row on, a package with a million downloads a month stands before hardly used ones.
+- A name that only the project's manifest uses is no longer worded as the project's own package (segment_anything).
+- The README says how the list is ordered, and that the first install command is not covered by the signature.
+
+### Fixed
+- Downloads of react-day-picker: 7 million of its new name were shown instead of 230 million.
+- Notices of the end behind many badges, or worded "announced the deprecation of" or "Maintenance mode." (realm-kotlin, html5-qrcode).
+- RapidFuzz, 3.8 million downloads a month, was called "little used" because nobody had counted its dependents.
+- A tool found through crates.io had no language, so the warning about another language was missing.
+- `status` calls the reserve model by the name that the README uses.
+
 ## [0.43.0] - 2026-12-27
 
 In short: `private` words cannot be turned off by accident, a license file with terms of its own is no longer called Apache or MIT, and a deprecated tool does not start the list.
@@ -1502,7 +1528,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.40.0...v0.41.0

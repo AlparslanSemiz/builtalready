@@ -96,7 +96,10 @@ def _repository_of(name: str, parser: argparse.ArgumentParser) -> str:
     """The repository of a bare name: the one well-known repository called so, else the one that
     the npm or PyPI package of this name gives as its source. Says which one was read."""
     known = [] if name.startswith("@") else _repos_called(name)
-    if len(known) == 1:
+    is_bare = "/" not in name or name.startswith("@")
+    if not is_bare:  # "acme:tools/bat" is no other project with the same last word
+        found: dict[str, str] = {}
+    elif len(known) == 1:
         found = {known[0]: "a well-known repository"}
     else:
         found = {} if known else named.repositories_of(name)

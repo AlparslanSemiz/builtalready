@@ -145,6 +145,7 @@ class Judge(TypedDict):
     fit_unfinished: NotRequired[int]
     fit_with_open_assumption: NotRequired[int]
     all_proven: NotRequired[list[str]]
+    ruled_out: NotRequired[list[str]]
 
 
 class CandidateView(TypedDict):

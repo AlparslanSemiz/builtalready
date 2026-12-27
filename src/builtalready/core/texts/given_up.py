@@ -3,8 +3,17 @@ djrobstep/migra is not archived, but its description begins with "DEPRECATED:"."
 
 import re
 
+from builtalready.core.texts.readme_text import without_comments
+
 DESCRIPTION = 400  # characters that are read
 README_START = 1000  # characters: a notice stands at the top, later ones are about parts
+RAW_START = 12_000  # characters in which these are looked for
+PICTURE = re.compile(  # a linked badge, a picture, an HTML tag, the target of a badge
+    r"\[!\[[^\]\n]{0,200}\][(\[][^)\]\n]{0,600}[)\]]\](?:\([^)\n]{0,600}\)|\[[^\]\n]{0,100}\])"
+    r"|!\[[^\]\n]{0,200}\][(\[][^)\]\n]{0,600}[)\]]|</?(?!https?:)[a-zA-Z][^<>]{0,600}>"
+    r"|^\[[^\]\n]{1,100}\]:\s*\S+$",
+    re.MULTILINE,
+)
 WORD = (
     r"(?:deprecated|unmaintained|abandoned|discontinued|obsolete"
     r"|(?:no longer|not) (?:being |actively )*(?:maintained|supported|developed))"
@@ -25,7 +34,9 @@ NOTICE = re.compile(
     r"|\bdecided to (?:finish|stop|end|discontinue) "
     r"(?:supporting|maintaining|developing|support|maintenance|development)\b"
     r"(?! (?:for|of|\S+ v?\d))"
-    r"|\blooking for a maintained (?:version|fork|alternative)\b",
+    r"|\blooking for a maintained (?:version|fork|alternative)\b"
+    # "We announced the deprecation of Atlas Device Sync + Realm SDKs"
+    r"|\bannounced the (?:deprecation|discontinuation|end[ -]of[ -]life|sunset(?:ting)?) of\b",
     re.I,
 )
 IN_DESCRIPTION = re.compile(
@@ -42,7 +53,9 @@ IN_DESCRIPTION = re.compile(
 QUOTED = re.compile(r"\"[^\"]{0,200}\"|\u201c[^\u201d]{0,200}\u201d")
 # moment is a legacy project in maintenance mode; "a legacy project importer" is not
 MAINTENANCE = re.compile(
-    r"\bin \W{0,3}maintenance[ -](?:only[ -])?mode\b|\b(?:is|as) (?:now )?a legacy project\b"
+    r"\bin \W{0,3}maintenance[ -](?:only[ -])?mode\b"
+    r"|(?:^|[>.!?:]\s)(?:status: )?maintenance[ -](?:only[ -])?mode[.:!]"  # a sentence of its own
+    r"|\blooking for (?:an? )?new maintainers?\b|\b(?:is|as) (?:now )?a legacy project\b"
     r"|\bnew features (?:are not being|will not be|are no longer(?: being)?) (?:accepted|added)\b",
     re.I,
 )
@@ -64,8 +77,10 @@ def says_so(description: str) -> bool:
 
 
 def _start(readme: str) -> str:
-    """The first lines as plain words: "is **no longer maintained**"."""
-    return " ".join(re.sub(r"\*+|(?<!\w)_+|_+(?!\w)", "", readme[:README_START]).split())
+    """The first lines as plain words: "is **no longer maintained**". Badges and pictures do not
+    count: ten of them stood before the notice of html5-qrcode."""
+    words = PICTURE.sub(" ", without_comments(readme[:RAW_START]))
+    return " ".join(re.sub(r"\*+|(?<!\w)_+|_+(?!\w)", "", words)[:README_START].split())
 
 
 def readme_says_so(readme: str) -> bool:

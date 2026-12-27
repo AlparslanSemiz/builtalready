@@ -24,6 +24,7 @@ HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
 # note about the tool): this wider test only orders the rows of a quick search and prints nothing.
 STARS = 50  # a known number below this, without another sign, is little use
 WELL_KNOWN = 5000  # stars
+MUCH_USED = 1_000_000  # downloads a month
 KEPT = 3  # first rows that stars alone do not change
 # repositories that depend on it: one or two are often the owner's own (a second package, a demo)
 NAMESAKE = 20  # times the stars of a repository with the same name
@@ -123,7 +124,8 @@ def _well_known_up(
     def is_known(row: Candidate) -> bool:
         stars = _number(row.get("stars")) or 0
         is_wrong = is_other_language(row, language) or exclusions.counts_against(row, excluded)
-        return stars >= WELL_KNOWN and not is_wrong
+        is_used = _count(row, "monthly_downloads") >= MUCH_USED  # vite-imagetools: 1,000 stars
+        return (stars >= WELL_KNOWN or is_used) and not is_wrong
 
     helpful = [row for row in rows if row.get("match") == "yes"]
     others = rows[len(helpful) :]

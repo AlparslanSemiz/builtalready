@@ -85,6 +85,7 @@ UNPUBLISHED = re.compile(
 HELD = re.compile(
     r"\b(?:impost[eo]rs?|impersonat\w*|counterfeit|squat\w*|some(?:one|body)\s+(?:else|registered|grabbed|took|published|uploaded)"
     r"|another\s+(?:person|author|developer|company)|unauthori[sz]ed|phishing|without\s+our\s+(?:permission|consent)"
+    r"|\bsome(?:one|body)\s+(?:that\s+|whom?\s+)?(?:we|i)\s+(?:do\s+not|don['\u2019]t)\s+know\b"
     r"|\bno\s+(?:link|ties?|association)\s+(?:with|to)\b|\bre-?upload(?:ed)?\b"
     r"|(?:owned|held|published|run|maintained)\s+by\s+an?\s*(?:other|different|unrelated)\b"
     r"|(?:not|n['\u2019]t)\s+(?:from|by)\s+(?:the|its)\s+(?:original\s+|real\s+)?(?:authors?|maintainers?|developers?)\b"

@@ -4,6 +4,7 @@ for the package that it names (`view.brief`)."""
 
 import functools
 from collections.abc import Mapping
+from typing import Any
 
 from builtalready.core import releases
 from builtalready.core.candidate import Candidate
@@ -60,11 +61,22 @@ def count_installed(candidates: list[Candidate]) -> None:
             continue
         if facts.get("monthly_downloads") is None and facts.get("dependents") is None:
             continue
+        if _is_under_its_own_name(row, package, facts):
+            continue
         row["monthly_downloads"] = facts.get("monthly_downloads")
         row["dependents"] = facts.get("dependents")
         row["package"], row["ecosystem"] = facts["package"], package["manager"]
         row.pop("total_downloads", None)
         row["downloads_of"] = package["name"]
+
+
+def _is_under_its_own_name(row: Candidate, package: Package, facts: Mapping[str, Any]) -> bool:
+    """Do most people take the project by the repository's own name? `@daypicker/react`, 7 million
+    downloads, only passes `react-day-picker`, 230 million, on."""
+    counted = str((row.get("package") or ("",))[0]).lower()
+    is_own = counted == row["name"].rsplit("/", 1)[-1].lower()
+    more = (row.get("monthly_downloads") or 0) > (facts.get("monthly_downloads") or 0)
+    return is_own and more and row.get("ecosystem") == package["manager"]
 
 
 def _drop_side_package(row: Candidate) -> None:

@@ -17,7 +17,7 @@ from builtalready.core.install.ownership import (
     NEW_SIGNED,
 )
 from builtalready.core.install.registries import OF_LANGUAGE
-from builtalready.core.judgment import github_facts, license_notes
+from builtalready.core.judgment import github_facts, license_notes, prerequisites
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
 from builtalready.core.safe_text import free_text
@@ -40,8 +40,8 @@ OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
 PART = "this installs `{}`, by its name maybe only a part of the project"
 ONE_SIDED = (
-    "the project names the package {} ({}), but its registry page does not point back: compare it "
-    "with the README before you install it"
+    "the project uses the name {} ({}), but its registry page does not point back, so nothing "
+    "proves that the package is its own: compare it with the README before you install it"
 )
 NOT_FOUND = "no package of it was found: follow its own install instructions"
 NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
@@ -271,7 +271,7 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
 
 def maturity(row: Candidate) -> str:
     """What the README says of its own state; a `check` had said "no warnings" of an alpha."""
-    return f"the project calls itself {said}" if (said := row.get("maturity")) else ""
+    return prerequisites.maturity_note(said) if (said := row.get("maturity")) else ""
 
 
 def fork(row: Candidate) -> str:
@@ -370,13 +370,17 @@ def _is_maybe_a_part(package: Package, row: Candidate) -> bool:
     """`kubernetes-cli` is the client of kubernetes/kubernetes, not all of it."""
     is_client = package["manager"].startswith("brew") and package["name"].endswith("-cli")
     is_client = is_client and "cli" not in row["name"].rsplit("/", 1)[-1].lower()
+    if row.get("main_package") == package["name"]:
+        return False
     return is_client or ownership.is_other_name(package["name"], row["name"])
 
 
 def _is_hardly_used(row: Candidate) -> bool:
     stars, uses = row.get("stars"), row.get("monthly_downloads")
     is_known = isinstance(stars, int) and stars >= KNOWN_STARS
-    return not is_known and uses is not None and uses < KNOWN_USES
+    if uses is None and ((row.get("total_downloads") or 0) >= KNOWN_USES or row.get("dependents")):
+        return False
+    return not is_known and (uses or 0) < KNOWN_USES  # no count at all is no sign of use either
 
 
 def _in_words(package: Package, row: Candidate) -> str:

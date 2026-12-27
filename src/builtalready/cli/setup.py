@@ -205,7 +205,7 @@ def _access() -> dict[str, str]:
         for name in (*routing.FAMILIES, "gh")
     }
     if gemini_cli.is_installed():
-        access[routing.RESERVE] = "installed (reserve)"
+        access[routing.RESERVE] = "installed (Antigravity CLI, reserve)"
     for family in [name for name in access if name != "gh"]:
         installed = access[family].startswith("installed")
         if installed and (note := limits.limit_note(family)):

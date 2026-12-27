@@ -210,7 +210,9 @@ def build() -> "MCPServer":  # the tools are functions in it
         return await _run(command, context, "searching")
 
     async def check_tool(
-        name: Annotated[str, Field(description="The repository on GitHub, `owner/name`.")],
+        name: Annotated[
+            str, Field(description="A GitHub repository, `owner/name`, or a package name.")
+        ],
         context: Context[Any, Any],
         must: Annotated[list[str] | None, Field(description=CHECK_MUST)] = None,
         must_not: Annotated[list[str] | None, Field(description=CHECK_MUST_NOT)] = None,

@@ -35,7 +35,7 @@ from builtalready.core.judgment import (
     services,
 )
 from builtalready.core.judgment.evidence import State, States
-from builtalready.core.judgment.prerequisites import heavy, unfinished
+from builtalready.core.judgment.prerequisites import AHEAD, heavy, maturity_note, unfinished
 from builtalready.core.need.spec_rules import Condition, shown
 from builtalready.core.output_types import (
     Coverage,
@@ -318,6 +318,8 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         and not is_neglected(candidate, today)
         and not unfinished(_own_words(candidate))
     ][:ALL_PROVEN]
+    names = [candidate["name"] for candidate in result["candidates"]]
+    summary["ruled_out"] = open_points.ruled_out(names, conditions, labels, states)
     summary["details"] = {**first, "full_readme": bool(leading.get("full_readme"))}
     return summary
 
@@ -397,6 +399,9 @@ def _open_point(leading: Candidate, today: date) -> str:
         return untested
     if leading.get("match") == "part":
         return ONLY_A_PART
+    said = unfinished(f"{_own_words(leading)}\n{leading.get('judge_readme') or ''}")
+    if maturity_note(said) == AHEAD:
+        return AHEAD
     said = unfinished(_own_words(leading))
     if said and not is_established(leading, today):
         return f"the project calls itself {said}, and few people use it yet"
@@ -436,7 +441,7 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     )  # "An optional Redis server" is proven: not "needs Redis" as well
     notes += [f"needs {name}" for name in heavy(readme) if name.casefold() not in settled]
     if said := unfinished(f"{_own_words(candidate)}\n{readme}"):
-        notes.append(f"calls itself {said}")
+        notes.append(AHEAD if maturity_note(said) == AHEAD else f"calls itself {said}")
     released = as_date(candidate.get("last_release"))
     if released and (years := (today - released).days // 365) >= OLD_RELEASE:
         notes.append(f"last release {years} years ago")  # a push alone hides it (failsafe)

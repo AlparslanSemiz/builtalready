@@ -115,3 +115,18 @@ def test_a_notice_in_bold_counts():
 )
 def test_where_the_project_moved(readme, home):
     assert given_up.new_home(readme) == home
+
+
+BADGE = "[![Build](https://img.shields.io/a.svg?style=x)](https://ci.example/a)\n"
+
+
+def test_a_notice_behind_many_badges_is_read():
+    """mebjas/html5-qrcode: 1,900 characters of badges stood before it."""
+    readme = f"# a\n{BADGE * 30}\nScan codes.\n\n> **Maintenance mode.** Looking for help.\n"
+    assert given_up.is_in_maintenance(readme)
+    assert not given_up.is_in_maintenance("# a\nIt has a maintenance mode for your site.")
+
+
+def test_an_announced_deprecation_is_the_end():
+    said = "> [!WARNING]\n> We announced the deprecation of Sync + Realm SDKs in September 2024."
+    assert given_up.readme_says_so(said)

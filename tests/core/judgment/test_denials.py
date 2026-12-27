@@ -281,3 +281,14 @@ def test_a_topic_does_not_dispute_an_absence_that_the_readme_proves(text, expect
 )
 def test_more_wordings_of_a_warning(said):
     assert denials.warns_of_copies(said, "pypi")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The pip package widget is published by someone we don't know.",
+        "The package on PyPI was uploaded by somebody I do not know.",
+    ],
+)
+def test_a_publisher_whom_the_authors_do_not_know_is_a_stranger(text):
+    assert denials.warns_of_copies(text, "pypi")
