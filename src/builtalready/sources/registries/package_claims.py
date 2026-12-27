@@ -209,16 +209,28 @@ def forget_use(candidate: Candidate) -> None:
     candidate["total_downloads"] = None  # the only count of crates.io
 
 
+def add_advisories(candidate: Candidate, record: dict[str, Any]) -> None:
+    """The known vulnerabilities of one more package of the project: each package that the output
+    names can be the one that is installed."""
+    found = [entry["id"] for entry in record.get("advisoryKeys") or []]
+    if not found:
+        return
+    version = record.get("versionKey") or {}
+    system = str(version.get("system") or "").lower()
+    parts = (system, version.get("name"), version.get("version"))
+    place = " ".join(str(part) for part in parts if part)
+    candidate["advisories"] = list(dict.fromkeys([*candidate.get("advisories", []), *found]))
+    places = [candidate.get("advisories_of"), place]
+    candidate["advisories_of"] = " and ".join(name for name in places if name)
+
+
 def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     """Ids of the known vulnerabilities in this version (deps.dev, from OSV), whether the registry
     has retired the version or discontinued the package (`status`), and its license."""
     if not candidate.get("package_license"):
         licenses = [name for name in record.get("licenses") or [] if name != "non-standard"]
         candidate["package_license"] = " OR ".join(licenses)
-    candidate["advisories"] = [entry["id"] for entry in record.get("advisoryKeys") or []]
-    version = record.get("versionKey") or {}
-    system = str(version.get("system") or "").lower()
-    parts = (system, version.get("name"), version.get("version"))
-    candidate["advisories_of"] = " ".join(str(part) for part in parts if part)
+    candidate["advisories"], candidate["advisories_of"] = [], ""
+    add_advisories(candidate, record)
     if status := record.get("status"):
         candidate["package_status"] = status

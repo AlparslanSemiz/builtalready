@@ -38,7 +38,8 @@ def test_an_unknown_option_names_the_close_one(argv, message, capsys):
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (["", "--json"], "give a query or --in-house (exactly one)"),
+        (["", "--json"], "say what you need, for example"),
+        (["x", "--json", "--in-house", "y"], "give a query or --in-house, not both"),
         ([QUERY, "--json", "--zzz"], "unrecognized arguments: --zzz"),
         ([QUERY, "--json", "--spec-json", "missing.json"], "cannot read --spec-json"),
         (["--json", "--in-house", "nosuch"], "no such in-house tool: nosuch"),

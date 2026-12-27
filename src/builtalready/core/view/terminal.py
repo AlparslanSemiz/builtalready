@@ -145,6 +145,13 @@ def _more(candidate: Candidate, facts: list[str], packages: list[str], width: in
     return [row for line in lines if line for row in _wrap(line, width, INDENT)]
 
 
+def _shortened(text: str, width: int) -> list[str]:
+    """At most two lines: the end of a description often says what it runs on."""
+    first, *rest = _wrap(text, width, INDENT)
+    second = " ".join(row.strip() for row in rest)
+    return [first] + ([INDENT + _cut(second, width - len(INDENT))] if second else [])
+
+
 def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list[str]:
     """The lines of one candidate; `column` is where the facts of line 1 start if they fit."""
     width, start, name = screen.width, f"{rank:>2}  ", sanitize(candidate["name"])
@@ -157,7 +164,7 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
         rows[0] += " " * gap + facts
     description = " ".join(sanitize(candidate.get("description") or "?").split())
     description = "description ?" if description in {"", "?"} else description
-    rows.append(INDENT + _cut(description, width - len(INDENT)))
+    rows += _shortened(description, width)
     more, warnings = quality.split_notes(candidate)
     rows += _more(candidate, more, ownership.names(candidate), width)
     if warnings:

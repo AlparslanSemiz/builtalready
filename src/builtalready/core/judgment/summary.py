@@ -68,9 +68,17 @@ def _open_exclusions_count(detail: Details | None) -> str:
 
 
 def _open_fits(judge: Judge) -> str:
-    """How many of the proven ones say nothing about an exclusion: they may well break it."""
-    count = judge.get("fit_with_open_exclusion", 0)
-    return f", {count} of them with an exclusion open" if count else ""
+    """How many of the proven ones say nothing about an exclusion, or about what was only assumed:
+    they may well break it. Then also the tools with every point proven, if the first is not one."""
+    parts = []
+    if count := judge.get("fit_with_open_exclusion", 0):
+        parts.append(f"{count} of them with an exclusion open")
+    if count := judge.get("fit_with_open_assumption", 0):
+        parts.append(f"{count} of them without proof of what was assumed")
+    detail, proven = judge.get("details"), judge.get("all_proven", [])
+    if proven and detail and detail["candidate"] not in proven:
+        parts.append(f"every point proven: {', '.join(proven)}")
+    return "".join(f", {part}" for part in parts)
 
 
 def _open_exclusions_note(detail: Details | None) -> str:

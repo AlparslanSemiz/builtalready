@@ -244,7 +244,10 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
     line = summary.summary_line(h)
-    assert "every stated requirement, 1 of them with an exclusion open; exclusion that" in line
+    assert (
+        "every stated requirement, 1 of them with an exclusion open, 1 of them without proof of"
+        in line
+    )
     assert "that the first one's text does not mention" in line
     assert line.count("check yourself: not: Node.js)") == 1 and "every stated condition" not in line
     h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
@@ -254,7 +257,7 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     )
     # a later fitting candidate may have an open exclusion too: the line says so
     h["details"]["exclusions_unknown"] = []
-    assert "stated requirement, 1 of them with an exclusion open)" in summary.summary_line(h)
+    assert "stated requirement, 1 of them with an exclusion open," in summary.summary_line(h)
 
 
 def _tool(name, stars, **fields):
@@ -377,3 +380,24 @@ def test_the_judges_reason_is_shown_as_one_line_of_at_most_100_characters():
     verdict.judge_all([(1, made)], CONDITION, answer)
     shown = made["judge"].split(": ", 1)[1]
     assert shown.startswith("too long xxx") and len(shown) == 100
+
+
+def test_a_readme_that_was_read_in_part_carries_no_use():
+    s = _result([candidate("o/a", TEXT) | {"full_readme": False}])
+    h = _apply(s, [("o/a", [IS, LINT])])
+    assert h["verdict"] == "verify" and verdict.READ_IN_PART in h["details"]["verify"]
+
+
+def test_the_verdict_says_what_was_only_assumed_and_names_the_tool_with_every_point_proven():
+    """The first tool is used far more; the second alone proves the assumed command line and says
+    that it needs neither Node.js nor a GUI."""
+    cli = check(3, "met", "command line tool")
+    node, gui = check(4, "met", "Works without Node.js"), check(5, "met", "No GUI")
+    full = f"{TEXT} A command line tool. Works without Node.js. No GUI."
+    rows = [candidate("o/known", TEXT), candidate("o/whole", full, stars=300)]
+    result = _result(rows)
+    judge = _apply(result, [("o/known", [IS, LINT]), ("o/whole", [IS, LINT, cli, node, gui])])
+    assert (judge["fit_with_open_assumption"], judge["all_proven"]) == (1, ["o/whole"])
+    assert "assumed, not proven: " in rows[0]["judge"] and "open" not in rows[1]["judge"]
+    if judge["details"]["candidate"] == "o/known":
+        assert "every point proven: o/whole" in summary.summary_line(judge)

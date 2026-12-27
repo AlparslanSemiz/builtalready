@@ -68,7 +68,7 @@ Query: retry http requests
     https://codeberg.org/o/tool
 
 --table: also open issues + PRs, owner, scorecard and sources
-Named by the model, not among the candidates (not checked; search by name): other
+Named by the model, not among the candidates (not checked; look one up: builtalready NAME): other
 
 Unavailable: npm (HTTP 502)
 Sources checked: 2 · related topics: 0 · sources not used: 0 (which and why: --table)
@@ -221,3 +221,11 @@ def test_a_search_without_the_local_catalog_says_how_to_get_it():
     for text in (terminal.view(found, [], PLAIN), render.table(found, [])):
         assert "builtalready setup" in text
     assert "builtalready setup" not in terminal.view(result(), [], PLAIN)
+
+
+def test_a_long_description_gets_a_second_line_and_no_third():
+    rows = terminal._shortened("word " * 60, 40)
+    assert (
+        len(rows) == 2 and rows[1].endswith("…") and all(terminal.cells(row) <= 40 for row in rows)
+    )
+    assert terminal._shortened("short", 40) == [terminal.INDENT + "short"]

@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 
 from builtalready.core.candidate import Candidate, TextRow
-from builtalready.core.candidate_rows import fill, merge_recipes
+from builtalready.core.candidate_rows import fill, is_another_package, merge_recipes
 from builtalready.core.need.search_terms import Groups
 from builtalready.core.quality import is_given_up, last_date, quality_notes
 from builtalready.core.selection.usage_level import USAGE_WEIGHT, log_scale, usage
@@ -80,6 +80,8 @@ def fuse(
     for label, ranked in labelled:
         for candidate in ranked:
             kept = by_name.setdefault(candidate["name"].lower(), candidate)
+            if is_another_package(kept, candidate):
+                continue
             if label and label not in kept["sources"]:
                 kept["sources"].append(label)
             if kept is not candidate:

@@ -86,10 +86,7 @@ def _live(name: str) -> Candidate | None:
         return None
 
 
-PACKAGE_FACTS = {
-    "ecosystem", "package", "top_packages", "package_license", "monthly_downloads",
-    "total_downloads", "dependents",
-}  # fmt: skip
+PACKAGE_FACTS = (*candidate_rows.USE, "package_license")
 
 
 def was_read(name: str) -> bool:
@@ -139,10 +136,18 @@ def _renewed_rows(
         kept = rows.setdefault(candidate["name"].lower(), candidate)
         if kept is not candidate:
             if id(kept) in renamed and id(candidate) not in renamed and "package" in candidate:
-                by_name(kept).update({k: v for k, v in candidate.items() if k in PACKAGE_FACTS})
+                _take_package_facts(kept, candidate)
             releases.merge(kept, candidate)
             candidate_rows.merge_rows(kept, candidate)
     return list(rows.values())
+
+
+def _take_package_facts(kept: Candidate, other: Candidate) -> None:
+    """Replace the facts of a package, all together: a count without its owner says nothing."""
+    row = by_name(kept)
+    for field in PACKAGE_FACTS:
+        row.pop(field, None)
+    row.update({field: value for field, value in other.items() if field in PACKAGE_FACTS})
 
 
 def _renew_lists(result: Result, web: list[WebCandidate], gone: set[str]) -> None:

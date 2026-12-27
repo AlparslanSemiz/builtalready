@@ -39,6 +39,7 @@ CHUNK = 64 * 1024  # bytes per read
 CONCURRENCY_MAX = 8  # most requests at once (GitHub's secondary limit punishes bursts)
 CONCURRENCY = threading.BoundedSemaphore(CONCURRENCY_MAX)
 USER_AGENT = "tool-search/1"  # neutral: carries no project or user name
+SEARCHES = threading.BoundedSemaphore(CONCURRENCY_MAX // 2)  # GitHub searches: they can wait long
 SLOT_HELD = threading.local()  # whether this thread holds a slot of `CONCURRENCY` (`in_turn`)
 TIME_LIMIT = threading.local()  # seconds for the requests of this thread (`time_limit`)
 
@@ -74,7 +75,9 @@ def fetch_bytes(
     headers = {"User-Agent": USER_AGENT, **(headers or {})}
     request = urllib.request.Request(url, headers=headers)  # noqa: S310  # https only (checked above)
     try:
-        with in_turn():  # the permission and the time limit start after the wait for a slot
+        with in_turn(
+            waits=permission is not None
+        ):  # the permission and the time limit start after the wait for a slot
             if permission:
                 permission()
             seconds = getattr(TIME_LIMIT, "value", None) or REQUEST_TIMEOUT + size_max / (1 << 20)
@@ -221,13 +224,14 @@ def _read_quota() -> None:
 
 
 @contextlib.contextmanager
-def in_turn() -> Iterator[None]:
+def in_turn(waits: bool = False) -> Iterator[None]:
     """Take a slot of `CONCURRENCY`. A thread that already holds one does not take another, so
-    the quota read inside `permission` cannot deadlock."""
+    the quota read inside `permission` cannot deadlock. Requests that can wait for a quota while
+    they hold the slot (`waits`) get only half of them: the other sources go on."""
     if getattr(SLOT_HELD, "value", False):
         yield
         return
-    with CONCURRENCY:
+    with SEARCHES if waits else contextlib.nullcontext(), CONCURRENCY:
         SLOT_HELD.value = True
         try:
             yield
@@ -257,7 +261,7 @@ def _gh_api(args: list[str], permission: Callable[[], None] | None) -> str:
     """Call `gh api`. An error becomes `Unavailable` (an HTTP 400 or 422 reported by gh becomes
     `NotApplicable`); the HTTP status is read from stderr (`Http`)."""
     try:
-        with in_turn():
+        with in_turn(waits=permission is not None):
             if permission:
                 permission()
             seconds = getattr(TIME_LIMIT, "value", None) or DEFAULT_TIMEOUT

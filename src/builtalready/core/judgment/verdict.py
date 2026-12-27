@@ -26,7 +26,15 @@ from typing import Any, Literal, NamedTuple
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failure, Part, labels, source_of
 from builtalready.core.install.brew_search import advisory_note
-from builtalready.core.judgment import disputes, evidence, judged_order, judging, proof, services
+from builtalready.core.judgment import (
+    disputes,
+    evidence,
+    judged_order,
+    judging,
+    open_points,
+    proof,
+    services,
+)
 from builtalready.core.judgment.evidence import State, States
 from builtalready.core.judgment.prerequisites import heavy, unfinished
 from builtalready.core.need.spec_rules import Condition, shown
@@ -44,6 +52,8 @@ from builtalready.core.result import REQUIRED, Result, judge_gap, missing_source
 from builtalready.core.wording import counted
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
+ALL_PROVEN = 3  # tools named as proven in every point
+READ_IN_PART = "the rest of its README was not read"
 LANGUAGE_FIELD = "GitHub's language field names it"
 UNREADABLE_RATIO = 0.2  # share of unread READMEs and name guesses that breaks coverage
 UNPROVEN_NAMES = 5  # unproven candidates named in the result
@@ -111,19 +121,8 @@ def judge_all(
         labels[name] = judging.label(conditions, proven, candidate["disputed"])
         candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
         why = " ".join(item["why"].split())[:100]
-        candidate["judge"] = f"{labels[name][0]}{_open_exclusions(conditions, proven)}: {why}"
+        candidate["judge"] = open_points.row_note(labels[name][0], conditions, proven, why)
     return Judgment(labels, states)
-
-
-def _open_exclusions(conditions: list[Condition], states: States) -> str:
-    """The stated exclusions that no text settles, for the row of a candidate that does the job: a
-    README rarely says what a tool does not need."""
-    texts = [
-        shown(conditions[i - 1])
-        for i in judging.stated_exclusions(conditions)
-        if states[i] == "unknown"
-    ]
-    return f" (open: {'; '.join(texts)})" if texts and states.get(1) == "met" else ""
 
 
 def details(  # noqa: PLR0913
@@ -252,6 +251,18 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         label == "fit" and bool(services.open_exclusions(conditions, states[tool]))
         for tool, (label, _) in labels.items()
     )
+    summary["fit_with_open_assumption"] = sum(
+        label == "fit" and bool(open_points.assumptions(conditions, states[tool]))
+        for tool, (label, _) in labels.items()
+    )
+    summary["all_proven"] = [
+        tool
+        for candidate in result["candidates"]
+        if (tool := candidate["name"]) in states
+        and open_points.is_all_proven(labels[tool][0], conditions, states[tool])
+        and candidate.get("full_readme") is not False
+        and not is_neglected(candidate, today)
+    ][:ALL_PROVEN]
     summary["details"] = {**first, "full_readme": bool(leading.get("full_readme"))}
     return summary
 
@@ -312,7 +323,7 @@ def _is_only_to_verify(
     (`first`). A tool with an open condition leads over neglected ones that fit
     (`judged_order.rank_all`): name those. A neglected tool leads: its use itself is what to
     verify (`UNTRIED`), a README proves what a tool promises, not that it works. The same if its
-    use is unknown (`USE_UNREAD`)."""
+    use is unknown (`USE_UNREAD`) or a deep search could not read its whole README."""
     if labels[leading["name"]][0] != "fit":
         fits = [name for name, (label, _) in labels.items() if label == "fit"]
         first["fit_but_neglected"] = fits
@@ -323,6 +334,9 @@ def _is_only_to_verify(
     said = unfinished(_own_words(leading))
     if said and not is_established(leading, today):
         first["verify"].append(f"the project calls itself {said}, and few people use it yet")
+        return True
+    if leading.get("full_readme") is False:
+        first["verify"].append(READ_IN_PART)
         return True
     if is_use_unknown(leading):
         first["verify"].append(USE_UNREAD)

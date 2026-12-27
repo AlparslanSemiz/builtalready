@@ -5,6 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-27
+
+In short: a deep search says "use" only after it has read the whole README, and says what stays unproven; the install name is the
+package that the README tells you to install.
+
+### Fixed
+- A deep search could say "use" although its second look, which reads the whole README, had failed. It now says "verify", and
+  the result counts as incomplete.
+- Known vulnerabilities of every package that the output names are shown, not only those of the main one.
+- Two packages of one name in different registries no longer share facts when the results of several queries are merged.
+- The install name is the package that the README tells you to install, not one that it runs once with `npx`
+  (`@bull-board/api`, not `@bull-board/cli`); a package whose record has npm's short form of the repository is recognized; and
+  one that nobody can confirm is named as "NOT confirmed" beside the confirmed ones of other registries.
+- The verdict of a deep search says how many tools lack proof of what the model only assumed ("for a team"), and names the tools
+  with every point proven if the first one is not among them. The row of a tool keeps its open points after the second look.
+- "date library, not moment" gets the note that conditions were not checked, as "without moment" did.
+- An archived tool with over a million downloads a month is named above the list, as one with 5,000 stars was.
+- In a terminal a description may take two lines, and a call without a need shows an example.
+- One malformed item in a registry's answer no longer removes the whole registry.
+- Searches that wait for GitHub's quota no longer hold up all other sources.
+
 ## [0.20.0] - 2026-12-27
 
 In short: downloads and Homebrew installs are now those of the package that is named, an odd address in one README no longer
@@ -906,7 +927,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.17.0...v0.18.0

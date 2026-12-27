@@ -66,6 +66,7 @@ MISSING_CATALOG = (
     "(about 1 GB): builtalready setup"
 )
 WELL_KNOWN = 5000  # stars
+MUCH_USED = 1_000_000  # downloads a month
 NO_MODEL = (
     "No model took part, so this list is much weaker, above all for a whole sentence: try two or "
     "three keywords."
@@ -77,7 +78,9 @@ NO_WHOLE = (
 UNVERIFIED = (
     "\nFrom extra channels, unverified (network, quota or not on GitHub; not in the list): "
 )
-UNRESOLVED = "\nNamed by the model, not among the candidates (not checked; search by name): "
+UNRESOLVED = (
+    "\nNamed by the model, not among the candidates (not checked; look one up: builtalready NAME): "
+)
 
 
 def address_cell(address: object) -> str:
@@ -111,16 +114,18 @@ def no_whole_line(result: Result) -> str:
     return NO_WHOLE if matches and "yes" not in matches and "judge" not in result else ""
 
 
+def _is_well_known(row: Candidate) -> bool:
+    stars, downloads = row.get("stars"), row.get("monthly_downloads")
+    return (isinstance(stars, int) and stars >= WELL_KNOWN) or (downloads or 0) >= MUCH_USED
+
+
 def archived_line(result: Result) -> str:
     """Return the line that names well-known archived tools that stand behind the shown rows, else
     "": a reader who knows the tool would think it was missed (MinIO)."""
     hidden = [
         f"{sanitize(row['name'])} ({row['stars']:,} stars)"
         for row in result["candidates"][FIRST_ROWS:]
-        if row.get("archived")
-        and row.get("match") in ("yes", "part")
-        and isinstance(row["stars"], int)
-        and row["stars"] >= WELL_KNOWN
+        if row.get("archived") and row.get("match") in ("yes", "part") and _is_well_known(row)
     ]
     return f"Archived, so not among the first: {', '.join(hidden[:3])}" if hidden else ""
 

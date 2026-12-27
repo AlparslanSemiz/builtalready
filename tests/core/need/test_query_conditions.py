@@ -135,6 +135,9 @@ def test_negative_condition_markers():
         ("it shouldn't phone home", True),
         ("find imports that aren't declared", False),  # the job, like "are not"
         ("find imports that are not declared as dependencies", False),
+        ("date library, not moment", True),
+        ("editor but not electron", True),
+        ("a queue, not just for Redis", False),
         ("node notebook for nothing", False),
         ("no-code app builder", False),
         ("read-only file system", False),

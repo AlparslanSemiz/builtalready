@@ -123,6 +123,9 @@ def test_a_license_that_only_the_readme_names_is_said(readme, expected):
     assert said == expected and quality.quality_notes(row, date(2026, 12, 26)) == [note]
 
 
+NPM = {"manager": "npm", "name": "a", "confirmed_by": "manifest"}
+
+
 def test_a_starred_shell_without_a_release_gets_a_warning():
     today = date(2026, 12, 26)
     row = candidate("o/a", stars=100, created="2026-11-10", last_push="2026-12-20")
@@ -130,6 +133,8 @@ def test_a_starred_shell_without_a_release_gets_a_warning():
     assert note in quality.quality_notes(row, today)
     assert note not in quality.quality_notes({**row, "last_release": "2026-12-01"}, today)
     assert note not in quality.quality_notes({**row, "created": "2026-01-10"}, today)
+    assert note not in quality.quality_notes({**row, "listed_in": 2}, today)
+    assert note not in quality.quality_notes({**row, "packages": [NPM]}, today)
     # an outage of the registry is no missing package
     assert note not in quality.quality_notes({**row, "usage_unread": True}, today)
 

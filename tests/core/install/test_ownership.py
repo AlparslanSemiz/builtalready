@@ -60,11 +60,11 @@ def test_names_in_manifests(file, text, names):
 
 README_CASES = [  # every ecosystem before Hex and pub.dev
     ("```sh\nnpm install --save-dev @o/a@1.2 react\n```", [("npm", "@o/a"), ("npm", "react")]),
-    ("Run `npx create-app@latest my-app`", [("npm", "create-app"), ("npm", "my-app")]),
+    ("Run `npx create-app@latest my-app`", [("npm", "create-app")]),
     ("pip install 'typer[all]>=0.9'", [("pypi", "typer")]),
     ("python -m pip install -U rich", [("pypi", "rich")]),
     ("uv tool install ruff@latest  # global", [("pypi", "ruff")]),
-    ("uvx ruff check", [("pypi", "ruff"), ("pypi", "check")]),
+    ("uvx ruff check", [("pypi", "ruff")]),
     ("cargo install fd-find --locked", [("cargo", "fd-find")]),
     ('[dependencies]\ntokio = { version = "1", features = ["full"] }', [("cargo", "tokio")]),
     ("gem install jekyll bundler", [("rubygems", "jekyll"), ("rubygems", "bundler")]),
@@ -129,7 +129,7 @@ NO_PACKAGE_CASES = [  # the next line is another command; a file, folder or vers
     ("pip install --python-version 3.12 --root build black", [("pypi", "black")]),
     ("pip install -Ur requirements.txt black", [("pypi", "black")]),
     ("uv tool install --python 3.12 ruff", [("pypi", "ruff")]),
-    ("npx -p typescript tsc", [("npm", "typescript"), ("npm", "tsc")]),  # here -p names one
+    ("npx -p typescript tsc", [("npm", "typescript")]),  # here -p names one
     ("pip install foo to get started", [("pypi", "foo")]),
     ("npm install --global is", [("npm", "is")]),  # an option is no package
     ("npm install -g on", [("npm", "on")]),

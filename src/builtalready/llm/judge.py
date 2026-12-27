@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
-from builtalready.core.judgment import judging, services, verdict
+from builtalready.core.judgment import judging, open_points, services, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
@@ -74,9 +74,9 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         notes.append(f"judged {len(screened)} of {len(candidates)} after the relevance check")
     if deep:
         progress.progress("second look: open conditions, with the full READMEs")
-        judgment, note = second_look.run(result, conditions, judgment, ask)
+        judgment, note = _look_again(result, conditions, judgment, ask)
         notes.append(note)
-        _check_compose_files(result, conditions, judgment)
+        broken += ["second look"] if note.startswith(second_look.FAILED) else []
     today = datetime.now(UTC).date()
     result["judge"] = {
         **verdict.conclude(result, verdict.Context(pool, conditions, today), judgment, broken),
@@ -85,6 +85,22 @@ def evaluate(result: Result, ask: judge_calls.Asker | None = None, deep: bool = 
         "notes": notes,
     }
     _risk(result)
+
+
+def _look_again(
+    result: Result,
+    conditions: list[spec_rules.Condition],
+    judgment: verdict.Judgment,
+    ask: judge_calls.Asker | None,
+) -> tuple[verdict.Judgment, str]:
+    """The second look of a deep search and the compose files. A tool that fits without having been
+    read whole is marked, so that it cannot carry a "use" (`verdict.READ_IN_PART`)."""
+    judgment, note = second_look.run(result, conditions, judgment, ask)
+    for candidate in result["candidates"]:
+        if judgment.labels.get(candidate["name"], ("",))[0] == "fit":
+            candidate.setdefault("full_readme", False)
+    _check_compose_files(result, conditions, judgment)
+    return judgment, note
 
 
 def _check_compose_files(
@@ -110,7 +126,9 @@ def _check_compose_files(
         candidate["evidence"] = [*candidate.get("evidence", []), *proofs]
         labels[name] = judging.label(conditions, states[name], candidate.get("disputed", ()))
         started = "; ".join(f"{proof['condition']}: its compose file starts it" for proof in proofs)
-        candidate["judge"] = f"{labels[name][0]}: {started}"
+        candidate["judge"] = open_points.row_note(
+            labels[name][0], conditions, states[name], started
+        )
 
 
 def _conditions(result: Result) -> list[spec_rules.Condition]:

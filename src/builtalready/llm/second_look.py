@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
-from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
+from builtalready.core.judgment import disputes, evidence, judging, open_points, proof, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Label
 from builtalready.core.result import Result, spec_of
@@ -19,6 +19,7 @@ from builtalready.llm import calls, judge_calls
 from builtalready.sources import documentation_search, extra_evidence, remote_search
 
 TIMEOUT = 120  # time box (s)
+FAILED = "second look failed"
 OPEN: set[evidence.State] = {"unknown", evidence.SUSPECT}  # states asked again
 CANDIDATES = 10  # at most
 CHUNK = 5  # candidates per call
@@ -65,15 +66,15 @@ def run(
     try:
         answer, _, _ = judge_calls.ask_judges(prompts, judge_calls.searchers(result), ask, TIMEOUT)
     except calls.ModelUnavailable as error:
-        return judgment, f"second look failed ({error}); the first verdict stands"
+        return judgment, f"{FAILED} ({error}); the first labels stand"
     by_id = dict(pool)
     answered = {entry["id"]: entry for entry in reversed(answer.data["items"])}  # the first counts
     items = [(candidate, answered[i]) for i, candidate in by_id.items() if i in answered]
-    proven = 0
+    settled = 0
     for candidate, item in items:
         original = next(chosen for chosen in selected if chosen["name"] == candidate["name"])
-        proven += _take_answer(original, (candidate, item), asked, judgment)
-    summary = f"second look: {len(full)} candidates, {proven} conditions proven"
+        settled += _take_answer(original, (candidate, item), asked, judgment)
+    summary = f"second look: {len(full)} candidates, {settled} conditions settled"
     missing = len(full) - len(items)
     return judgment, summary + (f"; unanswered {missing}" if missing else "")
 
@@ -128,7 +129,8 @@ def _take_answer(
         | {asked.numbers[i - 1] for i in disputed}
     )
     labels[name] = judging.label(asked.every, mine, original["disputed"])
-    original["judge"] = f"{labels[name][0]}: {' '.join(item['why'].split())[:100]}"
+    why = " ".join(item["why"].split())[:100]
+    original["judge"] = open_points.row_note(labels[name][0], asked.every, mine, why)
     original["full_readme"] = candidate.get("full_readme", False)
     original["evidence"] = proof.merge(
         original.get("evidence", []),
@@ -159,13 +161,14 @@ def _selection(
         if candidate["name"] in labels and labels[candidate["name"]][0] in LABELS
     ]
     fits = [candidate for candidate in in_order if labels[candidate["name"]][0] == "fit"]
+    today = datetime.now(UTC).date()
+    fits.sort(key=lambda candidate: quality.is_neglected(candidate, today))  # these can lead
     fits = fits[:FIT_AUDIT]
     open_by_name = {
         candidate["name"]: {i for i in to_ask if states[candidate["name"]][i] in OPEN}
         for candidate in in_order
     }
     open_by_name |= {candidate["name"]: set(to_ask) for candidate in fits}
-    today = datetime.now(UTC).date()
     others = [
         candidate
         for candidate in in_order
