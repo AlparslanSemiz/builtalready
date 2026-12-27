@@ -198,6 +198,9 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         package_claims.package_row(candidate, record, item.ecosystem, item.name, item.source)
         for item, record in confirmed.values()
     ]
+    _mark_families(
+        packages, [item for item, _ in confirmed.values()], (manifests, readme, candidate)
+    )
     if (
         not current
     ):  # the README still names what the project has left (tiptap): is there a newer one?
@@ -208,6 +211,17 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         packages = newer + packages
     packages += _silent(candidate, (manifests, readme), reads, confirmed)
     return sorted(packages, key=lambda package: "outdated" in package), reads.unread
+
+
+def _mark_families(
+    packages: list[Package], items: list[Stated], texts: tuple[dict[str, str], str, Candidate]
+) -> None:
+    """`one_of_several` for a package beside others of its family (`ownership.has_sibling`)."""
+    manifests, readme, candidate = texts
+    names = ownership.stated(manifests, readme, candidate["name"])
+    for package, item in zip(packages, items, strict=True):
+        if ownership.has_sibling(item, names, candidate["name"]):
+            package["one_of_several"] = True
 
 
 def _silent(

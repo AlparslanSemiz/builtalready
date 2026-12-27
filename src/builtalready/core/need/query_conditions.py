@@ -57,6 +57,13 @@ STATED = re.compile(
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",
     re.IGNORECASE,
 )
+WITH_SUPPORT = re.compile(r"\bwith\s+(?:[\w./+#-]+\s+){1,4}support\b", re.IGNORECASE)
+# "without", "no", "must" in the languages that `is_non_english` knows; read only in such a need
+FOREIGN_NO = frozenset(
+    {"nicht", "ohne", "kein", "keine", "keinen", "nur", "muss", "sans", "pas", "sauf", "sin", "no",
+     "solo", "excepto", "senza", "non", "sem", "não", "nao", "olmas\u0131n", "olmasin", "olmadan",
+     "gerektirmeyen", "gerektirmesin", "hariç", "haric", "değil", "degil", "sadece", "yaln\u0131z"}
+)  # fmt: skip
 REFUSED = re.compile(
     r"(?<![\w-])(?:without|except|excluding"
     r"|(?:must|should|does|may)(?:\s+not|n['\u2019]t)\s+(?:need|require|use|depend\s+on|rely\s+on))\s+"
@@ -141,8 +148,12 @@ def is_conditional(text: str) -> bool:
 
 
 def states_condition(text: str) -> bool:
-    """Tell whether an English need states a condition that name and description cannot prove."""
-    return STATED.search(text) is not None
+    """Tell whether the need states a condition that name and description cannot prove."""
+    if STATED.search(text) or WITH_SUPPORT.search(text):
+        return True
+    return is_non_english(text) and any(
+        _base_word(word) in FOREIGN_NO for word in WORD.findall(text)
+    )
 
 
 def excluded_phrases(excluded: Iterable[str]) -> set[str]:

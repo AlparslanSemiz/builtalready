@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-27
+
+In short: an install command is only shown when it is safe to copy, and `check` works over MCP too.
+
+### Security
+- "Start here" and `check` print an install command only for a signed package, one that Homebrew checked, or an unsigned one that is
+  not new and that many use. For any other one they say why there is none.
+- A package whose signed origin is a repository of somebody else is not confirmed.
+- More warnings against a copy are recognized ("isn't ours", "did not come from us", "is a trojan"); a credit for another project
+  ("adapted from … (not on npm)") is no longer taken for one.
+- The program that looks for known vulnerabilities runs in a job of its own, away from the files that are signed.
+
+### Added
+- The MCP server has `check_tool`: one repository, with conditions.
+- `builtalready check` takes `--no-model`, and a wrong name gets a suggestion.
+
+### Fixed
+- The command is never the one of another registry (a Python client for a service in Go). For crates and Go modules the text names
+  the commands.
+- A repository with several packages of one family (`imagetools-core`, `vite-imagetools`) gets no single command.
+- The downloads of another package are no reason in "Start here", and a tool with a warning is no alternative there.
+- "With time zone support" and conditions in German, French, Spanish, Italian, Portuguese and Turkish are named as not checked.
+- "A service with a Go SDK" no longer marks services in other languages.
+- Packagist packages without a release no longer show the day of the last look as their release.
+- In a deep search a tool with a handful of stars and no use stands behind a well-used one with one open condition.
+
 ## [0.26.0] - 2026-12-27
 
 In short: the answer starts with one tool, its install command and what to check first, and `builtalready check owner/name` looks at a
@@ -1060,7 +1086,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...v0.24.0

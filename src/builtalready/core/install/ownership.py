@@ -31,6 +31,8 @@ PROOF: dict[PackageProof | None, str] = {
 }
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
+NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
+FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
@@ -209,7 +211,8 @@ def _proof(package: Package, repo: str) -> str:
     proof = PROOF.get(package["confirmed_by"]) or "NOT confirmed"
     if package.get("signed") is False and package["confirmed_by"] not in (None, "homebrew"):
         proof += ", unsigned"
-    return f"{proof}, may be one of several" if _is_part(package, repo) else proof
+    is_part = package.get("one_of_several") or _is_part(package, repo)
+    return f"{proof}, may be one of several" if is_part else proof
 
 
 def _is_part(package: Package, repo: str) -> bool:
@@ -221,6 +224,18 @@ def _is_part(package: Package, repo: str) -> bool:
         package["confirmed_by"] == "readme" and is_scoped
     )
     return unsure and last != main
+
+
+def has_sibling(item: Stated, names: list[Stated], repo: str) -> bool:
+    """Does the README name another package of the same family (`imagetools-core` and
+    `vite-imagetools` in the repository imagetools), and is neither called like the repository?
+    Then nothing says which one is meant."""
+    main = normal(item.ecosystem, repo.rsplit("/", 1)[-1])
+    own = normal(item.ecosystem, item.name)
+    if item.source != "readme" or own == main or len(main) < FAMILY:
+        return False
+    family = {normal(*other[:2]) for other in names if other.ecosystem == item.ecosystem}
+    return main in own and main not in family and any(main in other for other in family - {own})
 
 
 def mark_parts(packages: list[Package], repo: str) -> list[Package]:
@@ -239,7 +254,7 @@ def young(candidate: Candidate, today: date) -> list[str]:
         first = as_date(package.get("first_published"))
         if first and not package.get("signed") and (days := (today - first).days) < YOUNG:
             name = package["name"]
-            found.append(f"unsigned package {name} was first published {days} days ago")
+            found.append(f"{NEW_PACKAGE} {name} was first published {days} days ago")
     return found
 
 

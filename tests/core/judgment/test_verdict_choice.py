@@ -286,6 +286,13 @@ def test_order_inside_the_labels():
     ]  # fmt: skip
 
 
+def test_a_barely_known_tool_that_fits_stands_behind_the_standard_one():
+    tools = [_tool("o/tiny", 2, monthly_downloads=16), _tool("o/standard", 4000)]
+    standing = {"o/tiny": ("fit", 0), "o/standard": ("job_proven", 1)}
+    ranked = judged_order.rank_all(tools, standing, {tool["name"] for tool in tools}, TODAY)
+    assert [tool["name"] for tool in ranked] == ["o/standard", "o/tiny"]
+
+
 def test_among_equals_a_tool_for_the_whole_job_comes_before_one_for_a_part():
     """Seen in a real run: a PDF server stood second for a desktop tool, although the relevance
     check had said "part"."""

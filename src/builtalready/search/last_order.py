@@ -11,7 +11,7 @@ from builtalready.core import candidate_rows
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
 from builtalready.core.install import brew_search
-from builtalready.core.need import search_terms
+from builtalready.core.need import language_words, search_terms
 from builtalready.core.result import FIRST_ROWS, Result
 from builtalready.core.selection import exclusions, use_order
 from builtalready.infra import concurrency, errors
@@ -29,6 +29,8 @@ def apply(result: Result, depsdev: bool) -> None:
     of use."""
     before, today = result["candidates"], datetime.now(UTC).date()
     _, language = search_terms.parse_terms(result.get("query", ""), remote_search.dictionary())
+    if language_words.is_of_a_client(result.get("query", ""), language):
+        language = None
     order = functools.partial(
         use_order.little_used_last,
         today=today,

@@ -500,3 +500,23 @@ def test_the_artifact_with_the_name_of_the_repository_stands_first():
 def test_a_link_that_deps_dev_does_not_resolve_names_the_repository(label, url, expected):
     record = {"links": [{"label": label, "url": url}]}
     assert (ownership.origins(record) == {"addyosmani/critical": False}) is expected
+
+
+def test_two_packages_of_one_family_leave_open_which_one_is_meant():
+    both = [
+        ownership.Stated("npm", "imagetools-core", "readme"),
+        ownership.Stated("npm", "vite-imagetools", "readme"),
+    ]
+    assert ownership.has_sibling(both[0], both, "o/imagetools")
+    assert not ownership.has_sibling(both[0], both[:1], "o/imagetools")
+    whole = [ownership.Stated("npm", "imagetools", "readme"), *both]
+    assert not ownership.has_sibling(whole[0], whole, "o/imagetools")
+    assert not ownership.has_sibling(whole[1], whole, "o/imagetools")
+    other = [both[0], ownership.Stated("npm", "vite", "readme")]
+    assert not ownership.has_sibling(both[0], other, "o/imagetools")
+
+
+def test_a_credit_for_another_project_is_no_warning():
+    text = "Adapted from https://github.com/a/jquery-cron (not on NPM). `npm install cron-plus`"
+    assert not denials.warns_of_copies(text, "npm")
+    assert denials.warns_of_copies("The package on npm isn't ours.", "npm")

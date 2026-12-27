@@ -3,7 +3,7 @@ missing one only leaves the list a little wider, so a doubtful word is no filter
 
 import pytest
 
-from builtalready.core.need import search_terms
+from builtalready.core.need import language_words, search_terms
 from builtalready.infra.files import read_toml
 
 DICTIONARY = read_toml("dictionary.toml")
@@ -102,3 +102,16 @@ def test_a_word_that_is_no_filter_is_searched_unless_it_is_a_verb(need, terms):
 
 def test_a_verb_before_the_language_does_not_take_its_place():
     assert search_terms.parse_terms("go through python files", DICTIONARY)[1] == "python"
+
+
+@pytest.mark.parametrize(
+    ("need", "expected"),
+    [
+        ("self-hosted feature flag service with a Go SDK", True),
+        ("flag service with SDKs, and a Go client", True),
+        ("Go SDK for Stripe", False),
+        ("http client in Go", False),
+    ],
+)
+def test_the_language_of_a_client_is_not_the_one_of_the_tool(need, expected):
+    assert language_words.is_of_a_client(need, "go") is expected

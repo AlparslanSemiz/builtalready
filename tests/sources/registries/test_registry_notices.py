@@ -331,3 +331,31 @@ def test_the_other_registries_give_the_first_date_too():
         "firstPublishedAt": "2019-05-01"
     }
     assert registry_records._first([None]) == {}
+
+
+def test_a_package_signed_by_another_owner_is_not_this_repositorys():
+    def record(signed):
+        return {
+            "relatedProjects": [
+                {
+                    "projectKey": {"id": "github.com/a/w"},
+                    "relationProvenance": "UNVERIFIED_METADATA",
+                },
+                {
+                    "projectKey": {"id": f"github.com/{signed}"},
+                    "relationProvenance": "PYPI_ATTESTATION",
+                },
+            ]
+        }
+
+    reads = package_names.package_claims.Reads()
+    named = package_names.package_claims.names_repository
+    assert named(record("evil/w"), "a/w", reads) is None
+    assert named(record("a/w-release"), "a/w", reads) is False
+
+
+def test_the_time_of_a_look_is_no_release_date():
+    empty = {"latest_release_published_at": "2026-12-06T00:00:00Z", "latest_release_number": None}
+    assert package_records.package_summary([empty])["last_release"] == "?"
+    real = empty | {"latest_release_number": "1.0"}
+    assert package_records.package_summary([real])["last_release"] == "2026-12-06"

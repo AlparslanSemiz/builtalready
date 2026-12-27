@@ -64,11 +64,6 @@ jobs:
         run: |
           uv export --locked --no-dev --no-emit-project -q -o requirements.txt
           uv export --locked --no-dev --no-emit-project --all-extras -q -o requirements-all.txt
-      - name: No dependency has a known vulnerability
-        # CVE-2026-137940 (Pillow, no fix yet): image arithmetic can crash; no image is ever opened here
-        run: >-
-          uvx pip-audit==2.10.1 --requirement requirements-all.txt --disable-pip --require-hashes
-          --ignore-vuln CVE-2026-137940
       - name: The changelog section of this version
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
@@ -87,8 +82,23 @@ jobs:
             requirements.txt
             requirements-all.txt
           if-no-files-found: error
+  audit:
+    # its own job: a program that is not pinned by hash never stands beside the files that get signed
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - name: No dependency has a known vulnerability
+        # CVE-2026-137940 (Pillow, no fix yet): image arithmetic can crash; no image is ever opened here
+        run: >-
+          uvx pip-audit==2.10.1 --requirement requirements-all.txt --disable-pip --require-hashes
+          --ignore-vuln CVE-2026-137940
   release:
-    needs: [test, checked, build]
+    needs: [test, checked, build, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

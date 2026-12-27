@@ -79,6 +79,17 @@ def sense(words: Sequence[str], place: int, names: set[str]) -> Sense:
     return "language"
 
 
+def is_of_a_client(need: str, language: str | None) -> bool:
+    """Does the language say only what a client is written in ("a flag service with a Go SDK")?"""
+    if not language:
+        return False
+    after = r"\s+(?:sdks?|clients?|bindings?|agents?|api)\b"
+    return (
+        re.search(rf"\b(?:with|and|has)\b[^,.;]*\b{re.escape(language)}{after}", need, re.I)
+        is not None
+    )
+
+
 def _is_excluded(words: Sequence[str], place: int) -> bool:
     """Tell whether a negation stands before the word: "without java", "not in java"."""
     start = place - 1

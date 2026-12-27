@@ -36,7 +36,7 @@ REGISTRIES = {
 ANY_REGISTRY = rf"\b(?:{'|'.join(REGISTRIES.values())})\b"
 # somebody else's package; "an unofficial client" and "not affiliated with X" speak of the project
 STRANGE = re.compile(
-    r"\b(?:(?:not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
+    r"(?:\b|(?=n['\u2019]t))(?:(?:not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
     r"|(?:\w+\s+)?(?:maintained|published|owned|made|created|built|run|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
     r"|related\s+to\s+(?:us|this\s+(?:project|repo\w*))\b)|nothing\s+to\s+do\s+with\s+(?:us|this\s+(?:project|repo\w*))\b"
     r"|(?:not|n['\u2019]t)\s+(?:own|control)\s+(?:the|this|that)\s+(?:\w+\s+)?(?:name|package)\b"
@@ -47,6 +47,8 @@ STRANGE = re.compile(
     # a security tool speaks of these too
     r"|(?:beware\b|careful\b|caution:|warning:|attention:).{0,80}?\b(?:malicious|typo-?squat|impersonat|impost[eo]r)\w*"
     r"|stranger['\u2019]?s?\s+(?:copy|package)\b"
+    r"|(?:not|n['\u2019]t)\s+(?:come|came)\s+from\s+us\b|is\s+an?\s+(?:trojan|malicious|fake)\b"
+    rf"|(?:not|n['\u2019]t)\s+own\s+\S+\s+on\s+{ANY_REGISTRY}"
     r"|is\s+(?:unrelated|malware|malicious|fake|(?:a\s+)?hijacked|someone\s+else['\u2019]?s|somebody\s+else['\u2019]?s"
     r"|an?\s+(?:different|unrelated)\s+(?:project|package))\b"
     r"|belongs?\s+to\s+(?:some(?:one|body)\s+else|an?(?:other)?\s+(?:different\s+|unrelated\s+)?(?:project|person|author)))",
@@ -68,6 +70,11 @@ UNPUBLISHED = re.compile(
 )
 PACKAGE = re.compile(rf"\bpackages?\b|\bcop(?:y|ies)\b|{ANY_REGISTRY}", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?][)*_\"'`]*(?=\s)|\n\s*(?:\n|[-*+#|>]|\d+\.|```|~~~)")
+# "adapted from github.com/a/b (not on npm)" speaks of the other project
+OTHER_PROJECT = re.compile(
+    r"\b(?:adapted|taken|borrowed|copied|forked|ported|derived|based|inspired)\s[^.]{0,200}github\.com/",
+    re.IGNORECASE,
+)
 SPAN = 400  # characters of a sentence on each side
 FENCE = re.compile(r"\s*(?:```|~~~)[^\n]*\n?")
 
@@ -87,7 +94,7 @@ def _warnings(readme: str) -> list[str]:
     it if it names no package itself ("There is a package on PyPI. It is not ours.")."""
     found, before = [], ""
     for sentence in SENTENCE_END.split(readme):
-        if UNPUBLISHED.search(sentence):
+        if UNPUBLISHED.search(sentence) and not OTHER_PROJECT.search(sentence):
             found.append(sentence)
         elif STRANGE.search(sentence):
             said = sentence if PACKAGE.search(sentence) else f"{before} {sentence}"

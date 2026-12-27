@@ -172,3 +172,18 @@ def test_only_an_exclusion_of_one_thing_names_it():
 )
 def test_what_a_need_refuses_in_plain_words(need, refused):
     assert query_conditions.refused_words(need) == refused
+
+
+@pytest.mark.parametrize(
+    ("need", "stated"),
+    [
+        ("cron parser in TypeScript, with time zone support", True),
+        ("Datumsbibliothek für JavaScript mit Zeitzonen, nicht moment", True),
+        ("bibliothèque de graphiques pour React sans d3", True),
+        ("Bibliothek für Diagramme", False),
+        ("sans serif font viewer", False),
+        ("tech support ticket system", False),
+    ],
+)
+def test_a_condition_is_seen_in_other_wordings_and_languages(need, stated):
+    assert query_conditions.states_condition(need) is stated

@@ -191,7 +191,11 @@ def names_repository(record: dict[str, Any], repo: str, reads: Reads) -> bool | 
     old name of the repository counts, if GitHub redirects it."""
     origins = ownership.origins(record)
     if (signed := origins.get(repo.lower())) is not None:
-        return signed
+        owner = repo.lower().split("/")[0]
+        strange = any(
+            proven and not other.startswith(f"{owner}/") for other, proven in origins.items()
+        )
+        return None if strange and not signed else signed  # built and signed by somebody else
     parts = set(repo.lower().split("/"))
     for other, is_signed in origins.items():
         if parts & set(other.split("/")):

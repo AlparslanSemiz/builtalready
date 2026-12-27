@@ -5,6 +5,7 @@ from datetime import date
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.output_types import Label
+from builtalready.core.selection import use_order
 
 # name → (label, number of open conditions). Open are stated musts without proof, stated
 # conditions that are suspect or in conflict, and those the judge disputes (`verdict._standing`).
@@ -13,6 +14,7 @@ Standing = dict[str, tuple[Label, int]]
 RANK: dict[Label, int] = {"fit": 0, "job_proven": 1, "partial": 2, "unknown": 3,
                           "assumption_violated": 4, "eliminated": 6}  # fmt: skip
 OUTSIDE = 5  # rank of candidates that the judge was not asked about
+FEW_STARS = 20
 ESTABLISHED = 3  # well-used tools with one open condition that go before neglected ones that fit
 
 
@@ -27,7 +29,7 @@ def rank_all(
 
     - Among those that do the job, fewer open conditions (`Standing`) come first.
     - Among those that fit, and among those with equally many open conditions, neglected tools
-      (`quality.is_neglected`) come last.
+      (`quality.is_neglected`, or hardly known: `_is_unknown`) come last.
     - Among equals, a tool that does the whole job (`match` of the relevance check) comes before
       one that does a part, and that before one that does not help; then a well-used tool
       (`quality.is_established`) before the others; else the old order stays.
@@ -38,7 +40,7 @@ def rank_all(
         label, open_conditions = standing.get(candidate["name"], ("unknown", 0))
         if label != "eliminated" and candidate["name"] not in in_pool:
             return (OUTSIDE, 0, False)
-        neglected = quality.is_neglected(candidate, today)
+        neglected = quality.is_neglected(candidate, today) or _is_unknown(candidate)
         if label == "job_proven":
             return (RANK[label], open_conditions, neglected)
         return (RANK[label], 0, neglected and label == "fit")
@@ -53,6 +55,13 @@ def rank_all(
         ),
     )
     return _established_first(ranked, [place(candidate) for candidate in ranked], today)
+
+
+def _is_unknown(candidate: Candidate) -> bool:
+    """Two stars and a robot's 16 downloads a month: a complete README is not enough to stand
+    before the standard tool of a field."""
+    stars = candidate.get("stars")
+    return isinstance(stars, int) and stars < FEW_STARS and use_order.is_little_used(candidate)
 
 
 def _established_first(
