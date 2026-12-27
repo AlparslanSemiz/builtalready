@@ -62,7 +62,9 @@ def test_second_look_only_in_deep_asks_unknowns_with_the_full_readme(with_model,
     assert any(
         n.startswith("second look: 2 candidates, 1 conditions settled") for n in s["judge"]["notes"]
     )
-    assert s["candidates"][0]["judge"].startswith("fit:")  # the note follows the second look
+    assert s["candidates"][0]["judge"].startswith(
+        "fit (open: not: Node.js): second"
+    )  # the note follows the second look
     assert s["judge"]["details"]["full_readme"] is True
     monkeypatch.setattr(
         one_query.remote_search, "read_github", lambda path, *a, **k: long + " v2"

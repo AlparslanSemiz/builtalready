@@ -145,7 +145,9 @@ def test_unresolved_names_are_listed_by_name_in_the_table_and_the_json():
         "unavailable": {}, "unverified": [{"name": "x.example/", "url": "https://x.example"}],
         "unresolved_names": ["Cactus Comments"],
     }  # fmt: skip
-    assert "(not checked; search by name): Cactus Comments" in render.table(result, [])
+    assert "(not checked; look one up: builtalready NAME): Cactus Comments" in render.table(
+        result, []
+    )
     assert json_view.build(result).get("unverified") == [
         {"name": "x.example/", "url": "https://x.example"},
         {"name": "Cactus Comments", "url": ""},

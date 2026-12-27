@@ -5,7 +5,7 @@ import json
 import pytest
 
 from builtalready.core import candidate_rows
-from builtalready.core.install import brew_search, ownership
+from builtalready.core.install import brew_search, ownership, package_mentions
 from builtalready.core.selection import ranking
 from builtalready.core.texts import package_records
 from builtalready.core.view import render
@@ -215,3 +215,31 @@ def test_a_renamed_row_takes_the_counts_with_their_owner(monkeypatch):
     monkeypatch.setattr(enrich, "_live", lambda _: factories.candidate("a/new"))
     (row,) = enrich._renewed_rows([old, new], {"a/old", "a/new"}, set())
     assert row["monthly_downloads"] == 70 and "downloads_of" not in row
+
+
+def test_a_package_that_is_only_run_once_stands_after_the_installed_ones():
+    readme = (
+        "```\nnpx @b/cli run x\n```\n```\nnpm install @b/api @b/express\n```\n```\nnpm exec b\n```"
+    )
+    names = [name for _, name in package_mentions.readme_names(readme)]
+    assert names == ["@b/api", "@b/express", "@b/cli", "b"]
+
+
+def test_the_short_form_of_a_repository_names_it_unsigned():
+    link = {"label": "SOURCE_REPO", "url": "github:Mgcrea/prisma-queue"}
+    assert ownership.origins({"links": [link]}) == {"mgcrea/prisma-queue": False}
+    assert ownership.origins({"links": [link | {"label": "HOMEPAGE"}]}) == {}
+
+
+def test_a_stated_package_without_a_word_of_its_origin_is_named_unconfirmed(monkeypatch):
+    project = {"projectKey": {"id": "github.com/acme/tool"}}
+    records = {"cargo": {"relatedProjects": [project]}, "pypi": {"publishedAt": "2026-07-09"}}
+    monkeypatch.setattr(deps_dev, "latest", lambda system, _: records.get(system, {}))
+    readme = "```\ncargo install tool\n```\n```\nuv add tool\n```"
+    monkeypatch.setattr(package_names.package_claims, "readme_of", lambda _: readme)
+    monkeypatch.setattr(package_names, "_renew", lambda *_: None)
+    packages, _ = package_names._registered(factories.candidate("acme/tool"), {})
+    assert [(p["manager"], p["confirmed_by"]) for p in packages] == [
+        ("cargo", "readme"),
+        ("pypi", None),
+    ]

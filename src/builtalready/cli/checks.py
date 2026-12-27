@@ -14,8 +14,10 @@ def verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Check the command line: exactly one of a query and `--in-house`; the query has at most
     `QUERY_MAX` characters and contains a search term; `--area` is an area of the registry."""
     query = (args.query or "").strip()
-    if bool(args.in_house) == bool(query):
-        parser.error("give a query or --in-house (exactly one)")
+    if args.in_house and query:
+        parser.error("give a query or --in-house, not both")
+    if not args.in_house and not query:
+        parser.error('say what you need, for example: builtalready "csv diff viewer"')
     if query.startswith("--"):  # argparse takes a single argument with spaces for the query
         parser.error(f"a query cannot start with '--' (is it an option?): {sanitize(query)[:60]}")
     if len(query) > QUERY_MAX:

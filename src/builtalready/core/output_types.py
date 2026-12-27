@@ -129,6 +129,8 @@ class Judge(TypedDict):
     adapter: NotRequired[str]
     over_budget: NotRequired[int]
     fit_with_open_exclusion: NotRequired[int]
+    fit_with_open_assumption: NotRequired[int]
+    all_proven: NotRequired[list[str]]
 
 
 class CandidateView(TypedDict):

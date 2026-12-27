@@ -1,6 +1,6 @@
 {
   "name": "builtalready",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Find existing open-source tools before writing code; combine good ones and write only what does not exist.",
   "author": {
     "name": "AlparslanSemiz",

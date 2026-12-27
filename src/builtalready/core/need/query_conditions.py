@@ -48,9 +48,10 @@ TR_SUFFIX = ("lari", "leri", "lar\u0131", "mas\u0131n", "mesin", "madan", "meden
 NEGATING_SUFFIX = ("s\u0131z", "siz", "suz", "süz")  # Turkish "-siz": "dependency-free"
 # words that state a condition; "read-only" and "no-code" are kinds of tools, "I need to parse
 # dates" is the job itself, and a bare "not" often describes the job ("imports that are not
-# declared")
+# declared"), so it counts only after a comma or "but" ("date library, not moment")
 STATED = re.compile(
     r"(?<![\w-])(?:must|without|only|except|excluding|never|no|(?:do|does|should|must)(?:\s+not|n['\u2019]t)|has\s+to|needs\s+to"
+    r"|(?:(?<=, )|(?<=,)|but\s+)not(?!\s+(?:only|just|necessarily))"
     r"|supports|supporting|honou?rs|honou?ring|respects|respecting|compatible\s+with"
     r"|in\s+(?:node|node\.js|deno|bun|the\s+browser)"
     r"|(?<!\bi )(?<!\bwe )(?<!\byou )need\s+to)(?![\w-])",

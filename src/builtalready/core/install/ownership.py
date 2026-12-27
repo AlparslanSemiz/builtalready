@@ -9,6 +9,7 @@ confirmed only by a signed origin; the Homebrew index is reviewed by its maintai
 
 Which names a text states at all is in `package_mentions`."""
 
+import re
 from typing import Any, Literal, NamedTuple
 
 from builtalready.core.candidate import Candidate
@@ -152,6 +153,9 @@ def in_order(packages: list[Package], repo: str) -> list[Package]:
     return sorted(packages, key=is_side)
 
 
+SHORT_REPOSITORY = re.compile(r"github:([\w.-]+/[\w.-]+)")
+
+
 def origins(record: dict[str, Any]) -> dict[str, bool]:
     """GitHub repositories (lower case) a deps.dev version record names → is the origin signed?"""
     found: dict[str, bool] = {}
@@ -162,6 +166,10 @@ def origins(record: dict[str, Any]) -> dict[str, bool]:
             signed = kind == "GO_ORIGIN" or kind.endswith("_ATTESTATION")
             repo = address.removeprefix("github.com/")
             found[repo] = found.get(repo, False) or signed
+    for link in record.get("links") or []:  # npm's short form, which deps.dev does not resolve
+        short = SHORT_REPOSITORY.fullmatch(str(link.get("url") or ""))
+        if short and link.get("label") == "SOURCE_REPO":
+            found.setdefault(short[1].lower(), False)
     return found
 
 

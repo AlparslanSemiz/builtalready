@@ -186,6 +186,8 @@ judge's leading candidate, then the first ten). What was not checked is a line i
 | `notes` | second look, judge family |
 | `adapter`, `over_budget` | which model judged; number of GitHub searches skipped by the budget |
 | `fit_with_open_exclusion` | how many of the tools that count as `fit` say nothing about an exclusion of the need: they may break it |
+| `fit_with_open_assumption` | how many of them lack proof of a requirement that the model read into the need (`assumptions`) |
+| `all_proven` | up to 3 tools with every point proven, the exclusions and the assumptions too |
 
 ## Defaults
 
@@ -249,7 +251,7 @@ A `required` field also goes into the sample outputs in `tests/data/output`.
 A call that ends with exit code 2 prints one object without a result. The message stands on standard error too:
 
 ```json
-{"schema_version": 2, "error": {"code": "usage", "message": "give a query or --in-house (exactly one)"}}
+{"schema_version": 2, "error": {"code": "usage", "message": "say what you need, for example: builtalready \"csv diff viewer\""}}
 ```
 
 | `error.code` | Meaning |

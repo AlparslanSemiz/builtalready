@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
-from builtalready.core.judgment import disputes, evidence, judging, proof, verdict
+from builtalready.core.judgment import disputes, evidence, judging, open_points, proof, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Label
 from builtalready.core.result import Result, spec_of
@@ -129,7 +129,8 @@ def _take_answer(
         | {asked.numbers[i - 1] for i in disputed}
     )
     labels[name] = judging.label(asked.every, mine, original["disputed"])
-    original["judge"] = f"{labels[name][0]}: {' '.join(item['why'].split())[:100]}"
+    why = " ".join(item["why"].split())[:100]
+    original["judge"] = open_points.row_note(labels[name][0], asked.every, mine, why)
     original["full_readme"] = candidate.get("full_readme", False)
     original["evidence"] = proof.merge(
         original.get("evidence", []),

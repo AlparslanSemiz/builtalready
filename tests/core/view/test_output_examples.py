@@ -135,5 +135,7 @@ def test_a_well_known_archived_tool_behind_the_shown_rows_is_named():
     rows[11] |= {"name": "minio/minio", "stars": 61000, "archived": True, "match": "yes"}
     result = _empty_result() | {"candidates": rows}
     assert render.hints(result) == ["Archived, so not among the first: minio/minio (61,000 stars)"]
+    result["candidates"][-1] |= {"stars": 2690, "monthly_downloads": 138_003_469}
+    assert "(2,690 stars)" in render.archived_line(result)
     rows[11]["match"] = "no"
     assert render.hints(result) == []

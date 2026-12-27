@@ -25,6 +25,7 @@ COMMANDS = [
 INSTALL = re.compile(
     "|".join(rf"(?<![\w/-])(?P<c{i}>{command})[ \t]+" for i, (_, command) in enumerate(COMMANDS))
 )
+RUN_ONCE = re.compile(r"npx|pnpx|bunx|uvx|\w+\s+(?:dlx|exec|run)\b|uv\s+tool\s+run\b")
 ARGUMENTS = re.compile(r"[^\n`|;&#<)]*")
 BADGE_END = re.compile(r"(?:\.svg|\.png|\.json)$")
 
@@ -53,22 +54,35 @@ def manifest_names(file: str, text: str) -> list[str]:
 
 
 def install_commands(readme: str) -> Iterator[tuple[Registry, str]]:
-    """(registry, arguments) of the install commands; the next command ends the arguments."""
+    """(registry, arguments) of the install commands."""
+    return ((registry, arguments) for _, registry, arguments in _commands(readme))
+
+
+def _commands(readme: str) -> Iterator[tuple[int, Registry, str]]:
+    """The place, registry and arguments of the install commands; the next command ends the
+    arguments."""
     found = list(INSTALL.finditer(readme))
     ends = [*(after.start() for after in found[1:]), len(readme)]
     for command, end in zip(found, ends, strict=False):
         arguments = ARGUMENTS.match(readme[command.end() : end])
         registry, _ = COMMANDS[int((command.lastgroup or "c0")[1:])]
-        yield registry, arguments[0] if arguments else ""
+        yield command.start(), registry, arguments[0] if arguments else ""
 
 
 def readme_names(readme: str) -> Iterator[tuple[Manager, str]]:
-    """(ecosystem, name) of the packages in the README: install commands first, then dependency
-    lines, then links to a registry page."""
-    for registry, arguments in install_commands(readme):
+    """(ecosystem, name) of the packages in the README: install commands first, those that only run
+    a package once after the others (`npx @bull-board/cli` stands before `npm install
+    @bull-board/api`), then dependency lines, then links to a registry page."""
+    ran_once = []
+    for start, registry, arguments in _commands(readme):
         for word in install_options.arguments(registry, arguments.split()):
-            if name := registry.argument(word):
-                yield registry.name, name
+            if not (name := registry.argument(word)):
+                continue
+            if RUN_ONCE.match(readme, start):  # what follows the name are its own arguments
+                ran_once.append((registry.name, name))
+                break
+            yield registry.name, name
+    yield from ran_once
     registries = REGISTRIES.values()
     declared = [(registry, line) for registry in registries for line in registry.declared]
     pages = [(registry, registry.page) for registry in registries if registry.page]

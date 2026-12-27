@@ -8,7 +8,7 @@ for the registries it does not know, from the registry itself (`registry_records
 import functools
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
@@ -204,22 +204,32 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         if not newer:
             package_claims.forget_use(candidate)
         packages = newer + packages
+    packages += _silent(candidate, (manifests, readme), reads, set(confirmed))
     return sorted(packages, key=lambda package: "outdated" in package), reads.unread
 
 
-def _silent(candidate: Candidate, texts: tuple[dict[str, str], str], reads: Reads) -> list[Package]:
+def _silent(
+    candidate: Candidate,
+    texts: tuple[dict[str, str], str],
+    reads: Reads,
+    confirmed: Collection[str] = (),
+) -> list[Package]:
     """A stated package called like the repository whose registry record names no repository at all
-    (filepond): not confirmed, but better than no word about the name."""
+    (filepond): not confirmed, but better than no word about the name. With packages `confirmed` in
+    other registries (PdfItDown: cargo and npm, and `uv add pdfitdown`) it only adds the name."""
     repo = candidate["name"]
     main = repo.rsplit("/", 1)[-1].lower()
     for item in ownership.stated(*texts, repo):
-        if ownership.normal(item.ecosystem, item.name) != ownership.normal(item.ecosystem, main):
+        if item.ecosystem in confirmed or ownership.normal(*item[:2]) != ownership.normal(
+            item.ecosystem, main
+        ):
             continue
         record = reads.record(item.ecosystem, item.name)
         if record and not _named_repositories(record):
             if package_claims.outdated(candidate, record):
                 continue  # an old package of the same name, most likely somebody else's (linkding)
-            _renew(candidate, item, record)
+            if not confirmed:
+                _renew(candidate, item, record)
             return [package_claims.package_row(candidate, record, item.ecosystem, item.name, None)]
     return []
 

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
-from builtalready.core.judgment import judging, services, verdict
+from builtalready.core.judgment import judging, open_points, services, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
@@ -126,7 +126,9 @@ def _check_compose_files(
         candidate["evidence"] = [*candidate.get("evidence", []), *proofs]
         labels[name] = judging.label(conditions, states[name], candidate.get("disputed", ()))
         started = "; ".join(f"{proof['condition']}: its compose file starts it" for proof in proofs)
-        candidate["judge"] = f"{labels[name][0]}: {started}"
+        candidate["judge"] = open_points.row_note(
+            labels[name][0], conditions, states[name], started
+        )
 
 
 def _conditions(result: Result) -> list[spec_rules.Condition]:
