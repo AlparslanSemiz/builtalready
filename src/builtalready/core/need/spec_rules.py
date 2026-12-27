@@ -34,6 +34,10 @@ Spec = dict[str, Any]  # while it is put together, field by field; when done `ou
 Condition = dict[str, str]  # kind ("must" | "must_not"), text, origin
 # "works offline, without an account"; no other comma, which would be a list
 ABSENCE_PART = re.compile(r"\s*([^,]+?)\s*,\s*(?:and\s+)?(without\s+[^,]+?)\s*", re.IGNORECASE)
+WORKS_WITHOUT = re.compile(
+    r"\s*(?:it\s+)?(?:works?|runs?|usable|can\s+(?:work|run))\s+without\s+(?:an?\s+)?([\w.+#-]+)\s*",
+    re.IGNORECASE,
+)
 NOT = "not: "  # how an exclusion starts where a person or an agent reads it
 
 
@@ -70,14 +74,21 @@ def from_input(data: dict[str, Any]) -> Spec:
 
 def split_absences(spec: Spec, limit: int) -> Spec:
     """ "runs with SQLite, without a database server" as two musts: a text proves each in another
-    sentence, and one quote for both is rare. Only as many as the schema allows."""
+    sentence, and one quote for both is rare. "Works without Redis" is the exclusion "requires
+    Redis": hardly a text says the first. Only as many as the schema allows."""
     musts: list[Condition] = []
+    refused: list[Condition] = []
     for condition in spec["must"]:
         text = condition["text"]
+        if isinstance(text, str) and (lacks := WORKS_WITHOUT.fullmatch(text)):
+            refused.append({**condition, "text": f"requires {lacks[1]}"})
+            continue
         parts = ABSENCE_PART.fullmatch(text) if isinstance(text, str) else None
         texts = [parts[1], parts[2]] if parts else [text]
         musts += [{**condition, "text": part} for part in texts]
-    return {**spec, "must": musts} if len(musts) <= limit else spec
+    if len(musts) > limit or len(spec["must_not"]) + len(refused) > limit:
+        return spec
+    return {**spec, "must": musts, "must_not": [*spec["must_not"], *refused]}
 
 
 def is_given(given: Spec, field: str) -> bool:

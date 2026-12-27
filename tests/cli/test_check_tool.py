@@ -44,7 +44,7 @@ def test_conditions_go_to_the_judge_and_a_failure_is_incomplete(github, monkeypa
     monkeypatch.setattr(check_tool.judge, "evaluate", evaluate)
     with pytest.raises(SystemExit) as stop:
         check_tool.main(["o/tool", "--must-not", "requires Redis", "--json"])
-    assert asked == [("A tool", "requires Redis", True)]
+    assert asked == [(check_tool.JOB, "requires Redis", True)]
     data = json.loads(capsys.readouterr().out)
     assert stop.value.code == 3 and data["incomplete"]
     assert "the conditions were not checked" in data["incomplete_reasons"]

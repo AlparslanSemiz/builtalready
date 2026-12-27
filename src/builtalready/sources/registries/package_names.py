@@ -113,7 +113,10 @@ def _with_formula(candidate: Candidate, formula: BrewRecord, found: list[Package
         if any(package["confirmed_by"] and "outdated" not in package for package in found):
             return found
         candidate.setdefault("package_status", "deprecated")
-    return [homebrew.package_of(formula), *found]
+    package = homebrew.package_of(formula)
+    if candidate["name"].lower() in homebrew.side_products():
+        package["one_of_several"] = True
+    return [package, *found]
 
 
 def _images(

@@ -14,7 +14,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.install import ownership
-from builtalready.core.judgment.summary import summary_lines
+from builtalready.core.judgment.summary import coverage_line, summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
@@ -269,6 +269,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     families = render.models(result)
     lines = [
         *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
+        coverage_line(result["judge"]) if "judge" in result else "",
         "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
         _plain(render.models_line(families)) if families else "",
     ]

@@ -239,6 +239,7 @@ def _list_made_up_names(result: Result) -> None:
         known += [
             candidate["name"],
             candidate["name"].split("/")[0],
+            candidate["name"].replace("/", " "),  # "Silktide Consent Manager"
             *packages,
             *filter(None, [candidate.get("moved_to")]),
             str(candidate.get("description") or ""),  # mlang/bmc is "Braille Music Compiler"

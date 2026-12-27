@@ -35,7 +35,7 @@ programs contact themselves.
 | `registry.npmjs.org`, `crates.io` | search | search terms, package names |
 | `api.npmjs.org`, `pypistats.org`, `crates.io`, `pub.dev`, `hex.pm`, `repo.packagist.org` | search | package names |
 | `api.deps.dev`, `deps.dev` | search | names of repositories and packages |
-| `ecosyste.ms`, `packages.ecosyste.ms`, `awesome.ecosyste.ms` | search, `setup` | repository names |
+| `ecosyste.ms`, `packages.ecosyste.ms`, `awesome.ecosyste.ms` | search, `setup` | names of repositories and packages |
 | `ghcr.io`, `hub.docker.com`, `quay.io` | search | names of container images |
 | `formulae.brew.sh` | search | nothing: the whole index is downloaded |
 | `huggingface.co` | `build-repositories`; `setup --embeddings` (the language model, once) | nothing: public files |

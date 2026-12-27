@@ -99,7 +99,7 @@ LINT = check(2, "met", "a markdown linter")
 
 
 def _line(judge):
-    return " · ".join(summary.summary_lines(judge))
+    return " · ".join(filter(None, [*summary.summary_lines(judge), summary.coverage_line(judge)]))
 
 
 def test_use_needs_the_job_and_every_stated_must_proven():

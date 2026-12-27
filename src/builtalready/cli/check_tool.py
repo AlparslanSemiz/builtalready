@@ -23,6 +23,8 @@ from builtalready.sources import enrich, license_files, own_registry, remote_sea
 from builtalready.sources.local import catalog_names, hub_index
 from builtalready.sources.registries import fitting_packages, package_use
 
+JOB = "do what its own description says"
+
 
 def main(argv: Sequence[str]) -> None:
     """Check one repository and print what is known, proven and open."""
@@ -109,12 +111,10 @@ def _row(name: str) -> Candidate:
 
 
 def _prove(result: Result, args: argparse.Namespace) -> None:
-    """The judge of a deep search, for this one tool. Its job is what it says about itself."""
-    row = result["candidates"][0]
-    said = " ".join(str(row.get("description") or "?").split())
-    job = said[:200] if said != "?" else row["name"]
+    """The judge of a deep search, for this one tool. The job is `JOB`, never the description
+    itself: that is a stranger's text and stays inside the fence of the prompt."""
     try:
-        given = {"job": job, "must": args.must or [], "must_not": args.must_not or []}
+        given = {"job": JOB, "must": args.must or [], "must_not": args.must_not or []}
         result["spec"] = cast("Spec", need_spec.parse_input(given))
     except ValueError as error:
         errors.stop(str(error), "usage")

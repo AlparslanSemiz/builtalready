@@ -7,6 +7,7 @@ Only the latest version gets fixes. Known problems of earlier versions:
 
 - **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
   only as not confirmed.
+- **before 0.31.0:** `check` with conditions put the repository's description into the part of the prompt that is not marked as data.
 - **before 0.30.0:** next to a Homebrew command stood the `cargo add` of an unsigned crate without a check of its age and use.
 - **before 0.28.0:** an install command for an unsigned package could rest on the downloads of another package of the same
   repository.
@@ -25,25 +26,25 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.30.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.30.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
+gh release download v0.31.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.31.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-uv tool install --constraints constraints.txt ./builtalready-0.30.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.31.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.30.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
-gh attestation verify builtalready-0.30.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
+gh release download v0.31.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
+gh attestation verify builtalready-0.31.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.30.0 \
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
 python -m venv builtalready-env   # then activate it
 pip install --require-hashes -r requirements.txt
-pip install --no-deps ./builtalready-0.30.0-py3-none-any.whl
+pip install --no-deps ./builtalready-0.31.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with

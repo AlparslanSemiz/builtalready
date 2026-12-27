@@ -84,6 +84,10 @@ OTHER_PROJECT = re.compile(
     r"\b(?:adapted|taken|borrowed|copied|forked|ported|derived|based|inspired)\s[^.]{0,200}github\.com/",
     re.IGNORECASE,
 )
+# `npm run test:edge` starts a script and names no package; "9.0.0-beta.0 is not on npm yet"
+# speaks of one version
+SCRIPT = re.compile(r"\bnpm\s+(?:run|test|start|ci)\b\S*", re.IGNORECASE)
+VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
 SPAN = 400  # characters of a sentence on each side
 FENCE = re.compile(r"\s*(?:```|~~~)[^\n]*\n?")
 
@@ -102,8 +106,9 @@ def _warnings(readme: str) -> list[str]:
     """The sentences that speak of a stranger's package or of none, each with the sentence before
     it if it names no package itself ("There is a package on PyPI. It is not ours.")."""
     found, before = [], ""
-    for sentence in SENTENCE_END.split(readme):
-        if UNPUBLISHED.search(sentence) and not OTHER_PROJECT.search(sentence):
+    for sentence in SENTENCE_END.split(SCRIPT.sub(" ", readme)):
+        speaks_of_other = OTHER_PROJECT.search(sentence) or VERSION.search(sentence)
+        if UNPUBLISHED.search(sentence) and not speaks_of_other:
             found.append(sentence)
         elif STRANGE.search(sentence):
             said = sentence if PACKAGE.search(sentence) else f"{before} {sentence}"

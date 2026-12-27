@@ -520,3 +520,14 @@ def test_a_credit_for_another_project_is_no_warning():
     text = "Adapted from https://github.com/a/jquery-cron (not on NPM). `npm install cron-plus`"
     assert not denials.warns_of_copies(text, "npm")
     assert denials.warns_of_copies("The package on npm isn't ours.", "npm")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Run `npm run test:edge` as a check. It is not maintained by us.",
+        "The next version is `9.0.0-beta.0`, but it has not been published to npm yet.",
+    ],
+)
+def test_a_script_or_a_version_is_no_strange_package(text):
+    assert not denials.warns_of_copies(text, "npm")

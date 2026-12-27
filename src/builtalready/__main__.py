@@ -4,6 +4,7 @@ what every command needs here: it delays each of them."""
 
 import importlib
 import io
+import re
 import signal
 import sqlite3
 import sys
@@ -72,6 +73,8 @@ def warn_mistyped(argv: list[str]) -> None:
     if {"-h", "--help"} & set(argv) or not (command := nearest(argv)):
         return
     word = argv[0]
+    if command == "check" and len(argv) == 2 and re.fullmatch(r"[\w.-]+/[\w.-]+", argv[1]):
+        errors.stop(f'"{word}" is not a command; did you mean `builtalready check {argv[1]}`?')
     if not _is_alone(argv):
         print(
             f'builtalready: searching for these words; did you mean the command "{command}"?',

@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-27
+
+In short: exclusions are read as whole names, and the first pick is compared with every other tool that does the job.
+
+### Security
+- `check` with conditions no longer puts the repository's description into the instructions of the judge; it stays inside the fence.
+- A formula or cask that is only a part of a project gets no install command (`dartaotruntime` for the Dart SDK, one Nerd Font).
+
+### Added
+- `--must "works without Redis"` is read as the exclusion "requires Redis", and a memory backend in the README proves it.
+- `builtalready chekc owner/name` asks whether you mean `check`.
+
+### Changed
+- "Far less used than" looks at all tools that do the job, not only at the next one, and says how much the other is used.
+- The use of one package of several names it: "(of @dnd-kit/react)".
+- The numbers behind a verdict (coverage, budget) stand at the end of the output.
+- The warning about a new unsigned package names its registry.
+
+### Fixed
+- "not uptime kuma" was ignored, and "without uptime kuma" excluded the word "uptime".
+- DOMPurify and RxJS had a false warning about copies and no install command: a script and an unpublished beta version were read
+  as warnings. 107 of the most used npm and PyPI packages were tried.
+- FilePond and openstatus showed the use or the age of a side package as their own.
+- A need in another language got "neither its description nor its README names" with its foreign words.
+- A listed tool was also named as missing if the model wrote its owner and name as words.
+
 ## [0.30.0] - 2026-12-27
 
 In short: the use that is shown is that of the package you install, and "Start here" quotes the README line that names the thing.
@@ -1172,7 +1198,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.27.0...v0.28.0

@@ -221,3 +221,16 @@ def test_the_conditions_are_named_in_the_words_of_the_need():
 )
 def test_without_in_turkish_and_spanish(need, stated):
     assert query_conditions.states_condition(need) is stated
+
+
+@pytest.mark.parametrize(
+    ("need", "things"),
+    [
+        ("uptime monitor with status page, not uptime kuma", ["uptime kuma"]),
+        ("uptime monitor without uptime kuma", ["uptime kuma"]),
+        ("queue without Redis for node", ["redis"]),
+        ("photo library, not Immich", ["immich"]),
+    ],
+)
+def test_the_whole_name_of_what_is_refused(need, things):
+    assert query_conditions.refused_things(need) == things

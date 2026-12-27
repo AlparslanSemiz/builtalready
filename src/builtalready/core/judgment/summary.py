@@ -6,7 +6,7 @@ from builtalready.core.wording import counted
 
 
 def summary_lines(judge: Judge) -> list[str]:
-    """The answer first (which tool, what to check), then what it rests on and the numbers."""
+    """The answer first (which tool, what to check), then what it rests on."""
     if not judge.get("verdict"):
         return [f"Verdict: none ({cell(judge.get('reason') or 'the judge did not run')})"]
     detail = judge.get("details")
@@ -18,7 +18,12 @@ def summary_lines(judge: Judge) -> list[str]:
     lines += _points(detail) if detail else []
     if judge["verdict"] == "use":
         lines += _other_fits(judge)
-    return [*lines, _coverage_text(judge).capitalize()]
+    return lines
+
+
+def coverage_line(judge: Judge) -> str:
+    """The numbers behind the verdict, for the end of the output; empty without a verdict."""
+    return _coverage_text(judge).capitalize() if judge.get("verdict") else ""
 
 
 def _points(detail: Details) -> list[str]:
