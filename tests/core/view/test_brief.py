@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.view import brief, json_view, tool_view
+from builtalready.core.view import brief, json_view, render, tool_view
 from tests import factories
 
 TODAY = date(2026, 12, 27)
@@ -175,8 +175,9 @@ def test_a_demo_without_a_license_gives_way_and_little_use_is_named():
     assert found["check"] == [
         "far less used than o/base (400,000,000 downloads/month): does it do more than that one?"
     ]
-    alone = brief.start({"candidates": [demo]})
-    assert alone and alone["name"] == "o/demo"
+    alone = {"candidates": [demo]}
+    assert brief.start(alone) is None
+    assert render.no_whole_line(alone).endswith("nobody may reuse them: o/demo.")
 
 
 def test_a_formula_says_where_it_runs_and_names_the_module():
@@ -206,3 +207,12 @@ def test_no_sentence_with_a_command_for_a_crate_that_is_not_safe():
 def test_a_go_module_needs_no_count():
     module = {"manager": "go", "name": "github.com/o/a", "confirmed_by": "manifest"}
     assert "go get github.com/o/a" in brief.install(_row(packages=[module]))[1]
+
+
+@pytest.mark.parametrize(
+    ("fact", "said"),
+    [("in_maintenance", "only maintained, the project says"), ("given_up", "given up by")],
+)
+def test_a_project_that_says_it_has_stopped_is_not_called_active(fact, said):
+    row = _row(last_push="2026-12-20", **{fact: True})
+    assert f"In short: {said}" in tool_view.view(_result(row), TODAY)

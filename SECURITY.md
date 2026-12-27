@@ -5,6 +5,8 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
+- **before 0.32.0:** a crate with `publish = false`, or a Python project that PyPI refuses by its classifier, confirmed a stranger's
+  package of the same name. No install command was printed for it.
 - **before 0.29.0:** the dates and downloads of a stranger's package with the repository's name could be shown as the project's, marked
   only as not confirmed.
 - **before 0.31.0:** `check` with conditions put the repository's description into the part of the prompt that is not marked as data.
@@ -26,25 +28,25 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file:
 
 ```sh
-gh release download v0.31.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.31.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
+gh release download v0.32.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
+gh attestation verify builtalready-0.32.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-uv tool install --constraints constraints.txt ./builtalready-0.31.0-py3-none-any.whl
+uv tool install --constraints constraints.txt ./builtalready-0.32.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.31.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
-gh attestation verify builtalready-0.31.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
+gh release download v0.32.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
+gh attestation verify builtalready-0.32.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.31.0 \
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
   --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
 python -m venv builtalready-env   # then activate it
 pip install --require-hashes -r requirements.txt
-pip install --no-deps ./builtalready-0.31.0-py3-none-any.whl
+pip install --no-deps ./builtalready-0.32.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -113,7 +115,7 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
 | pages that the model opens in a web search (deep mode) | requests by the model's own CLI or its provider, for addresses that the model chooses |
-| OpenAI or Anthropic, through their CLI, if you use a model | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
+| OpenAI or Anthropic, through their CLI, if it is logged in and you do not say `--no-model` | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
 
 Every address that the code requests is in the table "Addresses" of [docs/data-sources.md](docs/data-sources.md#addresses).

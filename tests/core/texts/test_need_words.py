@@ -21,13 +21,13 @@ NEED = "accessible date range picker for Vue 3"
             "a/kit UI kit",
             "# Kit\n\nButtons and menus.",
             "",
-            ["accessible", "date", "range", "picker"],
+            ["date", "range", "picker"],
         ),
         (
             "a/kit UI kit",
             "<!-- a date range picker --> Buttons.",
             "",
-            ["accessible", "date", "range", "picker"],
+            ["date", "range", "picker"],
         ),
     ],
 )

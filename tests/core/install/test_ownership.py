@@ -4,7 +4,13 @@ import time
 
 import pytest
 
-from builtalready.core.install import denials, install_options, ownership, package_mentions
+from builtalready.core.install import (
+    denials,
+    install_options,
+    ownership,
+    package_mentions,
+    project_files,
+)
 from builtalready.core.install.ownership import Stated
 from builtalready.core.install.registries import REGISTRIES
 from builtalready.core.judgment import prerequisites
@@ -531,3 +537,29 @@ def test_a_credit_for_another_project_is_no_warning():
 )
 def test_a_script_or_a_version_is_no_strange_package(text):
     assert not denials.warns_of_copies(text, "npm")
+
+
+@pytest.mark.parametrize(
+    ("text", "warns"),
+    [
+        ("The widget on PyPI is an impostor.", True),
+        ("Someone else holds the name `widget` on PyPI.", True),
+        ("We don't have a PyPI package.", True),
+        ("An unofficial client for Someone, published on PyPI.", False),
+        ("If you don't have a compiler, `pip install widget` fails.", False),
+    ],
+)
+def test_a_stranger_who_holds_the_name_is_seen_in_many_wordings(text, warns):
+    assert denials.warns_of_copies(text, "pypi") is warns
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[package]\nname = "a"\npublish = false',
+        '[project]\nname = "a"\nclassifiers = ["Private :: Do Not Upload"]',
+    ],
+)
+def test_a_package_that_is_never_published_has_no_name_in_a_registry(text):
+    assert project_files.toml_names(text) == []
+    assert project_files.toml_names('[project]\nname = "a"') == ["a"]

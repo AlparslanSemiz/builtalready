@@ -103,9 +103,13 @@ def _note(candidate: Candidate, notes: list[str]) -> None:
 
 
 def _old_release(candidate: Candidate, today: date) -> list[str]:
-    """`old_release`, unless the date is that of a side package (@openstatus/react)."""
-    is_side = "counted for" in render.usage(candidate) and not candidate.get("github_release")
-    return [] if is_side else old_release(candidate, today)
+    """`old_release`, but only by the date of a proven package: that of a side package
+    (@openstatus/react) says nothing, and many projects stopped to write GitHub releases."""
+    packages = candidate.get("packages") or []
+    is_proven = any(package["confirmed_by"] for package in packages)
+    if not is_proven or "counted for" in render.usage(candidate):
+        return []
+    return old_release(candidate, today)
 
 
 def _found_out(candidate: Candidate) -> list[str]:

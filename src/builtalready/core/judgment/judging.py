@@ -31,6 +31,7 @@ from builtalready.core.texts.readme_text import paragraphs, without_comments
 POOL = 25  # first candidates of the list that are judged
 # characters of plain text of a README that the judge reads
 README_MAX = 1200  # first look
+CONDITIONS_README = 4_000  # first look of a deep search: also what names a condition
 FULL_README = 14_000  # second look: the start and the paragraphs with condition words
 HEAD_README = 5_000  # of these, the start
 PARAGRAPH = ". "  # ends a clause, so a quote or a negation does not reach into the next one

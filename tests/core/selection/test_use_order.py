@@ -51,6 +51,8 @@ def test_a_tool_of_another_language_goes_last_unless_its_registry_has_it():
     ]
     ordered = [r["name"] for r in use_order.little_used_last(rows, TODAY, "python")]
     assert ordered == ["other-yes", "polars", "unknown", "own", "audio-editor", "npm"]
+    crate = _row("cronnext", "yes", 4000, language="", ecosystem="cargo")
+    assert use_order.is_other_language(crate, "typescript")  # no repository says its language
     typed = [_row("ts", "yes", 4000, language="TypeScript"), _row("js", "yes", 900)]
     assert use_order.little_used_last(typed, TODAY, "javascript")[0]["name"] == "ts"
     assert _names(rows)[1:] == [row["name"] for row in rows[:-1]]  # no language in the need

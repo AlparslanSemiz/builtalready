@@ -417,3 +417,15 @@ def test_a_verdict_stands_when_the_risks_cannot_be_read(monkeypatch):
     judge._risk(found)
     assert found["judge"]["verdict"] == "use"
     assert found["unavailable"][Side("judge", "risks")] == "no answer"
+
+
+def test_the_first_look_of_a_deep_search_reads_the_paragraph_about_a_condition(monkeypatch):
+    """Seen in a real run: bucketeer names OpenFeature far down in its README, and its row said
+    that nothing states it."""
+    text = "# x\nFlags.\n\n" + "Filler text here.\n\n" * 300 + "Works with OpenFeature.\n"
+    monkeypatch.setattr(judge.remote_search, "read_github", lambda *_, **__: text)
+    must = {"kind": "must", "text": "supports the OpenFeature standard", "origin": "stated"}
+    row = {"name": "o/flags", "url": "", "sources": []}
+    judge.read_readmes([row], [must])
+    assert "Works with OpenFeature" in judging.candidate_data(row)["readme"]
+    assert len(row["judge_readme"]) <= judging.CONDITIONS_README

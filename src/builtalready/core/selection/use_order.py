@@ -56,6 +56,10 @@ def is_other_language(candidate: Candidate, language: str | None) -> bool:
     unknown language is no penalty."""
     names = {name.lower(): system for name, system in OF_LANGUAGE.items()}
     written = str(candidate.get("language") or "?").lower()
+    if written == "?" and "/" not in str(candidate["name"]):  # a crate without a repository
+        written = next(
+            (name for name, system in names.items() if system == candidate.get("ecosystem")), "?"
+        )
     if not language or language not in names or written == "?":
         return False
     systems = {str(package["manager"]) for package in candidate.get("packages") or []}

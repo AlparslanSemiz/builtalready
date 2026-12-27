@@ -14,7 +14,7 @@ from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_tool_name
 from builtalready.core.install import ownership
-from builtalready.core.judgment.summary import coverage_line, summary_lines
+from builtalready.core.judgment.summary import coverage_line, eliminated_line, summary_lines
 from builtalready.core.need import defaults
 from builtalready.core.need.spec_rules import assumptions_line
 from builtalready.core.output_types import Web
@@ -32,6 +32,9 @@ from builtalready.core.view import brief, render
 INDENT = "    "
 # the columns of the table that the list shows too (`_key_facts`, `_more`)
 LISTED = {"stars", "last_push", "last_release", "license", "usage"}
+LONG_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+")
+FEW_DIGITS = 10  # below it one decimal: 3.6M, 44M
+IN_FULL = 5  # rows with everything; the later ones in two lines
 NARROW = 60  # columns: below this, line 1 of a candidate is split
 NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
 BOLD, YELLOW = "1", "33"  # ANSI codes
@@ -135,10 +138,23 @@ def _key_facts(candidate: Candidate) -> str:
     return sanitize(" · ".join(map(str, facts)))
 
 
+def short_numbers(text: str) -> str:
+    """ "3,559,974/month" as "3.6M/month": a list is compared, not added up."""
+    return LONG_NUMBER.sub(lambda found: _short_number(int(found[0].replace(",", ""))), text)
+
+
+def _short_number(number: int) -> str:
+    for size, letter in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "k")):
+        if number >= size:
+            value = number / size
+            return f"{value:.1f}{letter}" if value < FEW_DIGITS else f"{value:.0f}{letter}"
+    return str(number)
+
+
 def _usage(candidate: Candidate) -> str:
     """Downloads, dependents and lists; empty when nothing is known."""
     usage = sanitize(render.metric(candidate, "usage"))
-    return "" if usage == "?" else usage.removeprefix("? · ")
+    return "" if usage == "?" else short_numbers(usage.removeprefix("? · "))
 
 
 def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
@@ -183,6 +199,21 @@ def _block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list
     return rows + ([INDENT + address] if (address := _address(candidate)) else [])
 
 
+def _short_block(rank: int, candidate: Candidate, column: int, screen: Screen) -> list[str]:
+    """A later candidate: line 1 as in `_block`, then one line with its description, its use if
+    there is room, and its warnings."""
+    whole = _block(rank, candidate, column, screen)
+    head = next(at for at, row in enumerate(whole) if at and row.startswith(INDENT))
+    use = _usage(candidate).split(" · ")[0]
+    said = " ".join(sanitize(candidate.get("description") or "?").split())
+    room = screen.width - len(INDENT) - (cells(use) + 3 if use else 0)
+    rows = [*whole[:head], INDENT + (f"{use} · " if use else "") + _cut(said, room)]
+    if warnings := quality.split_notes(candidate)[1]:
+        marked = _cut(sanitize(", ".join(warnings)), screen.width - len(INDENT) - 2)
+        rows.append(_paint(f"{INDENT}! {marked}", YELLOW, screen))
+    return rows + ([INDENT + address] if (address := _address(candidate)) else [])
+
+
 def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[str]:
     """The candidates, after a relevance check under a heading per group. A judged result has the
     judge's order and labels instead."""
@@ -195,7 +226,9 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
         if grouped and heading != group:
             rows.append(_paint(heading, BOLD, screen))
             group = heading
-        rows += _block(rank, candidate, column, screen)
+        is_short = rank > IN_FULL and len(candidates) <= FIRST_ROWS and "judge" not in result
+        block = _short_block if is_short else _block
+        rows += block(rank, candidate, column, screen)
     return rows or ["(no candidates)"]
 
 
@@ -269,17 +302,15 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     families = render.models(result)
     lines = [
         *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
+        eliminated_line(result) if "judge" in result else "",
         coverage_line(result["judge"]) if "judge" in result else "",
         "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
-        _plain(render.models_line(families)) if families else "",
+        _plain(render.readers_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
 
-DATA = (
-    "Data: OSSInsight (ODC-BY), awesome.ecosyste.ms and Stack Exchange (CC BY-SA 4.0), tldr-pages "
-    "(CC BY 4.0), Debian, GitHub; details and licenses: --table"
-)
+DATA = "Data: OSSInsight, ecosyste.ms, Stack Exchange, tldr-pages, Debian, GitHub (see --table)"
 UNCONFIRMED = (
     "NOT confirmed: no proof found that this package belongs to the repository (often its registry "
     "page just names none); compare it with the project's own install instructions."

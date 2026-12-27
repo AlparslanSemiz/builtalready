@@ -152,7 +152,7 @@ STATEMENT_WORDS = frozenset(
      "foss", "libre", "osi", "approved", "closed", "proprietary", "permissive", "liberal",
      "copyleft", "strong", "weak", "such", "as", "like", "software", "project", "tool", "code",
      "released", "distributed", "available", "usable", "in", "product", "products", "gnu", "style",
-     "version", "clause", "later", *NEGATED}
+     "version", "clause", "later", "itself", *NEGATED}
 )  # fmt: skip
 REQUIRING = frozenset(
     {"require", "requires", "required", "requiring", "need", "needs", "needed", "mandatory"}

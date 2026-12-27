@@ -17,7 +17,7 @@ def test_the_first_tool_quotes_its_readme_or_says_what_is_not_named(monkeypatch)
     kit, dates = _rows(monkeypatch, "o/kit", "o/dates")
     readme_proof.add({"candidates": [kit, dates]}, NEED)
     found = brief.start({"candidates": [kit, dates]})
-    assert found and found["check"][0].endswith("names: accessible, date, range, picker")
+    assert found and found["check"][0].endswith("names: date, range, picker")
     found = brief.start({"candidates": [dates, kit]})
     assert found and 'its README says: "An accessible date range picker."' in found["why"]
 

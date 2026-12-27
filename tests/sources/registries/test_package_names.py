@@ -18,7 +18,13 @@ from builtalready.infra.net import Http, Unavailable
 from builtalready.search import last_order
 from builtalready.sources import remote_search
 from builtalready.sources.github import github_batch, github_files
-from builtalready.sources.registries import deps_dev, ecosystems, homebrew, package_names
+from builtalready.sources.registries import (
+    deps_dev,
+    ecosystems,
+    homebrew,
+    package_claims,
+    package_names,
+)
 from tests import factories
 
 DEPS = "https://api.deps.dev/v3/systems"
@@ -784,3 +790,18 @@ def test_a_crate_that_was_left_behind_brings_no_use(world):
     one = _candidate(github_release="2028-06-01", total_downloads=54321, ecosystem="cargo")
     one["package"] = ("a", "1.0.0")
     assert "outdated" in (_run(one)[0] or [])[0] and one["total_downloads"] is None
+
+
+@pytest.mark.parametrize("folder", ["react", "@uppy/react"])
+def test_the_folder_of_a_workspace_package_may_have_its_scope(monkeypatch, folder):
+    """transloadit/uppy keeps `@uppy/react` in `packages/@uppy/react`."""
+
+    def read(path, *_, **__):
+        if path == f"repos/o/uppy/contents/packages/{folder}/package.json":
+            return '{"name": "@uppy/react"}'
+        raise Unavailable("404", None, Http(404))
+
+    monkeypatch.setattr(remote_search, "read_github", read)
+    package = {"manager": "npm", "name": "@uppy/react", "confirmed_by": None}
+    assert package_claims._in_workspace("o/uppy", package)
+    assert not package_claims._in_workspace("o/uppy", package | {"name": "@uppy/vue"})

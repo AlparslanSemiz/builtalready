@@ -173,19 +173,23 @@ def _is_named_in_readme(repo: str, package: str, reads: Reads) -> bool:
 
 def _in_workspace(repo: str, package: Package) -> bool:
     """Does `packages/<name>/package.json` of the repository have this npm name? A repository of
-    several packages often has only a private manifest at its root (orval)."""
+    several packages often has only a private manifest at its root (orval). The folder has the name
+    without its scope, or with it (`packages/@uppy/react`)."""
     if package["manager"] != "npm":
         return False
-    folder = package["name"].rsplit("/", 1)[-1]
-    try:
-        text = remote_search.read_github(
-            f"repos/{repo}/contents/packages/{folder}/package.json", raw=True
-        )
-    except Unavailable as error:
-        if enrich.is_not_found(error):
-            return False
-        raise
-    return package["name"] in package_mentions.manifest_names("package.json", text)
+    name = package["name"]
+    for folder in dict.fromkeys((name.rsplit("/", 1)[-1], name)):
+        try:
+            text = remote_search.read_github(
+                f"repos/{repo}/contents/packages/{folder}/package.json", raw=True
+            )
+        except Unavailable as error:
+            if enrich.is_not_found(error):
+                continue
+            raise
+        if name in package_mentions.manifest_names("package.json", text):
+            return True
+    return False
 
 
 def known_name(candidate: Candidate) -> str | None:

@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-27
+
+In short: a deep search finds what a README states further down, and the list in a terminal is shorter.
+
+### Security
+- A crate with `publish = false` and a Python project with the classifier `Private :: Do Not Upload` no longer confirm a package
+  of the same name: it is somebody else's.
+- More warnings about a stranger's package are understood ("Someone else holds the name on PyPI", "We don't have a PyPI package").
+
+### Added
+- A deep search names the tools that it eliminated, with the reason.
+- The end of the output says which model read the need, and how to avoid it.
+
+### Changed
+- In a terminal the candidates from the sixth on take two or three lines, and large numbers are short (3.6M/month). `--all`, `--table`
+  and `--json` show everything.
+- A tool without a license is no longer the first pick; the output says so if nothing else does the whole job.
+
+### Fixed
+- The first look of a deep search read only the start of a README and called a condition "not proven" that stands further down
+  (OpenFeature in Bucketeer).
+- `check --must` with a license ("is itself AGPL") is decided by the license.
+- The package for the framework that the need names is found in folders with a scope too (`@uppy/react`).
+- A side package or an old GitHub release no longer makes a project look years old (FilePond).
+- A crate without a repository counts as written in Rust when another language is asked for.
+- `check` says "only maintained" or "given up" instead of "active" (Moment.js), and shows descriptions without Markdown escapes.
+
 ## [0.31.0] - 2026-12-27
 
 In short: exclusions are read as whole names, and the first pick is compared with every other tool that does the job.
@@ -1198,7 +1225,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.28.0...v0.29.0
