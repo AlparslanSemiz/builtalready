@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, NamedTuple
 
+from builtalready.core.install import runtimes
 from builtalready.core.judgment.clauses import words_of
 from builtalready.core.judgment.evidence import MEANINGFUL_MIN, SUSPECT, State
 from builtalready.core.judgment.negation_words import NEGATED
@@ -332,6 +333,11 @@ def written_state(text: str, language: str) -> State | None:
     if not found or not known or found[1].casefold() not in LANGUAGES:
         return None
     return "met" if _language(found[1]) == _language(language) else SUSPECT
+
+
+def runtime_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:
+    """Decide "needs Python 3.10 or newer" from the project's own manifest (`runtimes`)."""
+    return runtimes.state(condition["text"], condition["kind"], candidate.get("runtimes") or {})
 
 
 def dependencies_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:

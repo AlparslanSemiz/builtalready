@@ -8,7 +8,7 @@ The plugin and the skill call the `builtalready` command. Install it, and build 
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.37.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.38.0"
 builtalready setup
 ```
 
@@ -78,7 +78,7 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.37.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.38.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 

@@ -10,7 +10,12 @@ from typing import Any
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
 from builtalready.core.install import ownership
-from builtalready.core.install.ownership import NEW_PACKAGE
+from builtalready.core.install.ownership import (
+    KNOWN_STARS,
+    KNOWN_USES,
+    NEW_PACKAGE,
+    NEW_SIGNED,
+)
 from builtalready.core.judgment import github_facts, license_notes
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
@@ -28,7 +33,6 @@ COMMANDS = {
     "brew --cask": "brew install --cask",
 }
 PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*", re.ASCII)  # safe to type into any shell
-KNOWN_STARS, KNOWN_USES = 100, 20_000  # one of them, for "if it does not fit"
 OWN_JOB = "do what its own description says"  # the job when one tool is checked
 BREW = "Homebrew is for macOS and Linux"
 PART = "this installs `{}`, by its name maybe only a part of the project"
@@ -42,6 +46,10 @@ NO_PACKAGE = "no package is proven to be its own: follow its own install instruc
 LITTLE_USED = (
     "the package is unsigned, and new, little used or not counted: is it the one its README tells "
     "you to install?"
+)
+NEW_AND_SIGNED = (
+    "the package is signed, but new, and hardly anybody knows the project yet: look at it before "
+    "you install"
 )
 AGELESS = (
     "many use the package, but it is unsigned and its age could not be read: is it the one its "
@@ -90,7 +98,19 @@ def start(result: Result) -> Start | None:
         return None  # `render.no_whole_line` says why
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
-    return _of(chosen, points, [row["name"] for row in others])
+    found = _of(chosen, points, [row["name"] for row in others])
+    if "install" not in found and not _own_image(chosen) and (ready := _ready(others)):
+        found["check"].append(ready)
+    return found
+
+
+def _ready(others: list[Candidate]) -> str:
+    """The first of the shown others that a command installs here: a first pick without one
+    (lychee on Windows) left the reader with homework only."""
+    for row in others[:OTHERS]:
+        if command := install(row)[0]:
+            return f"no command for it here; {row['name']} has one: {command}"
+    return ""
 
 
 def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -> Points:
@@ -220,6 +240,8 @@ def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
     if not first["confirmed_by"] or first.get("one_of_several"):
         return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
     if not _is_safe(first, row):
+        if first.get("signed"):
+            return "", NEW_AND_SIGNED
         is_ageless = first.get("much_used", False) and "first_published" not in first
         return "", AGELESS if is_ageless and not _is_new(first, row) else LITTLE_USED
     part = PART.format(first["name"]) if ownership.is_other_name(first["name"], row["name"]) else ""
@@ -267,9 +289,12 @@ def _in_its_language(packages: list[Package]) -> Package:
 def _is_safe(package: Package, row: Candidate) -> bool:
     """Is a command to copy in order? Anybody can publish a free name that a manifest mentions and
     point it at the repository. So the origin is signed or checked by Homebrew, or the package is
-    not young and many use it."""
-    if package.get("signed") or package["confirmed_by"] in ("attestation", "homebrew"):
+    not young and many use it. A signed one must not be new either, unless its project is
+    established (`ownership.young`)."""
+    if package["confirmed_by"] == "homebrew":
         return True
+    if package.get("signed") or package["confirmed_by"] == "attestation":
+        return not _is_new(package, row)
     if package["manager"] == "go":  # its path is an address of the project, no free name
         return bool(package["confirmed_by"])
     if _is_new(package, row):
@@ -278,7 +303,8 @@ def _is_safe(package: Package, row: Candidate) -> bool:
 
 
 def _is_new(package: Package, row: Candidate) -> bool:
-    warning = f"{NEW_PACKAGE} {package['name']} ({package['manager']})"
+    label = NEW_SIGNED if package.get("signed") else NEW_PACKAGE
+    warning = f"{label} {package['name']} ({package['manager']})"
     return warning in str(row.get("quality_notes") or "")
 
 

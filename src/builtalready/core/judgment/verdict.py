@@ -386,10 +386,15 @@ def _is_only_to_verify(
     return bool(point)
 
 
+ONLY_A_PART = "by its description it does only a part of the job: is it made for what you need?"
+
+
 def _open_point(leading: Candidate, today: date) -> str:
     """The first reason why a tool that fits is still to be checked, empty if there is none."""
     if untested := UNTRIED if is_neglected(leading, today) else _untested(leading, today):
         return untested
+    if leading.get("match") == "part":
+        return ONLY_A_PART
     said = unfinished(_own_words(leading))
     if said and not is_established(leading, today):
         return f"the project calls itself {said}, and few people use it yet"

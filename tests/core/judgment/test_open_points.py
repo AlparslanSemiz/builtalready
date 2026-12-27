@@ -86,3 +86,23 @@ def test_a_disputed_exclusion_without_proof_is_an_open_point_too():
 def test_the_judges_own_doubt_about_the_job_counts(why, gap):
     found = open_points.job_gap("extract tables from PDF files into pandas", why)
     assert found.startswith(gap) and bool(found) is bool(gap)
+
+
+def test_lists_do_not_carry_a_barely_used_tool_before_the_standard_one():
+    """since-cutoff (9 stars, 4 lists) stood before griffe (25 million downloads a month)."""
+    dates = {"license": "MIT", "last_push": "2026-12-01"}
+    small = factories.candidate("o/small", stars=9, awesome=4, listed_in=4, **dates)
+    known = factories.candidate("o/known", stars=713, monthly_downloads=25_000_000, **dates)
+    standing = {"o/small": ("fit", 0), "o/known": ("job_proven", 1)}
+    ranked = judged_order.rank_all(
+        [small, known], standing, {"o/small", "o/known"}, date(2026, 12, 17)
+    )
+    assert [tool["name"] for tool in ranked] == ["o/known", "o/small"]
+
+
+def test_a_tool_for_a_part_is_never_a_plain_use():
+    used = {"stars": 5000, "license": "MIT", "last_push": "2026-12-01"}
+    tool = factories.candidate("o/a", match="part", full_readme=True, **used)
+    assert verdict._open_point(tool, date(2026, 12, 17)) == verdict.ONLY_A_PART
+    tool["match"] = "yes"
+    assert verdict._open_point(tool, date(2026, 12, 17)) != verdict.ONLY_A_PART

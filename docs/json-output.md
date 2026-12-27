@@ -96,6 +96,8 @@ Warnings (`warnings`, and in `quality_notes`):
 - `given up by the project`: in its description or at the top of its README
 - `its README warns that a package with its name is not its own`, or says that it is not in the registry: such a package is unconfirmed
 - `unsigned package widget (npm) was first published 12 days ago`
+- `new package widget (npm) was first published 12 days ago`: a signed one, of a project that is itself new or hardly known
+- `its README forbids commercial use of it or of a part`, `its README asks for a commercial license`: read it before you build on the tool
 - `last release 8 years ago`: from 3 years on, if the repository itself is newer
 - `no update for 2 years`
 - `continued at groodt/retrying (pypi: retrying)`: the package of its name was released from here once and names that repository today
@@ -157,8 +159,8 @@ the repository (first 10 candidates). `manager` is the ecosystem: `npm`, `pypi`,
 `nuget`, `maven`, `hex` (Elixir and Erlang), `pub` (Dart and Flutter), or `brew` / `brew --cask` (Homebrew).
 
 `signed` says how strong that is: true if the registry holds a signed origin that names this repository; false if anybody could
-have published the name. `first_published` is the date of the oldest version. An unsigned package less than 90 days old gets a
-warning, and if the repository was already more than 180 days old when it appeared, it is not confirmed. Both fields are missing
+have published the name. `first_published` is the date of the oldest version. A package less than 90 days old gets a
+warning (a signed one only if the project is new or hardly known); if it is unsigned and the repository was already more than 180 days old when it appeared, it is not confirmed. Both fields are missing
 where they say nothing (Go modules, Homebrew) or are not known.
 
 `outdated` (a date) means that the GitHub release is more than a year newer than this package: the project publishes elsewhere now.

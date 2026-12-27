@@ -300,7 +300,7 @@ def test_an_unsigned_package_that_came_long_after_the_repository_is_not_confirme
     assert (package["confirmed_by"], package["signed"]) == (confirmed, is_signed)
     row["packages"] = [package]
     warned = ownership.young(row, today)
-    assert bool(warned) == (first == 5 and not is_signed)
+    assert bool(warned) == (first == 5)  # a signed one too: nobody knows this project
 
 
 @pytest.mark.parametrize(

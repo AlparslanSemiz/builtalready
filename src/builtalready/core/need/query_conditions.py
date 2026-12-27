@@ -74,7 +74,9 @@ FOREIGN_NO = frozenset(
 )  # fmt: skip
 REFUSED = re.compile(
     r"(?<![\w-])(?:without|except(?:\s+for)?|excluding|other\s+than|anything\s+but|apart\s+from|aside\s+from|unlike"
-    r"|besides|avoid(?:s|ing)?"  # "alternative to Notion" and "instead of" need the name to search
+    # "alternative to Notion" and "instead of Notion" need the name to search
+    r"|rather\s+than|minus|besides|avoid(?:s|ing)?"
+    r"|(?:do\s+not|don['\u2019]t)\s+(?:suggest|recommend|want|list|show)"
     r"|(?:must|should|does|may)(?:\s+not|n['\u2019]t)\s+(?:need|require|use|depend\s+on|rely\s+on))\s+"
     r"(?:(?:using|requiring|needing|running|installing|a|an|any|the|our|my|internal|existing|old)\s+){0,4}"
     r"([\w.+#-]+)",
@@ -87,8 +89,14 @@ REFUSED_NAME = re.compile(
     re.IGNORECASE,
 )
 # "log viewer not Acme-internal", without a comma: only what is written as a name
+# "log viewer not acmevault": a plain word stays and is named in the notice; "imports that are not
+# declared" is the job
+VERBS = ("is", "are", "do", "does", "be", "if", "or", "was", "were", "has", "can", "will")
+REFUSED_LAST = re.compile(
+    "".join(rf"(?<!\b{verb})" for verb in VERBS) + r"\s+not\s+([\w.+#-]+)\s*$", re.IGNORECASE
+)
 REFUSED_PROPER = re.compile(
-    r"\b(?i:not|no|never|skip|exclude|ignore)\s+(?i:(?:our|my|the|an?|use|using|internal|called|named)\s+){0,3}"
+    r"\b(?i:not|no|never|skip|exclude|ignore)\s+(?i:(?:our|my|the|an?|use|using|internal|called|named|from|by)\s+){0,3}"
     r"((?=[\w.+#-]*[A-Z]|[\w.]*\w-\w)[\w.+#-]+)"
 )
 NAME_SHAPE = re.compile(r"[A-Z0-9]|\w[-.]\w")
@@ -99,7 +107,7 @@ REFUSED_PHRASE = re.compile(
     r"(?=\s*(?:[,;.]|$))",
     re.IGNORECASE,
 )
-REFUSING = (REFUSED, REFUSED_NAME, REFUSED_PROPER)
+REFUSING = (REFUSED, REFUSED_NAME, REFUSED_LAST, REFUSED_PROPER)
 EXCLUDED_NAME = re.compile(
     r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,
@@ -177,11 +185,17 @@ def is_conditional(text: str) -> bool:
     return False
 
 
+REFUSING_CLAUSE = re.compile(r"(?:but\s+)?not?\s+(?!(?:only|just|necessarily|matter)\b)\w", re.I)
+
+
 def stated(text: str) -> list[str]:
     """The conditions as the need words them, each from its first word to the end of its clause:
     "with progress bar". Empty if none is recognized, also in another language."""
     found: list[str] = []
-    for clause in re.split(r"[,;]\s*", text):
+    for number, clause in enumerate(re.split(r"[,;]\s*", text)):
+        if number and REFUSING_CLAUSE.match(clause):  # ", not a cloud service"
+            found.append(" ".join(clause.split()[:PHRASE]))
+            continue
         places = [match.start() for rule in (STATED, DEMANDED) if (match := rule.search(clause))]
         if places:
             found.append(" ".join(clause[min(places) :].split()[:PHRASE]))

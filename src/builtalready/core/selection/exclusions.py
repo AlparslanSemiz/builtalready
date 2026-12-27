@@ -63,13 +63,27 @@ def warnings(candidate: Candidate, names: frozenset[str]) -> list[str]:
             found.append(f"it is what you exclude: {name}")
         elif read.get(name) == "needed":
             found.append(f"its README asks for what you exclude: {name} (maybe for one way only)")
-        elif read.get(name) == "optional":
+        elif read.get(name) == "optional" or _follows(
+            name, topics, description, candidate.get("fork_of")
+        ):
             continue
         elif name in topics:
             found.append(f"its topics name what you exclude: {name} (it may be optional)")
         elif _is_named(description, name):
             found.append(f"its description names what you exclude: {name} (it may be optional)")
     return found
+
+
+def _follows(name: str, topics: set[str], description: str, parent: str | None) -> bool:
+    """Is it the fork or the successor of the excluded tool (hello-pangea/dnd)? Then it names what
+    it replaces, not what it needs."""
+    if parent and parent.rsplit("/", 1)[-1].lower() == name:
+        return True
+    if name in topics and topics & {"fork", "forked"}:
+        return True
+    heir = r"\b(?:fork|successor|replacement|alternative)\s+(?:of|to|for)"
+    said = rf"{heir}\s+(?:\S+\s+)?{re.escape(name)}\b"
+    return re.search(said, description, re.IGNORECASE) is not None
 
 
 def counts_against(candidate: Candidate, names: frozenset[str]) -> bool:

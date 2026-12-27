@@ -27,6 +27,7 @@ EvidenceSource = Literal[
     "github",
     "compose file",
     "package registry",
+    "its manifest",
 ]
 PackageProof = Literal["manifest", "readme", "established", "homebrew", "attestation"]
 ImageProof = Literal["owner"]

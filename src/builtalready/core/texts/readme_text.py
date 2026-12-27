@@ -111,15 +111,32 @@ NO_COMMERCE = re.compile(
     r"|\bnot\s+(?:be\s+)?(?:for|used\s+for|permit(?:ted)?\s+for|allowed\s+for)\s+commercial\s+(?:use|purposes)"
     r"|\bcommercial\s+use\s+(?:is\s+)?(?:not\s+(?:permitted|allowed)|prohibited|forbidden)"
     r"|\b(?:free|licensed|only)\s+for\s+non-?commercial\b"
+    r"|\bcc[ -]by[ -]nc\b"  # BirdNET: the code is MIT, some of its models are not
     r"|\bnon-?commercial\s+(?:use\s+only|licen[cs]e)\b",
     re.IGNORECASE,
 )
 
 
+# a product with a license key, such as unioffice
+SOLD = re.compile(
+    r"\bis\s+a\s+commercial\s+(?:product|library|software)\b"
+    r"|\brequires?\s+an?\s+(?:paid\s+|commercial\s+|valid\s+)*licen[cs]e\s+(?:code|key)\b"
+    r"|\bend[- ]user\s+licen[cs]e\s+agreement\b",
+    re.IGNORECASE,
+)
+
+
+def is_sold(readme: str) -> bool:
+    """Does the README call the project a commercial product or ask for a license key?"""
+    return SOLD.search(" ".join(readme.split())) is not None
+
+
 def restricts_commerce(readme: str) -> bool:
     """Does the README forbid commercial use, of all or of a part? GitHub's license field is that
     of the wrapper (snaphu-py: Apache-2.0 around code with such terms)."""
-    plain = " ".join(re.sub(r"(?m)^\s*>|[*_`]", " ", readme).split())
+    # a row of a table speaks of the things it lists
+    own = re.sub(r"(?m)^\s*\|.*$", " ", readme)
+    plain = " ".join(re.sub(r"(?m)^\s*>|[*_`]", " ", own).split())
     return NO_COMMERCE.search(plain) is not None
 
 

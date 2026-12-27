@@ -91,3 +91,14 @@ def test_one_of_several_backends_does_not_push_a_tool_back():
     row = candidate("pubkey/rxdb", topics=["couchdb", "firebase", "postgres", "sqlite"])
     names = frozenset({"firebase"})
     assert exclusions.warnings(row, names) and not exclusions.counts_against(row, names)
+
+
+def test_the_fork_of_the_excluded_tool_is_no_offender():
+    """hello-pangea/dnd names react-beautiful-dnd in its topics because it replaces it."""
+    names = frozenset({"react-beautiful-dnd"})
+    fork = candidate("hello-pangea/dnd", topics=["forked", "react-beautiful-dnd"])
+    assert exclusions.warnings(fork, names) == []
+    user = candidate("o/board", topics=["react-beautiful-dnd"])
+    assert exclusions.warnings(user, names)
+    heir = candidate("o/x", description="Drop-in replacement for react-beautiful-dnd")
+    assert exclusions.warnings(heir, names) == []

@@ -202,6 +202,8 @@ def proven(
             states[i] = github_facts.language_state(entry["value"], data["language"])
         elif from_dates := github_facts.maintenance_state(entry, candidate, today):
             states[i] = from_dates
+        elif from_runtime := github_facts.runtime_state(entry, candidate):
+            states[i] = from_runtime
         elif from_registry := github_facts.dependencies_state(entry, candidate):
             states[i] = from_registry
         elif entry["kind"] == "must" and (

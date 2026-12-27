@@ -5,6 +5,8 @@
 Please report vulnerabilities privately through GitHub ("Security" tab, "Report a vulnerability"), not in a public issue.
 Only the latest version gets fixes. Known problems of earlier versions:
 
+- **before 0.38.0:** a signed package got an install command even if it was hours old and nobody used it. A signature proves which
+  repository built a package, not that the repository is honest.
 - **before 0.37.0:** a name that the need excludes was left out of the searches only after a comma or "but" and only with `--no-model`.
   "log viewer not Acme-internal" and "other than AcmeVault" still sent it to GitHub, Hacker News and the package registries.
 - **before 0.36.0:** with `--no-model`, a name that the need excludes ("not Acme-internal") was shown as excluded but still sent to
@@ -36,21 +38,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.37.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.37.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.37.0-py3-none-any.whl
+gh release download v0.38.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.38.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.38.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.38.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.38.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.37.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.37.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.37.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.38.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.38.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.38.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.38.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.37.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.38.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -70,7 +72,8 @@ project can confirm its own package. An unsigned package that was first publishe
 warning, and none is confirmed if the repository was then already more than 180 days old. How strong the proof is depends on
 `signed` and `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
-that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package, one
+that is still free. So a command to copy (`start_here.install`, `builtalready check`) is only shown for a signed package (if it is
+less than 90 days old, only if the project is older and has 100 stars, or has 20,000 downloads a month: a hostile repository can sign too), one
 that Homebrew checked, or an unsigned one that is not new and that itself has many users (at least 10,000 downloads a month or 100,000 in total, and 20 dependent repositories; such numbers can be
 made, so read the name before you run the command). A Go module needs no such count: its path is the repository itself. If the README warns of copies or says that the
 project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
