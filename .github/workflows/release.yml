@@ -59,7 +59,7 @@ jobs:
         run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv build --out-dir dist --build-constraints .github/build-constraints.txt --require-hashes
       - name: The dependency versions that the checks ran with
-        run: uv export --locked --no-dev --no-emit-project --extra mcp --no-hashes -q -o constraints.txt
+        run: uv export --locked --no-dev --no-emit-project --all-extras --no-hashes -q -o constraints.txt
       - name: The changelog section of this version
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md

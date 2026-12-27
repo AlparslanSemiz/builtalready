@@ -202,3 +202,12 @@ def test_a_skill_with_windows_line_ends_is_unchanged(tmp_path, capsys):
     skill.write_bytes(text)
     assert _run(tmp_path, capsys).count(": unchanged") == 2
     assert skill.read_bytes() == text
+
+
+def test_the_matcher_of_a_hook_is_written_too(tmp_path, capsys):
+    _run(tmp_path, capsys)
+    group = json.loads((tmp_path / init.SETTINGS).read_text())["hooks"]["SubagentStart"][0]
+    assert "Explore" in group["matcher"]
+    printed = group["hooks"][0]["command"].removeprefix("echo '").removesuffix("'")
+    text = json.loads(printed)["hookSpecificOutput"]["additionalContext"]
+    assert _session() == f"echo '{text}'"  # the same words for the main agent and its subagents

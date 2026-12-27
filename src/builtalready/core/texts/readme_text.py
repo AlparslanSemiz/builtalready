@@ -42,6 +42,8 @@ def _plain(text: str, code: bool) -> str:
     fence = "" if code else r"```[^`]{0,2000}```|"
     text = re.sub(rf"{fence}<[^<>]{{0,500}}>|{image}", " ", text)
     text = re.sub(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}\)", r"\1", text)
+    # `[//]: # (text)` and link targets: GitHub does not show them
+    text = re.sub(r"(?m)^ {0,3}\[[^\[\]\n]{1,300}\]:[^\n]*$", " ", text)
     return re.sub(r"[#*_`>|!]", " ", text)
 
 

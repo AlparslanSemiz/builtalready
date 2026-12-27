@@ -98,15 +98,19 @@ IS = check(1, "met", "a markdown linter")
 LINT = check(2, "met", "a markdown linter")
 
 
+def _line(judge):
+    return " · ".join(summary.summary_lines(judge))
+
+
 def test_use_needs_the_job_and_every_stated_must_proven():
     s = _result([candidate("o/a", TEXT), candidate("o/b", "other thing entirely")])
     h = _apply(s, [("o/a", [IS, LINT]), ("o/b", [])])
     assert h["verdict"] == "use" and s["candidates"][0]["name"] == "o/a"
     assert h["details"]["verify"] == ["not: Node.js"]  # an open exclusion is left to check
     assert h["labels"] == {"o/a": "fit", "o/b": "unknown"}
-    assert summary.summary_line(h).startswith(
-        "Verdict: USE, 1 exclusion NOT PROVEN (1 candidate(s) proven"
-    )
+    lines = summary.summary_lines(h)
+    assert lines[0] == "Verdict: USE o/a"  # the answer first, then what is left to check
+    assert lines[1] == "- check yourself, its text does not say: not: Node.js"
 
 
 def test_verify_names_the_candidate_and_unknown_stated_musts():
@@ -124,7 +128,7 @@ def test_verify_names_the_candidate_and_unknown_stated_musts():
         "exclusions_unknown": ["not: Node.js"],
         "full_readme": False,
     }
-    assert "CANDIDATE FOUND, VERIFY: o/a: lint markdown" in summary.summary_line(h)
+    assert "CANDIDATE FOUND, VERIFY: o/a: lint markdown" in _line(h)
     violation = [IS, LINT, check(4, "violated", "linter cli for Node.js")]  # stated violated
     node = candidate("o/a", TEXT + " for Node.js")
     assert _apply(_result([node]), [("o/a", violation)])["verdict"] != "use"
@@ -139,7 +143,7 @@ def test_no_strong_candidate_with_sound_coverage_gives_useful_counts():
     k = h["coverage"]
     counts = (k["judged"], k["unproven"], len(k["unproven_names"]), k["not_judged"])
     assert counts == (25, 25, 5, 12)
-    assert "NO STRONG CANDIDATE (judged 25, unproven 25: " in summary.summary_line(h)
+    assert "NO STRONG CANDIDATE (judged 25, unproven 25: " in _line(h)
 
 
 def test_no_strong_candidate_counts_unproven_and_eliminated_apart():
@@ -151,7 +155,7 @@ def test_no_strong_candidate_counts_unproven_and_eliminated_apart():
     h = _apply(s, [("o/e1", violation), ("o/e2", violation), ("o/b", [])])
     assert h["verdict"] == "no-strong-candidate"
     assert (h["coverage"]["unproven"], h["coverage"]["unproven_names"]) == (1, ["o/b"])
-    line = summary.summary_line(h)
+    line = _line(h)
     assert "(judged 3, unproven 1: o/b; eliminated 2; not judged 0)" in line
 
 
@@ -200,11 +204,11 @@ def test_eliminated_go_last_with_counts_and_over_budget_searches():
     assert [a["name"] for a in s["candidates"]] == ["o/b", "o/node"]
     assert h["counts"] == {"partial": 1, "eliminated": 1}
     assert s["candidates"][1]["judge"] == "eliminated: w"
-    row = summary.summary_line(h | {"over_budget": 4})
+    row = _line(h | {"over_budget": 4})
     assert row.startswith("Verdict: TAKE A PART OR FORK") and "\n" not in row
     assert "eliminated 1" in row
-    assert "searches over budget 4" in row and "over budget" not in summary.summary_line(h)
-    assert summary.summary_line({"verdict": None, "reason": "x"}) == "Verdict: none (x)"
+    assert "searches over budget 4" in row and "over budget" not in _line(h)
+    assert _line({"verdict": None, "reason": "x"}) == "Verdict: none (x)"
 
 
 def test_verify_line_says_when_the_full_readme_has_no_proof_either():
@@ -231,12 +235,13 @@ def test_verify_line_says_when_the_full_readme_has_no_proof_either():
             "unknown": ["Matrix"],
             "violated": [],
             "verify": ["Matrix"],
+            "exclusions_unknown": [],
             "full_readme": False,
         },
     }
-    assert "full README" not in summary.summary_line(h)
+    assert "full README" not in _line(h)
     h["details"]["full_readme"] = True
-    assert "o/x: Matrix (no proof in the full README)" in summary.summary_line(h)
+    assert "o/x: Matrix (no proof in the full README)" in _line(h)
 
 
 def test_use_line_says_when_nothing_is_known_about_an_exclusion():
@@ -244,21 +249,15 @@ def test_use_line_says_when_nothing_is_known_about_an_exclusion():
     s = _result([candidate("o/a", TEXT)])
     h = _apply(s, [("o/a", [IS, LINT])])
     assert h["verdict"] == "use"
-    line = summary.summary_line(h)
+    lines = summary.summary_lines(h)
+    assert "- check yourself, its text does not say: not: Node.js" in lines
     assert (
-        "every stated requirement, 1 of them with an exclusion open, 1 of them without proof of"
-        in line
-    )
-    assert "that the first one's text does not mention" in line
-    assert line.count("check yourself: not: Node.js)") == 1 and "every stated condition" not in line
-    h["details"]["exclusions_unknown"] = ["requires Java", "browser-based server"]
-    assert (
-        "exclusions that the first one's text does not mention, check yourself: requires Java, "
-        in (summary.summary_line(h))
-    )
+        "1 candidate proven for the job and every requirement, 1 with an exclusion open, "
+        "1 without proof of what was assumed"
+    ) in lines
     # a later fitting candidate may have an open exclusion too: the line says so
     h["details"]["exclusions_unknown"] = []
-    assert "stated requirement, 1 of them with an exclusion open," in summary.summary_line(h)
+    assert "1 with an exclusion open" in _line(h) and "check yourself" not in _line(h)
 
 
 def _tool(name, stars, **fields):
@@ -360,7 +359,7 @@ def test_use_becomes_verify_when_only_neglected_tools_fit():
     )
     assert judge["verdict"] == "verify" and judge["details"]["candidate"] == "o/famous"
     assert judge["details"]["fit_but_neglected"] == ["o/unused"]
-    line = summary.summary_line(judge)
+    line = _line(judge)
     assert "VERIFY: o/famous: S3; proven for everything but neglected or unused: o/unused" in line
 
 
@@ -401,7 +400,7 @@ def test_the_verdict_says_what_was_only_assumed_and_names_the_tool_with_every_po
     assert (judge["fit_with_open_assumption"], judge["all_proven"]) == (1, ["o/whole"])
     assert "assumed, not proven: " in rows[0]["judge"] and "open" not in rows[1]["judge"]
     if judge["details"]["candidate"] == "o/known":
-        assert "every point proven: o/whole" in summary.summary_line(judge)
+        assert "Every stated condition proven: o/whole" in _line(judge)
 
 
 @pytest.mark.parametrize(

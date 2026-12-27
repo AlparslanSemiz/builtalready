@@ -8,7 +8,7 @@ The plugin and the skill call the `builtalready` command. Install it, and build 
 them many good tools cannot be found, and the result says so in `hints`.
 
 ```sh
-uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.23.0"
+uv tool install "git+https://github.com/AlparslanSemiz/builtalready@v0.24.0"
 builtalready setup
 ```
 
@@ -22,16 +22,19 @@ on a busy machine it takes longer.
 /plugin install builtalready@builtalready
 ```
 
-It brings the skill and three hooks:
+It brings the skill and four hooks:
 
 - **At the start of a session** it reminds the agent of the skill. Without that, an agent often forgets to search in small
   tasks (numbers below).
+- **At the start of a subagent** that can write code it gives the same reminder; whether that makes subagents search more is not
+  measured yet.
 - **At the end of a turn** (and of a subagent's) that searched and noted no choice, it asks for `builtalready chose`, once
   per search; a subagent only about searches that its own tool calls contain; a session never about another session's. It
   covers searches by the command line and the MCP server in Claude Code.
 
-The reminder at the start is a fixed text. The other two call the installed `builtalready` command; without it, or with the
-history switched off, they do nothing.
+The reminders at the start are a fixed text. The other two call the installed `builtalready` command; without it, or with the
+history switched off, they do nothing. On Windows they need Git Bash, which Claude Code then uses by itself: PowerShell cannot
+read these two commands.
 
 ## Other agents: the skill
 
@@ -75,7 +78,7 @@ For Claude Desktop and some editors. Install the extra `mcp` and register the co
 `builtalready mcp`:
 
 ```sh
-uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.23.0"
+uv tool install --force "builtalready[mcp] @ git+https://github.com/AlparslanSemiz/builtalready@v0.24.0"
 claude mcp add builtalready -- builtalready mcp
 ```
 

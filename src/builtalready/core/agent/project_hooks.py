@@ -57,14 +57,17 @@ def _remove(groups: list[dict[str, Any]], copies: list[Place]) -> int:
     return removed
 
 
-def _merge_handler(groups: list[dict[str, Any]], event: str, handler: dict[str, Any]) -> list[str]:
+def _merge_handler(
+    groups: list[dict[str, Any]], event: str, handler: dict[str, Any], group_keys: dict[str, Any]
+) -> list[str]:
     """Make our `handler` stand once in `groups` (changed in place); what changed. Kept: the first
     hook with its exact text (also its timeout); else the first earlier text, replaced by ours.
-    Further copies go (`_remove`). Nothing there: it is added."""
+    Further copies go (`_remove`). Nothing there: it is added in a group
+    with `group_keys` (the matcher)."""
     command = handler["command"]
     places = _places(groups, {command, *EARLIER.get(event, ())})
     if not places:
-        groups.append({"hooks": [copy.deepcopy(handler)]})
+        groups.append({**group_keys, "hooks": [copy.deepcopy(handler)]})
         return [f"added the {event} hook"]
     current = [(group, i) for group, i in places if group["hooks"][i]["command"] == command]
     keep = (current or places)[0]
@@ -90,6 +93,8 @@ def merge(settings: object, ours: dict[str, Any]) -> tuple[dict[str, Any], list[
     changes = []
     for event, our_groups in ours.items():
         groups = _groups(hooks, event)
-        for handler in (handler for group in our_groups for handler in group["hooks"]):
-            changes += _merge_handler(groups, event, handler)
+        for group in our_groups:
+            group_keys = {key: value for key, value in group.items() if key != "hooks"}
+            for handler in group["hooks"]:
+                changes += _merge_handler(groups, event, handler, group_keys)
     return result, changes

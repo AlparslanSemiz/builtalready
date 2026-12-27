@@ -9,6 +9,7 @@ Only the latest version gets fixes. Known problems of earlier versions:
   project.
 - **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
   copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
+- **before 0.24.0:** the project's own manifest confirmed such a copy even if the README warned against it.
 - **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
@@ -35,7 +36,8 @@ To hold one reviewed version of both, clone its tag and add that folder: `/plugi
 A candidate is not checked for malware. "Confirmed" means that the repository and the package belong together; a hostile
 project can confirm its own package. How strong the proof is depends on `confirmed_by`: `attestation` is a signed origin; `manifest`
 and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
-that is still free. A README that speaks of copies proves none, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
+that is still free. If the README warns of copies or says that the
+project is not in a registry, only a signed origin counts there, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 ## For companies
 

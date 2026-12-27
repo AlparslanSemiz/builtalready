@@ -6,9 +6,10 @@ import re
 from builtalready.core.judgment import evidence
 from builtalready.core.judgment.evidence import States
 from builtalready.core.need.spec_rules import Condition, shown
-from builtalready.core.output_types import Evidence
+from builtalready.core.output_types import Evidence, EvidenceSource
 
-COMPOSE = "compose file"
+COMPOSE: EvidenceSource = "compose file"
+BLOCK = re.compile(r"```[^\n`]*\n([^`]{1,20000})```")
 IMAGE = re.compile(r"^[ \t-]{0,40}image:[ \t]{0,20}[\"']?([^\s\"'#]{1,300})", re.MULTILINE)
 WORD = re.compile(r"[a-z][a-z0-9]+")
 SHORT_NAMES = {"postgresql": "postgres", "mongodb": "mongo", "elastic": "elasticsearch"}
@@ -30,6 +31,16 @@ def image_of(exclusion: str, compose_files: list[str]) -> str:
     return ""
 
 
+def place(source: EvidenceSource) -> str:
+    """How a verdict calls the place where a service is started."""
+    return "its compose file" if source == COMPOSE else "the compose example in its README"
+
+
+def compose_examples(readme: str) -> list[str]:
+    """The compose files that stand in a README as code blocks."""
+    return [block for block in BLOCK.findall(readme) if re.search(r"(?m)^services:", block)]
+
+
 def open_exclusions(conditions: list[Condition], states: States) -> list[int]:
     """The stated exclusions that no text settles."""
     return [
@@ -41,7 +52,10 @@ def open_exclusions(conditions: list[Condition], states: States) -> list[int]:
 
 
 def suspect(
-    conditions: list[Condition], states: States, compose_files: list[str]
+    conditions: list[Condition],
+    states: States,
+    compose_files: list[str],
+    source: EvidenceSource = COMPOSE,
 ) -> list[Evidence]:
     """Turn each open exclusion that a compose file starts into `evidence.SUSPECT` (in `states`):
     the service can be optional, so it does not eliminate. Returns the proofs."""
@@ -55,7 +69,7 @@ def suspect(
                     "kind": "must_not",
                     "state": "suspect",
                     "quote": f"image: {image}"[:240],
-                    "source": COMPOSE,
+                    "source": source,
                 }
             )
     return found

@@ -92,7 +92,7 @@ def _npm_row(package, downloads):
 @pytest.mark.parametrize(
     ("package", "shown"),
     [
-        ("stranger-tool", "?/month · 0 dependents"),
+        ("stranger-tool", "0 dependents"),
         ("tool", "3,000,000/month · 0 dependents (downloads counted for npm tool)"),
     ],
 )
@@ -265,4 +265,6 @@ def test_a_warning_anywhere_leaves_only_strong_proof(monkeypatch):
     assert confirmed("UNVERIFIED_METADATA", {}) == []
     assert confirmed("PYPI_PUBLISH_ATTESTATION", {}) == ["readme"]
     manifest = {"pyproject.toml": '[project]\nname = "widget"\n'}
+    assert confirmed("UNVERIFIED_METADATA", manifest) == []
+    readme = "`pip install widget`"
     assert confirmed("UNVERIFIED_METADATA", manifest) == ["manifest"]

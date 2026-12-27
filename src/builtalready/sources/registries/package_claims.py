@@ -118,7 +118,13 @@ def _claim(
     )
     if "outdated" in package:
         return package, record
-    if not package["confirmed_by"]:
+    if package["confirmed_by"] == "attestation":
+        return package, record
+    readme = reads.attempt(functools.partial(readme_of, candidate["name"]), "")
+    if denials.warns_of_copies(readme, system):
+        package["confirmed_by"] = None
+        candidate["copy_warning"] = True
+    elif not package["confirmed_by"]:
         proven = functools.partial(_in_workspace, candidate["name"], package)
         package["confirmed_by"] = "manifest" if reads.attempt(proven, False) else None
     return package, record
@@ -129,8 +135,6 @@ def _is_named_in_readme(repo: str, package: str, reads: Reads) -> bool:
     if not package.startswith("@"):
         return False
     readme = reads.attempt(functools.partial(readme_of, repo), "")
-    if denials.warns_of_copies(readme):
-        return False
     places = re.finditer(rf"(?<![\w/@.-]){re.escape(package)}(?![\w/-])", readme)
     return any(not denials.is_denied(readme, *place.span()) for place in places)
 

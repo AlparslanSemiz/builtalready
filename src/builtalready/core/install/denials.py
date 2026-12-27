@@ -2,8 +2,9 @@
 
 "Do not use `pip install widget`, it copies us" names a package too, and whoever published the copy
 points it back at the repository. So a name in such a sentence is no statement of the project
-(`is_denied`). No list of phrases knows every wording, so a README that speaks of copies at all
-(`warns_of_copies`) proves no package alone: then only a manifest or a signed origin does."""
+(`is_denied`). No list of phrases knows every wording, so a README that speaks of copies anywhere
+(`warns_of_copies`) leaves only a signed origin as proof: the manifest names the package too, and a
+copy needs no more than a name that is free."""
 
 import re
 
@@ -20,25 +21,69 @@ FOREIGN = re.compile(
     r"|(?:different|another|other|someone\s+else['\u2019]?s?)\s+(?:project|package|author))\b",
     re.IGNORECASE,
 )
-REGISTRY = r"(?:pypi|npm|crates\.io|rubygems|nuget|packagist|maven(?:\s+central)?|hex|pub\.dev)"
-COPIES = re.compile(
-    r"\b(?:(?:is|are)(?:\s+not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
-    rf"|(?:yet\s+)?(?:(?:published|available|released)\s+)?(?:on|to|in)\s+(?:the\s+)?{REGISTRY})"
-    r"|(?:fake|malicious|counterfeit|copycat|unofficial|impostor|imposter)\s+(?:\w+\s+)?(?:packages?|cop(?:y|ies))"
-    r"|stranger['\u2019]?s?\s+(?:copy|package)|typo-?squat\w*|impersonat\w*"
-    rf"|(?:package|name|project)\s+(?:called\s+\S+\s+)?on\s+{REGISTRY}\s+(?:is|belongs)\s+(?:not|to\s+some|unrelated|a\s+different|another)"
-    r"|not\s+affiliated\s+with\s+(?:this|the\s+\S+)\s+(?:package|project))",
+# how a sentence names a registry
+REGISTRIES = {
+    "pypi": r"pypi|pip\s+(?:install|package)|python\s+package\s+index",
+    "npm": r"npm(?:js)?",
+    "cargo": r"crates\.io|cargo",
+    "rubygems": r"rubygems|gem\s+install",
+    "nuget": r"nuget",
+    "packagist": r"packagist",
+    "maven": r"maven(?:\s+central)?",
+    "hex": r"hex\.pm",
+    "pub": r"pub\.dev",
+}
+ANY_REGISTRY = rf"\b(?:{'|'.join(REGISTRIES.values())})\b"
+# somebody else's package; "an unofficial client" and "not affiliated with X" speak of the project
+STRANGE = re.compile(
+    r"\b(?:(?:not|n['\u2019]t)\s+(?:ours\b|our\s+(?:package|project)\b"
+    r"|(?:\w+\s+)?(?:maintained|published|owned|made|uploaded|released|controlled)\s+by\s+(?:us|me|the\s+(?:authors?|maintainers?))\b"
+    r"|related\s+to\s+(?:us|this\s+(?:project|repo\w*))\b)|nothing\s+to\s+do\s+with\s+(?:us|this\s+(?:project|repo\w*))\b"
+    r"|squatt(?:ed|er|ers)\b|counterfeit\b|copycats?\b|scam\b|fake\s+(?:\w+\s+)?(?:packages?|cop(?:y|ies))\b"
+    # a security tool speaks of these too
+    r"|(?:beware\b|careful\b|caution:|warning:|attention:).{0,80}?\b(?:malicious|typo-?squat|impersonat|impost[eo]r)\w*"
+    r"|stranger['\u2019]?s?\s+(?:copy|package)\b"
+    r"|is\s+(?:unrelated|malware|malicious|fake|(?:a\s+)?hijacked|someone\s+else['\u2019]?s|somebody\s+else['\u2019]?s"
+    r"|an?\s+(?:different|unrelated)\s+(?:project|package))\b"
+    r"|belongs?\s+to\s+(?:some(?:one|body)\s+else|an?(?:other)?\s+(?:different\s+|unrelated\s+)?(?:project|person|author)))",
     re.IGNORECASE,
 )
+# "not on PyPI yet", "we do not publish to npm", "there is no official PyPI package"
+UNPUBLISHED = re.compile(
+    rf"(?:\b(?:not|never|no\s+longer|cannot\s+be)|n['\u2019]t)\s+(?:(?:yet|currently|be|been|officially|be\s+found|any\s+\w+)\s+)*"
+    rf"(?:(?:publish\w*|availab\w*|releas\w*|distribut\w*|host\w*)\s+(?:\w+\s+){{0,3}})?(?:on|to|in|via|through)\s+(?:the\s+)?{ANY_REGISTRY}(?!\s+as\b)"
+    rf"|\bno\s+(?:official\s+)?{ANY_REGISTRY}\s+(?:package|release)|\bno\s+(?:official\s+)?(?:package|release)\s+(?:yet\s+)?on\s+{ANY_REGISTRY}",
+    re.IGNORECASE,
+)
+PACKAGE = re.compile(rf"\bpackages?\b|\bcop(?:y|ies)\b|{ANY_REGISTRY}", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?][)*_\"'`]*(?=\s)|\n\s*(?:\n|[-*+#|>]|\d+\.|```|~~~)")
 SPAN = 400  # characters of a sentence on each side
 FENCE = re.compile(r"\s*(?:```|~~~)[^\n]*\n?")
 
 
-def warns_of_copies(readme: str) -> bool:
-    """Tell whether the README says that a package of this name is somebody else's, or that it is
-    not published in a registry."""
-    return COPIES.search(readme) is not None
+def warns_of_copies(readme: str, manager: str) -> bool:
+    """Tell whether the README says that a package in the registry of `manager` is somebody else's
+    or that the project has none there. A sentence that names no registry speaks of all."""
+    return any(
+        re.search(rf"\b(?:{REGISTRIES.get(manager, manager)})\b", said, re.IGNORECASE)
+        or not re.search(ANY_REGISTRY, said, re.IGNORECASE)
+        for said in _warnings(readme)
+    )
+
+
+def _warnings(readme: str) -> list[str]:
+    """The sentences that speak of a stranger's package or of none, each with the sentence before
+    it if it names no package itself ("There is a package on PyPI. It is not ours.")."""
+    found, before = [], ""
+    for sentence in SENTENCE_END.split(readme):
+        if UNPUBLISHED.search(sentence):
+            found.append(sentence)
+        elif STRANGE.search(sentence):
+            said = sentence if PACKAGE.search(sentence) else f"{before} {sentence}"
+            if PACKAGE.search(said):
+                found.append(said)
+        before = sentence or before
+    return found
 
 
 def is_denied(readme: str, start: int, end: int) -> bool:

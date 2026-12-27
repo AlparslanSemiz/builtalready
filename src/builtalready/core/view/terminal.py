@@ -256,6 +256,12 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]
 
 
+UNCONFIRMED = (
+    "NOT confirmed: no proof found that this package belongs to the repository (often its registry "
+    "page just names none); compare it with the project's own install instructions."
+)
+
+
 def view(result: Result, attributions: list[str], screen: Screen, everything: bool = False) -> str:
     """Return the list (first `FIRST_ROWS` candidates, all with `everything`). An incomplete result
     says so in the first and, because the first may have scrolled away, in the last line."""
@@ -270,6 +276,8 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     )
     rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
     rows += _below(result, len(candidates), screen.width)
+    if any("NOT confirmed" in name for row in candidates for name in ownership.names(row)):
+        rows += _wrap(UNCONFIRMED, screen.width)
     unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)
     for line in [*([UNKNOWN] if unknown else []), *attributions]:
         rows += _wrap(sanitize(line), screen.width)

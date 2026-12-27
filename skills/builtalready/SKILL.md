@@ -9,7 +9,7 @@ description: Find existing open-source tools and libraries before writing code. 
 builtalready "<need>" --json
 ```
 
-Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.23.0 builtalready "<need>" --json`
+Not installed? `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.24.0 builtalready "<need>" --json`
 
 The JSON is short (the first 10 candidates): read all of it, do not pipe it through `head`, `grep` or `jq`. Run one plain
 command per need, without loops or variables; several commands can run at the same time.
@@ -45,7 +45,7 @@ project names or secrets.
   `--job "<job>" --must "<condition>" --must-not "<exclusion>"`. Allow the command 10 minutes, or run it in the
   background.
 - **Exit code 3** means that something failed; `incomplete_reasons` says what, and the candidates are still worth reading.
-  Only the web search is missing, and `judge` has a verdict: use the verdict; a tool that only the web knows may be missing.
+  If only the web search failed and `judge` has a verdict, use the verdict; a tool that only the web knows may be missing.
 - **Exit code 3 and "model unavailable" with "usage limit reached":** no model is free and the result is weak. Translate the need into
   2-5 English search words, ask two or three different ways with `--no-model`, check the READMEs yourself, and repeat
   important searches with `--deep` later.
@@ -74,6 +74,9 @@ In a deep result a condition that starts with `not: ` is an exclusion: `met` mea
 means that nothing on the repository's side names it; look at the project's own install instructions first. Scan such a
 package, and any that hardly anybody uses, before you install it (4 seconds, nothing is run):
 `uvx guarddog <pypi|npm|go|crates|rubygems> scan <name>`.
+
+`manifest` and `readme` mean that repository and package name each other. That is no signature: before a first install of a
+little-known package look who published it and since when.
 
 **builtalready itself is not on PyPI or npm yet**: a package of that name there is not this tool.
 

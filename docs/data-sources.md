@@ -9,7 +9,7 @@ builtalready reads public interfaces without keys and respects their limits. It 
 | npm, crates.io | packages | public APIs |
 | Homebrew | formulae, casks, install counts | BSD-2-Clause |
 | OSSInsight dump on Hugging Face (frozen on 22 October 2026) | both local catalogs | ODC-BY: "OSSInsight (PingCAP)" |
-| ClickHouse public data set | fresh catalog | GitHub metadata, demo service |
+| ClickHouse public data set | fresh catalog | GitHub metadata; a demo service that names no license for the data |
 | Curated lists (awesome and others) | hub index | per list, see `src/builtalready/data/hubs.toml` |
 | awesome.ecosyste.ms, packages.ecosyste.ms | choice of lists, package metrics | CC BY-SA 4.0 |
 | Stack Exchange (Software Recommendations) | questions and recommended tools | CC BY-SA 4.0 |

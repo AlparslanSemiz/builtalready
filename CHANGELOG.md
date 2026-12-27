@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-27
+
+In short: what you exclude counts in the order, a deep search starts with the tool to take and what to check, and a README that
+warns against a copy blocks every unsigned proof.
+
+### Security
+- If the README warns against a copy of its package or says that the project is not in a registry, only a signed origin confirms a
+  package there. Its own manifest no longer does, more wordings are recognized, and the row carries a warning.
+- Text that GitHub does not show (`[//]: # (…)`, link definitions) proves no condition.
+- `constraints.txt` names the dependencies of all extras.
+
+### Changed
+- A quick search puts a tool whose topics or description name what you exclude ("must not require Redis") behind the others that do
+  the job, and the JSON says in `hints` that nobody checked the conditions.
+- The verdict of a deep search starts with the tool to take and what to check about it. Tools with every stated condition proven are
+  named even if something that the model only assumed is open.
+- The table shows "does the job" as its second column; unknown numbers are left out of the usage; a line explains "NOT confirmed".
+- A deep search also looks at the compose example in a README for services that you exclude, if the project has no compose file.
+- `dependents` of a NuGet package counts packages; the number of repositories was nearly always 0.
+- The README is shorter; search by meaning moved to docs/configuration.md.
+- `chose` says so if the tool was not among the first results of your recent searches.
+- The Claude Code plugin reminds subagents too, except those that only read (Explore, Plan).
+
 ## [0.23.0] - 2026-12-27
 
 In short: a README that speaks of copies proves no package by its text alone, "use" needs people who use the tool, and tools in
@@ -976,7 +999,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...v0.21.0

@@ -432,11 +432,19 @@ def test_the_main_one_of_several_packages_is_named_unconfirmed():
         "## Fake packages\n\n`pip install widget`",
         "This is not published on npm yet.",
         "The package on PyPI is unrelated.",
-        "Beware of typosquatting.",
+        "Beware of typosquatting packages.",
+        "Someone squatted our name on PyPI.",
+        "Warning: the pip package is a scam.",
+        "We do not publish to PyPI.",
+        "The PyPI package is not maintained by us.",
+        "There is no official PyPI package.",
+        "builtalready is not on PyPI yet: a package with this name there is not ours.",
+        "The npm package has nothing to do with this project.",
+        "It isn't available on PyPI.",
     ],
 )
 def test_a_readme_that_speaks_of_copies_is_recognized(text):
-    assert denials.warns_of_copies(text)
+    assert denials.warns_of_copies(text, "npm" if "npm" in text else "pypi")
 
 
 @pytest.mark.parametrize(
@@ -446,10 +454,18 @@ def test_a_readme_that_speaks_of_copies_is_recognized(text):
         "Finds malware in packages.",
         "This is not an official Google product.",
         "It is on PyPI: `pip install widget`. Do not use Python 2.",
+        "An unofficial Python package for the X API, not affiliated with X.",
+        "Scans PyPI for malicious packages.",
+        "Works with different package managers.",
+        "Not published on npm.",
+        "A version that is not available in PyPI as a source distribution must be built.",
+        "Shows a warning if a package has an install script that could be malicious.",
+        "Packages using these attacks are malicious.",
+        "Do not install from PyPI with sudo.",
     ],
 )
 def test_other_readmes_do_not_speak_of_copies(text):
-    assert not denials.warns_of_copies(text)
+    assert not denials.warns_of_copies(text, "pypi")
 
 
 def test_the_artifact_with_the_name_of_the_repository_stands_first():

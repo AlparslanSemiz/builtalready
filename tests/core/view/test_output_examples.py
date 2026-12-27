@@ -88,7 +88,7 @@ def test_what_a_reader_must_know_stands_before_the_candidates():
         fields = list(view)
         first = fields[: fields.index("candidates")]
         assert {"incomplete", "incomplete_reasons", "conditions_checked", "hints"} <= set(first)
-        assert "builtalready setup" in view.get("hints", [""])[0]
+        assert "builtalready setup" in view.get("hints", ["", ""])[1]
         assert problems(view, "all" if everything else "") == []
     assert "hints" not in json_view.build(_empty_result())
 

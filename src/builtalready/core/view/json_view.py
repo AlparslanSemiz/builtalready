@@ -56,7 +56,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
     ]
     view = {key: value for key, value in result.items() if key != "unverified"} | {
         **({"unverified": [*unverified, *unresolved]} if unverified or unresolved else {}),
-        **({"hints": hints} if (hints := [*render.hints(result), *_open_use(result)]) else {}),
+        **({"hints": hints} if (hints := _hints(result)) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "unavailable": failures.shown(result["unavailable"]),
@@ -67,6 +67,11 @@ def build(result: Result, everything: bool = False) -> ResultView:
     if not render.models(result):
         view.pop("models", None)
     return sanitize_data(view if everything else _short(view))
+
+
+def _hints(result: Result) -> list[str]:
+    unchecked = render.unchecked_line(result)
+    return [*([unchecked] if unchecked else []), *render.hints(result), *_open_use(result)]
 
 
 def _open_use(result: Result) -> list[str]:

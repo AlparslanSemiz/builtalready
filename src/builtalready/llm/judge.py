@@ -21,7 +21,7 @@ from builtalready.infra import concurrency, errors, progress
 from builtalready.llm import calls, judge_calls, relevance, routing, second_look
 from builtalready.sources import enrich, extra_evidence, remote_search
 from builtalready.sources.github import github_batch, live_names, search_budget
-from builtalready.sources.registries import container_images, package_names
+from builtalready.sources.registries import container_images, package_claims, package_names
 
 CHUNK = 12  # candidates per call; chunks run together (46 candidates in one call took 58 s)
 COMPOSE_MAX = 20  # tools whose compose files are read for an open exclusion
@@ -107,7 +107,8 @@ def _check_compose_files(
     result: Result, conditions: list[spec_rules.Condition], judgment: verdict.Judgment
 ) -> None:
     """The compose files of the first tools that do the job and leave an exclusion open: one that
-    starts the excluded service is no longer proven to fit (`services.suspect`)."""
+    starts the excluded service is no longer proven to fit (`services.suspect`). A tool without
+    such a file often has it as an example in its README (norish)."""
     labels, states = judgment
     doubtful = [
         candidate
@@ -121,14 +122,26 @@ def _check_compose_files(
     for candidate in doubtful:
         name = candidate["name"]
         _, files = texts.get(name, (None, []))
-        if not (proofs := services.suspect(conditions, states[name], files)):
+        proofs = services.suspect(conditions, states[name], files)
+        if not proofs and not files:
+            proofs = services.suspect(conditions, states[name], _compose_examples(name), "readme")
+        if not proofs:
             continue
         candidate["evidence"] = [*candidate.get("evidence", []), *proofs]
         labels[name] = judging.label(conditions, states[name], candidate.get("disputed", ()))
-        started = "; ".join(f"{proof['condition']}: its compose file starts it" for proof in proofs)
+        started = "; ".join(
+            f"{proof['condition']}: {services.place(proof['source'])} starts it" for proof in proofs
+        )
         candidate["judge"] = open_points.row_note(
             labels[name][0], conditions, states[name], started
         )
+
+
+def _compose_examples(repo: str) -> list[str]:
+    try:
+        return services.compose_examples(package_claims.readme_of(repo))
+    except errors.ERRORS:
+        return []
 
 
 def _conditions(result: Result) -> list[spec_rules.Condition]:

@@ -68,13 +68,18 @@ def _top(packages: list[dict[str, Any]], field: str) -> int | None:
 
 
 def usage_text(monthly: int | None, dependents: int | None, total: int | None = None) -> str:
-    """The usage cell: downloads (of a month if known, else in total) and dependents."""
+    """The usage cell: downloads (of a month if known, else in total) and dependents; what is not
+    known is left out."""
     if monthly is None and dependents is None and total is None:
         return "?"
-    months = "?/month" if monthly is None else f"{monthly:,}/month"
-    downloads = f"{total:,} in total" if monthly is None and total is not None else months
-    used = "? dependents" if dependents is None else counted(dependents, "dependent")
-    return f"{downloads} · {used}"
+    parts = []
+    if monthly is not None:
+        parts.append(f"{monthly:,}/month")
+    elif total is not None:
+        parts.append(f"{total:,} in total")
+    if dependents is not None:
+        parts.append(counted(dependents, "dependent"))
+    return " · ".join(parts)
 
 
 # the words of a license name that its SPDX id leaves out ("The Apache License, Version 2.0")
@@ -114,13 +119,16 @@ def stated_license(record: dict[str, Any]) -> str:
 
 def package_summary(packages: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize ecosyste.ms package records (one repository, one ecosystem): last release date,
-    most downloads and dependent repositories, the most downloaded package with its version, and
-    the record's license (`package_license`, for display only). crates.io counts downloads in
-    total, not per month (`total_downloads`). Empty input gives an empty dict."""
+    most downloads and dependent repositories (NuGet: packages), the most downloaded package with
+    its version, and the record's license (`package_license`, for display only). crates.io counts
+    downloads in total, not per month (`total_downloads`). Empty input gives an empty dict."""
     if not packages:
         return {}
     dates = [package.get("latest_release_published_at") for package in packages]
-    download, dependents = _top(packages, "downloads"), _top(packages, "dependent_repos_count")
+    download = _top(packages, "downloads")
+    # hardly any repository counts for NuGet (QRCoder: 10 repositories, 698 packages)
+    is_nuget = packages[0].get("ecosystem") == "nuget"
+    dependents = _top(packages, "dependent_packages_count" if is_nuget else "dependent_repos_count")
     license_ = stated_license(packages[0])
     in_total = packages[0].get("downloads_period") == "total"
     return {

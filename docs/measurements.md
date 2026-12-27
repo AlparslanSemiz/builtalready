@@ -440,6 +440,7 @@ run. Not a sealed exam: about seven of the projects had been reported as wrong b
 |---|---|---|---|---|
 | before | 50 | 43 | 10 | 0 |
 | after: signed and current names first, abandoned unproven ones hidden, projects that moved inside their owner | 55 | 48 | 3 | 2 |
+| 0.24.0, the same 60 projects | 57 | 48 | 2 | 1 |
 
 "Shown but not first" is always behind the project's Homebrew formula. Still wrong: TanStack/query (`@tanstack/query-core`, its
 README names no other), swc (a crate of its parser), tiptap (`@tiptap/pm`). None: dnd-kit and gtfs-validator.

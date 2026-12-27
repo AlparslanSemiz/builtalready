@@ -1,6 +1,7 @@
 """The last order of a quick search (pure): among the tools that do the job, and among those that
 do a part, a repository that hardly anybody uses stands after the others, and before both groups of
-the little-used ones a tool of another language than the need names.
+the little-used ones a tool of another language than the need names. Behind the well-used ones
+stands also a tool that names what the need excludes (`exclusions`).
 
 Registry searches bring in packages with a few stars whose small download counts come from mirrors
 and robots; the relevance check reads only names and descriptions, so they could stand between
@@ -15,6 +16,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.install.registries import OF_LANGUAGE
 from builtalready.core.need import language_filter
 from builtalready.core.quality import is_listed, is_usage_unread
+from builtalready.core.selection import exclusions
 from builtalready.core.selection.ranking import is_dead
 
 HELPFUL = ("yes", "part")  # `match` values of the relevance check that help
@@ -62,7 +64,10 @@ def is_other_language(candidate: Candidate, language: str | None) -> bool:
 
 
 def little_used_last(
-    candidates: list[Candidate], today: date, language: str | None = None
+    candidates: list[Candidate],
+    today: date,
+    language: str | None = None,
+    excluded: frozenset[str] = frozenset(),
 ) -> list[Candidate]:
     """The leading rows that the relevance check marked as helpful, those of another `language`
     (`is_other_language`) and then little-used ones last inside `yes` and inside `part` (stable:
@@ -81,20 +86,25 @@ def little_used_last(
             row.get("match") == "part",
             is_little_used(row),
             is_other_language(row, language),
+            bool(exclusions.warnings(row, excluded)),
         )
     )
-    reordered = iter(_well_known_up(live, language))
+    reordered = iter(_well_known_up(live, language, excluded))
     return [row if gone else next(reordered) for row, gone in zip(head, dead, strict=True)] + rest
 
 
-def _well_known_up(rows: list[Candidate], language: str | None) -> list[Candidate]:
+def _well_known_up(
+    rows: list[Candidate], language: str | None, excluded: frozenset[str]
+) -> list[Candidate]:
     """After the first `KEPT` rows: the well-known tools that do the job before the other ones that
     do, so that none of them falls out of the rows that are shown (czkawka, 36,000 stars, stood
-    13th behind tools with 70). One in another language than the need names stays last."""
+    13th behind tools with 70). One in another language than the need names, or that
+    names what it excludes, stays last."""
 
     def is_known(row: Candidate) -> bool:
         stars = _number(row.get("stars")) or 0
-        return stars >= WELL_KNOWN and not is_other_language(row, language)
+        is_wrong = is_other_language(row, language) or exclusions.warnings(row, excluded)
+        return stars >= WELL_KNOWN and not is_wrong
 
     helpful = [row for row in rows if row.get("match") == "yes"]
     others = rows[len(helpful) :]

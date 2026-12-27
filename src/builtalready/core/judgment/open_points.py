@@ -38,6 +38,6 @@ def row_note(label: Label, conditions: list[Condition], states: States, why: str
 
 
 def is_all_proven(label: Label, conditions: list[Condition], states: States) -> bool:
-    """Is every condition of the need proven, the exclusions and the assumed ones too?"""
-    open_ones = services.open_exclusions(conditions, states) or assumptions(conditions, states)
-    return label == "fit" and not open_ones
+    """Is every stated condition proven, the exclusions too? What the model only assumed does not
+    count: the user never said it."""
+    return label == "fit" and not services.open_exclusions(conditions, states)

@@ -15,6 +15,7 @@ from builtalready.core.result import Result
 from builtalready.core.safe_text import sanitize, sanitize_data
 from builtalready.infra import command_line, errors, jsonl, paths
 
+RECENT = 200_000  # bytes at the end of the history, some hundred searches
 TOP = 5  # names kept per search
 SHOWN = 20  # searches printed
 
@@ -49,6 +50,15 @@ def add_search(result: Result, deep: bool, seconds: float) -> None:
     jsonl.append(paths.FILES["history"].path(), record)
 
 
+def _recent_names() -> set[str]:
+    """The first results of the last searches, in lower case; empty if there is no history."""
+    try:
+        records = jsonl.tail(paths.FILES["history"].path(), RECENT)
+    except OSError:
+        return set()
+    return {str(name).lower() for record in records for name in record.get("top") or []}
+
+
 def chose(argv: Sequence[str]) -> None:
     """`builtalready chose <name|none>`: note what was taken after the last searches."""
     parser = command_line.Parser(
@@ -68,10 +78,13 @@ def chose(argv: Sequence[str]) -> None:
     if _is_off():
         print("builtalready: the history is off, so nothing was noted")
         return
+    recent = _recent_names()
     record = {"time": _now(), "chose": args.tool, "for": args.need, "why": args.why} | _session()
     if error := jsonl.append(paths.FILES["history"].path(), record):
         errors.stop(f"could not write the history ({error})")
-    print(f"builtalready: noted {sanitize(args.tool)}")
+    known = args.tool == "none" or args.tool.lower() in recent
+    note = "" if known else " (it was not among the first results of your recent searches)"
+    print(f"builtalready: noted {sanitize(args.tool)}{note}")
 
 
 def _is_record(record: dict[str, Any]) -> bool:
