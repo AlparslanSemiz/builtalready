@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,7 @@ import pytest
 from builtalready.cli import find, setup
 from builtalready.core.judgment import judging
 from builtalready.core.need import defaults, spec_rules
-from builtalready.infra import config, paths
+from builtalready.infra import config, outgoing, paths
 from builtalready.llm import need_spec
 from builtalready.search import pipeline
 from builtalready.sources import own_registry
@@ -313,3 +314,20 @@ def test_status_shows_the_files_that_take_part(project, monkeypatch, capsys):
     setup.status(["--json"])
     shown = json.loads(capsys.readouterr().out)["configuration"]
     assert shown == [{"scope": "project", "path": str(project / "builtalready.toml")}]
+
+
+@pytest.mark.parametrize("named", [os.devnull, "other.toml"])
+def test_private_words_stay_when_the_files_are_turned_off(tmp_path, monkeypatch, named):
+    user = tmp_path / "xdg" / "builtalready" / "config.toml"
+    user.parent.mkdir(parents=True, exist_ok=True)
+    user.write_text('private = ["Acme-Vault"]\n', encoding="utf-8")
+    (tmp_path / "other.toml").write_text('private = ["Zorblax"]\n', encoding="utf-8")
+    path = named if named == os.devnull else str(tmp_path / named)
+    monkeypatch.setenv("BUILTALREADY_CONFIG", path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    config.load()
+    assert outgoing.is_refused("https://x/?q=acme-vault")
+    assert outgoing.is_refused("https://x/?q=zorblax") is (named != os.devnull)
+    with pytest.raises(SystemExit):
+        config.refuse_private(["a viewer for acme vault"])
+    outgoing.guard([])

@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.42.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.43.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -68,9 +68,9 @@ name there is not ours.
 
 - **For a team:** install the signed file with the tested dependency versions instead,
   [four commands](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md#install-the-checked-file)
-- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.42.0 builtalready "…"`
+- **Try it without installing:** `uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.43.0 builtalready "…"`
 - **Update:** run the first line again with the number of the newest [release](https://github.com/AlparslanSemiz/builtalready/releases), and in
-  Claude Code `claude plugin update builtalready@builtalready`. Use 0.42.0 or later: earlier versions have
+  Claude Code `claude plugin update builtalready@builtalready`. Use 0.43.0 or later: earlier versions have
   [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 - **"Command not found":** `uv tool update-shell`, then open a new terminal
 - **On Windows** [a few things](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md) work differently
@@ -99,7 +99,19 @@ builtalready "csv diff viewer for the terminal" --json
 ```
 
 Say what the tool should do in at least two specific words ("retry http requests", not only "retry"): then a model helps with the
-search. A single word is looked up as a name. In a terminal you get the first 10 candidates as a list. The headings
+search. A single word is looked up as a name.
+
+**One tool that you already have in mind** (a few seconds; with conditions about a minute):
+
+```sh
+builtalready check sharkdp/bat       # or a package: check vite-imagetools
+builtalready check animir/node-rate-limiter-flexible --must-not "requires Redis"
+```
+
+It says whether the tool is alive, who uses it and which package is its own, and quotes what its own text says about each
+condition. It compares nothing.
+
+**How to read the list.** In a terminal you get the first 10 candidates as a list. The headings
 ("Does the job", "Does a part of it") come from the model's look at names and descriptions; a line with `!` is a warning.
 The third line of a candidate is about use: downloads a month, repositories that depend on it, curated lists that name it
 ("3 lists"), whether Debian describes it, and the package to install ("confirmed": the
@@ -117,16 +129,6 @@ A language word (`python`, `rust`, `go`, …) limits the searches with your own 
 
 The block "Start here" names the first tool to look at, the command that installs it (only if the package
 is signed or much used, otherwise the reason why there is none), why, and what to check first.
-
-**One tool that you already have in mind** (a few seconds; with conditions about a minute):
-
-```sh
-builtalready check sharkdp/bat       # or a package: check vite-imagetools
-builtalready check animir/node-rate-limiter-flexible --must-not "requires Redis"
-```
-
-It says whether the tool is alive, who uses it and which package is its own, and quotes what its own text says about each
-condition. It compares nothing.
 
 **Deep search** (usually 2-4 minutes; allow 10 on a busy machine), before you build on something:
 

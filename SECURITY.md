@@ -13,21 +13,21 @@ code 0 means verified, a pipe prints nothing. An installation from the git addre
 builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.42.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
-gh attestation verify builtalready-0.42.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-uv tool install --constraints constraints.txt ./builtalready-0.42.0-py3-none-any.whl
+gh release download v0.43.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.43.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.43.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.43.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.43.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.42.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
-gh attestation verify builtalready-0.42.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.42.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh release download v0.43.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.43.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.43.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.43.0 --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
 uv venv builtalready-env &&
 uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
-uv pip install -p builtalready-env --no-deps ./builtalready-0.42.0-py3-none-any.whl
+uv pip install -p builtalready-env --no-deps ./builtalready-0.43.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -126,7 +126,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   (`~/.codex/AGENTS.md`), if you have one, to what it sends to OpenAI.
 - **Words that must never leave your computer** belong into `private = ["Acme-Vault"]` in your configuration file: a search or `check` that contains one
   is refused before anything is sent, also to a model ([configuration](docs/configuration.md)). A second check stands where requests and
-  prompts leave the program; it stops a single one that contains such a word, whatever step wrote it. Another spelling is another word.
+  prompts leave the program; it stops a single one that contains such a word, whatever step wrote it. Another spelling is another word. The words
+  of your user file also count if `BUILTALREADY_CONFIG` names another file or none.
 - A name that your need excludes is left out of the searches if it is written as a name ("not Acme-internal", "other than AcmeVault") or belongs
   to a well-known tool. Not every wording is recognized, and "alternative to X" or "instead of X" searches for X: the line "Read as excluded" shows what was. For a name that must not leave your machine
   use `--must-not` with `--no-model`, or leave it out; with a model it goes to the model provider like the rest of the need.
@@ -151,6 +152,8 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
 
 - **before 0.39.0:** with `--no-model` and a condition option (`--must`, `--job` …), a name that the need excludes ("not Acme-internal")
   was still sent to GitHub, npm, crates.io and Hacker News, although the output showed it as excluded. Now every search passes one check.
+- **before 0.43.0:** `BUILTALREADY_CONFIG=/dev/null`, which a line of the output suggests in a project with its own defaults, turned the `private` words of
+  the user file off too. And the last check before sending did not read the prompt of the reserve model (Antigravity); the early check did.
 - **before 0.42.0:** a `private` word (0.40.0 and 0.41.0) was still sent by `--in-house` if a stored query of your registry has it, and if its letters
   were written in another Unicode form ("Ş" as two characters). Now every address and every prompt is checked right before it is sent.
 - **0.40.0 only:** a `private` word was looked for in what you typed, but not in the conditions of your own configuration file, and not if

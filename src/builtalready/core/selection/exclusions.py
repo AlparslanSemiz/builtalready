@@ -177,8 +177,9 @@ def _is_prerequisite(lines: list[str], word: re.Pattern[str]) -> bool:
 
 
 def _is_named(text: str, name: str) -> bool:
-    return any(
-        not DENIED_BEFORE.search(text[: place.start()])
-        and not DENIED_AFTER.match(text[place.end() :])
-        for place in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)
+    """Not if the text denies it once: "cgo-free … it beats the cgo driver too"."""
+    places = list(re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE))
+    return bool(places) and not any(
+        DENIED_BEFORE.search(text[: place.start()]) or DENIED_AFTER.match(text[place.end() :])
+        for place in places
     )

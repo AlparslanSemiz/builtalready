@@ -13,6 +13,7 @@ from typing import Any
 
 from builtalready.infra import process_tree
 from builtalready.infra.limits import ERROR_CAP
+from builtalready.infra.outgoing import PROMPT
 from builtalready.infra.process import (
     Environment,
     ProcessTimeout,
@@ -50,7 +51,7 @@ def _argv(prompt: str, schema: dict[str, Any]) -> list[str]:
     return [
         BINARY, "--output-format", "stream-json", "--json-schema", json.dumps(_plain(schema)),
         "--model", MODEL, "--disable-slash-commands", "--sandbox",
-        "--settings", json.dumps(SETTINGS), f"-p={prompt}",
+        "--settings", json.dumps(SETTINGS), f"{PROMPT}{prompt}",
     ]  # fmt: skip
 
 

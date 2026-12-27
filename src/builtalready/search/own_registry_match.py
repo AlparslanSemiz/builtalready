@@ -135,10 +135,8 @@ def _found_out(candidate: Candidate) -> list[str]:
     found = [note for note, field in notes.items() if by_name(candidate).get(field)]
     if newer := candidate.get("newer_version"):
         found.append(f"the release that an installer takes is deprecated: its authors name {newer}")
-    if candidate.get("odd_license") and candidate["license"].endswith(github_facts.PACKAGE_RECORD):
-        found.append(
-            ODD_LICENSE
-        )  # fastapi-limiter: Apache-2.0 on PyPI, a new one in the repository
+    if candidate.get("odd_license"):
+        found.append(ODD_LICENSE)
     return found
 
 
@@ -160,6 +158,8 @@ def _package_license(candidate: Candidate) -> str:
         for package in packages
     ):
         return ""
+    if candidate.get("odd_license"):
+        return ""  # fastapi-limiter: Apache-2.0 on PyPI, a new license in the repository
     unclear = candidate["license"] in ("NOASSERTION", "none")
     named = candidate.get("package_license") or ""
     if named == package_records.CUSTOM or not package_records.is_license_name(named):

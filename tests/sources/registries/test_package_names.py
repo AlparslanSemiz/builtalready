@@ -461,7 +461,8 @@ def test_a_named_package_whose_record_links_only_to_a_sponsors_page_is_shown_unc
     records = _registry({"pypi/a": "sponsors/o"})
     world({"o/a": {"pyproject.toml": '[project]\nname = "a"\n'}}, "pip install a", records)
     one = _candidate()
-    assert _run(one)[0] == [{"manager": "pypi", "name": "a", "confirmed_by": None}]
+    named = {"manager": "pypi", "name": "a", "confirmed_by": None, "one_sided": True}
+    assert _run(one)[0] == [named]
 
 
 def test_a_monorepo_gets_its_main_package_not_its_root_or_a_side_package(world):

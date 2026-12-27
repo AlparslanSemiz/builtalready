@@ -64,13 +64,23 @@ def locate() -> list[tuple[Scope, Path]]:
     return found
 
 
+def private_list() -> list[str]:
+    """The `private` words of the user's file and of the one that the variable names. The user's
+    count always: `BUILTALREADY_CONFIG=/dev/null` turns defaults off, not a protection."""
+    named = [(scope, path) for scope, path in locate() if scope != "project"]
+    user = paths.user_config()
+    if os.path.lexists(user) and all(path != user for _, path in named):
+        named.append(("user", user))
+    words = [word for scope, path in named for word in _read(scope, path).get("private", [])]
+    return list(dict.fromkeys(map(str, words)))
+
+
 def load() -> Loaded | None:
     """The merged defaults, or None if no file takes part (or inside `ignored`)."""
+    outgoing.guard(private_list())
     if _STATE["ignored"] or not (files := locate()):
-        outgoing.guard([])
         return None
     values, origin = defaults.merge([(scope, _read(scope, path)) for scope, path in files])
-    outgoing.guard([str(word) for word in values.get("private", [])])
     spec = spec_rules.from_input(defaults.spec_input(values))
     if problems := json_schema.validator("spec")(spec):
         _stop(files[-1][1], f"its conditions do not fit a spec: {'; '.join(problems[:3])}")
@@ -81,7 +91,7 @@ def load() -> Loaded | None:
             _note(
                 path,
                 f"sets the defaults of this search{registry_note}; "
-                f"{paths.CONFIG_VARIABLE}=/dev/null turns them off",
+                f"{paths.CONFIG_VARIABLE}=/dev/null turns them off (your `private` words stay)",
             )
     return Loaded(files, values, origin)
 
@@ -145,9 +155,8 @@ def _stop(path: Path, message: str) -> NoReturn:
 def refuse_private(texts: list[str]) -> None:
     """End the run before anything is sent if a text has a word that the user's file marks as
     private: no wording of an exclusion has to be understood for that."""
-    loaded = load()
-    words = [str(word) for word in loaded.values.get("private", [])] if loaded else []
-    if word := private_words.first(words, texts):
+    load()
+    if word := private_words.first(private_list(), texts):
         errors.stop(
             "nothing was sent: the need or a condition (of the call or your configuration file) "
             f"contains {sanitize(word)!r}, which your configuration marks as private"

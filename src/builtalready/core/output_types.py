@@ -59,6 +59,7 @@ class Package(TypedDict):
     signed: NotRequired[bool]
     first_published: NotRequired[str]  # date of its oldest version
     much_used: NotRequired[bool]  # its own counts, not those of another package of the project
+    one_sided: NotRequired[bool]  # the repository names it, its registry page names no repository
     one_of_several: NotRequired[bool]  # maybe one part of the project, not the one you need
     outdated: NotRequired[str]  # its last release, if the project has moved on without it
 

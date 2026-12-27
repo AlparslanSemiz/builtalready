@@ -606,3 +606,16 @@ def test_the_readme_can_say_which_package_is_the_main_one():
     assert ownership.is_called_main("@daypicker/react", said)
     assert not ownership.is_called_main("react", said)
     assert not ownership.is_called_main("@daypicker/react", "Install `@daypicker/react`.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "PyPI's widget has no link with this repository.",
+        "Attention: the pip package is an outdated reupload by a user.",
+        "The PyPI name is owned by a different person; use the git URL.",
+        "Do not pip install widget: that one is not from the authors.",
+    ],
+)
+def test_more_words_for_the_package_of_a_stranger(text):
+    assert denials.warns_of_copies(f"# Widget\n\n{text}\n", "pypi")

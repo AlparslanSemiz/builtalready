@@ -290,6 +290,7 @@
         "signed": {"type": "boolean", "description": "true: the registry holds a signed origin that names this repository; false: anybody could have published this name; missing for Go modules and Homebrew"},
         "first_published": {"type": "string", "description": "date of its oldest version, if known"},
         "much_used": {"type": "boolean", "description": "unsigned packages only: does this very package have at least 10,000 downloads a month, 20 dependents or 100,000 downloads in total; missing if it was not counted"},
+        "one_sided": {"type": "boolean", "description": "there only if true: the repository names this package, but the registry page does not point back to it; most likely the right one, no proof"},
         "one_of_several": {"type": "boolean", "description": "there only if true: maybe one part of the project; check in its README that it is the one you need"},
         "outdated": {"type": "string", "description": "date of its last release; there only if the GitHub release is more than a year newer: do not install this package"}
       }
