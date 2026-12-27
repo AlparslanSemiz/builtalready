@@ -14,7 +14,14 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.candidate_rows import is_repo
 from builtalready.core.failures import Side
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.judgment import evidence, judging, open_points, services, verdict
+from builtalready.core.judgment import (
+    alternatives,
+    evidence,
+    judging,
+    open_points,
+    services,
+    verdict,
+)
 from builtalready.core.need import spec_rules
 from builtalready.core.result import Result, spec_of
 from builtalready.core.texts.readme_text import readme_intro
@@ -271,6 +278,7 @@ def read_readmes(
     for candidate, future in zip(missing, futures, strict=True):
         try:
             text = future.result()
+            candidate["ways_without"] = alternatives.ways_without(text)
             intro, limit = readme_intro(text, judging.README_MAX), judging.limitations(text)
             if terms:
                 most, start = judging.CONDITIONS_README, judging.README_MAX

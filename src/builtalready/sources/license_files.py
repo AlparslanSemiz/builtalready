@@ -29,6 +29,14 @@ def add(result: Result) -> None:
             continue
         if name:
             row["license"] = name + LICENSE_FILE
+            _settle(result, row["name"])
+
+
+def _settle(result: Result, name: str) -> None:
+    """The judge warned of an unclear license before the file was read."""
+    details = (result.get("judge") or {}).get("details") or {}
+    if details.get("candidate") == name and "risks" in details:
+        details["risks"] = [risk for risk in details["risks"] if risk != "unclear license"]
 
 
 def _name(row: Candidate) -> str:

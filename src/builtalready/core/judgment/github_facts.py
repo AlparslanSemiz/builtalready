@@ -340,6 +340,14 @@ def runtime_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) ->
     return runtimes.state(condition["text"], condition["kind"], candidate.get("runtimes") or {})
 
 
+def way_without(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> str:
+    """The README heading that answers the exclusion "requires Docker", else empty."""
+    asked = REQUIRED.fullmatch(condition["text"].strip())
+    if condition["kind"] != "must_not" or not asked:
+        return ""
+    return (candidate.get("ways_without") or {}).get(asked[1].lower(), "")
+
+
 def dependencies_state(condition: Mapping[str, str], candidate: Mapping[str, Any]) -> State | None:
     """Decide "no dependencies" and "must not require X" from what the project's
     own package installs; None if the condition is about something else or nobody counted."""

@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-27
+
+In short: a name that you exclude is in no search on any path, a command for Windows, and "without Docker" is answered.
+
+### Security
+- A name that the need excludes was still searched for with `--no-model` and a condition option (`--must`, `--job` …). All searches pass one check now, and a test looks at every address that leaves the computer, for 28 combinations of needs and options.
+- More warnings about copied packages are recognized ("the name was already taken", "refers to a different library", "not affiliated with the package").
+
+### Added
+- On Windows: the README's own `winget`, `scoop` or `choco` command for tools that are on Homebrew (lychee, ripgrep, bat).
+- `check` and the first pick say if the project calls itself alpha, beta or experimental; "Status: pre-1.0 alpha" is recognized too.
+- A project that moved away from GitHub (SheetJS) gets no install command: the new address is named.
+
+### Changed
+- "Without Docker": a README heading such as "Non-Docker" or "Run without Docker" proves it, a tool that is run only in a container moves back, and an image is no reason to take a tool (Uptime Kuma was 11th, now 1st).
+- A tool that is less than 180 days old is not the first pick beside one with ten times its stars.
+- In a terminal: two packages per candidate, and one line always says whether a model took part.
+- MCP: hints name the arguments of the tool, not options of the command line.
+- A need that names only what you do not want is refused with an explanation.
+
+### Fixed
+- "unclear license" no longer stands beside a license that the file names (minimap2).
+- "0 dependents" of one registry is not shown as the use of a project that publishes in several.
+- A binding (`mappy`) is not offered as the install command of the program (minimap2) on Windows.
+- "runs without X" and "requires X" as an exclusion count once; a doubt of the judge stands once.
+
+
 ## [0.38.0] - 2026-12-27
 
 In short: a stricter "use", no command for a brand-new signed package, and no condition of the need gets lost.
@@ -1379,7 +1406,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...v0.36.0

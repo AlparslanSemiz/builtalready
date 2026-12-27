@@ -6,13 +6,23 @@ looked at the exclusions itself."""
 import re
 
 from builtalready.core.candidate import Candidate
-from builtalready.core.judgment.alternatives import STORES, is_optional
+from builtalready.core.install.package_mentions import install_commands
+from builtalready.core.judgment.alternatives import STORES, heading_without, is_optional
 from builtalready.core.need import query_conditions
 from builtalready.core.result import Result
 
 OWN = frozenset({"sqlite", "memory", "in-memory", "sql"})  # needs no service
 README_MAX = 60_000  # characters
 LINE_MAX = 400
+TO_INSTALL = re.compile(
+    r"\b(?:install\w*|quick\s?start|getting\s+started|set\s?up|deploy\w*|docker\w*|usage|run)\b",
+    re.I,
+)
+# what `install_commands` does not know: n8n, gtfs-validator, a program to download
+OTHER_WAY = re.compile(
+    r"\b(?:npx|bunx|uvx|pipx|java\s+-jar|make\s+install|git\s+clone)\b|/releases\b", re.I
+)
+DOCKER_RUN = re.compile(r"\s*(?:\$\s*)?(?:sudo\s+)?docker(?:\s+compose|-compose)?\s+(?:run|up)\b")
 PREREQUISITES = 15  # lines below the heading
 HEADING = re.compile(r"\s{0,3}#{1,6}\s|\s*\*\*[^*]+\*\*:?\s*$")
 PREREQUISITE = re.compile(r"\b(?:pre-?requisites?|requirements?)\b", re.IGNORECASE)
@@ -107,11 +117,32 @@ def in_readme(readme: str, names: frozenset[str]) -> dict[str, str]:
     for name in names:
         word = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
         close = [line[:LINE_MAX] for line in lines if word.search(line)]
-        if any(is_optional(name, line) for line in lines if len(line) <= LINE_MAX):
+        if heading_without(name, readme[:README_MAX]) or any(
+            is_optional(name, line) for line in lines if len(line) <= LINE_MAX
+        ):
             said[name] = "optional"
-        elif any(_asks_for(line, word) for line in close) or _is_prerequisite(lines, word):
+        elif (
+            any(_asks_for(line, word) for line in close)
+            or _is_prerequisite(lines, word)
+            or (name == "docker" and _is_run_in_docker(readme))
+        ):
             said[name] = "needed"
     return said
+
+
+def _is_run_in_docker(readme: str) -> bool:
+    """Is a container the only way to run it that the README shows? A command under "Contributing"
+    starts what the tests need (pg-boss)."""
+    text = readme[:README_MAX]
+    if OTHER_WAY.search(text) or next(iter(install_commands(text)), None):
+        return False
+    heading = ""
+    for line in text.splitlines():
+        if HEADING.match(line):
+            heading = line
+        elif DOCKER_RUN.match(line) and TO_INSTALL.search(heading):
+            return True
+    return False
 
 
 def _asks_for(line: str, word: re.Pattern[str]) -> bool:

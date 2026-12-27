@@ -216,6 +216,8 @@ def proven(
             )
         ):
             states[i] = from_license
+        elif states[i] == "unknown" and github_facts.way_without(entry, candidate):
+            states[i] = "met"
         elif states[i] == "unknown":  # README proof comes first
             states[i] = github_facts.weaker_state(
                 entry, data["language"], data["topics"], said.get(i)

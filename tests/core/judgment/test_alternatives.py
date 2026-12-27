@@ -53,3 +53,19 @@ def test_a_condition_of_two_parts_needs_both(text, quote, expected):
     condition = {"kind": "must", "text": "works on Windows without WSL"}
     check = {"s": "met", "q": quote}
     assert evidence.directed(condition, check, evidence.text(text), "o/a") is expected
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("### 💪🏻 Non-Docker", "Non-Docker"),
+        ("### Run without Docker", "Run without Docker"),
+        ("## Installation without Docker", "Installation without Docker"),
+        ("## Why it cannot run without Docker", ""),
+        ("## Can I run it without Docker?", ""),
+        ("It runs without Docker", ""),  # a sentence is the judge's to quote
+        ("## Known problems without Docker", ""),
+    ],
+)
+def test_a_heading_for_a_way_without_it(line, found):
+    assert alternatives.heading_without("docker", f"# Tool\n\n{line}\n") == found

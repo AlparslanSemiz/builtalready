@@ -47,3 +47,16 @@ def test_a_heading_ends_the_requirements_list():
 )
 def test_an_experimental_project_is_unfinished(text, said):
     assert prerequisites.unfinished(text) == said
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("**Status: pre-1.0 alpha.** The APIs may shift.", "alpha"),  # office-kit/xlsx
+        ("Status: beta", "beta"),
+        ("Status: stable, with a beta channel", ""),
+        ("It shows the status of alpha and beta builds", ""),
+    ],
+)
+def test_a_status_line_says_how_finished_it_is(text, said):
+    assert prerequisites.unfinished(text) == said

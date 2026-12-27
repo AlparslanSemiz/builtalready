@@ -95,3 +95,23 @@ def test_a_notice_in_bold_counts():
     """react-sortable-hoc."""
     notice = "> This library is **no longer actively maintained**. It uses `find_node`."
     assert given_up.readme_says_so(notice)
+
+
+@pytest.mark.parametrize(
+    ("readme", "home"),
+    [
+        (
+            "> The new source repository URL is <https://git.sheetjs.com/sheetjs/sheetjs>.",
+            "https://git.sheetjs.com/sheetjs/sheetjs",
+        ),
+        (
+            "This project has moved to [Codeberg](https://codeberg.org/a/b).",
+            "https://codeberg.org/a/b",
+        ),
+        ("The documentation has moved to https://docs.example.com/x", ""),
+        ("Moved to https://example.com/x", ""),
+        ("This project moves files to https://example.com/x", ""),
+    ],
+)
+def test_where_the_project_moved(readme, home):
+    assert given_up.new_home(readme) == home

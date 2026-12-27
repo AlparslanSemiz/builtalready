@@ -47,6 +47,12 @@ def of(
         if github_facts.runtime_state(condition, candidate):
             asked = ", ".join(f"{k} {v}" for k, v in (candidate.get("runtimes") or {}).items())
             found = (asked, "its manifest")
+        if (
+            found is None
+            and state == "met"
+            and (way := github_facts.way_without(condition, candidate))
+        ):
+            found = (way, "readme")
         quote, source = found or ("", "github")
         entries.append(
             {

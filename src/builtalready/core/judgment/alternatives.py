@@ -25,6 +25,10 @@ OWN_STORE = re.compile(
     r"|\bmemory\s+(?:backends?|stores?|storages?|limiters?|as\s+a\s+fallback)\b",
     re.IGNORECASE,
 )
+_WAY = (
+    r"(?:(?:run\w*|install\w*|setup|set\s+up|us(?:e|ing|age)|deploy\w*|build\w*|start\w*|manual\w*"
+    r"|it|the|app|server|locally|from|source|quick)\W+)*"
+)
 NO_DEPENDENCIES = re.compile(
     r"\b(?:zero|no|without(?:\s+any)?)[\s-]+"
     r"(?:(?:external|runtime|third[- ]party|other)\s+)?dependenc(?:y|ies)\b",
@@ -49,6 +53,22 @@ def is_optional(condition: str, quote: str) -> bool:
         is_named = _has(name, own[0]) or (_has(name, quote) and NEEDED.search(quote) is not None)
         return not is_named and not DENIAL.search(quote)
     return name not in STORES | PLATFORMS and NO_DEPENDENCIES.search(quote) is not None
+
+
+def ways_without(readme: str) -> dict[str, str]:
+    """`heading_without` for every platform that has such a heading."""
+    found = {name: heading_without(name, readme) for name in PLATFORMS}
+    return {name: heading for name, heading in found.items() if heading}
+
+
+def heading_without(name: str, readme: str) -> str:
+    """The README's heading for a way without the thing: "Non-Docker" (Uptime Kuma), "Run without
+    Docker" (Kener). "Why it cannot run without Docker" and questions are none."""
+    pattern = rf"\s{{0,3}}#{{1,6}}\s[^\w]*({_WAY}(?:non[- ]|without\s+){re.escape(name)})\W*$"
+    for line in readme.splitlines():
+        if (found := re.match(pattern, line, re.IGNORECASE)) and "?" not in line:
+            return found[1]
+    return ""
 
 
 def _has(name: str, text: str) -> bool:

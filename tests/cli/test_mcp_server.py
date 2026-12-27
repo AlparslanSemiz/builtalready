@@ -143,3 +143,11 @@ def test_an_unknown_argument_is_refused_and_not_dropped(monkeypatch):
 
 def test_the_instructions_explain_every_verdict():
     assert all(f"`{verdict}`" in mcp_server.INSTRUCTIONS for verdict in get_args(Verdict))
+
+
+def test_the_hints_name_the_arguments_of_the_tool():
+    """`--deep` is of no use to a client that has only `deep: true`."""
+    hints = ["a deep search (`--deep`) looks for proof", "off with --no-model"]
+    (deep, model) = json.loads(mcp_server._compact(json.dumps({"hints": hints})))["hints"]
+    assert deep == "a deep search (`deep: true`) looks for proof"
+    assert model == "off with --no-model"

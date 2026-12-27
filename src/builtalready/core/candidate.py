@@ -108,6 +108,9 @@ class Candidate(TextRow):
     not_named: NotRequired[list[str]]  # internal: words of the need that its texts do not have
     continued_at: NotRequired[str]  # internal: the repository that its package names today
     windows_command: NotRequired[str]  # internal: the README's own for winget, Scoop or choco
+    new_home: NotRequired[str]  # internal: the README says that the project moved there
+    ways_without: NotRequired[dict[str, str]]  # internal: platform -> README heading ("Non-Docker")
+    maturity: NotRequired[str]  # internal: "alpha", as the README says of itself
     is_sold: NotRequired[bool]  # internal: its README asks for a license key
     no_commerce: NotRequired[bool]  # internal: its README forbids commercial use of a part
     weights_license: NotRequired[bool]  # internal: its README names a license of model weights

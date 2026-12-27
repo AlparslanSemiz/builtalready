@@ -93,6 +93,10 @@ HELD = re.compile(
     r"|no\s+(?:connection|relation|affiliation)\s+(?:with|to)\b"
     r"|nicht\s+von\s+uns\b|geh\u00f6rt\s+nicht\s+(?:zu\s+)?uns\b|n['\u2019]est\s+pas\s+(?:de\s+nous|le\s+n\u00f4tre)\b"
     r"|no\s+es\s+(?:nuestro|oficial)\b|bize\s+ait\s+de\u011fil\b|bizim\s+de\u011fil\b"
+    # "the name was already taken", "refers to a different library"
+    r"|names?\s+(?:\S+\s+)?(?:is|was|has\s+been)\s+(?:already\s+|unfortunately\s+)?(?:taken|occupied|reserved|in\s+use)\b"
+    r"|refers?\s+to\s+(?:an?|some)\s*(?:other|different|unrelated)\b"
+    r"|\b(?:not|n['\u2019]t)\s+affiliated\s+with\s+the\s+(?:\S+\s+)?(?:package|project|one)\b"
     r"|(?:lost|no\s+longer\s+have)\s+(?:access|control)\b"
     r"|(?:has|have)\s+no\s+(?:official\s+)?(?:package|release)\b|nothing\s+to\s+do\s+with)",
     re.IGNORECASE,

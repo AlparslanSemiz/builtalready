@@ -20,6 +20,7 @@ from builtalready.core.judgment import github_facts, license_notes
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
 from builtalready.core.safe_text import free_text
+from builtalready.core.selection import exclusions
 from builtalready.core.view import compared, render
 
 COMMANDS = {
@@ -63,6 +64,7 @@ IN_WORDS = {
 }
 WITHDRAWN = "no command: look in its README for what follows the deprecated package"
 LEFT_BEHIND = "its package was left behind: see in its README what to install today"
+MOVED = "its README says that the project moved: look there for the package of today, {}"
 SEVERAL = "it has several packages: see in its README which one you need"
 
 
@@ -80,7 +82,12 @@ def start(result: Result) -> Start | None:
         helpful = [row for row in rows if row.get("match") == "yes"]
         # stable: else as ranked
         helpful = sorted(
-            helpful, key=lambda row: (license_notes.contradicts(row), not render.is_solid(row))
+            helpful,
+            key=lambda row: (
+                license_notes.contradicts(row),
+                not render.is_solid(row),
+                compared.is_new_and_unknown(row, helpful),
+            ),
         )
         chosen = next(iter(helpful), None)
         points = _by_description(result, helpful)
@@ -98,10 +105,19 @@ def start(result: Result) -> Start | None:
         return None  # `render.no_whole_line` says why
     # one with a warning ("not an open-source license") is no advice without the warning
     others = [row for row in helpful if row is not chosen and _is_advice(row)]
+    if "docker" in exclusions.excluded(result):
+        chosen = _without_image(chosen, points[0])
     found = _of(chosen, points, [row["name"] for row in others])
     if "install" not in found and not _own_image(chosen) and (ready := _ready(others)):
         found["check"].append(ready)
     return found
+
+
+def _without_image(row: Candidate, why: list[str]) -> Candidate:
+    """The tool for somebody who does not want Docker: its image is no reason to take it."""
+    if (row.get("readme_exclusions") or {}).get("docker") == "optional":
+        why.append("its README shows a way without docker")
+    return {**row, "images": []}
 
 
 def _ready(others: list[Candidate]) -> str:
@@ -122,9 +138,14 @@ def _by_proof(details: Details, all_proven: list[str], row: Mapping[str, Any]) -
         f"{github_facts.dependency_note(text, row)}"
         for text in open_ones
     ]
-    check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
     # what the judge warns of stands beside the tool, not only in its details
     warned = [text for text in details["verify"] if text not in details["unknown"]]
+    open_musts = [text for text in details["unknown"] if text not in open_ones]
+    check += [  # "X (the judge reported …)" says it already
+        f"not proven: {text}"
+        for text in open_musts
+        if not any(line.startswith(f"{text} (") for line in warned)
+    ]
     check += [text for text in warned if text not in open_ones] + details.get("risks", [])
     whole = [name for name in all_proven if name != details["candidate"]]
     if check and whole:
@@ -166,7 +187,9 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
         why = [*why, f"its own container image: {image}"]
         doubt = "" if doubt in (NOT_FOUND, NO_PACKAGE) else doubt  # a server needs no package
     _, warnings = quality.split_notes(row)
-    more = [fork(row), doubt, _young_successor(row)]
+    own = maturity(row)
+    own = "" if any(line.startswith("the project calls itself") for line in check) else own
+    more = [fork(row), own, doubt, _young_successor(row)]
     found: Start = {
         "name": row["name"],
         "url": row["url"],
@@ -177,6 +200,11 @@ def _of(row: Candidate, points: tuple[list[str], list[str]], others: list[str]) 
     if command:
         found["install"] = command
     return found
+
+
+def maturity(row: Candidate) -> str:
+    """What the README says of its own state; a `check` had said "no warnings" of an alpha."""
+    return f"the project calls itself {said}" if (said := row.get("maturity")) else ""
 
 
 def fork(row: Candidate) -> str:
@@ -211,6 +239,8 @@ def install(row: Candidate) -> tuple[str, str]:
     """(the command, what is in doubt about it), each empty if there is none."""
     if against := _breaks(row):
         return "", against
+    if home := row.get("new_home"):
+        return "", MOVED.format(home)
     if row.get("package_status") == "withdrawn":
         return "", WITHDRAWN
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
@@ -228,13 +258,18 @@ def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
     found = [
         _install_first([one], row) for one in packages if not one["manager"].startswith("brew")
     ]
-    if ready := next((answer for answer in found if answer[0]), None):
+    ready = next((answer for answer in found if answer[0]), None)
+    is_whole = ready is not None and not ready[1].startswith(PART.split("`", maxsplit=1)[0])
+    if ready and is_whole:
         return ready
     if own := row.get("windows_command"):
         return own, ""
+    if ready:  # `mappy`, the Python binding of minimap2, is not the program
+        return "", f"{NO_BREW}; {ready[0]} is by its name maybe only a part"
     if said := next((answer for answer in found if answer[1].startswith("a ")), None):
         return said
     others = [one for one in packages if one["confirmed_by"] and _is_plain(one)]
+    others = [one for one in others if not ownership.is_other_name(one["name"], row["name"])]
     named = [f"{one['name']} ({one['manager']})" for one in others if one["manager"] in ELSEWHERE]
     return "", f"{NO_BREW}{UNSIGNED.format(', '.join(named))}" if named else NO_BREW
 
@@ -271,7 +306,11 @@ def _breaks(row: Candidate) -> str:
     its quote is no proof. Empty without either."""
     if any(entry["state"] == "violated" for entry in row.get("evidence") or []):
         return "it breaks a condition"
-    return f"the judge doubts a condition: {row.get('judge')}" if row.get("disputed") else ""
+    if not row.get("disputed"):
+        return ""
+    # "job_proven (not proven: …): its reason"; the conditions stand in lines of their own
+    reason = str(row.get("judge") or "").rsplit("): ", 1)[-1]
+    return f"the judge doubts a condition: {reason}"
 
 
 def _own_image(row: Candidate) -> str:

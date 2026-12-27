@@ -6,6 +6,7 @@ from builtalready.core.judgment.verdict import BURST
 from builtalready.core.releases import as_date
 from builtalready.core.wording import counted
 
+NEW = 180  # days
 LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
 KNOWN, LESS_KNOWN = 1_000, 10  # stars of the next tool; times as many
 SHOWN = 10  # rows that the first one is compared with
@@ -14,6 +15,14 @@ SHOWN = 10  # rows that the first one is compared with
 def doubts(helpful: list[Candidate]) -> list[str]:
     """What to look at before the first of these is taken."""
     return [*_far_less_used(helpful), *short_lived(helpful[0])] if helpful else []
+
+
+def is_new_and_unknown(first: Candidate, others: list[Candidate]) -> bool:
+    """Is the work on it some months old and far less known than another tool for the job? Its text
+    can fit best, but it is no first advice (80 stars before Uptime Kuma)."""
+    created, pushed = as_date(first.get("created")), as_date(first.get("last_push"))
+    is_new = created is not None and pushed is not None and (pushed - created).days < NEW
+    return is_new and bool(_far_less_known(first, others))
 
 
 def short_lived(row: Candidate) -> list[str]:

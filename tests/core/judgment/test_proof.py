@@ -9,6 +9,7 @@ from builtalready.core.judgment import evidence, judging, proof, verdict
 from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Evidence, EvidenceState
 from builtalready.core.view import render
+from tests import factories
 
 JOB = {"kind": "job", "text": "lint markdown", "origin": "stated"}
 MUST = {"kind": "must", "text": "runs offline", "origin": "stated"}
@@ -169,3 +170,17 @@ def test_a_date_that_is_none_does_not_lose_the_verdict():
 )
 def test_two_words_share_a_stem_up_to_two_letters_of_the_shorter_one(left, right, same):
     assert evidence.same_stem(left, right) is evidence.same_stem(right, left) is same
+
+
+def test_a_heading_for_a_way_without_docker_proves_the_exclusion():
+    """Uptime Kuma: "Non-Docker" stands in its README, and the condition stayed open."""
+    conditions = [
+        {"kind": "job", "text": "monitor uptime", "origin": "stated"},
+        {"kind": "must_not", "text": "requires Docker", "origin": "stated"},
+    ]
+    tool = factories.candidate("o/a", ways_without={"docker": "Non-Docker"})
+    states = judging.proven(tool, conditions, [])
+    assert states[2] == "met"
+    (entry,) = proof.of(tool, conditions, [], states)
+    assert (entry["quote"], entry["source"]) == ("Non-Docker", "readme")
+    assert judging.proven(factories.candidate("o/a"), conditions, [])[2] == "unknown"
