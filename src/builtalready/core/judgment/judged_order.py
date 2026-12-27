@@ -61,7 +61,9 @@ def _is_unknown(candidate: Candidate) -> bool:
     """Two stars and a robot's 16 downloads a month: a complete README is not enough to stand
     before the standard tool of a field."""
     stars = candidate.get("stars")
-    return isinstance(stars, int) and stars < FEW_STARS and use_order.is_little_used(candidate)
+    # a new tool can add itself to a list (since-cutoff: 9 stars, 4 lists, before griffe)
+    without_lists: Candidate = {**candidate, "awesome": 0, "listed_in": 0, "recipes": []}
+    return isinstance(stars, int) and stars < FEW_STARS and use_order.is_little_used(without_lists)
 
 
 def _established_first(

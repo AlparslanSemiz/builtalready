@@ -262,7 +262,7 @@
         "kind": {"enum": ["job", "must", "must_not"]},
         "state": {"enum": ["met", "violated", "suspect", "conflict"]},
         "quote": {"type": "string", "maxLength": 240, "description": "empty when `source` is `github`"},
-        "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github", "compose file", "package registry"]}
+        "source": {"enum": ["readme", "description", "documentation", "homepage or list", "github", "compose file", "package registry", "its manifest"]}
       }
     },
     "package": {

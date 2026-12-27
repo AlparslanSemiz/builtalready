@@ -85,7 +85,9 @@ def mark(data: own_registry.Registry, result: Result) -> None:
         _note(candidate, exclusions.warnings(candidate, excluded))
         _note(candidate, [*ownership.young(candidate, today), *_old_release(candidate, today)])
         _note(candidate, _found_out(candidate))
-        if candidate.get("match") == "yes" and use_order.is_other_language(candidate, language):
+        if candidate.get("match") in use_order.HELPFUL and use_order.is_other_language(
+            candidate, language
+        ):
             _note(
                 candidate, [f"written in {candidate.get('language')} (the need names {language})"]
             )
@@ -120,6 +122,7 @@ def _found_out(candidate: Candidate) -> list[str]:
         f"continued at {elsewhere}": "continued_at",
         "in maintenance mode by its README": "in_maintenance",
         "no GitHub repository known": "only_package",
+        "its README asks for a commercial license": "is_sold",
         "its README forbids commercial use of it or of a part": "no_commerce",
         "its model weights have a license of their own": "weights_license",
     }

@@ -79,3 +79,10 @@ def test_a_ban_on_commercial_use_is_found():
     assert readme_text.restricts_commerce(said)
     assert readme_text.restricts_commerce("Free for non-commercial use.")
     assert not readme_text.restricts_commerce("MIT: commercial use is permitted.")
+
+
+def test_a_commercial_product_is_found():
+    said = "This software package is a commercial product and requires a license code to operate."
+    assert readme_text.is_sold(said)
+    assert not readme_text.is_sold("Use it in commercial products. It needs no license key.")
+    assert readme_text.restricts_commerce("Older models are under CC BY-NC-SA 4.0")

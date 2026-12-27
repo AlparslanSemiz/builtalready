@@ -291,6 +291,10 @@ log viewer excluding AcmeVault
 log viewer but not our AcmeVault
 log viewer apart from AcmeVault
 log viewer that avoids AcmeVault
+log viewer rather than AcmeVault
+log viewer minus AcmeVault
+log viewer, don't suggest AcmeVault
+log viewer that is not from AcmeVault
 Log-Viewer ohne AcmeVault""".splitlines()
 
 

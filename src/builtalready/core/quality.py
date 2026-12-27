@@ -202,9 +202,15 @@ def is_neglected(candidate: Candidate, today: date) -> bool:
     return not NEGLECTED.isdisjoint(quality_notes(candidate, today))
 
 
+LISTED_STARS = 50  # from here on a place in several lists is a sign of its own
+
+
 def is_established(candidate: Candidate, today: date) -> bool:
     """Tell whether many people rely on the tool and it is maintained: one strong sign is enough."""
     signs = {"stars": 1000, "monthly_downloads": 20_000, "dependents": 100, "awesome": 3}
+    stars = candidate.get("stars")
+    if isinstance(stars, int) and stars < LISTED_STARS:
+        del signs["awesome"]  # who has few stars may have written the entries
     measures = ((candidate.get(field), least) for field, least in signs.items())
     return not is_neglected(candidate, today) and any(
         isinstance(measure, int) and measure >= least for measure, least in measures

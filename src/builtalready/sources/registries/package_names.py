@@ -16,10 +16,11 @@ from typing import Any
 from builtalready.core import candidate_rows, releases
 from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
-from builtalready.core.install import denials, ownership, package_mentions
+from builtalready.core.install import denials, ownership, package_mentions, runtimes
 from builtalready.core.install.brew_search import BrewRecord
 from builtalready.core.install.ownership import Package, Stated
 from builtalready.core.install.registries import REGISTRIES
+from builtalready.core.judgment import github_facts
 from builtalready.core.result import FIRST_ROWS
 from builtalready.core.texts import given_up, readme_text
 from builtalready.infra import concurrency, errors
@@ -180,6 +181,8 @@ def _read_notices(candidate: Candidate, readme: str) -> None:
     candidate["in_maintenance"] = given_up.is_in_maintenance(readme)
     candidate["weights_license"] = readme_text.has_weights_license(readme)
     candidate["no_commerce"] = readme_text.restricts_commerce(readme)
+    is_unclear = str(candidate.get("license")).lower() in github_facts.UNKNOWN_LICENSE
+    candidate["is_sold"] = is_unclear and readme_text.is_sold(readme)
     if candidate.get("license") == "none":
         candidate["readme_license"] = readme_text.stated_license(readme)
 
@@ -191,6 +194,7 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     reads = Reads()
     readme = reads.attempt(functools.partial(package_claims.readme_of, candidate["name"]), "")
     _read_notices(candidate, readme)
+    candidate["runtimes"] = runtimes.stated(manifests)
     confirmed = _confirmed(candidate, manifests, readme, reads)
     if not confirmed:
         found = [] if reads.unread else package_claims.claimed(candidate, reads)

@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-27
+
+In short: a stricter "use", no command for a brand-new signed package, and no condition of the need gets lost.
+
+### Security
+- A signed package that is less than 90 days old gets a warning and no install command, unless its project is established (older than 90 days with 100 stars, or 20,000 downloads a month).
+- "rather than X", "minus X", "don't suggest X", "not from X" and a plain "not x" at the end are read as exclusions too.
+- More warnings about copied packages are recognized ("is not this project", "an unrelated package", "this package was hijacked").
+
+### Added
+- A condition on the runtime ("needs Python 3.10 or newer", "works with Node 18") is settled by `requires-python`, `engines` or `rust-version` of the project, with `its manifest` as the source.
+- A warning if the README asks for a commercial license (unioffice), and for models under CC BY-NC (BirdNET).
+- If the first pick has no install command here, the next one that has a command is named (lychee on Windows).
+
+### Changed
+- `use` is stricter: not for a tool that does only a part of the job by its description, and places in lists do not carry a tool with a few stars before the standard one (griffe).
+- ", not a cloud service" is listed as not checked, also beside another condition.
+- The fork or successor of an excluded tool is no longer pushed back (hello-pangea/dnd for react-beautiful-dnd).
+- In a terminal: "in 3 curated lists", "package: …", and less that nobody can act on. An open exclusion reads "open, its text does not say".
+
+### Fixed
+- The note about another language stands on tools that do a part of the job too.
+
 ## [0.37.0] - 2026-12-27
 
 In short: a name you exclude stays out of the searches in many more wordings, with a model too.
@@ -1356,7 +1379,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...v0.35.0

@@ -304,4 +304,4 @@ def test_a_match_in_another_language_says_so_in_one_warning():
     result = {"query": "retry http requests in python", "candidates": rows, "registry_matches": []}
     own_registry_match.mark({"tools": []}, result)
     note = "written in C++ (the need names python)"
-    assert [note in str(row["quality_notes"]).split(", ") for row in rows] == [True, False, False]
+    assert [note in str(row["quality_notes"]).split(", ") for row in rows] == [True, False, True]

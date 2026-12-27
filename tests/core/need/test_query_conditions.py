@@ -239,3 +239,10 @@ def test_the_whole_name_of_what_is_refused(need, things):
 def test_an_excluded_name_of_two_words_counts():
     texts = ["Uptime Kuma", "requires Google Cloud", "macOS only", "requires a paid account"]
     assert query_conditions.excluded_names(texts) == {"uptime kuma", "google cloud"}
+
+
+def test_a_refused_clause_is_named_beside_another_condition():
+    """Only "with OCR" was listed as not checked; the cloud was lost without a word."""
+    need = "scanned PDF to searchable PDF with OCR on the command line, not a cloud service"
+    assert query_conditions.stated(need) == ["with OCR on the command line", "not a cloud service"]
+    assert query_conditions.stated("date library, not just browsers") == []

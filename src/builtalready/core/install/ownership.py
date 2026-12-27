@@ -32,12 +32,14 @@ PROOF: dict[PackageProof | None, str] = {
 }
 README_MAX = 300_000  # characters: longer ones are lists or hostile
 PART_DOWNLOADS = 10_000  # a month, for `main_part`
+NEW_SIGNED = "new package"  # the same for a signed one of a project that is not established
 NEW_PACKAGE = "unsigned package"  # the warning of `young` starts so
 # scripts can make downloads, and a few repositories dependents: both are asked for
 MUCH = {"monthly_downloads": 10_000, "total_downloads": 100_000}
 MUCH_DEPENDED_ON = 20
 FAMILY = 4  # characters of a repository name that can tie packages together
 YOUNG = 90  # days
+KNOWN_STARS, KNOWN_USES = 100, 20_000  # of a project that others know; uses are downloads a month
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
 
@@ -291,17 +293,29 @@ def mark_parts(packages: list[Package], repo: str) -> list[Package]:
 
 
 def young(candidate: Candidate, today: date) -> list[str]:
-    """A warning for each unsigned package that was first published less than `YOUNG` days ago:
-    anybody can take a free name, and a copy is young when it is still up."""
-    found = []
+    """A warning for each package that was first published less than `YOUNG` days ago: anybody can
+    take a free name, and a copy is young when it is still up. A signature proves only which
+    repository built it, and a hostile one signs too: a signed package gets no warning if its
+    project is established."""
+    found, is_known = [], _is_established(candidate, today)
     for package in candidate.get("packages") or []:
         first = as_date(package.get("first_published"))
-        if first and not package.get("signed") and (days := (today - first).days) < YOUNG:
-            name = package["name"]
-            found.append(
-                f"{NEW_PACKAGE} {name} ({package['manager']}) was first published {days} days ago"
-            )
+        if not first or (days := (today - first).days) >= YOUNG:
+            continue
+        signed = package.get("signed")
+        if not (signed and is_known):
+            label = NEW_SIGNED if signed else NEW_PACKAGE
+            name = f"{package['name']} ({package['manager']})"
+            found.append(f"{label} {name} was first published {days} days ago")
     return found
+
+
+def _is_established(candidate: Candidate, today: date) -> bool:
+    """Is the project older than a trap, and known? Or do many use it already?"""
+    created, stars = as_date(candidate.get("created")), candidate.get("stars")
+    is_old = created is not None and (today - created).days >= YOUNG
+    is_known = isinstance(stars, int) and stars >= KNOWN_STARS
+    return (is_old and is_known) or (candidate.get("monthly_downloads") or 0) >= KNOWN_USES
 
 
 def installed(candidate: Mapping[str, Any]) -> Package | None:

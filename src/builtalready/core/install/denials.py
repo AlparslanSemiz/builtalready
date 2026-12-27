@@ -51,6 +51,8 @@ STRANGE = re.compile(
     r"|no\s+(?:control|influence)\s+over\b"
     r"|(?:not|n['\u2019]t)\s+(?:come|came)\s+from\s+us\b|is\s+an?\s+(?:trojan|malicious|fake)\b"
     rf"|(?:not|n['\u2019]t)\s+own\s+\S+\s+on\s+{ANY_REGISTRY}"
+    r"|(?:is|are)\s+not\s+this\s+(?:project|package|repo\w*|tool|library)\b|\ban\s+unrelated\s+package\b"
+    r"|\bthis\s+package\s+(?:was|is|has\s+been)\s+(?:hijacked|compromised|stolen)\b|is\s+something\s+else\b"
     r"|is\s+(?:unrelated|malware|malicious|fake|(?:a\s+)?hijacked|someone\s+else['\u2019]?s|somebody\s+else['\u2019]?s"
     r"|an?\s+(?:different|unrelated)\s+(?:project|package|tool|library|program|thing|one))\b"
     r"|no\s+longer\s+(?:ours\b|our\s+(?:package|project)\b)"

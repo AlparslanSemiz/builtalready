@@ -356,3 +356,21 @@ def test_a_first_pick_without_a_command_names_one_that_has_it(monkeypatch):
     found = brief.start(_result(first, second))
     assert found and "install" not in found
     assert "no command for it here; o/linkinator has one: npm install linkinator" in found["check"]
+
+
+@pytest.mark.parametrize(
+    ("created", "stars", "downloads", "is_shown"),
+    [
+        ("2026-12-26", 0, None, False),  # a hostile repository can sign too
+        ("2026-12-26", 5000, None, False),  # stars can be bought within days
+        ("2020-01-01", 500, None, True),  # a known project publishes a new package
+        ("2026-12-26", 0, 30_000, True),
+    ],
+)
+def test_a_new_signed_package_needs_an_established_project(created, stars, downloads, is_shown):
+    package = {"manager": "pypi", "name": "a", "confirmed_by": "manifest", "signed": True}
+    package["first_published"] = "2026-12-26"
+    row = _row(packages=[package], stars=stars, created=created, monthly_downloads=downloads)
+    row["quality_notes"] = ", ".join(ownership.young(row, date(2026, 12, 27)))
+    command, doubt = brief.install(row)
+    assert (command, doubt) == (("pip install a", "") if is_shown else ("", brief.NEW_AND_SIGNED))
