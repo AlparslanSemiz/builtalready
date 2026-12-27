@@ -26,6 +26,7 @@ STARS = 50  # a known number below this, without another sign, is little use
 WELL_KNOWN = 5000  # stars
 KEPT = 3  # first rows that stars alone do not change
 # repositories that depend on it: one or two are often the owner's own (a second package, a demo)
+NAMESAKE = 20  # times the stars of a repository with the same name
 DEPENDENTS = 3
 DOWNLOADS = 10_000  # monthly downloads that count as use
 # the same for a crate: robots download a new crate less often than an npm or PyPI package (3,724 a
@@ -67,6 +68,18 @@ def is_other_language(candidate: Candidate, language: str | None) -> bool:
     return written not in language_filter.kept(language) and names[language] not in systems
 
 
+def is_namesake(candidate: Candidate, rows: list[Candidate]) -> bool:
+    """Has another repository the same name and many times the stars? Then this one is a copy or
+    something else (a new `x/meilisearch` beside meilisearch/meilisearch)."""
+    stars, own = candidate.get("stars"), candidate["name"].rsplit("/", 1)[-1].lower()
+    return isinstance(stars, int) and any(
+        row["name"].rsplit("/", 1)[-1].lower() == own
+        and isinstance(more := row.get("stars"), int)
+        and more >= NAMESAKE * max(stars, 1)
+        for row in rows
+    )
+
+
 def little_used_last(
     candidates: list[Candidate],
     today: date,
@@ -85,10 +98,12 @@ def little_used_last(
     head, rest = candidates[:end], candidates[end:]
     dead = [is_dead(row, today) for row in head]
     live = [row for row, gone in zip(head, dead, strict=True) if not gone]
+    namesakes = {row["name"] for row in live if is_namesake(row, live)}
     live.sort(
         key=lambda row: (
             row.get("match") == "part",
             is_little_used(row),
+            row["name"] in namesakes,
             is_other_language(row, language),
             exclusions.counts_against(row, excluded),
         )

@@ -3,7 +3,7 @@
 import pytest
 
 from builtalready.core.install import image_text, ownership
-from builtalready.core.judgment import judging, prerequisites
+from builtalready.core.judgment import evidence, judging, prerequisites
 from builtalready.core.texts import readme_text
 
 
@@ -52,3 +52,22 @@ def test_paragraphs_without_a_condition_word_are_left_out_of_a_long_readme():
     parts = ["# tool", *(f"filler {i} " + "x" * 90 for i in range(20)), "runs offline"]
     text = judging.focused_text("\n\n".join(parts), {"offline"}, most=1000, start=50)
     assert "runs offline" in text and "filler" not in text
+
+
+@pytest.mark.parametrize("mark", ["-", "*", "1."])
+def test_an_item_of_a_list_does_not_deny_the_next_one(mark):
+    """jsonrepair: "Add missing brackets" stands before "Repair truncated JSON"."""
+    items = ["Add missing commas", "Add missing closing brackets", "Repair truncated JSON"]
+    readme = "It can fix:\n" + "\n".join(f"{mark} {item}" for item in items)
+    check = {"c": 1, "s": "met", "q": "Repair truncated JSON"}
+    condition = {"kind": "must", "text": "repairs truncated JSON"}
+    said = evidence.text(judging.focused_text(readme, {"json"}))
+    assert evidence.directed(condition, check, said, "o/a")
+
+
+def test_a_list_of_what_is_missing_stays_one_statement():
+    readme = "Not supported yet:\n- iOS\n- Windows support"
+    check = {"c": 1, "s": "met", "q": "Windows support"}
+    condition = {"kind": "must", "text": "supports Windows"}
+    said = evidence.text(judging.focused_text(readme, {"windows"}))
+    assert not evidence.directed(condition, check, said, "o/a")

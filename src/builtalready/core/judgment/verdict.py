@@ -59,9 +59,10 @@ from builtalready.core.quality import (
 )
 from builtalready.core.releases import as_date
 from builtalready.core.result import REQUIRED, Result, judge_gap, missing_sources, model_answered
-from builtalready.core.wording import counted
+from builtalready.core.wording import counted, cut
 
 Labels = dict[str, tuple[Label, int]]  # name → (label, number of musts met)
+WHY_MAX = 100  # characters of the reason of the judge in a row
 ALL_PROVEN = 3  # tools named as proven in every point
 READ_IN_PART = "the rest of its README was not read"
 LANGUAGE_FIELD = "GitHub's language field names it"
@@ -132,7 +133,7 @@ def judge_all(
         candidate["disputed"] = proof.disputed(candidate, conditions, checks, proven)
         labels[name] = judging.label(conditions, proven, candidate["disputed"])
         candidate["evidence"] = proof.of(candidate, conditions, checks, proven)
-        why = " ".join(item["why"].split())[:100]
+        why = cut(item["why"], WHY_MAX)
         candidate["judge"] = open_points.row_note(labels[name][0], conditions, proven, why)
     return Judgment(labels, states)
 

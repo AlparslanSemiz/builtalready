@@ -214,20 +214,24 @@ def _short_block(rank: int, candidate: Candidate, column: int, screen: Screen) -
     return rows + ([INDENT + address] if (address := _address(candidate)) else [])
 
 
+def _is_shortened(result: Result, candidates: list[Candidate]) -> bool:
+    """Are the rows after `IN_FULL` short? Not with `--all`, and not after a verdict."""
+    return len(candidates) <= FIRST_ROWS and "judge" not in result
+
+
 def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[str]:
     """The candidates, after a relevance check under a heading per group. A judged result has the
     judge's order and labels instead."""
     column = max((cells(sanitize(item["name"])) for item in candidates), default=0) + 6
     grouped = "judge" not in result and any("match" in item for item in result["candidates"])
     groups = WITH_CONDITIONS if render.unchecked_line(result) else GROUPS
-    rows, group = [], ""
+    rows, group, shortened = [], "", _is_shortened(result, candidates)
     for rank, candidate in enumerate(candidates, 1):
         heading = groups.get(candidate.get("match", ""), OTHERS)
         if grouped and heading != group:
             rows.append(_paint(heading, BOLD, screen))
             group = heading
-        is_short = rank > IN_FULL and len(candidates) <= FIRST_ROWS and "judge" not in result
-        block = _short_block if is_short else _block
+        block = _short_block if rank > IN_FULL and shortened else _block
         rows += block(rank, candidate, column, screen)
     return rows or ["(no candidates)"]
 
@@ -266,8 +270,15 @@ def _start(result: Result, width: int) -> list[str]:
     rows = []
     for line in lines:
         mark = "- " if line.startswith("- ") else ""
-        rows += _wrap(sanitize(_plain(line.removeprefix(mark))), width, mark=mark)
+        rows += _wrap(short_numbers(sanitize(_plain(line.removeprefix(mark)))), width, mark=mark)
     return rows
+
+
+def _again(result: Result, shown: int) -> str:
+    """The first pick once more: a long list has moved it off the screen."""
+    found = brief.start(result) if shown > IN_FULL else None
+    command = f" · {found['install']}" if found and "install" in found else ""
+    return f"Start here: {found['name']}{command}" if found else ""
 
 
 def _web(web: Web, width: int) -> list[str]:
@@ -301,7 +312,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     rows += _web(result["web"], width) if "web" in result else []
     families = render.models(result)
     lines = [
-        *(f"Unavailable: {name} ({why})" for name, why in render.unavailable(result).items()),
+        *render.unavailable_lines(result),
         eliminated_line(result) if "judge" in result else "",
         coverage_line(result["judge"]) if "judge" in result else "",
         "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
@@ -313,7 +324,7 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
 DATA = "Data: OSSInsight, ecosyste.ms, Stack Exchange, tldr-pages, Debian, GitHub (see --table)"
 UNCONFIRMED = (
     "NOT confirmed: no proof found that this package belongs to the repository (often its registry "
-    "page just names none); compare it with the project's own install instructions."
+    "page just names none); compare it with the project's own install instructions"
 )
 
 
@@ -331,9 +342,18 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     )
     rows = [*warning, *_above(result, screen.width), *_list(result, candidates, screen)]
     rows += _below(result, len(candidates), screen.width)
-    if any("NOT confirmed" in name for row in candidates for name in ownership.names(row)):
-        rows += _wrap(UNCONFIRMED, screen.width)
+    in_full = candidates[:IN_FULL] if _is_shortened(result, candidates) else candidates
+    doubtful = [
+        package["name"]
+        for row in in_full
+        for package in row.get("packages") or []
+        if not package["confirmed_by"]
+    ]
+    if doubtful:
+        named = ", ".join(dict.fromkeys(doubtful))
+        rows += _wrap(sanitize(f"{UNCONFIRMED} ({named})"), screen.width)
     unknown = any("?" in _key_facts(item) + _usage(item) for item in candidates)
     for line in [*([UNKNOWN] if unknown else []), *([DATA] if attributions else [])]:
         rows += _wrap(sanitize(line), screen.width)
-    return "\n".join(rows + warning)
+    again = _again(result, len(candidates))
+    return "\n".join([*rows, *([_paint(again, BOLD, screen)] if again else []), *warning])

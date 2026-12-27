@@ -25,28 +25,28 @@ Only the latest version gets fixes. Known problems of earlier versions:
 The files of a release are built by the public workflow `release.yml`. From 0.13.0 on you can check that:
 `gh attestation verify <file> --repo AlparslanSemiz/builtalready`. The options below also bind the version and the workflow; exit
 code 0 means verified, a pipe prints nothing. An installation from the git address, as in the README,
-builds from the source of the tag and is not covered by that proof. To install the checked file:
+builds from the source of the tag and is not covered by that proof. To install the checked file (`&&` stops at the first command that fails):
 
 ```sh
-gh release download v0.32.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt
-gh attestation verify builtalready-0.32.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-uv tool install --constraints constraints.txt ./builtalready-0.32.0-py3-none-any.whl
+gh release download v0.33.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern constraints.txt &&
+gh attestation verify builtalready-0.33.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify constraints.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv tool install --constraints constraints.txt ./builtalready-0.33.0-py3-none-any.whl
 ```
 
 With the hash of every dependency checked too, in an environment of its own:
 
 ```sh
-gh release download v0.32.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt
-gh attestation verify builtalready-0.32.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.32.0 \
-  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml
-python -m venv builtalready-env   # then activate it
-pip install --require-hashes -r requirements.txt
-pip install --no-deps ./builtalready-0.32.0-py3-none-any.whl
+gh release download v0.33.0 --repo AlparslanSemiz/builtalready --pattern "*.whl" --pattern requirements.txt &&
+gh attestation verify builtalready-0.33.0-py3-none-any.whl --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+gh attestation verify requirements.txt --repo AlparslanSemiz/builtalready --source-ref refs/tags/v0.33.0 \
+  --signer-workflow AlparslanSemiz/builtalready/.github/workflows/release.yml &&
+uv venv builtalready-env &&
+uv pip install -p builtalready-env --require-hashes -r requirements.txt &&
+uv pip install -p builtalready-env --no-deps ./builtalready-0.33.0-py3-none-any.whl
 ```
 
 `requirements.txt` holds the versions of the 7 packages of the command alone with their hashes, `requirements-all.txt` those with
@@ -117,6 +117,7 @@ only the extra `embeddings` installs. It has no fix yet and needs arithmetic on 
 | pages that the model opens in a web search (deep mode) | requests by the model's own CLI or its provider, for addresses that the model chooses |
 | OpenAI or Anthropic, through their CLI, if it is logged in and you do not say `--no-model` | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
+| the hosts that `setup` downloads from (Homebrew, Hugging Face, Debian and others) | nothing about you; each is in the table named below |
 
 Every address that the code requests is in the table "Addresses" of [docs/data-sources.md](docs/data-sources.md#addresses).
 

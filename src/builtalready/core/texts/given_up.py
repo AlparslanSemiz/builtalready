@@ -19,6 +19,8 @@ THIS = (
 )
 NOTICE = re.compile(
     rf"{THIS}"
+    # "DurableSwarm is now replaced by ..."
+    r"|\b(?:is|has been) now (?:replaced|superseded) by\b"
     # "I decided to finish supporting HummusJS", not "to end support for Node 12"
     r"|\bdecided to (?:finish|stop|end|discontinue) "
     r"(?:supporting|maintaining|developing|support|maintenance|development)\b"

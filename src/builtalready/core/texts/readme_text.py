@@ -4,6 +4,8 @@ judge. The input is untrusted."""
 import re
 from collections.abc import Iterator
 
+from builtalready.core.judgment.negation_words import NEGATED, WEAK
+
 LICENSE = re.compile(  # "licensed under the MIT License", "The MIT License (MIT)"
     r"(?:(?:licen[sc]ed|released|distributed|available) under (?:the )?(?:terms of )?(?:the )?|"
     r"^\W{0,8}(?:the )?(?=MIT Licen[sc]e))"
@@ -11,6 +13,10 @@ LICENSE = re.compile(  # "licensed under the MIT License", "The MIT License (MIT
     r"(?:GNU )?[AL]?GPL(?:[ -]?v?[23](?:\.0)?)?|MPL(?:[ -]2\.0)?|ISC|Unlicense)\b",
     re.I | re.M,
 )
+
+
+STARS = re.compile(r"(?m)^([ \t]{0,12})[*+] ")  # `_plain` takes the stars away
+ITEM = re.compile(r"[ \t]*(?:-|\d{1,3}[.)])[ \t]")
 
 
 def stated_license(readme: str) -> str:
@@ -57,7 +63,8 @@ def paragraphs(text: str, longest: int = 800) -> list[str]:
     """Return the README as plain paragraphs, code included (option lists stand there); a longer
     one is cut, at line ends if possible, into parts of about `longest` characters."""
     parts = []
-    for block in re.split(r"\n\s*\n", _plain(without_comments(text), code=True)):
+    text = STARS.sub(r"\1- ", without_comments(text))
+    for block in map(_separate_items, re.split(r"\n\s*\n", _plain(text, code=True))):
         part = ""
         for line in _cut_lines(block, longest):
             if part and len(part) + len(line) > longest:
@@ -66,6 +73,22 @@ def paragraphs(text: str, longest: int = 800) -> list[str]:
             part = f"{part} {' '.join(line.split())}".strip()
         parts.append(part)
     return [part for part in parts if part]
+
+
+def _separate_items(block: str) -> str:
+    """The block with a full stop between the items of a list: "Add missing commas" says nothing
+    about the next item. Not under a line that denies what follows ("Not supported:")."""
+    lines = block.splitlines()
+    leads = [line for line in lines if not ITEM.match(line) or line.rstrip().endswith(":")]
+    if (NEGATED | WEAK) & set(re.findall(r"\w+", " ".join(leads).casefold())):
+        return block
+    kept: list[str] = []
+    for line in lines:
+        ends = not kept or kept[-1].rstrip().endswith((".", ":", ";", "?"))
+        if ITEM.match(line) and not ends:
+            kept[-1] = f"{kept[-1].rstrip()}."
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def _cut_lines(block: str, longest: int) -> Iterator[str]:

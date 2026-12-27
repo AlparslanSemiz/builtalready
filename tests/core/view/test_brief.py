@@ -10,6 +10,11 @@ from tests import factories
 TODAY = date(2026, 12, 27)
 
 
+@pytest.fixture(autouse=True)
+def _where_homebrew_runs(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", False)
+
+
 def _row(name="o/a", stars=900, **fields):
     package = {"manager": "npm", "name": "a", "confirmed_by": "manifest", "signed": True}
     return factories.candidate(
@@ -83,8 +88,10 @@ def test_one_checked_tool_shows_each_condition_with_its_quote():
     }
     text = tool_view.view(_result(row, judge={"verdict": "verify", "details": details}), TODAY)
     assert "In short: activity unknown, not widely known" in text
-    assert '- met: must not: requires Redis: "a built-in memory store" (readme)' in text
-    assert "- BROKEN: works offline" in text and "- not said: is fast" in text
+    assert (
+        '- met: requires Redis (you do not want this): "a built-in memory store" (readme)' in text
+    )
+    assert "- BROKEN: works offline" in text and "- not mentioned: is fast" in text
     assert "install:   npm install a" in text and text.endswith(tool_view.ONE_ONLY)
 
 
@@ -199,7 +206,7 @@ def test_one_checked_tool_has_a_summary_too():
 def test_no_sentence_with_a_command_for_a_crate_that_is_not_safe():
     formula = {"manager": "brew", "name": "widget", "confirmed_by": "homebrew"}
     crate = {"manager": "cargo", "name": "widget", "confirmed_by": "manifest", "signed": False}
-    assert brief.install(_row(packages=[formula, crate]))[1] == brief.BREW
+    assert brief.install(_row("o/widget", packages=[formula, crate]))[1] == brief.BREW
     used = crate | {"much_used": True, "first_published": "2020-01-01"}
     assert "cargo add widget" in brief.install(_row(packages=[formula, used]))[1]
 
@@ -216,3 +223,21 @@ def test_a_go_module_needs_no_count():
 def test_a_project_that_says_it_has_stopped_is_not_called_active(fact, said):
     row = _row(last_push="2026-12-20", **{fact: True})
     assert f"In short: {said}" in tool_view.view(_result(row), TODAY)
+
+
+def test_on_windows_no_command_of_homebrew(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    formula = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
+    crate = {"manager": "cargo", "name": "lychee", "confirmed_by": "manifest", "signed": True}
+    wheel = {"manager": "pypi", "name": "lychee-bin", "confirmed_by": "manifest", "signed": True}
+    assert brief.install(_row(packages=[formula, wheel])) == ("pip install lychee-bin", "")
+    assert "cargo install lychee" in brief.install(_row(packages=[formula, crate]))[1]
+    assert brief.install(_row(packages=[formula])) == ("", brief.NO_BREW)
+
+
+def test_a_formula_with_another_name_may_be_a_part():
+    formula = {"manager": "brew", "name": "mmctl", "confirmed_by": "homebrew"}
+    said = brief.install(_row("mattermost/mattermost", packages=[formula]))[1]
+    assert "this installs `mmctl`" in said
+    formula = formula | {"name": "mattermost"}
+    assert brief.install(_row("mattermost/mattermost", packages=[formula]))[1] == brief.BREW

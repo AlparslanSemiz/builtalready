@@ -3,9 +3,11 @@ before it is taken. The list below it is for the reader who wants to compare; mo
 It says no more than the row says: after a quick search "going by its description"."""
 
 import re
+import sys
 
 from builtalready.core import quality
 from builtalready.core.candidate import Candidate
+from builtalready.core.install import ownership
 from builtalready.core.install.ownership import NEW_PACKAGE
 from builtalready.core.output_types import Details, Package, Start
 from builtalready.core.result import Result
@@ -26,6 +28,9 @@ PACKAGE_NAME = re.compile(r"@?[A-Za-z0-9][\w./+@-]*")  # safe to type into any s
 LARGE, MUCH_LESS = 1_000_000, 50  # downloads a month of the next tool; times as many
 FEW_STARS, FEW_USES = 20, 1_000
 BREW = "Homebrew is for macOS and Linux"
+PART = "this installs `{}`, by its name maybe only a part of the project"
+NO_BREW = "it is on Homebrew (macOS and Linux): for Windows see its own install instructions"
+ON_WINDOWS = sys.platform == "win32"
 OTHERS = 2  # names for "if it does not fit"
 NO_PACKAGE = "no package is proven to be its own: follow its own install instructions"
 SHOWN = 10  # rows that the first one is compared with
@@ -75,7 +80,7 @@ def start(result: Result) -> Start | None:
 def _by_proof(details: Details, all_proven: list[str]) -> Points:
     """After a verdict: what the judge proved, and what stayed open."""
     proven, open_ones = details["proven"], details["exclusions_unknown"]
-    check = [f"not found in the text that was read: {text}" for text in open_ones]
+    check = [f"its text says nothing about: {text.removeprefix('not: ')}" for text in open_ones]
     check += [f"not proven: {text}" for text in details["unknown"] if text not in open_ones]
     whole = [name for name in all_proven if name != details["candidate"]]
     if check and whole:
@@ -93,7 +98,7 @@ def _by_description(result: Result, helpful: list[Candidate]) -> Points:
     if line := first.get("readme_line"):
         why.append(f'its README says: "{free_text(line)}"')
     if absent := first.get("not_named"):
-        check.append(f"neither its description nor its README names: {', '.join(absent)}")
+        check.append(f"not mentioned in its description or README: {', '.join(absent)}")
     return why, check + ([f"nobody checked {render.unchecked(result)}"] if unchecked else [])
 
 
@@ -174,7 +179,24 @@ def install(row: Candidate) -> tuple[str, str]:
     packages = [package for package in row.get("packages") or [] if "outdated" not in package]
     if not packages:
         return "", LEFT_BEHIND if row.get("packages") else ""
+    if ON_WINDOWS and packages[0]["manager"].startswith("brew"):
+        return _without_brew(packages, row)
     # the next one is of another registry: a client in Python for a service in Go
+    return _install_first(packages, row)
+
+
+def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
+    """`install` where Homebrew does not run: the first other package that can be installed."""
+    for package in packages:
+        if package["manager"].startswith("brew"):
+            continue
+        command, doubt = _install_first([package], row)
+        if command or doubt.startswith("a "):  # a sentence of `IN_WORDS`
+            return command, doubt
+    return "", NO_BREW
+
+
+def _install_first(packages: list[Package], row: Candidate) -> tuple[str, str]:
     first = _in_its_language(packages)
     if not first["confirmed_by"] or first.get("one_of_several"):
         return "", SEVERAL if first["confirmed_by"] else NO_PACKAGE
@@ -182,7 +204,8 @@ def install(row: Candidate) -> tuple[str, str]:
         return "", LITTLE_USED
     if not first["manager"].startswith("brew"):
         return _command(first), _in_words(first, row)
-    said = [BREW, *(_in_words(one, row) for one in packages)]
+    part = PART.format(first["name"]) if ownership.is_other_name(first["name"], row["name"]) else ""
+    said = [BREW, part, *(_in_words(one, row) for one in packages)]
     return _command(first), "; ".join(filter(None, said))
 
 

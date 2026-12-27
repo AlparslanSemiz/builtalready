@@ -84,3 +84,8 @@ def test_a_readme_that_ends_its_support_says_so(start, expected):
 )
 def test_a_project_that_is_only_maintained(readme, expected):
     assert given_up.is_in_maintenance(readme) is expected
+
+
+def test_a_project_that_another_one_replaced_says_so():
+    assert given_up.readme_says_so("DurableSwarm is now replaced by the DBOS Agents SDK.")
+    assert not given_up.readme_says_so("The old cache can now be replaced by a plugin.")

@@ -14,6 +14,7 @@ from builtalready.core.judgment import disputes, evidence, judging, open_points,
 from builtalready.core.need import spec_rules
 from builtalready.core.output_types import Label
 from builtalready.core.result import Result, spec_of
+from builtalready.core.wording import cut
 from builtalready.infra import errors
 from builtalready.llm import calls, judge_calls
 from builtalready.sources import documentation_search, extra_evidence, remote_search
@@ -129,7 +130,7 @@ def _take_answer(
         | {asked.numbers[i - 1] for i in disputed}
     )
     labels[name] = judging.label(asked.every, mine, original["disputed"])
-    why = " ".join(item["why"].split())[:100]
+    why = cut(item["why"], verdict.WHY_MAX)
     original["judge"] = open_points.row_note(labels[name][0], asked.every, mine, why)
     original["full_readme"] = candidate.get("full_readme", False)
     original["evidence"] = proof.merge(
