@@ -102,7 +102,8 @@ def test_use_needs_the_job_and_every_stated_must_proven():
     s = _result([candidate("o/a", TEXT), candidate("o/b", "other thing entirely")])
     h = _apply(s, [("o/a", [IS, LINT]), ("o/b", [])])
     assert h["verdict"] == "use" and s["candidates"][0]["name"] == "o/a"
-    assert h["details"]["verify"] == [] and h["labels"] == {"o/a": "fit", "o/b": "unknown"}
+    assert h["details"]["verify"] == ["not: Node.js"]  # an open exclusion is left to check
+    assert h["labels"] == {"o/a": "fit", "o/b": "unknown"}
     assert summary.summary_line(h).startswith(
         "Verdict: USE, 1 exclusion NOT PROVEN (1 candidate(s) proven"
     )
@@ -300,7 +301,7 @@ def test_among_equals_a_tool_for_the_whole_job_comes_before_one_for_a_part():
 def test_a_tool_that_nobody_uses_is_never_a_plain_use():
     """builtalready once said "use" for a tool with one star: its README proved every condition."""
     conditions = [{"kind": "job", "text": "backup", "origin": "stated"}]
-    for stars, expected in ((1, "verify"), (40, "use")):
+    for stars, expected in ((1, "verify"), (400, "use")):
         tools = [_tool("o/a", stars)]
         result = {
             "candidates": tools,
@@ -409,11 +410,22 @@ def test_the_verdict_says_what_was_only_assumed_and_names_the_tool_with_every_po
         ({"stars": 60, "created": "2026-12-12"}, "verify"),  # starred, nothing to try
         ({"stars": 20, "created": "2026-12-12", "packages": [{}]}, "verify"),
         ({"stars": 5, "monthly_downloads": 15_000, "dependents": 0}, "verify"),  # scripted
-        ({"stars": 60, "created": "2026-05-12"}, "use"),
-        ({"stars": 4000, "created": "2026-12-01", "last_release": "2026-12-10"}, "use"),
+        ({"stars": 4000, "created": "2026-12-01", "last_release": "2026-12-10"}, "verify"),
+        ({"stars": 60, "created": "2026-12-12", "listed_in": 2}, "use"),  # somebody names it
+        ({"stars": 25, "created": "2026-05-12"}, "verify"),
+        ({"stars": 5, "created": "2026-05-12", "monthly_downloads": 1}, "verify"),
+        ({"stars": 5, "created": "2026-05-12", "dependents": 3}, "use"),
+        ({"stars": 100, "created": "2026-05-12"}, "use"),
+        ({"stars": 60, "created": "2026-05-12", "monthly_downloads": 1000}, "use"),
     ],
 )
 def test_a_new_tool_or_one_with_cheap_signs_is_only_to_verify(facts, verdict_):
     row = candidate("o/a", TEXT) | facts
     judge = _apply(_result([row]), [("o/a", [IS, LINT])])
     assert judge["verdict"] == verdict_, judge["details"]["verify"]
+
+
+def test_an_old_release_is_a_risk_even_after_a_recent_push():
+    row = candidate("o/a") | {"last_release": "2023-06-24", "last_push": "2026-12-01"}
+    assert "last release 3 years ago" in verdict.risks(row, TODAY)
+    assert not verdict.risks(row | {"last_release": "2025-06-24"}, TODAY)

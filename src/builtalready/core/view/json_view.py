@@ -76,7 +76,10 @@ def _open_use(result: Result) -> list[str]:
     details = judge.get("details") or {}
     if judge.get("verdict") != "use" or not (points := details.get("exclusions_unknown")):
         return []
-    return [f"`use`, but nothing proves for {details['candidate']}: {'; '.join(points)}"]
+    return [
+        f"`use`, but the texts of {details['candidate']} do not say whether it keeps these "
+        f"exclusions, check them: {'; '.join(points)}"
+    ]
 
 
 def _description(candidate: Candidate) -> str:

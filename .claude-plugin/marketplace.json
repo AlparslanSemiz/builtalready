@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "builtalready",
-      "source": {"source": "github", "repo": "AlparslanSemiz/builtalready", "ref": "v0.22.0"},
+      "source": {"source": "github", "repo": "AlparslanSemiz/builtalready", "ref": "v0.23.0"},
       "description": "Find existing open-source tools before writing code; combine good ones and write only what does not exist."
     }
   ]

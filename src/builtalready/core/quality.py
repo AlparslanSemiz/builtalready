@@ -13,6 +13,8 @@ FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
 DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
 MANY_DOWNLOADS = 10_000  # a month
 SHELL_AGE, SHELL_STARS = 90, 50  # days; `_is_a_shell`
+VOUCHERS = 3  # packages that depend on it
+TRIED_STARS, TRIED_DOWNLOADS = 100, 1000  # downloads a month
 SHELL = "new and starred but without a release or package: look closely"
 ONLY_DOWNLOADED = "many downloads but no dependents and hardly a star"
 SUSPICIOUS = (SHELL, ONLY_DOWNLOADED)  # signs of use that somebody can buy or make by a script
@@ -164,6 +166,22 @@ def is_given_up(candidate: Candidate) -> bool:
     """Does the project itself say so, in its description or at the top of its README?"""
     description = str(candidate.get("description") or "")
     return bool(candidate.get("given_up")) or given_up.says_so(description)
+
+
+def is_vouched_for(candidate: Candidate) -> bool:
+    """Tell whether somebody else relies on the tool or names it: harder to make than stars and
+    downloads."""
+    return is_listed(candidate) or (candidate.get("dependents") or 0) >= VOUCHERS
+
+
+def is_tried(candidate: Candidate) -> bool:
+    """Tell whether enough people use the tool that a "use" does not make you the first one."""
+    stars, downloads = candidate.get("stars"), candidate.get("monthly_downloads") or 0
+    return (
+        is_vouched_for(candidate)
+        or (isinstance(stars, int) and stars >= TRIED_STARS)
+        or (downloads >= TRIED_DOWNLOADS and candidate.get("dependents") != 0)
+    )
 
 
 def is_neglected(candidate: Candidate, today: date) -> bool:

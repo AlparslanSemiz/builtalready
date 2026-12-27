@@ -62,7 +62,7 @@ Changes of `schema_version`:
 | `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` and not `one_of_several`; `<name> (license file)` when GitHub says `NOASSERTION` and the file itself is clear |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
-| `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
+| `usage`, `monthly_downloads`, `dependents` | how much it is used (for crates.io a third of its recent downloads, which cover 90 days; the total if that is missing) |
 | `awesome`, `listed_in` | number of independent curated lists that mention it |
 | `scorecard` | OpenSSF Scorecard as text (`5.2`); `none` if deps.dev has none |
 | `advisories` | ids of known vulnerabilities in the latest release (first candidates only) |
@@ -93,6 +93,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `given up by the project`: in its description or at the top of its README
 - `no update for 2 years`
 - `no license detected`, or `no license file (the README says MIT)`
+- `written in Rust (the need names typescript)`: only for a tool with `match: yes` that is not in that language's registry either
 - `unclear license`
 - `not an open-source license`: its license file forbids some uses (BUSL, Fair Core License, SSPL …)
 - `no source repository found`: a Homebrew app that names none; it may be closed source

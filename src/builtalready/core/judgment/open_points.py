@@ -28,6 +28,10 @@ def row_note(label: Label, conditions: list[Condition], states: States, why: str
         if states[i] == "unknown"
     ]
     points = [f"open: {'; '.join(exclusions)}"] if exclusions else []
+    # an eliminated tool breaks a condition; that says enough
+    musts = [] if label == "eliminated" else judging.stated_requirements(conditions)
+    if missing := [shown(conditions[i - 1]) for i in musts if states[i] != "met"]:
+        points.append(f"not proven: {'; '.join(missing)}")
     if assumed := assumptions(conditions, states):
         points.append(f"assumed, not proven: {'; '.join(assumed)}")
     return f"{label}{f' ({", ".join(points)})' if points else ''}: {why}"

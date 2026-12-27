@@ -36,7 +36,11 @@ def _pub_argument(word: str) -> str | None:
     return found[1] if found else None
 
 
-def _likely(owner: str, name: str) -> list[str]:
+def _same_name(_owner: str, name: str) -> list[str]:
+    return [name]
+
+
+def _likely_npm(owner: str, name: str) -> list[str]:
     names = (name, name.removesuffix(".js"), f"@{owner}/{name}", owner, owner.removesuffix("js"))
     return list(dict.fromkeys(names))
 
@@ -67,7 +71,9 @@ class Registry(NamedTuple):
 
     # names
     normal: Callable[[str], str] = str.lower  # as the registry compares them
-    likely: Callable[[str, str], list[str]] = _likely  # for `owner/name` that states none
+    likely: Callable[[str, str], list[str]] = _same_name  # for `owner/name` that states none
+    # the part of a name to compare with the repository's (`group:artifact`, `vendor/name`)
+    own_part: Callable[[str], str] = str
     # names of a later registry never take a place from the others (`ownership.stated`)
     own_share: bool = False
 
@@ -95,6 +101,7 @@ _ALL = (
         ),
         page=re.compile(r"(?:npmjs\.com/package|shields\.io/npm/v)/((?:@[\w.-]+/)?[\w.-]+)"),
         manifests=(("package.json", project_files.npm_names),),
+        likely=_likely_npm,
         languages=("JavaScript", "TypeScript"),
         downloads=("https://api.npmjs.org/downloads/point/last-month/{}", ("downloads",)),
     ),
@@ -176,6 +183,7 @@ _ALL = (
         page=re.compile(r"(?:packagist\.org/packages|shields\.io/packagist/v)/([\w.-]+/[\w.-]+)"),
         manifests=(("composer.json", project_files.composer_names),),
         likely=lambda owner, name: [f"{owner}/{name}"],
+        own_part=lambda name: name.rsplit("/", 1)[-1],
         languages=("PHP",),
     ),
     Registry(  # a pom.xml names its parents and plugins too
@@ -185,6 +193,8 @@ _ALL = (
             re.compile(r"(?:implementation|api|classpath)[\s(]+[\"']([\w.-]+):([\w.-]+)[:\"']"),
         ),
         page=re.compile(r"(?:/artifact|shields\.io/maven-central/v)/([\w.-]+)/([\w.-]+)"),
+        likely=lambda _owner, _name: [],  # the group cannot be guessed
+        own_part=lambda name: name.rsplit(":", 1)[-1],
         languages=("Java", "Kotlin", "Scala"),
     ),
     Registry(

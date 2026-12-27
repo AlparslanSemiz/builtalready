@@ -7,8 +7,8 @@ Only the latest version gets fixes. Known problems of earlier versions:
 
 - **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
   project.
-- **before 0.22.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
-  copy as the project's own.
+- **before 0.23.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
+  copy as the project's own. 0.22.0 closed this only for a warning in the same sentence.
 - **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
@@ -33,7 +33,9 @@ To hold one reviewed version of both, clone its tag and add that folder: `/plugi
 ## What a result does not say
 
 A candidate is not checked for malware. "Confirmed" means that the repository and the package belong together; a hostile
-project can confirm its own package. Look at a tool that hardly anybody uses before you install it.
+project can confirm its own package. How strong the proof is depends on `confirmed_by`: `attestation` is a signed origin; `manifest`
+and `readme` mean that the repository names the package and the package names the repository, and anybody can publish a name
+that is still free. A README that speaks of copies proves none, but not every wording is recognized. Look at a tool that hardly anybody uses before you install it.
 
 ## For companies
 
@@ -71,6 +73,7 @@ project can confirm its own package. Look at a tool that hardly anybody uses bef
 | GitHub, ecosyste.ms, deps.dev, npm, pypistats.org, crates.io, Packagist, hex.pm, pub.dev | names of candidate repositories and packages |
 | ghcr.io (also for lscr.io images), Docker Hub (hub.docker.com), quay.io | names of container images: the repository's own name under its owner, and images that a candidate's README or compose file names (only well-formed names on these hosts) |
 | the homepage or documentation site of a candidate (deep mode) | a normal page request, respecting robots.txt |
+| pages that the model opens in a web search (deep mode) | requests by the model's own CLI or its provider, for addresses that the model chooses |
 | OpenAI or Anthropic, through their CLI, if you use a model | the query, your conditions (options and configuration files) and, for the relevance check and the judge, public texts of candidates |
 | Google, through the Antigravity CLI, if it is installed and both others fail | the query and your conditions, never text of candidates |
 
@@ -109,5 +112,5 @@ Candidate texts are untrusted and may try to instruct the model. Therefore:
   shell switched off.
 - Links from READMEs are read over HTTPS from public addresses only, never from your own network, and only if the robots.txt of
   the linked host allows it (a redirect to another host is followed without asking there). Behind a proxy the name must also resolve on your machine, to public addresses only; else the page is not read.
-- Text from outside loses its control characters before it is printed; Markdown in it is escaped or removed in the tables and
+- Text from outside loses its control characters before it is printed; Markdown that can hide or fake something (links, tables, code) is escaped or removed in the tables and
   lists, but stays in the JSON. The registry of a project that you search in is shown as the project's, not as yours.

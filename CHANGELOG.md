@@ -5,6 +5,30 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-27
+
+In short: a README that speaks of copies proves no package by its text alone, "use" needs people who use the tool, and tools in
+another language than you asked for say so.
+
+### Security
+- A README that speaks of copies of its package, or says that it is not in a registry, no longer confirms any package by its text
+  alone, wherever the warning stands. 0.22.0 recognized only a warning in the same sentence.
+
+### Changed
+- "use" needs people who use the tool: a list or a distribution that names it, 3 dependents, 100 stars, or 1,000 downloads a month
+  that are not known to be without dependents. Stars and downloads no longer lift the caution about a repository of less than 90 days.
+
+### Fixed
+- A JavaScript tool no longer counts as proven to be written in TypeScript.
+- The Maven or Packagist package with the repository's name goes before a side package (`moshi`, not `moshi-kotlin`), and a side
+  package is marked as one of several.
+- A well-known tool in another language than the need names no longer passes the tools in that language.
+- A tool in another language than the need names says so in `warnings`; a row that the judge did not look at is not shown beside
+  judged ones; the row of a tool names the requirement that is not proven; `verify` lists the exclusions that a "use" leaves open.
+- The verdict names a last release of two or more years ago as a caution, even after a recent push.
+- An image tag for one processor (`v5.6.19-arm`) is not given.
+- "No copyleft license" stays open for MPL, EPL, CDDL and OSL, which are copyleft for some.
+
 ## [0.22.0] - 2026-12-27
 
 In short: a README that warns against a copy of its package no longer confirms the copy, licenses that GitHub does not recognize
@@ -952,7 +976,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...v0.20.0

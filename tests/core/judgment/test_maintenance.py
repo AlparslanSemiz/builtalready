@@ -33,7 +33,8 @@ def test_the_dates_decide_and_the_row_names_the_open_exclusion(facts, label):
     row = {"name": "o/a", "description": text, **facts}
     data = {"items": [{"id": 1, "checks": CHECKS, "why": "x"}]}
     assert verdict.judge_all([(1, row)], CONDITIONS, data, TODAY).labels["o/a"][0] == label
-    assert row["judge"] == f"{label} (open: not: requires PostgreSQL): x"
+    missing = ", not proven: actively maintained" if label == "job_proven" else ""
+    assert row["judge"] == f"{label} (open: not: requires PostgreSQL{missing}): x"
     entry = (
         next(item for item in row["evidence"] if item["kind"] == "must")
         if (label != "job_proven")
