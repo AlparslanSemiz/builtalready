@@ -27,6 +27,7 @@ PROOF: dict[PackageProof | None, str] = {
     "readme": "its README",
 }
 README_MAX = 300_000  # characters: longer ones are lists or hostile
+PART_DOWNLOADS = 10_000  # a month, for `main_part`
 SHOWN = 3  # candidates in the table's package lines
 STATED = 10  # stated names that are looked up
 
@@ -73,12 +74,15 @@ def stated(manifests: dict[str, str], readme: str, repo: str) -> list[Stated]:
 
 def _before_parts(manifest: list[Stated], in_readme: list[Stated], repo: str) -> list[Stated]:
     """A repository of several packages may hold the manifest of a part at its root (`docling-slim`
-    in docling), while its README says `pip install docling`: then that name stands first."""
+    in docling), while its README says `pip install docling`: then that name stands first. The name
+    in the manifest has to say that it is a part: `acmewidget` in acme/widget is the package itself,
+    and `widget` may be a stranger's."""
     main = repo.rsplit("/", 1)[-1]
     names: list[Stated] = []
     for item in manifest:
         own = (item.ecosystem, normal(item.ecosystem, main))
-        names += [said for said in in_readme if own == (said.ecosystem, normal(*said[:2]))]
+        if own[1] in re.split(r"[-_./@]+", normal(item.ecosystem, item.name)):
+            names += [said for said in in_readme if own == (said.ecosystem, normal(*said[:2]))]
         names.append(item)
     stated_there = {(item.ecosystem, normal(item.ecosystem, item.name)) for item in manifest}
     return [
@@ -212,6 +216,21 @@ def mark_parts(packages: list[Package], repo: str) -> list[Package]:
         if _is_part(package, repo):
             package["one_of_several"] = True
     return packages
+
+
+def main_part(candidate: Candidate) -> list[Package]:
+    """The much used package that carries the name of a repository of several packages, if nothing
+    else is known: `@dnd-kit/core`, `@atlaskit/pragmatic-drag-and-drop`. Not confirmed."""
+    system, repo = candidate.get("ecosystem"), candidate["name"].rsplit("/", 1)[-1].lower()
+    if system != "npm" or (candidate.get("monthly_downloads") or 0) < PART_DOWNLOADS:
+        return []
+    for wanted in (f"@{repo}/core", f"/{repo}"):
+        for name in candidate.get("top_packages") or []:
+            if name.startswith("@") and name.lower().endswith(wanted):
+                part: Package = {"manager": "npm", "name": name, "confirmed_by": None}
+                part["one_of_several"] = True
+                return [part]
+    return []
 
 
 def names(candidate: Candidate) -> list[str]:

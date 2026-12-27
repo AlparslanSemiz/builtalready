@@ -401,3 +401,19 @@ def test_the_verdict_says_what_was_only_assumed_and_names_the_tool_with_every_po
     assert "assumed, not proven: " in rows[0]["judge"] and "open" not in rows[1]["judge"]
     if judge["details"]["candidate"] == "o/known":
         assert "every point proven: o/whole" in summary.summary_line(judge)
+
+
+@pytest.mark.parametrize(
+    ("facts", "verdict_"),
+    [
+        ({"stars": 60, "created": "2026-12-12"}, "verify"),  # starred, nothing to try
+        ({"stars": 20, "created": "2026-12-12", "packages": [{}]}, "verify"),
+        ({"stars": 5, "monthly_downloads": 15_000, "dependents": 0}, "verify"),  # scripted
+        ({"stars": 60, "created": "2026-05-12"}, "use"),
+        ({"stars": 4000, "created": "2026-12-01", "last_release": "2026-12-10"}, "use"),
+    ],
+)
+def test_a_new_tool_or_one_with_cheap_signs_is_only_to_verify(facts, verdict_):
+    row = candidate("o/a", TEXT) | facts
+    judge = _apply(_result([row]), [("o/a", [IS, LINT])])
+    assert judge["verdict"] == verdict_, judge["details"]["verify"]

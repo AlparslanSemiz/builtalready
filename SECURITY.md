@@ -7,6 +7,8 @@ Only the latest version gets fixes. Known problems of earlier versions:
 
 - **before 0.15.1:** a search over MCP, or with the semantic index, ran the code of a folder `builtalready` in the current
   project.
+- **before 0.22.0:** a README that warned against a copy of its package ("do not use `pip install widget`") could confirm that
+  copy as the project's own.
 - **before 0.19.0:** if a public package or link named a private repository that your `gh` login can see, a deep search could
   send its README to the model provider. 0.18.0 closed this except for a repository that was public when a search last read
   it, at most a week earlier, and was made private since.
@@ -32,6 +34,14 @@ To hold one reviewed version of both, clone its tag and add that folder: `/plugi
 
 A candidate is not checked for malware. "Confirmed" means that the repository and the package belong together; a hostile
 project can confirm its own package. Look at a tool that hardly anybody uses before you install it.
+
+## For companies
+
+- Install the checked file (above) instead of the git address.
+- `BUILTALREADY_NO_MODEL=1` keeps every need away from the model providers, `BUILTALREADY_RESERVE=0` only from the reserve model
+  (Google). More: [configuration](docs/configuration.md).
+- The reserve model's program takes the prompt as a command argument, so other programs of the same computer can see it while
+  it runs. Codex and Claude get it through standard input.
 
 ## What builtalready does on your machine
 

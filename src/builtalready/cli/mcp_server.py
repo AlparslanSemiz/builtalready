@@ -10,7 +10,7 @@ import importlib.metadata
 import re
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Annotated, Any
 
 from builtalready.infra import errors, process_tree
@@ -27,6 +27,8 @@ from builtalready.infra.process import (
 if TYPE_CHECKING:
     from mcp.server import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.server.mcpserver.tools import Tool
+    from mcp.types import ToolAnnotations
 
 TIMEOUT = 900  # seconds: one search at most
 PULSE = 10  # seconds between progress messages
@@ -39,7 +41,11 @@ INSTRUCTIONS = """Find existing open-source tools before you write code. Search 
 first, then for every part; use quick searches for small helpers and deep ones for what you will
 build on. Read `candidates` (ranked), `packages` (what to install; `confirmed_by: null` means
 that nothing proves the name: read the project's own instructions first), `warnings` and, after
-a deep search, `judge`. `conditions_checked: false`: nobody checked the conditions of the need.
+a deep search, `judge.verdict`: `use` (the job and every stated requirement are proven by the first
+tool's own text; what you exclude is often not mentioned: check `judge.details.exclusions_unknown`),
+`verify` (check what `judge.details.verify` names first), `partial` (take a part or fork),
+`no-strong-candidate` (nothing fits), `inconclusive` or null (not known).
+`conditions_checked: false`: nobody checked the conditions of the need.
 `incomplete: true`: something failed, `incomplete_reasons` says what; the list is still usable, but
 "nothing found" is not proven then.
 When the choice is made, note it with `note_choice`: the tool that was taken, or `none` if the
@@ -57,6 +63,10 @@ MUST = (
 )
 MUST_NOT = """What rules a tool out, one per entry, e.g. "requires Kafka". Proven only with
 `deep`."""
+
+
+TOOL = """The name as the result lists it (`owner/name`, or the package name if there is no
+repository), or `none`."""
 
 
 def arguments(
@@ -97,6 +107,19 @@ def _check(name: str, value: str, example: str) -> None:
         raise _failure(f"`{name}` is empty; give {example}")
 
 
+def _strict(function: Callable[..., Any], annotations: "ToolAnnotations") -> "Tool":
+    """The tool of a function; an argument that it does not have is an error. The SDK would drop
+    a misspelled `must_not` and search without the condition."""
+    from mcp.server.mcpserver.tools import Tool  # noqa: PLC0415  # an optional extra
+
+    tool = Tool.from_function(function, annotations=annotations, structured_output=False)
+    model = tool.fn_metadata.arg_model
+    model.model_config["extra"] = "forbid"
+    model.model_rebuild(force=True)
+    tool.parameters["additionalProperties"] = False
+    return tool
+
+
 def build() -> "MCPServer":
     """The server with its two tools."""
     try:
@@ -106,16 +129,7 @@ def build() -> "MCPServer":
         from pydantic import Field  # noqa: PLC0415  # comes with `mcp`
     except ImportError:
         errors.stop(f"this needs the extra `mcp`: {errors.install_command('mcp')}")
-    server = MCPServer(
-        "builtalready",
-        version=importlib.metadata.version("builtalready"),
-        instructions=INSTRUCTIONS,
-    )
 
-    @server.tool(
-        structured_output=False,
-        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True),
-    )
     async def find_existing_tools(  # noqa: PLR0913, PLR0917  # they are the schema of the tool
         need: Annotated[str, Field(description=NEED)],
         context: Context[Any, Any],
@@ -140,19 +154,25 @@ def build() -> "MCPServer":
                 search.cancel()  # nobody reads the result
                 threading.Thread(target=cancel, args=(token,)).start()  # it waits
 
-    @server.tool(
-        structured_output=False,
-        annotations=ToolAnnotations(destructive_hint=False, open_world_hint=False),
-    )
-    async def note_choice(tool: str, part: str = "", why: str = "") -> str:
-        """Note which tool was taken, by the name the result lists (`owner/name`, or the package
-        name if there is no repository), or `none` if the part is written by hand (glue around a
-        tool that was taken is not `none`). The note stays on this machine and shows how often a
-        search helps."""
+    async def note_choice(
+        tool: Annotated[str, Field(description=TOOL)],
+        part: Annotated[str, Field(description="What it is for, e.g. `retry of HTTP calls`.")] = "",
+        why: Annotated[str, Field(description="The reason in a few words.")] = "",
+    ) -> str:
+        """Note which tool was taken, or `none` if the part is written by hand (glue around a tool
+        that was taken is not `none`). The note stays on this machine and shows how often a search
+        helps."""
         _check("tool", tool, "the name as the result lists it, or `none`")
         return await asyncio.to_thread(call, ["chose", f"--for={part}", f"--why={why}", "--", tool])
 
-    return server
+    reads = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+    notes = ToolAnnotations(destructive_hint=False, open_world_hint=False)
+    return MCPServer(
+        "builtalready",
+        version=importlib.metadata.version("builtalready"),
+        instructions=INSTRUCTIONS,
+        tools=[_strict(find_existing_tools, reads), _strict(note_choice, notes)],
+    )
 
 
 def main(argv: Sequence[str]) -> None:

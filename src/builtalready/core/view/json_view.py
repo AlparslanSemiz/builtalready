@@ -23,9 +23,9 @@ TOPICS = 8  # topics of a candidate in the short form
 RESULT_FIELDS = (
     # before the candidates: what a reader must know even if the output is cut
     "schema_version", "query", "incomplete", "incomplete_reasons", "conditions_checked", "hints",
-    "candidates_total", "candidates", "sources_checked", "unavailable", "not_applicable",
+    "judge", "candidates_total", "candidates", "sources_checked", "unavailable", "not_applicable",
     "not_found", "unverified", "neighbors", "registry_matches", "model", "models", "searches",
-    "spec", "assumptions", "web", "judge", "defaults",
+    "spec", "assumptions", "web", "defaults",
 )  # fmt: skip
 FIELDS = (
     "name", "url", "description", *METRIC_COLUMNS, "warnings", "quality_notes", "sources",
@@ -56,7 +56,7 @@ def build(result: Result, everything: bool = False) -> ResultView:
     ]
     view = {key: value for key, value in result.items() if key != "unverified"} | {
         **({"unverified": [*unverified, *unresolved]} if unverified or unresolved else {}),
-        **({"hints": hints} if (hints := render.hints(result)) else {}),
+        **({"hints": hints} if (hints := [*render.hints(result), *_open_use(result)]) else {}),
         "schema_version": SCHEMA_VERSION,
         "candidates": candidates,
         "unavailable": failures.shown(result["unavailable"]),
@@ -67,6 +67,16 @@ def build(result: Result, everything: bool = False) -> ResultView:
     if not render.models(result):
         view.pop("models", None)
     return sanitize_data(view if everything else _short(view))
+
+
+def _open_use(result: Result) -> list[str]:
+    """A "use" with an exclusion that no text settles, for a reader who takes only the verdict; the
+    text views say it in the verdict's own line."""
+    judge = result.get("judge") or {}
+    details = judge.get("details") or {}
+    if judge.get("verdict") != "use" or not (points := details.get("exclusions_unknown")):
+        return []
+    return [f"`use`, but nothing proves for {details['candidate']}: {'; '.join(points)}"]
 
 
 def _description(candidate: Candidate) -> str:

@@ -3,11 +3,13 @@
 import asyncio
 import json
 import subprocess
+from typing import get_args
 
 import pytest
 
 from builtalready import __main__
 from builtalready.cli import mcp_server, options
+from builtalready.core.output_types import Verdict
 
 
 def _ask(tool, arguments):
@@ -66,6 +68,7 @@ def test_the_search_tool_describes_its_inputs_and_is_read_only():
     inputs = search.input_schema["properties"]
     assert set(inputs) == {"need", "deep", "must", "must_not"}
     assert all(field.get("description") for field in inputs.values())
+    assert search.input_schema["additionalProperties"] is False
     assert search.annotations is not None and search.annotations.read_only_hint
 
 
@@ -128,3 +131,13 @@ def test_an_empty_argument_is_refused_before_a_process_starts(monkeypatch, tool,
     monkeypatch.setattr(mcp_server, "run", lambda *_, **__: pytest.fail("a process started"))
     text = _ask(tool, {argument: " \n"})[1]
     assert text.startswith("ERROR ") and f"`{argument}` is empty" in text and "--" not in text
+
+
+def test_an_unknown_argument_is_refused_and_not_dropped(monkeypatch):
+    monkeypatch.setattr(mcp_server, "run", lambda *_, **__: pytest.fail("a search started"))
+    _, text = _ask("find_existing_tools", {"need": "queue", "mustnot": ["Redis"]})
+    assert text.startswith("ERROR ") and "mustnot" in text
+
+
+def test_the_instructions_explain_every_verdict():
+    assert all(f"`{verdict}`" in mcp_server.INSTRUCTIONS for verdict in get_args(Verdict))

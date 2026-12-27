@@ -15,7 +15,6 @@ from builtalready.core.output_types import RegistryMatch
 from builtalready.core.quality import quality_notes
 from builtalready.core.result import TABLE_ROWS, Result
 from builtalready.core.texts import forge_home
-from builtalready.core.view import render
 from builtalready.core.word_match import matched, words
 from builtalready.sources import enrich, own_registry, remote_search
 from builtalready.sources.local import catalog, needs
@@ -71,7 +70,8 @@ def mark(data: own_registry.Registry, result: Result) -> None:
     today = datetime.now(UTC).date()
     excluded = _excluded(result)
     seen = {row["url"] for row in result["registry_matches"]}
-    whose = " (in the project's registry)" if render.registry_scope(result) == "project" else ""
+    own = own_registry.own_path()  # `result["defaults"]` is not there yet
+    whose = " (in the project's registry)" if own and own[1] else ""
     for rank, candidate in enumerate(result["candidates"]):
         if named := _package_license(candidate):
             candidate["license"] = named + github_facts.PACKAGE_RECORD
@@ -110,10 +110,14 @@ def _warn_of_topics(candidate: Candidate, excluded: set[str]) -> None:
 def _package_license(candidate: Candidate) -> str:
     """The license that a confirmed package states, where GitHub names none or an unclear one (a
     monorepo states the license in the manifest of each package), or where the package offers a
-    choice with GitHub's one in it. Else empty: neither an unproven package nor one that the
-    project has left (convoy changed its license since) speaks for the tool."""
+    choice with GitHub's one in it. Else empty: neither an unproven package, nor a part of the
+    repository (`hogql-parser` of PostHog), nor one that the project has left (convoy changed its
+    license since) speaks for the tool."""
     packages = candidate.get("packages") or []
-    if not any(package["confirmed_by"] and "outdated" not in package for package in packages):
+    if not any(
+        package["confirmed_by"] and "outdated" not in package and "one_of_several" not in package
+        for package in packages
+    ):
         return ""
     unclear = candidate["license"] in ("NOASSERTION", "none")
     named = candidate.get("package_license") or ""

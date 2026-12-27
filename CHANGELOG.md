@@ -5,6 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+In short: a README that warns against a copy of its package no longer confirms the copy, licenses that GitHub does not recognize
+are read from their file, and the JSON of a deep search fits its schema.
+
+### Security
+- A README that warns against a copy of its package ("do not use `pip install widget`, it is not ours") no longer confirms the
+  copy, and a name in the project's own manifest goes before another name in the README.
+
+### Changed
+- "use" becomes "verify" if the repository is less than 90 days old and few people use it, or if its signs of use can be bought
+  or scripted (stars without any release, downloads without dependents).
+
+### Fixed
+- The JSON of a deep search fits its own schema again (`candidates[].judge` with open points), has the verdict before the
+  candidates, and says in `hints` when a "use" leaves an exclusion open. With `--no-model` its verdict is null and the result
+  incomplete.
+- The MCP server explains the verdicts and refuses arguments that it does not know, such as a misspelled `must_not`.
+- A package that is confirmed in one registry is named, as not confirmed, also for the other one where the README installs it
+  (`squawk-cli` on npm and PyPI).
+- A license that GitHub does not recognize is read from its file: `MIT (license file)`, or one that is not open source, with a
+  warning (Fair Core License, BUSL). The license of a part of a repository no longer stands for the whole.
+- The main package of a repository of several is named, as not confirmed (`@dnd-kit/core`).
+- `in_registry` says again that an entry comes from the registry of a project file.
+
 ## [0.21.0] - 2026-12-27
 
 In short: a deep search says "use" only after it has read the whole README, and says what stays unproven; the install name is the
@@ -927,7 +952,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.18.0...v0.19.0

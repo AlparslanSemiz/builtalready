@@ -229,7 +229,8 @@ def take_warnings(candidate: Candidate, record: dict[str, Any]) -> None:
     has retired the version or discontinued the package (`status`), and its license."""
     if not candidate.get("package_license"):
         licenses = [name for name in record.get("licenses") or [] if name != "non-standard"]
-        candidate["package_license"] = " OR ".join(licenses)
+        # several are found in several files; that is no choice between them (openbao)
+        candidate["package_license"] = licenses[0] if len(licenses) == 1 else ""
     candidate["advisories"], candidate["advisories_of"] = [], ""
     add_advisories(candidate, record)
     if status := record.get("status"):

@@ -13,7 +13,7 @@ from builtalready.__main__ import main
 from builtalready.core import output_types as types
 from builtalready.core.install import images, ownership
 from builtalready.core.install.registries import REGISTRIES
-from builtalready.core.judgment import evidence, judged_order, proof, services
+from builtalready.core.judgment import evidence, judged_order, judging, open_points, proof, services
 from builtalready.core.need import defaults, spec_rules
 from builtalready.core.view import json_view
 from builtalready.infra import json_schema
@@ -98,7 +98,7 @@ def test_every_enumeration_is_the_set_of_the_code():
         DEFS["judge"]["properties"]["verdict"]["enum"]
     )
     assert set(get_args(types.Label)) == labels
-    judged = re.fullmatch(r"\^\((.*)\): ", candidate["judge"]["pattern"])
+    judged = re.fullmatch(r"\^\((.*)\)\( .*\)\?: ", candidate["judge"]["pattern"])
     assert judged and set(judged.group(1).split("|")) == labels
     states = {"met", "violated", evidence.SUSPECT, evidence.CONFLICT}
     assert set(types.EVIDENCE_STATES) == set(get_args(types.EvidenceState)) == states
@@ -150,3 +150,18 @@ def test_the_version_is_the_last_part_of_the_id_and_the_command_prints_the_schem
     assert RESULT["schema_version"]["const"] == json_view.SCHEMA_VERSION
     main(["schema"])
     assert json.loads(capsys.readouterr().out) == PUBLISHED
+
+
+def test_every_row_note_of_the_judge_fits_the_schema():
+    pattern = DEFS["candidate"]["properties"]["judge"]["pattern"]
+    spec = spec_rules.from_input({"job": "lint", "must_not": ["requires Kubernetes"]})
+    conditions = [
+        judging.job_condition(spec, "x", False),
+        *spec_rules.conditions(spec),
+        {"kind": "must", "text": "shares (all) lists", "origin": "assumed"},
+    ]
+    states = dict.fromkeys(range(1, len(conditions) + 1), "unknown") | {1: "met"}
+    for label in get_args(types.Label):
+        note = open_points.row_note(label, conditions, states, "why: x")
+        assert "Kubernetes" in note and "assumed, not proven: shares" in note
+        assert re.match(pattern, note) and re.match(pattern, f"{label}: why")

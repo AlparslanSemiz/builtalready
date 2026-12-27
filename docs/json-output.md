@@ -13,10 +13,10 @@ field is compatible: a reader should ignore what it does not know. The schema's 
 `#/$defs/all` the `--all` form, `#/$defs/in_house` and `#/$defs/in_house_all` the lists of `--in-house`. The JSON of
 `status`, `history` and `news` is not part of this contract.
 
-The default is short (about 10,000 characters for a quick and 16,000 for a deep search), because coding agents cut long
+The default is short (about 10,000 characters for a quick and 20,000 for a deep search), because coding agents cut long
 output: the first 10 candidates without empty fields, quotes for the first 5. `--json --all` prints every candidate with
 every field, the list of the web search and the label of every judged candidate. In
-both forms the warnings (`incomplete`, `conditions_checked`, `hints`) stand before `candidates`, so a cut output still has them.
+both forms the warnings (`incomplete`, `conditions_checked`, `hints`) and the verdict (`judge`) stand before `candidates`, so a cut output still has them.
 
 Changes of `schema_version`:
 
@@ -47,7 +47,7 @@ Changes of `schema_version`:
 | `searches` | object | GitHub searches: `summary`; with `--all` also the queries `used` and `skipped` (`query · reason`) |
 | `spec`, `assumptions` | object, list | job, form, language, platform, `must`, `must_not`, and the model's search terms (`queries`), `owner/name` guesses (`names`) and the tools an alternative is wanted for (`anchors`); what the model assumed, as `{field, text}` |
 | `web`, `models` | object | web search: `family` (null if none answered), `note`, `incomplete` and with `--all` its `candidates`; which model family answered each step (`suggestion`, `relevance`, `web`, `judge`; `-` for none) and why one `failed` |
-| `judge` | object | the verdict, see below; missing when no judge was asked for |
+| `judge` | object | the verdict, see below; missing when no judge was asked for; `verdict` is null when a deep search had no model |
 | `defaults` | object | what [configuration files](configuration.md) set, see below; missing when no file took part |
 
 ## Candidate
@@ -59,7 +59,7 @@ Changes of `schema_version`:
 | `stars`, `last_push`, `open_issues`, `archived` | activity; `open_issues` counts open issues and open pull requests together, as GitHub does |
 | `created` | day the repository was created; absent if no source gave it |
 | `last_release` | the later of the latest release in the package registries and GitHub's latest release (what GitHub marks as latest: never a draft or a prerelease; tags alone do not count), as a date; GitHub's date only for the rows whose measures come from the batched live read (the first 40, the web candidates and the judge's pool; a name the judge adds after that read is read by REST and gets GitHub's date from the next run on), never in an exam |
-| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` |
+| `license` | SPDX id, `none` or `NOASSERTION`; `<id> (package record)` when the package record names one and GitHub says `NOASSERTION` or `none`, or when it offers a choice that GitHub's license is part of; only from a confirmed package that is not `outdated` and not `one_of_several`; `<name> (license file)` when GitHub says `NOASSERTION` and the file itself is clear |
 | `packages` | list of `{manager, name, confirmed_by}`: what to install, see below |
 | `images` | list of `{name, tag, confirmed_by, stated_in}`: the container image to run, see below |
 | `usage`, `monthly_downloads`, `dependents` | how much it is used (crates.io counts downloads in total, not per month) |
@@ -94,6 +94,7 @@ Warnings (`warnings`, and in `quality_notes`):
 - `no update for 2 years`
 - `no license detected`, or `no license file (the README says MIT)`
 - `unclear license`
+- `not an open-source license`: its license file forbids some uses (BUSL, Fair Core License, SSPL …)
 - `no source repository found`: a Homebrew app that names none; it may be closed source
 - `no sign of use`
 - `new and starred but without a release or package: look closely`: under 90 days old, 50 stars or more

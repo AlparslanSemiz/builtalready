@@ -5,7 +5,7 @@ from datetime import date
 
 from builtalready.core.candidate import Candidate
 from builtalready.core.releases import latest
-from builtalready.core.texts import given_up
+from builtalready.core.texts import given_up, license_text
 
 # the beginnings of the notes that are facts: who packages the tool (`brew_search.package_note`) and
 # where it lives (`forge_home.notes`, a new name); every other note is a warning
@@ -13,6 +13,9 @@ FACTS = ("brew ", "mirror", "unofficial mirror", "lives at ", "moved: ")
 DESCRIBED = "need texts: "  # who describes it (`needs.recipe_note`)
 MANY_DOWNLOADS = 10_000  # a month
 SHELL_AGE, SHELL_STARS = 90, 50  # days; `_is_a_shell`
+SHELL = "new and starred but without a release or package: look closely"
+ONLY_DOWNLOADED = "many downloads but no dependents and hardly a star"
+SUSPICIOUS = (SHELL, ONLY_DOWNLOADED)  # signs of use that somebody can buy or make by a script
 SEPARATOR = re.compile(r", (?![^()]*\))")  # between two notes, not inside "(…, not checked)"
 
 
@@ -75,6 +78,11 @@ def _is_only_downloaded(candidate: Candidate) -> bool:
     )
 
 
+def _is_restricted(license_: object) -> bool:
+    """Tell whether the license forbids some uses, most often to offer the tool as a service."""
+    return str(license_ or "").split(" (")[0] in license_text.RESTRICTED
+
+
 def is_listed(candidate: Candidate) -> bool:
     """Tell whether somebody else names or packages the tool: a curated list, a Homebrew formula,
     another packager or a text about needs. `selection.use_order` counts these signs too."""
@@ -112,12 +120,10 @@ def quality_notes(candidate: Candidate, today: date) -> list[str]:
         ("no license detected", no_license and not in_readme),
         (f"no license file (the README says {in_readme})", no_license and bool(in_readme)),
         ("unclear license", candidate.get("license") == "NOASSERTION"),
+        ("not an open-source license", _is_restricted(candidate.get("license"))),
         ("no sign of use", is_unused),
-        (
-            "new and starred but without a release or package: look closely",
-            _is_a_shell(candidate, today),
-        ),
-        ("many downloads but no dependents and hardly a star", _is_only_downloaded(candidate)),
+        (SHELL, _is_a_shell(candidate, today)),
+        (ONLY_DOWNLOADED, _is_only_downloaded(candidate)),
         ("the latest version is retired", candidate.get("package_status") == "retired"),
         ("the package is discontinued", candidate.get("package_status") == "discontinued"),
         ("deprecated in Homebrew", candidate.get("package_status") == "deprecated"),

@@ -8,8 +8,9 @@ for the registries it does not know, from the registry itself (`registry_records
 import functools
 import re
 import time
-from collections.abc import Collection, Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from types import MappingProxyType
 from typing import Any
 
 from builtalready.core import candidate_rows, releases
@@ -182,7 +183,8 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
     confirmed = _confirmed(candidate, manifests, readme, reads)
     if not confirmed:
         found = [] if reads.unread else package_claims.claimed(candidate, reads)
-        return found or _silent(candidate, (manifests, readme), reads), reads.unread
+        found = found or _silent(candidate, (manifests, readme), reads)
+        return found or ownership.main_part(candidate), reads.unread
     current = [
         pair for pair in confirmed.values() if not package_claims.outdated(candidate, pair[1])
     ]
@@ -204,7 +206,7 @@ def _registered(candidate: Candidate, manifests: dict[str, str]) -> Answer:
         if not newer:
             package_claims.forget_use(candidate)
         packages = newer + packages
-    packages += _silent(candidate, (manifests, readme), reads, set(confirmed))
+    packages += _silent(candidate, (manifests, readme), reads, confirmed)
     return sorted(packages, key=lambda package: "outdated" in package), reads.unread
 
 
@@ -212,17 +214,17 @@ def _silent(
     candidate: Candidate,
     texts: tuple[dict[str, str], str],
     reads: Reads,
-    confirmed: Collection[str] = (),
+    confirmed: Mapping[str, tuple[Stated, dict[str, Any]]] = MappingProxyType({}),
 ) -> list[Package]:
     """A stated package called like the repository whose registry record names no repository at all
     (filepond): not confirmed, but better than no word about the name. With packages `confirmed` in
-    other registries (PdfItDown: cargo and npm, and `uv add pdfitdown`) it only adds the name."""
+    other registries (PdfItDown: cargo and npm, and `uv add pdfitdown`) it only adds the name; there
+    a name that is confirmed elsewhere counts too (`squawk-cli` on npm and PyPI)."""
     repo = candidate["name"]
-    main = repo.rsplit("/", 1)[-1].lower()
+    names = {repo.rsplit("/", 1)[-1].lower(), *(item.name for item, _ in confirmed.values())}
     for item in ownership.stated(*texts, repo):
-        if item.ecosystem in confirmed or ownership.normal(*item[:2]) != ownership.normal(
-            item.ecosystem, main
-        ):
+        own = {ownership.normal(item.ecosystem, name) for name in names}
+        if item.ecosystem in confirmed or ownership.normal(*item[:2]) not in own:
             continue
         record = reads.record(item.ecosystem, item.name)
         if record and not _named_repositories(record):
