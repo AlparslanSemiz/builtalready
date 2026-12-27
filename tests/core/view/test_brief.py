@@ -374,3 +374,14 @@ def test_a_new_signed_package_needs_an_established_project(created, stars, downl
     row["quality_notes"] = ", ".join(ownership.young(row, date(2026, 12, 27)))
     command, doubt = brief.install(row)
     assert (command, doubt) == (("pip install a", "") if is_shown else ("", brief.NEW_AND_SIGNED))
+
+
+def test_the_readmes_command_for_windows_stands_in_for_homebrew(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    brew = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
+    crate = {"manager": "cargo", "name": "lychee", "confirmed_by": "manifest", "signed": True}
+    row = _row(packages=[brew, crate], windows_command="winget install lycheeverse.lychee")
+    assert brief.install(row) == ("winget install lycheeverse.lychee", "")
+    npm = {"manager": "npm", "name": "lychee", "confirmed_by": "manifest", "signed": True}
+    both = _row(packages=[brew, npm], windows_command="winget install lycheeverse.lychee")
+    assert brief.install(both)[0] == "npm install lychee"

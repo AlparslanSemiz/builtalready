@@ -223,13 +223,17 @@ def install(row: Candidate) -> tuple[str, str]:
 
 
 def _without_brew(packages: list[Package], row: Candidate) -> tuple[str, str]:
-    """`install` where Homebrew does not run: the first other package that can be installed."""
-    for package in packages:
-        if package["manager"].startswith("brew"):
-            continue
-        command, doubt = _install_first([package], row)
-        if command or doubt.startswith("a "):  # a sentence of `IN_WORDS`
-            return command, doubt
+    """`install` where Homebrew does not run: the first other package that a command installs, else
+    the README's own command for Windows, else a sentence of `IN_WORDS`."""
+    found = [
+        _install_first([one], row) for one in packages if not one["manager"].startswith("brew")
+    ]
+    if ready := next((answer for answer in found if answer[0]), None):
+        return ready
+    if own := row.get("windows_command"):
+        return own, ""
+    if said := next((answer for answer in found if answer[1].startswith("a ")), None):
+        return said
     others = [one for one in packages if one["confirmed_by"] and _is_plain(one)]
     named = [f"{one['name']} ({one['manager']})" for one in others if one["manager"] in ELSEWHERE]
     return "", f"{NO_BREW}{UNSIGNED.format(', '.join(named))}" if named else NO_BREW

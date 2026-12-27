@@ -32,6 +32,7 @@ from builtalready.core.view import brief, render
 INDENT = "    "
 # the columns of the table that the list shows too (`_key_facts`, `_more`)
 LISTED = {"stars", "last_push", "last_release", "license", "usage"}
+PACKAGES = 2  # of one candidate; the table has all
 IN_FULL = 5  # rows with everything; the later ones in two lines
 NARROW = 60  # columns: below this, line 1 of a candidate is split
 NARROWEST = 40  # columns: a narrower terminal is laid out as if it were this wide
@@ -145,7 +146,8 @@ def _more(candidate: Candidate, facts: list[str], packages: list[str], width: in
     release = candidate.get("last_release", "?")
     released = "" if release == "?" else f"released {release}"
     use = sanitize(" · ".join(filter(None, [_usage(candidate), released, *facts])))
-    install = f"package: {plain(' · '.join(packages))}" if packages else ""
+    more = [f"+{len(packages) - PACKAGES} more (--table)"] if len(packages) > PACKAGES else []
+    install = f"package: {plain(' · '.join(packages[:PACKAGES] + more))}" if packages else ""
     return [row for line in (use, install) if line for row in _wrap(line, width, INDENT)]
 
 
@@ -298,7 +300,7 @@ def _below(result: Result, shown: int, width: int, everything: bool) -> list[str
     if everything and (names := render.unresolved(result)):  # nothing to act on for most
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
     rows += _web(result["web"], width) if "web" in result else []
-    families = render.models(result)
+    families = result.get("models")  # one line, so that nobody misses that a model took part
     # "off" stands above the list already
     is_off = (state := result.get("model_state")) is not None and state.outcome == "off"
     is_known = model_answered(result) or render.not_asked_line(result) or is_off
@@ -337,7 +339,7 @@ def view(result: Result, attributions: list[str], screen: Screen, everything: bo
     doubtful = [
         package["name"]
         for row in in_full
-        for package in row.get("packages") or []
+        for package in (row.get("packages") or [])[:PACKAGES]
         if not package["confirmed_by"]
     ]
     if doubtful:

@@ -20,7 +20,7 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.need import defaults, query_conditions, spec_rules
 from builtalready.core.output_types import Spec as FinishedSpec
 from builtalready.core.result import Result
-from builtalready.infra import json_schema
+from builtalready.infra import errors, json_schema
 from builtalready.infra.net import NotApplicable, Unavailable, read_json
 from builtalready.sources.local import catalog_names
 
@@ -215,7 +215,9 @@ def search_text(query: str) -> SearchText:
         thing for thing in things if " " in thing or thing in written or _is_known_tool(thing)
     }
     text = query_conditions.without_exclusions(query, refused) if refused else query
-    return SearchText(text or query, refused, [one for one in things if one not in refused])
+    if not text.strip():  # nothing but the refused name is left: do not search for that
+        errors.stop("the need names only what you do not want: say what the tool should do")
+    return SearchText(text, refused, [one for one in things if one not in refused])
 
 
 def scan_without_refused(query: str, scan: Callable[[str], Result]) -> Result:
@@ -249,7 +251,8 @@ def without_model(
     goes to the result. Without one, a known tool that the need refuses in plain words does."""
     if given is None:
         return scan_without_refused(query, scan)
-    result: Result = {**scan(query_for(query, given)), "query": query}
+    result = scan_without_refused(query_for(query, given), scan)
+    result["query"] = query
     write(result, spec_rules.merge(None, given), given)
     return result
 

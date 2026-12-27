@@ -262,7 +262,8 @@ def _short(path: object) -> str:
 
 def _print_file(file: dict[str, object]) -> None:
     """One line for a data file; for the fresh catalog the age is that of its data."""
-    detail = "switched off" if paths.is_off(str(file["path"])) else "missing"
+    missing = "not built (optional)" if file["name"] == "embeddings" else "missing"
+    detail = "switched off" if paths.is_off(str(file["path"])) else missing
     if file["exists"]:
         has_data_age = "data_age_days" in file
         age = f"data {file['data_age_days']}" if has_data_age else file.get("age_days")
