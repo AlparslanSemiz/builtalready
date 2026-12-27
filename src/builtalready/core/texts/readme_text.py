@@ -105,6 +105,24 @@ WEIGHTS = re.compile(
 )
 
 
+# "subject to terms that prohibit commercial use", "free for non-commercial use only"
+NO_COMMERCE = re.compile(
+    r"\b(?:prohibit|forbid|exclud|restrict)\w*\s+(?:any\s+|its\s+|the\s+)?commercial\s+use"
+    r"|\bnot\s+(?:be\s+)?(?:for|used\s+for|permit(?:ted)?\s+for|allowed\s+for)\s+commercial\s+(?:use|purposes)"
+    r"|\bcommercial\s+use\s+(?:is\s+)?(?:not\s+(?:permitted|allowed)|prohibited|forbidden)"
+    r"|\b(?:free|licensed|only)\s+for\s+non-?commercial\b"
+    r"|\bnon-?commercial\s+(?:use\s+only|licen[cs]e)\b",
+    re.IGNORECASE,
+)
+
+
+def restricts_commerce(readme: str) -> bool:
+    """Does the README forbid commercial use, of all or of a part? GitHub's license field is that
+    of the wrapper (snaphu-py: Apache-2.0 around code with such terms)."""
+    plain = " ".join(re.sub(r"(?m)^\s*>|[*_`]", " ", readme).split())
+    return NO_COMMERCE.search(plain) is not None
+
+
 def has_weights_license(readme: str) -> bool:
     """Does the README name a license of the model weights? The license that GitHub shows is that of
     the code, and the weights often forbid some commercial use."""

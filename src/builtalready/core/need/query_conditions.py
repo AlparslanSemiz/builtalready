@@ -7,6 +7,7 @@ condition to the model. The word lists hold general Turkish and English function
 typographic apostrophe are written as escapes only because ruff flags them as confusable.
 """
 
+import itertools
 import re
 from collections.abc import Iterable
 
@@ -72,9 +73,11 @@ FOREIGN_NO = frozenset(
      "gerektirmeyen", "gerektirmesin", "hariç", "haric", "değil", "degil", "sadece", "yaln\u0131z"}
 )  # fmt: skip
 REFUSED = re.compile(
-    r"(?<![\w-])(?:without|except|excluding"
+    r"(?<![\w-])(?:without|except(?:\s+for)?|excluding|other\s+than|anything\s+but|apart\s+from|aside\s+from|unlike"
+    r"|besides|avoid(?:s|ing)?"  # "alternative to Notion" and "instead of" need the name to search
     r"|(?:must|should|does|may)(?:\s+not|n['\u2019]t)\s+(?:need|require|use|depend\s+on|rely\s+on))\s+"
-    r"(?:(?:using|requiring|needing|running|installing|a|an|any|the)\s+){0,3}([\w.+#-]+)",
+    r"(?:(?:using|requiring|needing|running|installing|a|an|any|the|our|my|internal|existing|old)\s+){0,4}"
+    r"([\w.+#-]+)",
     re.IGNORECASE,
 )
 # "date library, not moment", ", no Java", "ohne PHP": only a single word that ends its clause
@@ -82,6 +85,11 @@ REFUSED_NAME = re.compile(
     r"(?:(?:,\s*|\bbut\s+)not\s+(?!(?:only|just|necessarily)\b)|,\s*no\s+|\b(?:ohne|sans|senza|sin)\s+)"
     r"([\w.+#-]+)(?=\s*(?:[,;]|$))",
     re.IGNORECASE,
+)
+# "log viewer not Acme-internal", without a comma: only what is written as a name
+REFUSED_PROPER = re.compile(
+    r"\b(?i:not|no|never|skip|exclude|ignore)\s+(?i:(?:our|my|the|an?|use|using|internal|called|named)\s+){0,3}"
+    r"((?=[\w.+#-]*[A-Z]|[\w.]*\w-\w)[\w.+#-]+)"
 )
 NAME_SHAPE = re.compile(r"[A-Z0-9]|\w[-.]\w")
 NAME_WORDS = 3  # of the name of a tool: "uptime kuma"
@@ -91,6 +99,7 @@ REFUSED_PHRASE = re.compile(
     r"(?=\s*(?:[,;.]|$))",
     re.IGNORECASE,
 )
+REFUSING = (REFUSED, REFUSED_NAME, REFUSED_PROPER)
 EXCLUDED_NAME = re.compile(
     r"(?:(?:requires|needs|uses|depends\s+on|based\s+on|built\s+on)\s+)?(?:an?\s+)?([\w.+#-]+)",
     re.IGNORECASE,
@@ -213,20 +222,22 @@ def refused_words(text: str) -> list[str]:
     """The word after "without", "except", "excluding", "must not need" or ", not" ("env
     validation without using zod" → zod). It can be a tool or anything else ("without
     downtime"): the caller looks it up."""
-    found = [*REFUSED.findall(text), *REFUSED_NAME.findall(text)]
-    return [_base_word(word) for word in found]
+    found = [match for rule in REFUSING for match in rule.findall(text)]
+    return list(dict.fromkeys(_base_word(word) for word in found))
 
 
 def refused_things(text: str) -> list[str]:
     """`refused_words` with the whole name if it has more words: "not uptime kuma" is about
     Uptime Kuma, not about uptime."""
-    found = [*REFUSED.finditer(text), *REFUSED_NAME.finditer(text)]
+    found = [match for rule in REFUSING for match in rule.finditer(text)]
     things = []
     for match in found:
         rest = re.split(
             r"[,;.!?]|\s(?:and|or|but|that|which|with|for|in|on|to)\s", text[match.end() :]
         )
         more = " ".join(rest[0].split())
+        if NAME_SHAPE.search(match[1]):  # "anything but AcmeVault log viewer": the name ends there
+            more = " ".join(itertools.takewhile(NAME_SHAPE.search, more.split()))
         whole = f"{match[1]} {more}".strip() if len(more.split()) < NAME_WORDS else match[1]
         things.append(whole.lower() if " " in whole else _base_word(whole))
     things += [" ".join(name.lower().split()) for name in REFUSED_PHRASE.findall(text)]
@@ -242,11 +253,19 @@ def excluded_names(conditions: Iterable[str]) -> set[str]:
     return {_base_word(match[1]) for match in found if match} | whole
 
 
+REFUSING_WORDS = re.compile(  # that stand before a refused name and say nothing without it
+    r"\b(?:(?:other|apart|aside)\s+(?:than|from)|anything\s+but|except\s+for|unlike|besides|ohne"
+    r"|(?:that|which)\s+(?:is\s+not|avoids?)|avoid(?:s|ing)|but\s+not)\b",
+    re.IGNORECASE,
+)
+
+
 def without_exclusions(text: str, excluded: Iterable[str]) -> str:
     """Remove excluded words and negation markers from the text, so they do not reach a search."""
     forbidden = excluded_phrases(excluded)
     if not forbidden:
         return text
+    text = REFUSING_WORDS.sub(" ", text)
     remaining = [word for word in WORD.findall(text) if _base_word(word) not in forbidden | NEGATED]
     return " ".join(remaining)
 

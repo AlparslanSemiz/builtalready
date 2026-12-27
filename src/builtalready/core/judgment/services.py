@@ -21,6 +21,7 @@ def image_of(exclusion: str, compose_files: list[str]) -> str:
     says nothing (`docker.io/…`), and a part of a name neither ("a server")."""
     words = set(WORD.findall(exclusion.lower()))
     words |= {SHORT_NAMES[word] for word in words if word in SHORT_NAMES}
+    words |= {"valkey"} if "redis" in words else set()  # its fork, started in its place
     for text in compose_files:
         for reference in IMAGE.findall(text):
             parts = reference.lower().split("@")[0].split("/")
@@ -39,6 +40,14 @@ def place(source: EvidenceSource) -> str:
 def compose_examples(readme: str) -> list[str]:
     """The compose files that stand in a README as code blocks."""
     return [block for block in BLOCK.findall(readme) if re.search(r"(?m)^services:", block)]
+
+
+def compose_paths(readme: str, repo: str) -> list[str]:
+    """Paths in this repository that the README links to and that speak of compose, a folder or a
+    file: `docker/compose` of paperless-ngx."""
+    own = rf"(?:https?://github\.com/{re.escape(repo)}/(?:tree|blob)/[\w.-]+/|\./)?"
+    link = rf"\]\({own}((?:[\w-][\w.-]*/)*[\w.-]*compose[\w.-]*)/?\)"
+    return list(dict.fromkeys(re.findall(link, readme, re.IGNORECASE)))
 
 
 def open_exclusions(conditions: list[Condition], states: States) -> list[int]:

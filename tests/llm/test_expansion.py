@@ -12,8 +12,9 @@ import pytest
 from builtalready.cli import find
 from builtalready.core.failures import Side
 from builtalready.infra import paths
-from builtalready.llm import calls, expansion
+from builtalready.llm import calls, expansion, need_spec
 from builtalready.search import one_query, pipeline
+from tests import factories
 from tests.fake_web import NOTHING
 from tests.llm.helpers import SENTENCE, SUGGESTION, candidate, counting, result
 from tests.platforms import POSIX_MODES
@@ -274,3 +275,41 @@ def test_an_unreadable_cache_entry_is_asked_again(with_model):
         assert expansion.suggest(SENTENCE, ask)[0] == SUGGESTION and len(asked) == 1
     finally:
         path.chmod(0o600)
+
+
+REFUSALS = """log viewer not Acme-vault
+log viewer, not Acme-vault
+log viewer other than AcmeVault
+log viewer unlike AcmeVault
+anything but AcmeVault log viewer
+log viewer without our internal AcmeVault service
+log viewer that is not AcmeVault
+log viewer except for AcmeVault
+log viewer, no AcmeVault
+log viewer that must not use AcmeVault
+log viewer excluding AcmeVault
+log viewer but not our AcmeVault
+log viewer apart from AcmeVault
+log viewer that avoids AcmeVault
+Log-Viewer ohne AcmeVault""".splitlines()
+
+
+@pytest.mark.parametrize("need", REFUSALS)
+@pytest.mark.parametrize("off", [True, False])
+def test_a_refused_name_is_in_no_search(need, off, monkeypatch):
+    """0.36.0 did this only without a model and after a comma."""
+    monkeypatch.setattr(need_spec.catalog_names, "resolve_names", lambda *_, **__: [])
+    searched = []
+
+    def scan(text):
+        searched.append(text)
+        return factories.result(factories.candidate("o/a"), query=text)
+
+    if off:
+        need_spec.without_model(need, scan, None)
+    else:
+        name = "Acme-vault" if "Acme-vault" in need else "AcmeVault"
+        suggestion = {"queries": ["log viewer", f"{name} log viewer"], "names": []}
+        expansion.expand(need, scan, plan=expansion.ModelPlan(suggestion))
+    assert searched and not any("acme" in text.lower() for text in searched)
+    assert any("log" in text.lower() for text in searched)

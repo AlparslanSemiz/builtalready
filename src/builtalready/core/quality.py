@@ -157,7 +157,7 @@ def split_notes(candidate: Candidate) -> tuple[list[str], list[str]]:
         note for note in notes if not note.startswith((*FACTS, DESCRIBED)) and note not in recipes
     ]
     described = [name for name in recipes if not (listed and name == "awesome")]
-    return facts + ([f"described in {', '.join(described)}"] if described else []), warnings
+    return facts + ([f"also described by {', '.join(described)}"] if described else []), warnings
 
 
 NEGLECTED = {

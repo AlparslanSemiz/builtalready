@@ -133,7 +133,11 @@ def _usage(candidate: Candidate) -> str:
     """Downloads, dependents and lists; empty when nothing is known."""
     usage = sanitize(render.metric(candidate, "usage"))
     usage = brief.NO_DEPENDENTS.sub("", usage)
-    return "" if usage == "?" else render.short_numbers(usage.removeprefix("? · "))
+    return (
+        ""
+        if usage == "?"
+        else render.short_numbers(usage.removeprefix("? · ")).replace("/month", " downloads/month")
+    )
 
 
 def _more(candidate: Candidate, facts: list[str], packages: list[str], width: int) -> list[str]:
@@ -207,10 +211,11 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
     for rank, candidate in enumerate(candidates, 1):
         heading = groups.get(candidate.get("match", ""), OTHERS)
         if grouped and heading != group:
+            rows += [""] if rows else []
             rows.append(_paint(heading, BOLD, screen))
             group = heading
         if rank == IN_FULL + 1 and shortened:
-            rows.append(_paint("More, in short:", BOLD, screen))
+            rows += ["", _paint("More, in short:", BOLD, screen)]
         block = _short_block if rank > IN_FULL and shortened else _block
         rows += block(rank, candidate, column, screen)
     return rows or ["(no candidates)"]

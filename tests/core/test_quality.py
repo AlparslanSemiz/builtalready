@@ -82,7 +82,10 @@ def test_where_a_tool_lives_is_a_fact_and_no_warning():
     ]
     notes = ", ".join(["archived", facts[0], "need texts: awesome, debian", *facts[1:]])
     tool = candidate(quality_notes=notes, recipes=["awesome", "debian"])
-    assert quality.split_notes(tool) == ([*facts, "described in awesome, debian"], ["archived"])
+    assert quality.split_notes(tool) == (
+        [*facts, "also described by awesome, debian"],
+        ["archived"],
+    )
 
 
 def test_an_unconfirmed_package_is_no_sign_of_use():

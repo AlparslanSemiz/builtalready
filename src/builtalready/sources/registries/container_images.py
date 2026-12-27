@@ -17,6 +17,8 @@ compose files and keeps the step within its budget. Only the command turns it on
   incomplete."""
 
 import concurrent.futures
+import json
+import re
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -26,8 +28,10 @@ from builtalready.core.candidate import Candidate
 from builtalready.core.failures import Failures, Side
 from builtalready.core.install import images
 from builtalready.core.install.image_text import Image
+from builtalready.core.judgment import services
 from builtalready.core.texts import repo_files
 from builtalready.infra import concurrency, disk_cache, errors
+from builtalready.sources import remote_search
 from builtalready.sources.github import github_files
 from builtalready.sources.registries import image_registries
 from builtalready.sources.registries.image_registries import STORE, Skipped, Step
@@ -42,6 +46,8 @@ COMPOSE_FILES = (
     "compose.latest.yaml",  # a pull-only file next to a `build:` one
     "docker-compose.prod.yml",
 )
+COMPOSE_NAME = re.compile(r"compose[\w.-]*\.ya?ml$")
+LINKED = 2  # files read from a folder that the README links to
 TIME = 3.0  # seconds per step
 REQUESTS = 40  # registry requests per step
 WORKERS = 8  # checks at once
@@ -81,6 +87,27 @@ def repository_texts(names: Sequence[str]) -> Texts:
         )
         for name, node in nodes.items()
     }
+
+
+def linked_compose_files(repo: str, readme: str) -> list[str]:
+    """The texts of up to `LINKED` compose files in the place that the README links to; for a
+    folder its first ones by length of name (`docker-compose.yml` before a variant)."""
+    if not (paths := services.compose_paths(readme, repo)):
+        return []
+    path = paths[0]
+    try:
+        if not path.endswith((".yml", ".yaml")):
+            listed = json.loads(remote_search.read_github(f"repos/{repo}/contents/{path}"))
+            files = [str(item["path"]) for item in listed if item.get("type") == "file"]
+            files = [file for file in files if COMPOSE_NAME.search(file)]
+        else:
+            files = [path]
+        return [
+            remote_search.read_github(f"repos/{repo}/contents/{file}", raw=True)
+            for file in sorted(files, key=len)[:LINKED]
+        ]
+    except (*errors.ERRORS, TypeError, KeyError, AttributeError):
+        return []
 
 
 def add(

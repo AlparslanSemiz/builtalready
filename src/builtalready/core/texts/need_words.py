@@ -21,6 +21,8 @@ GENERAL = frozenset(
      "using", "generate", "generates", "generator", "create", "creates", "convert",
      "work", "works", "working", "handle", "handling", "accessible", "browser"}
 )  # fmt: skip
+# "a cookie banner | that blocks analytics until the visitor agrees": the rest is what it does
+CLAUSE = re.compile(r"\s(?:that|which|who|until|when|while|before|after|so|even)\s", re.IGNORECASE)
 LINE_MIN, LINE_MAX = 12, 220  # characters of a line that is quoted
 LINES = 400  # of the README
 ENOUGH = 0.6  # share of the words that a line must name
@@ -39,7 +41,12 @@ def words(need: str) -> list[str]:
     """The words of the need that name the thing, without its conditions."""
     for phrase in query_conditions.stated(need):
         need = " ".join(need.split()).replace(phrase, " ")
-    return [word for word in dict.fromkeys(meaningful(need)) if word not in GENERAL]
+    head = _wanted(CLAUSE.split(need, maxsplit=1)[0])
+    return head if len(head) > 1 else _wanted(need)
+
+
+def _wanted(text: str) -> list[str]:
+    return [word for word in dict.fromkeys(meaningful(text)) if word not in GENERAL]
 
 
 def find(need: str, about: str, readme: str) -> Named:

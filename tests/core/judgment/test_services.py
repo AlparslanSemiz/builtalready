@@ -17,7 +17,7 @@ CONDITIONS = [
         ("needs PostgreSQL", "    image: 'postgres:16'", "postgres:16"),
         ("requires Docker", "image: docker.io/o/app:1", ""),  # the registry's host
         ("requires a separate server", "image: clickhouse/clickhouse-server", ""),
-        ("requires Redis", "  # image: redis\n  image: valkey/valkey", ""),
+        ("requires Redis", "  # image: redis\n  image: o/app", ""),
     ],
 )
 def test_only_an_image_called_like_the_excluded_thing_counts(exclusion, text, image):
@@ -45,3 +45,14 @@ def test_a_compose_example_in_the_readme_counts_too():
     examples = services.compose_examples(f"# tool\n{block}\n```sh\nimage: redis\n```")
     assert services.image_of("requires PostgreSQL", examples) == "postgres:17-alpine"
     assert not services.image_of("requires Redis", examples)
+
+
+def test_compose_places_that_the_readme_links_to_and_valkey_for_redis():
+    """paperless-ngx: its compose files start Valkey and lie in docker/compose."""
+    readme = (
+        "The files in [`/docker/compose`](https://github.com/o/r/tree/main/docker/compose) and "
+        "[other](https://github.com/x/y/tree/main/compose), [here](./deploy/compose.yaml)"
+    )
+    assert services.compose_paths(readme, "o/r") == ["docker/compose", "deploy/compose.yaml"]
+    image = "docker.io/valkey/valkey:9"
+    assert services.image_of("requires Redis", [f"services:\n  b:\n    image: {image}\n"]) == image

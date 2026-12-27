@@ -68,9 +68,12 @@ def claimed(candidate: Candidate, reads: Reads) -> list[Package]:
         used.sort(key=lambda name: not name.endswith("/core"))
         asked.append((system, ownership.likely_names(system, repo), used))
     same = repo.split("/")[1].lower()
+    short = same.removesuffix("-api")  # `vosk` of alphacep/vosk-api
     for common in COMMON:
         if common != system:
-            asked.append((common, [same], []))  # keeps the type of `common`
+            asked.append(
+                (common, [same, *([short] if short != same else [])], [])
+            )  # keeps the type of `common`
     claims: list[tuple[Package, dict[str, Any]]] = []
     for registry, likely, used in asked:
         if claim := _claim(candidate, registry, (likely, used), reads):

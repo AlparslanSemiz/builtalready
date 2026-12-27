@@ -17,6 +17,7 @@ RESTRICTED = {
     "Sustainable Use License": r"sustainable use license",
 }
 OPEN = {
+    "WTFPL": r"do what the fuck you want to public license",
     "AGPL-3.0": r"gnu affero general public license",
     "LGPL": r"gnu (?:lesser|library) general public license",
     "GPL": r"gnu general public license",

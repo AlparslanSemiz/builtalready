@@ -71,3 +71,11 @@ def test_a_list_of_what_is_missing_stays_one_statement():
     condition = {"kind": "must", "text": "supports Windows"}
     said = evidence.text(judging.focused_text(readme, {"windows"}))
     assert not evidence.directed(condition, check, said, "o/a")
+
+
+def test_a_ban_on_commercial_use_is_found():
+    """snaphu-py: Apache-2.0 around code with other terms."""
+    said = "> parts of the codebase are subject to\n> terms that prohibit commercial use."
+    assert readme_text.restricts_commerce(said)
+    assert readme_text.restricts_commerce("Free for non-commercial use.")
+    assert not readme_text.restricts_commerce("MIT: commercial use is permitted.")

@@ -125,6 +125,8 @@ def _check_compose_files(
         _, files = texts.get(name, (None, []))
         if _is_library(candidate):
             files = []  # they start what its own tests need
+        elif not files:
+            files = container_images.linked_compose_files(name, _readme(name))
         proofs = services.suspect(conditions, states[name], files)
         if not proofs and not files:
             proofs = services.suspect(conditions, states[name], _compose_examples(name), "readme")
@@ -150,10 +152,14 @@ def _is_library(candidate: Candidate) -> bool:
 
 
 def _compose_examples(repo: str) -> list[str]:
+    return services.compose_examples(_readme(repo))
+
+
+def _readme(repo: str) -> str:
     try:
-        return services.compose_examples(package_claims.readme_of(repo))
+        return package_claims.readme_of(repo)
     except errors.ERRORS:
-        return []
+        return ""
 
 
 def _conditions(result: Result) -> list[spec_rules.Condition]:

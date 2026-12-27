@@ -291,8 +291,9 @@ def conclude(result: Result, context: Context, judgment: Judgment, broken: list[
         first["verify"].insert(0, f'its text does not name "{gap}", which the job asks for')
     if summary["verdict"] == "use" and _is_only_to_verify(leading, labels, first, today):
         summary["verdict"] = "verify"
-    if summary["verdict"] == "use":  # what is left to check, for a reader of `verify` alone
-        first["verify"] += first["exclusions_unknown"]
+    # what is left to check, for a reader of `verify` alone
+    open_ones = first["exclusions_unknown"]
+    first["verify"] += [text for text in open_ones if text not in first["verify"]]
     summary["fit_with_open_exclusion"] = sum(
         label == "fit" and bool(services.open_exclusions(conditions, states[tool]))
         for tool, (label, _) in labels.items()

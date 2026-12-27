@@ -106,6 +106,7 @@ class Candidate(TextRow):
     readme_line: NotRequired[str]  # internal: the README line that names the thing in the need
     not_named: NotRequired[list[str]]  # internal: words of the need that its texts do not have
     continued_at: NotRequired[str]  # internal: the repository that its package names today
+    no_commerce: NotRequired[bool]  # internal: its README forbids commercial use of a part
     weights_license: NotRequired[bool]  # internal: its README names a license of model weights
     package_license: NotRequired[str]  # license of that package, for display only
     awesome: NotRequired[int]  # number of awesome list sections that name it

@@ -107,7 +107,7 @@ def said(state: str, condition: str) -> str:
         return f"{'doubtful' if state == 'suspect' else state}: {condition}"
     words = {
         "suspect": "doubtful, it may do this",
-        "met": "ruled out",
+        "met": "ok, not the case",
         "violated": "BROKEN, it does this",
         "BROKEN": "BROKEN, it does this",
     }

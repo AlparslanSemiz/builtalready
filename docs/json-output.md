@@ -280,7 +280,7 @@ A call that ends with exit code 2 prints one object without a result. The messag
 | `usage` | the call or a file that it names is wrong; correct it |
 | `failed` | something outside the call: the disk, a permission, a missing file or the network |
 
-The other commands with `--json` print the same object. The schema of a result does not describe it: look for `error` first.
+The other commands with `--json` print the same object. In the schema it is `#/$defs/error`, apart from the result: look for `error` first.
 
 ## Exit codes
 

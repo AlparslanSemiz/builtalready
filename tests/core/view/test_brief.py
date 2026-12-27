@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from builtalready.core.install import ownership
 from builtalready.core.judgment import license_notes
 from builtalready.core.view import brief, compared, json_view, render, tool_view
 from tests import factories
@@ -89,7 +90,7 @@ def test_one_checked_tool_shows_each_condition_with_its_quote():
     }
     text = tool_view.view(_result(row, judge={"verdict": "verify", "details": details}), TODAY)
     assert "In short: activity unknown, not widely known" in text
-    assert '- ruled out: requires Redis: "a built-in memory store" (readme)' in text
+    assert '- ok, not the case: requires Redis: "a built-in memory store" (readme)' in text
     assert "- BROKEN: works offline" in text and "- not mentioned: is fast" in text
     assert "install:   npm install a" in text and text.endswith(tool_view.ONE_ONLY)
 
@@ -334,3 +335,12 @@ def test_a_license_in_the_need_is_compared_and_not_called_unchecked():
 def test_json_has_no_markdown_escapes():
     result = _result(_row("o/a"), query="log, with names (PII) removed", conditions_checked=False)
     assert "(PII)" in json_view._hints(result)[0]
+
+
+def test_the_doubt_about_a_package_stays_beside_an_image():
+    package = {"manager": "pypi", "name": "a", "confirmed_by": "manifest", "signed": False}
+    image = {"name": "ghcr.io/o/a", "tag": "", "confirmed_by": "owner"}
+    row = _row(packages=[package], images=[image])
+    found = brief.start(_result(row))
+    assert found and brief.LITTLE_USED in found["check"]
+    assert "unsigned and little used" in ownership.plain_names(row)[0]

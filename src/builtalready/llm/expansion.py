@@ -133,7 +133,7 @@ def _original_and_suggestion(
     if provided is None:
         progress.progress(f"model: asking for suggestions ({routing.who('suggestion')[1]})")
     with concurrency.pool(2) as pool:
-        original = pool.submit(scan, query)
+        original = pool.submit(need_spec.scan_without_refused, query, scan)
         suggestion = pool.submit(suggest, query, ask) if provided is None else _prepare(provided)
         result = original.result()
         _wait(suggestion)
@@ -186,6 +186,7 @@ def _with_spec(
     except ModelUnavailable:
         suggested = None
     text = need_spec.query_for(query, spec_rules.merge(suggested, plan.given))
+    text = need_spec.search_text(text).text  # also if no model read the exclusions
     with search_budget.with_model(text):  # the caller announced the need as it was typed
         return {**scan(text), "query": query}, suggestion
 
@@ -256,6 +257,9 @@ def expand(
     suggested = answer.data
     if with_spec:
         suggested = need_spec.write(result, spec_rules.merge(suggested, plan.given), plan.given)
+    if refused := need_spec.search_text(query).refused:
+        clean = query_conditions.clean_queries(suggested["queries"], refused)
+        suggested = {**suggested, "queries": clean}
     progress.progress(f"model: {len(suggested['queries'])} model queries running")
     if plan.on_query and suggested["queries"]:
         plan.on_query(suggested["queries"])

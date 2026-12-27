@@ -38,3 +38,8 @@ def test_the_line_or_the_missing_words(about, readme, line, missing):
 def test_conditions_and_general_words_do_not_name_the_thing():
     need = "simple library to resize images, without native dependencies"
     assert need_words.words(need) == ["resize", "images"]
+
+
+def test_the_words_of_a_side_clause_do_not_name_the_thing():
+    need = "cookie consent banner that blocks analytics until the visitor agrees"
+    assert need_words.words(need) == ["cookie", "consent", "banner"]
