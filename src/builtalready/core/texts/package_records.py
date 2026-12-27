@@ -92,8 +92,22 @@ FULL_NAMES = {"mpl": "mozilla", "epl": "eclipse", "agpl": "affero", "lgpl": "les
               "isc": "internet systems consortium", "unlicense": "unlicensed"}  # fmt: skip
 
 
+CUSTOM = "custom license"
+# the start of an SPDX id or of a known name; a sentence with another start is no license name
+PLAUSIBLE = re.compile(
+    r"(?i)\(?(?:the\s+)?(?:new\s+|modified\s+|simplified\s+|gnu\s+|creative\s+commons\b|mozilla\s+"
+    r"|eclipse\s+|academic\s+|python\s+|[23]-clause\s+|public\s+domain\b|other\b|unknown\b"
+    r"|proprietary\b|(?:0?bsd|mit|x11|apache|asl|a?gpl|lgpl|mpl|isc|epl|eupl|cddl|cc0?|unlicense|zlib"
+    r"|wtfpl|psf|zpl|boost|bsl|busl|artistic|ofl|ms-|postgresql|openssl|fsl|elastic|sspl|ncsa)"
+    r"(?![a-z]))|^[\w.+-]+$"
+)
 AS_STATED = re.compile(r"\b(?:AND|WITH)\b")  # SPDX operators
 CHOICE = re.compile(r"(?i)\bor\b|/")  # "MIT/Apache-2.0" is the old form of crates.io
+
+
+def is_license_name(text: str) -> bool:
+    """May this be the name of a license, and not a sentence of a stranger?"""
+    return bool(PLAUSIBLE.match(text))
 
 
 def _license_words(text: str) -> set[str]:
@@ -105,6 +119,8 @@ def stated_license(record: dict[str, Any]) -> str:
     it covers every word of the stated text: it makes "BSD, CC BY-NC-SA" (not for commercial use)
     a BSD-3-Clause and "FSL-1.1-ALv2" (not open source) a CERN-OHL-W-2.0."""
     raw = " ".join(str(record.get("licenses") or "").split())[:LICENSE_MAX]
+    if raw and not is_license_name(raw):  # a stranger's free text: "SEE LICENSE IN README.md"
+        return CUSTOM
     if AS_STATED.search(raw):  # "MIT AND OFL-1.1": both hold, and a list would hide that
         return raw
     # without a word between them nobody said that you may choose

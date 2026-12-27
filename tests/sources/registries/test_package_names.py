@@ -805,3 +805,17 @@ def test_the_folder_of_a_workspace_package_may_have_its_scope(monkeypatch, folde
     package = {"manager": "npm", "name": "@uppy/react", "confirmed_by": None}
     assert package_claims._in_workspace("o/uppy", package)
     assert not package_claims._in_workspace("o/uppy", package | {"name": "@uppy/vue"})
+
+
+def test_a_package_that_became_a_product_of_its_own_is_not_confirmed(world):
+    """ultralytics was released from ultralytics/yolov5 once; it is ultralytics/ultralytics now."""
+    pages = _registry({"npm/b": "o/b"})
+    base = f"{DEPS}/npm/packages/b"
+    old = {"versionKey": {"version": "0.9.0"}, "publishedAt": "2020-01-01T00:00:00Z"}
+    pages[base]["versions"][0]["publishedAt"] = "2026-12-01T10:00:00Z"
+    pages[base]["versions"].append(old)
+    pages[f"{base}/versions/0.9.0"] = {
+        "relatedProjects": [{"projectKey": {"id": "github.com/o/a"}, "relationProvenance": "X"}]
+    }
+    world({}, "npm install b", pages)
+    assert _run(_candidate())[0] is None

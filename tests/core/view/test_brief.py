@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from builtalready.core.view import brief, json_view, render, tool_view
+from builtalready.core.view import brief, compared, json_view, render, tool_view
 from tests import factories
 
 TODAY = date(2026, 12, 27)
@@ -250,7 +250,52 @@ def test_a_young_successor_and_a_hardly_known_alternative():
     row = _row(packages=[new, old], package=("@o/new", "0.5.4"))
     found = brief.start(_result(row, _row("o/tiny", stars=23), _row("o/known", stars=900)))
     assert found and found["otherwise"] == ["o/known"]
-    assert any("0.5.4 is young and follows @o/old" in line for line in found["check"])
+    assert any("0.5.4 is an early one; it replaces @o/old" in line for line in found["check"])
     row["package"] = ("@o/new", "7.0.0")
     later = brief.start(_result(row))
     assert later and not any("young" in line for line in later["check"])
+
+
+def test_a_name_that_a_candidate_gives_itself_is_not_missing():
+    row = _row("usefathom/fathom", description="Fathom Lite. Simple website analytics")
+    result = {"candidates": [row], "unresolved_names": ["Fathom Lite", "Plausible"]}
+    assert render.unresolved(result) == ["Plausible"]
+
+
+def test_a_program_without_a_safe_command_on_windows_names_its_packages(monkeypatch):
+    monkeypatch.setattr(brief, "ON_WINDOWS", True)
+    formula = {"manager": "brew", "name": "lychee", "confirmed_by": "homebrew"}
+    wheel = {"manager": "pypi", "name": "lychee-bin", "confirmed_by": "manifest", "signed": False}
+    command, doubt = brief.install(_row(packages=[formula, wheel]))
+    assert not command and "it also names lychee-bin (pypi): unsigned" in doubt
+
+
+def test_the_first_pick_carries_what_the_judge_warns_of():
+    details = {"candidate": "o/a", "proven": ["job"], "unknown": [], "violated": []}
+    details |= {"exclusions_unknown": [], "verify": ["few people use it yet"], "risks": ["needs X"]}
+    result = {"candidates": [_row(judge="fit: yes")]}
+    result["judge"] = {"verdict": "verify", "details": details}
+    found = brief.start(result)
+    assert found and {"few people use it yet", "needs X"} <= set(found["check"])
+
+
+def test_a_service_without_downloads_is_compared_by_stars_and_dates():
+    dates = {"created": "2026-06-19", "last_push": "2026-07-10"}
+    young = _row("o/whook", stars=64, monthly_downloads=None, **dates)
+    check = compared.doubts([young, _row("o/outpost", stars=1_110)])
+    assert "far less known than o/outpost (1,110 stars)" in check[0]
+    assert "within 22 days (2026-06-19 to 2026-07-10)" in check[1]
+    assert not compared.doubts([_row("o/a", stars=900), _row("o/b", stars=2_000)])
+
+
+def test_the_conditions_of_the_call_are_named_as_unchecked():
+    entry = {"text": "Uptime Kuma", "origin": "stated"}
+    result = {"query": "uptime monitor", "spec": {"must": [], "must_not": [entry]}}
+    assert render.unchecked(result) == '"not: Uptime Kuma"'
+
+
+def test_a_deprecated_package_gets_no_command():
+    package = {"manager": "npm", "name": "request", "confirmed_by": "manifest", "signed": True}
+    row = _row(packages=[package])
+    assert brief.install(row) == ("npm install request", "")
+    assert brief.install(row | {"package_status": "withdrawn"}) == ("", brief.WITHDRAWN)

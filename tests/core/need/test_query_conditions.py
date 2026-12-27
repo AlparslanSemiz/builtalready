@@ -234,3 +234,8 @@ def test_without_in_turkish_and_spanish(need, stated):
 )
 def test_the_whole_name_of_what_is_refused(need, things):
     assert query_conditions.refused_things(need) == things
+
+
+def test_an_excluded_name_of_two_words_counts():
+    texts = ["Uptime Kuma", "requires Google Cloud", "macOS only", "requires a paid account"]
+    assert query_conditions.excluded_names(texts) == {"uptime kuma", "google cloud"}

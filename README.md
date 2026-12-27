@@ -56,7 +56,7 @@ the web. It is made for people and for [coding agents](https://github.com/Alpars
 macOS, Linux or Windows, with git and [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12 or later if you have none:
 
 ```sh
-uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.34.0
+uv tool install git+https://github.com/AlparslanSemiz/builtalready@v0.35.0
 builtalready setup       # once: local catalogs, about 1.3 GB; usable after 2 minutes (--dry-run: what and where)
 builtalready status      # what is there, what is missing
 builtalready "csv diff viewer for the terminal"
@@ -66,11 +66,11 @@ Only the first line is needed; without `setup` a search is slower and finds less
 [releases](https://github.com/AlparslanSemiz/builtalready/releases). builtalready is not on PyPI yet: a package with this name
 there is not ours. For a team, install the signed file with the tested dependency versions instead, four commands in
 [SECURITY.md](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md). To try it without installing:
-`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.34.0 builtalready "…"`. A few things work differently on Windows:
+`uvx --from git+https://github.com/AlparslanSemiz/builtalready@v0.35.0 builtalready "…"`. A few things work differently on Windows:
 [platforms](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/platforms.md).
 
 To update: run the first line again with the new version, and in Claude Code `claude plugin update builtalready@builtalready`. Use
-0.34.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
+0.35.0 or later: earlier versions have [known security problems](https://github.com/AlparslanSemiz/builtalready/blob/main/SECURITY.md).
 
 To remove it with its data: [the steps](https://github.com/AlparslanSemiz/builtalready/blob/main/docs/configuration.md#removing-it).
 
@@ -213,7 +213,7 @@ publishes how often it is right.
 
 ## What leaves your machine
 
-Your query goes to GitHub, Hacker News, npm, crates.io and, if the Claude or Codex command line is logged in, to that model's provider; in a deep
+Your query goes to GitHub, Hacker News, npm, crates.io and, if the Claude or Codex command line is logged in, to that model's provider (Google only if the Antigravity command line is installed and both fail; `BUILTALREADY_RESERVE=0` stops that); in a deep
 search, or one with `--must`, the conditions of your configuration files go to the model too, and names in them to GitHub's code search. Names of candidates, packages and
 images go to GitHub, ecosyste.ms, deps.dev and the package and image registries, and a deep search opens their homepages. No
 project files are sent and there is no telemetry; GitHub sees your `gh` login. `--no-model` keeps your words away from any

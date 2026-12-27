@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-27
+
+In short: exclusions of the call work in a quick search, and the first pick carries every warning that is known.
+
+### Security
+- A package that became a product of its own is not confirmed for the repository it was once released from (`ultralytics` for yolov5).
+- A package that its authors deprecated on npm (`request`) gets a warning and no install command.
+- Free text in the license field of a package is not shown as a license.
+
+### Added
+- A Python tool that a model names by its package is found through PyPI (`patch-ng` is conan-io/python-patch-ng).
+- A first pick without a count of downloads is compared by stars, and one whose changes all lie within its first weeks says so.
+
+### Changed
+- `start_here.check` has what the judge warns of (`verify` and `risks`).
+- Where Homebrew does not run and no other command is safe, the other packages are named with the reason.
+- The conditions of the call are named when nobody checked them.
+- In a terminal: no "0 dependents" beside downloads, a heading before the short rows, no second line about `--no-model`.
+- The skill says that a deep search on Windows needs Codex for the web part.
+
+### Fixed
+- `--must-not "Uptime Kuma"` was ignored in a quick search, because the name has two words.
+- "Needs Redis" is no risk if the README proves that Redis is optional.
+- The use of a package that the project left behind is marked (uptime-kuma on npm).
+- A name of the model that a candidate gives itself ("Fathom Lite") is not listed as missing.
+
 ## [0.34.0] - 2026-12-27
 
 In short: `check` says whose fork a repository is and settles more conditions from facts, and exclusions read clearly.
@@ -1275,7 +1301,8 @@ First version under the name builtalready.
 - The number of curated lists that mention a tool comes from the local index. Quick searches that used to wait up to 45
   seconds for a remote service now take about 10.
 
-[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/AlparslanSemiz/builtalready/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/AlparslanSemiz/builtalready/compare/v0.31.0...v0.32.0

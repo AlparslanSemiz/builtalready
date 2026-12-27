@@ -154,6 +154,7 @@ def _short_number(number: int) -> str:
 def _usage(candidate: Candidate) -> str:
     """Downloads, dependents and lists; empty when nothing is known."""
     usage = sanitize(render.metric(candidate, "usage"))
+    usage = brief.NO_DEPENDENTS.sub("", usage)
     return "" if usage == "?" else short_numbers(usage.removeprefix("? · "))
 
 
@@ -230,6 +231,8 @@ def _list(result: Result, candidates: list[Candidate], screen: Screen) -> list[s
         if grouped and heading != group:
             rows.append(_paint(heading, BOLD, screen))
             group = heading
+        if rank == IN_FULL + 1 and shortened:
+            rows.append(_paint("More, in short:", BOLD, screen))
         block = _short_block if rank > IN_FULL and shortened else _block
         rows += block(rank, candidate, column, screen)
     return rows or ["(no candidates)"]
@@ -306,15 +309,18 @@ def _below(result: Result, shown: int, width: int) -> list[str]:
     rows = ["", *_wrap(" · ".join(filter(None, (count, hint))), width)]
     if unverified := render.unverified(result):
         rows += _wrap(render.UNVERIFIED.strip() + " " + ", ".join(map(_named, unverified)), width)
-    if names := result.get("unresolved_names"):
+    if names := render.unresolved(result):
         rows += _wrap(render.UNRESOLVED.strip() + " " + sanitize(", ".join(names)), width)
     rows += _web(result["web"], width) if "web" in result else []
     families = render.models(result)
+    # "off" stands above the list already
+    is_off = (state := result.get("model_state")) is not None and state.outcome == "off"
+    is_known = model_answered(result) or render.not_asked_line(result) or is_off
     lines = [
         *render.unavailable_lines(result),
         eliminated_line(result) if "judge" in result else "",
         coverage_line(result["judge"]) if "judge" in result else "",
-        "" if model_answered(result) or render.not_asked_line(result) else result.get("model"),
+        "" if is_known else result.get("model"),
         _plain(render.readers_line(families)) if families else "",
     ]
     return [*rows, "", *(row for line in lines if line for row in _wrap(sanitize(line), width))]

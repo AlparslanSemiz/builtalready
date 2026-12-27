@@ -300,12 +300,28 @@ def _moved(item: Stated, record: dict[str, Any], repo: str, reads: Reads) -> boo
     somebody who takes the owner's name on GitHub later and copies the project has no such proof."""
     if not (ownership.on_other_forge(record, repo) or ownership.of_same_owner(record, repo)):
         return False
+    if _is_of_another(item, record, repo):
+        return False
 
     def named_before() -> bool:
         older = deps_dev.earlier(item.ecosystem, item.name)
         return any(package_claims.names_repository(one, repo, reads) is not None for one in older)
 
     return reads.attempt(named_before, False)
+
+
+def _is_of_another(item: Stated, record: dict[str, Any], repo: str) -> bool:
+    """Is the package called like the other repository that its newest version names, and not like
+    this one? `ultralytics` was released from ultralytics/yolov5 once and is a product of its own
+    now, while `inversify` only moved into a repository called monorepo."""
+    own = ownership.normal(item.ecosystem, item.name)
+    main = ownership.normal(item.ecosystem, repo.rsplit("/", 1)[-1])
+    others = {
+        ownership.normal(item.ecosystem, name.rsplit("/", 1)[-1])
+        for name in ownership.origins(record)
+        if name != repo.lower()
+    }
+    return own != main and own in others
 
 
 def _main(

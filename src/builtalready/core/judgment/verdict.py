@@ -383,7 +383,12 @@ def risks(candidate: Candidate, today: date, readme: str = "") -> list[str]:
     created = as_date(candidate.get("created"))
     age = (today - created).days if created else NEW
     notes = quality_notes(candidate, today) + advisory_note(candidate)
-    notes += [f"needs {name}" for name in heavy(readme)]
+    settled = " ".join(
+        entry["condition"].casefold()
+        for entry in candidate.get("evidence") or []
+        if entry["state"] == "met" and entry["condition"].startswith("not: ")
+    )  # "An optional Redis server" is proven: not "needs Redis" as well
+    notes += [f"needs {name}" for name in heavy(readme) if name.casefold() not in settled]
     if said := unfinished(f"{_own_words(candidate)}\n{readme}"):
         notes.append(f"calls itself {said}")
     released = as_date(candidate.get("last_release"))

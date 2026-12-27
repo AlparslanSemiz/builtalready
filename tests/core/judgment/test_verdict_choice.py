@@ -436,3 +436,10 @@ def test_an_old_release_is_a_risk_even_after_a_recent_push():
     row = candidate("o/a") | {"last_release": "2023-06-24", "last_push": "2026-12-01"}
     assert "last release 3 years ago" in verdict.risks(row, TODAY)
     assert not verdict.risks(row | {"last_release": "2025-06-24"}, TODAY)
+
+
+def test_a_component_that_is_proven_optional_is_no_risk():
+    readme = "## Requirements\n- PostgreSQL\n- Redis\n"
+    met = {"condition": "not: requires Redis", "state": "met", "kind": "must_not"}
+    said = verdict.risks(candidate("o/a", "x") | {"evidence": [met]}, TODAY, readme)
+    assert "needs PostgreSQL" in said and "needs Redis" not in said

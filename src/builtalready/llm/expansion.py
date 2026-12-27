@@ -220,7 +220,8 @@ def _queries(
 ) -> tuple[list[Result], named.Checked]:
     """The model's queries and, at the same time, the live check of its `owner/name` guesses."""
     with search_budget.sub_queries(suggested["queries"]), concurrency.pool(1) as pool:
-        live = pool.submit(named.check, suggested["names"])
+        _, language = search_terms.parse_terms(result["query"], remote_search.dictionary())
+        live = pool.submit(named.check, suggested["names"], language)
         extras = _sub_queries(suggested["queries"], scan, result["unavailable"])
         return extras, live.result()
 
